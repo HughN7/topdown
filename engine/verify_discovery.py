@@ -1,0 +1,156 @@
+"""Manifest-based verification and dead-code command discovery across 5 languages."""
+
+from __future__ import annotations
+
+import json
+import re
+import tomllib
+from pathlib import Path
+
+NODE_VERIFY_SCRIPT_KEYS = ("check", "typecheck", "lint", "test", "build")
+VITEST_COMMAND_PATTERN = re.compile(r"\bvitest\b")
+KNIP_COMMAND_PATTERN = re.compile(r"\bknip\b")
+KNIP_CONFIG_FILES = ("knip.json", "knip.jsonc", "knip.ts", "knip.config.ts")
+
+
+# [L0]
+def discover_verify_commands(root_dir: Path) -> tuple[str, ...]:
+    python_cmds, _ = discover_python_commands(root_dir)
+    node_cmds, _ = discover_node_commands(root_dir)
+    rust_cmds, _ = discover_rust_commands(root_dir)
+    swift_cmds, _ = discover_swift_commands(root_dir)
+    go_cmds, _ = discover_go_commands(root_dir)
+    return tuple(dict.fromkeys((*python_cmds, *node_cmds, *rust_cmds, *swift_cmds, *go_cmds)))
+
+
+# [L0]
+def discover_dead_code_commands(root_dir: Path) -> tuple[str, ...]:
+    _, python_dead = discover_python_commands(root_dir)
+    _, node_dead = discover_node_commands(root_dir)
+    _, rust_dead = discover_rust_commands(root_dir)
+    _, swift_dead = discover_swift_commands(root_dir)
+    _, go_dead = discover_go_commands(root_dir)
+    return tuple(dict.fromkeys((*python_dead, *node_dead, *rust_dead, *swift_dead, *go_dead)))
+
+
+# [L3]
+def discover_python_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    pyproject_path = root_dir / "pyproject.toml"
+    if not pyproject_path.is_file():
+        return (), ()
+    try:
+        parsed = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return (), ()
+    if not isinstance(parsed, dict):
+        return (), ()
+    raw_tool = parsed.get("tool")
+    tool_table = raw_tool if isinstance(raw_tool, dict) else {}
+    commands: list[str] = []
+    dead_code: list[str] = []
+    if isinstance(tool_table.get("pytest"), dict):
+        commands.append("pytest")
+    elif (root_dir / "tests").is_dir():
+        commands.append('python3 -m unittest discover -s tests -p "test_*.py"')
+    if isinstance(tool_table.get("ruff"), dict):
+        commands.append("ruff check .")
+    if isinstance(tool_table.get("vulture"), dict):
+        commands.append("vulture .")
+        dead_code.append("vulture .")
+    return tuple(commands), tuple(dead_code)
+
+
+# [L2]
+def discover_node_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    package_path = root_dir / "package.json"
+    if not package_path.is_file():
+        return (), ()
+    try:
+        parsed = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return (), ()
+    if not isinstance(parsed, dict):
+        return (), ()
+    raw_scripts = parsed.get("scripts")
+    scripts = raw_scripts if isinstance(raw_scripts, dict) else {}
+    commands: list[str] = []
+    dead_code: list[str] = []
+    for key in NODE_VERIFY_SCRIPT_KEYS:
+        script_cmd = scripts.get(key)
+        if not isinstance(script_cmd, str) or not script_cmd.strip():
+            continue
+        commands.append(f"npm run {key}")
+        vitest_match = VITEST_COMMAND_PATTERN.search(script_cmd) if key == "test" else None
+        vitest_tokens = (
+            re.split(r"&&|\|\||[;|&]", script_cmd[vitest_match.start() :], maxsplit=1)[0].split()
+            if vitest_match is not None
+            else []
+        )
+        if vitest_match is not None and not any(flag in vitest_tokens for flag in ("run", "--run", "--watch=false")):
+            commands.append("vitest run")
+    lint_cmd = scripts.get("lint")
+    if not isinstance(lint_cmd, str) or not lint_cmd.strip():
+        if (root_dir / ".oxlintrc.json").is_file():
+            commands.append("npx oxlint .")
+        elif (root_dir / "eslint.config.js").is_file() or (root_dir / "eslint.config.mjs").is_file():
+            commands.append("npx eslint .")
+    knip_cmd = discover_node_knip_command(root_dir, parsed, scripts)
+    if knip_cmd is not None:
+        commands.append(knip_cmd)
+        dead_code.append(knip_cmd)
+    return tuple(commands), tuple(dead_code)
+
+
+# [L3]
+def discover_node_knip_command(
+    root_dir: Path,
+    parsed: dict[str, object],
+    scripts: dict[str, object],
+) -> str | None:
+    knip_script = scripts.get("knip")
+    if isinstance(knip_script, str) and knip_script.strip():
+        return "npm run knip"
+    for key in NODE_VERIFY_SCRIPT_KEYS:
+        script_cmd = scripts.get(key)
+        if isinstance(script_cmd, str) and KNIP_COMMAND_PATTERN.search(script_cmd):
+            return None
+    deps = parsed.get("dependencies")
+    dev_deps = parsed.get("devDependencies")
+    has_knip_dep = (isinstance(deps, dict) and "knip" in deps) or (isinstance(dev_deps, dict) and "knip" in dev_deps)
+    has_knip_config = "knip" in parsed or any((root_dir / name).is_file() for name in KNIP_CONFIG_FILES)
+    if has_knip_dep or has_knip_config:
+        return "npx knip"
+    return None
+
+
+# [L3]
+def discover_rust_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    if not (root_dir / "Cargo.toml").is_file():
+        return (), ()
+    return ("cargo test", "cargo clippy --all-targets"), ("cargo clippy --all-targets",)
+
+
+# [L3]
+def discover_swift_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    commands: list[str] = []
+    dead_code: list[str] = []
+    if (root_dir / "Package.swift").is_file():
+        commands.append("swift test")
+    if (root_dir / ".swiftlint.yml").is_file():
+        commands.append("swiftlint --strict")
+    if (root_dir / ".periphery.yml").is_file():
+        commands.append("periphery scan")
+        dead_code.append("periphery scan")
+    return tuple(commands), tuple(dead_code)
+
+
+# [L3]
+def discover_go_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    commands: list[str] = []
+    dead_code: list[str] = []
+    if (root_dir / "go.mod").is_file():
+        commands.extend(("go test ./...", "go vet ./..."))
+    if (root_dir / ".golangci.yml").is_file() or (root_dir / ".golangci.yaml").is_file():
+        commands.append("golangci-lint run")
+        dead_code.append("golangci-lint run")
+    return tuple(commands), tuple(dead_code)

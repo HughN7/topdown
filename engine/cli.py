@@ -58,26 +58,9 @@ class TargetAnalysis(NamedTuple):
 
 # [L0]
 def main() -> int:
-    if sys.argv[1:2] == ["init"]:
-        from engine.init_cmd import run_init_cli
-
-        return run_init_cli(sys.argv[2:])
-    if sys.argv[1:2] == ["rules"]:
-        from engine.assets import run_rules_cli
-
-        return run_rules_cli(sys.argv[2:])
-    if sys.argv[1:2] == ["hook"]:
-        from engine.hook_cmd import run_hook_cli
-
-        return run_hook_cli(sys.argv[2:])
-    if sys.argv[1:2] == ["setup"]:
-        from engine.setup_cmd import run_setup_cli
-
-        return run_setup_cli(sys.argv[2:])
-    if sys.argv[1:2] == ["uninstall"]:
-        from engine.setup_cmd import run_uninstall_cli
-
-        return run_uninstall_cli(sys.argv[2:])
+    subcommand_exit = dispatch_subcommand(sys.argv[1:])
+    if subcommand_exit is not None:
+        return subcommand_exit
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
@@ -135,6 +118,31 @@ def main() -> int:
     else:
         emit_violations(analysis.violations, coverage, as_json=options.as_json, changed_filter=options.changed_ref)
     return 1 if analysis.violations else 0
+
+
+# [L1]
+def dispatch_subcommand(argv: list[str]) -> int | None:
+    if argv[:1] == ["init"]:
+        from engine.init_cmd import run_init_cli
+
+        return run_init_cli(argv[1:])
+    if argv[:1] == ["rules"]:
+        from engine.assets import run_rules_cli
+
+        return run_rules_cli(argv[1:])
+    if argv[:1] == ["hook"]:
+        from engine.hook_cmd import run_hook_cli
+
+        return run_hook_cli(argv[1:])
+    if argv[:1] == ["setup"]:
+        from engine.setup_cmd import run_setup_cli
+
+        return run_setup_cli(argv[1:])
+    if argv[:1] == ["uninstall"]:
+        from engine.setup_cmd import run_uninstall_cli
+
+        return run_uninstall_cli(argv[1:])
+    return None
 
 
 # [L0]

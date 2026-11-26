@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
-import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+from engine.verify_discovery import discover_verify_commands
 
 SKIP_DIRS = frozenset({
     ".git", ".venv", "venv", "node_modules", "target", "__pycache__",
@@ -45,8 +45,6 @@ SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
 )
-NODE_VERIFY_SCRIPT_KEYS = ("check", "typecheck", "lint", "test", "build")
-VITEST_COMMAND_PATTERN = re.compile(r"\bvitest\b")
 
 
 @dataclass(frozen=True)
@@ -311,76 +309,6 @@ def classify_source_path(path: Path) -> tuple[str | None, str | None, bool]:
     if lower_name.endswith(SVELTE_STATE_SUFFIXES) or suffix == ".svelte":
         return "typescript", "svelte", True
     return EXT_TO_LANG.get(suffix), None, suffix in FRONTEND_UI_SUFFIXES
-
-
-# [L2]
-def discover_verify_commands(root_dir: Path) -> tuple[str, ...]:
-    commands: list[str] = [
-        *discover_python_verify_commands(root_dir),
-        *discover_node_verify_commands(root_dir),
-    ]
-    if (root_dir / "Cargo.toml").is_file():
-        commands.extend(("cargo test", "cargo clippy --all-targets"))
-    return tuple(dict.fromkeys(commands))
-
-
-# [L3]
-def discover_python_verify_commands(root_dir: Path) -> tuple[str, ...]:
-    pyproject_path = root_dir / "pyproject.toml"
-    if not pyproject_path.is_file():
-        return ()
-    try:
-        parsed = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return ()
-    if not isinstance(parsed, dict):
-        return ()
-    raw_tool = parsed.get("tool")
-    tool_table = raw_tool if isinstance(raw_tool, dict) else {}
-    commands: list[str] = []
-    if isinstance(tool_table.get("pytest"), dict):
-        commands.append("pytest")
-    elif (root_dir / "tests").is_dir():
-        commands.append('python3 -m unittest discover -s tests -p "test_*.py"')
-    if isinstance(tool_table.get("ruff"), dict):
-        commands.append("ruff check .")
-    return tuple(commands)
-
-
-# [L3]
-def discover_node_verify_commands(root_dir: Path) -> tuple[str, ...]:
-    package_path = root_dir / "package.json"
-    if not package_path.is_file():
-        return ()
-    try:
-        parsed = json.loads(package_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return ()
-    if not isinstance(parsed, dict):
-        return ()
-    raw_scripts = parsed.get("scripts")
-    scripts = raw_scripts if isinstance(raw_scripts, dict) else {}
-    commands: list[str] = []
-    for key in NODE_VERIFY_SCRIPT_KEYS:
-        script_cmd = scripts.get(key)
-        if not isinstance(script_cmd, str) or not script_cmd.strip():
-            continue
-        commands.append(f"npm run {key}")
-        vitest_match = VITEST_COMMAND_PATTERN.search(script_cmd) if key == "test" else None
-        vitest_tokens = (
-            re.split(r"&&|\|\||[;|&]", script_cmd[vitest_match.start() :], maxsplit=1)[0].split()
-            if vitest_match is not None
-            else []
-        )
-        if vitest_match is not None and not any(flag in vitest_tokens for flag in ("run", "--run", "--watch=false")):
-            commands.append("vitest run")
-    lint_cmd = scripts.get("lint")
-    if not isinstance(lint_cmd, str) or not lint_cmd.strip():
-        if (root_dir / ".oxlintrc.json").is_file():
-            commands.append("npx oxlint .")
-        elif (root_dir / "eslint.config.js").is_file() or (root_dir / "eslint.config.mjs").is_file():
-            commands.append("npx eslint .")
-    return tuple(commands)
 
 
 # [L3]
