@@ -25,7 +25,7 @@ Every file reads top-down like a technical memo, separates I/O from pure busines
 
 | ID | Anti-Pattern | Rule |
 |---|---|---|
-| **`LLM-01`** | **No Hollow Trampoline Wrappers** | Ban pass-through functions where `fn_a(x)` forwards `x` unchanged to `fn_b(x)` (Shape-Change Rule). A deeper call is valid only if it transforms types, fans out across helpers, or crosses an I/O boundary. |
+| **`LLM-01`** | **No Hollow Trampoline Wrappers** | Ban pass-through functions (`fn_a` forwarding unchanged to `fn_b`, Shape-Change Rule) and single-use 1-method wrapper classes or helper factories; prefer flat local code unless transforming types, fanning out across helpers, or crossing an I/O boundary. |
 | **`LLM-02`** | **No Defensive Error Swallowing** | Never wrap internal pure logic in broad catch-all blocks or silent fallback chains that hide bugs; prefer typed return values or result objects over control-flow exceptions in pure `L1–L3` logic. |
 | **`LLM-03`** | **No Vague or Single-Char Names** | Ban vague container nouns (`data`, `info`, `item`, `temp`, `result`, `handler`) and single-character parameter/variable names (`i`, `n`, `x`, `v`) outside `_` for ignored values (e.g., `for index, name in enumerate(names)`, not `for i, n in ...`). |
 | **`LLM-04`** | **No Single-Use DTO Bloat** | Use the language's idiomatic named/structured parameter mechanism instead of inventing one-off parameter wrapper types. |

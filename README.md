@@ -22,6 +22,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 | **Languages** | [`languages/`](languages/) | Idiom mappings + runnable linter configs (see support matrix below). |
 | **Zones** | [`zones/`](zones/) | Optional directory-scoped rule overrides—either **relaxing** rules where framework/systems mechanics require it ([`frontend-ui.md`](zones/frontend-ui.md), [`svelte-state.md`](zones/svelte-state.md), [`systems-hotpath.md`](zones/systems-hotpath.md)), **tightening** them for high-stakes paths ([`security-critical.md`](zones/security-critical.md)), or isolating throwaway spikes ([`prototype.md`](zones/prototype.md)). |
 | **Enforcement** | [`enforcement/`](enforcement/) | Zero-dependency checkers (`check_python.py`, `check_ts.mjs`, `check_rust.py`), `run_hook.py` (`PostToolUse` dispatcher), and PR escape-hatch workflow. |
+| **Guides** | [`guides/refactor-preflight.md`](guides/refactor-preflight.md) | Refactor preflight checklist: boundary inventory, adversarial lifecycle triggers, layer-isolated edits, and matching-surface verification. |
 
 ### Language Support Matrix
 
@@ -47,14 +48,21 @@ If you want one real AST engine across Python, TypeScript/JS, Svelte `<script>` 
 uvx --from git+https://github.com/HughN7/topdown.git topdown src/
 pip install git+https://github.com/HughN7/topdown.git
 
-topdown init [dir] [--dry-run] [--json]  # Detect languages/frameworks, emit agent manifest & starter topdown.toml
-topdown src/                             # AST checks across all 5 languages + Svelte scripts (zero config)
-topdown --outline src/                   # 1-second architectural X-Ray ([L0..L3] tiers, spans, callers/callees)
-topdown --receipt src/                   # Deterministic Markdown PR verification receipt with Coverage & Scope
-topdown --config topdown.toml src/       # Adds opt-in cross-file CANON-02 I/O boundary checks
+topdown init [dir] [--dry-run] [--force] [--json]  # Detect languages/zones, suggest verify commands & emit starter topdown.toml
+topdown src/                                        # AST checks across all 5 languages + Svelte scripts (zero config)
+topdown --changed src/                              # Incremental adoption: check only git-changed files vs. HEAD (or --changed=<ref>)
+topdown --outline src/                              # 1-second module outline ([L0..L3] tiers, spans, callers/callees)
+topdown --xray src/                                 # Cross-boundary X-Ray: imports [io], await lines, error sites, unknown edges
+topdown --receipt src/                              # Deterministic Markdown PR verification receipt with Verification Surface
+topdown --config topdown.toml src/                  # Adds opt-in cross-file CANON-02 I/O boundary checks
 ```
 
 Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files or zero-supported-file scans (`check_ts.mjs` rejects explicit unsupported inputs and empty directory scans with exit `2` too). Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture with zero external runtime dependencies). For contributors: standalone scripts in `enforcement/` stay frozen as zero-dependency single-file hooks (`Tier 1`), while new multi-language rules and repo-wide CLI workflows live in `engine/` (`Tier 2`; see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
+- **Incremental adoption (`--changed` / `--changed=<ref>`):** Scope checks, `--outline`, `--xray`, or `--receipt` to files changed in git (committed since `<ref>` plus uncommitted/untracked changes; bare `--changed` defaults to `HEAD`) so legacy files stay untouched until edited.
+- **Cross-boundary X-Ray (`--xray`):** Emits per-file `[io]` imports, `is_async`, `await_lines`, `error_sites`, and `unknown_edges` / `module_unknown_edges` (timers, dynamic imports, framework lifecycle hooks, spawned tasks) in text or `--json` before refactoring stateful/async paths.
+- **Matching-surface receipt (`--receipt`):** Includes a **`Verification Surface`** row distinguishing pure `L1–L3` changes (unit/property tests suffice) from `L0`/I/O/UI/`shell_dir` changes (requires an unmocked executable run; compile-only or mocked I/O is `INCONCLUSIVE`). See [`guides/refactor-preflight.md`](guides/refactor-preflight.md).
+- **Read-only verify discovery (`topdown init`):** Inspects `pyproject.toml`, `package.json`, and `Cargo.toml` to emit `suggested_verify_commands` in `--json` and `Suggested verify:` in text output without writing fragile runner scripts.
 
 Inspect module layout with `--outline` (`topdown --outline`, `check_python.py --outline`, or `check_ts.mjs --outline`) before adding new helpers to avoid `LLM-08` duplicate leaves. Multi-tier non-test modules require `[L0]..[L3]` tier signposts by default (opt out via `require_tier_tags = false` in `topdown.toml`). Topdown **never assumes directory names** (`core/`, `domain/`, etc.) on external repos. Cross-file `CANON-02` checks run *only* when you explicitly declare `pure_dirs` in `topdown.toml`:
 
@@ -181,7 +189,7 @@ Runs the checkers against the example pairs in [`examples/fixtures/`](examples/f
 
 ## Legacy Codebase Audit Prompt (Implicit State Machines & Topdown Migration)
 
-Paste this prompt into your coding agent to audit an existing codebase for implicit state machines and structural debt while preserving external behavior:
+Before refactoring stateful or async flows, walk through [`guides/refactor-preflight.md`](guides/refactor-preflight.md) and paste this prompt into your coding agent to audit an existing codebase for implicit state machines and structural debt while preserving external behavior:
 
 ```text
 Audit this codebase under Topdown (core/base.md + matching languages/*.md and zones/*.md):
