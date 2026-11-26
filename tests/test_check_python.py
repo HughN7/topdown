@@ -1214,6 +1214,126 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(parsed[1]["category"], "arity")
         self.assertEqual(parsed[1]["confidence"], "review-candidate")
 
+    def test_field_report_canon03_and_llm02_categories_and_non_bleeding(self) -> None:
+        import check_python
+
+        arity_pos_src = (
+            "def dispatch_event(channel: str, event_name: str, payload_json: str, timeout_ms: int) -> int:\n"
+            "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms\n"
+        )
+        arity_pos_viols = check_python.check_source(arity_pos_src, "arity_pos.py")
+        self.assertEqual([(v.rule, v.category, v.confidence) for v in arity_pos_viols], [("CANON-03", "arity", "review-candidate")])
+        self.assertIn("project-owned", arity_pos_viols[0].message)
+        self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_pos_viols[0].message)
+
+        arity_total_src = (
+            "def dispatch_many(first: int, second: int, *, third: int, fourth: int, fifth: int, sixth: int, seventh: int) -> int:\n"
+            "    return first + second + third + fourth + fifth + sixth + seventh\n"
+        )
+        arity_total_viols = check_python.check_source(arity_total_src, "arity_total.py")
+        self.assertEqual([(v.rule, v.category, v.confidence) for v in arity_total_viols], [("CANON-03", "arity", "review-candidate")])
+        self.assertIn("project-owned", arity_total_viols[0].message)
+        self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_total_viols[0].message)
+
+        type_src = (
+            "def build_report(matrix: dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "    return ('ok', len(matrix), True, 1.0)\n"
+        )
+        type_viols = check_python.check_source(type_src, "types_cat.py")
+        self.assertEqual(
+            {(v.rule, v.category, v.confidence) for v in type_viols},
+            {
+                ("CANON-03", "generic-depth", "structural"),
+                ("CANON-03", "tuple-width", "structural"),
+            },
+        )
+
+        state_src = (
+            "class SyncState:\n"
+            "    is_loading: bool = False\n"
+            "    is_error: bool = False\n\n"
+            "def dashboard_facts() -> tuple[bool, bool]:\n"
+            "    is_loading = True\n"
+            "    has_error = False\n"
+            "    return is_loading, has_error\n"
+        )
+        state_viols = check_python.check_source(state_src, "state_cat.py")
+        self.assertEqual(len(state_viols), 2, msg=str(state_viols))
+        for viol in state_viols:
+            self.assertEqual((viol.rule, viol.category, viol.confidence), ("CANON-03", "state-candidate", "review-candidate"))
+            self.assertIn("Implicit state-machine candidate", viol.message)
+            self.assertIn("mutually exclusive", viol.message)
+            self.assertIn("orthogonal", viol.message)
+        self.assertIn("[scope: class SyncState]", state_viols[0].message)
+        self.assertIn("[scope: function dashboard_facts]", state_viols[1].message)
+
+        empty_catch_src = (
+            "def parse_num(raw_text: str) -> int:\n"
+            "    try:\n"
+            "        return int(raw_text)\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "    return 0\n\n"
+            "def parse_opt(raw_text: str) -> int | None:\n"
+            "    try:\n"
+            "        return int(raw_text)\n"
+            "    except:\n"
+            "        return None\n"
+        )
+        catch_viols = check_python.check_source(empty_catch_src, "catch_cat.py")
+        self.assertEqual(len(catch_viols), 2)
+        for viol in catch_viols:
+            self.assertEqual((viol.rule, viol.category, viol.confidence), ("LLM-02", "empty-catch", "review-candidate"))
+            self.assertIn("L0", viol.message)
+            self.assertIn("cleanup", viol.message)
+            self.assertIn("log", viol.message)
+
+        cleanup_ok = (
+            "def release_all(resources: list[object]) -> list[Exception]:\n"
+            "    errors: list[Exception] = []\n"
+            "    for resource in resources:\n"
+            "        try:\n"
+            "            resource.close()\n"
+            "        except Exception as exc:\n"
+            "            errors.append(exc)\n"
+            "    return errors\n"
+        )
+        self.assertEqual(check_python.check_source(cleanup_ok, "cleanup.py"), [])
+
+        non_bleed_state = (
+            '# topdown-ignore(CANON-03/state-candidate, reason="orthogonal facts")\n'
+            "def collect_facts(first: int, second: int, third: int, fourth: int) -> int:\n"
+            "    is_loading = True\n"
+            "    has_error = False\n"
+            "    return (first + second + third + fourth) if (is_loading or has_error) else 0\n"
+        )
+        self.assertEqual(
+            [(v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_state, "nb_state.py")],
+            [("CANON-03", "arity", "review-candidate")],
+        )
+
+        non_bleed_arity = (
+            '# topdown-ignore(CANON-03/arity, reason="fixed external callback")\n'
+            "def external_cb(first: int, second: int, third: int, fourth: int) -> tuple[int, int, int, int]:\n"
+            "    return (first, second, third, fourth)\n"
+        )
+        self.assertEqual(
+            [(v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_arity, "nb_arity.py")],
+            [("CANON-03", "tuple-width", "structural")],
+        )
+
+        checker = ROOT_DIR / "enforcement" / "check_python.py"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sample = Path(tmp_dir) / "labels.py"
+            sample.write_text(state_src + "\n" + empty_catch_src + "\n" + type_src + "\n" + arity_pos_src, encoding="utf-8")
+            proc = subprocess.run([sys.executable, str(checker), str(sample)], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("[CANON-03/state-candidate]", proc.stdout)
+            self.assertIn("[CANON-03/arity]", proc.stdout)
+            self.assertIn("[CANON-03/tuple-width]", proc.stdout)
+            self.assertIn("[CANON-03/generic-depth]", proc.stdout)
+            self.assertIn("[LLM-02/empty-catch]", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

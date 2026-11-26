@@ -1934,6 +1934,67 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(len(check_file_boundaries(bogus_bound, domain_file, cfg)), 1)
             self.assertEqual(check_file_boundaries(valid_bound, domain_file, cfg), [])
 
+    def test_canon03_type_complexity_categories_and_cli_labels(self) -> None:
+        from engine.analyzer import analyze_source
+
+        py_types = (
+            "def build_matrix(matrix: dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "    return ('ok', len(matrix), True, 1.0)\n\n"
+            '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
+            "def keep_deep(matrix: dict[str, dict[str, list[int]]]) -> tuple[int, int, int, int]:\n"
+            "    return (1, 2, 3, 4)\n"
+        )
+        py_viols = [v for v in analyze_source(py_types, "types_cat.py") if v.rule == "CANON-03"]
+        self.assertEqual(
+            [(v.line, v.category, v.confidence) for v in py_viols],
+            [
+                (1, "generic-depth", "structural"),
+                (1, "tuple-width", "structural"),
+                (5, "generic-depth", "structural"),
+            ],
+        )
+
+        ts_types = (
+            "export function badFn(matrix: Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
+            "  return [1, 2, 3, 4];\n"
+            "}\n"
+        )
+        ts_viols = [v for v in analyze_source(ts_types, "types_cat.ts") if v.rule == "CANON-03"]
+        self.assertEqual(
+            [(v.category, v.confidence) for v in ts_viols],
+            [("generic-depth", "structural"), ("tuple-width", "structural")],
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sample = Path(tmp_dir) / "type_labels.py"
+            sample.write_text(py_types, encoding="utf-8")
+            text_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", str(sample)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(text_proc.returncode, 1)
+            self.assertIn("[CANON-03/tuple-width]", text_proc.stdout)
+            self.assertIn("[CANON-03/generic-depth]", text_proc.stdout)
+
+            json_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--json", str(sample)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(json_proc.returncode, 1)
+            payload = json.loads(json_proc.stdout)
+            self.assertEqual(
+                [(entry["category"], entry["confidence"]) for entry in payload["violations"]],
+                [
+                    ("generic-depth", "structural"),
+                    ("tuple-width", "structural"),
+                    ("generic-depth", "structural"),
+                ],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

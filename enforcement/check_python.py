@@ -665,11 +665,11 @@ def check_class_state_machines(classes: list[ast.ClassDef], file_path: str) -> l
         unique_flags = collect_node_lifecycle_flags(cls_node)
         if len(unique_flags) >= 2:
             violations.append(
-                Violation(
+                build_state_candidate_violation(
                     file_path,
                     cls_node.lineno,
-                    "CANON-03",
-                    f"Implicit state machine ({', '.join(unique_flags)}) -> replace parallel lifecycle booleans with an explicit status Enum or Literal union.",
+                    scope=f"class {cls_node.name}",
+                    flags=unique_flags,
                 )
             )
     return violations
@@ -692,6 +692,8 @@ def check_type_complexity(functions: list[FuncNode], file_path: str) -> list[Vio
                     line_no,
                     "CANON-03",
                     f"Anonymous tuple type has {complexity.max_tuple_width} elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
+                    category="tuple-width",
+                    confidence="structural",
                 )
             )
         elif complexity.max_depth >= 3:
@@ -701,6 +703,8 @@ def check_type_complexity(functions: list[FuncNode], file_path: str) -> list[Vio
                     line_no,
                     "CANON-03",
                     f"Inline generic type nesting depth {complexity.max_depth} (max 2) -> extract a named type alias or domain type.",
+                    category="generic-depth",
+                    confidence="structural",
                 )
             )
     return violations
@@ -794,24 +798,25 @@ def check_function_rules(
             )
         )
     pos_count, total_count = count_parameters(fn_node)
-    if pos_count > MAX_POSITIONAL_ARGS:
-        violations.append(
-            Violation(
-                file_path,
-                fn_node.lineno,
-                "CANON-03",
-                f"'{fn_node.name}' has {pos_count} positional args (max {MAX_POSITIONAL_ARGS}) -> make extras keyword-only with '*'.",
+    arity_checks = (
+        (pos_count, MAX_POSITIONAL_ARGS, "positional", "use keyword-only '*' or named inputs"),
+        (total_count, MAX_TOTAL_ARGS, "total", "group inputs into a frozen dataclass or named structure"),
+    )
+    for count, limit, kind, advice in arity_checks:
+        if count > limit:
+            violations.append(
+                Violation(
+                    file_path,
+                    fn_node.lineno,
+                    "CANON-03",
+                    (
+                        f"'{fn_node.name}' has {count} {kind} args (max {limit}) "
+                        f'-> {advice} for project-owned APIs; keep fixed external callbacks intact with topdown-ignore(CANON-03/arity, reason="...").'
+                    ),
+                    category="arity",
+                    confidence="review-candidate",
+                )
             )
-        )
-    if total_count > MAX_TOTAL_ARGS:
-        violations.append(
-            Violation(
-                file_path,
-                fn_node.lineno,
-                "CANON-03",
-                f"'{fn_node.name}' has {total_count} total args (max {MAX_TOTAL_ARGS}) -> group related inputs into a frozen dataclass.",
-            )
-        )
     nesting = measure_max_nesting(fn_node)
     if nesting > MAX_NESTING_DEPTH:
         violations.append(
@@ -825,17 +830,38 @@ def check_function_rules(
     lifecycle_flags = collect_node_lifecycle_flags(fn_node)
     if len(lifecycle_flags) >= 2:
         violations.append(
-            Violation(
+            build_state_candidate_violation(
                 file_path,
                 fn_node.lineno,
-                "CANON-03",
-                f"Implicit state machine ({', '.join(lifecycle_flags)}) -> replace parallel lifecycle booleans with an explicit status Enum or Literal union.",
+                scope=f"function {fn_node.name}",
+                flags=lifecycle_flags,
             )
         )
     violations.extend(scan_body_violations(fn_node, file_path))
     if not is_test_file:
         violations.extend(scan_test_runner_branching(fn_node, file_path))
     return violations
+
+
+# [L3] Build State Candidate Violation
+def build_state_candidate_violation(
+    file_path: str,
+    line_no: int,
+    *,
+    scope: str,
+    flags: list[str],
+) -> Violation:
+    return Violation(
+        file_path,
+        line_no,
+        "CANON-03",
+        (
+            f"Implicit state-machine candidate [scope: {scope}] ({', '.join(flags)}) "
+            "-> unify only genuinely mutually exclusive lifecycle phases into an explicit Enum or Literal union; keep orthogonal facts separate."
+        ),
+        category="state-candidate",
+        confidence="review-candidate",
+    )
 
 
 # [L3] Parse CLI Arguments
@@ -1237,7 +1263,14 @@ def scan_body_violations(
         )
         if is_broad and (isinstance(only_stmt, ast.Pass) or is_empty_return):
             violations.append(
-                Violation(file_path, node.lineno, "LLM-02", "Broad exception handler silently swallows errors -> catch a specific exception or propagate to L0.")
+                Violation(
+                    file_path,
+                    node.lineno,
+                    "LLM-02",
+                    "Broad exception handler silently swallows errors -> catch a specific exception or propagate to L0; if isolating multi-resource cleanup/recovery, log or report failure so later cleanups still run.",
+                    category="empty-catch",
+                    confidence="review-candidate",
+                )
             )
     return violations
 

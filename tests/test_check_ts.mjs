@@ -1551,8 +1551,8 @@ test("violation category/confidence metadata, [RULE/category] rendering, reason 
   const bogusViols = mod.checkSource(bogusFn, "bogus.ts");
   assert.equal(bogusViols.length, 1);
   assert.equal(bogusViols[0].rule, "CANON-03");
-  assert.equal(bogusViols[0].category, null);
-  assert.equal(bogusViols[0].confidence, "structural");
+  assert.equal(bogusViols[0].category, "state-candidate");
+  assert.equal(bogusViols[0].confidence, "review-candidate");
   assert.equal(mod.checkSource(wrongCatClass, "wrong_cat.ts").length, 1);
 
   const tsMod = await mod.loadTypeScript();
@@ -1573,7 +1573,7 @@ test("violation category/confidence metadata, [RULE/category] rendering, reason 
     const nonBleedViols = mod.checkSourceWithAst(fnWithStateAndTuple, "non_bleed.ts", tsMod);
     assert.equal(nonBleedViols.length, 1, JSON.stringify(nonBleedViols));
     assert.equal(nonBleedViols[0].rule, "CANON-03");
-    assert.equal(nonBleedViols[0].category, null);
+    assert.equal(nonBleedViols[0].category, "tuple-width");
     assert.equal(nonBleedViols[0].confidence, "structural");
   }
 
@@ -1591,4 +1591,286 @@ test("violation category/confidence metadata, [RULE/category] rendering, reason 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("field-report CANON-03/state-candidate, scope boundary, tagged union, and category non-bleeding", async () => {
+  const { checkSource, loadTypeScript, checkSourceWithAst } = await import("../enforcement/check_ts.mjs");
+
+  const dashboardFacts = [
+    "export function dashboardFacts() {",
+    "  const isLoading = true;",
+    "  const hasError = false;",
+    "  return { isLoading, hasError };",
+    "}",
+  ].join("\n");
+  const svelteRuneStore = [
+    "export class CheckoutStore {",
+    "  isLoading = $state<boolean>(false);",
+    "  isError = $state<boolean>(false);",
+    "}",
+  ].join("\n");
+  const taggedUnionClean = [
+    "export type FetchStatus =",
+    '  | { kind: "idle" }',
+    '  | { kind: "loading" }',
+    '  | { kind: "error"; errorMessage: string }',
+    '  | { kind: "ready"; payloadCount: number };',
+    "export function describeStatus(status: FetchStatus): string {",
+    "  return status.kind;",
+    "}",
+  ].join("\n");
+  const topLevelConstants = [
+    "export const isLoading = true;",
+    "export const hasError = false;",
+  ].join("\n");
+
+  const heurFacts = checkSource(dashboardFacts, "facts.ts");
+  assert.equal(heurFacts.length, 1);
+  assert.equal(heurFacts[0].rule, "CANON-03");
+  assert.equal(heurFacts[0].category, "state-candidate");
+  assert.equal(heurFacts[0].confidence, "review-candidate");
+  assert.match(heurFacts[0].message, /\[scope: function\/block\]/);
+  assert.match(heurFacts[0].message, /Implicit state-machine candidate/);
+  assert.match(heurFacts[0].message, /mutually exclusive/);
+  assert.match(heurFacts[0].message, /orthogonal/);
+
+  const runeViols = checkSource(svelteRuneStore, "store.svelte.ts");
+  assert.equal(runeViols.length, 1);
+  assert.equal(runeViols[0].rule, "CANON-03");
+  assert.equal(runeViols[0].category, "state-candidate");
+  assert.equal(runeViols[0].confidence, "review-candidate");
+
+  assert.deepEqual(checkSource(taggedUnionClean, "status.ts"), []);
+  assert.deepEqual(checkSource(topLevelConstants, "top_const.ts"), []);
+
+  const tsMod = await loadTypeScript();
+  if (tsMod) {
+    assert.deepEqual(checkSourceWithAst(taggedUnionClean, "status.ts", tsMod), []);
+    assert.deepEqual(checkSourceWithAst(topLevelConstants, "top_const.ts", tsMod), []);
+
+    const nonBleedStateAndArity = [
+      '// topdown-ignore(CANON-03/state-candidate, reason="orthogonal dashboard facts")',
+      "export function collectFacts(firstArg: number, secondArg: number, thirdArg: number, fourthArg: number): [number, number, number, number] {",
+      "  const isLoading = true;",
+      "  const hasError = false;",
+      "  return isLoading && hasError ? [firstArg, secondArg, thirdArg, fourthArg] : [0, 0, 0, 0];",
+      "}",
+    ].join("\n");
+    const keptViols = checkSourceWithAst(nonBleedStateAndArity, "non_bleed_all.ts", tsMod);
+    assert.deepEqual(
+      keptViols.map((entry) => [entry.rule, entry.category, entry.confidence]),
+      [
+        ["CANON-03", "arity", "review-candidate"],
+        ["CANON-03", "tuple-width", "structural"],
+      ],
+    );
+  }
+});
+
+test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and abstract setters", async () => {
+  const { loadTypeScript, checkSourceWithAst } = await import("../enforcement/check_ts.mjs");
+  const tsMod = await loadTypeScript();
+  if (!tsMod) {
+    return;
+  }
+
+  const internalArity = [
+    "export function submitOrder(accountId: string, amountCents: number, currencyCode: string, retryLimit: number): number {",
+    "  return accountId.length + amountCents + currencyCode.length + retryLimit;",
+    "}",
+  ].join("\n");
+  const arityViols = checkSourceWithAst(internalArity, "arity.ts", tsMod);
+  assert.equal(arityViols.length, 1, JSON.stringify(arityViols));
+  assert.equal(arityViols[0].rule, "CANON-03");
+  assert.equal(arityViols[0].category, "arity");
+  assert.equal(arityViols[0].confidence, "review-candidate");
+  assert.match(arityViols[0].message, /project-owned/);
+  assert.match(arityViols[0].message, /topdown-ignore\(CANON-03\/arity/);
+
+  const fixedCallbackWithWideTupleAndDeepGeneric = [
+    '// topdown-ignore(CANON-03/arity, reason="fixed IPC callback signature")',
+    "export function onIpcMessage(",
+    "  channelName: string,",
+    "  senderId: number,",
+    "  payloadMap: Record<string, Map<string, Array<number>>>,",
+    "  ackFlags: number,",
+    "): [string, number, number, number] {",
+    "  return [channelName, senderId, payloadMap ? 1 : 0, ackFlags];",
+    "}",
+  ].join("\n");
+  const cbViols = checkSourceWithAst(fixedCallbackWithWideTupleAndDeepGeneric, "ipc.ts", tsMod);
+  assert.deepEqual(
+    cbViols.map((entry) => [entry.rule, entry.category, entry.confidence]),
+    [
+      ["CANON-03", "generic-depth", "structural"],
+      ["CANON-03", "tuple-width", "structural"],
+    ],
+  );
+
+  const boundDestructuredBad = "const renderBound = ({ e }) => e;\nconst renderArr = ([x]) => x;\nconst renderOmit = ([, z]) => z;\n";
+  const boundBadViols = checkSourceWithAst(boundDestructuredBad, "destruct_bad.ts", tsMod);
+  assert.deepEqual(
+    boundBadViols.map((entry) => [entry.rule, entry.line]),
+    [
+      ["LLM-03", 1],
+      ["LLM-03", 2],
+      ["LLM-03", 3],
+    ],
+  );
+  assert.match(boundBadViols[0].message, /'e'/);
+  assert.match(boundBadViols[1].message, /'x'/);
+  assert.match(boundBadViols[2].message, /'z'/);
+
+  const renamedKeyClean = [
+    "export function fallback(flagKey: unknown): number {",
+    "  return flagKey ? 1 : 0;",
+    "}",
+    "export const readEntry = ({ e: entry }: { e: number }): number => entry;",
+  ].join("\n");
+  assert.deepEqual(checkSourceWithAst(renamedKeyClean, "destruct_ok.ts", tsMod), []);
+
+  const renamedWithDefaultBadX = [
+    "export function fallback(flagKey: unknown): number {",
+    "  return flagKey ? 1 : 0;",
+    "}",
+    "export const readMixed = ({ e: entry, x = fallback(e) }: { e: number; x?: number }): number => entry + x;",
+  ].join("\n");
+  const mixedViols = checkSourceWithAst(renamedWithDefaultBadX, "destruct_mixed.ts", tsMod);
+  assert.equal(mixedViols.length, 1, JSON.stringify(mixedViols));
+  assert.equal(mixedViols[0].rule, "LLM-03");
+  assert.match(mixedViols[0].message, /'x'/);
+  assert.doesNotMatch(mixedViols[0].message, /'e'/);
+
+  const abstractAccessorsClean = [
+    "export abstract class BaseControl {",
+    "  abstract set value(v: string);",
+    "  abstract get label(): string;",
+    "}",
+  ].join("\n");
+  assert.deepEqual(checkSourceWithAst(abstractAccessorsClean, "abstract_acc.ts", tsMod), []);
+
+  const concreteSetterBad = [
+    "export class ConcreteControl {",
+    "  private current = '';",
+    "  set value(v: string) {",
+    "    this.current = v;",
+    "  }",
+    "}",
+  ].join("\n");
+  const setterViols = checkSourceWithAst(concreteSetterBad, "concrete_acc.ts", tsMod);
+  assert.equal(setterViols.length, 1, JSON.stringify(setterViols));
+  assert.equal(setterViols[0].rule, "LLM-03");
+  assert.match(setterViols[0].message, /'v'/);
+});
+
+test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup isolation", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const { checkSource, loadTypeScript, checkSourceWithAst } = await import("../enforcement/check_ts.mjs");
+
+  const emptyCatchSrc = [
+    "export function parseSafe(rawText: string): number {",
+    "  try {",
+    "    return Number(rawText);",
+    "  } catch (err) {}",
+    "  return 0;",
+    "}",
+  ].join("\n");
+  const heurViols = checkSource(emptyCatchSrc, "empty_catch.ts");
+  assert.equal(heurViols.length, 1);
+  assert.equal(heurViols[0].rule, "LLM-02");
+  assert.equal(heurViols[0].category, "empty-catch");
+  assert.equal(heurViols[0].confidence, "review-candidate");
+  assert.match(heurViols[0].message, /L0/);
+  assert.match(heurViols[0].message, /cleanup/);
+  assert.match(heurViols[0].message, /log/);
+
+  const cleanupHelperSource = [
+    "export async function releaseResources(firstResource: { release(): Promise<void> }, secondResource: { release(): Promise<void> }): Promise<void> {",
+    "  const errors: unknown[] = [];",
+    "  for (const resource of [firstResource, secondResource]) {",
+    "    try {",
+    "      await resource.release();",
+    "    } catch (err) {",
+    "      errors.push(err);",
+    "    }",
+    "  }",
+    "  if (errors.length > 0) {",
+    '    throw new AggregateError(errors, "Resource cleanup failed");',
+    "  }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(checkSource(cleanupHelperSource, "cleanup.ts"), []);
+
+  const tsMod = await loadTypeScript();
+  if (tsMod) {
+    const astViols = checkSourceWithAst(emptyCatchSrc, "empty_catch.ts", tsMod);
+    assert.equal(astViols.length, 1);
+    assert.equal(astViols[0].rule, "LLM-02");
+    assert.equal(astViols[0].category, "empty-catch");
+    assert.equal(astViols[0].confidence, "review-candidate");
+    assert.match(astViols[0].message, /L0/);
+    assert.match(astViols[0].message, /cleanup/);
+    assert.match(astViols[0].message, /log/);
+    assert.deepEqual(checkSourceWithAst(cleanupHelperSource, "cleanup.ts", tsMod), []);
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "topdown-ts-labels-"));
+  try {
+    const labelFile = path.join(tmpDir, "labels.ts");
+    const combinedSrc = [
+      emptyCatchSrc,
+      "export function dashboardFacts() {",
+      "  const isLoading = true;",
+      "  const hasError = false;",
+      "  return { isLoading, hasError };",
+      "}",
+    ].join("\n");
+    fs.writeFileSync(labelFile, combinedSrc, "utf8");
+    const heurCli = spawnSync(process.execPath, [checkerPath, "--backend=heuristic", labelFile], { encoding: "utf8" });
+    assert.equal(heurCli.status, 1);
+    assert.match(heurCli.stdout, /\[LLM-02\/empty-catch\]/);
+    assert.match(heurCli.stdout, /\[CANON-03\/state-candidate\]/);
+    if (tsMod) {
+      const astCli = spawnSync(process.execPath, [checkerPath, "--backend=ast", labelFile], { encoding: "utf8" });
+      assert.equal(astCli.status, 1);
+      assert.match(astCli.stdout, /\[LLM-02\/empty-catch\]/);
+      assert.match(astCli.stdout, /\[CANON-03\/state-candidate\]/);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  async function releaseResources(firstResource, secondResource) {
+    const errors = [];
+    for (const resource of [firstResource, secondResource]) {
+      try {
+        await resource.release();
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    if (errors.length > 0) {
+      throw new AggregateError(errors, "Resource cleanup failed");
+    }
+  }
+
+  const released = [];
+  const firstRejection = new Error("first teardown failed");
+  const resourceOne = {
+    async release() {
+      released.push("first-attempted");
+      throw firstRejection;
+    },
+  };
+  const resourceTwo = {
+    async release() {
+      released.push("second-released");
+    },
+  };
+  await assert.rejects(
+    () => releaseResources(resourceOne, resourceTwo),
+    (caught) => caught instanceof AggregateError && caught.errors.length === 1 && caught.errors[0] === firstRejection,
+  );
+  assert.deepEqual(released, ["first-attempted", "second-released"]);
 });

@@ -384,7 +384,10 @@ function checkTernariesAndEmptyCatches(cleaned, lines, filePath) {
       path: filePath,
       line: lineNo,
       rule: "LLM-02",
-      message: "Empty catch block silently swallows errors -> narrow and handle the error or propagate to L0.",
+      category: "empty-catch",
+      confidence: "review-candidate",
+      message:
+        "Empty catch block silently swallows errors -> narrow and handle or propagate to L0; if isolating multi-resource cleanup/recovery, log or report failure so later cleanups still run.",
     });
   }
   for (let idx = 0; idx < lines.length; idx += 1) {
@@ -442,19 +445,15 @@ function checkImplicitStateMachines(lines, filePath, { directives, rawLines, com
       line: scope.openLine,
       rule: "CANON-03",
       category: "state-candidate",
-      message: `Implicit state machine (${uniqueFlags.join(", ")}) -> replace parallel lifecycle booleans with an explicit discriminated union.`,
+      confidence: "review-candidate",
+      message: `Implicit state-machine candidate [scope: function/block] (${uniqueFlags.join(", ")}) -> unify only genuinely mutually exclusive lifecycle phases into an explicit discriminated union; keep orthogonal facts separate.`,
     };
     const isSuppressed = headerLines.some((lineNo) => {
       const directive = directives.get(lineNo);
       return Boolean(directive && matchesIgnoreRule(candidate, directive));
     });
     if (uniqueFlags.length >= 2 && !isSuppressed) {
-      violations.push({
-        path: filePath,
-        line: scope.openLine,
-        rule: "CANON-03",
-        message: candidate.message,
-      });
+      violations.push(candidate);
     }
   }
   return violations;
@@ -1485,6 +1484,8 @@ function checkAstTypeComplexity(allFunctions, filePath, { sf, tsMod }) {
         path: filePath,
         line,
         rule: "CANON-03",
+        category: "tuple-width",
+        confidence: "structural",
         message: `Anonymous tuple type has ${maxTupleWidth} elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.`,
       });
     } else if (maxDepth >= 3) {
@@ -1492,6 +1493,8 @@ function checkAstTypeComplexity(allFunctions, filePath, { sf, tsMod }) {
         path: filePath,
         line,
         rule: "CANON-03",
+        category: "generic-depth",
+        confidence: "structural",
         message: `Inline generic type nesting depth ${maxDepth} (max 2) -> extract a named type alias or domain type.`,
       });
     }
@@ -1786,7 +1789,9 @@ function checkAstFunctionRules(topFunctions, { sf, tsMod, filePath }) {
         path: filePath,
         line: entry.startLine,
         rule: "CANON-03",
-        message: `'${entry.name}' has ${entry.node.parameters.length} params (max ${MAX_POSITIONAL_ARGS}) -> group extras into a destructured options object.`,
+        category: "arity",
+        confidence: "review-candidate",
+        message: `'${entry.name}' has ${entry.node.parameters.length} params (max ${MAX_POSITIONAL_ARGS}) -> group extras into a destructured options object or named inputs for project-owned APIs; keep fixed external callbacks intact with topdown-ignore(CANON-03/arity, reason="...").`,
       });
     }
     violations.push(...scanAstFunctionBody(entry, { sf, tsMod, filePath }));
@@ -1821,7 +1826,15 @@ function scanAstFunctionBody(entry, { sf, tsMod, filePath }) {
     ) {
       violations.push({ path: filePath, line, rule: "CANON-05", message: "Nested ternary expression is banned -> replace with flat if/return guard clauses." });
     } else if (tsMod.isCatchClause(node) && node.block.statements.length === 0) {
-      violations.push({ path: filePath, line, rule: "LLM-02", message: "Empty catch block silently swallows errors -> handle or propagate to L0." });
+      violations.push({
+        path: filePath,
+        line,
+        rule: "LLM-02",
+        category: "empty-catch",
+        confidence: "review-candidate",
+        message:
+          "Empty catch block silently swallows errors -> handle or propagate to L0; if isolating multi-resource cleanup/recovery, log or report failure so later cleanups still run.",
+      });
     } else if (tsMod.isVariableDeclaration(node) && tsMod.isIdentifier(node.name) && (VAGUE_NOUNS.has(node.name.text) || (node.name.text.length === 1 && node.name.text !== "_"))) {
       violations.push({ path: filePath, line, rule: "LLM-03", message: `Vague or single-char variable '${node.name.text}' -> use a descriptive domain noun.` });
     }
@@ -1847,19 +1860,29 @@ function checkAstParameters(sf, { tsMod, filePath }) {
   const stack = [sf];
   while (stack.length > 0) {
     const node = stack.pop();
-    if (tsMod.isTypeNode(node) || tsMod.isTypeElement(node)) {
+    const isAccessor = tsMod.isGetAccessorDeclaration(node) || tsMod.isSetAccessorDeclaration(node);
+    if (tsMod.isTypeNode(node) || (tsMod.isTypeElement(node) && !isAccessor)) {
       continue;
     }
-    if ((tsMod.isFunctionDeclaration(node) || tsMod.isMethodDeclaration(node) || tsMod.isConstructorDeclaration(node)) && !node.body) {
+    if (
+      (tsMod.isFunctionDeclaration(node) ||
+        tsMod.isMethodDeclaration(node) ||
+        tsMod.isConstructorDeclaration(node) ||
+        isAccessor) &&
+      !node.body
+    ) {
       continue;
     }
-    if (tsMod.isParameter(node) && tsMod.isIdentifier(node.name) && isBadIdentifierName(node.name.text)) {
-      const paramLine = sf.getLineAndCharacterOfPosition(node.name.getStart(sf)).line + 1;
+    const badIdents = tsMod.isParameter(node)
+      ? collectBindingIdentifiers(node.name, tsMod).filter((ident) => isBadIdentifierName(ident.text))
+      : [];
+    for (const ident of badIdents) {
+      const paramLine = sf.getLineAndCharacterOfPosition(ident.getStart(sf)).line + 1;
       violations.push({
         path: filePath,
         line: paramLine,
         rule: "LLM-03",
-        message: `Vague or single-char parameter '${node.name.text}' -> use a descriptive domain noun.`,
+        message: `Vague or single-char parameter '${ident.text}' -> use a descriptive domain noun.`,
       });
     }
     node.forEachChild((child) => {
@@ -1867,6 +1890,28 @@ function checkAstParameters(sf, { tsMod, filePath }) {
     });
   }
   return violations;
+}
+
+// [L3] Collect Bound Parameter Identifiers
+function collectBindingIdentifiers(nameNode, tsMod) {
+  const identifiers = [];
+  const stack = [nameNode];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (tsMod.isIdentifier(current)) {
+      identifiers.push(current);
+      continue;
+    }
+    if (!tsMod.isObjectBindingPattern(current) && !tsMod.isArrayBindingPattern(current)) {
+      continue;
+    }
+    const children = [...current.elements]
+      .reverse()
+      .filter((elem) => tsMod.isBindingElement(elem))
+      .map((elem) => elem.name);
+    stack.push(...children);
+  }
+  return identifiers;
 }
 
 // [L3] Check Identifier Name Validity

@@ -850,6 +850,55 @@ class TestCheckRust(unittest.TestCase):
         self.assertEqual([v.rule for v in check_rust.check_source(wrong_cat_struct, "bad.rs")], ["CANON-03"])
         self.assertEqual([v.rule for v in check_rust.check_source(bogus_cat_struct, "bogus.rs")], ["CANON-03"])
 
+    def test_canon03_state_candidate_category_scope_and_guidance(self) -> None:
+        import tempfile
+
+        import check_rust
+
+        struct_and_fn = (
+            "pub struct SyncView {\n"
+            "    pub is_loading: bool,\n"
+            "    pub is_error: bool,\n"
+            "}\n\n"
+            "pub fn dashboard_facts() -> bool {\n"
+            "    let is_loading = true;\n"
+            "    let has_error = false;\n"
+            "    is_loading || has_error\n"
+            "}\n"
+        )
+        viols = check_rust.check_source(struct_and_fn, "facts.rs")
+        self.assertEqual(len(viols), 2, msg=str(viols))
+        for viol in viols:
+            self.assertEqual((viol.rule, viol.category, viol.confidence), ("CANON-03", "state-candidate", "review-candidate"))
+            self.assertIn("[scope: struct/block]", viol.message)
+            self.assertIn("Implicit state-machine candidate", viol.message)
+            self.assertIn("mutually exclusive", viol.message)
+            self.assertIn("orthogonal", viol.message)
+
+        enum_refactor = (
+            "pub enum FetchPhase {\n"
+            "    Idle,\n"
+            "    Loading,\n"
+            "    Error(String),\n"
+            "}\n\n"
+            "pub fn describe_phase(phase: &FetchPhase) -> &'static str {\n"
+            "    match phase {\n"
+            '        FetchPhase::Idle => "idle",\n'
+            '        FetchPhase::Loading => "loading",\n'
+            '        FetchPhase::Error(_) => "error",\n'
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(check_rust.check_source(enum_refactor, "phase.rs"), [])
+
+        checker = ROOT_DIR / "enforcement" / "check_rust.py"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sample = Path(tmp_dir) / "state.rs"
+            sample.write_text(struct_and_fn, encoding="utf-8")
+            proc = subprocess.run([sys.executable, str(checker), str(sample)], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("[CANON-03/state-candidate]", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

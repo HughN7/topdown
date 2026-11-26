@@ -92,6 +92,8 @@ def check_type_complexity(
                     line_no,
                     "CANON-03",
                     f"Anonymous tuple type has {complexity.max_tuple_width} elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
+                    category="tuple-width",
+                    confidence="structural",
                 )
             )
         elif complexity.max_depth >= 3:
@@ -101,6 +103,8 @@ def check_type_complexity(
                     line_no,
                     "CANON-03",
                     f"Inline generic type nesting depth {complexity.max_depth} (max 2) -> extract a named type alias or domain type.",
+                    category="generic-depth",
+                    confidence="structural",
                 )
             )
     return violations

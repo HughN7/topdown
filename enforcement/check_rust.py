@@ -237,8 +237,12 @@ def check_implicit_state_machines(
             file_path,
             open_line,
             "CANON-03",
-            f"Implicit state machine ({', '.join(unique_flags)}) -> replace parallel lifecycle booleans with an explicit Rust enum.",
+            (
+                f"Implicit state-machine candidate [scope: struct/block] ({', '.join(unique_flags)}) "
+                "-> unify only genuinely mutually exclusive lifecycle phases into an explicit Rust enum; keep orthogonal facts separate."
+            ),
             category="state-candidate",
+            confidence="review-candidate",
         )
         is_ignored = any(
             (directive := directives.get(check_line)) is not None
@@ -246,14 +250,7 @@ def check_implicit_state_machines(
             for check_line in header_lines
         )
         if len(unique_flags) >= 2 and not is_ignored:
-            violations.append(
-                Violation(
-                    file_path,
-                    open_line,
-                    "CANON-03",
-                    candidate.message,
-                )
-            )
+            violations.append(candidate)
     return violations
 
 
