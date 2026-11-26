@@ -1,0 +1,253 @@
+import builtins
+import io
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
+
+class TestManagedDocsAndPrompts(unittest.TestCase):
+    def test_build_and_upsert_managed_block_preserves_surrounding_prose(self) -> None:
+        from engine.managed_docs import (
+            END_MARKER,
+            START_MARKER,
+            build_agents_managed_block,
+            upsert_managed_agents_block,
+        )
+
+        block = build_agents_managed_block(
+            languages=("python", "typescript"),
+            packs=("core/base.md", "languages/python.md", "languages/typescript.md"),
+            verify_commands=("pytest -q", "npm test"),
+            pure_dirs=("src/core",),
+            shell_dirs=("src/api",),
+        )
+        lines = block.splitlines()
+        self.assertEqual(lines[0], START_MARKER)
+        self.assertEqual(lines[-1], END_MARKER)
+        self.assertLessEqual(len(lines), 30)
+        self.assertIn("Topdown Architecture Rules", block)
+        self.assertIn("Question & complete first", block)
+        self.assertIn("python, typescript", block)
+        self.assertIn("core/base.md", block)
+        self.assertIn("pure_dirs=src/core", block)
+        self.assertIn("shell_dirs=src/api", block)
+        self.assertIn("pytest -q", block)
+        for cli_token in (
+            "topdown --outline",
+            "topdown --xray",
+            "topdown --changed",
+            "topdown --receipt",
+            "topdown rules",
+            "topdown setup",
+            "topdown uninstall",
+        ):
+            self.assertIn(cli_token, block)
+
+        minimal_block = build_agents_managed_block(
+            languages=("python",),
+            packs=("core/base.md", "languages/python.md"),
+            verify_commands=(),
+        )
+        self.assertLessEqual(len(minimal_block.splitlines()), 30)
+        self.assertNotIn("pure_dirs", minimal_block)
+        self.assertNotIn("Suggested verify", minimal_block)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            agents_path = Path(tmp_dir) / "AGENTS.md"
+
+            self.assertEqual(upsert_managed_agents_block(agents_path, block, dry_run=True), "would_create")
+            self.assertFalse(agents_path.exists())
+
+            self.assertEqual(upsert_managed_agents_block(agents_path, block), "created")
+            self.assertEqual(agents_path.read_text(encoding="utf-8"), block + "\n")
+            self.assertEqual(upsert_managed_agents_block(agents_path, block), "unchanged")
+
+            agents_path.write_text("# Team Guide\n\nKeep commits small.\n", encoding="utf-8")
+            self.assertEqual(upsert_managed_agents_block(agents_path, block, dry_run=True), "would_update")
+            self.assertEqual(agents_path.read_text(encoding="utf-8"), "# Team Guide\n\nKeep commits small.\n")
+
+            self.assertEqual(upsert_managed_agents_block(agents_path, block), "updated")
+            appended = agents_path.read_text(encoding="utf-8")
+            self.assertEqual(appended, "# Team Guide\n\nKeep commits small.\n\n" + block + "\n")
+
+            surrounded = "# Header\n\nIntro line.\n\n" + block + "\n\n## Footer\n\nTail note.\n"
+            agents_path.write_text(surrounded, encoding="utf-8")
+            self.assertEqual(upsert_managed_agents_block(agents_path, block), "unchanged")
+
+            updated_block = build_agents_managed_block(
+                languages=("python", "rust"),
+                packs=("core/base.md", "languages/python.md", "languages/rust.md"),
+                verify_commands=("cargo test",),
+            )
+            self.assertEqual(upsert_managed_agents_block(agents_path, updated_block, dry_run=True), "would_update")
+            self.assertEqual(agents_path.read_text(encoding="utf-8"), surrounded)
+
+            self.assertEqual(upsert_managed_agents_block(agents_path, updated_block), "updated")
+            after_update = agents_path.read_text(encoding="utf-8")
+            self.assertTrue(after_update.startswith("# Header\n\nIntro line.\n\n"))
+            self.assertTrue(after_update.endswith("\n\n## Footer\n\nTail note.\n"))
+            self.assertIn("cargo test", after_update)
+            self.assertNotIn("pytest -q", after_update)
+            self.assertEqual(upsert_managed_agents_block(agents_path, updated_block), "unchanged")
+
+    def test_corrupted_or_reversed_markers_raise_value_error_without_writing(self) -> None:
+        from engine.managed_docs import (
+            END_MARKER,
+            START_MARKER,
+            build_agents_managed_block,
+            remove_managed_agents_block,
+            upsert_managed_agents_block,
+        )
+
+        block = build_agents_managed_block(
+            languages=("python",),
+            packs=("core/base.md", "languages/python.md"),
+            verify_commands=(),
+        )
+        corrupted_payloads = [
+            f"# Notes\n{START_MARKER}\norphan start\n",
+            f"# Notes\n{END_MARKER}\norphan end\n",
+            f"# Notes\n{END_MARKER}\nreversed\n{START_MARKER}\n",
+            f"{START_MARKER}\na\n{END_MARKER}\n{START_MARKER}\nb\n{END_MARKER}\n",
+        ]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            for idx, bad_content in enumerate(corrupted_payloads):
+                target = Path(tmp_dir) / f"AGENTS_{idx}.md"
+                target.write_bytes(bad_content.encode("utf-8"))
+                original_bytes = target.read_bytes()
+
+                with self.assertRaises(ValueError):
+                    upsert_managed_agents_block(target, block, dry_run=True)
+                with self.assertRaises(ValueError):
+                    upsert_managed_agents_block(target, block)
+                self.assertEqual(target.read_bytes(), original_bytes)
+
+                with self.assertRaises(ValueError):
+                    remove_managed_agents_block(target, dry_run=True)
+                with self.assertRaises(ValueError):
+                    remove_managed_agents_block(target)
+                self.assertEqual(target.read_bytes(), original_bytes)
+
+    def test_remove_managed_agents_block_and_cursor_mdc(self) -> None:
+        from engine.managed_docs import (
+            build_agents_managed_block,
+            build_cursor_rule_mdc,
+            remove_managed_agents_block,
+        )
+
+        block = build_agents_managed_block(
+            languages=("python",),
+            packs=("core/base.md", "languages/python.md"),
+            verify_commands=("python -m unittest",),
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            missing = Path(tmp_dir) / "MISSING.md"
+            self.assertEqual(remove_managed_agents_block(missing), "missing")
+
+            plain = Path(tmp_dir) / "PLAIN.md"
+            plain.write_text("# Plain Doc\n\nNo markers here.\n", encoding="utf-8")
+            self.assertEqual(remove_managed_agents_block(plain), "unchanged")
+            self.assertEqual(plain.read_text(encoding="utf-8"), "# Plain Doc\n\nNo markers here.\n")
+
+            mixed = Path(tmp_dir) / "AGENTS.md"
+            mixed_text = "# Header\n\nBefore.\n\n" + block + "\n\n## Footer\n\nAfter.\n"
+            mixed.write_text(mixed_text, encoding="utf-8")
+            self.assertEqual(remove_managed_agents_block(mixed, dry_run=True), "would_remove")
+            self.assertEqual(mixed.read_text(encoding="utf-8"), mixed_text)
+            self.assertEqual(remove_managed_agents_block(mixed), "removed")
+            self.assertEqual(mixed.read_text(encoding="utf-8"), "# Header\n\nBefore.\n\n## Footer\n\nAfter.\n")
+
+            only_block = Path(tmp_dir) / "ONLY.md"
+            only_block.write_text(block + "\n", encoding="utf-8")
+            self.assertEqual(remove_managed_agents_block(only_block), "removed")
+            self.assertEqual(only_block.read_text(encoding="utf-8"), "")
+
+        mdc = build_cursor_rule_mdc(("core/base.md", "languages/python.md"))
+        self.assertTrue(mdc.startswith("---\n"))
+        self.assertIn("alwaysApply: true", mdc)
+        self.assertIn("core/base.md", mdc)
+        self.assertIn("languages/python.md", mdc)
+        self.assertIn("topdown rules", mdc)
+        self.assertIn("--outline", mdc)
+        self.assertIn("--xray", mdc)
+        self.assertIn("--receipt", mdc)
+
+    def test_prompts_fallback_without_questionary(self) -> None:
+        sys.modules.pop("questionary", None)
+        import engine.prompts as prompts
+
+        self.assertNotIn("questionary", sys.modules)
+
+        with mock.patch.object(sys.stdin, "isatty", return_value=True), mock.patch.object(
+            sys.stdout, "isatty", return_value=False
+        ):
+            self.assertFalse(prompts.is_interactive_tty())
+        with mock.patch.object(sys.stdin, "isatty", return_value=True), mock.patch.object(
+            sys.stdout, "isatty", return_value=True
+        ):
+            self.assertTrue(prompts.is_interactive_tty())
+
+        with mock.patch.dict(sys.modules, {"questionary": None}):
+            with mock.patch.object(builtins, "input", side_effect=["", "n", "maybe", "yes"]):
+                with mock.patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertTrue(prompts.ask_confirm("Continue?", default=True))
+                    self.assertFalse(prompts.ask_confirm("Continue?", default=True))
+                    self.assertTrue(prompts.ask_confirm("Continue?", default=False))
+
+            choices = (("local", "Project local"), ("global", "User global"))
+            with mock.patch.object(builtins, "input", side_effect=["", "2", "9", "1"]):
+                with mock.patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "local")
+                    self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "global")
+                    self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "local")
+
+            agents = (
+                ("antigravity", "Antigravity"),
+                ("claude", "Claude Code"),
+                ("cursor", "Cursor"),
+            )
+            with mock.patch.object(builtins, "input", side_effect=["", "1,3", "bad", "2"]):
+                with mock.patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertEqual(
+                        prompts.ask_checkbox("Harnesses?", agents, defaults=("antigravity",)),
+                        ("antigravity",),
+                    )
+                    self.assertEqual(
+                        prompts.ask_checkbox("Harnesses?", agents, defaults=("antigravity",)),
+                        ("antigravity", "cursor"),
+                    )
+                    self.assertEqual(
+                        prompts.ask_checkbox("Harnesses?", agents, defaults=("antigravity",)),
+                        ("claude",),
+                    )
+
+            with mock.patch.object(builtins, "input", side_effect=KeyboardInterrupt):
+                with mock.patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertIsNone(prompts.ask_confirm("Cancel?"))
+            with mock.patch.object(builtins, "input", side_effect=EOFError):
+                with mock.patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertIsNone(prompts.ask_select("Cancel?", choices))
+            with mock.patch.object(builtins, "input", side_effect=EOFError):
+                with mock.patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertIsNone(prompts.ask_checkbox("Cancel?", agents))
+
+        fake_questionary = types.SimpleNamespace(
+            Choice=lambda title, value, checked=False: (title, value, checked),
+            confirm=lambda message, default=True: types.SimpleNamespace(ask=lambda: False),
+            select=lambda message, choices, default=None: types.SimpleNamespace(ask=lambda: "global"),
+            checkbox=lambda message, choices: types.SimpleNamespace(ask=lambda: None),
+        )
+        with mock.patch.dict(sys.modules, {"questionary": fake_questionary}):
+            self.assertFalse(prompts.ask_confirm("Use questionary?", default=True))
+            self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "global")
+            self.assertIsNone(prompts.ask_checkbox("Harnesses?", agents, defaults=("antigravity",)))
+
+
+if __name__ == "__main__":
+    unittest.main()
