@@ -1756,6 +1756,12 @@ class TestUniversalEngine(unittest.TestCase):
             structural_idx = next(idx for idx, line in enumerate(receipt_lines) if "**Structural Compliance**" in line)
             self.assertIn("| **Coverage & Scope** | tree-sitter |", receipt_lines[structural_idx + 1])
             self.assertIn("2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)", receipt_lines[structural_idx + 1])
+            surface_idx = next(idx for idx, line in enumerate(receipt_lines) if "**Verification Surface**" in line)
+            self.assertEqual(
+                receipt_lines[surface_idx],
+                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI); compile-only or mocked I/O is INCONCLUSIVE |",
+            )
+            self.assertIn("| **Not Statically Verified** | Advisory |", receipt_lines[surface_idx + 1])
 
             text_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", str(mixed_dir)],
@@ -2188,6 +2194,168 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(valid_directives[5].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
         self.assertFalse(valid_directives[5].is_wildcard)
         self.assertEqual([v for v in analyze_source(valid_src, "valid.py") if v.rule == "CANON-03"], [])
+
+    def test_surface_classifier_and_pure_vs_l0_receipt_surfaces(self) -> None:
+        from engine.surface import FileSurface, classify_verification_surface, collect_file_surface
+
+        self.assertEqual(
+            classify_verification_surface(()),
+            ("Advisory", "0 source files matched; no executable surface changes analyzed"),
+        )
+        pure_l1_l2_py = (
+            "# [L1] Pure workflow\n"
+            "def compute_total(amount_cents: int) -> int:\n"
+            "    return add_margin(amount_cents)\n\n"
+            "# [L2] Pure rule\n"
+            "def add_margin(amount_cents: int) -> int:\n"
+            "    return amount_cents + 25\n"
+        )
+        explicit_l0_py = (
+            "# [L0] CLI entrypoint\n"
+            "def run_job(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        four_tier_untagged_py = (
+            "def step_l0(val: int) -> int:\n    return step_l1(val)\n\n"
+            "def step_l1(val: int) -> int:\n    return step_l2(val)\n\n"
+            "def step_l2(val: int) -> int:\n    return step_l3(val)\n\n"
+            "def step_l3(val: int) -> int:\n    return val + 1\n"
+        )
+        pure_surface = collect_file_surface(pure_l1_l2_py, Path("domain/rules.py"), None)
+        self.assertEqual(pure_surface, FileSurface(Path("domain/rules.py"), False, False, False, False))
+        self.assertEqual(
+            classify_verification_surface((pure_surface,)),
+            ("Advisory", "Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)"),
+        )
+        self.assertTrue(collect_file_surface(explicit_l0_py, Path("cli.py"), None).has_l0_tag_or_entry)
+        self.assertTrue(collect_file_surface(four_tier_untagged_py, Path("chain.py"), None).has_l0_tag_or_entry)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            pure_file = root / "rules.py"
+            pure_file.write_text(pure_l1_l2_py, encoding="utf-8")
+            pure_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(pure_file)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(pure_proc.returncode, 0, msg=pure_proc.stderr + pure_proc.stdout)
+            pure_lines = pure_proc.stdout.splitlines()
+            surf_idx = next(idx for idx, line in enumerate(pure_lines) if "**Verification Surface**" in line)
+            self.assertEqual(
+                pure_lines[surf_idx],
+                "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
+            )
+            self.assertIn("| **Not Statically Verified** | Advisory |", pure_lines[surf_idx + 1])
+
+            (root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+            pure_file.write_text(four_tier_untagged_py, encoding="utf-8")
+            chain_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(pure_file)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(chain_proc.returncode, 0, msg=chain_proc.stderr + chain_proc.stdout)
+            self.assertIn(
+                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |",
+                chain_proc.stdout,
+            )
+
+    def test_surface_lazy_import_and_receipt_stats_default(self) -> None:
+        import io
+        from unittest import mock
+
+        from engine import cli
+        from engine.coverage import CoverageStats
+
+        default_receipt = cli.format_verification_receipt(
+            cli.ReceiptStats(0, 0, False, 0, CoverageStats(0, 0, (), 0, 0, ())), []
+        )
+        self.assertIn(
+            "| **Verification Surface** | Advisory | 0 source files matched; no executable surface changes analyzed |",
+            default_receipt,
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sample = Path(tmp_dir) / "pure.py"
+            sample.write_text("def add_one(amount: int) -> int:\n    return amount + 1\n", encoding="utf-8")
+            with (
+                mock.patch.dict(sys.modules),
+                mock.patch.object(sys, "argv", ["topdown", "--json", str(sample)]),
+                mock.patch.object(sys, "stdout", io.StringIO()),
+            ):
+                sys.modules.pop("engine.surface", None)
+                self.assertEqual(cli.main(), 0)
+                self.assertNotIn("engine.surface", sys.modules)
+
+    def test_surface_ui_io_and_standalone_shell_dirs_receipt(self) -> None:
+        from engine.surface import UI_SURFACE_EXTENSIONS, FileSurface, classify_verification_surface, collect_file_surface
+
+        self.assertEqual(UI_SURFACE_EXTENSIONS, frozenset({".svelte", ".tsx", ".jsx"}))
+        io_only_py = (
+            "import httpx\n\n"
+            "# [L1] Pure-tagged caller still importing I/O\n"
+            "def load_quote(code: str) -> str:\n"
+            "    return code\n"
+        )
+        self.assertTrue(collect_file_surface(io_only_py, Path("client.py"), None).has_io_import)
+        tsx_surface = collect_file_surface("export function Badge() { return null; }\n", Path("Badge.tsx"), None)
+        self.assertEqual(tsx_surface, FileSurface(Path("Badge.tsx"), False, False, True, False))
+        self.assertEqual(
+            classify_verification_surface((tsx_surface,)),
+            ("Advisory", "Executable L0/UI/boundary run required (touched: 1 UI); compile-only or mocked I/O is INCONCLUSIVE"),
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            (root / "topdown.toml").write_text(
+                '[boundaries]\nshell_dirs = ["src/adapters"]\n',
+                encoding="utf-8",
+            )
+            adapter_file = root / "src" / "adapters" / "gateway.py"
+            adapter_file.parent.mkdir(parents=True)
+            adapter_file.write_text(
+                "# [L1] Adapter helper\n"
+                "def format_payload(raw_text: str) -> str:\n"
+                "    return raw_text.strip()\n",
+                encoding="utf-8",
+            )
+            pure_with_io = root / "src" / "domain" / "rates.py"
+            pure_with_io.parent.mkdir(parents=True)
+            pure_with_io.write_text(io_only_py, encoding="utf-8")
+            ui_file = root / "src" / "ui" / "Panel.tsx"
+            ui_file.parent.mkdir(parents=True)
+            ui_file.write_text("export function Panel() { return null; }\n", encoding="utf-8")
+
+            shell_only_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(adapter_file)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(shell_only_proc.returncode, 0, msg=shell_only_proc.stderr + shell_only_proc.stdout)
+            self.assertIn(
+                "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
+                shell_only_proc.stdout,
+            )
+            self.assertIn(
+                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |",
+                shell_only_proc.stdout,
+            )
+
+            mixed_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(root)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(mixed_proc.returncode, 0, msg=mixed_proc.stderr + mixed_proc.stdout)
+            self.assertNotIn("CANON-02 violations", mixed_proc.stdout)
+            self.assertIn(
+                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI, 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |",
+                mixed_proc.stdout,
+            )
 
 
 if __name__ == "__main__":

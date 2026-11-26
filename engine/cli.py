@@ -7,6 +7,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from engine.coverage import (
     SKIP_DIRS,
@@ -44,6 +45,15 @@ class ReceiptStats:
     pure_dirs_count: int
     coverage: CoverageStats
     changed_filter: str | None = None
+    surfaces: tuple[object, ...] = ()
+
+
+class TargetAnalysis(NamedTuple):
+    """Collected structural violations, waiver count, and surface signals for a scan."""
+
+    violations: list[object]
+    waivers: int
+    surfaces: tuple[object, ...]
 
 
 # [L0]
@@ -89,8 +99,8 @@ def main() -> int:
         return run_engine_xray(
             targets, boundary_cfg, coverage=coverage, as_json=options.as_json, changed_filter=options.changed_ref
         )
-    all_violations, waiver_count, run_error = analyze_target_files(
-        targets, boundary_cfg, count_waivers=options.receipt
+    analysis, run_error = analyze_target_files(
+        targets, boundary_cfg, count_waivers=options.receipt, collect_surfaces=options.receipt
     )
     if run_error is not None:
         print(run_error, file=sys.stderr)
@@ -98,16 +108,17 @@ def main() -> int:
     if options.receipt:
         receipt_stats = ReceiptStats(
             files_checked=coverage.files_checked,
-            waivers=waiver_count,
+            waivers=analysis.waivers,
             boundaries_enabled=boundary_cfg is not None and bool(boundary_cfg.pure_dirs),
             pure_dirs_count=len(boundary_cfg.pure_dirs) if boundary_cfg is not None else 0,
             coverage=coverage,
             changed_filter=options.changed_ref,
+            surfaces=analysis.surfaces,
         )
-        print(format_verification_receipt(receipt_stats, all_violations))
+        print(format_verification_receipt(receipt_stats, analysis.violations))
     else:
-        emit_violations(all_violations, coverage, as_json=options.as_json, changed_filter=options.changed_ref)
-    return 1 if all_violations else 0
+        emit_violations(analysis.violations, coverage, as_json=options.as_json, changed_filter=options.changed_ref)
+    return 1 if analysis.violations else 0
 
 
 # [L0]
@@ -186,16 +197,23 @@ def analyze_target_files(
     boundary_cfg: object,
     *,
     count_waivers: bool,
-) -> tuple[list[object], int, str | None]:
+    collect_surfaces: bool = False,
+) -> tuple[TargetAnalysis, str | None]:
     from engine.analyzer import analyze_source
     from engine.boundaries import BoundaryConfig, check_file_boundaries
     from engine.svelte import SvelteParseError
 
+    surface_collector = None
+    if collect_surfaces:
+        from engine.surface import collect_file_surface
+
+        surface_collector = collect_file_surface
     cfg = boundary_cfg if isinstance(boundary_cfg, BoundaryConfig) else None
     require_tier_tags = cfg.require_tier_tags if cfg is not None else True
     has_boundaries = cfg is not None and bool(cfg.pure_dirs)
     all_violations: list[object] = []
     waiver_count = 0
+    surfaces: list[object] = []
     for file_path in targets.files:
         try:
             source_text = file_path.read_text(encoding="utf-8")
@@ -207,17 +225,21 @@ def analyze_target_files(
             )
             all_violations.extend(file_violations + boundary_violations)
             waiver_count += count_waiver_comments(source_text) if count_waivers else 0
+            surface_entry = surface_collector(source_text, file_path, cfg) if surface_collector is not None else None
+            surfaces.extend((surface_entry,) if surface_entry is not None else ())
         except (OSError, UnicodeDecodeError) as exc:
-            return [], 0, f"Error reading {file_path}: {exc}"
+            return TargetAnalysis([], 0, ()), f"Error reading {file_path}: {exc}"
         except SvelteParseError as exc:
-            return [], 0, str(exc)
+            return TargetAnalysis([], 0, ()), str(exc)
         except Exception as exc:
-            return [], 0, f"Engine error on {file_path}: {exc}"
-    return all_violations, waiver_count, None
+            return TargetAnalysis([], 0, ()), f"Engine error on {file_path}: {exc}"
+    return TargetAnalysis(all_violations, waiver_count, tuple(surfaces)), None
 
 
 # [L1]
 def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -> str:
+    from engine.surface import FileSurface, classify_verification_surface
+
     boundary_violations = [entry for entry in violations if getattr(entry, "rule", "") == "CANON-02"]
     if boundary_violations:
         boundary_status = "FAIL"
@@ -232,6 +254,8 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
     structural_status = "FAIL" if violations else "PASS"
     coverage_detail = format_coverage_details(stats.coverage)
     scope_suffix = f" (changed filter: {stats.changed_filter})" if stats.changed_filter is not None else ""
+    typed_surfaces = tuple(entry for entry in stats.surfaces if isinstance(entry, FileSurface))
+    surface_status, surface_detail = classify_verification_surface(typed_surfaces)
     raw_not_proven = ", ".join(stats.coverage.not_proven)
     not_proven_detail = f"{raw_not_proven[0].upper()}{raw_not_proven[1:]}" if raw_not_proven else "None"
     lines = [
@@ -243,6 +267,7 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
         f"| **Coverage & Scope** | tree-sitter | {coverage_detail} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | Explicit `topdown-ignore` annotations across checked files |",
         f"| **Boundary Integrity (`CANON-02`)** | {boundary_status} | {boundary_detail} |",
+        f"| **Verification Surface** | {surface_status} | {surface_detail} |",
         f"| **Not Statically Verified** | Advisory | {not_proven_detail} |",
     ]
     if violations:
