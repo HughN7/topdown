@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from tree_sitter_language_pack import get_parser
 
-SVELTE_PARTIAL_SCOPE = "svelte-script-only: markup/CSS/runes not analyzed"
+from engine.specs import SVELTE_PARTIAL_SCOPE
 
 
 class SvelteParseError(Exception):
@@ -36,11 +36,8 @@ def extract_svelte_scripts(source: str, file_path: str) -> list[SvelteScriptBloc
 
     blocks: list[SvelteScriptBlock] = []
     seen_kinds: set[str] = set()
-    stack: list[Any] = [tree.root_node]
-    while stack:
-        node = stack.pop()
+    for node in tree.root_node.children:
         if node.type != "script_element":
-            stack.extend(reversed(node.children))
             continue
         block = build_script_block(node, file_path)
         if block.kind in seen_kinds:
@@ -92,6 +89,7 @@ def parse_script_tag_attrs(
 ) -> tuple[Literal["instance", "module"], Literal["javascript", "typescript"]]:
     """Parse kind and language attributes from a Svelte <script> start tag."""
     is_module = False
+    has_lang_attr = False
     raw_lang: str | None = None
     attr_nodes = [child for child in start_tag.children if child.type == "attribute"]
     for attr in attr_nodes:
@@ -113,11 +111,17 @@ def parse_script_tag_attrs(
         if attr_name == "module" or (attr_name == "context" and attr_value == "module"):
             is_module = True
         elif attr_name == "lang":
+            has_lang_attr = True
             raw_lang = attr_value
 
     kind: Literal["instance", "module"] = "module" if is_module else "instance"
-    if raw_lang is None:
+    if not has_lang_attr:
         return kind, "javascript"
+    if raw_lang is None:
+        tag_line = int(start_tag.start_point[0]) + 1
+        raise SvelteParseError(
+            f'{file_path}:{tag_line}: Unsupported valueless <script lang> attribute in Svelte component.'
+        )
     normalized = raw_lang.strip().lower()
     if normalized in ("js", "javascript"):
         return kind, "javascript"

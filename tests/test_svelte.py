@@ -130,7 +130,7 @@ class TestSvelteExtractor(unittest.TestCase):
             extract_svelte_scripts(malformed, "BrokenTag.svelte")
         self.assertIn("BrokenTag.svelte", str(ctx.exception))
 
-    def test_unsupported_script_language_raises_parse_error(self) -> None:
+    def test_unsupported_script_language_and_valueless_lang_raise_parse_error(self) -> None:
         from engine.svelte import SvelteParseError, extract_svelte_scripts
 
         coffee = '<script lang="coffee">\nx = 1\n</script>\n'
@@ -138,6 +138,29 @@ class TestSvelteExtractor(unittest.TestCase):
             extract_svelte_scripts(coffee, "Coffee.svelte")
         self.assertIn("coffee", str(ctx.exception))
         self.assertIn("Coffee.svelte", str(ctx.exception))
+
+        valueless = '<script lang>\nconst x = 1;\n</script>\n'
+        with self.assertRaises(SvelteParseError) as valueless_ctx:
+            extract_svelte_scripts(valueless, "Valueless.svelte")
+        self.assertIn("Valueless.svelte", str(valueless_ctx.exception))
+
+    def test_svelte_head_nested_script_tags_are_ignored(self) -> None:
+        from engine.svelte import extract_svelte_scripts
+
+        head_with_ld_json = (
+            "<svelte:head>\n"
+            '  <script type="application/ld+json">{"@type":"WebPage"}</script>\n'
+            "</svelte:head>\n"
+            '<script lang="ts">\n'
+            "  export const pageTitle = 'Home';\n"
+            "</script>\n"
+            "<main>{pageTitle}</main>\n"
+        )
+        blocks = extract_svelte_scripts(head_with_ld_json, "Page.svelte")
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0].kind, "instance")
+        self.assertEqual(blocks[0].lang, "typescript")
+        self.assertIn("pageTitle", blocks[0].padded_source)
 
     def test_duplicate_instance_or_module_scripts_raise_parse_error(self) -> None:
         from engine.svelte import SvelteParseError, extract_svelte_scripts

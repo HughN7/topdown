@@ -197,9 +197,14 @@ def build_init_manifest(scan: RepoScan, toml_status: str) -> dict[str, object]:
             ]
         }
     }
+    hook_step = (
+        "Wire enforcement/run_hook.py into your agent PostToolUse hook config (automatically routes .svelte edits to engine.cli)."
+        if "svelte" in scan.frameworks
+        else "Wire enforcement/run_hook.py into your agent PostToolUse hook config."
+    )
     next_steps = [
         f"Add {', '.join(packs)} to AGENTS.md (or CLAUDE.md / .cursor/rules).",
-        "Wire enforcement/run_hook.py into your agent PostToolUse hook config.",
+        hook_step,
         "Optionally uncomment pure_dirs/shell_dirs in topdown.toml to enforce CANON-02 boundaries.",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
     ]

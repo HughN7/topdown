@@ -29,6 +29,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 |---|---|---|---|---|---|
 | **Python** | [`python.md`](languages/python.md) | Ruff | Stdlib AST (`check_python.py`) | Yes | Safe subset (`--fix` / `--dry-run`) |
 | **TypeScript / JS** | [`typescript.md`](languages/typescript.md) | Oxlint / ESLint | Heuristic / Optional TS AST (`check_ts.mjs`) | Yes | Safe subset (`--backend=ast`) |
+| **Svelte (`.svelte`)** | [`typescript.md`](languages/typescript.md) + [`svelte-state.md`](zones/svelte-state.md) | — *(script checks via `engine/`)* | Route via `engine.cli` / `run_hook.py` | Yes *(`<script>` / `<script module>` only)* | No *(markup/CSS/runes unanalyzed)* |
 | **Rust** | [`rust.md`](languages/rust.md) | Clippy | Heuristic (`check_rust.py`) | Yes | No *(requires AST rewriter)* |
 | **Swift** | [`swift.md`](languages/swift.md) | SwiftLint | Linter-only | Yes | No *(requires AST rewriter)* |
 | **Go** | *(use `core/base.md`)* | golangci-lint | Linter-only | Yes | No *(requires AST rewriter)* |
@@ -39,26 +40,27 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 
 ### Optional: Universal Tree-sitter Engine & Opt-In `CANON-02` Boundaries
 
-If you want one real AST engine across Python, TypeScript/JS, Rust, Swift, and Go—or opt-in cross-file I/O boundary checks—run or install it directly from GitHub (no PyPI release needed):
+If you want one real AST engine across Python, TypeScript/JS, Svelte `<script>` blocks, Rust, Swift, and Go—or opt-in cross-file I/O boundary checks—run or install it directly from GitHub (no PyPI release needed):
 
 ```bash
 # Run ephemerally via uvx (zero install) or install with pip
 uvx --from git+https://github.com/HughN7/topdown.git topdown src/
 pip install git+https://github.com/HughN7/topdown.git
 
-topdown init [dir] [--dry-run] [--json]  # Detect languages, emit agent manifest & starter topdown.toml
-topdown src/                             # AST checks across all 5 languages (zero config)
+topdown init [dir] [--dry-run] [--json]  # Detect languages/frameworks, emit agent manifest & starter topdown.toml
+topdown src/                             # AST checks across all 5 languages + Svelte scripts (zero config)
 topdown --outline src/                   # 1-second architectural X-Ray ([L0..L3] tiers, spans, callers/callees)
-topdown --receipt src/                   # Deterministic Markdown PR verification receipt
+topdown --receipt src/                   # Deterministic Markdown PR verification receipt with Coverage & Scope
 topdown --config topdown.toml src/       # Adds opt-in cross-file CANON-02 I/O boundary checks
 ```
 
-Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors (via `topdown --outline`, `topdown --receipt`, module-size/complexity caps, and `--config topdown.toml`), and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture with zero external runtime dependencies). For contributors: standalone scripts in `enforcement/` stay frozen as zero-dependency single-file hooks (`Tier 1`), while new multi-language rules and repo-wide CLI workflows live in `engine/` (`Tier 2`; see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files or zero-supported-file scans (`check_ts.mjs` rejects explicit unsupported inputs and empty directory scans with exit `2` too). Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture with zero external runtime dependencies). For contributors: standalone scripts in `enforcement/` stay frozen as zero-dependency single-file hooks (`Tier 1`), while new multi-language rules and repo-wide CLI workflows live in `engine/` (`Tier 2`; see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
-Inspect module layout with `--outline` (`topdown --outline`, `check_python.py --outline`, or `check_ts.mjs --outline`) before adding new helpers to avoid `LLM-08` duplicate leaves. Topdown **never assumes directory names** (`core/`, `domain/`, etc.) on external repos. Cross-file `CANON-02` checks run *only* when you explicitly declare `pure_dirs` in `topdown.toml`:
+Inspect module layout with `--outline` (`topdown --outline`, `check_python.py --outline`, or `check_ts.mjs --outline`) before adding new helpers to avoid `LLM-08` duplicate leaves. Multi-tier non-test modules require `[L0]..[L3]` tier signposts by default (opt out via `require_tier_tags = false` in `topdown.toml`). Topdown **never assumes directory names** (`core/`, `domain/`, etc.) on external repos. Cross-file `CANON-02` checks run *only* when you explicitly declare `pure_dirs` in `topdown.toml`:
 
 ```toml
 exclude_dirs = [".svelte-kit", "migrations"]   # optional: skip generated code
+# require_tier_tags = false                    # optional: disable default [L0]..[L3] signpost enforcement
 
 [boundaries]
 pure_dirs = ["src/domain"]        # required to enable cross-file CANON-02 checks
@@ -68,7 +70,7 @@ extra_io_imports = ["stripe"]     # optional: project-specific I/O packages
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 
-Wire [`enforcement/run_hook.py`](enforcement/run_hook.py) into Claude Code / Cursor / Antigravity so every `Edit` or `Write` gets sub-100ms structural feedback (exits `2` with refactor guidance on violations, and automatically appends a capped `--outline` summary on `CANON-01` or `LLM-08` failures for AST-backed checkers). Set `TOPDOWN_LOCK_CONFIGS=1` (opt-in, off by default) to also block edits to `topdown.toml`, `AGENTS.md`, and `core/`, `languages/`, or `zones/` rule files until a human approves changes (`enforcement/ci_escape_hatch.yml` gates the same files in PRs via `topdown-override-approved`):
+Wire [`enforcement/run_hook.py`](enforcement/run_hook.py) into Claude Code / Cursor / Antigravity so every `Edit` or `Write` gets sub-100ms structural feedback across `.py`, `.rs`, `.ts`/`.js`, and `.svelte`/`.swift`/`.go` (when `engine.cli` is installed), exiting `2` with refactor guidance on violations and appending a capped `--outline` summary on `CANON-01` or `LLM-08` failures. Set `TOPDOWN_LOCK_CONFIGS=1` (opt-in, off by default) to also block edits to `topdown.toml`, `AGENTS.md`, and `core/`, `languages/`, or `zones/` rule files until a human approves changes (`enforcement/ci_escape_hatch.yml` gates the same files in PRs via `topdown-override-approved`):
 
 ```json
 {

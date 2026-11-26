@@ -154,6 +154,8 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("<script>", steps_text)
             self.assertIn("<script module>", steps_text)
             self.assertIn("markup/CSS/runes", steps_text)
+            self.assertIn(".svelte", steps_text)
+            self.assertIn("engine.cli", steps_text)
 
             text_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", "init", str(root)],

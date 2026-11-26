@@ -175,15 +175,19 @@ EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {
 }
 
 NAME_TO_SPEC: dict[str, LanguageSpec] = {spec.name: spec for spec in LANGUAGE_SPECS}
+SVELTE_PARTIAL_SCOPE = "svelte-script-only: markup/CSS/runes not analyzed"
 
 
+# [L0]
 def spec_for_path(file_path: str | Path) -> LanguageSpec | None:
     return EXTENSION_TO_SPEC.get(Path(file_path).suffix.lower())
 
 
+# [L0]
 def spec_for_language(lang_name: str) -> LanguageSpec | None:
     return NAME_TO_SPEC.get(lang_name.lower())
 
 
+# [L0]
 def is_svelte_path(file_path: str | Path) -> bool:
     return Path(file_path).suffix.lower() == ".svelte"
