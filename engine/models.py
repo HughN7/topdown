@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 MAX_FUNCTION_LINES = 80
 MAX_NESTING_DEPTH = 2
@@ -88,6 +88,8 @@ class Violation:
     line: int
     rule: str
     message: str
+    category: str | None = None
+    confidence: Literal["structural", "review-candidate"] = "structural"
 
 
 @dataclass(frozen=True)
@@ -106,4 +108,9 @@ class FunctionEntry:
     end_line: int
     outer_start_line: int = 0
     overload_anchors: tuple[OverloadSpan, ...] = ()
+
+
+# [L3] Format Bracketed Rule Label
+def format_rule_label(rule: str, category: str | None = None) -> str:
+    return f"[{rule}/{category}]" if category else f"[{rule}]"
 

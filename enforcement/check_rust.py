@@ -11,7 +11,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 MAX_FUNCTION_LINES = 80
 MAX_NESTING_DEPTH = 2
@@ -24,7 +24,7 @@ TEST_PATH_PATTERN = re.compile(
 MULTI_STMT_PATTERN = re.compile(r";\s*[^}\s;)]")
 IGNORE_PATTERN = re.compile(r"//\s*topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")
-RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}\b")
+RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?\b")
 FN_DECL_PATTERN = re.compile(
     r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+[A-Za-z_]\w*'
 )
@@ -60,6 +60,8 @@ class Violation:
     line: int
     rule: str
     message: str
+    category: str | None = None
+    confidence: Literal["structural", "review-candidate"] = "structural"
 
 
 @dataclass(frozen=True)
@@ -155,7 +157,7 @@ def check_source(source: str, file_path: str) -> list[Violation]:
         cleaned_lines=cleaned_lines,
         comment_lines=comment_lines,
     )
-    return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule))
+    return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
 
 
 # [L2] Check Function Span Rules
@@ -230,10 +232,16 @@ def check_implicit_state_machines(
             lines, start_line, prev_end_line=prev_end_line, comment_lines=comment_lines
         )
         header_lines = leading | set(range(start_line, open_line + 1))
+        candidate = Violation(
+            file_path,
+            open_line,
+            "CANON-03",
+            f"Implicit state machine ({', '.join(unique_flags)}) -> replace parallel lifecycle booleans with an explicit Rust enum.",
+            category="state-candidate",
+        )
         is_ignored = any(
             (directive := directives.get(check_line)) is not None
-            and directive.has_reason
-            and (directive.is_wildcard or "CANON-03" in directive.rules)
+            and matches_ignore_rule(candidate, directive)
             for check_line in header_lines
         )
         if len(unique_flags) >= 2 and not is_ignored:
@@ -242,7 +250,7 @@ def check_implicit_state_machines(
                     file_path,
                     open_line,
                     "CANON-03",
-                    f"Implicit state machine ({', '.join(unique_flags)}) -> replace parallel lifecycle booleans with an explicit Rust enum.",
+                    candidate.message,
                 )
             )
     return violations
@@ -365,13 +373,13 @@ def collect_rust_files(raw_paths: tuple[str, ...]) -> tuple[list[Path], str | No
     return collected, None
 
 
-# [L0] Emit Checker Diagnostics
+# [L1] Emit Checker Diagnostics
 def emit_violations(violations: list[Violation], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps([asdict(entry) for entry in violations], indent=2))
         return
     for entry in violations:
-        print(f"{entry.path}:{entry.line}: [{entry.rule}] {entry.message}")
+        print(f"{entry.path}:{entry.line}: {format_rule_label(entry)} {entry.message}")
 
 
 # [L3] Parse Ignore Directives
@@ -386,9 +394,10 @@ def parse_ignore_directives(
         if not match:
             continue
         inner = match.group(1) or ""
-        rules = frozenset(RULE_ID_PATTERN.findall(inner))
+        rule_text = REASON_PATTERN.sub("", inner)
+        rules = frozenset(RULE_ID_PATTERN.findall(rule_text))
         has_reason = REASON_PATTERN.search(inner) is not None
-        is_wildcard = not REASON_PATTERN.sub("", inner).strip(" ,")
+        is_wildcard = not rule_text.strip(" ,")
         directives[line_no] = IgnoreDirective(
             line=line_no, rules=rules, has_reason=has_reason, is_wildcard=is_wildcard
         )
@@ -791,13 +800,28 @@ def filter_suppressed(
         candidate_lines = {entry.line} | prev_comment | span_lines
         is_suppressed = any(
             (directive := directives.get(check_line)) is not None
-            and directive.has_reason
-            and (directive.is_wildcard or entry.rule in directive.rules)
+            and matches_ignore_rule(entry, directive)
             for check_line in candidate_lines
         )
         if not is_suppressed:
             kept.append(entry)
     return kept
+
+
+# [L3] Match Violation Against Ignore Directive
+def matches_ignore_rule(entry: Violation, directive: IgnoreDirective) -> bool:
+    if not directive.has_reason:
+        return False
+    if directive.is_wildcard:
+        return True
+    if entry.rule in directive.rules:
+        return True
+    return bool(entry.category) and f"{entry.rule}/{entry.category}" in directive.rules
+
+
+# [L3] Format Bracketed Rule Label
+def format_rule_label(entry: Violation) -> str:
+    return f"[{entry.rule}/{entry.category}]" if entry.category else f"[{entry.rule}]"
 
 
 # [L3] Collect Contiguous Header Lines

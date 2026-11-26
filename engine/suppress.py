@@ -10,7 +10,7 @@ from engine.specs import LanguageSpec
 
 IGNORE_PATTERN = re.compile(r"topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")
-RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}\b")
+RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?\b")
 TIER_TAG_PATTERN = re.compile(r"^\s*(?:#|//)\s*\[L([0-3])\](?:\s|$)")
 PY_HEADER_COMMENT_PATTERN = re.compile(r"^#(?:!|\s*-\*-|\s*coding[:=])")
 TS_HEADER_COMMENT_PATTERN = re.compile(
@@ -54,9 +54,10 @@ def extract_ignore_directives(
             continue
         line_no = node.start_point[0] + 1
         inner = match.group(1) or ""
-        rules = frozenset(RULE_ID_PATTERN.findall(inner))
+        rule_text = REASON_PATTERN.sub("", inner)
+        rules = frozenset(RULE_ID_PATTERN.findall(rule_text))
         has_reason = REASON_PATTERN.search(inner) is not None
-        is_wildcard = not REASON_PATTERN.sub("", inner).strip(" ,")
+        is_wildcard = not rule_text.strip(" ,")
         directives[line_no] = IgnoreDirective(
             line=line_no, rules=rules, has_reason=has_reason, is_wildcard=is_wildcard
         )
@@ -160,8 +161,7 @@ def filter_suppressed(
         candidate_lines = {entry.line} | prev_comment | span_lines
         is_suppressed = any(
             (directive := directives.get(check_line)) is not None
-            and directive.has_reason
-            and (directive.is_wildcard or entry.rule in directive.rules)
+            and matches_ignore_rule(entry, directive)
             for check_line in candidate_lines
         )
         if not is_suppressed:
@@ -232,3 +232,14 @@ def collect_contiguous_header_lines(
         pending_delims = [ch for ch in cur_code if ch in "[](){}"]
         line_no -= 1
     return collected
+
+
+# [L3] Match Violation Against Ignore Directive
+def matches_ignore_rule(entry: Violation, directive: IgnoreDirective) -> bool:
+    if not directive.has_reason:
+        return False
+    if directive.is_wildcard:
+        return True
+    if entry.rule in directive.rules:
+        return True
+    return bool(entry.category) and f"{entry.rule}/{entry.category}" in directive.rules

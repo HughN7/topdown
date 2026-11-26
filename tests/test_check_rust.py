@@ -713,6 +713,86 @@ class TestCheckRust(unittest.TestCase):
         )
         self.assertEqual(len([v for v in check_rust.check_source(packed, "src/packed.rs") if v.rule == "LLM-05"]), 1)
 
+    def test_violation_metadata_rendering_and_category_waivers(self) -> None:
+        import io
+        import json
+        from unittest import mock
+
+        import check_rust
+
+        default_v = check_rust.Violation("lib.rs", 1, "CANON-01", "msg")
+        self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
+        self.assertEqual(check_rust.format_rule_label(default_v), "[CANON-01]")
+
+        panic_v = check_rust.Violation(
+            "lib.rs", 12, "LLM-02", "Avoid .unwrap()", category="panic-unwrap", confidence="structural"
+        )
+        self.assertEqual(check_rust.format_rule_label(panic_v), "[LLM-02/panic-unwrap]")
+
+        text_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", text_buf):
+            check_rust.emit_violations([default_v, panic_v], as_json=False)
+        self.assertIn("lib.rs:1: [CANON-01] msg", text_buf.getvalue())
+        self.assertIn("lib.rs:12: [LLM-02/panic-unwrap] Avoid .unwrap()", text_buf.getvalue())
+
+        json_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", json_buf):
+            check_rust.emit_violations([default_v, panic_v], as_json=True)
+        parsed = json.loads(json_buf.getvalue())
+        self.assertEqual(parsed[0]["category"], None)
+        self.assertEqual(parsed[0]["confidence"], "structural")
+        self.assertEqual(parsed[1]["category"], "panic-unwrap")
+        self.assertEqual(parsed[1]["confidence"], "structural")
+
+        comments = [
+            (1, '// topdown-ignore(LLM-02/default-fallback, reason="preserve LLM-02/panic-unwrap")'),
+            (5, '// topdown-ignore(CANON-03/bogus, reason="unknown category")'),
+        ]
+        directives, ignore_viols = check_rust.parse_ignore_directives(comments, "lib.rs")
+        self.assertEqual(ignore_viols, [])
+        self.assertEqual(directives[1].rules, frozenset({"LLM-02/default-fallback"}))
+        self.assertFalse(directives[1].is_wildcard)
+        self.assertEqual(directives[5].rules, frozenset({"CANON-03/bogus"}))
+        self.assertFalse(directives[5].is_wildcard)
+
+        default_fallback_v = check_rust.Violation(
+            "lib.rs", 2, "LLM-02", "fallback", category="default-fallback", confidence="review-candidate"
+        )
+        panic_line2_v = check_rust.Violation("lib.rs", 2, "LLM-02", "panic", category="panic-unwrap")
+        self.assertTrue(check_rust.matches_ignore_rule(default_fallback_v, directives[1]))
+        self.assertFalse(check_rust.matches_ignore_rule(panic_line2_v, directives[1]))
+        self.assertFalse(
+            check_rust.matches_ignore_rule(
+                check_rust.Violation("lib.rs", 6, "CANON-03", "state", category="state-candidate"),
+                directives[5],
+            )
+        )
+
+        waived_struct = (
+            '// topdown-ignore(CANON-03/state-candidate, reason="FFI struct layout")\n'
+            "pub struct FfiState {\n"
+            "    pub is_loading: bool,\n"
+            "    pub is_error: bool,\n"
+            "}\n"
+        )
+        wrong_cat_struct = (
+            '// topdown-ignore(CANON-03/arity, reason="wrong category")\n'
+            "pub struct BadState {\n"
+            "    pub is_loading: bool,\n"
+            "    pub is_error: bool,\n"
+            "}\n"
+        )
+        bogus_cat_struct = (
+            '// topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            "pub struct BogusState {\n"
+            "    pub is_loading: bool,\n"
+            "    pub is_error: bool,\n"
+            "}\n"
+        )
+        self.assertEqual(check_rust.check_source(waived_struct, "ffi.rs"), [])
+        self.assertEqual([v.rule for v in check_rust.check_source(wrong_cat_struct, "bad.rs")], ["CANON-03"])
+        self.assertEqual([v.rule for v in check_rust.check_source(bogus_cat_struct, "bogus.rs")], ["CANON-03"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,7 +22,7 @@ const TS_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".svelte-kit", ".next"]);
 const IGNORE_PATTERN = /\/\/\s*topdown-ignore(?:\((.*)\))?/;
 const REASON_PATTERN = /reason\s*=\s*(?:"([^"]+)"|'([^']+)')/;
-const RULE_ID_PATTERN = /\b(?:CANON|LLM)-\d{2}\b/g;
+const RULE_ID_PATTERN = /\b(?:CANON|LLM)-\d{2}(?:\/[a-z0-9-]+)?\b/g;
 const TIER_TAG_PATTERN = /^\s*\/\/\s*\[L([0-3])\](?:\s|$)/;
 const TS_HEADER_COMMENT_PATTERN = /^(?:\/\/|\/\*+)\s*(?:@ts-|eslint-disable|copyright\b|license\b|spdx-license-identifier\b)/i;
 const FUNC_DECL_PATTERN = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/;
@@ -238,9 +238,14 @@ export function checkSourceWithAst(source, filePath, tsMod) {
     endLine: entry.endLine,
   }));
   const kept = filterSuppressed(rawViolations, spans, { directives, rawLines, commentLines });
-  return [...ignoreViolations, ...kept].sort(
-    (left, right) => left.line - right.line || left.rule.localeCompare(right.rule),
-  );
+  return [...ignoreViolations, ...kept]
+    .map((entry) => normalizeViolation(entry))
+    .sort(
+      (left, right) =>
+        left.line - right.line ||
+        left.rule.localeCompare(right.rule) ||
+        (left.category ?? "").localeCompare(right.category ?? ""),
+    );
 }
 
 // [L2] Reorder Top-Level Functions
@@ -333,9 +338,14 @@ export function checkSource(source, filePath) {
     ...checkTestRunnerBranching(source, lines, filePath),
   ];
   const kept = filterSuppressed(rawViolations, functions, { directives, rawLines, commentLines });
-  return [...ignoreViolations, ...kept].sort(
-    (left, right) => left.line - right.line || left.rule.localeCompare(right.rule),
-  );
+  return [...ignoreViolations, ...kept]
+    .map((entry) => normalizeViolation(entry))
+    .sort(
+      (left, right) =>
+        left.line - right.line ||
+        left.rule.localeCompare(right.rule) ||
+        (left.category ?? "").localeCompare(right.category ?? ""),
+    );
 }
 
 // [L2] Check Function Block Rules
@@ -427,16 +437,23 @@ function checkImplicitStateMachines(lines, filePath, { directives, rawLines, com
       ...leading,
       ...Array.from({ length: scope.openLine - scope.startLine + 1 }, (_, offset) => scope.startLine + offset),
     ];
+    const candidate = {
+      path: filePath,
+      line: scope.openLine,
+      rule: "CANON-03",
+      category: "state-candidate",
+      message: `Implicit state machine (${uniqueFlags.join(", ")}) -> replace parallel lifecycle booleans with an explicit discriminated union.`,
+    };
     const isSuppressed = headerLines.some((lineNo) => {
       const directive = directives.get(lineNo);
-      return Boolean(directive && directive.hasReason && (directive.isWildcard || directive.rules.has("CANON-03")));
+      return Boolean(directive && matchesIgnoreRule(candidate, directive));
     });
     if (uniqueFlags.length >= 2 && !isSuppressed) {
       violations.push({
         path: filePath,
         line: scope.openLine,
         rule: "CANON-03",
-        message: `Implicit state machine (${uniqueFlags.join(", ")}) -> replace parallel lifecycle booleans with an explicit discriminated union.`,
+        message: candidate.message,
       });
     }
   }
@@ -679,14 +696,14 @@ function isSupportedTsFile(filePath) {
   return TS_EXTENSIONS.has(path.extname(lower)) && !lower.endsWith(".d.ts");
 }
 
-// [L0] Emit Checker Diagnostics
+// [L1] Emit Checker Diagnostics
 function emitViolations(violations, asJson) {
   if (asJson) {
     process.stdout.write(`${JSON.stringify(violations, null, 2)}\n`);
     return;
   }
   for (const entry of violations) {
-    process.stdout.write(`${entry.path}:${entry.line}: [${entry.rule}] ${entry.message}\n`);
+    process.stdout.write(`${entry.path}:${entry.line}: ${formatRuleLabel(entry)} ${entry.message}\n`);
   }
 }
 
@@ -700,9 +717,10 @@ function parseIgnoreDirectives(comments, filePath) {
       continue;
     }
     const inner = match[1] ?? "";
-    const rules = new Set(inner.match(RULE_ID_PATTERN) ?? []);
+    const ruleText = inner.replace(REASON_PATTERN, "");
+    const rules = new Set(ruleText.match(RULE_ID_PATTERN) ?? []);
     const hasReason = REASON_PATTERN.test(inner);
-    const isWildcard = inner.replace(REASON_PATTERN, "").replace(/[,\s]/g, "").length === 0;
+    const isWildcard = ruleText.replace(/[,\s]/g, "").length === 0;
     directives.set(comment.line, { line: comment.line, rules, hasReason, isWildcard });
     if (!hasReason) {
       ignoreViolations.push({
@@ -1122,7 +1140,7 @@ function filterSuppressed(violations, functions, { directives, rawLines, comment
     }
     for (const lineNo of candidateLines) {
       const directive = directives.get(lineNo);
-      if (directive && directive.hasReason && (directive.isWildcard || directive.rules.has(entry.rule))) {
+      if (directive && matchesIgnoreRule(entry, directive)) {
         return false;
       }
     }
@@ -1436,6 +1454,8 @@ export function checkAstDuplicateLeaves(topFunctions, ctx) {
         path: filePath,
         line: entry.startLine,
         rule: "LLM-08",
+        category: null,
+        confidence: "structural",
         message: `Function '${entry.name}' duplicates leaf helper '${firstSeen.name}' (line ${firstSeen.startLine}); reuse the existing helper instead of adding a duplicate.`,
       });
       continue;
@@ -2108,6 +2128,37 @@ function computeTierBounds(names, distMap, declaredTags) {
     bounds.set(name, { dMax: dMaxMap.get(name), height: heightMap.get(name), lb0, ub0, isAdapter, validTiers });
   }
   return bounds;
+}
+
+// [L3] Match Violation Against Ignore Directive
+export function matchesIgnoreRule(entry, directive) {
+  if (!directive.hasReason) {
+    return false;
+  }
+  if (directive.isWildcard) {
+    return true;
+  }
+  if (directive.rules.has(entry.rule)) {
+    return true;
+  }
+  return Boolean(entry.category) && directive.rules.has(`${entry.rule}/${entry.category}`);
+}
+
+// [L3] Format Bracketed Rule Label
+export function formatRuleLabel(entry) {
+  return entry.category ? `[${entry.rule}/${entry.category}]` : `[${entry.rule}]`;
+}
+
+// [L3] Normalize Violation Metadata
+function normalizeViolation(entry) {
+  return {
+    path: entry.path,
+    line: entry.line,
+    rule: entry.rule,
+    category: entry.category ?? null,
+    confidence: entry.confidence ?? "structural",
+    message: entry.message,
+  };
 }
 
 const isEntryPoint =

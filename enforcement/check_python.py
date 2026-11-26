@@ -13,7 +13,7 @@ import sys
 import tokenize
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 MAX_FUNCTION_LINES = 80
 MAX_POSITIONAL_ARGS = 3
@@ -30,7 +30,7 @@ TEST_PATH_PATTERN = re.compile(r"(?:^|[\\/])(?:tests?|__tests__)[\\/]|(?:^|[\\/]
 SKIP_DIRS = frozenset({".git", ".venv", "venv", "__pycache__", "build", "dist", "node_modules"})
 IGNORE_PATTERN = re.compile(r"#\s*topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")
-RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}\b")
+RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?\b")
 HEADER_COMMENT_PATTERN = re.compile(r"^#(?:!|\s*-\*-|\s*coding[:=])")
 TIER_TAG_PATTERN = re.compile(r"^\s*#\s*\[L([0-3])\](?:\s|$)")
 LIFECYCLE_BOOL_PATTERN = re.compile(
@@ -63,6 +63,8 @@ class Violation:
     line: int
     rule: str
     message: str
+    category: str | None = None
+    confidence: Literal["structural", "review-candidate"] = "structural"
 
 
 @dataclass(frozen=True)
@@ -472,7 +474,7 @@ def check_source(source: str, file_path: str) -> list[Violation]:
         comment_lines=line_comment_lines,
         preceding_overloads=preceding_overloads,
     )
-    return sorted(ignore_violations + filtered, key=lambda entry: (entry.line, entry.rule))
+    return sorted(ignore_violations + filtered, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
 
 
 # [L2] Check Topological Order And Depth
@@ -882,13 +884,13 @@ def collect_python_files(raw_paths: tuple[str, ...]) -> tuple[list[Path], str | 
     return collected, None
 
 
-# [L0] Emit Checker Diagnostics
+# [L1] Emit Checker Diagnostics
 def emit_violations(violations: list[Violation], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps([asdict(entry) for entry in violations], indent=2))
         return
     for entry in violations:
-        print(f"{entry.path}:{entry.line}: [{entry.rule}] {entry.message}")
+        print(f"{entry.path}:{entry.line}: {format_rule_label(entry)} {entry.message}")
 
 
 # [L3] Parse Ignore Directives
@@ -911,10 +913,10 @@ def parse_ignore_directives(
         if not match:
             continue
         inner = match.group(1) or ""
-        rules = frozenset(RULE_ID_PATTERN.findall(inner))
+        rule_text = REASON_PATTERN.sub("", inner)
+        rules = frozenset(RULE_ID_PATTERN.findall(rule_text))
         has_reason = REASON_PATTERN.search(inner) is not None
-        stripped_without_reason = REASON_PATTERN.sub("", inner).strip(" ,")
-        is_wildcard = not stripped_without_reason
+        is_wildcard = not rule_text.strip(" ,")
         directives[line_no] = IgnoreDirective(
             line=line_no, rules=rules, has_reason=has_reason, is_wildcard=is_wildcard
         )
@@ -977,13 +979,28 @@ def filter_suppressed(
         candidate_lines = {entry.line} | prev_comment | span_lines
         is_suppressed = any(
             (directive := directives.get(check_line)) is not None
-            and directive.has_reason
-            and (directive.is_wildcard or entry.rule in directive.rules)
+            and matches_ignore_rule(entry, directive)
             for check_line in candidate_lines
         )
         if not is_suppressed:
             kept.append(entry)
     return kept
+
+
+# [L3] Match Violation Against Ignore Directive
+def matches_ignore_rule(entry: Violation, directive: IgnoreDirective) -> bool:
+    if not directive.has_reason:
+        return False
+    if directive.is_wildcard:
+        return True
+    if entry.rule in directive.rules:
+        return True
+    return bool(entry.category) and f"{entry.rule}/{entry.category}" in directive.rules
+
+
+# [L3] Format Bracketed Rule Label
+def format_rule_label(entry: Violation) -> str:
+    return f"[{entry.rule}/{entry.category}]" if entry.category else f"[{entry.rule}]"
 
 
 # [L3] Detect Overload Decorator

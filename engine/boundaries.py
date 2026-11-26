@@ -13,7 +13,7 @@ from pathlib import Path
 
 from engine.models import Violation
 from engine.specs import LanguageSpec, is_svelte_path, spec_for_language, spec_for_path
-from engine.suppress import extract_ignore_directives
+from engine.suppress import extract_ignore_directives, matches_ignore_rule
 
 QUOTED_IMPORT_PATTERN = re.compile(r"""["']([^"']+)["']""")
 PY_FROM_PATTERN = re.compile(r"\bfrom\s+([A-Za-z0-9_.]+)\s+import\b")
@@ -91,7 +91,7 @@ def check_file_boundaries(source: str, file_path: Path, config: BoundaryConfig) 
         if (block_spec := spec_for_language(block.lang)) is not None
         for violation in _check_parsed_boundaries(block.padded_source, file_path, spec=block_spec, config=config)
     ]
-    return sorted(violations, key=lambda entry: (entry.line, entry.rule))
+    return sorted(violations, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
 
 
 # [L1]
@@ -113,10 +113,10 @@ def _check_parsed_boundaries(
     shell_segments = tuple(tuple(dir_path.split("/")) for dir_path in config.shell_dirs)
     violations: list[Violation] = []
     for line_no, target in imports:
+        probe = Violation(str(file_path), line_no, "CANON-02", "")
         is_ignored = any(
             (directive := directives.get(check_line)) is not None
-            and directive.has_reason
-            and (directive.is_wildcard or "CANON-02" in directive.rules)
+            and matches_ignore_rule(probe, directive)
             for check_line in (line_no, line_no - 1)
         )
         if is_ignored:

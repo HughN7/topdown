@@ -1496,3 +1496,99 @@ test("AST LLM-03 checks callback and function parameters while exempting this an
   ].join("\n");
   assert.deepEqual(mod.checkSourceWithAst(typeOnlyAndIgnored, "type_ok.ts", tsMod), []);
 });
+
+test("violation category/confidence metadata, [RULE/category] rendering, reason isolation, and scoped waivers", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const mod = await import("../enforcement/check_ts.mjs");
+  assert.equal(typeof mod.formatRuleLabel, "function");
+  assert.equal(typeof mod.matchesIgnoreRule, "function");
+
+  assert.equal(mod.formatRuleLabel({ rule: "CANON-01", category: null }), "[CANON-01]");
+  assert.equal(mod.formatRuleLabel({ rule: "CANON-03", category: "tuple-width" }), "[CANON-03/tuple-width]");
+
+  const arityDirective = {
+    line: 1,
+    rules: new Set(["CANON-03/arity"]),
+    hasReason: true,
+    isWildcard: false,
+  };
+  const bogusDirective = {
+    line: 2,
+    rules: new Set(["CANON-03/bogus"]),
+    hasReason: true,
+    isWildcard: false,
+  };
+  assert.equal(mod.matchesIgnoreRule({ rule: "CANON-03", category: "arity" }, arityDirective), true);
+  assert.equal(mod.matchesIgnoreRule({ rule: "CANON-03", category: "tuple-width" }, arityDirective), false);
+  assert.equal(mod.matchesIgnoreRule({ rule: "CANON-03", category: null }, arityDirective), false);
+  assert.equal(mod.matchesIgnoreRule({ rule: "CANON-03", category: "arity" }, bogusDirective), false);
+
+  const waivedClass = [
+    '// topdown-ignore(CANON-03/state-candidate, reason="preserve CANON-03/tuple-width")',
+    "export class CheckoutStore {",
+    "  isLoading = false;",
+    "  isError = false;",
+    "}",
+  ].join("\n");
+  const bogusFn = [
+    '// topdown-ignore(CANON-03/bogus, reason="unknown category")',
+    "export function dashboardFacts(): boolean {",
+    "  const isLoading = true;",
+    "  const isError = false;",
+    "  return isLoading || isError;",
+    "}",
+  ].join("\n");
+  const wrongCatClass = [
+    '// topdown-ignore(CANON-03/arity, reason="preserve CANON-03/tuple-width")',
+    "export class OrderStore {",
+    "  isLoading = false;",
+    "  isError = false;",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(mod.checkSource(waivedClass, "waived_class.ts"), []);
+  const bogusViols = mod.checkSource(bogusFn, "bogus.ts");
+  assert.equal(bogusViols.length, 1);
+  assert.equal(bogusViols[0].rule, "CANON-03");
+  assert.equal(bogusViols[0].category, null);
+  assert.equal(bogusViols[0].confidence, "structural");
+  assert.equal(mod.checkSource(wrongCatClass, "wrong_cat.ts").length, 1);
+
+  const tsMod = await mod.loadTypeScript();
+  if (tsMod) {
+    assert.deepEqual(mod.checkSourceWithAst(waivedClass, "waived_class.ts", tsMod), []);
+    assert.equal(mod.checkSourceWithAst(bogusFn, "bogus.ts", tsMod).length, 1);
+    const fnWithStateAndTuple = [
+      '// topdown-ignore(CANON-03/state-candidate, reason="preserve CANON-03/tuple-width")',
+      "export function badTuple(): [number, number, number, number] {",
+      "  const isLoading = true;",
+      "  const isError = false;",
+      "  if (isLoading && isError) {",
+      "    return [1, 2, 3, 4];",
+      "  }",
+      "  return [1, 2, 3, 4];",
+      "}",
+    ].join("\n");
+    const nonBleedViols = mod.checkSourceWithAst(fnWithStateAndTuple, "non_bleed.ts", tsMod);
+    assert.equal(nonBleedViols.length, 1, JSON.stringify(nonBleedViols));
+    assert.equal(nonBleedViols[0].rule, "CANON-03");
+    assert.equal(nonBleedViols[0].category, null);
+    assert.equal(nonBleedViols[0].confidence, "structural");
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "topdown-ts-meta-"));
+  try {
+    const sampleFile = path.join(tmpDir, "bad.ts");
+    fs.writeFileSync(sampleFile, "export function run(data: number): number {\n  return data;\n}\n", "utf8");
+    const jsonProc = spawnSync(process.execPath, [checkerPath, "--json", sampleFile], { encoding: "utf8" });
+    assert.equal(jsonProc.status, 1, jsonProc.stderr);
+    const parsed = JSON.parse(jsonProc.stdout);
+    assert.equal(parsed[0].rule, "LLM-03");
+    assert.equal(Object.hasOwn(parsed[0], "category"), true);
+    assert.equal(parsed[0].category, null);
+    assert.equal(parsed[0].confidence, "structural");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

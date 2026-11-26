@@ -1808,6 +1808,132 @@ class TestUniversalEngine(unittest.TestCase):
             opt_out_payload = json.loads(opt_out_proc.stdout)
             self.assertEqual(opt_out_payload["violations"], [])
 
+    def test_violation_category_confidence_rendering_and_category_waiver(self) -> None:
+        import io
+        from unittest import mock
+
+        from engine.boundaries import BoundaryConfig, check_file_boundaries
+        from engine.cli import CoverageStats, ReceiptStats, emit_violations, format_verification_receipt
+        from engine.models import Violation, format_rule_label
+        from engine.specs import spec_for_language
+        from engine.suppress import (
+            collect_tree_comment_lines,
+            extract_ignore_directives,
+            filter_suppressed,
+            matches_ignore_rule,
+        )
+        from tree_sitter_language_pack import get_parser
+
+        default_v = Violation("app.py", 1, "CANON-01", "msg")
+        self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
+        categorized_v = Violation("app.py", 4, "CANON-03", "arity msg", category="arity", confidence="review-candidate")
+        self.assertEqual((categorized_v.category, categorized_v.confidence), ("arity", "review-candidate"))
+        self.assertEqual(format_rule_label("CANON-01"), "[CANON-01]")
+        self.assertEqual(format_rule_label("CANON-01", None), "[CANON-01]")
+        self.assertEqual(format_rule_label("CANON-03", "tuple-width"), "[CANON-03/tuple-width]")
+
+        py_spec = spec_for_language("python")
+        assert py_spec is not None
+        source = (
+            '# topdown-ignore(CANON-03/arity, reason="preserve CANON-03/tuple-width")\n'
+            "def waived_arity() -> None:\n"
+            "    pass\n\n"
+            '# topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            "def bogus_waiver() -> None:\n"
+            "    pass\n\n"
+            '# topdown-ignore(CANON-03, reason="rule-level waiver")\n'
+            "def rule_waiver() -> None:\n"
+            "    pass\n\n"
+            '# topdown-ignore(reason="wildcard")\n'
+            "def wildcard_waiver() -> None:\n"
+            "    pass\n\n"
+            "# topdown-ignore(CANON-03/arity)\n"
+            "def missing_reason() -> None:\n"
+            "    pass\n"
+        )
+        source_bytes = source.encode("utf-8")
+        tree = get_parser("python").parse(source_bytes)
+        directives, ignore_viols = extract_ignore_directives(
+            tree.root_node, source_bytes, spec=py_spec, file_path="app.py"
+        )
+        self.assertEqual([v.line for v in ignore_viols], [17])
+        self.assertEqual(directives[1].rules, frozenset({"CANON-03/arity"}))
+        self.assertFalse(directives[1].is_wildcard)
+        self.assertEqual(directives[5].rules, frozenset({"CANON-03/bogus"}))
+        self.assertFalse(directives[5].is_wildcard)
+        self.assertTrue(directives[13].is_wildcard)
+
+        arity_v = Violation("app.py", 2, "CANON-03", "arity", category="arity", confidence="review-candidate")
+        tuple_v = Violation("app.py", 2, "CANON-03", "tuple", category="tuple-width", confidence="structural")
+        plain_canon03 = Violation("app.py", 2, "CANON-03", "plain")
+        self.assertTrue(matches_ignore_rule(arity_v, directives[1]))
+        self.assertFalse(matches_ignore_rule(tuple_v, directives[1]))
+        self.assertFalse(matches_ignore_rule(plain_canon03, directives[1]))
+        self.assertFalse(matches_ignore_rule(arity_v, directives[5]))
+        self.assertFalse(matches_ignore_rule(plain_canon03, directives[5]))
+        self.assertTrue(matches_ignore_rule(arity_v, directives[9]))
+        self.assertTrue(matches_ignore_rule(tuple_v, directives[9]))
+        self.assertTrue(matches_ignore_rule(plain_canon03, directives[9]))
+        self.assertTrue(matches_ignore_rule(tuple_v, directives[13]))
+        self.assertFalse(matches_ignore_rule(arity_v, directives[17]))
+
+        _, comment_lines = collect_tree_comment_lines(tree.root_node, source_bytes, py_spec)
+        raw_lines = source.split("\n")
+        candidate_viols = [
+            arity_v,
+            tuple_v,
+            plain_canon03,
+            Violation("app.py", 6, "CANON-03", "arity on bogus", category="arity"),
+            Violation("app.py", 10, "CANON-03", "tuple on rule", category="tuple-width"),
+            Violation("app.py", 14, "CANON-03", "tuple on wild", category="tuple-width"),
+        ]
+        kept = filter_suppressed(
+            candidate_viols, [], directives, raw_lines=raw_lines, comment_lines=comment_lines, lang_name="python"
+        )
+        self.assertEqual(
+            [(v.line, v.category) for v in kept],
+            [(2, "tuple-width"), (2, None), (6, "arity")],
+        )
+
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        sample_viols = [default_v, tuple_v]
+        coverage = CoverageStats(1, 0, (), 0, 0, ())
+        with mock.patch.object(sys, "stdout", stdout_buf), mock.patch.object(sys, "stderr", stderr_buf):
+            emit_violations(sample_viols, coverage, as_json=False)
+        text_out = stdout_buf.getvalue()
+        self.assertIn("app.py:1: [CANON-01] msg", text_out)
+        self.assertIn("app.py:2: [CANON-03/tuple-width] tuple", text_out)
+
+        json_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", json_buf):
+            emit_violations(sample_viols, coverage, as_json=True)
+        json_data = json.loads(json_buf.getvalue())
+        self.assertEqual(json_data["violations"][0]["category"], None)
+        self.assertEqual(json_data["violations"][0]["confidence"], "structural")
+        self.assertEqual(json_data["violations"][1]["category"], "tuple-width")
+        self.assertEqual(json_data["violations"][1]["confidence"], "structural")
+
+        receipt_text = format_verification_receipt(ReceiptStats(1, 0, False, 0, coverage), [tuple_v])
+        self.assertIn("- app.py:2: [CANON-03/tuple-width] tuple", receipt_text)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            domain_file = root / "src" / "domain" / "io_test.py"
+            domain_file.parent.mkdir(parents=True)
+            domain_file.write_text("", encoding="utf-8")
+            cfg = BoundaryConfig(
+                root_dir=root,
+                pure_dirs=("src/domain",),
+                shell_dirs=(),
+                extra_io_imports=(),
+                use_default_io_imports=True,
+            )
+            bogus_bound = '# topdown-ignore(CANON-02/bogus, reason="unknown")\nimport httpx\n'
+            valid_bound = '# topdown-ignore(CANON-02, reason="allowed adapter")\nimport httpx\n'
+            self.assertEqual(len(check_file_boundaries(bogus_bound, domain_file, cfg)), 1)
+            self.assertEqual(check_file_boundaries(valid_bound, domain_file, cfg), [])
+
 
 if __name__ == "__main__":
     unittest.main()

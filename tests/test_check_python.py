@@ -1147,6 +1147,73 @@ class TestCheckPython(unittest.TestCase):
         llm05 = [v for v in check_python.check_source(packed, "src/packed.py") if v.rule == "LLM-05"]
         self.assertEqual(len(llm05), 2, msg=str(llm05))
 
+    def test_violation_metadata_rendering_and_category_waivers(self) -> None:
+        import io
+        from unittest import mock
+
+        import check_python
+
+        default_v = check_python.Violation("app.py", 1, "CANON-01", "msg")
+        self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
+        self.assertEqual(check_python.format_rule_label(default_v), "[CANON-01]")
+
+        arity_v = check_python.Violation("app.py", 2, "CANON-03", "arity", category="arity", confidence="review-candidate")
+        tuple_v = check_python.Violation("app.py", 2, "CANON-03", "tuple", category="tuple-width", confidence="structural")
+        self.assertEqual(check_python.format_rule_label(arity_v), "[CANON-03/arity]")
+        self.assertEqual(check_python.format_rule_label(tuple_v), "[CANON-03/tuple-width]")
+
+        source = (
+            '# topdown-ignore(CANON-03/arity, reason="preserve CANON-03/tuple-width")\n'
+            "def waived_arity() -> None:\n"
+            "    pass\n\n"
+            '# topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            "def bogus_waiver() -> None:\n"
+            "    pass\n\n"
+            '# topdown-ignore(CANON-03, reason="rule-level")\n'
+            "def rule_waiver() -> None:\n"
+            "    pass\n"
+        )
+        ctx = check_python.parse_ignore_directives(source, "app.py")
+        self.assertEqual(ctx.directives[1].rules, frozenset({"CANON-03/arity"}))
+        self.assertFalse(ctx.directives[1].is_wildcard)
+        self.assertEqual(ctx.directives[5].rules, frozenset({"CANON-03/bogus"}))
+        self.assertFalse(ctx.directives[5].is_wildcard)
+
+        self.assertTrue(check_python.matches_ignore_rule(arity_v, ctx.directives[1]))
+        self.assertFalse(check_python.matches_ignore_rule(tuple_v, ctx.directives[1]))
+        self.assertFalse(check_python.matches_ignore_rule(arity_v, ctx.directives[5]))
+        self.assertTrue(check_python.matches_ignore_rule(arity_v, ctx.directives[9]))
+        self.assertTrue(check_python.matches_ignore_rule(tuple_v, ctx.directives[9]))
+
+        kept = check_python.filter_suppressed(
+            [
+                arity_v,
+                tuple_v,
+                check_python.Violation("app.py", 6, "CANON-03", "arity on bogus", category="arity"),
+                check_python.Violation("app.py", 10, "CANON-03", "tuple on rule", category="tuple-width"),
+            ],
+            [],
+            ctx.directives,
+            raw_lines=source.split("\n"),
+            comment_lines=ctx.comment_lines,
+        )
+        self.assertEqual([(v.line, v.category) for v in kept], [(2, "tuple-width"), (6, "arity")])
+
+        text_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", text_buf):
+            check_python.emit_violations([default_v, tuple_v], as_json=False)
+        self.assertIn("app.py:1: [CANON-01] msg", text_buf.getvalue())
+        self.assertIn("app.py:2: [CANON-03/tuple-width] tuple", text_buf.getvalue())
+
+        json_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", json_buf):
+            check_python.emit_violations([default_v, arity_v], as_json=True)
+        parsed = json.loads(json_buf.getvalue())
+        self.assertEqual(parsed[0]["category"], None)
+        self.assertEqual(parsed[0]["confidence"], "structural")
+        self.assertEqual(parsed[1]["category"], "arity")
+        self.assertEqual(parsed[1]["confidence"], "review-candidate")
+
 
 if __name__ == "__main__":
     unittest.main()

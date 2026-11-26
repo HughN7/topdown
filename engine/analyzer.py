@@ -62,7 +62,7 @@ def analyze_source(
                     require_tier_tags=require_tier_tags,
                 )
             )
-    return sorted(violations, key=lambda entry: (entry.line, entry.rule))
+    return sorted(violations, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
 
 
 # [L0]
@@ -138,7 +138,7 @@ def _analyze_with_spec(
         filtered_raw, all_functions, directives,
         raw_lines=raw_lines, comment_lines=comment_lines, lang_name=spec.name,
     )
-    return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule))
+    return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
 
 
 # [L1]

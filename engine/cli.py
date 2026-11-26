@@ -16,6 +16,7 @@ from engine.coverage import (
     format_coverage_details,
     format_coverage_summary,
 )
+from engine.models import format_rule_label
 from engine.specs import is_svelte_path, spec_for_path
 
 WAIVER_SCAN_PATTERN = re.compile(
@@ -206,7 +207,8 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
     if violations:
         lines.extend(["", "### Violations", ""])
         for entry in violations:
-            lines.append(f"- {entry.path}:{entry.line}: [{entry.rule}] {entry.message}")
+            label = format_rule_label(entry.rule, getattr(entry, "category", None))
+            lines.append(f"- {entry.path}:{entry.line}: {label} {entry.message}")
     return "\n".join(lines)
 
 
@@ -226,7 +228,8 @@ def emit_violations(
         print(json.dumps(envelope, indent=2))
         return
     for entry in violations:
-        print(f"{entry.path}:{entry.line}: [{entry.rule}] {entry.message}")
+        label = format_rule_label(entry.rule, getattr(entry, "category", None))
+        print(f"{entry.path}:{entry.line}: {label} {entry.message}")
     print(format_coverage_summary(coverage, violation_count=len(violations)), file=sys.stderr)
 
 
