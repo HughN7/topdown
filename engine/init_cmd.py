@@ -6,41 +6,33 @@ import json
 import re
 import sys
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 SKIP_DIRS = frozenset({
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "target",
-    "__pycache__",
-    "dist",
-    "build",
-    ".build",
-    ".svelte-kit",
-    ".next",
+    ".git", ".venv", "venv", "node_modules", "target", "__pycache__",
+    "dist", "build", ".build", ".svelte-kit", ".next", ".claude", ".cursor", ".codex",
 })
 
+INIT_USAGE = (
+    "Usage: topdown init [dir] [--dry-run] [--force] [--json] "
+    "[--interactive] [--yes] [--write-agents] [--agents-file <name>] "
+    "[--scope local|global] [--agent <name>] [--no-hooks] [--no-skills] [--home <dir>]"
+)
+INIT_BOOL_FLAGS = frozenset({
+    "--dry-run", "--force", "--json", "--interactive", "--yes", "--write-agents", "--no-hooks", "--no-skills",
+})
+INIT_VALUE_FLAGS = frozenset({"--scope", "--home", "--agents-file", "--agent"})
+
 EXT_TO_LANG: dict[str, str] = {
-    ".py": "python",
-    ".ts": "typescript",
-    ".tsx": "typescript",
-    ".js": "typescript",
-    ".jsx": "typescript",
-    ".mjs": "typescript",
-    ".cjs": "typescript",
-    ".rs": "rust",
-    ".swift": "swift",
-    ".go": "go",
+    ".py": "python", ".ts": "typescript", ".tsx": "typescript", ".js": "typescript",
+    ".jsx": "typescript", ".mjs": "typescript", ".cjs": "typescript", ".rs": "rust",
+    ".swift": "swift", ".go": "go",
 }
 
 LANG_PACK_PATHS: dict[str, str] = {
-    "python": "languages/python.md",
-    "typescript": "languages/typescript.md",
-    "rust": "languages/rust.md",
-    "swift": "languages/swift.md",
+    "python": "languages/python.md", "typescript": "languages/typescript.md",
+    "rust": "languages/rust.md", "swift": "languages/swift.md",
 }
 
 AGENT_MARKER_PATHS = ("AGENTS.md", "CLAUDE.md", ".cursor", ".claude", ".github/workflows")
@@ -63,6 +55,15 @@ class InitOptions:
     dry_run: bool = False
     force: bool = False
     as_json: bool = False
+    interactive: bool = False
+    yes: bool = False
+    write_agents: bool = False
+    agents_file: str | None = None
+    scope: str | None = None
+    agents: tuple[str, ...] = ()
+    install_hooks: bool = True
+    install_skills: bool = True
+    home_dir: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -78,47 +79,187 @@ class RepoScan:
 
 # [L0]
 def run_init_cli(raw_args: list[str]) -> int:
-    options = parse_init_args(raw_args)
-    if options is None:
-        print("Usage: topdown init [dir] [--dry-run] [--force] [--json]", file=sys.stderr)
+    from engine.prompts import is_interactive_tty
+
+    options, parse_err = parse_init_args(raw_args)
+    if parse_err is not None or options is None:
+        print(parse_err or INIT_USAGE, file=sys.stderr)
         return 2
     if not options.target_dir.exists() or not options.target_dir.is_dir():
         print(f"Directory not found: {options.target_dir}", file=sys.stderr)
         return 2
     root_dir = options.target_dir.resolve()
     scan = scan_repo_layout(root_dir)
+    has_noninteractive_apply = (
+        options.yes or options.write_agents or bool(options.agents) or (options.scope is not None)
+    )
+    agents_path = resolve_agents_doc_path(root_dir, options.agents_file)
+    if has_noninteractive_apply:
+        return run_init_apply_mode(options, scan, agents_path)
+    if options.interactive or (is_interactive_tty() and not options.as_json):
+        return run_init_interactive_mode(options, scan, agents_path)
     toml_path = root_dir / "topdown.toml"
-    toml_content = build_starter_toml(scan.suggested_excludes)
-    toml_status = apply_starter_toml(toml_path, toml_content, dry_run=options.dry_run, force=options.force)
+    starter_toml = build_starter_toml(scan.suggested_excludes)
+    toml_status = apply_starter_toml(toml_path, starter_toml, dry_run=options.dry_run, force=options.force)
     manifest = build_init_manifest(scan, toml_status)
-    if options.as_json:
-        print(json.dumps(manifest, indent=2))
-    else:
-        print(format_init_text(manifest))
+    print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
     return 0
 
 
-# [L3]
-def parse_init_args(raw_args: list[str]) -> InitOptions | None:
-    dry_run = False
-    force = False
-    as_json = False
+# [L1]
+def run_init_apply_mode(options: InitOptions, scan: RepoScan, agents_path: Path) -> int:
+    from engine.managed_docs import upsert_managed_agents_block
+    from engine.setup_cmd import SetupOptions, detect_harnesses, execute_setup, resolve_home_dir
+
+    has_setup_target = options.yes or bool(options.agents) or (options.scope is not None)
+    if has_setup_target and not options.install_hooks and not options.install_skills:
+        print("Cannot combine --no-hooks and --no-skills: nothing to do.", file=sys.stderr)
+        return 2
+    toml_path = scan.root_dir / "topdown.toml"
+    block, packs = build_repo_managed_block(scan, toml_path, force=options.force)
+    should_write_agents = options.write_agents or options.yes
+    if should_write_agents:
+        try:
+            upsert_managed_agents_block(agents_path, block, dry_run=True)
+        except (ValueError, OSError, UnicodeDecodeError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    home_dir = resolve_home_dir(options.home_dir)
+    setup_opts: SetupOptions | None = None
+    if has_setup_target:
+        resolved_agents = options.agents or (detect_harnesses(scan.root_dir, home_dir) or ("antigravity",))
+        setup_opts = SetupOptions(
+            target_dir=scan.root_dir, scope=options.scope or "local", agents=resolved_agents,
+            install_hooks=options.install_hooks, install_skills=options.install_skills,
+            uninstall=False, dry_run=options.dry_run, yes=True, as_json=options.as_json, home_dir=home_dir,
+        )
+    if setup_opts is not None and not options.dry_run:
+        _, pre_err = execute_setup(replace(setup_opts, dry_run=True), recommended_packs=packs)
+        if pre_err is not None:
+            print(pre_err, file=sys.stderr)
+            return 2
+    toml_status = apply_starter_toml(
+        toml_path, build_starter_toml(scan.suggested_excludes), dry_run=options.dry_run, force=options.force
+    )
+    agents_status = upsert_managed_agents_block(agents_path, block, dry_run=options.dry_run) if should_write_agents else "skipped"
+    setup_manifest: dict[str, object] | None = None
+    if setup_opts is not None:
+        setup_manifest, setup_err = execute_setup(setup_opts, recommended_packs=packs)
+        if setup_err is not None:
+            print(setup_err, file=sys.stderr)
+            return 2
+    manifest = build_init_manifest(
+        scan, toml_status, agents_status=agents_status, agents_file=agents_path.name, setup_manifest=setup_manifest
+    )
+    print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
+    return 0
+
+
+# [L1]
+def run_init_interactive_mode(options: InitOptions, scan: RepoScan, agents_path: Path) -> int:
+    from engine.harness_configs import format_setup_text
+    from engine.managed_docs import upsert_managed_agents_block
+    from engine.prompts import ask_confirm
+    from engine.setup_cmd import SetupOptions, execute_setup, prompt_interactive_setup, resolve_home_dir
+
+    toml_path = scan.root_dir / "topdown.toml"
+    block, packs = build_repo_managed_block(scan, toml_path, force=options.force)
+    toml_status = apply_starter_toml(
+        toml_path, build_starter_toml(scan.suggested_excludes), dry_run=options.dry_run, force=options.force
+    )
+    print(format_init_text(build_init_manifest(scan, toml_status)))
+    confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?", default=True)
+    if confirm_agents is None:
+        print("Setup cancelled; no further changes made.")
+        return 0
+    if confirm_agents:
+        try:
+            agents_status = upsert_managed_agents_block(agents_path, block, dry_run=options.dry_run)
+        except (ValueError, OSError, UnicodeDecodeError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        print(f"  {agents_path.name}: {agents_status}")
+    confirm_setup = ask_confirm("Configure agent harness hooks and skills now?", default=True)
+    if not confirm_setup:
+        if confirm_setup is None:
+            print("Setup cancelled; no further changes made.")
+        return 0
+    base_setup = SetupOptions(
+        target_dir=scan.root_dir, scope=None, agents=(), install_hooks=options.install_hooks,
+        install_skills=options.install_skills, uninstall=False, dry_run=options.dry_run, yes=False,
+        as_json=False, home_dir=resolve_home_dir(options.home_dir),
+    )
+    chosen_setup = prompt_interactive_setup(base_setup, scan.root_dir)
+    if chosen_setup is None:
+        return 0
+    setup_manifest, setup_err = execute_setup(chosen_setup, recommended_packs=packs)
+    if setup_err is not None or setup_manifest is None:
+        print(setup_err or "Setup failed.", file=sys.stderr)
+        return 2
+    print(format_setup_text(setup_manifest))
+    print("Run 'topdown setup' anytime to add or switch local/global harnesses.")
+    return 0
+
+
+# [L2]
+def parse_init_args(raw_args: list[str]) -> tuple[InitOptions | None, str | None]:
+    from engine.harness_configs import parse_agent_tokens
+
+    expanded = [
+        part for token in raw_args
+        for part in (token.split("=", 1) if token.startswith(("--scope=", "--agent=", "--home=", "--agents-file=")) else (token,))
+    ]
+    values: dict[str, list[str]] = {}
+    flags: set[str] = set()
     positional: list[str] = []
-    for token in raw_args:
-        if token == "--dry-run":
-            dry_run = True
-        elif token == "--force":
-            force = True
-        elif token == "--json":
-            as_json = True
-        elif token.startswith("-"):
-            return None
-        else:
-            positional.append(token)
+    idx = 0
+    while idx < len(expanded):
+        token = expanded[idx]
+        if token in INIT_VALUE_FLAGS and idx + 1 >= len(expanded):
+            return None, INIT_USAGE
+        if token in INIT_VALUE_FLAGS:
+            values.setdefault(token, []).append(expanded[idx + 1])
+            idx += 2
+            continue
+        if token in INIT_BOOL_FLAGS:
+            flags.add(token)
+            idx += 1
+            continue
+        if token.startswith("-"):
+            return None, INIT_USAGE
+        positional.append(token)
+        idx += 1
     if len(positional) > 1:
-        return None
-    target_dir = Path(positional[0]) if positional else Path(".")
-    return InitOptions(target_dir=target_dir, dry_run=dry_run, force=force, as_json=as_json)
+        return None, INIT_USAGE
+    scope = values["--scope"][-1] if "--scope" in values else None
+    if scope is not None and scope not in {"local", "global"}:
+        return None, f"Invalid --scope value: {scope}"
+    parsed_agents: list[str] = []
+    for raw_agent in values.get("--agent", []):
+        tokens = parse_agent_tokens(raw_agent)
+        if tokens is None:
+            return None, f"Unsupported agent value: {raw_agent}"
+        parsed_agents.extend(tokens)
+    raw_home = values["--home"][-1] if "--home" in values else None
+    if raw_home is not None and not raw_home.strip():
+        return None, "Invalid --home value: path cannot be empty."
+    raw_agents_file = values["--agents-file"][-1] if "--agents-file" in values else None
+    if raw_agents_file is not None and not raw_agents_file.strip():
+        return None, "Invalid --agents-file value: path cannot be empty."
+    if "--interactive" in flags and "--json" in flags:
+        return None, "Cannot combine --interactive and --json."
+    return (
+        InitOptions(
+            target_dir=Path(positional[0]) if positional else Path("."),
+            dry_run="--dry-run" in flags, force="--force" in flags, as_json="--json" in flags,
+            interactive="--interactive" in flags, yes="--yes" in flags, write_agents="--write-agents" in flags,
+            agents_file=raw_agents_file.strip() if raw_agents_file is not None else None,
+            scope=scope, agents=tuple(dict.fromkeys(parsed_agents)),
+            install_hooks="--no-hooks" not in flags, install_skills="--no-skills" not in flags,
+            home_dir=Path(raw_home) if raw_home is not None else None,
+        ),
+        None,
+    )
 
 
 # [L1]
@@ -236,6 +377,35 @@ def discover_node_verify_commands(root_dir: Path) -> tuple[str, ...]:
 
 
 # [L3]
+def resolve_agents_doc_path(root_dir: Path, explicit_agents_file: str | None) -> Path:
+    if explicit_agents_file:
+        return root_dir / explicit_agents_file
+    if (root_dir / "CLAUDE.md").is_file() and not (root_dir / "AGENTS.md").is_file():
+        return root_dir / "CLAUDE.md"
+    return root_dir / "AGENTS.md"
+
+
+# [L3]
+def build_repo_managed_block(scan: RepoScan, toml_path: Path, *, force: bool) -> tuple[str, tuple[str, ...]]:
+    from engine.boundaries import load_boundary_config
+    from engine.managed_docs import build_agents_managed_block
+
+    lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
+    packs = ("core/base.md", *lang_packs, *scan.recommended_zones)
+    pure_dirs: tuple[str, ...] = ()
+    shell_dirs: tuple[str, ...] = ()
+    if not force and toml_path.is_file():
+        boundary_cfg, _ = load_boundary_config(scan.root_dir, toml_path)
+        if boundary_cfg is not None:
+            pure_dirs, shell_dirs = boundary_cfg.pure_dirs, boundary_cfg.shell_dirs
+    block = build_agents_managed_block(
+        languages=scan.languages, packs=packs, verify_commands=scan.suggested_verify_commands,
+        pure_dirs=pure_dirs, shell_dirs=shell_dirs,
+    )
+    return block, packs
+
+
+# [L3]
 def build_starter_toml(exclude_dirs: tuple[str, ...]) -> str:
     exclude_literal = ", ".join(f'"{entry}"' for entry in exclude_dirs)
     return (
@@ -261,24 +431,17 @@ def apply_starter_toml(toml_path: Path, content: str, *, dry_run: bool, force: b
 
 
 # [L3]
-def build_init_manifest(scan: RepoScan, toml_status: str) -> dict[str, object]:
+def build_init_manifest(
+    scan: RepoScan, toml_status: str, *,
+    agents_status: str | None = None, agents_file: str | None = None, setup_manifest: dict[str, object] | None = None,
+) -> dict[str, object]:
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
     packs = ["core/base.md", *lang_packs, *scan.recommended_zones]
     hook_snippet = {
-        "hooks": {
-            "PostToolUse": [
-                {
-                    "matcher": "Edit|Write|MultiEdit",
-                    "hooks": [{"type": "command", "command": "python3 enforcement/run_hook.py"}],
-                }
-            ]
-        }
+        "hooks": {"PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "topdown hook"}]}]}
     }
-    hook_step = (
-        "Wire enforcement/run_hook.py into your agent PostToolUse hook config (automatically routes .svelte edits to engine.cli)."
-        if "svelte" in scan.frameworks
-        else "Wire enforcement/run_hook.py into your agent PostToolUse hook config."
-    )
+    svelte_note = " (automatically routes .svelte edits to engine.cli)" if "svelte" in scan.frameworks else ""
+    hook_step = f"Wire enforcement/run_hook.py into your agent PostToolUse hook config{svelte_note}."
     next_steps = [
         f"Add {', '.join(packs)} to AGENTS.md (or CLAUDE.md / .cursor/rules).",
         hook_step,
@@ -287,36 +450,32 @@ def build_init_manifest(scan: RepoScan, toml_status: str) -> dict[str, object]:
     ]
     if "svelte" in scan.frameworks:
         next_steps.append(SVELTE_SCRIPT_NOTE)
-    return {
-        "root": str(scan.root_dir),
-        "detected_languages": list(scan.languages),
-        "detected_frameworks": list(scan.frameworks),
-        "recommended_zones": list(scan.recommended_zones),
-        "recommended_packs": packs,
-        "topdown_toml_status": toml_status,
+    manifest: dict[str, object] = {
+        "root": str(scan.root_dir), "detected_languages": list(scan.languages),
+        "detected_frameworks": list(scan.frameworks), "recommended_zones": list(scan.recommended_zones),
+        "recommended_packs": packs, "topdown_toml_status": toml_status,
         "existing_agent_files": list(scan.existing_agent_files),
         "suggested_verify_commands": list(scan.suggested_verify_commands),
-        "hook_snippet": hook_snippet,
-        "next_steps": next_steps,
+        "hook_snippet": hook_snippet, "next_steps": next_steps,
     }
+    if agents_status is not None:
+        manifest["agents_md_status"] = agents_status
+        if agents_file is not None:
+            manifest["agents_md_file"] = agents_file
+        manifest["setup"] = setup_manifest
+    return manifest
 
 
-# [L3]
+# [L2]
 def format_init_text(manifest: dict[str, object]) -> str:
     langs = manifest["detected_languages"]
-    frameworks = manifest.get("detected_frameworks")
-    zones = manifest.get("recommended_zones")
-    packs = manifest["recommended_packs"]
-    existing = manifest["existing_agent_files"]
-    verify_commands = manifest.get("suggested_verify_commands")
-    next_steps = manifest["next_steps"]
+    frameworks, zones = manifest.get("detected_frameworks"), manifest.get("recommended_zones")
+    packs, existing = manifest["recommended_packs"], manifest["existing_agent_files"]
+    verify_commands, next_steps = manifest.get("suggested_verify_commands"), manifest["next_steps"]
     lang_str = ", ".join(langs) if isinstance(langs, list) and langs else "(none detected)"
     pack_str = ", ".join(packs) if isinstance(packs, list) else ""
     existing_str = ", ".join(existing) if isinstance(existing, list) and existing else "(none)"
-    lines = [
-        f"Topdown init ({manifest['root']})",
-        f"  Detected languages:   {lang_str}",
-    ]
+    lines = [f"Topdown init ({manifest['root']})", f"  Detected languages:   {lang_str}"]
     if isinstance(frameworks, list) and frameworks:
         lines.append(f"  Detected frameworks:  {', '.join(frameworks)}")
     if isinstance(zones, list) and zones:
@@ -326,12 +485,17 @@ def format_init_text(manifest: dict[str, object]) -> str:
         f"  topdown.toml:         {manifest['topdown_toml_status']}",
         f"  Existing agent files: {existing_str}",
     ])
+    if isinstance(manifest.get("agents_md_status"), str):
+        doc_label = str(manifest.get("agents_md_file") or "AGENTS.md")
+        lines.append(f"  {doc_label}:{' ' * max(1, 21 - len(doc_label))}{manifest['agents_md_status']}")
     if isinstance(verify_commands, list) and verify_commands:
         lines.append(f"  Suggested verify:     {'; '.join(verify_commands)}")
-    lines.extend([
-        "",
-        "Next steps:",
-    ])
+    lines.extend(["", "Next steps:"])
     if isinstance(next_steps, list):
         lines.extend(f"  {idx}. {step}" for idx, step in enumerate(next_steps, start=1))
+    setup_manifest = manifest.get("setup")
+    if isinstance(setup_manifest, dict):
+        from engine.harness_configs import format_setup_text
+
+        lines.extend(["", format_setup_text(setup_manifest)])
     return "\n".join(lines)

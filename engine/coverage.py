@@ -19,6 +19,9 @@ SKIP_DIRS = frozenset({
     ".build",
     ".svelte-kit",
     ".next",
+    ".claude",
+    ".cursor",
+    ".codex",
 })
 
 

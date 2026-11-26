@@ -37,7 +37,10 @@ class TestInitCmd(unittest.TestCase):
             )
             self.assertEqual(manifest["topdown_toml_status"], "would_create")
             self.assertEqual(manifest["existing_agent_files"], ["AGENTS.md"])
-            self.assertIn("hooks", manifest["hook_snippet"])
+            self.assertEqual(
+                manifest["hook_snippet"]["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
+                "topdown hook",
+            )
             self.assertFalse((root / "topdown.toml").exists())
 
             create_proc = subprocess.run(
@@ -219,7 +222,10 @@ class TestInitCmd(unittest.TestCase):
                 "<script lang=\"ts\">\nexport function ok(): number { return 1; }\n</script>\n",
                 encoding="utf-8",
             )
-            with mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}):
+            with mock.patch.dict(
+                sys.modules,
+                {"tree_sitter_language_pack": None, "questionary": None},
+            ):
                 with mock.patch.object(sys, "argv", ["topdown", "init", str(root)]):
                     self.assertEqual(cli.main(), 0)
                 boundary_cfg, cfg_error = load_boundary_config(root, None)
@@ -414,6 +420,290 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(array_proc.returncode, 0, msg=array_proc.stderr + array_proc.stdout)
             self.assertEqual(json.loads(array_proc.stdout)["suggested_verify_commands"], [])
             self.assertFalse((array_root / ".topdown").exists())
+
+    def test_init_write_agents_alone_upserts_managed_block_without_setup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "src").mkdir()
+            (root / "src" / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("# Existing\n\nCustom notes.\n", encoding="utf-8")
+            (root / "topdown.toml").write_text(
+                '[boundaries]\npure_dirs = ["src/domain"]\nshell_dirs = ["src/adapters"]\n',
+                encoding="utf-8",
+            )
+
+            dry_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents", "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(dry_proc.returncode, 0, msg=dry_proc.stderr + dry_proc.stdout)
+            dry_manifest = json.loads(dry_proc.stdout)
+            self.assertEqual(dry_manifest["agents_md_status"], "would_update")
+            self.assertIsNone(dry_manifest["setup"])
+            self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n\nCustom notes.\n")
+
+            apply_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(apply_proc.returncode, 0, msg=apply_proc.stderr + apply_proc.stdout)
+            agents_text = (root / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("# Existing\n\nCustom notes.", agents_text)
+            self.assertIn("<!-- TOPDOWN_START -->", agents_text)
+            self.assertIn("<!-- TOPDOWN_END -->", agents_text)
+            self.assertIn("pure_dirs=src/domain", agents_text)
+            self.assertIn("shell_dirs=src/adapters", agents_text)
+            self.assertFalse((root / ".agents").exists())
+            self.assertFalse((root / ".claude").exists())
+
+            repeat_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(repeat_proc.returncode, 0, msg=repeat_proc.stderr + repeat_proc.stdout)
+            self.assertEqual(json.loads(repeat_proc.stdout)["agents_md_status"], "unchanged")
+
+    def test_init_yes_performs_full_local_onboarding_with_temp_home(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            root = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "src" / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            (root / "pyproject.toml").write_text('[tool.pytest]\nminversion = "8.0"\n', encoding="utf-8")
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--yes", "--home", str(home_dir), "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            manifest = json.loads(proc.stdout)
+            self.assertEqual(manifest["topdown_toml_status"], "created")
+            self.assertEqual(manifest["agents_md_status"], "created")
+            self.assertEqual(manifest["setup"]["scope"], "local")
+            self.assertEqual(manifest["setup"]["agents"], ["antigravity"])
+            self.assertTrue((root / "topdown.toml").is_file())
+            self.assertIn("<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertTrue((root / ".agents" / "hooks.json").is_file())
+            self.assertTrue((root / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((root / ".agents" / "skills" / "topdown-review" / "SKILL.md").is_file())
+            self.assertEqual(list(home_dir.iterdir()), [])
+
+            invalid_combo = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--yes", "--no-hooks", "--no-skills"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(invalid_combo.returncode, 2)
+            self.assertIn("Cannot combine --no-hooks and --no-skills", invalid_combo.stderr)
+
+            empty_agents_file = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--agents-file="],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(empty_agents_file.returncode, 2)
+            self.assertIn("--agents-file", empty_agents_file.stderr)
+
+        with tempfile.TemporaryDirectory() as claude_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            claude_root = Path(claude_tmp)
+            home_dir = Path(home_tmp)
+            (claude_root / "app.py").write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
+            (claude_root / "CLAUDE.md").write_text("# Claude Rules\n", encoding="utf-8")
+
+            claude_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(claude_root), "--yes", "--home", str(home_dir)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(claude_proc.returncode, 0, msg=claude_proc.stderr + claude_proc.stdout)
+            self.assertFalse((claude_root / "AGENTS.md").exists())
+            claude_text = (claude_root / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn("# Claude Rules", claude_text)
+            self.assertIn("<!-- TOPDOWN_START -->", claude_text)
+            self.assertTrue((claude_root / ".claude" / "settings.json").is_file())
+            self.assertTrue((claude_root / ".claude" / "skills" / "topdown" / "SKILL.md").is_file())
+
+    def test_init_and_coverage_skip_harness_config_dirs_on_directory_walks(self) -> None:
+        from engine.coverage import collect_supported_files
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "main.go").write_text("package main\nfunc main() {}\n", encoding="utf-8")
+            (root / ".claude").mkdir()
+            (root / ".claude" / "hook.py").write_text("def hook() -> int:\n    return 1\n", encoding="utf-8")
+            (root / ".cursor" / "rules").mkdir(parents=True)
+            (root / ".cursor" / "rules" / "helper.ts").write_text("export const x = 1;\n", encoding="utf-8")
+            (root / ".codex").mkdir()
+            (root / ".codex" / "script.py").write_text("def codex() -> int:\n    return 2\n", encoding="utf-8")
+
+            targets, err = collect_supported_files((str(root),))
+            self.assertIsNone(err)
+            self.assertEqual(targets.files, (root / "main.go",))
+            self.assertEqual(targets.unsupported_files, 0)
+
+            explicit_targets, explicit_err = collect_supported_files((str(root / ".claude" / "hook.py"),))
+            self.assertIsNone(explicit_err)
+            self.assertEqual(explicit_targets.files, (root / ".claude" / "hook.py",))
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(json.loads(proc.stdout)["detected_languages"], ["go"])
+
+    def test_init_explicit_agent_or_scope_skips_prompts_and_honors_write_agents_only_when_requested(self) -> None:
+        from unittest import mock
+
+        from engine import cli
+
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            root = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+
+            with (
+                mock.patch("engine.prompts.is_interactive_tty", return_value=True),
+                mock.patch("engine.prompts.ask_confirm", side_effect=AssertionError("Should not prompt")),
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["topdown", "init", str(root), "--agent", "claude", "--scope", "local", "--home", str(home_dir)],
+                ),
+            ):
+                self.assertEqual(cli.main(), 0)
+
+            self.assertTrue((root / "topdown.toml").is_file())
+            self.assertFalse((root / "AGENTS.md").exists())
+            self.assertFalse((root / "CLAUDE.md").exists())
+            self.assertTrue((root / ".claude" / "settings.json").is_file())
+            self.assertTrue((root / ".claude" / "skills" / "topdown" / "SKILL.md").is_file())
+
+            dry_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(root),
+                    "--agent=antigravity,cursor",
+                    "--scope=global",
+                    "--home",
+                    str(home_dir),
+                    "--write-agents",
+                    "--no-skills",
+                    "--dry-run",
+                    "--json",
+                ],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(dry_proc.returncode, 0, msg=dry_proc.stderr + dry_proc.stdout)
+            manifest = json.loads(dry_proc.stdout)
+            self.assertEqual(manifest["agents_md_status"], "would_create")
+            self.assertEqual(manifest["setup"]["scope"], "global")
+            self.assertEqual(manifest["setup"]["agents"], ["antigravity", "cursor"])
+            self.assertTrue(all(entry["kind"] == "hooks" for entry in manifest["setup"]["actions"]))
+            self.assertFalse((root / "AGENTS.md").exists())
+
+    def test_init_interactive_walkthrough_via_mocked_prompts_including_cancel_and_corrupted_marker(self) -> None:
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest import mock
+
+        from engine import cli
+        from engine.setup_cmd import SetupOptions
+
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            root = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+
+            cancel_out = io.StringIO()
+            with (
+                mock.patch("engine.prompts.ask_confirm", return_value=None),
+                mock.patch.object(sys, "argv", ["topdown", "init", str(root), "--interactive", "--home", str(home_dir)]),
+                redirect_stdout(cancel_out),
+            ):
+                self.assertEqual(cli.main(), 0)
+            self.assertIn("Setup cancelled; no further changes made.", cancel_out.getvalue())
+            self.assertFalse((root / "AGENTS.md").exists())
+            self.assertFalse((root / ".agents").exists())
+
+            chosen_setup = SetupOptions(
+                target_dir=root,
+                scope="local",
+                agents=("antigravity",),
+                install_hooks=True,
+                install_skills=True,
+                uninstall=False,
+                dry_run=False,
+                yes=False,
+                as_json=False,
+                home_dir=home_dir,
+            )
+            happy_out = io.StringIO()
+            with (
+                mock.patch("engine.prompts.ask_confirm", side_effect=[True, True]),
+                mock.patch("engine.setup_cmd.prompt_interactive_setup", return_value=chosen_setup),
+                mock.patch.object(sys, "argv", ["topdown", "init", str(root), "--interactive", "--home", str(home_dir)]),
+                redirect_stdout(happy_out),
+            ):
+                self.assertEqual(cli.main(), 0)
+            self.assertIn("<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertTrue((root / ".agents" / "hooks.json").is_file())
+            self.assertIn("topdown setup", happy_out.getvalue())
+
+        with tempfile.TemporaryDirectory() as bad_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            bad_root = Path(bad_tmp)
+            home_dir = Path(home_tmp)
+            (bad_root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            (bad_root / "AGENTS.md").write_text("<!-- TOPDOWN_START -->\nbroken\n", encoding="utf-8")
+
+            bad_err = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["topdown", "init", str(bad_root), "--yes", "--home", str(home_dir)]),
+                redirect_stderr(bad_err),
+            ):
+                self.assertEqual(cli.main(), 2)
+            self.assertIn("Corrupted Topdown managed block markers", bad_err.getvalue())
+            self.assertFalse((bad_root / "topdown.toml").exists())
+            self.assertFalse((bad_root / ".agents").exists())
+
+            interactive_err = io.StringIO()
+            with (
+                mock.patch("engine.prompts.ask_confirm", return_value=True),
+                mock.patch("engine.setup_cmd.prompt_interactive_setup", side_effect=AssertionError("Should abort before setup")),
+                mock.patch.object(sys, "argv", ["topdown", "init", str(bad_root), "--interactive", "--home", str(home_dir)]),
+                redirect_stderr(interactive_err),
+            ):
+                self.assertEqual(cli.main(), 2)
+            self.assertIn("Corrupted Topdown managed block markers", interactive_err.getvalue())
+            self.assertFalse((bad_root / ".agents").exists())
 
 
 if __name__ == "__main__":
