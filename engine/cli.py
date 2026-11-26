@@ -66,10 +66,14 @@ def main() -> int:
         from engine.assets import run_rules_cli
 
         return run_rules_cli(sys.argv[2:])
+    if sys.argv[1:2] == ["hook"]:
+        from engine.hook_cmd import run_hook_cli
+
+        return run_hook_cli(sys.argv[2:])
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
-            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [rules [--list] [<pack> ...]] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--config topdown.toml] <path> [...]",
+            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [rules [--list] [<pack> ...]] | [hook [--always]] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--config topdown.toml] <path> [...]",
             file=sys.stderr,
         )
         return 2

@@ -1,0 +1,331 @@
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
+
+def run_cli_hook_subprocess(
+    payload_text: str,
+    *,
+    args: list[str] | None = None,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    merged_env = dict(os.environ if env is None else env)
+    existing_pp = merged_env.get("PYTHONPATH", "")
+    merged_env["PYTHONPATH"] = f"{ROOT_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(ROOT_DIR)
+    cmd = [sys.executable, "-m", "engine.cli", "hook", *(args or [])]
+    return subprocess.run(
+        cmd,
+        input=payload_text,
+        cwd=str(cwd) if cwd is not None else None,
+        env=merged_env,
+        capture_output=True,
+        text=True,
+    )
+
+
+class TestHookCmd(unittest.TestCase):
+    def test_hook_silently_skips_without_topdown_toml_even_under_lock(self) -> None:
+        locked_env = {**os.environ, "TOPDOWN_LOCK_CONFIGS": "1"}
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            bad_py = root / "bad.py"
+            bad_py.write_text(
+                "def leaf_step(value: int) -> int:\n    return value + 1\n\n"
+                "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n",
+                encoding="utf-8",
+            )
+            agents_md = root / "AGENTS.md"
+            agents_md.write_text("# Agent rules\n", encoding="utf-8")
+
+            for target in (bad_py, agents_md):
+                payload = json.dumps(
+                    {
+                        "hookEventName": "PostToolUse",
+                        "toolCall": {"name": "edit_file", "args": {"Path": str(target)}},
+                    }
+                )
+                proc = run_cli_hook_subprocess(payload, env=locked_env, cwd=root)
+                self.assertEqual(proc.returncode, 0, msg=f"Unexpected failure for {target}: {proc.stderr}")
+                self.assertEqual(proc.stdout, "{}\n")
+                self.assertEqual(proc.stderr, "")
+
+    def test_hook_always_flag_checks_without_topdown_toml_and_blocks_lock(self) -> None:
+        from engine.hook_cmd import run_hook_cli
+
+        locked_env = {**os.environ, "TOPDOWN_LOCK_CONFIGS": "1"}
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            bad_py = root / "bad.py"
+            bad_py.write_text(
+                "def leaf_step(value: int) -> int:\n    return value + 1\n\n"
+                "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n",
+                encoding="utf-8",
+            )
+            agents_md = root / "AGENTS.md"
+            agents_md.write_text("# Agent rules\n", encoding="utf-8")
+
+            py_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(bad_py)}}),
+                args=["--always"],
+                env=locked_env,
+                cwd=root,
+            )
+            self.assertEqual(py_proc.returncode, 2)
+            self.assertIn("CANON-", py_proc.stderr)
+
+            lock_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(agents_md)}}),
+                args=["--always"],
+                env=locked_env,
+                cwd=root,
+            )
+            self.assertEqual(lock_proc.returncode, 2)
+            self.assertIn("Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", lock_proc.stderr)
+
+        fake_stderr = io.StringIO()
+        with mock.patch.object(sys, "stderr", fake_stderr):
+            bad_arg_code = run_hook_cli(["--unknown"])
+            extra_pos_code = run_hook_cli(["extra.py"])
+        self.assertEqual(bad_arg_code, 2)
+        self.assertEqual(extra_pos_code, 2)
+        self.assertIn("Usage: topdown hook [--always]", fake_stderr.getvalue())
+
+    def test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml(self) -> None:
+        from engine.hook_cmd import MAX_OUTLINE_LINES, MAX_VIOLATION_LINES, is_locked_config_path, run_hook_cli
+
+        self.assertEqual(MAX_VIOLATION_LINES, 15)
+        self.assertEqual(MAX_OUTLINE_LINES, 25)
+        self.assertTrue(is_locked_config_path(Path("topdown.toml")))
+        self.assertTrue(is_locked_config_path(Path("AGENTS.md")))
+        self.assertTrue(is_locked_config_path(Path("CLAUDE.md")))
+        self.assertTrue(is_locked_config_path(Path(".cursor/rules/topdown.mdc")))
+        self.assertTrue(is_locked_config_path(Path("core/base.md")))
+        self.assertFalse(is_locked_config_path(Path("README.md")))
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text(
+                'exclude_dirs = ["ignored_dir"]\n'
+                "[boundaries]\n"
+                'pure_dirs = ["pure_core"]\n',
+                encoding="utf-8",
+            )
+
+            clean_py = root / "clean.py"
+            clean_py.write_text(
+                "# [L0]\n"
+                "def run_app(value: int) -> int:\n"
+                "    return add_one(value)\n\n"
+                "# [L3]\n"
+                "def add_one(value: int) -> int:\n"
+                "    return value + 1\n",
+                encoding="utf-8",
+            )
+            clean_proc = run_cli_hook_subprocess(
+                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(clean_py)}}),
+                cwd=root,
+            )
+            self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
+            self.assertEqual(clean_proc.stdout, "{}\n")
+
+            bad_py = root / "bad.py"
+            bad_py.write_text(
+                "def leaf_step(value: int) -> int:\n    return value + 1\n\n"
+                "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n",
+                encoding="utf-8",
+            )
+            bad_ts = root / "bad.ts"
+            bad_ts.write_text(
+                "function leafStep(value: number): number {\n  return value + 1;\n}\n"
+                "export function orchestrate(value: number): number {\n  return leafStep(value);\n}\n",
+                encoding="utf-8",
+            )
+            bad_svelte = root / "Bad.svelte"
+            bad_svelte.write_text(
+                '<script lang="ts">\n'
+                "  function leafStep(value: number): number {\n    return value + 1;\n  }\n"
+                "  export function orchestrate(value: number): number {\n    return leafStep(value);\n  }\n"
+                "</script>\n",
+                encoding="utf-8",
+            )
+            bad_rust = root / "bad.rs"
+            bad_rust.write_text(
+                "fn leaf_step(value: i64) -> i64 {\n    value + 1\n}\n"
+                "pub fn orchestrate(value: i64) -> i64 {\n    leaf_step(value)\n}\n",
+                encoding="utf-8",
+            )
+            for bad_file in (bad_py, bad_ts, bad_svelte, bad_rust):
+                proc = run_cli_hook_subprocess(
+                    json.dumps({"tool_input": {"file_path": str(bad_file)}}),
+                    cwd=root,
+                )
+                self.assertEqual(proc.returncode, 2, msg=f"Expected violations for {bad_file}")
+                self.assertIn("Topdown violations in", proc.stderr)
+                self.assertIn("CANON-01", proc.stderr)
+                self.assertIn("\nModule outline:\n", proc.stderr)
+
+            excluded_dir = root / "ignored_dir"
+            excluded_dir.mkdir()
+            excluded_py = excluded_dir / "bad.py"
+            excluded_py.write_text(bad_py.read_text(encoding="utf-8"), encoding="utf-8")
+            excluded_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(excluded_py)}}),
+                cwd=root,
+            )
+            self.assertEqual(excluded_proc.returncode, 0, msg=excluded_proc.stderr)
+
+            pure_dir = root / "pure_core"
+            pure_dir.mkdir()
+            pure_py = pure_dir / "logic.py"
+            pure_py.write_text(
+                "import requests\n\n"
+                "# [L3]\n"
+                "def fetch_data(url: str) -> str:\n"
+                "    return url\n",
+                encoding="utf-8",
+            )
+            pure_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(pure_py)}}),
+                cwd=root,
+            )
+            self.assertEqual(pure_proc.returncode, 2)
+            self.assertIn("CANON-02", pure_proc.stderr)
+
+            # Verify 15-line violation cap and 25-line outline cap
+            header_funcs = [
+                "def helper_leaf(value: int) -> int:\n    return value + 1\n",
+                "def orchestrate(value: int) -> int:\n    return helper_leaf(value)\n",
+            ]
+            extra_funcs = [
+                f"def worker_fn_{idx:02d}(value: int) -> int:\n    return value + {idx + 2}\n"
+                for idx in range(28)
+            ]
+            many_py = root / "many.py"
+            many_py.write_text("\n".join(header_funcs + extra_funcs), encoding="utf-8")
+            many_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(many_py)}}),
+                cwd=root,
+            )
+            self.assertEqual(many_proc.returncode, 2)
+            self.assertIn("\nModule outline:\n", many_proc.stderr)
+            before_outline, outline_part = many_proc.stderr.split("\nModule outline:\n", 1)
+            before_lines = before_outline.splitlines()
+            self.assertEqual(len(before_lines), 17)
+            self.assertIn("more violations omitted; run checker directly for full output)", before_lines[-1])
+            outline_lines = outline_part.rstrip("\r\n").splitlines()
+            self.assertEqual(len(outline_lines), 26)
+            self.assertEqual(outline_lines[-1], "... (truncated)")
+
+            # Verify all locked paths are blocked when TOPDOWN_LOCK_CONFIGS=1 and topdown.toml exists
+            locked_env = {**os.environ, "TOPDOWN_LOCK_CONFIGS": "1"}
+            claude_md = root / "CLAUDE.md"
+            claude_md.write_text("# Claude\n", encoding="utf-8")
+            cursor_rule = root / ".cursor" / "rules" / "topdown.mdc"
+            cursor_rule.parent.mkdir(parents=True)
+            cursor_rule.write_text("# Cursor rule\n", encoding="utf-8")
+            core_md = root / "core" / "base.md"
+            core_md.parent.mkdir(parents=True)
+            core_md.write_text("# Core\n", encoding="utf-8")
+            agents_md = root / "AGENTS.md"
+            agents_md.write_text("# Agents\n", encoding="utf-8")
+            for locked_file in (root / "topdown.toml", agents_md, claude_md, cursor_rule, core_md):
+                payload = json.dumps({"tool_input": {"file_path": str(locked_file)}}).encode("utf-8")
+                fake_stdin = mock.MagicMock()
+                fake_stdin.buffer = io.BytesIO(payload)
+                fake_stderr = io.StringIO()
+                with (
+                    mock.patch.dict(os.environ, locked_env, clear=True),
+                    mock.patch.object(sys, "stdin", fake_stdin),
+                    mock.patch.object(sys, "stderr", fake_stderr),
+                ):
+                    code = run_hook_cli([])
+                self.assertEqual(code, 2, msg=f"Expected lock block for {locked_file}")
+                self.assertIn("Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", fake_stderr.getvalue())
+
+    def test_hook_graceful_on_malformed_svelte_json_or_missing_tree_sitter(self) -> None:
+        from engine.hook_cmd import run_hook_cli
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text("[boundaries]\npure_dirs = []\n", encoding="utf-8")
+
+            bad_json_proc = run_cli_hook_subprocess("{not-json", cwd=root)
+            self.assertEqual(bad_json_proc.returncode, 0)
+
+            missing_file = root / "missing.py"
+            missing_proc = run_cli_hook_subprocess(
+                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(missing_file)}}),
+                cwd=root,
+            )
+            self.assertEqual(missing_proc.returncode, 0)
+            self.assertEqual(missing_proc.stdout, "{}\n")
+
+            dts_file = root / "types.d.ts"
+            dts_file.write_text("export declare const x: number;\n", encoding="utf-8")
+            dts_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(dts_file)}}),
+                cwd=root,
+            )
+            self.assertEqual(dts_proc.returncode, 0)
+
+            readme = root / "README.md"
+            readme.write_text("# Docs\n", encoding="utf-8")
+            md_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(readme)}}),
+                cwd=root,
+            )
+            self.assertEqual(md_proc.returncode, 0)
+
+            malformed_svelte = root / "Malformed.svelte"
+            malformed_svelte.write_text('<script lang="ts">\nconst broken = 1;\n', encoding="utf-8")
+            svelte_proc = run_cli_hook_subprocess(
+                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(malformed_svelte)}}),
+                cwd=root,
+            )
+            self.assertEqual(svelte_proc.returncode, 0)
+            self.assertEqual(svelte_proc.stdout, "{}\n")
+            self.assertIn("skipped", svelte_proc.stderr)
+
+            sample_py = root / "sample.py"
+            sample_py.write_text("# [L0]\ndef ok() -> int:\n    return 1\n", encoding="utf-8")
+
+            # Simulate missing tree_sitter_language_pack / engine.analyzer via ImportError
+            payload = json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}).encode("utf-8")
+            fake_stdin = mock.MagicMock()
+            fake_stdin.buffer = io.BytesIO(payload)
+            fake_stdout = io.StringIO()
+            fake_stderr = io.StringIO()
+            with (
+                mock.patch.dict(sys.modules, {"engine.analyzer": None, "tree_sitter_language_pack": None}),
+                mock.patch.object(sys, "stdin", fake_stdin),
+                mock.patch.object(sys, "stdout", fake_stdout),
+                mock.patch.object(sys, "stderr", fake_stderr),
+            ):
+                import_err_code = run_hook_cli([])
+            self.assertEqual(import_err_code, 0)
+            self.assertEqual(fake_stdout.getvalue(), "{}\n")
+            self.assertIn("skipped", fake_stderr.getvalue())
+
+            # Broken topdown.toml
+            (root / "topdown.toml").write_text("not = [valid toml\n", encoding="utf-8")
+            broken_toml_proc = run_cli_hook_subprocess(
+                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}),
+                cwd=root,
+            )
+            self.assertEqual(broken_toml_proc.returncode, 0)
+            self.assertEqual(broken_toml_proc.stdout, "{}\n")
+            self.assertIn("skipped", broken_toml_proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -548,6 +548,29 @@ class TestRunHook(unittest.TestCase):
             self.assertFalse((root / ".topdown").exists())
             self.assertFalse((ROOT_DIR / ".topdown").exists())
 
+    def test_build_checker_command_uses_node_then_falls_back_to_bun(self) -> None:
+        ts_path = Path("sample.ts")
+        with mock.patch.object(
+            run_hook.shutil,
+            "which",
+            side_effect=lambda name: f"/usr/bin/{name}" if name in {"node", "bun"} else None,
+        ):
+            node_cmd = run_hook.build_checker_command(ts_path)
+        self.assertEqual(node_cmd[0], "/usr/bin/node")
+        self.assertTrue(run_hook.supports_outline(node_cmd))
+
+        with mock.patch.object(
+            run_hook.shutil,
+            "which",
+            side_effect=lambda name: "/usr/bin/bun" if name == "bun" else None,
+        ):
+            bun_cmd = run_hook.build_checker_command(ts_path)
+        self.assertEqual(bun_cmd, ("/usr/bin/bun", str(run_hook.ENFORCEMENT_DIR / "check_ts.mjs"), "sample.ts"))
+        self.assertTrue(run_hook.supports_outline(bun_cmd))
+
+        with mock.patch.object(run_hook.shutil, "which", return_value=None):
+            self.assertEqual(run_hook.build_checker_command(ts_path), ())
+
 
 if __name__ == "__main__":
     unittest.main()

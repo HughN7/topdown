@@ -122,10 +122,10 @@ def build_checker_command(target_path: Path) -> tuple[str, ...]:
     if suffix == ".rs":
         return (sys.executable, str(ENFORCEMENT_DIR / "check_rust.py"), str(target_path))
     if suffix in TS_EXTENSIONS:
-        node_bin = shutil.which("node")
-        if node_bin is None:
+        js_bin = shutil.which("node") or shutil.which("bun")
+        if js_bin is None:
             return ()
-        return (node_bin, str(ENFORCEMENT_DIR / "check_ts.mjs"), str(target_path))
+        return (js_bin, str(ENFORCEMENT_DIR / "check_ts.mjs"), str(target_path))
     engine_spec = importlib.util.find_spec("engine")
     has_engine = (REPO_ROOT / "engine" / "cli.py").is_file() or (
         engine_spec is not None
