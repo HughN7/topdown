@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,6 +53,8 @@ SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
 )
+NODE_VERIFY_SCRIPT_KEYS = ("check", "typecheck", "lint", "test", "build")
+VITEST_COMMAND_PATTERN = re.compile(r"\bvitest\b")
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,7 @@ class RepoScan:
     recommended_zones: tuple[str, ...]
     existing_agent_files: tuple[str, ...]
     suggested_excludes: tuple[str, ...]
+    suggested_verify_commands: tuple[str, ...] = ()
 
 
 # [L0]
@@ -139,6 +144,7 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
         zones.append(FRONTEND_UI_ZONE)
     agent_files = tuple(marker for marker in AGENT_MARKER_PATHS if (root_dir / marker).exists())
     excludes = tuple(name for name in OPTIONAL_EXCLUDE_CANDIDATES if (root_dir / name).is_dir())
+    verify_commands = discover_verify_commands(root_dir)
     return RepoScan(
         root_dir=root_dir,
         languages=tuple(sorted(found_langs)),
@@ -146,6 +152,7 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
         recommended_zones=tuple(zones),
         existing_agent_files=agent_files,
         suggested_excludes=excludes,
+        suggested_verify_commands=verify_commands,
     )
 
 
@@ -156,6 +163,73 @@ def classify_source_path(path: Path) -> tuple[str | None, str | None, bool]:
     if lower_name.endswith(SVELTE_STATE_SUFFIXES) or suffix == ".svelte":
         return "typescript", "svelte", True
     return EXT_TO_LANG.get(suffix), None, suffix in FRONTEND_UI_SUFFIXES
+
+
+# [L2]
+def discover_verify_commands(root_dir: Path) -> tuple[str, ...]:
+    commands: list[str] = [
+        *discover_python_verify_commands(root_dir),
+        *discover_node_verify_commands(root_dir),
+    ]
+    if (root_dir / "Cargo.toml").is_file():
+        commands.extend(("cargo test", "cargo clippy --all-targets"))
+    return tuple(dict.fromkeys(commands))
+
+
+# [L3]
+def discover_python_verify_commands(root_dir: Path) -> tuple[str, ...]:
+    pyproject_path = root_dir / "pyproject.toml"
+    if not pyproject_path.is_file():
+        return ()
+    try:
+        parsed = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return ()
+    if not isinstance(parsed, dict):
+        return ()
+    raw_tool = parsed.get("tool")
+    tool_table = raw_tool if isinstance(raw_tool, dict) else {}
+    commands: list[str] = []
+    if isinstance(tool_table.get("pytest"), dict):
+        commands.append("pytest")
+    elif (root_dir / "tests").is_dir():
+        commands.append('python3 -m unittest discover -s tests -p "test_*.py"')
+    if isinstance(tool_table.get("ruff"), dict):
+        commands.append("ruff check .")
+    return tuple(commands)
+
+
+# [L3]
+def discover_node_verify_commands(root_dir: Path) -> tuple[str, ...]:
+    package_path = root_dir / "package.json"
+    if not package_path.is_file():
+        return ()
+    try:
+        parsed = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return ()
+    if not isinstance(parsed, dict):
+        return ()
+    raw_scripts = parsed.get("scripts")
+    scripts = raw_scripts if isinstance(raw_scripts, dict) else {}
+    commands: list[str] = []
+    for key in NODE_VERIFY_SCRIPT_KEYS:
+        script_cmd = scripts.get(key)
+        if not isinstance(script_cmd, str) or not script_cmd.strip():
+            continue
+        commands.append(f"npm run {key}")
+        script_tokens = script_cmd.split()
+        has_non_watch = "run" in script_tokens or "--watch=false" in script_cmd
+        is_vitest_test = key == "test" and bool(VITEST_COMMAND_PATTERN.search(script_cmd))
+        if is_vitest_test and not has_non_watch:
+            commands.append("vitest run")
+    lint_cmd = scripts.get("lint")
+    if not isinstance(lint_cmd, str) or not lint_cmd.strip():
+        if (root_dir / ".oxlintrc.json").is_file():
+            commands.append("npx oxlint .")
+        elif (root_dir / "eslint.config.js").is_file() or (root_dir / "eslint.config.mjs").is_file():
+            commands.append("npx eslint .")
+    return tuple(commands)
 
 
 # [L3]
@@ -218,6 +292,7 @@ def build_init_manifest(scan: RepoScan, toml_status: str) -> dict[str, object]:
         "recommended_packs": packs,
         "topdown_toml_status": toml_status,
         "existing_agent_files": list(scan.existing_agent_files),
+        "suggested_verify_commands": list(scan.suggested_verify_commands),
         "hook_snippet": hook_snippet,
         "next_steps": next_steps,
     }
@@ -230,6 +305,7 @@ def format_init_text(manifest: dict[str, object]) -> str:
     zones = manifest.get("recommended_zones")
     packs = manifest["recommended_packs"]
     existing = manifest["existing_agent_files"]
+    verify_commands = manifest.get("suggested_verify_commands")
     next_steps = manifest["next_steps"]
     lang_str = ", ".join(langs) if isinstance(langs, list) and langs else "(none detected)"
     pack_str = ", ".join(packs) if isinstance(packs, list) else ""
@@ -246,6 +322,10 @@ def format_init_text(manifest: dict[str, object]) -> str:
         f"  Recommended packs:    {pack_str}",
         f"  topdown.toml:         {manifest['topdown_toml_status']}",
         f"  Existing agent files: {existing_str}",
+    ])
+    if isinstance(verify_commands, list) and verify_commands:
+        lines.append(f"  Suggested verify:     {'; '.join(verify_commands)}")
+    lines.extend([
         "",
         "Next steps:",
     ])

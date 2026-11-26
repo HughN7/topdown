@@ -233,6 +233,129 @@ class TestInitCmd(unittest.TestCase):
                 assert section_cfg is not None
                 self.assertFalse(section_cfg.require_tier_tags)
 
+    def test_init_discovers_verify_commands_without_creating_topdown_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo"\n\n[tool.pytest]\nminversion = "8.0"\n\n[tool.ruff]\nline-length = 100\n',
+                encoding="utf-8",
+            )
+            (root / "package.json").write_text(
+                json.dumps({
+                    "name": "demo",
+                    "scripts": {
+                        "check": "svelte-check",
+                        "test": "vitest",
+                        "build": "vite build",
+                    },
+                }),
+                encoding="utf-8",
+            )
+            (root / "Cargo.toml").write_text('[package]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8")
+
+            dry_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(dry_proc.returncode, 0, msg=dry_proc.stderr + dry_proc.stdout)
+            manifest = json.loads(dry_proc.stdout)
+            expected_commands = [
+                "pytest",
+                "ruff check .",
+                "npm run check",
+                "npm run test",
+                "vitest run",
+                "npm run build",
+                "cargo test",
+                "cargo clippy --all-targets",
+            ]
+            self.assertEqual(manifest["suggested_verify_commands"], expected_commands)
+            self.assertFalse((root / ".topdown").exists())
+            self.assertFalse((root / "topdown.toml").exists())
+
+            text_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr + text_proc.stdout)
+            self.assertIn(f"  Suggested verify:     {'; '.join(expected_commands)}", text_proc.stdout)
+            self.assertFalse((root / ".topdown").exists())
+
+    def test_init_handles_malformed_manifests_gracefully(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "tests").mkdir()
+            (root / "pyproject.toml").write_text("[tool.pytest\nbad = = toml\n", encoding="utf-8")
+            (root / "package.json").write_text('{"scripts": {"test": ', encoding="utf-8")
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            manifest = json.loads(proc.stdout)
+            self.assertEqual(manifest["suggested_verify_commands"], [])
+            self.assertFalse((root / ".topdown").exists())
+
+    def test_init_discovers_unittest_oxlint_eslint_and_non_watch_vitest_variants(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "tests").mkdir()
+            (root / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+            (root / "package.json").write_text(
+                json.dumps({"scripts": {"test": "vitest run"}}),
+                encoding="utf-8",
+            )
+            (root / ".oxlintrc.json").write_text("{}", encoding="utf-8")
+
+            proc_a = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc_a.returncode, 0, msg=proc_a.stderr + proc_a.stdout)
+            self.assertEqual(
+                json.loads(proc_a.stdout)["suggested_verify_commands"],
+                [
+                    'python3 -m unittest discover -s tests -p "test_*.py"',
+                    "npm run test",
+                    "npx oxlint .",
+                ],
+            )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "pyproject.toml").write_text('[tool.pytest.ini_options]\ntestpaths = ["tests"]\n', encoding="utf-8")
+            (root / "package.json").write_text(
+                json.dumps({"scripts": {"test": "vitest --watch=false"}}),
+                encoding="utf-8",
+            )
+            (root / "eslint.config.mjs").write_text("export default [];\n", encoding="utf-8")
+
+            proc_b = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc_b.returncode, 0, msg=proc_b.stderr + proc_b.stdout)
+            self.assertEqual(
+                json.loads(proc_b.stdout)["suggested_verify_commands"],
+                ["pytest", "npm run test", "npx eslint ."],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
