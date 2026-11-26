@@ -27,6 +27,7 @@ TIER_TAG_PATTERN = re.compile(r"^\s*(?:#|//)\s*\[L([0-3])\](?:\s|$)")
 IDENT_NODE_TYPES = frozenset({"identifier", "simple_identifier", "property_identifier"})
 
 
+# [L2] Collect Module Tier Context
 def collect_module_tier_context(
     top_functions: list[FunctionEntry],
     source_bytes: bytes,
@@ -92,6 +93,7 @@ def collect_module_tier_context(
     return call_graph, declared_tags, violations
 
 
+# [L2] Check Topological Order And Depth
 def check_order_and_depth(
     top_functions: list[FunctionEntry],
     source_bytes: bytes,
@@ -209,6 +211,7 @@ def check_tier_tags(
     return violations
 
 
+# [L3] Collect Local Call Targets
 def collect_local_calls(
     fn_node: Any,
     source_bytes: bytes,
@@ -247,6 +250,7 @@ def collect_local_calls(
     return callees
 
 
+# [L3] Compute Max Call Depth
 def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, bool]:
     max_depth = 0
     deepest_has_local_call = False
@@ -267,6 +271,7 @@ def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, b
     return max_depth, deepest_has_local_call
 
 
+# [L3] Extract Function Tier Tags
 def extract_function_tier_tags(
     raw_lines: list[str],
     candidate_comment_lines: set[int],
@@ -282,6 +287,7 @@ def extract_function_tier_tags(
     return (matched_tiers[0], False) if matched_tiers else (None, False)
 
 
+# [L3] Compute Longest Call Paths
 def compute_all_pairs_longest_paths(
     fn_keys: list[FnKey],
     call_graph: CallGraph,
@@ -305,6 +311,7 @@ def compute_all_pairs_longest_paths(
     return dist
 
 
+# [L3] Compute Valid Tier Bounds
 def compute_tier_bounds(
     fn_keys: list[FnKey],
     dist: dict[FnPair, int],

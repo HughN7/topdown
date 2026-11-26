@@ -253,6 +253,7 @@ def collect_member_containers(root_node: Any, spec: LanguageSpec) -> list[list[A
     return containers
 
 
+# [L2] Check Function Structural Rules
 def check_function_rules(
     top_functions: list[FunctionEntry],
     spec: LanguageSpec,
@@ -301,6 +302,7 @@ def check_function_rules(
     return violations
 
 
+# [L3] Check Module Size And Packing
 def check_module_size_and_packing(
     raw_lines: list[str],
     root_node: Any,
@@ -364,6 +366,7 @@ def check_module_size_and_packing(
     return violations
 
 
+# [L2] Collect Block Function Entries
 def collect_block_functions(
     children: list[Any],
     source_bytes: bytes,
@@ -405,6 +408,7 @@ def collect_block_functions(
     return entries
 
 
+# [L3] Inspect Function Body Nesting
 def inspect_function_body(fn_node: Any, spec: LanguageSpec) -> tuple[int, list[int]]:
     max_depth = 0
     nested_lines: list[int] = []
@@ -427,6 +431,7 @@ def inspect_function_body(fn_node: Any, spec: LanguageSpec) -> tuple[int, list[i
     return max_depth, sorted(nested_lines)
 
 
+# [L3] Unwrap Decorated Or Exported Function
 def unwrap_function_node(node: Any, spec: LanguageSpec) -> Any | None:
     if node.type in spec.function_nodes:
         return node
@@ -438,6 +443,7 @@ def unwrap_function_node(node: Any, spec: LanguageSpec) -> Any | None:
     return None
 
 
+# [L3] Detect Python Overload Decorator
 def is_python_overload(wrapper_node: Any) -> bool:
     """Return True if a Python decorated_definition carries @overload or @typing.overload."""
     if wrapper_node.type != "decorated_definition":
@@ -455,6 +461,7 @@ def is_python_overload(wrapper_node: Any) -> bool:
     return False
 
 
+# [L3] Extract AST Function Name
 def extract_node_name(fn_node: Any, source_bytes: bytes) -> str | None:
     name_node = fn_node.child_by_field_name("name")
     if name_node is not None:
@@ -465,6 +472,7 @@ def extract_node_name(fn_node: Any, source_bytes: bytes) -> str | None:
     return None
 
 
+# [L3] Unwrap Top-Level Const Arrows
 def unwrap_const_arrows(node: Any, source_bytes: bytes) -> list[FunctionEntry]:
     """Unwrap export_statement? -> lexical_declaration (const) -> variable_declarator -> arrow_function (statement_block)."""
     decl_node = node

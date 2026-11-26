@@ -184,6 +184,7 @@ class TypeComplexity(NamedTuple):
     max_tuple_width: int
 
 
+# [L0] CLI Entrypoint
 def main() -> int:
     options = parse_cli_args(sys.argv[1:])
     if options is None:
@@ -216,6 +217,7 @@ def main() -> int:
     return 1 if all_violations else 0
 
 
+# [L1] Emit Module Outline
 def run_outline_cli(target_files: list[Path], *, as_json: bool) -> int:
     payload: list[OutlineEntry] = []
     for file_path in target_files:
@@ -236,6 +238,7 @@ def run_outline_cli(target_files: list[Path], *, as_json: bool) -> int:
     return 0
 
 
+# [L3] Read UTF-8 Source File
 def read_source_text(file_path: Path) -> tuple[str, str | None]:
     try:
         return file_path.read_text(encoding="utf-8"), None
@@ -243,6 +246,7 @@ def read_source_text(file_path: Path) -> tuple[str, str | None]:
         return "", f"Error reading {file_path}: {exc}"
 
 
+# [L1] Apply Safe Autofix
 def apply_file_fix(source_text: str, file_path: Path, *, dry_run: bool) -> str:
     fixed_text, refusal = fix_source(source_text)
     if refusal is not None:
@@ -263,6 +267,7 @@ def apply_file_fix(source_text: str, file_path: Path, *, dry_run: bool) -> str:
     return fixed_text
 
 
+# [L2] Reorder Top-Level Functions
 def fix_source(source: str) -> tuple[str, str | None]:
     tree = ast.parse(source)
     fn_positions = [
@@ -297,6 +302,7 @@ def fix_source(source: str) -> tuple[str, str | None]:
     return reordered, None
 
 
+# [L2] Build Module Call-Graph Outline
 def build_file_outline(source: str, file_path: str) -> list[OutlineEntry]:
     tree = ast.parse(source, filename=file_path)
     _, _, line_comment_lines = parse_ignore_directives(source, file_path)
@@ -364,6 +370,7 @@ def build_file_outline(source: str, file_path: str) -> list[OutlineEntry]:
     return entries
 
 
+# [L3] Format Human Outline Text
 def format_outline_text(payload: list[OutlineEntry]) -> str:
     blocks: list[str] = []
     for file_entry in payload:
@@ -389,6 +396,7 @@ def format_outline_text(payload: list[OutlineEntry]) -> str:
     return "\n".join(blocks)
 
 
+# [L1] Run All Python Checks
 def check_source(source: str, file_path: str) -> list[Violation]:
     tree = ast.parse(source, filename=file_path)
     directives, ignore_violations, line_comment_lines = parse_ignore_directives(source, file_path)
@@ -467,6 +475,7 @@ def check_source(source: str, file_path: str) -> list[Violation]:
     return sorted(ignore_violations + filtered, key=lambda entry: (entry.line, entry.rule))
 
 
+# [L2] Check Topological Order And Depth
 def check_order_and_depth(
     top_functions: list[FuncNode],
     file_path: str,
@@ -516,6 +525,7 @@ def check_order_and_depth(
     return violations
 
 
+# [L2] Collect Module Tier Context
 def collect_module_tier_context(
     top_functions: list[FuncNode],
     raw_lines: list[str],
@@ -556,6 +566,7 @@ def collect_module_tier_context(
     return TierContext(call_graph, declared_tags, violations)
 
 
+# [L2] Verify Function Tier Signposts
 def check_tier_tags(
     top_functions: list[FuncNode],
     file_path: str,
@@ -608,6 +619,7 @@ def check_tier_tags(
     return violations
 
 
+# [L2] Check Duplicate Leaf Primitives
 def check_duplicate_leaves(
     top_functions: list[FuncNode],
     raw_lines: list[str],
@@ -644,6 +656,7 @@ def check_duplicate_leaves(
     return violations
 
 
+# [L2] Check Class State Machines
 def check_class_state_machines(classes: list[ast.ClassDef], file_path: str) -> list[Violation]:
     violations: list[Violation] = []
     for cls_node in classes:
@@ -660,6 +673,7 @@ def check_class_state_machines(classes: list[ast.ClassDef], file_path: str) -> l
     return violations
 
 
+# [L2] Check Annotation Type Complexity
 def check_type_complexity(functions: list[FuncNode], file_path: str) -> list[Violation]:
     violations: list[Violation] = []
     annotations = [
@@ -690,6 +704,7 @@ def check_type_complexity(functions: list[FuncNode], file_path: str) -> list[Vio
     return violations
 
 
+# [L3] Check Module Size Ceiling
 def check_module_size(
     raw_lines: list[str],
     file_path: str,
@@ -721,6 +736,7 @@ def check_module_size(
     ]
 
 
+# [L3] Check Horizontal Statement Packing
 def check_horizontal_compression(tree: ast.Module, file_path: str) -> list[Violation]:
     stmt_lists = [
         field_val
@@ -748,6 +764,7 @@ def check_horizontal_compression(tree: ast.Module, file_path: str) -> list[Viola
     return violations
 
 
+# [L2] Check Function Structural Rules
 def check_function_rules(
     fn_node: FuncNode,
     file_path: str,
@@ -819,6 +836,7 @@ def check_function_rules(
     return violations
 
 
+# [L3] Parse CLI Arguments
 def parse_cli_args(raw_args: list[str]) -> CliOptions | None:
     as_json = False
     apply_fix = False
@@ -846,6 +864,7 @@ def parse_cli_args(raw_args: list[str]) -> CliOptions | None:
     return CliOptions(paths=tuple(paths), as_json=as_json, apply_fix=apply_fix, dry_run=dry_run, outline=outline)
 
 
+# [L0] Collect Target Python Files
 def collect_python_files(raw_paths: tuple[str, ...]) -> tuple[list[Path], str | None]:
     collected: list[Path] = []
     for raw_entry in raw_paths:
@@ -863,6 +882,7 @@ def collect_python_files(raw_paths: tuple[str, ...]) -> tuple[list[Path], str | 
     return collected, None
 
 
+# [L0] Emit Checker Diagnostics
 def emit_violations(violations: list[Violation], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps([asdict(entry) for entry in violations], indent=2))
@@ -871,6 +891,7 @@ def emit_violations(violations: list[Violation], *, as_json: bool) -> None:
         print(f"{entry.path}:{entry.line}: [{entry.rule}] {entry.message}")
 
 
+# [L3] Parse Ignore Directives
 def parse_ignore_directives(
     source: str,
     file_path: str,
@@ -904,6 +925,7 @@ def parse_ignore_directives(
     return IgnoreContext(directives, violations, line_comment_lines)
 
 
+# [L2] Filter Waived Violations
 def filter_suppressed(
     violations: list[Violation],
     checked_functions: list[DeclNode],
@@ -964,6 +986,7 @@ def filter_suppressed(
     return kept
 
 
+# [L3] Detect Overload Decorator
 def is_overload_fn(fn_node: FuncNode) -> bool:
     return any(
         (isinstance(dec, ast.Name) and dec.id == "overload")
@@ -977,6 +1000,7 @@ def is_overload_fn(fn_node: FuncNode) -> bool:
     )
 
 
+# [L3] Group Preceding Overload Stubs
 def collect_preceding_overloads(
     stmts: list[ast.stmt],
     overload_ids: set[int],
@@ -995,6 +1019,7 @@ def collect_preceding_overloads(
     return preceding
 
 
+# [L3] Collect Local Call Targets
 def collect_local_calls(
     fn_node: FuncNode,
     fn_lines: dict[FnKey, int],
@@ -1016,6 +1041,7 @@ def collect_local_calls(
     }
 
 
+# [L3] Compute Max Call Depth
 def compute_chain_depth(
     start_key: FnKey,
     call_graph: CallGraph,
@@ -1039,6 +1065,7 @@ def compute_chain_depth(
     return max_depth, deepest_has_local_call
 
 
+# [L3] Count Positional And Total Args
 def count_parameters(fn_node: FuncNode) -> tuple[int, int]:
     args = fn_node.args
     positional = [arg.arg for arg in args.posonlyargs + args.args]
@@ -1049,6 +1076,7 @@ def count_parameters(fn_node: FuncNode) -> tuple[int, int]:
     return pos_count, total_count
 
 
+# [L3] Measure Control Nesting Depth
 def measure_max_nesting(fn_node: FuncNode) -> int:
     max_depth = 0
     stack: list[tuple[ast.AST, int]] = [(stmt, 0) for stmt in fn_node.body]
@@ -1066,6 +1094,7 @@ def measure_max_nesting(fn_node: FuncNode) -> int:
     return max_depth
 
 
+# [L3] Collect Lifecycle Boolean Flags
 def collect_node_lifecycle_flags(scope_node: DeclNode) -> list[str]:
     is_class = isinstance(scope_node, ast.ClassDef)
     boundary_types = (ast.ClassDef,) if is_class else (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
@@ -1141,6 +1170,7 @@ def collect_node_lifecycle_flags(scope_node: DeclNode) -> list[str]:
     return list(dict.fromkeys(matched))
 
 
+# [L3] Scan Body Rule Violations
 def scan_body_violations(
     fn_node: FuncNode,
     file_path: str,
@@ -1195,6 +1225,7 @@ def scan_body_violations(
     return violations
 
 
+# [L3] Detect Test-Runner Branching
 def scan_test_runner_branching(
     fn_node: FuncNode,
     file_path: str,
@@ -1221,6 +1252,7 @@ def scan_test_runner_branching(
     return violations
 
 
+# [L3] Topologically Sort Functions
 def topological_sort_functions(
     top_functions: list[FuncNode],
     call_graph: CallGraph,
@@ -1251,6 +1283,7 @@ def topological_sort_functions(
     return ordered if len(ordered) == len(top_functions) else None
 
 
+# [L3] Rebuild Reordered Module Source
 def rebuild_reordered_source(
     source: str,
     top_functions: list[FuncNode],
@@ -1282,6 +1315,7 @@ def rebuild_reordered_source(
     return prefix + "\n\n".join(blocks) + trailing_newline
 
 
+# [L3] Collect Contiguous Header Lines
 def collect_contiguous_header_lines(
     raw_lines: list[str],
     anchor_nodes: list[DeclNode],
@@ -1305,6 +1339,7 @@ def collect_contiguous_header_lines(
     return collected
 
 
+# [L3] Extract Function Tier Tags
 def extract_function_tier_tags(
     raw_lines: list[str],
     candidate_comment_lines: set[int],
@@ -1320,6 +1355,7 @@ def extract_function_tier_tags(
     return (matched_tiers[0], False) if matched_tiers else (None, False)
 
 
+# [L3] Compute Longest Call Paths
 def compute_all_pairs_longest_paths(
     fn_keys: list[FnKey],
     call_graph: CallGraph,
@@ -1343,6 +1379,7 @@ def compute_all_pairs_longest_paths(
     return dist
 
 
+# [L3] Compute Valid Tier Bounds
 def compute_tier_bounds(
     fn_keys: list[FnKey],
     dist: DistMap,
@@ -1392,6 +1429,7 @@ def compute_tier_bounds(
     return bounds
 
 
+# [L3] Count Leaf Body Lines
 def count_python_leaf_body_lines(
     fn_node: FuncNode,
     raw_lines: list[str],
@@ -1418,6 +1456,7 @@ def count_python_leaf_body_lines(
     )
 
 
+# [L3] Normalize Leaf AST Skeleton
 def normalize_python_leaf_skeleton(
     fn_node: FuncNode,
 ) -> LeafSkeleton:
@@ -1498,6 +1537,7 @@ def normalize_python_leaf_skeleton(
     return tuple(tokens)
 
 
+# [L3] Collect Function Type Annotations
 def collect_function_annotations(fn_node: FuncNode) -> list[tuple[int, ast.AST]]:
     args = fn_node.args
     all_args = list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs)
@@ -1521,6 +1561,7 @@ def collect_function_annotations(fn_node: FuncNode) -> list[tuple[int, ast.AST]]
     return annotations
 
 
+# [L3] Measure Type Annotation Complexity
 def measure_python_type_complexity(type_node: ast.AST) -> TypeComplexity:
     max_depth = 0
     max_tuple_width = 0

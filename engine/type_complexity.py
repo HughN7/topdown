@@ -68,6 +68,7 @@ TYPE_DECL_PARENTS = frozenset({
 })
 
 
+# [L2] Check Type Complexity Rule
 def check_type_complexity(
     functions: list[FunctionEntry],
     source_bytes: bytes,
@@ -105,6 +106,7 @@ def check_type_complexity(
     return violations
 
 
+# [L3] Collect Function Type Nodes
 def collect_tree_type_nodes(fn_node: Any, spec: LanguageSpec) -> list[Any]:
     type_nodes: list[Any] = []
     stack: list[tuple[Any, str, str | None]] = [(fn_node, "", None)]
@@ -131,6 +133,7 @@ def collect_tree_type_nodes(fn_node: Any, spec: LanguageSpec) -> list[Any]:
     return type_nodes
 
 
+# [L3] Measure Type Annotation Complexity
 def measure_tree_type_complexity(type_node: Any, source_bytes: bytes, spec: LanguageSpec) -> TypeComplexity:
     max_depth = 0
     max_tuple_width = 0

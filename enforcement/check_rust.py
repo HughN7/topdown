@@ -112,6 +112,7 @@ class CliOptions:
     as_json: bool
 
 
+# [L0] CLI Entrypoint
 def main() -> int:
     options = parse_cli_args(sys.argv[1:])
     if options is None:
@@ -133,6 +134,7 @@ def main() -> int:
     return 1 if all_violations else 0
 
 
+# [L1] Run All Rust Checks
 def check_source(source: str, file_path: str) -> list[Violation]:
     cleaned, comments, comment_lines = lex_rust_source(source)
     directives, ignore_violations = parse_ignore_directives(comments, file_path)
@@ -156,6 +158,7 @@ def check_source(source: str, file_path: str) -> list[Violation]:
     return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule))
 
 
+# [L2] Check Function Span Rules
 def check_fn_spans(fn_spans: list[FnSpan], lines: list[str], file_path: str) -> list[Violation]:
     violations: list[Violation] = []
     for span in fn_spans:
@@ -204,6 +207,7 @@ def check_fn_spans(fn_spans: list[FnSpan], lines: list[str], file_path: str) -> 
     return violations
 
 
+# [L2] Check Implicit State Machines
 def check_implicit_state_machines(
     lines: list[str],
     file_path: str,
@@ -244,6 +248,7 @@ def check_implicit_state_machines(
     return violations
 
 
+# [L3] Flag Unwrap Calls
 def check_unwrap_calls(lines: list[str], file_path: str) -> list[Violation]:
     if TEST_PATH_PATTERN.search(file_path):
         return []
@@ -259,6 +264,7 @@ def check_unwrap_calls(lines: list[str], file_path: str) -> list[Violation]:
     ]
 
 
+# [L3] Check Module Size And Packing
 def check_module_size_and_packing(
     cleaned_lines: list[str],
     file_path: str,
@@ -302,6 +308,7 @@ def check_module_size_and_packing(
     return violations
 
 
+# [L3] Flag Inline cfg(test) Checks
 def check_inline_cfg_test(
     cleaned_lines: list[str],
     fn_spans: list[FnSpan],
@@ -324,6 +331,7 @@ def check_inline_cfg_test(
     ]
 
 
+# [L3] Parse CLI Arguments
 def parse_cli_args(raw_args: list[str]) -> CliOptions | None:
     as_json = False
     paths: list[str] = []
@@ -339,6 +347,7 @@ def parse_cli_args(raw_args: list[str]) -> CliOptions | None:
     return CliOptions(paths=tuple(paths), as_json=as_json)
 
 
+# [L0] Collect Target Rust Files
 def collect_rust_files(raw_paths: tuple[str, ...]) -> tuple[list[Path], str | None]:
     collected: list[Path] = []
     for raw_entry in raw_paths:
@@ -356,6 +365,7 @@ def collect_rust_files(raw_paths: tuple[str, ...]) -> tuple[list[Path], str | No
     return collected, None
 
 
+# [L0] Emit Checker Diagnostics
 def emit_violations(violations: list[Violation], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps([asdict(entry) for entry in violations], indent=2))
@@ -364,6 +374,7 @@ def emit_violations(violations: list[Violation], *, as_json: bool) -> None:
         print(f"{entry.path}:{entry.line}: [{entry.rule}] {entry.message}")
 
 
+# [L3] Parse Ignore Directives
 def parse_ignore_directives(
     comments: list[tuple[int, str]],
     file_path: str,
@@ -404,6 +415,7 @@ class SpanHeader(NamedTuple):
     header_lines: set[int]
 
 
+# [L2] Lex Comments And Strings
 def lex_rust_source(source: str) -> RustLexResult:
     chars: list[str] = []
     comments: list[tuple[int, str]] = []
@@ -456,6 +468,7 @@ def lex_rust_source(source: str) -> RustLexResult:
     return cleaned, comments, comment_lines
 
 
+# [L3] Find Nested Block Comment End
 def find_nested_block_comment_end(source: str, start_idx: int) -> int:
     depth = 1
     probe = start_idx
@@ -473,6 +486,7 @@ def find_nested_block_comment_end(source: str, start_idx: int) -> int:
     return probe
 
 
+# [L3] Mask cfg(test) Blocks
 def mask_cfg_test_lines(lines: list[str]) -> list[str]:
     masked: list[str] = []
     pending_test_attr = False
@@ -522,6 +536,7 @@ def mask_cfg_test_lines(lines: list[str]) -> list[str]:
     return masked
 
 
+# [L2] Extract Function Spans
 def extract_fn_spans(lines: list[str]) -> list[FnSpan]:
     state = FnScanState(spans=[])
     for idx, line_text in enumerate(lines):
@@ -529,6 +544,7 @@ def extract_fn_spans(lines: list[str]) -> list[FnSpan]:
     return state.spans
 
 
+# [L3] Advance Function Span Scanner
 def advance_fn_span_line(line_text: str, line_no: int, state: FnScanState) -> None:
     seg_start = 0
     for match in FN_EVENT_PATTERN.finditer(line_text):
@@ -577,6 +593,7 @@ def advance_fn_span_line(line_text: str, line_no: int, state: FnScanState) -> No
         state.pending_start = line_no
 
 
+# [L3] Advance State Machine Scanner
 def advance_state_machine_line(line_text: str, line_no: int, state: StateMachineScan) -> None:
     cursor = 0
     for match in STATE_MACHINE_TOKEN_PATTERN.finditer(line_text):
@@ -655,6 +672,7 @@ def advance_state_machine_line(line_text: str, line_no: int, state: StateMachine
         state.pending_start = line_no
 
 
+# [L3] Measure Control Nesting Depth
 def measure_control_nesting(
     lines: list[str],
     body_start_line: int,
@@ -736,6 +754,7 @@ def measure_control_nesting(
     return max_nesting
 
 
+# [L2] Filter Waived Violations
 def filter_suppressed(
     violations: list[Violation],
     fn_spans: list[FnSpan],
@@ -781,6 +800,7 @@ def filter_suppressed(
     return kept
 
 
+# [L3] Collect Contiguous Header Lines
 def collect_contiguous_header_lines(
     cleaned_lines: list[str],
     outer_start: int,

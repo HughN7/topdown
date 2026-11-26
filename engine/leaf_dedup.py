@@ -107,6 +107,7 @@ BIND_CONTAINERS = frozenset({
 })
 
 
+# [L2] Check Duplicate Leaf Primitives
 def check_duplicate_leaves(
     top_functions: list[FunctionEntry],
     source_bytes: bytes,
@@ -150,6 +151,7 @@ def check_duplicate_leaves(
     return violations
 
 
+# [L3] Count Leaf Body Lines
 def count_tree_leaf_body_lines(
     fn_node: Any,
     raw_lines: list[str],
@@ -187,6 +189,7 @@ def count_tree_leaf_body_lines(
     )
 
 
+# [L3] Extract Function Signature Ops
 def extract_tree_signature_ops(fn_node: Any, source_bytes: bytes, *, spec: LanguageSpec) -> TreeSignature:
     """Extract async flag, parameter shape tokens, (target, default) pairs, and body statements for LLM-08."""
     is_async = any(
@@ -249,6 +252,7 @@ def extract_tree_signature_ops(fn_node: Any, source_bytes: bytes, *, spec: Langu
     return TreeSignature(is_async, tuple(param_shape), tuple(param_ops), tuple(stmts))
 
 
+# [L3] Normalize Leaf AST Skeleton
 def normalize_tree_leaf_skeleton(
     fn_node: Any, source_bytes: bytes, *, spec: LanguageSpec, sig_info: TreeSignature
 ) -> tuple[object, ...]:

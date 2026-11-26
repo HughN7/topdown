@@ -30,6 +30,7 @@ class ExampleRow:
     status: str
 
 
+# [L0] CLI Entrypoint
 def main() -> int:
     specs = build_example_specs()
     rows = [evaluate_example_pair(spec) for spec in specs]
@@ -38,6 +39,7 @@ def main() -> int:
     return 1 if has_failure else 0
 
 
+# [L3] Build Example Spec Matrix
 def build_example_specs() -> tuple[ExampleSpec, ...]:
     node_bin = shutil.which("node")
     ts_prefix = (node_bin, str(ENFORCEMENT_DIR / "check_ts.mjs"), "--json") if node_bin else ()
@@ -63,6 +65,7 @@ def build_example_specs() -> tuple[ExampleSpec, ...]:
     )
 
 
+# [L1] Evaluate Example Pair
 def evaluate_example_pair(spec: ExampleSpec) -> ExampleRow:
     if not spec.command_prefix:
         return ExampleRow(spec.language, None, None, "SKIPPED (node missing)")
@@ -77,6 +80,7 @@ def evaluate_example_pair(spec: ExampleSpec) -> ExampleRow:
     )
 
 
+# [L3] Run Checker Subprocess
 def count_checker_violations(command_prefix: tuple[str, ...], target_path: Path) -> int | None:
     proc = subprocess.run(
         [*command_prefix, str(target_path)],
@@ -93,6 +97,7 @@ def count_checker_violations(command_prefix: tuple[str, ...], target_path: Path)
     return len(entries) if isinstance(entries, list) else None
 
 
+# [L3] Format Markdown Summary Table
 def format_summary_table(rows: list[ExampleRow]) -> str:
     header = [
         "| Language | Before Violations | After Violations | Delta | Status |",

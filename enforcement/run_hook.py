@@ -25,6 +25,7 @@ LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
 LOCK_ENABLED_VALUES = frozenset({"1", "true", "yes"})
 
 
+# [L0] Hook CLI Entrypoint
 def main() -> int:
     raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     target_path = extract_file_path(raw_input)
@@ -69,6 +70,7 @@ def main() -> int:
     return 2
 
 
+# [L0] Emit Clean Hook Response
 def finish_clean_hook(raw_input: str) -> int:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else None
@@ -79,6 +81,7 @@ def finish_clean_hook(raw_input: str) -> int:
     return 0
 
 
+# [L3] Extract Target File Path
 def extract_file_path(raw_input: str) -> Path | None:
     if not raw_input.strip():
         return None
@@ -108,6 +111,7 @@ def extract_file_path(raw_input: str) -> Path | None:
     return None
 
 
+# [L3] Build Language Checker Command
 def build_checker_command(target_path: Path) -> tuple[str, ...]:
     suffix = target_path.suffix.lower()
     if suffix == ".py":
@@ -130,6 +134,7 @@ def build_checker_command(target_path: Path) -> tuple[str, ...]:
     return ()
 
 
+# [L3] Build Subprocess Environment
 def build_subprocess_env() -> dict[str, str]:
     env = dict(os.environ)
     existing = env.get("PYTHONPATH", "")
@@ -138,6 +143,7 @@ def build_subprocess_env() -> dict[str, str]:
     return env
 
 
+# [L3] Check Outline Support
 def supports_outline(command: tuple[str, ...]) -> bool:
     if len(command) < 2:
         return False
@@ -148,6 +154,7 @@ def supports_outline(command: tuple[str, ...]) -> bool:
     )
 
 
+# [L0] Fetch Module Outline Subprocess
 def fetch_module_outline(command: tuple[str, ...], env: dict[str, str]) -> str:
     if len(command) < 2:
         return ""
@@ -174,6 +181,7 @@ def fetch_module_outline(command: tuple[str, ...], env: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
+# [L3] Check Locked Config Path
 def is_locked_config_path(target_path: Path) -> bool:
     if target_path.name in LOCKED_CONFIG_FILENAMES:
         return True

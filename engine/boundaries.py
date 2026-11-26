@@ -142,6 +142,7 @@ def _check_parsed_boundaries(
     return violations
 
 
+# [L0] Locate Ancestor Config File
 def find_ancestor_config(start_dir: Path) -> Path | None:
     current = start_dir.resolve()
     for folder in (current, *current.parents):
@@ -151,6 +152,7 @@ def find_ancestor_config(start_dir: Path) -> Path | None:
     return None
 
 
+# [L2] Extract Module Imports
 def extract_imports(root_node: object, source_bytes: bytes, spec: LanguageSpec) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     stack = [root_node]
@@ -169,6 +171,7 @@ def extract_imports(root_node: object, source_bytes: bytes, spec: LanguageSpec) 
     return sorted(found, key=lambda pair: pair[0])
 
 
+# [L3] Parse Import Target Strings
 def parse_import_targets(text: str, lang_name: str) -> list[str]:
     if lang_name == "python":
         from_match = PY_FROM_PATTERN.search(text)
@@ -191,10 +194,12 @@ def parse_import_targets(text: str, lang_name: str) -> list[str]:
     return QUOTED_IMPORT_PATTERN.findall(text)
 
 
+# [L3] Normalize Relative Directory
 def normalize_rel_dir(raw_dir: str) -> str:
     return raw_dir.replace("\\", "/").strip("/")
 
 
+# [L3] Match Path Against Prefixes
 def is_inside_dirs(file_path: Path, root_dir: Path, rel_dirs: tuple[str, ...]) -> bool:
     try:
         rel_posix = file_path.resolve().relative_to(root_dir).as_posix()
@@ -203,6 +208,7 @@ def is_inside_dirs(file_path: Path, root_dir: Path, rel_dirs: tuple[str, ...]) -
     return any(rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in rel_dirs)
 
 
+# [L3] Match Banned IO Import
 def matches_io_import(import_target: str, banned_io: tuple[str, ...]) -> bool:
     return any(
         import_target == prefix
@@ -213,6 +219,7 @@ def matches_io_import(import_target: str, banned_io: tuple[str, ...]) -> bool:
     )
 
 
+# [L2] Match Shell Module Import
 def matches_shell_import(import_target: str, shell_segments: tuple[tuple[str, ...], ...]) -> bool:
     target_segments = tuple(
         seg for seg in re.split(r"[/.:\\]+", import_target) if seg and seg != "crate" and seg != "self" and seg != "super"
@@ -227,6 +234,7 @@ def matches_shell_import(import_target: str, shell_segments: tuple[tuple[str, ..
     return False
 
 
+# [L3] Match Contiguous Segment Run
 def contains_segment_run(haystack: tuple[str, ...], needle: tuple[str, ...]) -> bool:
     span = len(needle)
     if span == 0 or span > len(haystack):

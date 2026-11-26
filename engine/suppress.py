@@ -30,6 +30,7 @@ DEFAULT_HEADER_NOISE_PATTERN = re.compile(
 HEADER_PAIR_MAP = {"]": "[", ")": "(", "}": "{"}
 
 
+# [L3] Extract Ignore Directives
 def extract_ignore_directives(
     root_node: Any,
     source_bytes: bytes,
@@ -66,6 +67,7 @@ def extract_ignore_directives(
     return directives, violations
 
 
+# [L3] Collect Standalone Comment Lines
 def collect_tree_comment_lines(
     root_node: Any,
     source_bytes: bytes,
@@ -96,6 +98,7 @@ def collect_tree_comment_lines(
     return raw_line_comments & standalone, standalone
 
 
+# [L2] Filter Waived Violations
 def filter_suppressed(
     violations: list[Violation],
     top_functions: list[FunctionEntry],
@@ -166,6 +169,7 @@ def filter_suppressed(
     return kept
 
 
+# [L3] Collect Contiguous Header Lines
 def collect_contiguous_header_lines(
     raw_lines: list[str],
     outer_start: int,

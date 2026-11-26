@@ -55,6 +55,7 @@ const TS_STATE_MACHINE_TOKEN_PATTERN = new RegExp(
 const REGEX_PRECEDING_CHARS = new Set(["", "(", "[", "{", ",", ":", ";", "=", "!", "&", "|", "?", "+", "-", "*", "%", "~", "^", ">", "\n"]);
 const REGEX_PRECEDING_KEYWORDS = new Set(["return", "case", "default", "throw", "in", "of", "typeof", "void", "delete", "new", "yield", "await"]);
 
+// [L0] CLI Entrypoint
 async function main() {
   const options = parseCliArgs(process.argv.slice(2));
   if (!options) {
@@ -105,6 +106,7 @@ async function main() {
   return allViolations.length > 0 ? 1 : 0;
 }
 
+// [L1] Emit TS Module Outline
 function runTsOutline(files, asJson, tsMod) {
   const payload = [];
   for (const filePath of files) {
@@ -132,6 +134,7 @@ function runTsOutline(files, asJson, tsMod) {
   return 0;
 }
 
+// [L1] Apply Safe AST Autofix
 function applyAstFix({ source, filePath, dryRun }, tsMod) {
   const fixed = fixSourceWithAst(source, filePath, tsMod);
   if (fixed.refusal) {
@@ -149,6 +152,7 @@ function applyAstFix({ source, filePath, dryRun }, tsMod) {
   return fixed.source;
 }
 
+// [L1] Load Optional TypeScript Package
 export async function loadTypeScript() {
   const local = await importCompatibleTypeScript("typescript");
   if (local || !process.env.APPDATA) {
@@ -158,6 +162,7 @@ export async function loadTypeScript() {
   return importCompatibleTypeScript(pathToFileURL(globalTsPath).href);
 }
 
+// [L2] Import Compatible TypeScript Module
 async function importCompatibleTypeScript(specifier) {
   try {
     const loaded = await import(specifier);
@@ -168,10 +173,12 @@ async function importCompatibleTypeScript(specifier) {
   }
 }
 
+// [L3] Check TypeScript Module API
 export function isCompatibleTypeScript(mod) {
   return Boolean(mod) && typeof mod.createSourceFile === "function" && typeof mod.forEachChild === "function" && mod.SyntaxKind !== undefined;
 }
 
+// [L1] Build AST File Outline
 export function buildAstFileOutline(source, filePath, tsMod) {
   const isJsx = /\.[jt]sx$/i.test(filePath);
   const lexed = lexSource(source, isJsx);
@@ -187,6 +194,7 @@ export function buildAstFileOutline(source, filePath, tsMod) {
   return buildAstOutlineEntries(topFunctions, tierCtx);
 }
 
+// [L1] Run All AST Checks
 export function checkSourceWithAst(source, filePath, tsMod) {
   const isJsx = /\.[jt]sx$/i.test(filePath);
   const { cleaned, comments, commentLines, lineCommentLines } = lexSource(source, isJsx);
@@ -235,6 +243,7 @@ export function checkSourceWithAst(source, filePath, tsMod) {
   );
 }
 
+// [L2] Reorder Top-Level Functions
 export function fixSourceWithAst(source, filePath, tsMod) {
   const sf = tsMod.createSourceFile(filePath, source, tsMod.ScriptTarget.Latest, true);
   const fnPositions = [];
@@ -281,6 +290,7 @@ export function fixSourceWithAst(source, filePath, tsMod) {
   return { source: `${lead}${blocks.join("\n\n")}${tail}`, refusal: null };
 }
 
+// [L3] Build Safe Function Spans
 function buildSafeTsFunctionSpans(fnPositions, sf, sourceLines) {
   const spans = [];
   for (let idx = 0; idx < fnPositions.length; idx += 1) {
@@ -307,6 +317,7 @@ function buildSafeTsFunctionSpans(fnPositions, sf, sourceLines) {
   return spans;
 }
 
+// [L1] Run Heuristic TS Checks
 export function checkSource(source, filePath) {
   const isJsx = /\.[jt]sx$/i.test(filePath);
   const { cleaned, comments, commentLines } = lexSource(source, isJsx);
@@ -327,6 +338,7 @@ export function checkSource(source, filePath) {
   );
 }
 
+// [L2] Check Function Block Rules
 function checkFunctionBlocks(functions, lines, filePath) {
   const violations = [];
   for (const fnSpan of functions) {
@@ -353,6 +365,7 @@ function checkFunctionBlocks(functions, lines, filePath) {
   return violations;
 }
 
+// [L2] Check Ternaries And Empty Catches
 function checkTernariesAndEmptyCatches(cleaned, lines, filePath) {
   const violations = [];
   for (const match of cleaned.matchAll(EMPTY_CATCH_FULL_PATTERN)) {
@@ -377,6 +390,7 @@ function checkTernariesAndEmptyCatches(cleaned, lines, filePath) {
   return violations;
 }
 
+// [L2] Check Implicit State Machines
 function checkImplicitStateMachines(lines, filePath, { directives, rawLines, commentLines }) {
   const violations = [];
   const state = {
@@ -429,6 +443,7 @@ function checkImplicitStateMachines(lines, filePath, { directives, rawLines, com
   return violations;
 }
 
+// [L3] Advance State Machine Scanner
 function advanceStateMachineLine(lineText, lineNo, state) {
   let cursor = 0;
   for (const match of lineText.matchAll(TS_STATE_MACHINE_TOKEN_PATTERN)) {
@@ -508,6 +523,7 @@ function advanceStateMachineLine(lineText, lineNo, state) {
   if (state.pendingStart === -1 && lineText.slice(cursor).trim().length > 0) { state.pendingStart = lineNo; }
 }
 
+// [L3] Flag Test-Runner Env Branching
 function checkTestRunnerBranching(source, cleanedLines, filePath) {
   if (TEST_PATH_PATTERN.test(filePath)) {
     return [];
@@ -529,6 +545,7 @@ function checkTestRunnerBranching(source, cleanedLines, filePath) {
   return violations;
 }
 
+// [L3] Parse CLI Arguments
 function parseCliArgs(rawArgs) {
   let asJson = false;
   let applyFix = false;
@@ -573,6 +590,7 @@ function parseCliArgs(rawArgs) {
   return { paths, asJson, applyFix, dryRun, outline, showBackend, backend };
 }
 
+// [L1] Collect Target TS Files
 function collectTargetFiles(rawPaths) {
   const files = [];
   const queue = [...rawPaths];
@@ -602,6 +620,7 @@ function collectTargetFiles(rawPaths) {
   return { files: files.sort(), error: null };
 }
 
+// [L3] Stat Target Path
 function statTargetPath(targetPath) {
   try {
     return { value: fs.statSync(targetPath), error: null };
@@ -610,6 +629,7 @@ function statTargetPath(targetPath) {
   }
 }
 
+// [L2] Scan Directory Entries
 function scanDirectoryEntries(dirPath) {
   const entries = fs.readdirSync(dirPath, { withFileTypes: true });
   return {
@@ -625,6 +645,7 @@ function scanDirectoryEntries(dirPath) {
   };
 }
 
+// [L2] Validate Explicit TS Path
 function validateExplicitTsFile(filePath) {
   if (isSupportedTsFile(filePath)) {
     return null;
@@ -634,6 +655,7 @@ function validateExplicitTsFile(filePath) {
   return `Unsupported file '${filePath}' (${extLabel}); check_ts.mjs supports ${[...TS_EXTENSIONS].join(", ")} (excluding .d.ts).${svelteHint}`;
 }
 
+// [L2] Format Empty Target Error
 function formatEmptyTargetError(rawPaths, skippedFiles) {
   if (skippedFiles.length === 0) {
     return `0 supported TS/JS files found under ${rawPaths.join(", ")}.`;
@@ -642,6 +664,7 @@ function formatEmptyTargetError(rawPaths, skippedFiles) {
   return `0 supported TS/JS files found under ${rawPaths.join(", ")} (skipped ${skippedFiles.length} unsupported file(s): ${skippedExts.join(", ")}).`;
 }
 
+// [L3] Describe Unsupported Extension
 function describeUnsupportedExt(filePath) {
   const lower = filePath.toLowerCase();
   if (lower.endsWith(".d.ts")) {
@@ -650,11 +673,13 @@ function describeUnsupportedExt(filePath) {
   return path.extname(lower) || "(no extension)";
 }
 
+// [L3] Check Supported TS Extension
 function isSupportedTsFile(filePath) {
   const lower = filePath.toLowerCase();
   return TS_EXTENSIONS.has(path.extname(lower)) && !lower.endsWith(".d.ts");
 }
 
+// [L0] Emit Checker Diagnostics
 function emitViolations(violations, asJson) {
   if (asJson) {
     process.stdout.write(`${JSON.stringify(violations, null, 2)}\n`);
@@ -665,6 +690,7 @@ function emitViolations(violations, asJson) {
   }
 }
 
+// [L3] Parse Ignore Directives
 function parseIgnoreDirectives(comments, filePath) {
   const directives = new Map();
   const ignoreViolations = [];
@@ -690,6 +716,7 @@ function parseIgnoreDirectives(comments, filePath) {
   return { directives, ignoreViolations };
 }
 
+// [L2] Lex Comments Strings And Regexes
 function lexSource(source, isJsx = false) {
   const state = {
     out: "",
@@ -745,6 +772,7 @@ function lexSource(source, isJsx = false) {
   return { cleaned: state.out, comments: state.comments, commentLines, lineCommentLines };
 }
 
+// [L3] Consume Line Comment
 function consumeLineComment(source, state) {
   const start = state.idx;
   const startLine = state.line;
@@ -756,6 +784,7 @@ function consumeLineComment(source, state) {
   state.rawAllComments.add(startLine);
 }
 
+// [L3] Consume Block Comment
 function consumeBlockComment(source, state) {
   state.idx += 2;
   state.rawAllComments.add(state.line);
@@ -775,6 +804,7 @@ function consumeBlockComment(source, state) {
   }
 }
 
+// [L3] Consume Quoted String
 function consumeQuotedString(source, state, quoteChar) {
   state.out += "_";
   state.idx += 1;
@@ -803,6 +833,7 @@ function consumeQuotedString(source, state, quoteChar) {
   }
 }
 
+// [L3] Consume Template Literal
 function consumeTemplateLiteral(source, state) {
   state.out += " ";
   state.idx += 1;
@@ -838,6 +869,7 @@ function consumeTemplateLiteral(source, state) {
   }
 }
 
+// [L3] Consume Regex Literal
 function consumeRegexLiteral(source, state) {
   state.out += " ";
   state.idx += 1;
@@ -875,6 +907,7 @@ function consumeRegexLiteral(source, state) {
   }
 }
 
+// [L3] Advance Code Lexer Cursor
 function advanceCodeChar(source, state, ch) {
   if (ch === "{" && state.exprBraceStack.length > 0) {
     state.exprBraceStack[state.exprBraceStack.length - 1] += 1;
@@ -895,6 +928,7 @@ function advanceCodeChar(source, state, ch) {
   state.idx += 1;
 }
 
+// [L2] Extract Heuristic Function Spans
 function extractFunctions(lines) {
   const state = {
     spans: [],
@@ -916,6 +950,7 @@ function extractFunctions(lines) {
   return state.spans;
 }
 
+// [L3] Advance Function Span Scanner
 function advanceFnSpanLine(lineText, lineNo, state) {
   let segStart = 0;
   for (const match of lineText.matchAll(FN_EVENT_PATTERN)) {
@@ -984,6 +1019,7 @@ function advanceFnSpanLine(lineText, lineNo, state) {
   }
 }
 
+// [L3] Measure Control Nesting Depth
 function measureControlNesting(lines, fnSpan) {
   const bodyStartCol = fnSpan.bodyStartCol ?? 0;
   const endCol = fnSpan.endCol ?? null;
@@ -1032,6 +1068,7 @@ function measureControlNesting(lines, fnSpan) {
   return maxNesting;
 }
 
+// [L3] Find Nested Functions
 function findNestedFunctions(lines, fnSpan, filePath) {
   const violations = [];
   for (let lineNo = fnSpan.bodyStartLine; lineNo <= fnSpan.endLine; lineNo += 1) {
@@ -1050,6 +1087,7 @@ function findNestedFunctions(lines, fnSpan, filePath) {
   return violations;
 }
 
+// [L2] Filter Waived Violations
 function filterSuppressed(violations, functions, { directives, rawLines, commentLines }) {
   const spanHeaders = functions.map((fnSpan) => {
     const outer = fnSpan.outerStartLine ?? fnSpan.startLine;
@@ -1092,6 +1130,7 @@ function filterSuppressed(violations, functions, { directives, rawLines, comment
   });
 }
 
+// [L3] Detect Nested Ternary Expression
 function hasNestedTernary(lineText) {
   const sanitized = lineText
     .replace(/\?\./g, "")
@@ -1116,6 +1155,7 @@ function hasNestedTernary(lineText) {
   return false;
 }
 
+// [L3] Count Character Occurrences
 function countChar(text, target) {
   let count = 0;
   for (let idx = 0; idx < text.length; idx += 1) {
@@ -1126,6 +1166,7 @@ function countChar(text, target) {
   return count;
 }
 
+// [L3] Collect Top-Level AST Functions
 function collectTopLevelAstFunctions(sf, tsMod) {
   const functions = [];
   for (const stmt of sf.statements) {
@@ -1161,6 +1202,7 @@ function collectTopLevelAstFunctions(sf, tsMod) {
   return functions;
 }
 
+// [L3] Collect AST Member Functions
 function collectAstMemberFunctions(sf, tsMod) {
   const members = [];
   for (const stmt of sf.statements) {
@@ -1200,6 +1242,7 @@ function collectAstMemberFunctions(sf, tsMod) {
   return members;
 }
 
+// [L2] Collect AST Tier Context
 function collectAstModuleTierContext(topFunctions, filePath, { rawLines, lineCommentLines, commentLines, tsMod }) {
   const fnKeys = topFunctions.map((entry) => `${entry.name}@${entry.startLine}`);
   const keyToName = new Map(topFunctions.map((entry, idx) => [fnKeys[idx], entry.name]));
@@ -1241,6 +1284,7 @@ function collectAstModuleTierContext(topFunctions, filePath, { rawLines, lineCom
   return { callGraph, declaredTags, fnKeys, keyToName, multiTagViolations };
 }
 
+// [L2] Build AST Outline Entries
 function buildAstOutlineEntries(topFunctions, { callGraph, declaredTags, fnKeys, keyToName }) {
   const distMap = computeAllPairsLongestPaths(fnKeys, callGraph);
   const boundsMap = computeTierBounds(fnKeys, distMap, declaredTags);
@@ -1262,6 +1306,7 @@ function buildAstOutlineEntries(topFunctions, { callGraph, declaredTags, fnKeys,
   });
 }
 
+// [L2] Check Topological Order And Depth
 function checkAstOrderAndDepth(topFunctions, filePath, tsMod) {
   const violations = [];
   const fnKeys = topFunctions.map((entry) => `${entry.name}@${entry.startLine}`);
@@ -1307,6 +1352,7 @@ function checkAstOrderAndDepth(topFunctions, filePath, tsMod) {
   return violations;
 }
 
+// [L2] Verify Function Tier Signposts
 function checkAstTierTags(topFunctions, filePath, { callGraph, declaredTags, fnKeys, keyToName }) {
   const violations = [];
   const distMap = computeAllPairsLongestPaths(fnKeys, callGraph);
@@ -1360,6 +1406,7 @@ function checkAstTierTags(topFunctions, filePath, { callGraph, declaredTags, fnK
   return violations;
 }
 
+// [L2] Check Duplicate Leaf Primitives
 export function checkAstDuplicateLeaves(topFunctions, ctx) {
   const { filePath, rawLines, commentLines, callGraph, declaredTags, tsMod } = ctx;
   const sf = ctx.sf ?? tsMod.createSourceFile(filePath, rawLines.join("\n"), tsMod.ScriptTarget.Latest, true);
@@ -1407,6 +1454,7 @@ const TS_TRANSPARENT_TYPE_WRAPPERS = new Set([
   "Awaited",
 ]);
 
+// [L2] Check Type Annotation Complexity
 function checkAstTypeComplexity(allFunctions, filePath, { sf, tsMod }) {
   const violations = [];
   const typeEntries = allFunctions.flatMap((entry) => collectTsFunctionTypeNodes(entry.node, sf, tsMod));
@@ -1431,6 +1479,7 @@ function checkAstTypeComplexity(allFunctions, filePath, { sf, tsMod }) {
   return violations;
 }
 
+// [L3] Collect Function Type Nodes
 function collectTsFunctionTypeNodes(fnNode, sf, tsMod) {
   const entries = [];
   for (const param of fnNode.parameters ?? []) {
@@ -1470,6 +1519,7 @@ function collectTsFunctionTypeNodes(fnNode, sf, tsMod) {
   return entries;
 }
 
+// [L3] Measure Type Annotation Complexity
 function measureTsTypeComplexity(typeNode, tsMod) {
   let maxDepth = 0;
   let maxTupleWidth = 0;
@@ -1508,6 +1558,7 @@ function measureTsTypeComplexity(typeNode, tsMod) {
   return { maxDepth, maxTupleWidth };
 }
 
+// [L3] Check Module Size And Packing
 function checkModuleSizeAndPacking(cleanedLines, filePath, { fnCount, commentLines, directives, skipRegexPacking = false }) {
   const violations = [];
   const codeLineNums = cleanedLines
@@ -1545,6 +1596,7 @@ function checkModuleSizeAndPacking(cleanedLines, filePath, { fnCount, commentLin
   return violations;
 }
 
+// [L3] Check AST Statement Packing
 function checkAstPackingAndTernaries(sf, filePath, tsMod) {
   const packedLines = new Set();
   const condCounts = new Map();
@@ -1589,6 +1641,7 @@ function checkAstPackingAndTernaries(sf, filePath, tsMod) {
   return violations;
 }
 
+// [L3] Count Leaf Body Lines
 export function countTsLeafBodyLines(fnNode, rawLines, { commentLines, sf }) {
   const stmts = fnNode.body?.statements;
   if (!stmts || stmts.length === 0) {
@@ -1606,6 +1659,7 @@ export function countTsLeafBodyLines(fnNode, rawLines, { commentLines, sf }) {
   return count;
 }
 
+// [L3] Normalize Leaf AST Skeleton
 export function normalizeTsLeafSkeleton(fnNode, tsMod) {
   const env = new Map();
   const scopeStack = [];
@@ -1686,6 +1740,7 @@ export function normalizeTsLeafSkeleton(fnNode, tsMod) {
   return JSON.stringify(tokens);
 }
 
+// [L2] Check AST Function Rules
 function checkAstFunctionRules(topFunctions, { sf, tsMod, filePath }) {
   const violations = [];
   for (const entry of topFunctions) {
@@ -1719,6 +1774,7 @@ function checkAstFunctionRules(topFunctions, { sf, tsMod, filePath }) {
   return violations;
 }
 
+// [L3] Scan AST Function Body
 function scanAstFunctionBody(entry, { sf, tsMod, filePath }) {
   const violations = [];
   let maxNesting = 0;
@@ -1765,6 +1821,7 @@ function scanAstFunctionBody(entry, { sf, tsMod, filePath }) {
   return violations;
 }
 
+// [L2] Check AST Parameter Naming
 function checkAstParameters(sf, { tsMod, filePath }) {
   const violations = [];
   const stack = [sf];
@@ -1792,10 +1849,12 @@ function checkAstParameters(sf, { tsMod, filePath }) {
   return violations;
 }
 
+// [L3] Check Identifier Name Validity
 function isBadIdentifierName(nameText) {
   return nameText !== "_" && nameText !== "this" && (VAGUE_NOUNS.has(nameText) || nameText.length === 1);
 }
 
+// [L3] Collect AST Call Targets
 function collectAstCalls(fnNode, keysByName, tsMod) {
   const callees = new Set();
   const stack = [
@@ -1819,6 +1878,7 @@ function collectAstCalls(fnNode, keysByName, tsMod) {
   return callees;
 }
 
+// [L3] Compute Max Call Depth
 function computeAstChainDepth(startName, callGraph) {
   let maxDepth = 0;
   let leafCallsLocal = false;
@@ -1842,6 +1902,7 @@ function computeAstChainDepth(startName, callGraph) {
   return { depth: maxDepth, leafCallsLocal };
 }
 
+// [L3] Topologically Sort Functions
 function topoSortAstFunctions(fnPositions, callGraph) {
   const nameToIdx = new Map(fnPositions.map((entry, idx) => [entry.name, idx]));
   const inDegree = new Array(fnPositions.length).fill(0);
@@ -1870,6 +1931,7 @@ function topoSortAstFunctions(fnPositions, callGraph) {
   return ordered.length === fnPositions.length ? ordered : null;
 }
 
+// [L3] Read UTF-8 Source File
 function readFileText(filePath) {
   try {
     return { source: fs.readFileSync(filePath, "utf8"), error: null };
@@ -1878,6 +1940,7 @@ function readFileText(filePath) {
   }
 }
 
+// [L3] Format Human Outline Text
 function formatOutlineText(payload) {
   const blocks = [];
   for (const fileEntry of payload) {
@@ -1902,6 +1965,7 @@ function formatOutlineText(payload) {
   return blocks.join("\n");
 }
 
+// [L3] Collect Contiguous Header Lines
 function collectContiguousHeaderLines(rawLines, outerStart, { prevEndLine, commentLines }) {
   const collected = new Set();
   const attrStack = [];
@@ -1964,6 +2028,7 @@ function collectContiguousHeaderLines(rawLines, outerStart, { prevEndLine, comme
   return collected;
 }
 
+// [L3] Extract Function Tier Tags
 function extractAstTierTags(rawLines, headerLines, lineCommentLines) {
   const matched = [...headerLines]
     .filter((lineNo) => lineCommentLines.has(lineNo))
@@ -1977,6 +2042,7 @@ function extractAstTierTags(rawLines, headerLines, lineCommentLines) {
   return { tag: matched.length === 1 ? matched[0] : null, hasMultiple: false };
 }
 
+// [L3] Compute Longest Call Paths
 function computeAllPairsLongestPaths(names, callGraph) {
   const dist = new Map();
   const stack = [];
@@ -2000,6 +2066,7 @@ function computeAllPairsLongestPaths(names, callGraph) {
   return dist;
 }
 
+// [L3] Compute Valid Tier Bounds
 function computeTierBounds(names, distMap, declaredTags) {
   const dMaxMap = new Map();
   const heightMap = new Map();
