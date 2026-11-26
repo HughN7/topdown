@@ -6,6 +6,11 @@ Every file reads top-down like a technical memo, separates I/O from pure busines
 
 ---
 
+## Pre-Code Gate (Before Writing New Code)
+
+1. **Question & Complete:** Can we delete or skip this? Reuse existing `L1–L3` helpers (`topdown --outline`) and stdlib/existing deps first; when changing behavior, make the smallest complete change across all callers and entry points (no deferred follow-up hacks).
+2. **Load-Calibrated Flat Code:** Start boring and local; require concrete repo or prompt evidence of load/scale before introducing caches, worker pools, or plugin layers.
+
 ## Part 1: Canonical Engineering Principles (`CANON-01` – `CANON-08`)
 
 | ID | Principle | Rule |

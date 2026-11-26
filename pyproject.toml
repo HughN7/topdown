@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
 
 [project]
 name = "topdown-arch"
-version = "0.5.0"
+version = "0.6.0"
 description = "Universal tree-sitter AST engine and opt-in boundary checker for Topdown"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -12,10 +12,18 @@ requires-python = ">=3.12"
 dependencies = [
     "tree-sitter>=0.23.0",
     "tree-sitter-language-pack>=0.7.0",
+    "questionary>=2.0.0",
 ]
 
 [project.scripts]
 topdown = "engine.cli:main"
 
-[tool.setuptools.packages.find]
-include = ["engine*"]
+[tool.hatch.build.targets.wheel]
+packages = ["engine"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"core" = "engine/_assets/core"
+"languages" = "engine/_assets/languages"
+"zones" = "engine/_assets/zones"
+"guides" = "engine/_assets/guides"
+"skills" = "engine/_assets/skills"

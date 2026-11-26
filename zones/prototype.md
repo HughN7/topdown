@@ -13,4 +13,6 @@
 
 ## Enforcement Note
 
+- Keep throwaway spikes load-calibrated — skip caches, worker pools, or generic plugin abstractions unless explicitly testing scaling behavior.
+
 Checkers are zone-agnostic by default. Teams opting into `topdown.toml` can enforce the one-way import boundary by listing prototype directories in `shell_dirs` (using bare directory prefixes like `"prototypes"` or `"src/experiments"` — **no `/**` glob suffix**) alongside `pure_dirs`, and optionally add prototype paths to `exclude_dirs` (or scope hooks) when relaxing `CANON-01`/`CANON-03`.

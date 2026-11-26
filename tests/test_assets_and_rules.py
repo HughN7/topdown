@@ -1,0 +1,226 @@
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
+
+def parse_yaml_frontmatter(markdown_text: str) -> dict[str, str]:
+    lines = markdown_text.splitlines()
+    if len(lines) < 3 or lines[0].strip() != "---":
+        return {}
+    fields: dict[str, str] = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return fields
+        if ":" in line:
+            key, value = line.split(":", 1)
+            fields[key.strip()] = value.strip().strip('"').strip("'")
+    return {}
+
+
+class TestAssetsAndRules(unittest.TestCase):
+    def test_resolve_assets_root_from_checkout_and_wheel_bundle(self) -> None:
+        from engine import assets
+
+        checkout_root = assets.resolve_assets_root()
+        self.assertEqual(checkout_root.resolve(), ROOT_DIR.resolve())
+        base_text = assets.read_asset_text("core/base.md")
+        self.assertIn("Topdown Core Specification", base_text)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            bundle_parent = Path(tmp_dir)
+            fake_engine = bundle_parent / "engine"
+            fake_assets = fake_engine / "_assets"
+            (fake_assets / "core").mkdir(parents=True)
+            (fake_assets / "core" / "base.md").write_text("# Bundled Base\n", encoding="utf-8")
+            fake_module_file = fake_engine / "assets.py"
+            fake_module_file.write_text("# stub\n", encoding="utf-8")
+
+            with mock.patch.object(assets, "__file__", str(fake_module_file)):
+                resolved = assets.resolve_assets_root()
+                self.assertEqual(resolved.resolve(), fake_assets.resolve())
+                self.assertEqual(assets.read_asset_text("core/base.md"), "# Bundled Base\n")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            res_parent = Path(tmp_dir)
+            fake_engine = res_parent / "site_pkg" / "engine"
+            fake_engine.mkdir(parents=True)
+            fake_module_file = fake_engine / "assets.py"
+            fake_module_file.write_text("# stub\n", encoding="utf-8")
+
+            resource_root = res_parent / "wheel_resources"
+            (resource_root / "_assets" / "core").mkdir(parents=True)
+            (resource_root / "_assets" / "core" / "base.md").write_text("# Resource Base\n", encoding="utf-8")
+
+            with mock.patch.object(assets, "__file__", str(fake_module_file)):
+                with mock.patch("importlib.resources.files", return_value=resource_root):
+                    resolved = assets.resolve_assets_root()
+                    self.assertEqual(resolved.resolve(), (resource_root / "_assets").resolve())
+                    self.assertEqual(assets.read_asset_text("core/base.md"), "# Resource Base\n")
+
+    def test_read_asset_text_rejects_path_traversal(self) -> None:
+        from engine import assets
+
+        bad_paths = (
+            "",
+            "../pyproject.toml",
+            "..\\LICENSE",
+            "/etc/passwd",
+            "core/../../pyproject.toml",
+            "C:\\Windows\\System32\\drivers\\etc\\hosts",
+        )
+        for bad_path in bad_paths:
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for {bad_path!r}"):
+                assets.read_asset_text(bad_path)
+        with self.assertRaises(ValueError):
+            assets.list_asset_files("../")
+
+    def test_rules_cli_list_default_pack_and_errors(self) -> None:
+        default_proc = subprocess.run(
+            [sys.executable, "-m", "engine.cli", "rules"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(default_proc.returncode, 0, msg=default_proc.stderr + default_proc.stdout)
+        self.assertIn("Topdown Core Specification", default_proc.stdout)
+
+        list_proc = subprocess.run(
+            [sys.executable, "-m", "engine.cli", "rules", "--list"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(list_proc.returncode, 0, msg=list_proc.stderr + list_proc.stdout)
+        listed_lines = set(list_proc.stdout.splitlines())
+        for expected_pack in (
+            "core/base.md",
+            "languages/python.md",
+            "zones/svelte-state.md",
+            "guides/refactor-preflight.md",
+        ):
+            self.assertIn(expected_pack, listed_lines)
+
+        combo_proc = subprocess.run(
+            [sys.executable, "-m", "engine.cli", "rules", "python", "svelte-state"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(combo_proc.returncode, 0, msg=combo_proc.stderr + combo_proc.stdout)
+        self.assertIn("\n---\n", combo_proc.stdout)
+        self.assertIn("Python", combo_proc.stdout)
+        self.assertIn("Svelte", combo_proc.stdout)
+
+        full_path_proc = subprocess.run(
+            [sys.executable, "-m", "engine.cli", "rules", "languages/rust.md"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(full_path_proc.returncode, 0, msg=full_path_proc.stderr + full_path_proc.stdout)
+        self.assertIn("Rust", full_path_proc.stdout)
+
+        for bad_args in (["../LICENSE"], ["..\\pyproject.toml"], ["unknown-pack"], ["--bogus"]):
+            bad_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "rules", *bad_args],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(bad_proc.returncode, 2, msg=f"args={bad_args!r} stdout={bad_proc.stdout!r}")
+            self.assertTrue(bad_proc.stderr.strip(), msg=f"Expected stderr for {bad_args!r}")
+
+    def test_copy_skill_bundle_and_frontmatter(self) -> None:
+        from engine import assets
+
+        self.assertEqual(assets.SKILL_NAMES, ("topdown", "topdown-review"))
+
+        for skill_name in assets.SKILL_NAMES:
+            skill_text = assets.read_asset_text(f"skills/{skill_name}/SKILL.md")
+            fm = parse_yaml_frontmatter(skill_text)
+            self.assertEqual(fm.get("name"), skill_name, msg=f"Invalid frontmatter name for {skill_name}")
+            self.assertTrue(fm.get("description"), msg=f"Missing frontmatter description for {skill_name}")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            skills_parent = Path(tmp_dir) / "skills"
+
+            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent, dry_run=True), "would_install")
+            self.assertFalse((skills_parent / "topdown").exists())
+
+            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent), "installed")
+            self.assertTrue((skills_parent / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((skills_parent / "topdown" / "references" / "core" / "base.md").is_file())
+            self.assertTrue((skills_parent / "topdown" / "references" / "languages" / "python.md").is_file())
+            self.assertTrue((skills_parent / "topdown" / "references" / "zones" / "prototype.md").is_file())
+            self.assertTrue((skills_parent / "topdown" / "references" / "guides" / "refactor-preflight.md").is_file())
+
+            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent), "unchanged")
+
+            skill_md = skills_parent / "topdown" / "SKILL.md"
+            skill_md.write_text("stale content\n", encoding="utf-8")
+            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent, dry_run=True), "would_update")
+            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent), "updated")
+            self.assertEqual(
+                skill_md.read_text(encoding="utf-8"),
+                assets.read_asset_text("skills/topdown/SKILL.md"),
+            )
+
+            self.assertEqual(assets.copy_skill_bundle("topdown-review", skills_parent), "installed")
+            self.assertTrue((skills_parent / "topdown-review" / "SKILL.md").is_file())
+            self.assertFalse((skills_parent / "topdown-review" / "references").exists())
+            self.assertEqual(assets.copy_skill_bundle("topdown-review", skills_parent), "unchanged")
+
+            with self.assertRaises(ValueError):
+                assets.copy_skill_bundle("unknown-skill", skills_parent)
+
+    def test_pyproject_packaging_and_rule_doc_clauses(self) -> None:
+        pyproject_data = tomllib.loads((ROOT_DIR / "pyproject.toml").read_text(encoding="utf-8"))
+        build_system = pyproject_data["build-system"]
+        self.assertEqual(build_system["build-backend"], "hatchling.build")
+        self.assertIn("hatchling>=1.25", build_system["requires"])
+
+        project = pyproject_data["project"]
+        self.assertEqual(project["version"], "0.6.0")
+        self.assertIn("questionary>=2.0.0", project["dependencies"])
+
+        wheel_cfg = pyproject_data["tool"]["hatch"]["build"]["targets"]["wheel"]
+        self.assertEqual(wheel_cfg["packages"], ["engine"])
+        self.assertEqual(
+            wheel_cfg["force-include"],
+            {
+                "core": "engine/_assets/core",
+                "languages": "engine/_assets/languages",
+                "zones": "engine/_assets/zones",
+                "guides": "engine/_assets/guides",
+                "skills": "engine/_assets/skills",
+            },
+        )
+
+        base_text = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
+        self.assertIn("Pre-Code Gate", base_text)
+        self.assertIn("smallest complete change", base_text)
+        self.assertIn("Load-Calibrated Flat Code", base_text)
+
+        proto_text = (ROOT_DIR / "zones" / "prototype.md").read_text(encoding="utf-8")
+        self.assertIn("load-calibrated", proto_text.lower())
+
+        review_skill_text = (ROOT_DIR / "skills" / "topdown-review" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Review-Loop Circuit Breaker", review_skill_text)
+        self.assertIn("LLM-06", review_skill_text)
+        self.assertIn("no one-way doors", review_skill_text.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
