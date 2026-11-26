@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
+
+from engine.assets import SKILL_NAMES, copy_skill_bundle
 
 SUPPORTED_AGENTS: tuple[str, ...] = ("antigravity", "claude", "cursor", "generic")
 ANTIGRAVITY_MATCHER = (
@@ -40,8 +43,10 @@ def sync_hook_json_file(agent: str, hooks_path: Path, *, uninstall: bool, dry_ru
         merged = merge_antigravity_hooks(existing_obj, uninstall=uninstall)
     elif agent == "claude":
         merged = merge_claude_settings(existing_obj, uninstall=uninstall)
-    else:
+    elif agent == "cursor":
         merged = merge_cursor_hooks(existing_obj, uninstall=uninstall)
+    else:
+        raise ValueError(f"Unsupported hook agent: {agent}")
     if merged is None:
         if not dry_run:
             hooks_path.unlink()
@@ -298,3 +303,66 @@ def is_topdown_hook_command(entry: object) -> bool:
         return False
     cmd = entry.get("command")
     return isinstance(cmd, str) and (TOPDOWN_HOOK_COMMAND in cmd or LEGACY_HOOK_MARKER in cmd)
+
+
+# [L3]
+def sync_skill_directory(target: HarnessTargets, *, uninstall: bool, dry_run: bool) -> list[JsonMap]:
+    """Install or remove Topdown's bundled skill folders inside `target.skills_dir`."""
+    skill_actions: list[JsonMap] = []
+    for skill_name in SKILL_NAMES:
+        skill_dir = target.skills_dir / skill_name
+        if not uninstall:
+            status = copy_skill_bundle(skill_name, target.skills_dir, dry_run=dry_run)
+        elif not skill_dir.exists():
+            status = "missing"
+        elif dry_run:
+            status = "would_remove"
+        else:
+            shutil.rmtree(skill_dir)
+            status = "removed"
+        skill_actions.append(
+            {"agent": target.agent, "scope": target.scope, "kind": "skill", "path": str(skill_dir), "status": status}
+        )
+    return skill_actions
+
+
+# [L3]
+def sync_cursor_rule_file(rule_path: Path, content: str, *, uninstall: bool, dry_run: bool) -> str:
+    """Create, update, or remove local `.cursor/rules/topdown.mdc`."""
+    existed = rule_path.exists()
+    if uninstall:
+        if not existed:
+            return "missing"
+        if not dry_run:
+            rule_path.unlink()
+        return "would_remove" if dry_run else "removed"
+    if existed and rule_path.read_text(encoding="utf-8") == content:
+        return "unchanged"
+    if dry_run:
+        return "would_update" if existed else "would_create"
+    rule_path.parent.mkdir(parents=True, exist_ok=True)
+    rule_path.write_text(content, encoding="utf-8")
+    return "updated" if existed else "created"
+
+
+# [L3]
+def format_setup_text(manifest: JsonMap) -> str:
+    """Format a human-readable summary for `topdown setup` or `topdown uninstall`."""
+    mode = "uninstall" if manifest.get("uninstall") else "setup"
+    dry_suffix = " (dry-run)" if manifest.get("dry_run") else ""
+    agents = manifest.get("agents")
+    agents_str = ", ".join(agents) if isinstance(agents, list) else ""
+    lines = [f"Topdown {mode}{dry_suffix} [scope={manifest.get('scope')}, agents={agents_str}]"]
+    raw_actions = manifest.get("actions")
+    action_items = raw_actions if isinstance(raw_actions, list) else []
+    for entry in action_items:
+        if isinstance(entry, dict):
+            lines.append(
+                f"  - {entry.get('agent')}/{entry.get('scope')} {entry.get('kind')}: "
+                f"{entry.get('path')} -> {entry.get('status')}"
+            )
+    raw_notes = manifest.get("notes")
+    note_items = raw_notes if isinstance(raw_notes, list) else []
+    for note in note_items:
+        lines.append(f"Note: {note}")
+    return "\n".join(lines)

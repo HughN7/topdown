@@ -595,6 +595,142 @@ class TestSetupCmd(unittest.TestCase):
                     self.assertFalse((repo_dir / ".agents" / "hooks.json").exists())
                     self.assertTrue((home_dir / ".gemini" / "config" / "hooks.json").is_file())
 
+    def test_scoped_or_agent_narrowed_uninstall_preserves_local_repo_files(self) -> None:
+        from engine.harness_configs import sync_hook_json_file
+        from engine.managed_docs import END_MARKER, START_MARKER
+        from engine.setup_cmd import run_uninstall_cli
+
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            repo_dir = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+
+            for scope in ("local", "global"):
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "engine.cli",
+                        "setup",
+                        str(repo_dir),
+                        "--scope",
+                        scope,
+                        "--agent",
+                        "all",
+                        "--home",
+                        str(home_dir),
+                        "--yes",
+                    ],
+                    cwd=str(ROOT_DIR),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+            agents_md = repo_dir / "AGENTS.md"
+            claude_md = repo_dir / "CLAUDE.md"
+            toml_path = repo_dir / "topdown.toml"
+            corrupted_agents = f"# Repo Guide\n\n{START_MARKER}\norphan start\n"
+            claude_text = f"# Claude Guide\n\n{START_MARKER}\n## Topdown Rules\n{END_MARKER}\n"
+            toml_text = 'exclude_dirs = ["dist"]\n'
+            agents_md.write_text(corrupted_agents, encoding="utf-8")
+            claude_md.write_text(claude_text, encoding="utf-8")
+            toml_path.write_text(toml_text, encoding="utf-8")
+
+            global_only = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "uninstall",
+                    str(repo_dir),
+                    "--scope",
+                    "global",
+                    "--remove-config",
+                    "--home",
+                    str(home_dir),
+                    "--yes",
+                    "--json",
+                ],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(global_only.returncode, 0, msg=global_only.stderr + global_only.stdout)
+            self.assertFalse((home_dir / ".gemini" / "config" / "hooks.json").exists())
+            self.assertFalse((home_dir / ".gemini" / "config" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".claude" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".cursor" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".agents" / "skills" / "topdown").exists())
+
+            self.assertEqual(agents_md.read_text(encoding="utf-8"), corrupted_agents)
+            self.assertEqual(claude_md.read_text(encoding="utf-8"), claude_text)
+            self.assertEqual(toml_path.read_text(encoding="utf-8"), toml_text)
+            self.assertTrue((repo_dir / ".agents" / "hooks.json").is_file())
+            self.assertTrue((repo_dir / ".claude" / "settings.json").is_file())
+            self.assertTrue((repo_dir / ".cursor" / "hooks.json").is_file())
+            self.assertTrue((repo_dir / ".cursor" / "rules" / "topdown.mdc").is_file())
+            self.assertTrue((repo_dir / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
+
+            with mock.patch("engine.setup_cmd.is_interactive_tty", return_value=True), mock.patch(
+                "engine.setup_cmd.ask_select", return_value="global"
+            ), mock.patch(
+                "engine.setup_cmd.ask_checkbox",
+                return_value=("antigravity", "claude", "cursor", "generic"),
+            ), mock.patch("engine.setup_cmd.ask_confirm", return_value=True), mock.patch(
+                "sys.stdout", new_callable=io.StringIO
+            ):
+                self.assertEqual(run_uninstall_cli([str(repo_dir), "--home", str(home_dir)]), 0)
+            self.assertEqual(agents_md.read_text(encoding="utf-8"), corrupted_agents)
+            self.assertEqual(claude_md.read_text(encoding="utf-8"), claude_text)
+            self.assertTrue(toml_path.is_file())
+
+            cursor_only = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "uninstall",
+                    str(repo_dir),
+                    "--agent",
+                    "cursor",
+                    "--remove-config",
+                    "--home",
+                    str(home_dir),
+                    "--yes",
+                    "--json",
+                ],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(cursor_only.returncode, 0, msg=cursor_only.stderr + cursor_only.stdout)
+            self.assertFalse((repo_dir / ".cursor" / "rules" / "topdown.mdc").exists())
+            self.assertFalse((repo_dir / ".cursor" / "skills" / "topdown").exists())
+            self.assertEqual(agents_md.read_text(encoding="utf-8"), corrupted_agents)
+            self.assertEqual(claude_md.read_text(encoding="utf-8"), claude_text)
+            self.assertEqual(toml_path.read_text(encoding="utf-8"), toml_text)
+            self.assertTrue((repo_dir / ".agents" / "hooks.json").is_file())
+            self.assertTrue((repo_dir / ".claude" / "settings.json").is_file())
+            self.assertTrue((repo_dir / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
+
+            for cmd in ("setup", "uninstall"):
+                for empty_home_args in (["--home", ""], ["--home="]):
+                    empty_proc = subprocess.run(
+                        [sys.executable, "-m", "engine.cli", cmd, str(repo_dir), *empty_home_args, "--yes"],
+                        cwd=str(ROOT_DIR),
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(empty_proc.returncode, 2)
+                    self.assertTrue(empty_proc.stderr.strip())
+
+            with self.assertRaises(ValueError):
+                sync_hook_json_file("generic", repo_dir / "noop.json", uninstall=False, dry_run=True)
+
 
 if __name__ == "__main__":
     unittest.main()
