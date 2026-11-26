@@ -70,10 +70,18 @@ def main() -> int:
         from engine.hook_cmd import run_hook_cli
 
         return run_hook_cli(sys.argv[2:])
+    if sys.argv[1:2] == ["setup"]:
+        from engine.setup_cmd import run_setup_cli
+
+        return run_setup_cli(sys.argv[2:])
+    if sys.argv[1:2] == ["uninstall"]:
+        from engine.setup_cmd import run_uninstall_cli
+
+        return run_uninstall_cli(sys.argv[2:])
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
-            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [rules [--list] [<pack> ...]] | [hook [--always]] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--config topdown.toml] <path> [...]",
+            "Usage: topdown [init ...] | [rules [--list] [<pack> ...]] | [hook [--always]] | [setup ...] | [uninstall ...] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--config topdown.toml] <path> [...]",
             file=sys.stderr,
         )
         return 2
