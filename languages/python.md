@@ -6,13 +6,13 @@
 |---|---|
 | `CANON-01` | Format first with `ruff format`, then measure the 60–80 line cap. |
 | `CANON-02` | Keep I/O (`pathlib`, `sqlite3`, `httpx`, `datetime.now`) in `L0` or thin `fetch_*`/`save_*` adapters; keep `L1`/`L2`/`L3` pure. |
-| `CANON-03` / `LLM-04` | Use `@dataclass(frozen=True)` or `TypedDict` at boundaries—never raw `dict[str, Any]`. Model lifecycle states with explicit `Enum` or `Literal["idle", "loading", "ready", "error"]` unions, never parallel `is_loading`/`is_error` booleans. Use `*` keyword-only arguments for 4–6 params instead of one-off DTOs. |
+| `CANON-03` / `LLM-04` | Use `@dataclass(frozen=True)` or `TypedDict` at boundaries—never raw `dict[str, Any]`. Model mutually exclusive lifecycle states with `Enum` or `Literal["idle", "loading", "ready", "error"]` unions rather than parallel booleans (`CANON-03/state-candidate`, keeping orthogonal facts separate). Use `*` keyword-only arguments for 4–6 params on project-owned APIs (`CANON-03/arity`); keep fixed external callback signatures intact via category-scoped waiver. |
 | `CANON-04` | Prefer `@dataclass(frozen=True)`, `tuple`, and `frozenset` over mutating caller lists/dicts. |
 | `CANON-05` | Use guard clauses and exhaustive `match` statements; ban nested `def` / `async def` and nested conditional expressions (`a if x else (b if y else c)`). |
-| `LLM-02` | Ban bare `except:` and broad `except Exception: pass` / `return None` inside pure logic; prefer typed returns / result objects over control-flow exceptions in `L1–L3`. |
+| `LLM-02` | Ban bare `except:` and broad `except Exception: pass` / `return None` inside pure logic (`LLM-02/empty-catch`); prefer typed returns/result objects in `L1–L3`, or log/report failure when isolating multi-resource cleanup so later releases still run. |
 | `LLM-06` | Catch dead code with `vulture src/ --min-confidence 80`. |
 | `LLM-08` | Inspect module layout with `--outline` before adding helpers; reuse existing 6+ line `L3` leaf primitives rather than adding duplicates. |
-| `CANON-08` | `# topdown-ignore(CANON-05, reason="...")` on the `def` line, preceding line, or target line. |
+| `CANON-08` | `# topdown-ignore(RULE-ID[/category], reason="...")` on the `def` line, preceding line, or target line (e.g., `# topdown-ignore(CANON-03/arity, reason="...")` for fixed external callbacks). |
 
 ## 2. Standard Linter Config (`pyproject.toml` — Ruff)
 
