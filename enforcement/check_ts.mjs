@@ -22,7 +22,7 @@ const TS_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".svelte-kit", ".next"]);
 const IGNORE_PATTERN = /\/\/\s*topdown-ignore(?:\((.*)\))?/;
 const REASON_PATTERN = /reason\s*=\s*(?:"([^"]+)"|'([^']+)')/;
-const RULE_ID_PATTERN = /\b(?:CANON|LLM)-\d{2}(?:\/[a-z0-9-]+)?\b/g;
+const RULE_ID_PATTERN = /\b(?:CANON|LLM)-\d{2}(?:\/[a-z0-9-]+)?(?![\/\w-])/g;
 const TIER_TAG_PATTERN = /^\s*\/\/\s*\[L([0-3])\](?:\s|$)/;
 const TS_HEADER_COMMENT_PATTERN = /^(?:\/\/|\/\*+)\s*(?:@ts-|eslint-disable|copyright\b|license\b|spdx-license-identifier\b)/i;
 const FUNC_DECL_PATTERN = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/;
@@ -432,6 +432,9 @@ function checkImplicitStateMachines(lines, filePath, { directives, rawLines, com
   }
   for (const scope of state.closedScopes) {
     const uniqueFlags = [...new Set(scope.flags)];
+    if (uniqueFlags.length < 2) {
+      continue;
+    }
     const leading = collectContiguousHeaderLines(rawLines, scope.startLine, {
       prevEndLine: scope.prevEndLine ?? 0,
       commentLines,
@@ -452,7 +455,7 @@ function checkImplicitStateMachines(lines, filePath, { directives, rawLines, com
       const directive = directives.get(lineNo);
       return Boolean(directive && matchesIgnoreRule(candidate, directive));
     });
-    if (uniqueFlags.length >= 2 && !isSuppressed) {
+    if (!isSuppressed) {
       violations.push(candidate);
     }
   }

@@ -1222,7 +1222,10 @@ class TestCheckPython(unittest.TestCase):
             "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms\n"
         )
         arity_pos_viols = check_python.check_source(arity_pos_src, "arity_pos.py")
-        self.assertEqual([(v.rule, v.category, v.confidence) for v in arity_pos_viols], [("CANON-03", "arity", "review-candidate")])
+        self.assertEqual(
+            [(v.line, v.rule, v.category, v.confidence) for v in arity_pos_viols],
+            [(1, "CANON-03", "arity", "review-candidate")],
+        )
         self.assertIn("project-owned", arity_pos_viols[0].message)
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_pos_viols[0].message)
 
@@ -1231,7 +1234,10 @@ class TestCheckPython(unittest.TestCase):
             "    return first + second + third + fourth + fifth + sixth + seventh\n"
         )
         arity_total_viols = check_python.check_source(arity_total_src, "arity_total.py")
-        self.assertEqual([(v.rule, v.category, v.confidence) for v in arity_total_viols], [("CANON-03", "arity", "review-candidate")])
+        self.assertEqual(
+            [(v.line, v.rule, v.category, v.confidence) for v in arity_total_viols],
+            [(1, "CANON-03", "arity", "review-candidate")],
+        )
         self.assertIn("project-owned", arity_total_viols[0].message)
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_total_viols[0].message)
 
@@ -1241,11 +1247,11 @@ class TestCheckPython(unittest.TestCase):
         )
         type_viols = check_python.check_source(type_src, "types_cat.py")
         self.assertEqual(
-            {(v.rule, v.category, v.confidence) for v in type_viols},
-            {
-                ("CANON-03", "generic-depth", "structural"),
-                ("CANON-03", "tuple-width", "structural"),
-            },
+            [(v.line, v.rule, v.category, v.confidence) for v in type_viols],
+            [
+                (1, "CANON-03", "generic-depth", "structural"),
+                (1, "CANON-03", "tuple-width", "structural"),
+            ],
         )
 
         state_src = (
@@ -1258,7 +1264,7 @@ class TestCheckPython(unittest.TestCase):
             "    return is_loading, has_error\n"
         )
         state_viols = check_python.check_source(state_src, "state_cat.py")
-        self.assertEqual(len(state_viols), 2, msg=str(state_viols))
+        self.assertEqual([v.line for v in state_viols], [1, 5], msg=str(state_viols))
         for viol in state_viols:
             self.assertEqual((viol.rule, viol.category, viol.confidence), ("CANON-03", "state-candidate", "review-candidate"))
             self.assertIn("Implicit state-machine candidate", viol.message)
@@ -1281,7 +1287,7 @@ class TestCheckPython(unittest.TestCase):
             "        return None\n"
         )
         catch_viols = check_python.check_source(empty_catch_src, "catch_cat.py")
-        self.assertEqual(len(catch_viols), 2)
+        self.assertEqual([v.line for v in catch_viols], [4, 11], msg=str(catch_viols))
         for viol in catch_viols:
             self.assertEqual((viol.rule, viol.category, viol.confidence), ("LLM-02", "empty-catch", "review-candidate"))
             self.assertIn("L0", viol.message)
@@ -1308,8 +1314,8 @@ class TestCheckPython(unittest.TestCase):
             "    return (first + second + third + fourth) if (is_loading or has_error) else 0\n"
         )
         self.assertEqual(
-            [(v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_state, "nb_state.py")],
-            [("CANON-03", "arity", "review-candidate")],
+            [(v.line, v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_state, "nb_state.py")],
+            [(2, "CANON-03", "arity", "review-candidate")],
         )
 
         non_bleed_arity = (
@@ -1318,8 +1324,8 @@ class TestCheckPython(unittest.TestCase):
             "    return (first, second, third, fourth)\n"
         )
         self.assertEqual(
-            [(v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_arity, "nb_arity.py")],
-            [("CANON-03", "tuple-width", "structural")],
+            [(v.line, v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_arity, "nb_arity.py")],
+            [(2, "CANON-03", "tuple-width", "structural")],
         )
 
         checker = ROOT_DIR / "enforcement" / "check_python.py"
@@ -1328,11 +1334,55 @@ class TestCheckPython(unittest.TestCase):
             sample.write_text(state_src + "\n" + empty_catch_src + "\n" + type_src + "\n" + arity_pos_src, encoding="utf-8")
             proc = subprocess.run([sys.executable, str(checker), str(sample)], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 1)
-            self.assertIn("[CANON-03/state-candidate]", proc.stdout)
-            self.assertIn("[CANON-03/arity]", proc.stdout)
-            self.assertIn("[CANON-03/tuple-width]", proc.stdout)
-            self.assertIn("[CANON-03/generic-depth]", proc.stdout)
-            self.assertIn("[LLM-02/empty-catch]", proc.stdout)
+            self.assertIn("labels.py:1: [CANON-03/state-candidate]", proc.stdout)
+            self.assertIn("labels.py:5: [CANON-03/state-candidate]", proc.stdout)
+            self.assertIn("labels.py:13: [LLM-02/empty-catch]", proc.stdout)
+            self.assertIn("labels.py:20: [LLM-02/empty-catch]", proc.stdout)
+            self.assertIn("labels.py:23: [CANON-03/generic-depth]", proc.stdout)
+            self.assertIn("labels.py:23: [CANON-03/tuple-width]", proc.stdout)
+            self.assertIn("labels.py:26: [CANON-03/arity]", proc.stdout)
+
+    def test_malformed_category_tokens_do_not_promote_to_rule_waivers(self) -> None:
+        import check_python
+
+        malformed_tokens = (
+            "CANON-03/tuple_width",
+            "CANON-03/TupleWidth",
+            "CANON-03/arity/extra",
+            "CANON-03/",
+            "CANON-03-foo",
+        )
+        for token in malformed_tokens:
+            src = (
+                f'# topdown-ignore({token}, reason="malformed category")\n'
+                "def keep_tuple() -> tuple[int, int, int, int]:\n"
+                "    return (1, 2, 3, 4)\n"
+            )
+            ctx = check_python.parse_ignore_directives(src, "malformed.py")
+            self.assertEqual(ctx.violations, [], msg=token)
+            self.assertEqual(ctx.directives[1].rules, frozenset(), msg=token)
+            self.assertFalse(ctx.directives[1].is_wildcard, msg=token)
+            viols = check_python.check_source(src, "malformed.py")
+            self.assertEqual(
+                [(v.line, v.rule, v.category, v.confidence) for v in viols],
+                [(2, "CANON-03", "tuple-width", "structural")],
+                msg=token,
+            )
+
+        valid_src = (
+            '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma")\n'
+            "def waived_tuple() -> tuple[int, int, int, int]:\n"
+            "    return (1, 2, 3, 4)\n\n"
+            '# topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/tuple-width))\n'
+            "def waived_space_paren() -> tuple[int, int, int, int]:\n"
+            "    return (1, 2, 3, 4)\n"
+        )
+        valid_ctx = check_python.parse_ignore_directives(valid_src, "valid.py")
+        self.assertEqual(valid_ctx.directives[1].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
+        self.assertFalse(valid_ctx.directives[1].is_wildcard)
+        self.assertEqual(valid_ctx.directives[5].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
+        self.assertFalse(valid_ctx.directives[5].is_wildcard)
+        self.assertEqual(check_python.check_source(valid_src, "valid.py"), [])
 
 
 if __name__ == "__main__":

@@ -1970,6 +1970,18 @@ class TestUniversalEngine(unittest.TestCase):
                 (5, "generic-depth", "structural"),
             ],
         )
+        self.assertIn(
+            "Inline generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            py_viols[0].message,
+        )
+        self.assertIn(
+            "Anonymous tuple type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
+            py_viols[1].message,
+        )
+        self.assertIn(
+            "Inline generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            py_viols[2].message,
+        )
 
         ts_types = (
             "export function badFn(matrix: Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
@@ -1978,8 +1990,16 @@ class TestUniversalEngine(unittest.TestCase):
         )
         ts_viols = [v for v in analyze_source(ts_types, "types_cat.ts") if v.rule == "CANON-03"]
         self.assertEqual(
-            [(v.category, v.confidence) for v in ts_viols],
-            [("generic-depth", "structural"), ("tuple-width", "structural")],
+            [(v.line, v.category, v.confidence) for v in ts_viols],
+            [(1, "generic-depth", "structural"), (1, "tuple-width", "structural")],
+        )
+        self.assertIn(
+            "Inline generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            ts_viols[0].message,
+        )
+        self.assertIn(
+            "Anonymous tuple type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
+            ts_viols[1].message,
         )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1992,8 +2012,9 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(text_proc.returncode, 1)
-            self.assertIn("[CANON-03/tuple-width]", text_proc.stdout)
-            self.assertIn("[CANON-03/generic-depth]", text_proc.stdout)
+            self.assertIn("type_labels.py:1: [CANON-03/tuple-width]", text_proc.stdout)
+            self.assertIn("type_labels.py:1: [CANON-03/generic-depth]", text_proc.stdout)
+            self.assertIn("type_labels.py:5: [CANON-03/generic-depth]", text_proc.stdout)
 
             json_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", "--json", str(sample)],
@@ -2004,11 +2025,11 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(json_proc.returncode, 1)
             payload = json.loads(json_proc.stdout)
             self.assertEqual(
-                [(entry["category"], entry["confidence"]) for entry in payload["violations"]],
+                [(entry["line"], entry["category"], entry["confidence"]) for entry in payload["violations"]],
                 [
-                    ("generic-depth", "structural"),
-                    ("tuple-width", "structural"),
-                    ("generic-depth", "structural"),
+                    (1, "generic-depth", "structural"),
+                    (1, "tuple-width", "structural"),
+                    (5, "generic-depth", "structural"),
                 ],
             )
 
@@ -2114,6 +2135,59 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIsNotNone(bad_err)
             assert bad_err is not None
             self.assertIn("boolean", bad_err)
+
+    def test_malformed_category_tokens_do_not_promote_to_rule_waivers(self) -> None:
+        from engine.analyzer import analyze_source
+        from engine.models import Violation
+        from engine.specs import spec_for_language
+        from engine.suppress import extract_ignore_directives, matches_ignore_rule
+        from tree_sitter_language_pack import get_parser
+
+        py_spec = spec_for_language("python")
+        assert py_spec is not None
+        malformed_tokens = (
+            "CANON-03/tuple_width",
+            "CANON-03/TupleWidth",
+            "CANON-03/arity/extra",
+            "CANON-03/",
+            "CANON-03-foo",
+        )
+        for token in malformed_tokens:
+            src = (
+                f'# topdown-ignore({token}, reason="malformed token")\n'
+                "def keep_tuple() -> tuple[int, int, int, int]:\n"
+                "    return (1, 2, 3, 4)\n"
+            )
+            src_bytes = src.encode("utf-8")
+            tree = get_parser("python").parse(src_bytes)
+            directives, ignore_viols = extract_ignore_directives(
+                tree.root_node, src_bytes, spec=py_spec, file_path="malformed.py"
+            )
+            self.assertEqual(ignore_viols, [], msg=token)
+            self.assertEqual(directives[1].rules, frozenset(), msg=token)
+            self.assertFalse(directives[1].is_wildcard, msg=token)
+            probe_tuple = Violation("malformed.py", 2, "CANON-03", "tuple", category="tuple-width")
+            self.assertFalse(matches_ignore_rule(probe_tuple, directives[1]), msg=token)
+            viols = [v for v in analyze_source(src, "malformed.py") if v.rule == "CANON-03"]
+            self.assertEqual([(v.line, v.category, v.confidence) for v in viols], [(2, "tuple-width", "structural")], msg=token)
+
+        valid_src = (
+            '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma")\n'
+            "def waived_tuple() -> tuple[int, int, int, int]:\n"
+            "    return (1, 2, 3, 4)\n\n"
+            '# topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/tuple-width))\n'
+            "def waived_space_paren() -> tuple[int, int, int, int]:\n"
+            "    return (1, 2, 3, 4)\n"
+        )
+        valid_bytes = valid_src.encode("utf-8")
+        valid_directives, _ = extract_ignore_directives(
+            get_parser("python").parse(valid_bytes).root_node, valid_bytes, spec=py_spec, file_path="valid.py"
+        )
+        self.assertEqual(valid_directives[1].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
+        self.assertFalse(valid_directives[1].is_wildcard)
+        self.assertEqual(valid_directives[5].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
+        self.assertFalse(valid_directives[5].is_wildcard)
+        self.assertEqual([v for v in analyze_source(valid_src, "valid.py") if v.rule == "CANON-03"], [])
 
 
 if __name__ == "__main__":

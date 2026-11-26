@@ -73,9 +73,13 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         violations = check_rust.check_source(source, "u.rs")
-        self.assertEqual([v.rule for v in violations], ["LLM-02", "LLM-02"])
-        self.assertEqual([v.category for v in violations], ["panic-unwrap", "default-fallback"])
-        self.assertEqual([v.confidence for v in violations], ["structural", "review-candidate"])
+        self.assertEqual(
+            [(v.line, v.rule, v.category, v.confidence) for v in violations],
+            [
+                (2, "LLM-02", "panic-unwrap", "structural"),
+                (3, "LLM-02", "default-fallback", "review-candidate"),
+            ],
+        )
         self.assertIn("?", violations[0].message)
         self.assertIn("match", violations[0].message)
         self.assertIn('.expect("invariant: ...")', violations[0].message)
@@ -867,7 +871,7 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         viols = check_rust.check_source(struct_and_fn, "facts.rs")
-        self.assertEqual(len(viols), 2, msg=str(viols))
+        self.assertEqual([v.line for v in viols], [1, 6], msg=str(viols))
         for viol in viols:
             self.assertEqual((viol.rule, viol.category, viol.confidence), ("CANON-03", "state-candidate", "review-candidate"))
             self.assertIn("[scope: struct/block]", viol.message)
@@ -897,7 +901,65 @@ class TestCheckRust(unittest.TestCase):
             sample.write_text(struct_and_fn, encoding="utf-8")
             proc = subprocess.run([sys.executable, str(checker), str(sample)], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 1)
-            self.assertIn("[CANON-03/state-candidate]", proc.stdout)
+            self.assertIn("state.rs:1: [CANON-03/state-candidate]", proc.stdout)
+            self.assertIn("state.rs:6: [CANON-03/state-candidate]", proc.stdout)
+
+    def test_check_unwrap_calls_returns_sorted_categories_per_line(self) -> None:
+        import check_rust
+
+        direct = check_rust.check_unwrap_calls(
+            ["    let sum = first.unwrap() + second.unwrap_or_default();"],
+            "direct.rs",
+        )
+        self.assertEqual(
+            [(v.line, v.rule, v.category, v.confidence) for v in direct],
+            [
+                (1, "LLM-02", "default-fallback", "review-candidate"),
+                (1, "LLM-02", "panic-unwrap", "structural"),
+            ],
+        )
+
+    def test_malformed_category_tokens_do_not_promote_to_rule_waivers(self) -> None:
+        import check_rust
+
+        malformed_tokens = (
+            "CANON-03/tuple_width",
+            "CANON-03/TupleWidth",
+            "CANON-03/arity/extra",
+            "CANON-03/",
+            "CANON-03-foo",
+        )
+        for token in malformed_tokens:
+            src = (
+                f'// topdown-ignore({token}, reason="malformed category")\n'
+                "pub struct BadState {\n"
+                "    pub is_loading: bool,\n"
+                "    pub is_error: bool,\n"
+                "}\n"
+            )
+            directives, ignore_viols = check_rust.parse_ignore_directives(
+                [(1, f'// topdown-ignore({token}, reason="malformed category")')],
+                "malformed.rs",
+            )
+            self.assertEqual(ignore_viols, [], msg=token)
+            self.assertEqual(directives[1].rules, frozenset(), msg=token)
+            self.assertFalse(directives[1].is_wildcard, msg=token)
+            viols = check_rust.check_source(src, "malformed.rs")
+            self.assertEqual(
+                [(v.line, v.rule, v.category, v.confidence) for v in viols],
+                [(2, "CANON-03", "state-candidate", "review-candidate")],
+                msg=token,
+            )
+
+        valid_comments = [
+            (1, '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma")'),
+            (5, '// topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/state-candidate))'),
+        ]
+        valid_directives, _ = check_rust.parse_ignore_directives(valid_comments, "valid.rs")
+        self.assertEqual(valid_directives[1].rules, frozenset({"CANON-03", "CANON-03/state-candidate"}))
+        self.assertFalse(valid_directives[1].is_wildcard)
+        self.assertEqual(valid_directives[5].rules, frozenset({"CANON-03", "CANON-03/state-candidate"}))
+        self.assertFalse(valid_directives[5].is_wildcard)
 
 
 if __name__ == "__main__":

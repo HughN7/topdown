@@ -24,7 +24,7 @@ TEST_PATH_PATTERN = re.compile(
 MULTI_STMT_PATTERN = re.compile(r";\s*[^}\s;)]")
 IGNORE_PATTERN = re.compile(r"//\s*topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")
-RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?\b")
+RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?(?![/\w-])")
 FN_DECL_PATTERN = re.compile(
     r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+[A-Za-z_]\w*'
 )
@@ -229,6 +229,8 @@ def check_implicit_state_machines(
         advance_state_machine_line(line_text, idx + 1, state)
     for start_line, open_line, prev_end_line, flags in state.closed_scopes:
         unique_flags = list(dict.fromkeys(flags))
+        if len(unique_flags) < 2:
+            continue
         leading = collect_contiguous_header_lines(
             lines, start_line, prev_end_line=prev_end_line, comment_lines=comment_lines
         )
@@ -249,7 +251,7 @@ def check_implicit_state_machines(
             and matches_ignore_rule(candidate, directive)
             for check_line in header_lines
         )
-        if len(unique_flags) >= 2 and not is_ignored:
+        if not is_ignored:
             violations.append(candidate)
     return violations
 
@@ -261,17 +263,6 @@ def check_unwrap_calls(lines: list[str], file_path: str) -> list[Violation]:
     violations: list[Violation] = []
     for idx, line_text in enumerate(lines):
         line_no = idx + 1
-        if PANIC_UNWRAP_PATTERN.search(line_text):
-            violations.append(
-                Violation(
-                    file_path,
-                    line_no,
-                    "LLM-02",
-                    'Avoid .unwrap() in non-test code -> propagate with ?, match explicitly, or use .expect("invariant: ...") when a static invariant is proven.',
-                    category="panic-unwrap",
-                    confidence="structural",
-                )
-            )
         if DEFAULT_FALLBACK_PATTERN.search(line_text):
             violations.append(
                 Violation(
@@ -281,6 +272,17 @@ def check_unwrap_calls(lines: list[str], file_path: str) -> list[Violation]:
                     "Verify .unwrap_or_default() in non-test code -> confirm an intentional Option empty-value contract; if Result, handle error or propagate instead of masking failure.",
                     category="default-fallback",
                     confidence="review-candidate",
+                )
+            )
+        if PANIC_UNWRAP_PATTERN.search(line_text):
+            violations.append(
+                Violation(
+                    file_path,
+                    line_no,
+                    "LLM-02",
+                    'Avoid .unwrap() in non-test code -> propagate with ?, match explicitly, or use .expect("invariant: ...") when a static invariant is proven.',
+                    category="panic-unwrap",
+                    confidence="structural",
                 )
             )
     return violations

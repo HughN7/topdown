@@ -1626,6 +1626,7 @@ test("field-report CANON-03/state-candidate, scope boundary, tagged union, and c
 
   const heurFacts = checkSource(dashboardFacts, "facts.ts");
   assert.equal(heurFacts.length, 1);
+  assert.equal(heurFacts[0].line, 1);
   assert.equal(heurFacts[0].rule, "CANON-03");
   assert.equal(heurFacts[0].category, "state-candidate");
   assert.equal(heurFacts[0].confidence, "review-candidate");
@@ -1636,9 +1637,11 @@ test("field-report CANON-03/state-candidate, scope boundary, tagged union, and c
 
   const runeViols = checkSource(svelteRuneStore, "store.svelte.ts");
   assert.equal(runeViols.length, 1);
+  assert.equal(runeViols[0].line, 1);
   assert.equal(runeViols[0].rule, "CANON-03");
   assert.equal(runeViols[0].category, "state-candidate");
   assert.equal(runeViols[0].confidence, "review-candidate");
+  assert.match(runeViols[0].message, /\[scope: function\/block\]/);
 
   assert.deepEqual(checkSource(taggedUnionClean, "status.ts"), []);
   assert.deepEqual(checkSource(topLevelConstants, "top_const.ts"), []);
@@ -1658,10 +1661,10 @@ test("field-report CANON-03/state-candidate, scope boundary, tagged union, and c
     ].join("\n");
     const keptViols = checkSourceWithAst(nonBleedStateAndArity, "non_bleed_all.ts", tsMod);
     assert.deepEqual(
-      keptViols.map((entry) => [entry.rule, entry.category, entry.confidence]),
+      keptViols.map((entry) => [entry.line, entry.rule, entry.category, entry.confidence]),
       [
-        ["CANON-03", "arity", "review-candidate"],
-        ["CANON-03", "tuple-width", "structural"],
+        [2, "CANON-03", "arity", "review-candidate"],
+        [2, "CANON-03", "tuple-width", "structural"],
       ],
     );
   }
@@ -1681,6 +1684,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   ].join("\n");
   const arityViols = checkSourceWithAst(internalArity, "arity.ts", tsMod);
   assert.equal(arityViols.length, 1, JSON.stringify(arityViols));
+  assert.equal(arityViols[0].line, 1);
   assert.equal(arityViols[0].rule, "CANON-03");
   assert.equal(arityViols[0].category, "arity");
   assert.equal(arityViols[0].confidence, "review-candidate");
@@ -1700,10 +1704,10 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   ].join("\n");
   const cbViols = checkSourceWithAst(fixedCallbackWithWideTupleAndDeepGeneric, "ipc.ts", tsMod);
   assert.deepEqual(
-    cbViols.map((entry) => [entry.rule, entry.category, entry.confidence]),
+    cbViols.map((entry) => [entry.line, entry.rule, entry.category, entry.confidence]),
     [
-      ["CANON-03", "generic-depth", "structural"],
-      ["CANON-03", "tuple-width", "structural"],
+      [5, "CANON-03", "generic-depth", "structural"],
+      [7, "CANON-03", "tuple-width", "structural"],
     ],
   );
 
@@ -1737,6 +1741,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   ].join("\n");
   const mixedViols = checkSourceWithAst(renamedWithDefaultBadX, "destruct_mixed.ts", tsMod);
   assert.equal(mixedViols.length, 1, JSON.stringify(mixedViols));
+  assert.equal(mixedViols[0].line, 4);
   assert.equal(mixedViols[0].rule, "LLM-03");
   assert.match(mixedViols[0].message, /'x'/);
   assert.doesNotMatch(mixedViols[0].message, /'e'/);
@@ -1759,6 +1764,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   ].join("\n");
   const setterViols = checkSourceWithAst(concreteSetterBad, "concrete_acc.ts", tsMod);
   assert.equal(setterViols.length, 1, JSON.stringify(setterViols));
+  assert.equal(setterViols[0].line, 3);
   assert.equal(setterViols[0].rule, "LLM-03");
   assert.match(setterViols[0].message, /'v'/);
 });
@@ -1778,6 +1784,7 @@ test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup is
   ].join("\n");
   const heurViols = checkSource(emptyCatchSrc, "empty_catch.ts");
   assert.equal(heurViols.length, 1);
+  assert.equal(heurViols[0].line, 4);
   assert.equal(heurViols[0].rule, "LLM-02");
   assert.equal(heurViols[0].category, "empty-catch");
   assert.equal(heurViols[0].confidence, "review-candidate");
@@ -1806,6 +1813,7 @@ test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup is
   if (tsMod) {
     const astViols = checkSourceWithAst(emptyCatchSrc, "empty_catch.ts", tsMod);
     assert.equal(astViols.length, 1);
+    assert.equal(astViols[0].line, 4);
     assert.equal(astViols[0].rule, "LLM-02");
     assert.equal(astViols[0].category, "empty-catch");
     assert.equal(astViols[0].confidence, "review-candidate");
@@ -1829,13 +1837,13 @@ test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup is
     fs.writeFileSync(labelFile, combinedSrc, "utf8");
     const heurCli = spawnSync(process.execPath, [checkerPath, "--backend=heuristic", labelFile], { encoding: "utf8" });
     assert.equal(heurCli.status, 1);
-    assert.match(heurCli.stdout, /\[LLM-02\/empty-catch\]/);
-    assert.match(heurCli.stdout, /\[CANON-03\/state-candidate\]/);
+    assert.match(heurCli.stdout, /labels\.ts:4: \[LLM-02\/empty-catch\]/);
+    assert.match(heurCli.stdout, /labels\.ts:7: \[CANON-03\/state-candidate\]/);
     if (tsMod) {
       const astCli = spawnSync(process.execPath, [checkerPath, "--backend=ast", labelFile], { encoding: "utf8" });
       assert.equal(astCli.status, 1);
-      assert.match(astCli.stdout, /\[LLM-02\/empty-catch\]/);
-      assert.match(astCli.stdout, /\[CANON-03\/state-candidate\]/);
+      assert.match(astCli.stdout, /labels\.ts:4: \[LLM-02\/empty-catch\]/);
+      assert.match(astCli.stdout, /labels\.ts:7: \[CANON-03\/state-candidate\]/);
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1873,4 +1881,74 @@ test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup is
     (caught) => caught instanceof AggregateError && caught.errors.length === 1 && caught.errors[0] === firstRejection,
   );
   assert.deepEqual(released, ["first-attempted", "second-released"]);
+});
+
+test("malformed category tokens do not promote to rule-wide waivers", async () => {
+  const { checkSource, loadTypeScript, checkSourceWithAst } = await import("../enforcement/check_ts.mjs");
+  const tsMod = await loadTypeScript();
+  const malformedTokens = [
+    "CANON-03/tuple_width",
+    "CANON-03/TupleWidth",
+    "CANON-03/arity/extra",
+    "CANON-03/",
+    "CANON-03-foo",
+  ];
+
+  for (const token of malformedTokens) {
+    const src = [
+      `// topdown-ignore(${token}, reason="malformed category")`,
+      "export function badState(rawText: string): number {",
+      "  const isLoading = true;",
+      "  const hasError = false;",
+      "  try { return isLoading && hasError ? Number(rawText) : 1; } catch (err) {}",
+      "  return 0;",
+      "}",
+    ].join("\n");
+    const heurViols = checkSource(src, "malformed.ts");
+    assert.deepEqual(
+      heurViols.map((entry) => [entry.line, entry.rule, entry.category, entry.confidence]),
+      [
+        [2, "CANON-03", "state-candidate", "review-candidate"],
+        [5, "LLM-02", "empty-catch", "review-candidate"],
+      ],
+      token,
+    );
+    if (tsMod) {
+      const astViols = checkSourceWithAst(src, "malformed.ts", tsMod);
+      assert.deepEqual(
+        astViols.map((entry) => [entry.line, entry.rule, entry.category, entry.confidence]),
+        [
+          [2, "CANON-03", "state-candidate", "review-candidate"],
+          [5, "LLM-02", "empty-catch", "review-candidate"],
+        ],
+        token,
+      );
+    }
+  }
+
+  const validSrc = [
+    '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma")',
+    "export function waivedState(): boolean {",
+    "  const isLoading = true;",
+    "  const hasError = false;",
+    "  return isLoading || hasError;",
+    "}",
+    '// topdown-ignore(reason="valid space", LLM-02/empty-catch CANON-03/state-candidate)',
+    "export function waivedSpace(rawText: string): number {",
+    "  const isLoading = true;",
+    "  const hasError = false;",
+    "  try { return isLoading && hasError ? Number(rawText) : 1; } catch (err) {}",
+    "  return 0;",
+    "}",
+    '// topdown-ignore(reason="valid paren", (CANON-03/state-candidate))',
+    "export function waivedParenState(): boolean {",
+    "  const isLoading = true;",
+    "  const hasError = false;",
+    "  return isLoading || hasError;",
+    "}",
+  ].join("\n");
+  assert.deepEqual(checkSource(validSrc, "valid.ts"), []);
+  if (tsMod) {
+    assert.deepEqual(checkSourceWithAst(validSrc, "valid.ts", tsMod), []);
+  }
 });
