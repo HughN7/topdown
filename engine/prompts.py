@@ -146,7 +146,7 @@ def parse_select_input(
     if not stripped:
         valid_values = frozenset(value for value, _ in choices)
         return default if default in valid_values else None
-    if not stripped.isdigit():
+    if not stripped.isascii() or not stripped.isdigit():
         return None
     index = int(stripped)
     if index < 1 or index > len(choices):
@@ -170,7 +170,7 @@ def parse_checkbox_input(
     seen: set[str] = set()
     for token in stripped.split(","):
         part = token.strip()
-        if not part.isdigit():
+        if not part.isascii() or not part.isdigit():
             return None
         index = int(part)
         if index < 1 or index > len(choices):

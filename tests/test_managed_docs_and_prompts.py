@@ -201,7 +201,7 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
                     self.assertTrue(prompts.ask_confirm("Continue?", default=False))
 
             choices = (("local", "Project local"), ("global", "User global"))
-            with mock.patch.object(builtins, "input", side_effect=["", "2", "9", "1"]):
+            with mock.patch.object(builtins, "input", side_effect=["", "2", "9", "²", "1"]):
                 with mock.patch("sys.stdout", new_callable=io.StringIO):
                     self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "local")
                     self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "global")
@@ -212,7 +212,7 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
                 ("claude", "Claude Code"),
                 ("cursor", "Cursor"),
             )
-            with mock.patch.object(builtins, "input", side_effect=["", "1,3", "bad", "2"]):
+            with mock.patch.object(builtins, "input", side_effect=["", "1,3", "bad", "²", "2"]):
                 with mock.patch("sys.stdout", new_callable=io.StringIO):
                     self.assertEqual(
                         prompts.ask_checkbox("Harnesses?", agents, defaults=("antigravity",)),

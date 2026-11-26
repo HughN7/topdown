@@ -149,7 +149,11 @@ def run_init_apply_mode(options: InitOptions, scan: RepoScan, agents_path: Path)
             print(setup_err, file=sys.stderr)
             return 2
     manifest = build_init_manifest(
-        scan, toml_status, agents_status=agents_status, agents_file=agents_path.name, setup_manifest=setup_manifest
+        scan,
+        toml_status,
+        agents_status=agents_status,
+        agents_file=options.agents_file or agents_path.name,
+        setup_manifest=setup_manifest,
     )
     print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
     return 0
@@ -157,6 +161,9 @@ def run_init_apply_mode(options: InitOptions, scan: RepoScan, agents_path: Path)
 
 # [L1]
 def run_init_interactive_mode(options: InitOptions, scan: RepoScan, agents_path: Path) -> int:
+    if not options.install_hooks and not options.install_skills:
+        print("Cannot combine --no-hooks and --no-skills when configuring harness setup.", file=sys.stderr)
+        return 2
     from engine.harness_configs import format_setup_text
     from engine.managed_docs import upsert_managed_agents_block
     from engine.prompts import ask_confirm

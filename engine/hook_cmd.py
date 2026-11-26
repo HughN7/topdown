@@ -20,7 +20,7 @@ from engine.specs import is_svelte_path, spec_for_path
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
-LOCKED_CONFIG_FILENAMES = frozenset({"topdown.toml", "AGENTS.md", "CLAUDE.md"})
+LOCKED_CONFIG_FILENAMES = frozenset({"topdown.toml", "agents.md", "claude.md"})
 LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
 LOCK_ENABLED_VALUES = frozenset({"1", "true", "yes"})
 CURSOR_RULE_SUFFIX = (".cursor", "rules", "topdown.mdc")
@@ -174,14 +174,14 @@ def is_lock_enabled() -> bool:
 
 # [L3] Check Locked Config Path
 def is_locked_config_path(target_path: Path) -> bool:
-    if target_path.name in LOCKED_CONFIG_FILENAMES:
+    if target_path.name.lower() in LOCKED_CONFIG_FILENAMES:
         return True
     lower_parts = tuple(part.lower() for part in target_path.parts)
     if len(lower_parts) >= 3 and lower_parts[-3:] == CURSOR_RULE_SUFFIX:
         return True
     if target_path.suffix.lower() != ".md":
         return False
-    return any(part in LOCKED_RULE_DIRS for part in target_path.parts)
+    return any(part in LOCKED_RULE_DIRS for part in lower_parts)
 
 
 # [L3] Cap Output Lines

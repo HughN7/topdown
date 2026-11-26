@@ -705,6 +705,55 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("Corrupted Topdown managed block markers", interactive_err.getvalue())
             self.assertFalse((bad_root / ".agents").exists())
 
+    def test_init_interactive_no_hooks_no_skills_fails_fast_and_preserves_nested_agents_file(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+        from unittest import mock
+
+        from engine import cli
+
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            root = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+
+            err_buf = io.StringIO()
+            with (
+                mock.patch("engine.prompts.ask_confirm", side_effect=AssertionError("Should fail before prompting")),
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["topdown", "init", str(root), "--interactive", "--no-hooks", "--no-skills", "--home", str(home_dir)],
+                ),
+                redirect_stderr(err_buf),
+            ):
+                self.assertEqual(cli.main(), 2)
+            self.assertIn("Cannot combine --no-hooks and --no-skills when configuring harness setup.", err_buf.getvalue())
+            self.assertFalse((root / "topdown.toml").exists())
+            self.assertFalse((root / "AGENTS.md").exists())
+
+            nested_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(root),
+                    "--write-agents",
+                    "--agents-file",
+                    "docs/AGENTS.md",
+                    "--dry-run",
+                    "--json",
+                ],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(nested_proc.returncode, 0, msg=nested_proc.stderr + nested_proc.stdout)
+            nested_manifest = json.loads(nested_proc.stdout)
+            self.assertEqual(nested_manifest["agents_md_file"], "docs/AGENTS.md")
+
 
 if __name__ == "__main__":
     unittest.main()

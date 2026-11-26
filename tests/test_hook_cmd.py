@@ -106,10 +106,15 @@ class TestHookCmd(unittest.TestCase):
         self.assertEqual(MAX_VIOLATION_LINES, 15)
         self.assertEqual(MAX_OUTLINE_LINES, 25)
         self.assertTrue(is_locked_config_path(Path("topdown.toml")))
+        self.assertTrue(is_locked_config_path(Path("Topdown.toml")))
         self.assertTrue(is_locked_config_path(Path("AGENTS.md")))
+        self.assertTrue(is_locked_config_path(Path("agents.md")))
         self.assertTrue(is_locked_config_path(Path("CLAUDE.md")))
+        self.assertTrue(is_locked_config_path(Path("claude.md")))
         self.assertTrue(is_locked_config_path(Path(".cursor/rules/topdown.mdc")))
+        self.assertTrue(is_locked_config_path(Path(".Cursor/Rules/Topdown.mdc")))
         self.assertTrue(is_locked_config_path(Path("core/base.md")))
+        self.assertTrue(is_locked_config_path(Path("Core/base.md")))
         self.assertFalse(is_locked_config_path(Path("README.md")))
 
         with tempfile.TemporaryDirectory() as tmp_dir:
