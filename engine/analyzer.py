@@ -21,7 +21,7 @@ from engine.models import (
     TierState,
     Violation,
 )
-from engine.specs import LanguageSpec, spec_for_path
+from engine.specs import LanguageSpec, is_svelte_path, spec_for_language, spec_for_path
 from engine.suppress import (
     collect_contiguous_header_lines,
     collect_tree_comment_lines,
@@ -40,10 +40,56 @@ from engine.type_complexity import check_type_complexity
 IDENT_NODE_TYPES = frozenset({"identifier", "simple_identifier", "property_identifier"})
 
 
-def analyze_source(source: str, file_path: str) -> list[Violation]:
-    spec = spec_for_path(file_path)
-    if spec is None:
-        return []
+# [L0]
+def analyze_source(
+    source: str,
+    file_path: str,
+    *,
+    require_tier_tags: bool = True,
+) -> list[Violation]:
+    if not is_svelte_path(file_path):
+        spec = spec_for_path(file_path)
+        return _analyze_with_spec(source, file_path, spec=spec, require_tier_tags=require_tier_tags) if spec is not None else []
+    from engine.svelte import extract_svelte_scripts
+
+    violations: list[Violation] = []
+    for block in extract_svelte_scripts(source, file_path):
+        block_spec = spec_for_language(block.lang)
+        if block_spec is not None:
+            violations.extend(
+                _analyze_with_spec(
+                    block.padded_source,
+                    file_path,
+                    spec=block_spec,
+                    require_tier_tags=require_tier_tags,
+                )
+            )
+    return sorted(violations, key=lambda entry: (entry.line, entry.rule))
+
+
+# [L0]
+def outline_source(source: str, file_path: str) -> list[dict[str, Any]]:
+    if not is_svelte_path(file_path):
+        spec = spec_for_path(file_path)
+        return _outline_with_spec(source, file_path, spec=spec) if spec is not None else []
+    from engine.svelte import extract_svelte_scripts
+
+    entries: list[dict[str, Any]] = []
+    for block in extract_svelte_scripts(source, file_path):
+        block_spec = spec_for_language(block.lang)
+        if block_spec is None:
+            continue
+        block_entries = _outline_with_spec(block.padded_source, file_path, spec=block_spec)
+        for row in block_entries:
+            row["script_kind"] = block.kind
+        entries.extend(block_entries)
+    return entries
+
+
+# [L1]
+def _analyze_with_spec(
+    source: str, file_path: str, *, spec: LanguageSpec, require_tier_tags: bool
+) -> list[Violation]:
     parser = get_parser(spec.name)
     source_bytes = source.encode("utf-8")
     tree = parser.parse(source_bytes)
@@ -52,65 +98,70 @@ def analyze_source(source: str, file_path: str) -> list[Violation]:
     )
     line_comment_lines, comment_lines = collect_tree_comment_lines(tree.root_node, source_bytes, spec)
     raw_lines = source.split("\n")
-    top_functions = collect_top_functions(tree.root_node, source_bytes, spec)
-    member_functions = collect_member_functions(tree.root_node, source_bytes, spec)
+    top_functions = collect_block_functions(
+        tree.root_node.named_children, source_bytes, spec=spec, include_const_arrows=spec.supports_top_level_const_arrows
+    )
+    member_functions = [
+        fn_entry
+        for children in collect_member_containers(tree.root_node, spec)
+        for fn_entry in collect_block_functions(children, source_bytes, spec=spec)
+    ]
     all_functions = top_functions + member_functions
     extra_ends = [entry.end_line for entry in member_functions] + [
         anchor.end_line for entry in member_functions for anchor in entry.overload_anchors
     ]
     call_graph, declared_tags, multi_tag_violations = collect_module_tier_context(
-        top_functions,
-        source_bytes,
-        file_path,
-        spec=spec,
-        comment_sets=(line_comment_lines, comment_lines),
-        extra_end_lines=extra_ends,
+        top_functions, source_bytes, file_path,
+        spec=spec, comment_sets=(line_comment_lines, comment_lines), extra_end_lines=extra_ends,
     )
     tier_state: TierState = (call_graph, declared_tags)
+    multi_tag_lines = {entry.line for entry in multi_tag_violations}
     raw_violations = (
         multi_tag_violations
-        + check_order_and_depth(top_functions, source_bytes, spec=spec, file_path=file_path)
-        + check_tier_tags(top_functions, file_path, tier_state=tier_state)
+        + _collect_tier_and_order_violations(
+            top_functions, source_bytes, file_path,
+            spec=spec, tier_state=tier_state, require_tier_tags=require_tier_tags,
+        )
         + check_duplicate_leaves(
-            top_functions,
-            source_bytes,
-            file_path,
-            spec=spec,
-            tier_state=tier_state,
-            comment_lines=comment_lines,
+            top_functions, source_bytes, file_path,
+            spec=spec, tier_state=tier_state, comment_lines=comment_lines,
         )
         + check_function_rules(all_functions, spec, file_path)
         + check_type_complexity(all_functions, source_bytes, file_path, spec=spec)
         + check_module_size_and_packing(
-            raw_lines,
-            tree.root_node,
-            file_path,
-            fn_count=len(all_functions),
-            comment_lines=comment_lines,
-            directives=directives,
+            raw_lines, tree.root_node, file_path,
+            fn_count=len(all_functions), comment_lines=comment_lines, directives=directives,
         )
     )
+    filtered_raw = [
+        entry
+        for entry in raw_violations
+        if entry.line not in multi_tag_lines or "missing a tier signpost" not in entry.message
+    ]
     kept = filter_suppressed(
-        raw_violations,
-        all_functions,
-        directives,
-        raw_lines=raw_lines,
-        comment_lines=comment_lines,
-        lang_name=spec.name,
+        filtered_raw, all_functions, directives,
+        raw_lines=raw_lines, comment_lines=comment_lines, lang_name=spec.name,
     )
     return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule))
 
 
-def outline_source(source: str, file_path: str) -> list[dict[str, Any]]:
-    spec = spec_for_path(file_path)
-    if spec is None:
-        return []
+# [L1]
+def _outline_with_spec(source: str, file_path: str, *, spec: LanguageSpec) -> list[dict[str, Any]]:
     parser = get_parser(spec.name)
     source_bytes = source.encode("utf-8")
     tree = parser.parse(source_bytes)
     line_comment_lines, comment_lines = collect_tree_comment_lines(tree.root_node, source_bytes, spec)
-    top_functions = collect_top_functions(tree.root_node, source_bytes, spec)
-    member_functions = collect_member_functions(tree.root_node, source_bytes, spec)
+    top_functions = collect_block_functions(
+        tree.root_node.named_children,
+        source_bytes,
+        spec=spec,
+        include_const_arrows=spec.supports_top_level_const_arrows,
+    )
+    member_functions = [
+        fn_entry
+        for children in collect_member_containers(tree.root_node, spec)
+        for fn_entry in collect_block_functions(children, source_bytes, spec=spec)
+    ]
     extra_ends = [entry.end_line for entry in member_functions] + [
         anchor.end_line for entry in member_functions for anchor in entry.overload_anchors
     ]
@@ -146,6 +197,7 @@ def outline_source(source: str, file_path: str) -> list[dict[str, Any]]:
     return entries
 
 
+# [L1]
 def collect_top_functions(root_node: Any, source_bytes: bytes, spec: LanguageSpec) -> list[FunctionEntry]:
     return collect_block_functions(
         root_node.named_children,
@@ -155,10 +207,32 @@ def collect_top_functions(root_node: Any, source_bytes: bytes, spec: LanguageSpe
     )
 
 
-def collect_member_functions(root_node: Any, source_bytes: bytes, spec: LanguageSpec) -> list[FunctionEntry]:
+# [L2]
+def _collect_tier_and_order_violations(
+    top_functions: list[FunctionEntry],
+    source_bytes: bytes,
+    file_path: str,
+    *,
+    spec: LanguageSpec,
+    tier_state: TierState,
+    require_tier_tags: bool,
+) -> list[Violation]:
+    order_violations = check_order_and_depth(top_functions, source_bytes, spec=spec, file_path=file_path)
+    tag_violations = check_tier_tags(
+        top_functions,
+        file_path,
+        tier_state=tier_state,
+        comment_prefix="#" if spec.name == "python" else "//",
+        require_tier_tags=require_tier_tags,
+    )
+    return order_violations + tag_violations
+
+
+# [L2]
+def collect_member_containers(root_node: Any, spec: LanguageSpec) -> list[list[Any]]:
     if not spec.container_nodes:
         return []
-    entries: list[FunctionEntry] = []
+    containers: list[list[Any]] = []
     stack = [
         child
         for child in reversed(root_node.named_children)
@@ -175,8 +249,8 @@ def collect_member_functions(root_node: Any, source_bytes: bytes, spec: Language
             and (child.type in spec.container_nodes or child.type in spec.wrapper_nodes)
         )
         if node.type in spec.container_nodes:
-            entries.extend(collect_block_functions(children, source_bytes, spec=spec))
-    return entries
+            containers.append(children)
+    return containers
 
 
 def check_function_rules(

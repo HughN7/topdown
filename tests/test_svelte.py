@@ -186,5 +186,152 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertFalse(is_svelte_path("App.ts"))
 
 
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestSvelteAnalyzerIntegration(unittest.TestCase):
+    def _build_multi_script_svelte_source(self) -> str:
+        markup_lines = "\n".join(f"<p>Row {idx}</p>" for idx in range(1, 22))
+        return (
+            '<script module lang="ts">\n'
+            '  // topdown-ignore(CANON-02, reason="intentional module fs mock")\n'
+            '  import fs from "node:fs";\n'
+            "  // [L0] Module orchestrator\n"
+            "  export function loadSummary(rawId: string): string {\n"
+            "    return formatLabel(rawId);\n"
+            "  }\n"
+            "  // [L3] Module leaf\n"
+            "  function formatLabel(rawId: string): string {\n"
+            "    return rawId.trim();\n"
+            "  }\n"
+            "</script>\n"
+            f"{markup_lines}\n"
+            '<script lang="ts">\n'
+            '  import axios from "axios";\n'
+            '  import { saveRecord } from "../adapters/store";\n'
+            "  function helperLeaf(totalCents: number): number {\n"
+            "    return totalCents + 50;\n"
+            "  }\n"
+            "  export function submitForm(totalCents: number): number {\n"
+            "    return helperLeaf(totalCents);\n"
+            "  }\n"
+            "</script>\n"
+        )
+
+    def test_svelte_analyze_and_outline_preserve_exact_lines(self) -> None:
+        from engine.analyzer import analyze_source, outline_source
+
+        svelte_source = self._build_multi_script_svelte_source()
+        svelte_path = "src/domain/Widget.svelte"
+
+        outline = outline_source(svelte_source, svelte_path)
+        self.assertEqual([row["name"] for row in outline], ["loadSummary", "formatLabel", "helperLeaf", "submitForm"])
+        self.assertEqual([row["script_kind"] for row in outline], ["module", "module", "instance", "instance"])
+        self.assertEqual([row["start_line"] for row in outline], [5, 9, 37, 40])
+        self.assertEqual(outline[0]["declared_tier"], "L0")
+        self.assertEqual(outline[1]["declared_tier"], "L3")
+        self.assertIsNone(outline[2]["declared_tier"])
+        self.assertEqual(outline[3]["callees"], ["helperLeaf"])
+
+        viols = analyze_source(svelte_source, svelte_path)
+        canon01 = [(viol.line, viol.message) for viol in viols if viol.rule == "CANON-01"]
+        self.assertEqual(len(canon01), 3, msg=str(viols))
+        self.assertEqual(canon01[0][0], 37)
+        self.assertIn("missing a tier signpost", canon01[0][1])
+        self.assertIn("// [L", canon01[0][1])
+        submit_msgs = [msg for line_no, msg in canon01 if line_no == 40]
+        self.assertEqual(len(submit_msgs), 2)
+        self.assertTrue(any("defined above it (line 37)" in msg for msg in submit_msgs))
+        self.assertTrue(any("missing a tier signpost" in msg for msg in submit_msgs))
+
+        no_req_viols = analyze_source(svelte_source, svelte_path, require_tier_tags=False)
+        self.assertEqual([(viol.line, viol.rule) for viol in no_req_viols], [(40, "CANON-01")])
+        self.assertIn("defined above it (line 37)", no_req_viols[0].message)
+
+    def test_svelte_boundaries_and_ignore_preserve_exact_lines(self) -> None:
+        import tempfile
+
+        from engine.analyzer import analyze_source
+        from engine.boundaries import BoundaryConfig, check_file_boundaries
+
+        svelte_source = self._build_multi_script_svelte_source()
+        suppressed_source = svelte_source.replace(
+            "  function helperLeaf",
+            '  // topdown-ignore(CANON-01, reason="legacy order")\n  function helperLeaf',
+        ).replace(
+            "  export function submitForm",
+            '  // topdown-ignore(CANON-01, reason="legacy order")\n  export function submitForm',
+        )
+        self.assertEqual(analyze_source(suppressed_source, "src/domain/Widget.svelte"), [])
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            pure_file = root / "src" / "domain" / "Widget.svelte"
+            pure_file.parent.mkdir(parents=True)
+            pure_file.write_text(svelte_source, encoding="utf-8")
+
+            cfg = BoundaryConfig(
+                root_dir=root,
+                pure_dirs=("src/domain",),
+                shell_dirs=("src/adapters",),
+                extra_io_imports=(),
+                use_default_io_imports=True,
+            )
+            boundary_viols = check_file_boundaries(svelte_source, pure_file, cfg)
+            self.assertEqual([(viol.line, viol.rule) for viol in boundary_viols], [(35, "CANON-02"), (36, "CANON-02")])
+            self.assertIn("axios", boundary_viols[0].message)
+            self.assertIn("store", boundary_viols[1].message)
+
+            ui_file = root / "src" / "routes" / "Widget.svelte"
+            self.assertEqual(check_file_boundaries(svelte_source, ui_file, cfg), [])
+
+    def test_svelte_inline_plain_js_and_markup_only_handling(self) -> None:
+        import tempfile
+
+        from engine.analyzer import analyze_source, outline_source
+        from engine.boundaries import BoundaryConfig, check_file_boundaries
+
+        inline_packed = '<script lang="ts">const firstVal = 1; const secondVal = 2;</script>'
+        packed_viols = analyze_source(inline_packed, "Inline.svelte")
+        self.assertEqual([(viol.path, viol.line, viol.rule) for viol in packed_viols], [("Inline.svelte", 1, "LLM-05")])
+
+        plain_js = (
+            "<script>\n"
+            "  function runMain(count) {\n"
+            "    return formatCount(count);\n"
+            "  }\n"
+            "  function formatCount(count) {\n"
+            "    return count + 1;\n"
+            "  }\n"
+            "</script>\n"
+        )
+        js_viols = analyze_source(plain_js, "Plain.svelte")
+        self.assertEqual([(viol.line, viol.rule) for viol in js_viols], [(2, "CANON-01"), (5, "CANON-01")])
+        js_outline = outline_source(plain_js, "Plain.svelte")
+        self.assertEqual([row["script_kind"] for row in js_outline], ["instance", "instance"])
+
+        markup_only = "<div>hello</div>\n"
+        self.assertEqual(analyze_source(markup_only, "Markup.svelte"), [])
+        self.assertEqual(outline_source(markup_only, "Markup.svelte"), [])
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            inline_io_file = root / "src" / "domain" / "InlineIo.svelte"
+            inline_io_file.parent.mkdir(parents=True)
+            cfg = BoundaryConfig(
+                root_dir=root,
+                pure_dirs=("src/domain",),
+                shell_dirs=(),
+                extra_io_imports=(),
+                use_default_io_imports=True,
+            )
+            inline_io = '<script lang="ts">import fs from "node:fs";</script>'
+            self.assertEqual(
+                [(viol.line, viol.rule) for viol in check_file_boundaries(inline_io, inline_io_file, cfg)],
+                [(1, "CANON-02")],
+            )
+            inline_waived = '<script lang="ts">import fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'
+            self.assertEqual(check_file_boundaries(inline_waived, inline_io_file, cfg), [])
+            self.assertEqual(check_file_boundaries(markup_only, inline_io_file, cfg), [])
+
+
 if __name__ == "__main__":
     unittest.main()

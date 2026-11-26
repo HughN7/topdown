@@ -7,6 +7,7 @@ from typing import Any
 
 from engine.models import (
     MAX_BUSINESS_DEPTH,
+    TEST_PATH_PATTERN,
     CallGraph,
     ChainFrame,
     DeclaredTags,
@@ -131,21 +132,46 @@ def check_order_and_depth(
     return violations
 
 
+# [L1]
 def check_tier_tags(
     top_functions: list[FunctionEntry],
     file_path: str,
     *,
     tier_state: TierState,
+    comment_prefix: str = "//",
+    require_tier_tags: bool = True,
 ) -> list[Violation]:
     call_graph, declared_tags = tier_state
     violations: list[Violation] = []
     fn_keys: list[FnKey] = [(entry.name, entry.start_line) for entry in top_functions]
     dist_map = compute_all_pairs_longest_paths(fn_keys, call_graph)
     bounds_map = compute_tier_bounds(fn_keys, dist_map, declared_tags=declared_tags)
+    needs_tier_tags = (
+        require_tier_tags
+        and not TEST_PATH_PATTERN.search(file_path)
+        and len(top_functions) >= 2
+        and any(call_graph.values())
+    )
     for entry in top_functions:
         fn_key: FnKey = (entry.name, entry.start_line)
         tag_val = declared_tags.get(fn_key)
+        if tag_val is None and not needs_tier_tags:
+            continue
         if tag_val is None:
+            valid_tiers = bounds_map[fn_key].valid_tiers
+            example_tier = valid_tiers[0] if valid_tiers else "L0"
+            first_tier = valid_tiers[0] if valid_tiers else "L0"
+            last_tier = valid_tiers[-1] if valid_tiers else "L3"
+            range_label = f"[{first_tier}]" if len(valid_tiers) == 1 else f"[{first_tier}]..[{last_tier}]"
+            valid_label = range_label if valid_tiers else "none (exceeds L0..L3 depth)"
+            violations.append(
+                Violation(
+                    file_path,
+                    entry.start_line,
+                    "CANON-01",
+                    f"'{entry.name}' is missing a tier signpost comment in a multi-tier module -> add '{comment_prefix} [{example_tier}]' (valid: {valid_label}) above the function or set require_tier_tags = false in topdown.toml.",
+                )
+            )
             continue
         d_max, height, lb_0, ub_0, is_adapter, _ = bounds_map[fn_key]
         valid_0 = [f"[L{tier}]" for tier in range(4) if lb_0 <= tier <= ub_0]

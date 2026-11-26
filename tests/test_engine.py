@@ -22,43 +22,54 @@ class TestUniversalEngine(unittest.TestCase):
 
         samples = {
             "clean.py": (
+                "# [L0] Orchestrator\n"
                 "def orchestrate(amount_cents: int) -> str:\n"
                 "    net_cents = apply_fee(amount_cents)\n"
                 "    return format_usd(net_cents)\n\n"
+                "# [L3] Leaf\n"
                 "def apply_fee(amount_cents: int) -> int:\n"
                 "    return amount_cents - 50\n\n"
+                "# [L3] Leaf\n"
                 "def format_usd(amount_cents: int) -> str:\n"
                 '    return f"${amount_cents / 100:.2f}"\n'
             ),
             "clean.ts": (
+                "// [L0] Orchestrator\n"
                 "export function orchestrate(amountCents: number): string {\n"
                 "  return formatUsd(amountCents - 50);\n"
                 "}\n\n"
+                "// [L3] Leaf\n"
                 "function formatUsd(amountCents: number): string {\n"
                 "  return `$${(amountCents / 100).toFixed(2)}`;\n"
                 "}\n"
             ),
             "clean.rs": (
+                "// [L0] Orchestrator\n"
                 "pub fn orchestrate(amount_cents: i64) -> i64 {\n"
                 "    apply_fee(amount_cents)\n"
                 "}\n\n"
+                "// [L3] Leaf\n"
                 "fn apply_fee(amount_cents: i64) -> i64 {\n"
                 "    amount_cents - 50\n"
                 "}\n"
             ),
             "clean.swift": (
+                "// [L0] Orchestrator\n"
                 "func orchestrate(amountCents: Int) -> Int {\n"
                 "    return applyFee(amountCents: amountCents)\n"
                 "}\n\n"
+                "// [L3] Leaf\n"
                 "func applyFee(amountCents: Int) -> Int {\n"
                 "    return amountCents - 50\n"
                 "}\n"
             ),
             "clean.go": (
                 "package payout\n\n"
+                "// [L0] Orchestrator\n"
                 "func Orchestrate(amountCents int) int {\n"
                 "    return applyFee(amountCents)\n"
                 "}\n\n"
+                "// [L3] Leaf\n"
                 "func applyFee(amountCents int) int {\n"
                 "    return amountCents - 50\n"
                 "}\n"
@@ -71,9 +82,11 @@ class TestUniversalEngine(unittest.TestCase):
         from engine.analyzer import analyze_source
 
         swift_out_of_order = (
+            "// [L3] Leaf\n"
             "func applyFee(amountCents: Int) -> Int {\n"
             "    return amountCents - 50\n"
             "}\n\n"
+            "// [L0] Orchestrator\n"
             "func orchestrate(amountCents: Int) -> Int {\n"
             "    return applyFee(amountCents: amountCents)\n"
             "}\n"
@@ -92,9 +105,11 @@ class TestUniversalEngine(unittest.TestCase):
         )
         go_out_of_order = (
             "package payout\n\n"
+            "// [L3] Leaf\n"
             "func applyFee(amountCents int) int {\n"
             "    return amountCents - 50\n"
             "}\n\n"
+            "// [L0] Orchestrator\n"
             "func Orchestrate(amountCents int) int {\n"
             "    return applyFee(amountCents)\n"
             "}\n"
@@ -437,10 +452,13 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertIsNone(nc_outline[0]["declared_tier"])
 
         decorator_calls_excluded = (
+            "# [L3] Decorator factory\n"
             "def make_decorator(config: dict[str, str]):\n"
             "    return lambda fn: fn\n\n"
+            "# [L3] Config builder\n"
             "def build_config() -> dict[str, str]:\n"
             '    return {"mode": "strict"}\n\n'
+            "# [L3] Type factory\n"
             "def make_type() -> type[str]:\n"
             "    return str\n\n"
             "# [L0] Orchestrator\n"
@@ -1206,8 +1224,10 @@ class TestUniversalEngine(unittest.TestCase):
             root = Path(tmp_dir)
             clean_file = root / "clean.py"
             clean_file.write_text(
+                "# [L0] Orchestrator\n"
                 "def orchestrate(amount_cents: int) -> int:\n"
                 "    return apply_fee(amount_cents)\n\n"
+                "# [L3] Leaf\n"
                 "def apply_fee(amount_cents: int) -> int:\n"
                 "    return amount_cents - 50\n",
                 encoding="utf-8",
@@ -1227,6 +1247,7 @@ class TestUniversalEngine(unittest.TestCase):
 
             failing_file = root / "failing.py"
             failing_file.write_text(
+                "# [L3] Legacy guard\n"
                 '# topdown-ignore(CANON-05, reason="legacy guard")\n'
                 "def legacy_check(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n"
                 "    if flag_a:\n"
@@ -1234,8 +1255,10 @@ class TestUniversalEngine(unittest.TestCase):
                 "            if flag_c:\n"
                 "                return 1\n"
                 "    return 0\n\n"
+                "# [L3] Leaf\n"
                 "def bad_leaf(amount_cents: int) -> int:\n"
                 "    return amount_cents - 50\n\n"
+                "# [L0] Caller\n"
                 "def caller_below(amount_cents: int) -> int:\n"
                 "    return bad_leaf(amount_cents)\n",
                 encoding="utf-8",
@@ -1404,6 +1427,129 @@ class TestUniversalEngine(unittest.TestCase):
 
         go_packed = "package sample\n\nfunc packed() int {\n    a := 1; b := 2\n    return a + b\n}\n"
         self.assertEqual(len([v for v in analyze_source(go_packed, "src/packed.go") if v.rule == "LLM-05"]), 1)
+
+    def test_default_tier_signposts_and_topdown_toml_opt_out(self) -> None:
+        from engine.analyzer import analyze_source
+
+        py_missing = (
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return format_cents(amount_cents)\n\n"
+            "def format_cents(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        py_viols = analyze_source(py_missing, "src/pipeline.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in py_viols], [(1, "CANON-01"), (4, "CANON-01"), (7, "CANON-01")])
+        self.assertIn("# [L0]", py_viols[0].message)
+        self.assertIn("[L0]", py_viols[0].message)
+        self.assertIn("# [L1]", py_viols[1].message)
+        self.assertIn("# [L2]", py_viols[2].message)
+        self.assertIn("[L2]..[L3]", py_viols[2].message)
+        self.assertIn("require_tier_tags = false in topdown.toml", py_viols[0].message)
+
+        ts_missing = (
+            "export function runJob(amount: number): number {\n"
+            "  return addFee(amount);\n"
+            "}\n"
+            "function addFee(amount: number): number {\n"
+            "  return amount + 10;\n"
+            "}\n"
+        )
+        ts_viols = analyze_source(ts_missing, "src/job.ts")
+        self.assertEqual([(viol.line, viol.rule) for viol in ts_viols], [(1, "CANON-01"), (4, "CANON-01")])
+        self.assertTrue(all("// [L" in viol.message for viol in ts_viols))
+        self.assertTrue(all("require_tier_tags = false in topdown.toml" in viol.message for viol in ts_viols))
+
+        partial_adapter = (
+            "# [L0] Entrypoint\n"
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        adapter_viols = analyze_source(partial_adapter, "src/partial_adapter.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in adapter_viols], [(5, "CANON-01")])
+        self.assertIn("[L0]..[L3]", adapter_viols[0].message)
+
+        partial_chain = (
+            "# [L0] Entrypoint\n"
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return format_cents(amount_cents)\n\n"
+            "# [L3] Leaf\n"
+            "def format_cents(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        chain_viols = analyze_source(partial_chain, "src/partial_chain.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in chain_viols], [(5, "CANON-01")])
+        self.assertIn("# [L1]", chain_viols[0].message)
+        self.assertIn("[L1]..[L2]", chain_viols[0].message)
+
+    def test_tier_signpost_exemptions_and_topdown_toml_opt_out(self) -> None:
+        from engine.analyzer import analyze_source
+        from engine.boundaries import BoundaryConfig, load_boundary_config
+
+        py_missing = (
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        single_fn = "def solo_fn(amount_cents: int) -> int:\n    return amount_cents\n"
+        self.assertEqual(analyze_source(single_fn, "src/solo.py"), [])
+
+        zero_local_calls = (
+            "def alpha_util(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n\n"
+            "def beta_util(amount_cents: int) -> int:\n"
+            "    return amount_cents + 2\n"
+        )
+        self.assertEqual(analyze_source(zero_local_calls, "src/utils.py"), [])
+
+        self.assertEqual(analyze_source(py_missing, "tests/test_sample.py"), [])
+        self.assertEqual(analyze_source(py_missing.replace("def ", "function "), "src/job.test.ts"), [])
+
+        ignored_py = (
+            '# topdown-ignore(CANON-01, reason="legacy pipeline")\n'
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            '# topdown-ignore(CANON-01, reason="legacy helper")\n'
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        self.assertEqual(analyze_source(ignored_py, "src/ignored.py"), [])
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+            cfg, err = load_boundary_config(root, None)
+            self.assertIsNone(err)
+            self.assertIsInstance(cfg, BoundaryConfig)
+            assert cfg is not None
+            self.assertFalse(cfg.require_tier_tags)
+            self.assertEqual(cfg.pure_dirs, ())
+            self.assertEqual(cfg.exclude_dirs, ())
+            self.assertEqual(analyze_source(py_missing, "src/pipeline.py", require_tier_tags=cfg.require_tier_tags), [])
+
+            out_of_order = (
+                "def leaf_step(amount_cents: int) -> int:\n"
+                "    return amount_cents + 1\n\n"
+                "def caller_step(amount_cents: int) -> int:\n"
+                "    return leaf_step(amount_cents)\n"
+            )
+            ooo_viols = analyze_source(out_of_order, "src/bad.py", require_tier_tags=cfg.require_tier_tags)
+            self.assertEqual(len(ooo_viols), 1)
+            self.assertIn("defined above it", ooo_viols[0].message)
+
+            bad_toml = root / "bad.toml"
+            bad_toml.write_text('require_tier_tags = "false"\n', encoding="utf-8")
+            bad_cfg, bad_err = load_boundary_config(root, bad_toml)
+            self.assertIsNone(bad_cfg)
+            self.assertIsNotNone(bad_err)
+            assert bad_err is not None
+            self.assertIn("boolean", bad_err)
 
 
 if __name__ == "__main__":

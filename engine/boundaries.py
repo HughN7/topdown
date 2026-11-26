@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from engine.models import Violation
-from engine.specs import LanguageSpec, spec_for_path
+from engine.specs import LanguageSpec, is_svelte_path, spec_for_language, spec_for_path
 from engine.suppress import extract_ignore_directives
 
 QUOTED_IMPORT_PATTERN = re.compile(r"""["']([^"']+)["']""")
@@ -31,8 +31,10 @@ class BoundaryConfig:
     extra_io_imports: tuple[str, ...]
     use_default_io_imports: bool
     exclude_dirs: tuple[str, ...] = ()
+    require_tier_tags: bool = True
 
 
+# [L0]
 def load_boundary_config(root_dir: Path, explicit_config: Path | None) -> tuple[BoundaryConfig | None, str | None]:
     config_path = explicit_config if explicit_config is not None else find_ancestor_config(root_dir)
     if config_path is None or not config_path.is_file():
@@ -48,20 +50,58 @@ def load_boundary_config(root_dir: Path, explicit_config: Path | None) -> tuple[
     raw_pure = section.get("pure_dirs", [])
     raw_shell = section.get("shell_dirs", [])
     raw_extra = section.get("extra_io_imports", [])
+    has_require_tier_tags = "require_tier_tags" in raw_table
+    raw_require = raw_table.get("require_tier_tags", True)
+    if has_require_tier_tags and not isinstance(raw_require, bool):
+        return None, f"Invalid config {config_path}: require_tier_tags must be a boolean."
     exclude_dirs = tuple(normalize_rel_dir(entry) for entry in raw_excludes if isinstance(entry, str)) if isinstance(raw_excludes, list) else ()
     pure_dirs = tuple(normalize_rel_dir(entry) for entry in raw_pure if isinstance(entry, str)) if isinstance(raw_pure, list) else ()
-    if not pure_dirs and not exclude_dirs:
+    if not pure_dirs and not exclude_dirs and not has_require_tier_tags:
         return None, None
     shell_dirs = tuple(normalize_rel_dir(entry) for entry in raw_shell if isinstance(entry, str)) if isinstance(raw_shell, list) else ()
     extra_io = tuple(entry for entry in raw_extra if isinstance(entry, str)) if isinstance(raw_extra, list) else ()
     use_defaults = bool(section.get("use_default_io_imports", True))
-    return BoundaryConfig(config_path.parent.resolve(), pure_dirs, shell_dirs, extra_io, use_defaults, exclude_dirs), None
+    return (
+        BoundaryConfig(
+            config_path.parent.resolve(),
+            pure_dirs,
+            shell_dirs,
+            extra_io,
+            use_defaults,
+            exclude_dirs,
+            raw_require,
+        ),
+        None,
+    )
 
 
+# [L0]
 def check_file_boundaries(source: str, file_path: Path, config: BoundaryConfig) -> list[Violation]:
-    spec = spec_for_path(file_path)
-    if spec is None or not config.pure_dirs or not is_inside_dirs(file_path, config.root_dir, config.pure_dirs):
+    if not config.pure_dirs or not is_inside_dirs(file_path, config.root_dir, config.pure_dirs):
         return []
+    if not is_svelte_path(file_path):
+        spec = spec_for_path(file_path)
+        return _check_parsed_boundaries(source, file_path, spec=spec, config=config) if spec is not None else []
+    from engine.svelte import extract_svelte_scripts
+
+    blocks = extract_svelte_scripts(source, str(file_path))
+    violations = [
+        violation
+        for block in blocks
+        if (block_spec := spec_for_language(block.lang)) is not None
+        for violation in _check_parsed_boundaries(block.padded_source, file_path, spec=block_spec, config=config)
+    ]
+    return sorted(violations, key=lambda entry: (entry.line, entry.rule))
+
+
+# [L1]
+def _check_parsed_boundaries(
+    source: str,
+    file_path: Path,
+    *,
+    spec: LanguageSpec,
+    config: BoundaryConfig,
+) -> list[Violation]:
     from tree_sitter_language_pack import get_parser
 
     parser = get_parser(spec.name)
