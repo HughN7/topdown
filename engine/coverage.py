@@ -149,13 +149,15 @@ def format_coverage_summary(
     coverage: CoverageStats,
     *,
     violation_count: int | None = None,
+    changed_filter: str | None = None,
 ) -> str:
     details = format_coverage_details(coverage)
+    scope_note = f" (changed filter: {changed_filter})" if changed_filter is not None else ""
     if violation_count is None:
-        return f"topdown [tree-sitter]: {details}"
+        return f"topdown [tree-sitter]: {details}{scope_note}"
     return (
         f"topdown [tree-sitter]: {details}, {violation_count} violations"
-        "; structural-only (behavioral/async paths unverified)"
+        f"{scope_note}; structural-only (behavioral/async paths unverified)"
     )
 
 

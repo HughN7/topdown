@@ -33,6 +33,7 @@ class EngineOptions:
     outline: bool = False
     receipt: bool = False
     xray: bool = False
+    changed_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class ReceiptStats:
     boundaries_enabled: bool
     pure_dirs_count: int
     coverage: CoverageStats
+    changed_filter: str | None = None
 
 
 # [L0]
@@ -53,7 +55,7 @@ def main() -> int:
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
-            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [--json] [--outline] [--receipt] [--xray] [--config topdown.toml] <path> [...]",
+            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--config topdown.toml] <path> [...]",
             file=sys.stderr,
         )
         return 2
@@ -73,28 +75,20 @@ def main() -> int:
     if cfg_error is not None:
         print(cfg_error, file=sys.stderr)
         return 2
-    exclude_dirs = boundary_cfg.exclude_dirs if boundary_cfg is not None else ()
-    exclude_root = boundary_cfg.root_dir if boundary_cfg is not None else None
-    targets, file_error = collect_supported_files(
-        options.paths, exclude_dirs=exclude_dirs, exclude_root=exclude_root
-    )
-    if file_error is not None:
-        print(file_error, file=sys.stderr)
+    targets, coverage, target_error = resolve_scan_targets(options, boundary_cfg, first_target)
+    if target_error is not None or targets is None or coverage is None:
+        print(target_error or "Failed to resolve scan targets.", file=sys.stderr)
         return 2
-    coverage = CoverageStats(
-        files_checked=len(targets.files),
-        files_partial=targets.partial_files,
-        partial_scopes=targets.partial_scopes,
-        files_excluded=targets.excluded_count,
-        files_unsupported=targets.unsupported_files,
-        unsupported_extensions=targets.unsupported_extensions,
-    )
     if options.outline:
-        return run_engine_outline(targets, outline_source, coverage=coverage, as_json=options.as_json)
+        return run_engine_outline(
+            targets, outline_source, coverage=coverage, as_json=options.as_json, changed_filter=options.changed_ref
+        )
     if options.xray:
         from engine.xray import run_engine_xray
 
-        return run_engine_xray(targets, boundary_cfg, coverage=coverage, as_json=options.as_json)
+        return run_engine_xray(
+            targets, boundary_cfg, coverage=coverage, as_json=options.as_json, changed_filter=options.changed_ref
+        )
     all_violations, waiver_count, run_error = analyze_target_files(
         targets, boundary_cfg, count_waivers=options.receipt
     )
@@ -108,11 +102,46 @@ def main() -> int:
             boundaries_enabled=boundary_cfg is not None and bool(boundary_cfg.pure_dirs),
             pure_dirs_count=len(boundary_cfg.pure_dirs) if boundary_cfg is not None else 0,
             coverage=coverage,
+            changed_filter=options.changed_ref,
         )
         print(format_verification_receipt(receipt_stats, all_violations))
     else:
-        emit_violations(all_violations, coverage, as_json=options.as_json)
+        emit_violations(all_violations, coverage, as_json=options.as_json, changed_filter=options.changed_ref)
     return 1 if all_violations else 0
+
+
+# [L0]
+def resolve_scan_targets(
+    options: EngineOptions,
+    boundary_cfg: object,
+    first_target: Path,
+) -> tuple[ScanTargets | None, CoverageStats | None, str | None]:
+    from engine.boundaries import BoundaryConfig
+
+    cfg = boundary_cfg if isinstance(boundary_cfg, BoundaryConfig) else None
+    exclude_dirs = cfg.exclude_dirs if cfg is not None else ()
+    exclude_root = cfg.root_dir if cfg is not None else None
+    targets, file_error = collect_supported_files(
+        options.paths, exclude_dirs=exclude_dirs, exclude_root=exclude_root
+    )
+    if file_error is not None:
+        return None, None, file_error
+    if options.changed_ref is not None:
+        from engine.git_diff import filter_targets_to_changed, resolve_changed_paths
+
+        changed_paths, git_error = resolve_changed_paths(first_target, options.changed_ref)
+        if git_error is not None or changed_paths is None:
+            return None, None, git_error or "Failed to resolve git changed paths."
+        targets = filter_targets_to_changed(targets, changed_paths)
+    coverage = CoverageStats(
+        files_checked=len(targets.files),
+        files_partial=targets.partial_files,
+        partial_scopes=targets.partial_scopes,
+        files_excluded=targets.excluded_count,
+        files_unsupported=targets.unsupported_files,
+        unsupported_extensions=targets.unsupported_extensions,
+    )
+    return targets, coverage, None
 
 
 # [L1]
@@ -122,6 +151,7 @@ def run_engine_outline(
     *,
     coverage: CoverageStats,
     as_json: bool,
+    changed_filter: str | None = None,
 ) -> int:
     from engine.svelte import SvelteParseError
 
@@ -143,8 +173,10 @@ def run_engine_outline(
     if as_json:
         print(json.dumps(payload, indent=2))
     else:
-        print(format_engine_outline_text(payload))
-    print(format_coverage_summary(coverage), file=sys.stderr)
+        text_output = format_engine_outline_text(payload)
+        if text_output:
+            print(text_output)
+    print(format_coverage_summary(coverage, changed_filter=changed_filter), file=sys.stderr)
     return 0
 
 
@@ -199,6 +231,7 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
         boundary_detail = "No pure_dirs configured in topdown.toml"
     structural_status = "FAIL" if violations else "PASS"
     coverage_detail = format_coverage_details(stats.coverage)
+    scope_suffix = f" (changed filter: {stats.changed_filter})" if stats.changed_filter is not None else ""
     raw_not_proven = ", ".join(stats.coverage.not_proven)
     not_proven_detail = f"{raw_not_proven[0].upper()}{raw_not_proven[1:]}" if raw_not_proven else "None"
     lines = [
@@ -206,7 +239,7 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
         "",
         "| Check | Status | Details |",
         "|---|---|---|",
-        f"| **Structural Compliance** | {structural_status} | {stats.files_checked} files checked, {len(violations)} violations |",
+        f"| **Structural Compliance** | {structural_status} | {stats.files_checked} files checked{scope_suffix}, {len(violations)} violations |",
         f"| **Coverage & Scope** | tree-sitter | {coverage_detail} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | Explicit `topdown-ignore` annotations across checked files |",
         f"| **Boundary Integrity (`CANON-02`)** | {boundary_status} | {boundary_detail} |",
@@ -226,19 +259,25 @@ def emit_violations(
     coverage: CoverageStats,
     *,
     as_json: bool,
+    changed_filter: str | None = None,
 ) -> None:
     if as_json:
-        envelope = {
+        envelope: dict[str, object] = {
             "backend": "tree-sitter",
             "coverage": asdict(coverage),
-            "violations": [asdict(entry) for entry in violations],
         }
+        if changed_filter is not None:
+            envelope["changed_filter"] = changed_filter
+        envelope["violations"] = [asdict(entry) for entry in violations]
         print(json.dumps(envelope, indent=2))
         return
     for entry in violations:
         label = format_rule_label(entry.rule, getattr(entry, "category", None))
         print(f"{entry.path}:{entry.line}: {label} {entry.message}")
-    print(format_coverage_summary(coverage, violation_count=len(violations)), file=sys.stderr)
+    print(
+        format_coverage_summary(coverage, violation_count=len(violations), changed_filter=changed_filter),
+        file=sys.stderr,
+    )
 
 
 # [L3]
@@ -275,6 +314,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
     outline = False
     receipt = False
     xray = False
+    changed_ref: str | None = None
     config_path: Path | None = None
     paths: list[str] = []
     idx = 0
@@ -288,6 +328,12 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
             receipt = True
         elif token == "--xray":
             xray = True
+        elif token == "--changed":
+            changed_ref = "HEAD"
+        elif token.startswith("--changed=") and not token[len("--changed=") :].strip():
+            return None
+        elif token.startswith("--changed="):
+            changed_ref = token[len("--changed=") :]
         elif token == "--config" and idx + 1 < len(raw_args):
             config_path = Path(raw_args[idx + 1])
             idx += 1
@@ -308,6 +354,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         outline=outline,
         receipt=receipt,
         xray=xray,
+        changed_ref=changed_ref,
     )
 
 

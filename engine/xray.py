@@ -113,7 +113,7 @@ def run_engine_xray(
     text_output = format_engine_xray_text(files_payload)
     if text_output:
         print(text_output)
-    print(format_coverage_summary(coverage), file=sys.stderr)
+    print(format_coverage_summary(coverage, changed_filter=changed_filter), file=sys.stderr)
     return 0
 
 
