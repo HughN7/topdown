@@ -2357,6 +2357,99 @@ class TestUniversalEngine(unittest.TestCase):
                 mixed_proc.stdout,
             )
 
+    def test_standalone_extra_io_imports_toml(self) -> None:
+        from engine.boundaries import BoundaryConfig, load_boundary_config
+
+        with tempfile.TemporaryDirectory() as extra_dir:
+            extra_root = Path(extra_dir).resolve()
+            (extra_root / "topdown.toml").write_text(
+                '[boundaries]\nextra_io_imports = ["stripe"]\n',
+                encoding="utf-8",
+            )
+            billing_file = extra_root / "src" / "domain" / "billing.py"
+            billing_file.parent.mkdir(parents=True)
+            billing_file.write_text(
+                "import stripe\n\n"
+                "# [L1] Helper importing custom I/O\n"
+                "def format_charge(amount_cents: int) -> int:\n"
+                "    return amount_cents\n",
+                encoding="utf-8",
+            )
+
+            cfg, err = load_boundary_config(extra_root, None)
+            self.assertIsNone(err)
+            self.assertIsInstance(cfg, BoundaryConfig)
+            assert cfg is not None
+            self.assertEqual(cfg.extra_io_imports, ("stripe",))
+            self.assertTrue(cfg.use_default_io_imports)
+            self.assertEqual(cfg.pure_dirs, ())
+            self.assertEqual(cfg.shell_dirs, ())
+
+            receipt_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(extra_root)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(receipt_proc.returncode, 0, msg=receipt_proc.stderr + receipt_proc.stdout)
+            self.assertNotIn("CANON-02 violations", receipt_proc.stdout)
+            self.assertIn(
+                "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
+                receipt_proc.stdout,
+            )
+            self.assertIn(
+                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |",
+                receipt_proc.stdout,
+            )
+
+    def test_standalone_use_default_io_imports_toml(self) -> None:
+        from engine.boundaries import BoundaryConfig, load_boundary_config
+
+        with tempfile.TemporaryDirectory() as no_def_dir:
+            no_def_root = Path(no_def_dir).resolve()
+            (no_def_root / "topdown.toml").write_text(
+                "[boundaries]\nuse_default_io_imports = false\n",
+                encoding="utf-8",
+            )
+            client_file = no_def_root / "src" / "domain" / "client.py"
+            client_file.parent.mkdir(parents=True)
+            client_file.write_text(
+                "import httpx\n\n"
+                "# [L1] Pure-tagged helper when default I/O imports are disabled\n"
+                "def build_token(seed_val: int) -> int:\n"
+                "    return seed_val + 1\n",
+                encoding="utf-8",
+            )
+
+            no_def_cfg, no_def_err = load_boundary_config(no_def_root, None)
+            self.assertIsNone(no_def_err)
+            self.assertIsInstance(no_def_cfg, BoundaryConfig)
+            assert no_def_cfg is not None
+            self.assertFalse(no_def_cfg.use_default_io_imports)
+            self.assertEqual(no_def_cfg.pure_dirs, ())
+            self.assertEqual(no_def_cfg.extra_io_imports, ())
+
+            no_def_receipt = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(no_def_root)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(no_def_receipt.returncode, 0, msg=no_def_receipt.stderr + no_def_receipt.stdout)
+            self.assertIn(
+                "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
+                no_def_receipt.stdout,
+            )
+
+            bad_toml = no_def_root / "bad_use_defaults.toml"
+            bad_toml.write_text('[boundaries]\nuse_default_io_imports = "false"\n', encoding="utf-8")
+            bad_cfg, bad_err = load_boundary_config(no_def_root, bad_toml)
+            self.assertIsNone(bad_cfg)
+            self.assertIsNotNone(bad_err)
+            assert bad_err is not None
+            self.assertIn("use_default_io_imports", bad_err)
+            self.assertIn("boolean", bad_err)
+
 
 if __name__ == "__main__":
     unittest.main()

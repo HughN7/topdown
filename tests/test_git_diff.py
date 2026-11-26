@@ -296,13 +296,49 @@ class TestGitDiffFiltering(unittest.TestCase):
             self.assertEqual(unsupported_file.returncode, 2)
             self.assertIn("README.md", unsupported_file.stderr)
 
-        with mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}):
+        import engine
+
+        with (
+            mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}),
+            mock.patch.dict(engine.__dict__),
+        ):
+            sys.modules.pop("engine.cli", None)
+            sys.modules.pop("engine.git_diff", None)
             import engine.cli
             import engine.git_diff
 
             self.assertTrue(callable(engine.git_diff.resolve_changed_paths))
             self.assertTrue(callable(engine.git_diff.filter_targets_to_changed))
             self.assertTrue(callable(engine.cli.main))
+
+    def test_changed_exits_one_and_reports_only_modified_file_violations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            repo_root = Path(tmp_dir)
+            self._init_git_repo(repo_root)
+            (repo_root / "legacy.py").write_text(VIOLATING_PY, encoding="utf-8")
+            modified_file = repo_root / "modified.py"
+            modified_file.write_text(CLEAN_PY, encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=str(repo_root), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "initial"], cwd=str(repo_root), check=True, capture_output=True)
+
+            modified_file.write_text(VIOLATING_PY, encoding="utf-8")
+
+            text_proc = self._run_cli("--changed", str(repo_root))
+            self.assertEqual(text_proc.returncode, 1, msg=text_proc.stderr + text_proc.stdout)
+            self.assertIn("modified.py", text_proc.stdout)
+            self.assertIn("[CANON-01]", text_proc.stdout)
+            self.assertNotIn("legacy.py", text_proc.stdout)
+            self.assertIn("1 checked", text_proc.stderr)
+            self.assertIn("(changed filter: HEAD)", text_proc.stderr)
+
+            json_proc = self._run_cli("--changed", "--json", str(repo_root))
+            self.assertEqual(json_proc.returncode, 1, msg=json_proc.stderr + json_proc.stdout)
+            payload = json.loads(json_proc.stdout)
+            self.assertEqual(payload["changed_filter"], "HEAD")
+            self.assertEqual(payload["coverage"]["files_checked"], 1)
+            self.assertGreater(len(payload["violations"]), 0)
+            self.assertTrue(all("modified.py" in entry["path"] for entry in payload["violations"]))
+            self.assertFalse(any("legacy.py" in entry["path"] for entry in payload["violations"]))
 
 
 if __name__ == "__main__":

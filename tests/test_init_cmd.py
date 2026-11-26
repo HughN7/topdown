@@ -356,6 +356,65 @@ class TestInitCmd(unittest.TestCase):
                 ["pytest", "npm run test", "npx eslint ."],
             )
 
+    def test_init_vitest_flag_variants_lint_suppression_and_json_array_package(self) -> None:
+        cases = (
+            ("vitest --run", ["npm run test"]),
+            ("npm run check && vitest", ["npm run test", "vitest run"]),
+            ("npm run check && vitest --run", ["npm run test"]),
+            ("vitest && npm run posttest", ["npm run test", "vitest run"]),
+        )
+        for test_script, expected_cmds in cases:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                root = Path(tmp_dir)
+                (root / "package.json").write_text(
+                    json.dumps({"scripts": {"test": test_script}}),
+                    encoding="utf-8",
+                )
+                proc = subprocess.run(
+                    [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                    cwd=str(ROOT_DIR),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+                self.assertEqual(
+                    json.loads(proc.stdout)["suggested_verify_commands"],
+                    expected_cmds,
+                    msg=f"test_script={test_script!r}",
+                )
+
+        with tempfile.TemporaryDirectory() as lint_dir:
+            lint_root = Path(lint_dir)
+            (lint_root / "package.json").write_text(
+                json.dumps({"scripts": {"lint": "eslint src"}}),
+                encoding="utf-8",
+            )
+            (lint_root / ".oxlintrc.json").write_text("{}", encoding="utf-8")
+            lint_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(lint_root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(lint_proc.returncode, 0, msg=lint_proc.stderr + lint_proc.stdout)
+            self.assertEqual(json.loads(lint_proc.stdout)["suggested_verify_commands"], ["npm run lint"])
+
+        with tempfile.TemporaryDirectory() as array_dir:
+            array_root = Path(array_dir)
+            (array_root / "package.json").write_text("[]", encoding="utf-8")
+            array_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "init", str(array_root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(array_proc.returncode, 0, msg=array_proc.stderr + array_proc.stdout)
+            self.assertEqual(json.loads(array_proc.stdout)["suggested_verify_commands"], [])
+            self.assertFalse((array_root / ".topdown").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

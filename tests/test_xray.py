@@ -414,13 +414,49 @@ class TestEngineXray(unittest.TestCase):
             self.assertEqual(exit_code, 0)
             self.assertEqual(json.loads(stdout_buf.getvalue())["changed_filter"], "HEAD")
 
-        with mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}):
+        import engine
+
+        with (
+            mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}),
+            mock.patch.dict(engine.__dict__),
+        ):
+            sys.modules.pop("engine.cli", None)
+            sys.modules.pop("engine.xray", None)
             import engine.cli
             import engine.xray
 
             self.assertTrue(callable(engine.xray.xray_source))
             self.assertTrue(callable(engine.xray.run_engine_xray))
             self.assertTrue(callable(engine.cli.main))
+
+    def test_xray_honors_standalone_extra_io_imports_toml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text(
+                '[boundaries]\nextra_io_imports = ["stripe"]\n',
+                encoding="utf-8",
+            )
+            (root / "billing.py").write_text(
+                "import stripe\n\n"
+                "# [L1] Helper importing custom I/O\n"
+                "def charge_label(amount_cents: int) -> str:\n"
+                '    return f"{amount_cents}"\n',
+                encoding="utf-8",
+            )
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--xray", "--json", str(root)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(len(payload["files"]), 1)
+            self.assertEqual(
+                payload["files"][0]["imports"],
+                [{"line": 1, "target": "stripe", "is_io_default": True}],
+            )
 
 
 if __name__ == "__main__":

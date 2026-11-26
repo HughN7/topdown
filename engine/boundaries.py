@@ -58,20 +58,23 @@ def load_boundary_config(root_dir: Path, explicit_config: Path | None) -> tuple[
     )
     if has_require_tier_tags and not isinstance(raw_require, bool):
         return None, f"Invalid config {config_path}: require_tier_tags must be a boolean."
+    has_use_defaults = "use_default_io_imports" in section
+    raw_use_defaults = section.get("use_default_io_imports", True)
+    if has_use_defaults and not isinstance(raw_use_defaults, bool):
+        return None, f"Invalid config {config_path}: use_default_io_imports must be a boolean."
     exclude_dirs = tuple(normalize_rel_dir(entry) for entry in raw_excludes if isinstance(entry, str)) if isinstance(raw_excludes, list) else ()
     pure_dirs = tuple(normalize_rel_dir(entry) for entry in raw_pure if isinstance(entry, str)) if isinstance(raw_pure, list) else ()
     shell_dirs = tuple(normalize_rel_dir(entry) for entry in raw_shell if isinstance(entry, str)) if isinstance(raw_shell, list) else ()
-    if not pure_dirs and not shell_dirs and not exclude_dirs and not has_require_tier_tags:
-        return None, None
     extra_io = tuple(entry for entry in raw_extra if isinstance(entry, str)) if isinstance(raw_extra, list) else ()
-    use_defaults = bool(section.get("use_default_io_imports", True))
+    if not pure_dirs and not shell_dirs and not exclude_dirs and not extra_io and not has_require_tier_tags and not has_use_defaults:
+        return None, None
     return (
         BoundaryConfig(
             config_path.parent.resolve(),
             pure_dirs,
             shell_dirs,
             extra_io,
-            use_defaults,
+            raw_use_defaults,
             exclude_dirs,
             raw_require,
         ),

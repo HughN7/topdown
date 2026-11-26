@@ -218,10 +218,13 @@ def discover_node_verify_commands(root_dir: Path) -> tuple[str, ...]:
         if not isinstance(script_cmd, str) or not script_cmd.strip():
             continue
         commands.append(f"npm run {key}")
-        script_tokens = script_cmd.split()
-        has_non_watch = "run" in script_tokens or "--watch=false" in script_cmd
-        is_vitest_test = key == "test" and bool(VITEST_COMMAND_PATTERN.search(script_cmd))
-        if is_vitest_test and not has_non_watch:
+        vitest_match = VITEST_COMMAND_PATTERN.search(script_cmd) if key == "test" else None
+        vitest_tokens = (
+            re.split(r"&&|\|\||[;|&]", script_cmd[vitest_match.start() :], maxsplit=1)[0].split()
+            if vitest_match is not None
+            else []
+        )
+        if vitest_match is not None and not any(flag in vitest_tokens for flag in ("run", "--run", "--watch=false")):
             commands.append("vitest run")
     lint_cmd = scripts.get("lint")
     if not isinstance(lint_cmd, str) or not lint_cmd.strip():
