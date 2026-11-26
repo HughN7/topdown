@@ -644,7 +644,9 @@ class TestUniversalEngine(unittest.TestCase):
             "def step_three(count: int) -> int:\n"
             "    return count + 1\n"
         )
-        self.assertIn("CANON-01", [v.rule for v in analyze_source(gap_compressed, "gap.py")])
+        gap_viols = analyze_source(gap_compressed, "gap.py", require_tier_tags=False)
+        self.assertEqual([(viol.line, viol.rule) for viol in gap_viols], [(9, "CANON-01")])
+        self.assertIn("[L3]", gap_viols[0].message)
 
         duplicate_tags = (
             "// [L0] First\n"
@@ -1486,6 +1488,20 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual([(viol.line, viol.rule) for viol in chain_viols], [(5, "CANON-01")])
         self.assertIn("# [L1]", chain_viols[0].message)
         self.assertIn("[L1]..[L2]", chain_viols[0].message)
+
+        multi_tier_dup_tag = (
+            "# [L0] First\n"
+            "# [L1] Conflicting\n"
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            "# [L3] Leaf\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        dup_viols = analyze_source(multi_tier_dup_tag, "src/multi_dup.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in dup_viols], [(3, "CANON-01")])
+        self.assertIn("multiple tier tags", dup_viols[0].message)
+        self.assertNotIn("missing a tier signpost", dup_viols[0].message)
 
     def test_tier_signpost_exemptions_and_topdown_toml_opt_out(self) -> None:
         from engine.analyzer import analyze_source
