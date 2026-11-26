@@ -412,8 +412,8 @@ test("stacked topdown-ignore above [L0] and JSDoc suppresses in heuristic and AS
     '// topdown-ignore(CANON-05, reason="migrating [L1] ternary")',
     "// [L0] Entrypoint",
     "/** JSDoc comment */",
-    "export function pick(a: boolean, b: boolean): string {",
-    '  return a ? (b ? "x" : "y") : "z";',
+    "export function pick(flagA: boolean, flagB: boolean): string {",
+    '  return flagA ? (flagB ? "x" : "y") : "z";',
     "}",
   ].join("\n");
   const noAdjacentLeak = [
@@ -483,10 +483,10 @@ test("same-line close and open function avoids false CANON-03, CANON-05, and ign
     '// topdown-ignore(CANON-05, reason="only first")',
     "export function first(): boolean {",
     "  return true;",
-    "} export function second(a: boolean, b: boolean, c: boolean): boolean {",
-    "  if (a) {",
-    "    if (b) {",
-    "      if (c) {",
+    "} export function second(flagA: boolean, flagB: boolean, flagC: boolean): boolean {",
+    "  if (flagA) {",
+    "    if (flagB) {",
+    "      if (flagC) {",
     "        return true;",
     "      }",
     "    }",
@@ -683,10 +683,10 @@ test("decorated TS methods and multi-line @Decorator({...}) headers suppress in 
     '    path: "a)b}c]", // trailing ] ) }',
     "    items: [1, 2],",
     "  })",
-    "  public async handle(a: boolean, b: boolean, c: boolean): Promise<number> {",
-    "    if (a) {",
-    "      if (b) {",
-    "        if (c) {",
+    "  public async handle(flagA: boolean, flagB: boolean, flagC: boolean): Promise<number> {",
+    "    if (flagA) {",
+    "      if (flagB) {",
+    "        if (flagC) {",
     "          return 1;",
     "        }",
     "      }",
@@ -704,10 +704,10 @@ test("decorated TS methods and multi-line @Decorator({...}) headers suppress in 
     "  @Route({",
     '    method: "POST",',
     "  })",
-    "  second(a: boolean, b: boolean, c: boolean): number {",
-    "    if (a) {",
-    "      if (b) {",
-    "        if (c) {",
+    "  second(flagA: boolean, flagB: boolean, flagC: boolean): number {",
+    "    if (flagA) {",
+    "      if (flagB) {",
+    "        if (flagC) {",
     "          return 1;",
     "        }",
     "      }",
@@ -1357,4 +1357,142 @@ test("CANON-01 module size ceiling, preamble waiver, and LLM-05 horizontal packi
   if (tsMod) {
     assert.equal(mod.checkSourceWithAst(packed, "src/packed.ts", tsMod).filter((v) => v.rule === "LLM-05").length, 2);
   }
+});
+
+
+test("CLI rejects unsupported explicit files and empty/unsupported directories with exit 2", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const readmePath = path.join(rootDir, "README.md");
+  const mdProc = spawnSync(process.execPath, [checkerPath, readmePath], { encoding: "utf8" });
+  assert.equal(mdProc.status, 2);
+  assert.match(mdProc.stderr, /Unsupported file/i);
+  assert.match(mdProc.stderr, /\.md/);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "topdown-ts-inputs-"));
+  try {
+    const sveltePath = path.join(tmpDir, "Widget.svelte");
+    fs.writeFileSync(sveltePath, "<script lang=\"ts\">export let count = 0;</script>\n", "utf8");
+    const svelteProc = spawnSync(process.execPath, [checkerPath, sveltePath], { encoding: "utf8" });
+    assert.equal(svelteProc.status, 2);
+    assert.match(svelteProc.stderr, /Unsupported file/i);
+    assert.ok(svelteProc.stderr.includes(`topdown ${sveltePath}`), svelteProc.stderr);
+
+    const dtsPath = path.join(tmpDir, "types.d.ts");
+    fs.writeFileSync(dtsPath, "export declare const version: string;\n", "utf8");
+    const dtsProc = spawnSync(process.execPath, [checkerPath, dtsPath], { encoding: "utf8" });
+    assert.equal(dtsProc.status, 2);
+    assert.match(dtsProc.stderr, /Unsupported file/i);
+
+    const emptyDir = path.join(tmpDir, "empty");
+    fs.mkdirSync(emptyDir);
+    const emptyProc = spawnSync(process.execPath, [checkerPath, emptyDir], { encoding: "utf8" });
+    assert.equal(emptyProc.status, 2);
+    assert.match(emptyProc.stderr, /0 supported TS\/JS files/i);
+
+    const unsupportedOnlyDir = path.join(tmpDir, "unsupported-only");
+    fs.mkdirSync(unsupportedOnlyDir);
+    fs.writeFileSync(path.join(unsupportedOnlyDir, "notes.md"), "# Notes\n", "utf8");
+    fs.writeFileSync(path.join(unsupportedOnlyDir, "ambient.d.ts"), "export type Id = string;\n", "utf8");
+    const dirProc = spawnSync(process.execPath, [checkerPath, unsupportedOnlyDir], { encoding: "utf8" });
+    assert.equal(dirProc.status, 2);
+    assert.match(dirProc.stderr, /0 supported TS\/JS files/i);
+    assert.match(dirProc.stderr, /\.d\.ts/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI --show-backend and --backend=ast unavailability handling", async () => {
+  const fs = await import("node:fs");
+  const mod = await import("../enforcement/check_ts.mjs");
+  const cleanFixture = path.join(rootDir, "examples", "fixtures", "ts_after.ts");
+
+  const heurProc = spawnSync(
+    process.execPath,
+    [checkerPath, "--backend=heuristic", "--show-backend", cleanFixture],
+    { encoding: "utf8" },
+  );
+  assert.equal(heurProc.status, 0, heurProc.stderr);
+  assert.match(heurProc.stderr, /backend:\s*heuristic/);
+
+  const tsMod = await mod.loadTypeScript();
+  if (tsMod) {
+    const astProc = spawnSync(
+      process.execPath,
+      [checkerPath, "--backend=ast", "--show-backend", cleanFixture],
+      { encoding: "utf8" },
+    );
+    assert.equal(astProc.status, 0, astProc.stderr);
+    assert.match(astProc.stderr, /backend:\s*ast/);
+  }
+
+  const hasLocalTs = fs.existsSync(path.join(rootDir, "node_modules", "typescript"));
+  if (!tsMod || !hasLocalTs) {
+    const envWithoutGlobalTs = { ...process.env, APPDATA: "" };
+    const missingAstProc = spawnSync(process.execPath, [checkerPath, "--backend=ast", cleanFixture], {
+      encoding: "utf8",
+      env: envWithoutGlobalTs,
+    });
+    assert.equal(missingAstProc.status, 2);
+    assert.match(missingAstProc.stderr, /typescript/i);
+  }
+});
+
+test("AST LLM-03 checks callback and function parameters while exempting this and _", async () => {
+  const mod = await import("../enforcement/check_ts.mjs");
+  const tsMod = await mod.loadTypeScript();
+  if (!tsMod) {
+    return;
+  }
+
+  const badCallbackInline = [
+    "export function findSearch(entries: Array<{ value: string }>) {",
+    '  return entries.filter((e) => e.value === "search");',
+    "}",
+  ].join("\n");
+  const badCbViols = mod.checkSourceWithAst(badCallbackInline, "cb_bad.ts", tsMod);
+  assert.equal(badCbViols.length, 1, JSON.stringify(badCbViols));
+  assert.equal(badCbViols[0].rule, "LLM-03");
+  assert.equal(badCbViols[0].line, 2);
+
+  const badTopLevelCallback = 'const matched = entries.filter((e) => e.value === "search");\n';
+  const topCbViols = mod.checkSourceWithAst(badTopLevelCallback, "cb_top.ts", tsMod);
+  assert.equal(topCbViols.length, 1, JSON.stringify(topCbViols));
+  assert.equal(topCbViols[0].rule, "LLM-03");
+  assert.equal(topCbViols[0].line, 1);
+
+  const cleanCallback = [
+    "export function findSearch(entries: Array<{ value: string }>) {",
+    '  return entries.filter((entry) => entry.value === "search");',
+    "}",
+  ].join("\n");
+  assert.deepEqual(mod.checkSourceWithAst(cleanCallback, "cb_clean.ts", tsMod), []);
+
+  const exemptThisAndUnderscore = [
+    "export function bind(this: object, entry: string): string[] {",
+    "  return [entry].filter((_) => true);",
+    "}",
+  ].join("\n");
+  assert.deepEqual(mod.checkSourceWithAst(exemptThisAndUnderscore, "exempt.ts", tsMod), []);
+
+  const vagueNounCallback = [
+    "export function identityAll(entries: string[]): string[] {",
+    "  return entries.map((item) => item);",
+    "}",
+  ].join("\n");
+  const vagueViols = mod.checkSourceWithAst(vagueNounCallback, "vague.ts", tsMod);
+  assert.equal(vagueViols.length, 1, JSON.stringify(vagueViols));
+  assert.equal(vagueViols[0].rule, "LLM-03");
+  assert.equal(vagueViols[0].line, 2);
+
+  const typeOnlyAndIgnored = [
+    "export type Mapper = (e: string) => number;",
+    "export interface Lookup { (x: number): string; }",
+    '// topdown-ignore(LLM-03, reason="external callback signature")',
+    "export function wrap(x: number): number {",
+    "  return x + 1;",
+    "}",
+  ].join("\n");
+  assert.deepEqual(mod.checkSourceWithAst(typeOnlyAndIgnored, "type_ok.ts", tsMod), []);
 });

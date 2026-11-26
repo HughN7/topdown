@@ -217,6 +217,7 @@ export function checkSourceWithAst(source, filePath, tsMod) {
       tsMod,
     }),
     ...checkAstFunctionRules(allFunctions, { sf, tsMod, filePath }),
+    ...checkAstParameters(sf, { tsMod, filePath }),
     ...checkAstTypeComplexity(allFunctions, filePath, { sf, tsMod }),
     ...checkModuleSizeAndPacking(cleanedLines, filePath, { fnCount: allFunctions.length, commentLines, directives, skipRegexPacking: true }),
     ...checkAstPackingAndTernaries(sf, filePath, tsMod),
@@ -575,36 +576,83 @@ function parseCliArgs(rawArgs) {
 function collectTargetFiles(rawPaths) {
   const files = [];
   const queue = [...rawPaths];
+  const skippedFiles = [];
   while (queue.length > 0) {
     const current = queue.shift();
-    let stats;
-    try {
-      stats = fs.statSync(current);
-    } catch (err) {
-      return { files: [], error: `Path error (${current}): ${err.message}` };
+    const stats = statTargetPath(current);
+    if (stats.error) {
+      return { files: [], error: stats.error };
     }
-    if (!stats.isDirectory()) {
-      files.push(current);
+    if (stats.value.isDirectory()) {
+      const scanned = scanDirectoryEntries(current);
+      queue.push(...scanned.subdirs);
+      files.push(...scanned.matchedFiles);
+      skippedFiles.push(...scanned.skippedNames);
       continue;
     }
-    const entries = fs.readdirSync(current, { withFileTypes: true });
-    queue.push(
-      ...entries
-        .filter((entry) => entry.isDirectory() && !SKIP_DIRS.has(entry.name))
-        .map((entry) => path.join(current, entry.name)),
-    );
-    files.push(
-      ...entries
-        .filter(
-          (entry) =>
-            entry.isFile() &&
-            TS_EXTENSIONS.has(path.extname(entry.name)) &&
-            !entry.name.endsWith(".d.ts"),
-        )
-        .map((entry) => path.join(current, entry.name)),
-    );
+    const fileErr = validateExplicitTsFile(current);
+    if (fileErr) {
+      return { files: [], error: fileErr };
+    }
+    files.push(current);
+  }
+  if (files.length === 0) {
+    return { files: [], error: formatEmptyTargetError(rawPaths, skippedFiles) };
   }
   return { files: files.sort(), error: null };
+}
+
+function statTargetPath(targetPath) {
+  try {
+    return { value: fs.statSync(targetPath), error: null };
+  } catch (err) {
+    return { value: null, error: `Path error (${targetPath}): ${err.message}` };
+  }
+}
+
+function scanDirectoryEntries(dirPath) {
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  return {
+    subdirs: entries
+      .filter((entry) => entry.isDirectory() && !SKIP_DIRS.has(entry.name))
+      .map((entry) => path.join(dirPath, entry.name)),
+    matchedFiles: entries
+      .filter((entry) => entry.isFile() && isSupportedTsFile(entry.name))
+      .map((entry) => path.join(dirPath, entry.name)),
+    skippedNames: entries
+      .filter((entry) => entry.isFile() && !isSupportedTsFile(entry.name))
+      .map((entry) => entry.name),
+  };
+}
+
+function validateExplicitTsFile(filePath) {
+  if (isSupportedTsFile(filePath)) {
+    return null;
+  }
+  const extLabel = describeUnsupportedExt(filePath);
+  const svelteHint = extLabel === ".svelte" ? ` Use 'topdown ${filePath}' for Svelte <script> extraction.` : "";
+  return `Unsupported file '${filePath}' (${extLabel}); check_ts.mjs supports ${[...TS_EXTENSIONS].join(", ")} (excluding .d.ts).${svelteHint}`;
+}
+
+function formatEmptyTargetError(rawPaths, skippedFiles) {
+  if (skippedFiles.length === 0) {
+    return `0 supported TS/JS files found under ${rawPaths.join(", ")}.`;
+  }
+  const skippedExts = [...new Set(skippedFiles.map((name) => describeUnsupportedExt(name)))].sort();
+  return `0 supported TS/JS files found under ${rawPaths.join(", ")} (skipped ${skippedFiles.length} unsupported file(s): ${skippedExts.join(", ")}).`;
+}
+
+function describeUnsupportedExt(filePath) {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith(".d.ts")) {
+    return ".d.ts";
+  }
+  return path.extname(lower) || "(no extension)";
+}
+
+function isSupportedTsFile(filePath) {
+  const lower = filePath.toLowerCase();
+  return TS_EXTENSIONS.has(path.extname(lower)) && !lower.endsWith(".d.ts");
 }
 
 function emitViolations(violations, asJson) {
@@ -1059,7 +1107,7 @@ function hasNestedTernary(lineText) {
       scopes[scopes.length - 1].childHad ||= closed.active || closed.childHad;
     } else if (ch === "," || ch === ";") {
       scopes[scopes.length - 1] = { active: false, childHad: false };
-    } else if (ch === "?" && (scopes.some((s) => s.active) || scopes[scopes.length - 1].childHad)) {
+    } else if (ch === "?" && (scopes.some((scope) => scope.active) || scopes[scopes.length - 1].childHad)) {
       return true;
     } else if (ch === "?") {
       scopes[scopes.length - 1].active = true;
@@ -1715,6 +1763,37 @@ function scanAstFunctionBody(entry, { sf, tsMod, filePath }) {
     });
   }
   return violations;
+}
+
+function checkAstParameters(sf, { tsMod, filePath }) {
+  const violations = [];
+  const stack = [sf];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (tsMod.isTypeNode(node) || tsMod.isTypeElement(node)) {
+      continue;
+    }
+    if ((tsMod.isFunctionDeclaration(node) || tsMod.isMethodDeclaration(node) || tsMod.isConstructorDeclaration(node)) && !node.body) {
+      continue;
+    }
+    if (tsMod.isParameter(node) && tsMod.isIdentifier(node.name) && isBadIdentifierName(node.name.text)) {
+      const paramLine = sf.getLineAndCharacterOfPosition(node.name.getStart(sf)).line + 1;
+      violations.push({
+        path: filePath,
+        line: paramLine,
+        rule: "LLM-03",
+        message: `Vague or single-char parameter '${node.name.text}' -> use a descriptive domain noun.`,
+      });
+    }
+    node.forEachChild((child) => {
+      stack.push(child);
+    });
+  }
+  return violations;
+}
+
+function isBadIdentifierName(nameText) {
+  return nameText !== "_" && nameText !== "this" && (VAGUE_NOUNS.has(nameText) || nameText.length === 1);
 }
 
 function collectAstCalls(fnNode, keysByName, tsMod) {
