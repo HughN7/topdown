@@ -74,6 +74,63 @@ class TestCheckRust(unittest.TestCase):
         )
         violations = check_rust.check_source(source, "u.rs")
         self.assertEqual([v.rule for v in violations], ["LLM-02", "LLM-02"])
+        self.assertEqual([v.category for v in violations], ["panic-unwrap", "default-fallback"])
+        self.assertEqual([v.confidence for v in violations], ["structural", "review-candidate"])
+        self.assertIn("?", violations[0].message)
+        self.assertIn("match", violations[0].message)
+        self.assertIn('.expect("invariant: ...")', violations[0].message)
+        self.assertIn("Option", violations[1].message)
+        self.assertIn("Result", violations[1].message)
+        self.assertIn("masking", violations[1].message)
+
+    def test_llm02_same_line_scoped_waiver_and_invariant_expect(self) -> None:
+        import check_rust
+
+        same_line = (
+            "fn combine(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            "    let sum = first.unwrap_or_default() + second.unwrap();\n"
+            "    sum\n"
+            "}\n"
+        )
+        same_line_viols = check_rust.check_source(same_line, "same_line.rs")
+        self.assertEqual([(v.line, v.rule, v.category) for v in same_line_viols], [
+            (2, "LLM-02", "default-fallback"),
+            (2, "LLM-02", "panic-unwrap"),
+        ])
+
+        scoped_waiver = (
+            "fn load_items(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            '    // topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
+            "    let a = first.unwrap_or_default();\n"
+            "    let b = second.unwrap();\n"
+            "    a + b\n"
+            "}\n"
+        )
+        waived_viols = check_rust.check_source(scoped_waiver, "scoped.rs")
+        self.assertEqual(
+            [(v.line, v.rule, v.category, v.confidence) for v in waived_viols],
+            [(4, "LLM-02", "panic-unwrap", "structural")],
+        )
+
+        same_line_scoped = (
+            "fn combine_waived(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            '    // topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
+            "    first.unwrap_or_default() + second.unwrap()\n"
+            "}\n"
+        )
+        same_line_waived_viols = check_rust.check_source(same_line_scoped, "same_line_scoped.rs")
+        self.assertEqual(
+            [(v.line, v.rule, v.category) for v in same_line_waived_viols],
+            [(3, "LLM-02", "panic-unwrap")],
+        )
+
+        compiled_regex = (
+            "fn compile_pattern(input: &str) -> bool {\n"
+            '    let re = Regex::new("^ok$").expect("invariant: valid static pattern");\n'
+            "    re.is_match(input)\n"
+            "}\n"
+        )
+        self.assertEqual(check_rust.check_source(compiled_regex, "regex_ok.rs"), [])
 
     def test_cfg_test_module_is_exempt_from_unwrap(self) -> None:
         import check_rust

@@ -29,7 +29,8 @@ FN_DECL_PATTERN = re.compile(
     r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+[A-Za-z_]\w*'
 )
 NESTED_FN_PATTERN = re.compile(r"\bfn\s+[A-Za-z_]\w*")
-UNWRAP_PATTERN = re.compile(r"\.(?:unwrap|unwrap_or_default)\s*\(")
+PANIC_UNWRAP_PATTERN = re.compile(r"\.unwrap\s*\(")
+DEFAULT_FALLBACK_PATTERN = re.compile(r"\.unwrap_or_default\s*\(")
 CFG_TEST_PATTERN = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
 SKIP_DIRS = frozenset({".git", "target", ".venv", "node_modules"})
 CHAR_LITERAL_PATTERN = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^'\\])'")
@@ -260,16 +261,32 @@ def check_implicit_state_machines(
 def check_unwrap_calls(lines: list[str], file_path: str) -> list[Violation]:
     if TEST_PATH_PATTERN.search(file_path):
         return []
-    return [
-        Violation(
-            file_path,
-            idx + 1,
-            "LLM-02",
-            "Avoid .unwrap() / .unwrap_or_default() in non-test code -> propagate with '?' or match explicitly.",
-        )
-        for idx, line_text in enumerate(lines)
-        if UNWRAP_PATTERN.search(line_text)
-    ]
+    violations: list[Violation] = []
+    for idx, line_text in enumerate(lines):
+        line_no = idx + 1
+        if PANIC_UNWRAP_PATTERN.search(line_text):
+            violations.append(
+                Violation(
+                    file_path,
+                    line_no,
+                    "LLM-02",
+                    'Avoid .unwrap() in non-test code -> propagate with ?, match explicitly, or use .expect("invariant: ...") when a static invariant is proven.',
+                    category="panic-unwrap",
+                    confidence="structural",
+                )
+            )
+        if DEFAULT_FALLBACK_PATTERN.search(line_text):
+            violations.append(
+                Violation(
+                    file_path,
+                    line_no,
+                    "LLM-02",
+                    "Verify .unwrap_or_default() in non-test code -> confirm an intentional Option empty-value contract; if Result, handle error or propagate instead of masking failure.",
+                    category="default-fallback",
+                    confidence="review-candidate",
+                )
+            )
+    return violations
 
 
 # [L3] Check Module Size And Packing
