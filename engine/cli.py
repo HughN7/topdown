@@ -32,6 +32,7 @@ class EngineOptions:
     config_path: Path | None
     outline: bool = False
     receipt: bool = False
+    xray: bool = False
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def main() -> int:
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
-            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [--json] [--outline] [--receipt] [--config topdown.toml] <path> [...]",
+            "Usage: topdown [init [dir] [--dry-run] [--force] [--json]] | [--json] [--outline] [--receipt] [--xray] [--config topdown.toml] <path> [...]",
             file=sys.stderr,
         )
         return 2
@@ -90,6 +91,10 @@ def main() -> int:
     )
     if options.outline:
         return run_engine_outline(targets, outline_source, coverage=coverage, as_json=options.as_json)
+    if options.xray:
+        from engine.xray import run_engine_xray
+
+        return run_engine_xray(targets, boundary_cfg, coverage=coverage, as_json=options.as_json)
     all_violations, waiver_count, run_error = analyze_target_files(
         targets, boundary_cfg, count_waivers=options.receipt
     )
@@ -269,6 +274,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
     as_json = False
     outline = False
     receipt = False
+    xray = False
     config_path: Path | None = None
     paths: list[str] = []
     idx = 0
@@ -280,6 +286,8 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
             outline = True
         elif token == "--receipt":
             receipt = True
+        elif token == "--xray":
+            xray = True
         elif token == "--config" and idx + 1 < len(raw_args):
             config_path = Path(raw_args[idx + 1])
             idx += 1
@@ -290,7 +298,8 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         else:
             paths.append(token)
         idx += 1
-    if not paths or (receipt and (outline or as_json)):
+    active_modes = int(outline) + int(receipt) + int(xray)
+    if not paths or active_modes > 1 or (receipt and as_json):
         return None
     return EngineOptions(
         paths=tuple(paths),
@@ -298,6 +307,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         config_path=config_path,
         outline=outline,
         receipt=receipt,
+        xray=xray,
     )
 
 
