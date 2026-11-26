@@ -50,8 +50,12 @@ def load_boundary_config(root_dir: Path, explicit_config: Path | None) -> tuple[
     raw_pure = section.get("pure_dirs", [])
     raw_shell = section.get("shell_dirs", [])
     raw_extra = section.get("extra_io_imports", [])
-    has_require_tier_tags = "require_tier_tags" in raw_table
-    raw_require = raw_table.get("require_tier_tags", True)
+    has_require_tier_tags = "require_tier_tags" in raw_table or "require_tier_tags" in section
+    raw_require = (
+        raw_table["require_tier_tags"]
+        if "require_tier_tags" in raw_table
+        else section.get("require_tier_tags", True)
+    )
     if has_require_tier_tags and not isinstance(raw_require, bool):
         return None, f"Invalid config {config_path}: require_tier_tags must be a boolean."
     exclude_dirs = tuple(normalize_rel_dir(entry) for entry in raw_excludes if isinstance(entry, str)) if isinstance(raw_excludes, list) else ()

@@ -176,6 +176,12 @@ EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {
 
 NAME_TO_SPEC: dict[str, LanguageSpec] = {spec.name: spec for spec in LANGUAGE_SPECS}
 SVELTE_PARTIAL_SCOPE = "svelte-script-only: markup/CSS/runes not analyzed"
+NOT_STATICALLY_PROVEN: tuple[str, ...] = (
+    "async freshness",
+    "resource teardown",
+    "runtime/framework scheduling",
+    "cross-file state ownership",
+)
 
 
 # [L0]

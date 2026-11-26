@@ -14,6 +14,7 @@ from engine.models import (
     FnKey,
     FnPair,
     FunctionEntry,
+    ModuleTierContext,
     OverloadSpan,
     PathFrame,
     TierBounds,
@@ -36,8 +37,8 @@ def collect_module_tier_context(
     spec: LanguageSpec,
     comment_sets: tuple[set[int], set[int]],
     extra_end_lines: list[int] | None = None,
-) -> tuple[CallGraph, DeclaredTags, list[Violation]]:
-    """Build local call graph, declared tier tags, and multi-tag violations keyed by FnKey."""
+) -> ModuleTierContext:
+    """Build local call graph, declared tier tags, multi-tag violations, and multi-tag keys."""
     line_comment_lines, comment_lines = comment_sets
     raw_lines = source_bytes.decode("utf-8", errors="replace").split("\n")
     fn_lines: dict[FnKey, int] = {(entry.name, entry.start_line): entry.start_line for entry in top_functions}
@@ -66,6 +67,7 @@ def collect_module_tier_context(
     anchor_index = {id(span): idx for idx, span in enumerate(ordered_anchors)}
     declared_tags: DeclaredTags = {}
     violations: list[Violation] = []
+    multi_tag_keys: set[FnKey] = set()
     for entry, anchors in fn_anchors:
         header_lines: set[int] = set()
         for anchor in anchors:
@@ -85,12 +87,14 @@ def collect_module_tier_context(
             )
             header_lines.update(leading | set(range(anchor.outer_start_line, anchor.start_line)))
         tag_val, has_multiple = extract_function_tier_tags(raw_lines, header_lines & line_comment_lines)
-        declared_tags[(entry.name, entry.start_line)] = tag_val
+        fn_key: FnKey = (entry.name, entry.start_line)
+        declared_tags[fn_key] = tag_val
         if has_multiple:
+            multi_tag_keys.add(fn_key)
             violations.append(
                 Violation(file_path, entry.start_line, "CANON-01", f"'{entry.name}' has multiple tier tags -> keep a single [L0]..[L3] tag.")
             )
-    return call_graph, declared_tags, violations
+    return ModuleTierContext(call_graph, declared_tags, violations, frozenset(multi_tag_keys))
 
 
 # [L2] Check Topological Order And Depth
@@ -142,6 +146,7 @@ def check_tier_tags(
     tier_state: TierState,
     comment_prefix: str = "//",
     require_tier_tags: bool = True,
+    skip_missing_keys: frozenset[FnKey] = frozenset(),
 ) -> list[Violation]:
     call_graph, declared_tags = tier_state
     violations: list[Violation] = []
@@ -157,21 +162,15 @@ def check_tier_tags(
     for entry in top_functions:
         fn_key: FnKey = (entry.name, entry.start_line)
         tag_val = declared_tags.get(fn_key)
-        if tag_val is None and not needs_tier_tags:
+        if tag_val is None and (not needs_tier_tags or fn_key in skip_missing_keys):
             continue
         if tag_val is None:
-            valid_tiers = bounds_map[fn_key].valid_tiers
-            example_tier = valid_tiers[0] if valid_tiers else "L0"
-            first_tier = valid_tiers[0] if valid_tiers else "L0"
-            last_tier = valid_tiers[-1] if valid_tiers else "L3"
-            range_label = f"[{first_tier}]" if len(valid_tiers) == 1 else f"[{first_tier}]..[{last_tier}]"
-            valid_label = range_label if valid_tiers else "none (exceeds L0..L3 depth)"
             violations.append(
                 Violation(
                     file_path,
                     entry.start_line,
                     "CANON-01",
-                    f"'{entry.name}' is missing a tier signpost comment in a multi-tier module -> add '{comment_prefix} [{example_tier}]' (valid: {valid_label}) above the function or set require_tier_tags = false in topdown.toml.",
+                    format_missing_tier_message(entry.name, bounds_map[fn_key].valid_tiers, comment_prefix),
                 )
             )
             continue
@@ -209,6 +208,21 @@ def check_tier_tags(
             )
             violations.append(Violation(file_path, entry.start_line, "CANON-01", bad_msg))
     return violations
+
+
+# [L3] Format Missing Tier Signpost Message
+def format_missing_tier_message(fn_name: str, valid_tiers: list[str], comment_prefix: str) -> str:
+    if not valid_tiers:
+        return (
+            f"'{fn_name}' is missing a tier signpost comment in a call chain exceeding L0..L3 depth "
+            "(valid: none) -> flatten the call chain to fit within L0..L3 depth and add a tier signpost."
+        )
+    range_label = f"[{valid_tiers[0]}]" if len(valid_tiers) == 1 else f"[{valid_tiers[0]}]..[{valid_tiers[-1]}]"
+    return (
+        f"'{fn_name}' is missing a tier signpost comment in a multi-tier module -> "
+        f"add '{comment_prefix} [{valid_tiers[0]}]' (valid: {range_label}) above the function "
+        "or set require_tier_tags = false in topdown.toml."
+    )
 
 
 # [L3] Collect Local Call Targets

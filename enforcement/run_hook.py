@@ -19,6 +19,7 @@ REPO_ROOT = ENFORCEMENT_DIR.parent
 TS_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"})
 ENGINE_EXTENSIONS = frozenset({".swift", ".go", ".svelte"})
 OUTLINE_SCRIPTS = frozenset({"check_python.py", "check_ts.mjs"})
+MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
 LOCKED_CONFIG_FILENAMES = frozenset({"topdown.toml", "AGENTS.md"})
 LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
@@ -61,8 +62,10 @@ def main() -> int:
     if proc.returncode != 1:
         print(f"Topdown checker skipped ({target_path}): {output}", file=sys.stderr)
         return finish_clean_hook(raw_input)
-    guidance = f"Topdown violations in {target_path}:\n{output}"
-    if ("CANON-01" in output or "LLM-08" in output) and supports_outline(command):
+    needs_outline = ("CANON-01" in output or "LLM-08" in output) and supports_outline(command)
+    capped_output = cap_violation_output(output)
+    guidance = f"Topdown violations in {target_path}:\n{capped_output}"
+    if needs_outline:
         outline = fetch_module_outline(command, env)
         if outline:
             guidance = f"{guidance}\nModule outline:\n{outline}"
@@ -179,6 +182,20 @@ def fetch_module_outline(command: tuple[str, ...], env: dict[str, str]) -> str:
     if len(lines) > MAX_OUTLINE_LINES:
         lines = [*lines[:MAX_OUTLINE_LINES], "... (truncated)"]
     return "\n".join(lines)
+
+
+# [L3] Cap Hook Violation Output
+def cap_violation_output(output: str, max_lines: int = MAX_VIOLATION_LINES) -> str:
+    lines = [line for line in output.splitlines() if line.strip()]
+    if len(lines) <= max_lines:
+        return output
+    omitted_count = len(lines) - max_lines
+    return "\n".join(
+        [
+            *lines[:max_lines],
+            f"... (+{omitted_count} more violations omitted; run checker directly for full output)",
+        ]
+    )
 
 
 # [L3] Check Locked Config Path

@@ -169,6 +169,12 @@ class TestUniversalEngine(unittest.TestCase):
                     "files_excluded": 0,
                     "files_unsupported": 0,
                     "unsupported_extensions": [],
+                    "not_proven": [
+                        "async freshness",
+                        "resource teardown",
+                        "runtime/framework scheduling",
+                        "cross-file state ownership",
+                    ],
                 },
             )
             self.assertEqual(payload["violations"], [])
@@ -1271,6 +1277,10 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("| **Structural Compliance** | PASS | 1 files checked, 0 violations |", clean_proc.stdout)
             self.assertIn("| **Override Waivers (`CANON-08`)** | 0 waivers |", clean_proc.stdout)
             self.assertIn("| **Boundary Integrity (`CANON-02`)** | Opt-in |", clean_proc.stdout)
+            self.assertIn(
+                "| **Not Statically Verified** | Advisory | Async freshness, resource teardown, runtime/framework scheduling, cross-file state ownership |",
+                clean_proc.stdout,
+            )
             self.assertNotIn("### Violations", clean_proc.stdout)
 
             failing_file = root / "failing.py"
@@ -1725,6 +1735,12 @@ class TestUniversalEngine(unittest.TestCase):
                     "files_excluded": 1,
                     "files_unsupported": 1,
                     "unsupported_extensions": [".md"],
+                    "not_proven": [
+                        "async freshness",
+                        "resource teardown",
+                        "runtime/framework scheduling",
+                        "cross-file state ownership",
+                    ],
                 },
             )
             self.assertTrue(any(entry["rule"] == "CANON-01" for entry in json_payload["violations"]))
@@ -1751,6 +1767,7 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("[CANON-01]", text_proc.stdout)
             self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
             self.assertIn("topdown [tree-sitter]: 2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)", text_proc.stderr)
+            self.assertIn("structural-only", text_proc.stderr)
 
             outline_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", "--outline", str(mixed_dir / "Widget.svelte")],
@@ -1994,6 +2011,109 @@ class TestUniversalEngine(unittest.TestCase):
                     ("generic-depth", "structural"),
                 ],
             )
+
+    def test_wave1_deferred_tier_and_boundary_minors(self) -> None:
+        from engine.analyzer import analyze_source
+        from engine.ast_collect import collect_top_functions
+        from engine.boundaries import BoundaryConfig, load_boundary_config
+        from engine.specs import spec_for_language
+        from engine.suppress import collect_tree_comment_lines
+        from engine.tier_graph import check_tier_tags, collect_module_tier_context
+        from tree_sitter_language_pack import get_parser
+
+        deep_chain_ts = (
+            "export function f0(val: number): number { return f1(val); }\n"
+            "function f1(val: number): number { return f2(val); }\n"
+            "function f2(val: number): number { return f3(val); }\n"
+            "function f3(val: number): number { return f4(val); }\n"
+            "function f4(val: number): number { return val + 1; }\n"
+        )
+        deep_viols = [
+            v
+            for v in analyze_source(deep_chain_ts, "deep_chain.ts")
+            if v.rule == "CANON-01" and "missing a tier signpost" in v.message
+        ]
+        self.assertEqual(len(deep_viols), 5, msg=str(deep_viols))
+        for viol in deep_viols:
+            self.assertIn("valid: none", viol.message)
+            self.assertIn("flatten", viol.message.lower())
+            self.assertIn("depth", viol.message.lower())
+            self.assertNotIn("[L0]", viol.message)
+
+        multi_tag_py = (
+            "# [L0] First\n"
+            "# [L1] Conflicting\n"
+            "def run_job(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents)\n\n"
+            "# [L3] Leaf\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        py_spec = spec_for_language("python")
+        assert py_spec is not None
+        source_bytes = multi_tag_py.encode("utf-8")
+        tree = get_parser("python").parse(source_bytes)
+        top_fns = collect_top_functions(tree.root_node, source_bytes, py_spec)
+        comment_sets = collect_tree_comment_lines(tree.root_node, source_bytes, py_spec)
+        ctx = collect_module_tier_context(
+            top_fns,
+            source_bytes,
+            "multi_tag.py",
+            spec=py_spec,
+            comment_sets=comment_sets,
+        )
+        self.assertEqual(len(ctx), 4)
+        call_graph, declared_tags, multi_tag_viols, multi_tag_keys = ctx
+        self.assertEqual(multi_tag_keys, frozenset({("run_job", 3)}))
+        self.assertEqual(len(multi_tag_viols), 1)
+        direct_tag_viols = check_tier_tags(
+            top_fns,
+            "multi_tag.py",
+            tier_state=(call_graph, declared_tags),
+            comment_prefix="#",
+            skip_missing_keys=multi_tag_keys,
+        )
+        self.assertEqual(direct_tag_viols, [])
+        analyzed_multi = analyze_source(multi_tag_py, "multi_tag.py")
+        self.assertEqual([(v.line, v.rule) for v in analyzed_multi], [(3, "CANON-01")])
+        self.assertIn("multiple tier tags", analyzed_multi[0].message)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text(
+                "[boundaries]\nrequire_tier_tags = false\n",
+                encoding="utf-8",
+            )
+            cfg, err = load_boundary_config(root, None)
+            self.assertIsNone(err)
+            self.assertIsInstance(cfg, BoundaryConfig)
+            assert cfg is not None
+            self.assertFalse(cfg.require_tier_tags)
+
+            untagged_py = root / "pipeline.py"
+            untagged_py.write_text(
+                "def caller(amount_cents: int) -> int:\n"
+                "    return leaf(amount_cents)\n\n"
+                "def leaf(amount_cents: int) -> int:\n"
+                "    return amount_cents + 1\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--json", str(untagged_py)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(json.loads(proc.stdout)["violations"], [])
+
+            bad_toml = root / "bad_boundaries.toml"
+            bad_toml.write_text('[boundaries]\nrequire_tier_tags = "false"\n', encoding="utf-8")
+            bad_cfg, bad_err = load_boundary_config(root, bad_toml)
+            self.assertIsNone(bad_cfg)
+            self.assertIsNotNone(bad_err)
+            assert bad_err is not None
+            self.assertIn("boolean", bad_err)
 
 
 if __name__ == "__main__":

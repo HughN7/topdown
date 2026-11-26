@@ -33,7 +33,14 @@ class ExampleRow:
 # [L0] CLI Entrypoint
 def main() -> int:
     specs = build_example_specs()
-    rows = [evaluate_example_pair(spec) for spec in specs]
+    rows: list[ExampleRow] = []
+    for spec in specs:
+        if not spec.command_prefix:
+            rows.append(ExampleRow(spec.language, None, None, "SKIPPED (node missing)"))
+            continue
+        before_count = count_checker_violations(spec.command_prefix, spec.before_path)
+        after_count = count_checker_violations(spec.command_prefix, spec.after_path)
+        rows.append(build_example_row(spec.language, before_count, after_count))
     print(format_summary_table(rows))
     has_failure = any(row.status == "FAIL" for row in rows)
     return 1 if has_failure else 0
@@ -65,22 +72,7 @@ def build_example_specs() -> tuple[ExampleSpec, ...]:
     )
 
 
-# [L1] Evaluate Example Pair
-def evaluate_example_pair(spec: ExampleSpec) -> ExampleRow:
-    if not spec.command_prefix:
-        return ExampleRow(spec.language, None, None, "SKIPPED (node missing)")
-    before_count = count_checker_violations(spec.command_prefix, spec.before_path)
-    after_count = count_checker_violations(spec.command_prefix, spec.after_path)
-    passed = before_count is not None and after_count is not None and before_count > 0 and after_count == 0
-    return ExampleRow(
-        language=spec.language,
-        before_count=before_count,
-        after_count=after_count,
-        status="PASS" if passed else "FAIL",
-    )
-
-
-# [L3] Run Checker Subprocess
+# [L0] Run Checker Subprocess
 def count_checker_violations(command_prefix: tuple[str, ...], target_path: Path) -> int | None:
     proc = subprocess.run(
         [*command_prefix, str(target_path)],
@@ -95,6 +87,17 @@ def count_checker_violations(command_prefix: tuple[str, ...], target_path: Path)
     except json.JSONDecodeError:
         return None
     return len(entries) if isinstance(entries, list) else None
+
+
+# [L3] Build Example Summary Row
+def build_example_row(language: str, before_count: int | None, after_count: int | None) -> ExampleRow:
+    passed = before_count is not None and after_count is not None and before_count > 0 and after_count == 0
+    return ExampleRow(
+        language=language,
+        before_count=before_count,
+        after_count=after_count,
+        status="PASS" if passed else "FAIL",
+    )
 
 
 # [L3] Format Markdown Summary Table

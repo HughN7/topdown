@@ -40,6 +40,15 @@ class TierBounds(NamedTuple):
     valid_tiers: list[str]
 
 
+class ModuleTierContext(NamedTuple):
+    """Module call graph, declared [L0..L3] tier tags, multi-tag violations, and multi-tag keys."""
+
+    call_graph: CallGraph
+    declared_tags: DeclaredTags
+    multi_tag_violations: list[Violation]
+    multi_tag_keys: frozenset[FnKey]
+
+
 class SpanHeader(NamedTuple):
     """Function span and its suppression header lines."""
 

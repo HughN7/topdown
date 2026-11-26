@@ -225,6 +225,13 @@ class TestInitCmd(unittest.TestCase):
                 boundary_cfg, cfg_error = load_boundary_config(root, None)
                 self.assertIsNone(cfg_error)
                 self.assertIsNone(boundary_cfg)
+                section_toml = root / "section_tier.toml"
+                section_toml.write_text("[boundaries]\nrequire_tier_tags = false\n", encoding="utf-8")
+                section_cfg, section_err = load_boundary_config(root, section_toml)
+                self.assertIsNone(section_err)
+                self.assertIsNotNone(section_cfg)
+                assert section_cfg is not None
+                self.assertFalse(section_cfg.require_tier_tags)
 
 
 if __name__ == "__main__":

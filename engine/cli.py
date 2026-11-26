@@ -194,6 +194,8 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
         boundary_detail = "No pure_dirs configured in topdown.toml"
     structural_status = "FAIL" if violations else "PASS"
     coverage_detail = format_coverage_details(stats.coverage)
+    raw_not_proven = ", ".join(stats.coverage.not_proven)
+    not_proven_detail = f"{raw_not_proven[0].upper()}{raw_not_proven[1:]}" if raw_not_proven else "None"
     lines = [
         "## Topdown Verification Receipt",
         "",
@@ -203,6 +205,7 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
         f"| **Coverage & Scope** | tree-sitter | {coverage_detail} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | Explicit `topdown-ignore` annotations across checked files |",
         f"| **Boundary Integrity (`CANON-02`)** | {boundary_status} | {boundary_detail} |",
+        f"| **Not Statically Verified** | Advisory | {not_proven_detail} |",
     ]
     if violations:
         lines.extend(["", "### Violations", ""])

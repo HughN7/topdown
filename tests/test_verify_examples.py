@@ -31,6 +31,29 @@ class TestVerifyExamples(unittest.TestCase):
         self.assertIn("| Rust |", proc.stdout)
         self.assertIn("| TypeScript |", proc.stdout)
 
+    def test_build_example_row_is_pure_and_passes_engine_cli(self) -> None:
+        import importlib.util
+        import verify_examples
+
+        self.assertEqual(
+            verify_examples.build_example_row("Python", 6, 0),
+            verify_examples.ExampleRow(language="Python", before_count=6, after_count=0, status="PASS"),
+        )
+        self.assertEqual(verify_examples.build_example_row("Python", 0, 0).status, "FAIL")
+        self.assertEqual(verify_examples.build_example_row("Python", None, 0).status, "FAIL")
+
+        if importlib.util.find_spec("tree_sitter_language_pack") is None:
+            self.skipTest("Optional tree-sitter engine not installed")
+        script = ROOT_DIR / "examples" / "verify_examples.py"
+        cli_proc = subprocess.run(
+            [sys.executable, "-m", "engine.cli", str(script)],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(cli_proc.returncode, 0, msg=cli_proc.stderr + cli_proc.stdout)
+        self.assertIn("0 violations", cli_proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

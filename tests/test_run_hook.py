@@ -466,6 +466,88 @@ class TestRunHook(unittest.TestCase):
             self.assertEqual(malformed_proc.returncode, 0, msg=malformed_proc.stderr)
             self.assertIn("skipped", malformed_proc.stderr)
 
+    def test_cap_violation_output_preserves_15_and_caps_over_15(self) -> None:
+        self.assertEqual(run_hook.MAX_VIOLATION_LINES, 15)
+        exact_15 = "\n".join(f"app.py:{idx}: [LLM-03] vague name {idx}" for idx in range(1, 16))
+        self.assertEqual(run_hook.cap_violation_output(exact_15), exact_15)
+
+        eighteen_lines = [f"app.py:{idx}: [LLM-03] vague name {idx}" for idx in range(1, 19)]
+        eighteen_with_blanks = "\n".join(
+            [
+                *eighteen_lines[:4],
+                "",
+                "   ",
+                *eighteen_lines[4:12],
+                "",
+                *eighteen_lines[12:],
+                "",
+            ]
+        )
+        capped = run_hook.cap_violation_output(eighteen_with_blanks)
+        capped_lines = capped.splitlines()
+        self.assertEqual(len(capped_lines), 16)
+        self.assertEqual(capped_lines[:15], eighteen_lines[:15])
+        self.assertEqual(
+            capped_lines[15],
+            "... (+3 more violations omitted; run checker directly for full output)",
+        )
+
+    def test_main_caps_violations_at_15_and_triggers_outline_from_line_18(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            target_file = root / "sample.py"
+            target_file.write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
+            violation_lines = [f"sample.py:{idx}: [LLM-03] vague name {idx}" for idx in range(1, 18)]
+            violation_lines.append("sample.py:18: [CANON-01] order violation")
+            raw_checker_stdout = "\n".join(
+                [
+                    *violation_lines[:3],
+                    "",
+                    *violation_lines[3:10],
+                    "   ",
+                    *violation_lines[10:],
+                ]
+            )
+            payload = json.dumps({"tool_input": {"file_path": str(target_file)}}).encode("utf-8")
+            fake_stdin = mock.MagicMock()
+            fake_stdin.buffer = io.BytesIO(payload)
+            fake_stderr = io.StringIO()
+            with (
+                mock.patch.object(run_hook.sys, "stdin", fake_stdin),
+                mock.patch.object(run_hook.sys, "stderr", fake_stderr),
+                mock.patch.object(
+                    run_hook.subprocess,
+                    "run",
+                    side_effect=[
+                        subprocess.CompletedProcess(["cmd"], 1, stdout=raw_checker_stdout, stderr=""),
+                        subprocess.CompletedProcess(
+                            ["cmd", "--outline"],
+                            0,
+                            stdout="sample.py\n  [L0] ok (L1-L2, 2L)\n",
+                            stderr="",
+                        ),
+                    ],
+                ) as mock_run,
+            ):
+                exit_code = run_hook.main()
+
+            self.assertEqual(exit_code, 2)
+            self.assertEqual(mock_run.call_count, 2)
+            rendered = fake_stderr.getvalue()
+            self.assertIn("\nModule outline:\n", rendered)
+            before_outline, outline_part = rendered.split("\nModule outline:\n", 1)
+            self.assertIn("[L0] ok (L1-L2, 2L)", outline_part)
+            before_lines = before_outline.splitlines()
+            self.assertEqual(len(before_lines), 17)
+            self.assertEqual(before_lines[1:16], violation_lines[:15])
+            self.assertEqual(
+                before_lines[16],
+                "... (+3 more violations omitted; run checker directly for full output)",
+            )
+            self.assertNotIn("[CANON-01]", before_outline)
+            self.assertFalse((root / ".topdown").exists())
+            self.assertFalse((ROOT_DIR / ".topdown").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

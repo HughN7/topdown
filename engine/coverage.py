@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from engine.specs import SVELTE_PARTIAL_SCOPE, is_svelte_path, spec_for_path
+from engine.specs import NOT_STATICALLY_PROVEN, SVELTE_PARTIAL_SCOPE, is_svelte_path, spec_for_path
 
 SKIP_DIRS = frozenset({
     ".git",
@@ -40,6 +40,7 @@ class CoverageStats:
     files_excluded: int
     files_unsupported: int
     unsupported_extensions: tuple[str, ...]
+    not_proven: tuple[str, ...] = NOT_STATICALLY_PROVEN
 
 
 @dataclass(frozen=True)
@@ -152,7 +153,10 @@ def format_coverage_summary(
     details = format_coverage_details(coverage)
     if violation_count is None:
         return f"topdown [tree-sitter]: {details}"
-    return f"topdown [tree-sitter]: {details}, {violation_count} violations"
+    return (
+        f"topdown [tree-sitter]: {details}, {violation_count} violations"
+        "; structural-only (behavioral/async paths unverified)"
+    )
 
 
 # [L3]

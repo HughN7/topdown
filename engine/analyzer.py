@@ -106,17 +106,20 @@ def _analyze_with_spec(
     extra_ends = [entry.end_line for entry in member_functions] + [
         anchor.end_line for entry in member_functions for anchor in entry.overload_anchors
     ]
-    call_graph, declared_tags, multi_tag_violations = collect_module_tier_context(
+    call_graph, declared_tags, multi_tag_violations, multi_tag_keys = collect_module_tier_context(
         top_functions, source_bytes, file_path,
         spec=spec, comment_sets=(line_comment_lines, comment_lines), extra_end_lines=extra_ends,
     )
     tier_state: TierState = (call_graph, declared_tags)
-    multi_tag_lines = {entry.line for entry in multi_tag_violations}
     raw_violations = (
         multi_tag_violations
-        + _collect_tier_and_order_violations(
-            top_functions, source_bytes, file_path,
-            spec=spec, tier_state=tier_state, require_tier_tags=require_tier_tags,
+        + check_order_and_depth(top_functions, source_bytes, spec=spec, file_path=file_path)
+        + check_tier_tags(
+            top_functions, file_path,
+            tier_state=tier_state,
+            comment_prefix="#" if spec.name == "python" else "//",
+            require_tier_tags=require_tier_tags,
+            skip_missing_keys=multi_tag_keys,
         )
         + check_duplicate_leaves(
             top_functions, source_bytes, file_path,
@@ -129,13 +132,8 @@ def _analyze_with_spec(
             fn_count=len(all_functions), comment_lines=comment_lines, directives=directives,
         )
     )
-    filtered_raw = [
-        entry
-        for entry in raw_violations
-        if entry.line not in multi_tag_lines or "missing a tier signpost" not in entry.message
-    ]
     kept = filter_suppressed(
-        filtered_raw, all_functions, directives,
+        raw_violations, all_functions, directives,
         raw_lines=raw_lines, comment_lines=comment_lines, lang_name=spec.name,
     )
     return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
@@ -156,7 +154,7 @@ def _outline_with_spec(source: str, file_path: str, *, spec: LanguageSpec) -> li
     extra_ends = [entry.end_line for entry in member_functions] + [
         anchor.end_line for entry in member_functions for anchor in entry.overload_anchors
     ]
-    call_graph, declared_tags, _ = collect_module_tier_context(
+    call_graph, declared_tags, _, _ = collect_module_tier_context(
         top_functions,
         source_bytes,
         file_path,
@@ -186,27 +184,6 @@ def _outline_with_spec(source: str, file_path: str, *, spec: LanguageSpec) -> li
             }
         )
     return entries
-
-
-# [L2]
-def _collect_tier_and_order_violations(
-    top_functions: list[FunctionEntry],
-    source_bytes: bytes,
-    file_path: str,
-    *,
-    spec: LanguageSpec,
-    tier_state: TierState,
-    require_tier_tags: bool,
-) -> list[Violation]:
-    order_violations = check_order_and_depth(top_functions, source_bytes, spec=spec, file_path=file_path)
-    tag_violations = check_tier_tags(
-        top_functions,
-        file_path,
-        tier_state=tier_state,
-        comment_prefix="#" if spec.name == "python" else "//",
-        require_tier_tags=require_tier_tags,
-    )
-    return order_violations + tag_violations
 
 
 # [L2] Check Function Structural Rules
