@@ -401,6 +401,71 @@ class TestRunHook(unittest.TestCase):
         self.assertEqual(bad_proc.returncode, 2)
         self.assertIn("CANON-", bad_proc.stderr)
 
+    def test_svelte_file_dispatches_to_engine_when_installed(self) -> None:
+        import importlib.util
+
+        if importlib.util.find_spec("tree_sitter_language_pack") is None:
+            self.skipTest("Optional tree-sitter engine not installed")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            clean_svelte = root / "Clean.svelte"
+            clean_svelte.write_text(
+                '<script lang="ts">\n'
+                "  // [L0] Entry\n"
+                "  export function runMain(amountCents: number): number {\n"
+                "    return applyFee(amountCents);\n"
+                "  }\n"
+                "  // [L3] Leaf\n"
+                "  function applyFee(amountCents: number): number {\n"
+                "    return amountCents - 50;\n"
+                "  }\n"
+                "</script>\n",
+                encoding="utf-8",
+            )
+            clean_proc = subprocess.run(
+                [sys.executable, str(HOOK_SCRIPT)],
+                input=json.dumps({"tool_input": {"file_path": str(clean_svelte)}}),
+                cwd=tmp_dir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
+
+            bad_svelte = root / "Bad.svelte"
+            bad_svelte.write_text(
+                '<script lang="ts">\n'
+                "  function applyFee(amountCents: number): number {\n"
+                "    return amountCents - 50;\n"
+                "  }\n"
+                "  export function runMain(amountCents: number): number {\n"
+                "    return applyFee(amountCents);\n"
+                "  }\n"
+                "</script>\n",
+                encoding="utf-8",
+            )
+            bad_proc = subprocess.run(
+                [sys.executable, str(HOOK_SCRIPT)],
+                input=json.dumps({"tool_input": {"file_path": str(bad_svelte)}}),
+                cwd=tmp_dir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(bad_proc.returncode, 2, msg=bad_proc.stderr)
+            self.assertIn("CANON-", bad_proc.stderr)
+            self.assertIn("Module outline:", bad_proc.stderr)
+
+            malformed_svelte = root / "Malformed.svelte"
+            malformed_svelte.write_text('<script lang="ts">\nconst broken = 1;\n', encoding="utf-8")
+            malformed_proc = subprocess.run(
+                [sys.executable, str(HOOK_SCRIPT)],
+                input=json.dumps({"tool_input": {"file_path": str(malformed_svelte)}}),
+                cwd=tmp_dir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(malformed_proc.returncode, 0, msg=malformed_proc.stderr)
+            self.assertIn("skipped", malformed_proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

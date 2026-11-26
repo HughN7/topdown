@@ -17,7 +17,7 @@ from pathlib import Path
 ENFORCEMENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = ENFORCEMENT_DIR.parent
 TS_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"})
-ENGINE_EXTENSIONS = frozenset({".swift", ".go"})
+ENGINE_EXTENSIONS = frozenset({".swift", ".go", ".svelte"})
 OUTLINE_SCRIPTS = frozenset({"check_python.py", "check_ts.mjs"})
 MAX_OUTLINE_LINES = 25
 LOCKED_CONFIG_FILENAMES = frozenset({"topdown.toml", "AGENTS.md"})

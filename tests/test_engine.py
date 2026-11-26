@@ -158,7 +158,20 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
-            self.assertEqual(json.loads(proc.stdout), [])
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["backend"], "tree-sitter")
+            self.assertEqual(
+                payload["coverage"],
+                {
+                    "files_checked": 1,
+                    "files_partial": 0,
+                    "partial_scopes": [],
+                    "files_excluded": 0,
+                    "files_unsupported": 0,
+                    "unsupported_extensions": [],
+                },
+            )
+            self.assertEqual(payload["violations"], [])
 
     def test_opt_in_topdown_toml_enforces_canon02_boundaries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -195,7 +208,10 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(proc.returncode, 1, msg=proc.stderr + proc.stdout)
-            violations = json.loads(proc.stdout)
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["backend"], "tree-sitter")
+            self.assertEqual(payload["coverage"]["files_checked"], 2)
+            violations = payload["violations"]
             canon02 = [entry for entry in violations if entry["rule"] == "CANON-02"]
             self.assertEqual(len(canon02), 3)
             self.assertTrue(all("pricing.py" in entry["path"] for entry in canon02))
@@ -205,6 +221,12 @@ class TestUniversalEngine(unittest.TestCase):
             root = Path(tmp_dir)
             (root / "topdown.toml").write_text(
                 'exclude_dirs = ["generated"]\n',
+                encoding="utf-8",
+            )
+            clean_file = root / "src" / "clean.py"
+            clean_file.parent.mkdir(parents=True)
+            clean_file.write_text(
+                "def compute_rate(amount_cents: int) -> int:\n    return amount_cents\n",
                 encoding="utf-8",
             )
             gen_file = root / "generated" / "schema.py"
@@ -221,7 +243,11 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
-            self.assertEqual(json.loads(proc.stdout), [])
+            payload = json.loads(proc.stdout)
+            self.assertEqual(payload["backend"], "tree-sitter")
+            self.assertEqual(payload["coverage"]["files_checked"], 1)
+            self.assertEqual(payload["coverage"]["files_excluded"], 1)
+            self.assertEqual(payload["violations"], [])
 
     def test_swift_guard_else_if_and_rust_grouped_use_boundaries(self) -> None:
         from engine.analyzer import analyze_source
@@ -1566,6 +1592,221 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIsNotNone(bad_err)
             assert bad_err is not None
             self.assertIn("boolean", bad_err)
+
+    def test_cli_coverage_contract_and_svelte_exit_codes(self) -> None:
+        from engine.cli import CoverageStats, ScanTargets, collect_supported_files, format_coverage_summary
+
+        self.assertIn(
+            "1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 2 excluded, 1 unsupported (.md), 3 violations",
+            format_coverage_summary(
+                CoverageStats(
+                    files_checked=1,
+                    files_partial=1,
+                    partial_scopes=("svelte-script-only: markup/CSS/runes not analyzed",),
+                    files_excluded=2,
+                    files_unsupported=1,
+                    unsupported_extensions=(".md",),
+                ),
+                violation_count=3,
+            ),
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            readme = root / "README.md"
+            readme.write_text("# Docs\n", encoding="utf-8")
+            dts_file = root / "types.d.ts"
+            dts_file.write_text("declare const count: number;\n", encoding="utf-8")
+            no_ext_file = root / "Makefile"
+            no_ext_file.write_text("all:\n\techo ok\n", encoding="utf-8")
+            svelte_only = root / "Solo.svelte"
+            svelte_only.write_text("<script lang=\"ts\">const count = 1;</script>\n", encoding="utf-8")
+
+            disabled_targets, disabled_err = collect_supported_files((str(svelte_only),), svelte_supported=False)
+            self.assertIsInstance(disabled_targets, ScanTargets)
+            self.assertEqual(disabled_targets.files, ())
+            self.assertIsNotNone(disabled_err)
+            assert disabled_err is not None
+            self.assertIn(".svelte", disabled_err)
+
+            for unsupported_file, expected_ext in ((readme, ".md"), (dts_file, ".d.ts"), (no_ext_file, "(no ext)")):
+                for flags in ([], ["--json"], ["--outline"], ["--receipt"]):
+                    proc = subprocess.run(
+                        [sys.executable, "-m", "engine.cli", *flags, str(unsupported_file)],
+                        cwd=str(ROOT_DIR),
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(proc.returncode, 2, msg=f"flags={flags} file={unsupported_file}")
+                    self.assertEqual(proc.stdout.strip(), "")
+                    self.assertIn(unsupported_file.name, proc.stderr)
+                    self.assertIn(expected_ext, proc.stderr)
+
+            empty_dir = root / "empty"
+            empty_dir.mkdir()
+            md_only_dir = root / "md_only"
+            md_only_dir.mkdir()
+            (md_only_dir / "guide.md").write_text("# Guide\n", encoding="utf-8")
+
+            all_excluded_root = root / "all_excluded"
+            all_excluded_root.mkdir()
+            (all_excluded_root / "topdown.toml").write_text('exclude_dirs = ["generated"]\n', encoding="utf-8")
+            excluded_py = all_excluded_root / "generated" / "schema.py"
+            excluded_py.parent.mkdir(parents=True)
+            excluded_py.write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
+
+            for empty_target, expected_fragments in (
+                (empty_dir, ("0 checked", "0 excluded", "0 unsupported")),
+                (md_only_dir, ("0 checked", "1 unsupported", ".md")),
+                (all_excluded_root, ("0 checked", "1 excluded")),
+            ):
+                for flags in ([], ["--json"], ["--outline"], ["--receipt"]):
+                    proc = subprocess.run(
+                        [sys.executable, "-m", "engine.cli", *flags, str(empty_target)],
+                        cwd=str(ROOT_DIR),
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(proc.returncode, 2, msg=f"flags={flags} target={empty_target}")
+                    self.assertEqual(proc.stdout.strip(), "")
+                    for fragment in expected_fragments:
+                        self.assertIn(fragment, proc.stderr, msg=proc.stderr)
+
+            mixed_parent = root / "mixed_repo"
+            mixed_dir = mixed_parent / "app"
+            (mixed_dir / "excluded").mkdir(parents=True)
+            (mixed_parent / "topdown.toml").write_text('exclude_dirs = ["app/excluded"]\n', encoding="utf-8")
+            (mixed_dir / "README.md").write_text("# Mixed\n", encoding="utf-8")
+            (mixed_dir / "excluded" / "gen.py").write_text("def gen() -> int:\n    return 1\n", encoding="utf-8")
+            (mixed_dir / "good.py").write_text(
+                "def leaf(amount_cents: int) -> int:\n    return amount_cents\n\n"
+                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents)\n",
+                encoding="utf-8",
+            )
+            (mixed_dir / "Widget.svelte").write_text(
+                '<script module lang="ts">\n'
+                "  // [L0] Module helper\n"
+                "  export function loadMeta(rawId: string): string {\n"
+                "    return cleanMeta(rawId);\n"
+                "  }\n"
+                "  // [L3] Leaf\n"
+                "  function cleanMeta(rawId: string): string {\n"
+                "    return rawId.trim();\n"
+                "  }\n"
+                "</script>\n"
+                '<script lang="ts">\n'
+                "  // [L0] Submit\n"
+                "  export function submitWidget(totalCents: number): number {\n"
+                "    return addFee(totalCents);\n"
+                "  }\n"
+                "  // [L3] Fee\n"
+                "  function addFee(totalCents: number): number {\n"
+                "    return totalCents + 50;\n"
+                "  }\n"
+                "</script>\n",
+                encoding="utf-8",
+            )
+
+            json_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--json", str(mixed_dir)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(json_proc.returncode, 1, msg=json_proc.stderr + json_proc.stdout)
+            json_payload = json.loads(json_proc.stdout)
+            self.assertEqual(json_payload["backend"], "tree-sitter")
+            self.assertEqual(
+                json_payload["coverage"],
+                {
+                    "files_checked": 2,
+                    "files_partial": 1,
+                    "partial_scopes": ["svelte-script-only: markup/CSS/runes not analyzed"],
+                    "files_excluded": 1,
+                    "files_unsupported": 1,
+                    "unsupported_extensions": [".md"],
+                },
+            )
+            self.assertTrue(any(entry["rule"] == "CANON-01" for entry in json_payload["violations"]))
+
+            receipt_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(mixed_dir)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(receipt_proc.returncode, 1, msg=receipt_proc.stderr + receipt_proc.stdout)
+            receipt_lines = receipt_proc.stdout.splitlines()
+            structural_idx = next(idx for idx, line in enumerate(receipt_lines) if "**Structural Compliance**" in line)
+            self.assertIn("| **Coverage & Scope** | tree-sitter |", receipt_lines[structural_idx + 1])
+            self.assertIn("2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)", receipt_lines[structural_idx + 1])
+
+            text_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", str(mixed_dir)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(text_proc.returncode, 1, msg=text_proc.stderr)
+            self.assertIn("[CANON-01]", text_proc.stdout)
+            self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
+            self.assertIn("topdown [tree-sitter]: 2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)", text_proc.stderr)
+
+            outline_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--outline", str(mixed_dir / "Widget.svelte")],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(outline_proc.returncode, 0, msg=outline_proc.stderr)
+            self.assertIn("[module]", outline_proc.stdout)
+            self.assertIn("[instance]", outline_proc.stdout)
+            self.assertNotIn("topdown [tree-sitter]:", outline_proc.stdout)
+            self.assertIn("topdown [tree-sitter]: 1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 0 excluded, 0 unsupported", outline_proc.stderr)
+
+            malformed_svelte = root / "Malformed.svelte"
+            malformed_svelte.write_text('<script lang="ts">\nconst broken = 1;\n', encoding="utf-8")
+            coffee_svelte = root / "Coffee.svelte"
+            coffee_svelte.write_text('<script lang="coffee">\nx = 1\n</script>\n', encoding="utf-8")
+            for bad_svelte, expected_text in ((malformed_svelte, "Malformed.svelte"), (coffee_svelte, "coffee")):
+                for flags in ([], ["--outline"]):
+                    bad_proc = subprocess.run(
+                        [sys.executable, "-m", "engine.cli", *flags, str(bad_svelte)],
+                        cwd=str(ROOT_DIR),
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(bad_proc.returncode, 2, msg=f"flags={flags} file={bad_svelte}")
+                    self.assertIn(expected_text, bad_proc.stderr)
+
+            bad_cfg_path = root / "invalid_tier.toml"
+            bad_cfg_path.write_text('require_tier_tags = "false"\n', encoding="utf-8")
+            bad_cfg_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--config", str(bad_cfg_path), str(mixed_dir / "Widget.svelte")],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(bad_cfg_proc.returncode, 2)
+            self.assertIn("boolean", bad_cfg_proc.stderr)
+
+            untagged_ordered = root / "untagged_ordered.py"
+            untagged_ordered.write_text(
+                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents)\n\n"
+                "def leaf(amount_cents: int) -> int:\n    return amount_cents\n",
+                encoding="utf-8",
+            )
+            opt_out_cfg_path = root / "opt_out_tier.toml"
+            opt_out_cfg_path.write_text("require_tier_tags = false\n", encoding="utf-8")
+            opt_out_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--config", str(opt_out_cfg_path), "--json", str(untagged_ordered)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(opt_out_proc.returncode, 0, msg=opt_out_proc.stderr + opt_out_proc.stdout)
+            opt_out_payload = json.loads(opt_out_proc.stdout)
+            self.assertEqual(opt_out_payload["violations"], [])
 
 
 if __name__ == "__main__":
