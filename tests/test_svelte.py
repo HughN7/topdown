@@ -1,0 +1,190 @@
+"""Unit tests for the native tree-sitter Svelte script extractor."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
+HAS_TREE_SITTER = (
+    importlib.util.find_spec("tree_sitter") is not None
+    and importlib.util.find_spec("tree_sitter_language_pack") is not None
+)
+
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestSvelteExtractor(unittest.TestCase):
+    def test_extracts_instance_and_module_scripts_svelte5_and_legacy(self) -> None:
+        from engine.svelte import SVELTE_PARTIAL_SCOPE, SvelteScriptBlock, extract_svelte_scripts
+
+        self.assertEqual(
+            SVELTE_PARTIAL_SCOPE,
+            "svelte-script-only: markup/CSS/runes not analyzed",
+        )
+        svelte5_source = (
+            '<script module lang="ts">\n'
+            "  export const sharedFlag = true;\n"
+            "</script>\n\n"
+            '<script lang="ts">\n'
+            "  let count = $state(0);\n"
+            "</script>\n"
+            "<button>{count}</button>\n"
+        )
+        blocks = extract_svelte_scripts(svelte5_source, "Counter.svelte")
+        self.assertEqual(len(blocks), 2)
+        self.assertIsInstance(blocks[0], SvelteScriptBlock)
+        self.assertEqual(blocks[0].kind, "module")
+        self.assertEqual(blocks[0].lang, "typescript")
+        self.assertIn("export const sharedFlag = true;", blocks[0].padded_source)
+        self.assertEqual(blocks[1].kind, "instance")
+        self.assertEqual(blocks[1].lang, "typescript")
+        self.assertIn("let count = $state(0);", blocks[1].padded_source)
+
+        legacy_source = (
+            '<script context="module">\n'
+            "  export const legacyFlag = 1;\n"
+            "</script>\n"
+            "<script>\n"
+            "  export let title;\n"
+            "</script>\n"
+        )
+        legacy_blocks = extract_svelte_scripts(legacy_source, "Legacy.svelte")
+        self.assertEqual(len(legacy_blocks), 2)
+        self.assertEqual(legacy_blocks[0].kind, "module")
+        self.assertEqual(legacy_blocks[0].lang, "javascript")
+        self.assertEqual(legacy_blocks[1].kind, "instance")
+        self.assertEqual(legacy_blocks[1].lang, "javascript")
+
+    def test_exact_line_and_column_padding_for_inline_and_offset_scripts(self) -> None:
+        from tree_sitter_language_pack import get_parser
+
+        from engine.svelte import extract_svelte_scripts
+
+        inline_source = '<script lang="ts">const val = 1;</script>'
+        inline_blocks = extract_svelte_scripts(inline_source, "Inline.svelte")
+        self.assertEqual(len(inline_blocks), 1)
+        inline_block = inline_blocks[0]
+        self.assertEqual(inline_block.start_line, 1)
+        self.assertEqual(inline_block.start_col, 18)
+
+        ts_parser = get_parser("typescript")
+        inline_tree = ts_parser.parse(inline_block.padded_source.encode("utf-8"))
+        decl_node = inline_tree.root_node.named_children[0]
+        self.assertEqual(decl_node.start_point.row + 1, 1)
+        self.assertEqual(decl_node.start_point.column, 18)
+
+        markup_prefix = "\n".join(f"<div>line {idx}</div>" for idx in range(1, 22))
+        offset_source = f'{markup_prefix}\n<script lang="ts">\nconst afterMarkup = 42;\n</script>\n'
+        offset_blocks = extract_svelte_scripts(offset_source, "Offset.svelte")
+        self.assertEqual(len(offset_blocks), 1)
+        offset_block = offset_blocks[0]
+        self.assertEqual(offset_block.start_line, 23)
+        self.assertEqual(offset_block.start_col, 0)
+
+        offset_tree = ts_parser.parse(offset_block.padded_source.encode("utf-8"))
+        offset_decl = offset_tree.root_node.named_children[0]
+        self.assertEqual(offset_decl.start_point.row + 1, 23)
+        self.assertEqual(offset_decl.start_point.column, 0)
+
+    def test_empty_and_whitespace_only_scripts_return_valid_blocks(self) -> None:
+        from engine.svelte import extract_svelte_scripts
+
+        empty_blocks = extract_svelte_scripts('<script lang="ts"></script>', "Empty.svelte")
+        self.assertEqual(len(empty_blocks), 1)
+        self.assertEqual(empty_blocks[0].kind, "instance")
+        self.assertEqual(empty_blocks[0].lang, "typescript")
+        self.assertEqual(empty_blocks[0].start_line, 1)
+        self.assertEqual(empty_blocks[0].start_col, 18)
+
+        ws_blocks = extract_svelte_scripts('<script lang="ts">   </script>', "Whitespace.svelte")
+        self.assertEqual(len(ws_blocks), 1)
+        self.assertEqual(ws_blocks[0].kind, "instance")
+        self.assertEqual(ws_blocks[0].lang, "typescript")
+
+    def test_attribute_variants_single_quoted_unquoted_and_case_insensitive(self) -> None:
+        from engine.svelte import extract_svelte_scripts
+
+        single_quoted = extract_svelte_scripts("<script lang='typescript'>const a = 1;</script>", "Single.svelte")
+        self.assertEqual(single_quoted[0].lang, "typescript")
+
+        unquoted = extract_svelte_scripts("<script lang=TS>const b = 1;</script>", "Unquoted.svelte")
+        self.assertEqual(unquoted[0].lang, "typescript")
+
+        js_explicit = extract_svelte_scripts('<script lang="JavaScript">const c = 1;</script>', "ExplicitJs.svelte")
+        self.assertEqual(js_explicit[0].lang, "javascript")
+
+    def test_markup_only_returns_empty_list(self) -> None:
+        from engine.svelte import extract_svelte_scripts
+
+        self.assertEqual(extract_svelte_scripts("<div>hello</div>", "MarkupOnly.svelte"), [])
+
+    def test_malformed_svelte_raises_parse_error(self) -> None:
+        from engine.svelte import SvelteParseError, extract_svelte_scripts
+
+        malformed = '<script lang="ts">\nconst val = 1;\n'
+        with self.assertRaises(SvelteParseError) as ctx:
+            extract_svelte_scripts(malformed, "BrokenTag.svelte")
+        self.assertIn("BrokenTag.svelte", str(ctx.exception))
+
+    def test_unsupported_script_language_raises_parse_error(self) -> None:
+        from engine.svelte import SvelteParseError, extract_svelte_scripts
+
+        coffee = '<script lang="coffee">\nx = 1\n</script>\n'
+        with self.assertRaises(SvelteParseError) as ctx:
+            extract_svelte_scripts(coffee, "Coffee.svelte")
+        self.assertIn("coffee", str(ctx.exception))
+        self.assertIn("Coffee.svelte", str(ctx.exception))
+
+    def test_duplicate_instance_or_module_scripts_raise_parse_error(self) -> None:
+        from engine.svelte import SvelteParseError, extract_svelte_scripts
+
+        dup_instance = "<script>let a = 1;</script>\n<script>let b = 2;</script>\n"
+        with self.assertRaises(SvelteParseError):
+            extract_svelte_scripts(dup_instance, "DupInstance.svelte")
+
+        dup_module = '<script module>export const a = 1;</script>\n<script context="module">export const b = 2;</script>\n'
+        with self.assertRaises(SvelteParseError):
+            extract_svelte_scripts(dup_module, "DupModule.svelte")
+
+    def test_invalid_script_body_syntax_cites_file_and_svelte_line(self) -> None:
+        from engine.svelte import SvelteParseError, extract_svelte_scripts
+
+        bad_ts = (
+            "<div>line 1</div>\n"
+            "<div>line 2</div>\n"
+            '<script lang="ts">\n'
+            "  const ok = 1;\n"
+            "  function broken( {\n"
+            "</script>\n"
+        )
+        with self.assertRaises(SvelteParseError) as ctx:
+            extract_svelte_scripts(bad_ts, "BadScript.svelte")
+        msg = str(ctx.exception)
+        self.assertIn("BadScript.svelte", msg)
+        self.assertIn(":5:", msg)
+
+    def test_specs_helpers_for_language_and_svelte_paths(self) -> None:
+        from engine.specs import is_svelte_path, spec_for_language
+
+        ts_spec = spec_for_language("typescript")
+        js_spec = spec_for_language("javascript")
+        self.assertIsNotNone(ts_spec)
+        self.assertIsNotNone(js_spec)
+        assert ts_spec is not None
+        assert js_spec is not None
+        self.assertEqual(ts_spec.name, "typescript")
+        self.assertEqual(js_spec.name, "javascript")
+        self.assertIsNone(spec_for_language("brainfuck"))
+
+        self.assertTrue(is_svelte_path("App.svelte"))
+        self.assertTrue(is_svelte_path(Path("src/routes/+page.SVELTE")))
+        self.assertFalse(is_svelte_path("store.svelte.ts"))
+        self.assertFalse(is_svelte_path("App.ts"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -174,6 +174,16 @@ EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {
     ext: spec for spec in LANGUAGE_SPECS for ext in spec.extensions
 }
 
+NAME_TO_SPEC: dict[str, LanguageSpec] = {spec.name: spec for spec in LANGUAGE_SPECS}
+
 
 def spec_for_path(file_path: str | Path) -> LanguageSpec | None:
     return EXTENSION_TO_SPEC.get(Path(file_path).suffix.lower())
+
+
+def spec_for_language(lang_name: str) -> LanguageSpec | None:
+    return NAME_TO_SPEC.get(lang_name.lower())
+
+
+def is_svelte_path(file_path: str | Path) -> bool:
+    return Path(file_path).suffix.lower() == ".svelte"
