@@ -79,6 +79,7 @@ class TestSetupCmd(unittest.TestCase):
                 self.assertTrue((skills_root / "topdown" / "SKILL.md").is_file())
                 self.assertTrue((skills_root / "topdown" / "references" / "core" / "base.md").is_file())
                 self.assertTrue((skills_root / "topdown-review" / "SKILL.md").is_file())
+                self.assertTrue((skills_root / "topdown-refactor" / "SKILL.md").is_file())
 
             skill_actions = [
                 entry for entry in local_payload["actions"] if entry["kind"] == "skill"
@@ -113,12 +114,16 @@ class TestSetupCmd(unittest.TestCase):
 
             self.assertTrue((home_dir / ".gemini" / "config" / "hooks.json").is_file())
             self.assertTrue((home_dir / ".gemini" / "config" / "skills" / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((home_dir / ".gemini" / "config" / "skills" / "topdown-refactor" / "SKILL.md").is_file())
             self.assertTrue((home_dir / ".claude" / "settings.json").is_file())
             self.assertTrue((home_dir / ".claude" / "skills" / "topdown-review" / "SKILL.md").is_file())
+            self.assertTrue((home_dir / ".claude" / "skills" / "topdown-refactor" / "SKILL.md").is_file())
             self.assertTrue((home_dir / ".cursor" / "hooks.json").is_file())
             self.assertTrue((home_dir / ".cursor" / "skills" / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((home_dir / ".cursor" / "skills" / "topdown-refactor" / "SKILL.md").is_file())
             self.assertFalse((home_dir / ".cursor" / "rules" / "topdown.mdc").exists())
             self.assertTrue((home_dir / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((home_dir / ".agents" / "skills" / "topdown-refactor" / "SKILL.md").is_file())
 
     def test_setup_preserves_unrelated_json_and_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
@@ -660,9 +665,13 @@ class TestSetupCmd(unittest.TestCase):
             self.assertEqual(global_only.returncode, 0, msg=global_only.stderr + global_only.stdout)
             self.assertFalse((home_dir / ".gemini" / "config" / "hooks.json").exists())
             self.assertFalse((home_dir / ".gemini" / "config" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".gemini" / "config" / "skills" / "topdown-refactor").exists())
             self.assertFalse((home_dir / ".claude" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".claude" / "skills" / "topdown-refactor").exists())
             self.assertFalse((home_dir / ".cursor" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".cursor" / "skills" / "topdown-refactor").exists())
             self.assertFalse((home_dir / ".agents" / "skills" / "topdown").exists())
+            self.assertFalse((home_dir / ".agents" / "skills" / "topdown-refactor").exists())
 
             self.assertEqual(agents_md.read_text(encoding="utf-8"), corrupted_agents)
             self.assertEqual(claude_md.read_text(encoding="utf-8"), claude_text)
@@ -672,6 +681,7 @@ class TestSetupCmd(unittest.TestCase):
             self.assertTrue((repo_dir / ".cursor" / "hooks.json").is_file())
             self.assertTrue((repo_dir / ".cursor" / "rules" / "topdown.mdc").is_file())
             self.assertTrue((repo_dir / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((repo_dir / ".agents" / "skills" / "topdown-refactor" / "SKILL.md").is_file())
 
             with mock.patch("engine.setup_cmd.is_interactive_tty", return_value=True), mock.patch(
                 "engine.setup_cmd.ask_select", return_value="global"
@@ -709,12 +719,14 @@ class TestSetupCmd(unittest.TestCase):
             self.assertEqual(cursor_only.returncode, 0, msg=cursor_only.stderr + cursor_only.stdout)
             self.assertFalse((repo_dir / ".cursor" / "rules" / "topdown.mdc").exists())
             self.assertFalse((repo_dir / ".cursor" / "skills" / "topdown").exists())
+            self.assertFalse((repo_dir / ".cursor" / "skills" / "topdown-refactor").exists())
             self.assertEqual(agents_md.read_text(encoding="utf-8"), corrupted_agents)
             self.assertEqual(claude_md.read_text(encoding="utf-8"), claude_text)
             self.assertEqual(toml_path.read_text(encoding="utf-8"), toml_text)
             self.assertTrue((repo_dir / ".agents" / "hooks.json").is_file())
             self.assertTrue((repo_dir / ".claude" / "settings.json").is_file())
             self.assertTrue((repo_dir / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
+            self.assertTrue((repo_dir / ".agents" / "skills" / "topdown-refactor" / "SKILL.md").is_file())
 
             for cmd in ("setup", "uninstall"):
                 for empty_home_args in (["--home", ""], ["--home="]):

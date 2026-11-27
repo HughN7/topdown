@@ -1,0 +1,29 @@
+---
+name: topdown-refactor
+description: Use when refactoring an existing repository to full Topdown compliance, resolving import cycles, burning down a preexisting baseline ratchet, or running a bottom-up leaf-first cleanup.
+---
+
+# Topdown Full-Repo Refactor Workflow
+
+Load the authoritative guide packs on demand via CLI before starting (this skill does not bundle `./references/`):
+- `topdown rules full-refactor`
+- `topdown rules refactor-preflight`
+- `topdown rules <language> [<zone>]` (only for the languages and zones you are touching)
+
+Execute this 4-phase leaf-first refactor workflow deterministically:
+
+1. **Phase 0 — Baseline Ratchet & Dependency Plan:**
+   - Capture preexisting violations with `topdown --write-baseline .topdown-baseline.json <src>` and gate edits with `topdown --baseline .topdown-baseline.json <src>` (or `--changed`).
+   - Run `topdown --refactor-plan <src>` (or `--refactor-plan --json`) to inspect `Cycles:`, `[Phase N]` leaf-first ordering, `cc_hotspots`, `xray_summary`, `verification_surface`, and `Phase 3 Dead-Code Verify` commands.
+   - Run `topdown init --dry-run --json` to discover `suggested_verify_commands` and configure `topdown.toml` (`exclude_dirs`, `[boundaries]`).
+2. **Phase 1 — Break Tarjan SCC Cycles & Clean `[Phase 0]` Leaves:**
+   - Break every `Cycles:` SCC first by extracting shared pure `L2`/`L3` types/helpers downward or lifting coordination into an `L0` caller.
+   - Refactor `[Phase 0]` leaf modules before callers. Run `topdown --outline <path>` before adding helpers, and run `topdown --xray <path>` + `topdown rules refactor-preflight` before editing stateful, async, or teardown-sensitive code.
+   - Establish `[L1]..[L3]` newspaper order, explicit boundary types (`CANON-03`), flat control flow (`CANON-05`), and zero-mock unit tests.
+3. **Phase 2 — Climb Bottom-Up (`L1 -> L0`) & Tighten Boundaries:**
+   - Advance phase-by-phase up to `L0` shells and UI modules, keeping I/O orchestration, cancellation, and teardown thin at `L0`.
+   - Incrementally add stabilized directories to `pure_dirs` and `shell_dirs` in `topdown.toml`, optionally enabling `exhaustive_dirs = true` once all source roots are mapped.
+4. **Phase 3 — Burn Down Baseline, Prune Dead Code & Prove Matching Surface:**
+   - Burn `.topdown-baseline.json` down to zero until `topdown <src>` exits `0` with no unwaived `CANON-*`, `LLM-06/dead-private`, `LLM-06/unlinked-todo`, `CANON-08/stale-waiver`, or `CANON-03/type-laundering` findings.
+   - Run every tool listed under `Phase 3 Dead-Code Verify` (`vulture`, `knip`, `cargo clippy --all-targets`, `periphery scan`, `golangci-lint run`) and remove confirmed dead code.
+   - Run `topdown --receipt <src>` and match proof to each **`Verification Surface`** row: pure unit tests for `L1–L3`; unmocked executable runs for `L0`/I/O/`shell_dirs`/UI files.

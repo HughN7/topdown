@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 ASSET_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides", "skills")
 RULE_PACK_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides")
 RULE_PACK_PREFIXES: tuple[str, ...] = tuple(f"{group}/" for group in RULE_PACK_GROUPS)
-SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review")
+SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review", "topdown-refactor")
 
 
 # [L0]
