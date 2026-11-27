@@ -7,7 +7,10 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from engine.baseline import BaselineCounts
 
 from engine.coverage import (
     SKIP_DIRS,
@@ -35,6 +38,8 @@ class EngineOptions:
     receipt: bool = False
     xray: bool = False
     changed_ref: str | None = None
+    write_baseline: Path | None = None
+    baseline_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,7 @@ class ReceiptStats:
     changed_filter: str | None = None
     surfaces: tuple[object, ...] = ()
     cc_hotspots: tuple[object, ...] = ()
+    baseline_suppressed: int | None = None
 
 
 class TargetAnalysis(NamedTuple):
@@ -66,7 +72,7 @@ def main() -> int:
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
-            "Usage: topdown [init ...] | [rules [--list] [<pack> ...]] | [hook [--always]] | [setup ...] | [uninstall ...] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--config topdown.toml] <path> [...]",
+            "Usage: topdown [init ...] | [rules [--list] [<pack> ...]] | [hook [--always]] | [setup ...] | [uninstall ...] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--baseline <file>] [--write-baseline <file>] [--config topdown.toml] <path> [...]",
             file=sys.stderr,
         )
         return 2
@@ -86,6 +92,14 @@ def main() -> int:
     if cfg_error is not None:
         print(cfg_error, file=sys.stderr)
         return 2
+    baseline_counts: BaselineCounts | None = None
+    if options.baseline_path is not None:
+        from engine.baseline import load_baseline_counts
+
+        baseline_counts, baseline_err = load_baseline_counts(options.baseline_path)
+        if baseline_err is not None or baseline_counts is None:
+            print(baseline_err or f"Invalid baseline file: {options.baseline_path}", file=sys.stderr)
+            return 2
     targets, coverage, target_error = resolve_scan_targets(options, boundary_cfg, first_target)
     if target_error is not None or targets is None or coverage is None:
         print(target_error or "Failed to resolve scan targets.", file=sys.stderr)
@@ -106,21 +120,14 @@ def main() -> int:
     if run_error is not None:
         print(run_error, file=sys.stderr)
         return 2
-    if options.receipt:
-        receipt_stats = ReceiptStats(
-            files_checked=coverage.files_checked,
-            waivers=analysis.waivers,
-            boundaries_enabled=boundary_cfg is not None and (bool(boundary_cfg.pure_dirs) or boundary_cfg.exhaustive_dirs),
-            pure_dirs_count=len(boundary_cfg.pure_dirs) if boundary_cfg is not None else 0,
-            coverage=coverage,
-            changed_filter=options.changed_ref,
-            surfaces=analysis.surfaces,
-            cc_hotspots=analysis.cc_hotspots,
-        )
-        print(format_verification_receipt(receipt_stats, analysis.violations))
-    else:
-        emit_violations(analysis.violations, coverage, as_json=options.as_json, changed_filter=options.changed_ref)
-    return 1 if analysis.violations else 0
+    return finalize_analysis_output(
+        options,
+        analysis,
+        coverage,
+        first_target=first_target,
+        boundary_cfg=boundary_cfg,
+        baseline_counts=baseline_counts,
+    )
 
 
 # [L1]
@@ -180,6 +187,64 @@ def resolve_scan_targets(
         unsupported_extensions=targets.unsupported_extensions,
     )
     return targets, coverage, None
+
+
+# [L1]
+def finalize_analysis_output(
+    options: EngineOptions,
+    analysis: TargetAnalysis,
+    coverage: CoverageStats,
+    *,
+    first_target: Path,
+    boundary_cfg: object,
+    baseline_counts: BaselineCounts | None,
+) -> int:
+    from engine.models import Violation
+
+    violations = analysis.violations
+    baseline_suppressed: int | None = None
+    if options.write_baseline is not None:
+        from engine.baseline import resolve_baseline_root, write_baseline_file
+
+        baseline_root = resolve_baseline_root(first_target, boundary_cfg)
+        typed_violations = [entry for entry in violations if isinstance(entry, Violation)]
+        try:
+            entry_count = write_baseline_file(options.write_baseline, typed_violations, baseline_root)
+        except OSError as exc:
+            print(f"Unable to write baseline file {options.write_baseline}: {exc}", file=sys.stderr)
+            return 2
+        print(f"Wrote {entry_count} baseline entries to {options.write_baseline}", file=sys.stderr)
+        return 0
+    if options.baseline_path is not None and baseline_counts is not None:
+        from engine.baseline import filter_with_baseline, resolve_baseline_root
+
+        baseline_root = resolve_baseline_root(first_target, boundary_cfg)
+        typed_violations = [entry for entry in violations if isinstance(entry, Violation)]
+        filtered = filter_with_baseline(typed_violations, baseline_counts, baseline_root)
+        violations = list(filtered.remaining)
+        baseline_suppressed = filtered.suppressed_count
+    if options.receipt:
+        receipt_stats = ReceiptStats(
+            files_checked=coverage.files_checked,
+            waivers=analysis.waivers,
+            boundaries_enabled=boundary_cfg is not None and (bool(boundary_cfg.pure_dirs) or boundary_cfg.exhaustive_dirs),
+            pure_dirs_count=len(boundary_cfg.pure_dirs) if boundary_cfg is not None else 0,
+            coverage=coverage,
+            changed_filter=options.changed_ref,
+            surfaces=analysis.surfaces,
+            cc_hotspots=analysis.cc_hotspots,
+            baseline_suppressed=baseline_suppressed,
+        )
+        print(format_verification_receipt(receipt_stats, violations))
+    else:
+        emit_violations(
+            violations,
+            coverage,
+            as_json=options.as_json,
+            changed_filter=options.changed_ref,
+            baseline_suppressed=baseline_suppressed,
+        )
+    return 1 if violations else 0
 
 
 # [L1]
@@ -269,7 +334,7 @@ def analyze_target_files(
     return TargetAnalysis(all_violations, waiver_count, tuple(surfaces), tuple(cc_hotspots)), None
 
 
-# [L1]
+# [L2]
 def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -> str:
     from engine.surface import FileSurface, classify_verification_surface
 
@@ -305,6 +370,11 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
     hotspot_row = format_hotspot_receipt_row(stats.cc_hotspots)
     if hotspot_row is not None:
         lines.append(hotspot_row)
+    if stats.baseline_suppressed is not None:
+        lines.append(
+            f"| **Baseline Ratchet** | Active | "
+            f"{stats.baseline_suppressed} preexisting suppressed, {len(violations)} new |"
+        )
     lines.append(f"| **Not Statically Verified** | Advisory | {not_proven_detail} |")
     if violations:
         lines.extend(["", "### Violations", ""])
@@ -314,13 +384,14 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
     return "\n".join(lines)
 
 
-# [L1]
+# [L2]
 def emit_violations(
     violations: list[object],
     coverage: CoverageStats,
     *,
     as_json: bool,
     changed_filter: str | None = None,
+    baseline_suppressed: int | None = None,
 ) -> None:
     if as_json:
         envelope: dict[str, object] = {
@@ -329,6 +400,8 @@ def emit_violations(
         }
         if changed_filter is not None:
             envelope["changed_filter"] = changed_filter
+        if baseline_suppressed is not None:
+            envelope["baseline_suppressed"] = baseline_suppressed
         envelope["violations"] = [asdict(entry) for entry in violations]
         print(json.dumps(envelope, indent=2))
         return
@@ -336,7 +409,12 @@ def emit_violations(
         label = format_rule_label(entry.rule, getattr(entry, "category", None))
         print(f"{entry.path}:{entry.line}: {label} {entry.message}")
     print(
-        format_coverage_summary(coverage, violation_count=len(violations), changed_filter=changed_filter),
+        format_coverage_summary(
+            coverage,
+            violation_count=len(violations),
+            changed_filter=changed_filter,
+            baseline_suppressed=baseline_suppressed,
+        ),
         file=sys.stderr,
     )
 
@@ -377,6 +455,8 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
     xray = False
     changed_ref: str | None = None
     config_path: Path | None = None
+    write_baseline: Path | None = None
+    baseline_path: Path | None = None
     paths: list[str] = []
     idx = 0
     while idx < len(raw_args):
@@ -400,13 +480,32 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
             idx += 1
         elif token.startswith("--config="):
             config_path = Path(token[len("--config=") :])
+        elif token == "--write-baseline" and idx + 1 < len(raw_args) and raw_args[idx + 1].strip():
+            write_baseline = Path(raw_args[idx + 1])
+            idx += 1
+        elif token.startswith("--write-baseline=") and not token[len("--write-baseline=") :].strip():
+            return None
+        elif token.startswith("--write-baseline="):
+            write_baseline = Path(token[len("--write-baseline=") :])
+        elif token == "--baseline" and idx + 1 < len(raw_args) and raw_args[idx + 1].strip():
+            baseline_path = Path(raw_args[idx + 1])
+            idx += 1
+        elif token.startswith("--baseline=") and not token[len("--baseline=") :].strip():
+            return None
+        elif token.startswith("--baseline="):
+            baseline_path = Path(token[len("--baseline=") :])
         elif token.startswith("-"):
             return None
         else:
             paths.append(token)
         idx += 1
-    active_modes = int(outline) + int(receipt) + int(xray)
-    if not paths or active_modes > 1 or (receipt and as_json):
+    active_modes = int(outline) + int(receipt) + int(xray) + int(write_baseline is not None)
+    if (
+        not paths
+        or active_modes > 1
+        or (receipt and as_json)
+        or (write_baseline is not None and baseline_path is not None)
+    ):
         return None
     return EngineOptions(
         paths=tuple(paths),
@@ -416,6 +515,8 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         receipt=receipt,
         xray=xray,
         changed_ref=changed_ref,
+        write_baseline=write_baseline,
+        baseline_path=baseline_path,
     )
 
 
