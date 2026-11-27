@@ -7,6 +7,7 @@ from typing import Any
 from tree_sitter_language_pack import get_parser
 
 from engine.ast_collect import collect_block_functions, collect_member_containers, collect_top_functions
+from engine.debt_checks import check_debt_rules
 from engine.leaf_dedup import check_duplicate_leaves
 from engine.models import (
     GAMING_NAME_PATTERN,
@@ -48,20 +49,26 @@ def analyze_source(
     if not is_svelte_path(file_path):
         spec = spec_for_path(file_path)
         return _analyze_with_spec(source, file_path, spec=spec, require_tier_tags=require_tier_tags) if spec is not None else []
-    from engine.svelte import extract_svelte_scripts
+    from engine.svelte import extract_svelte_non_script_text, extract_svelte_scripts
 
+    blocks = extract_svelte_scripts(source, file_path)
+    markup_text = extract_svelte_non_script_text(source) if blocks else ""
     violations: list[Violation] = []
-    for block in extract_svelte_scripts(source, file_path):
+    for idx, block in enumerate(blocks):
         block_spec = spec_for_language(block.lang)
-        if block_spec is not None:
-            violations.extend(
-                _analyze_with_spec(
-                    block.padded_source,
-                    file_path,
-                    spec=block_spec,
-                    require_tier_tags=require_tier_tags,
-                )
+        if block_spec is None:
+            continue
+        sibling_text = "\n".join(other.padded_source for other_idx, other in enumerate(blocks) if other_idx != idx)
+        external_text = f"{markup_text}\n{sibling_text}".strip()
+        violations.extend(
+            _analyze_with_spec(
+                block.padded_source,
+                file_path,
+                spec=block_spec,
+                require_tier_tags=require_tier_tags,
+                external_text=external_text,
             )
+        )
     return sorted(violations, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
 
 
@@ -86,7 +93,12 @@ def outline_source(source: str, file_path: str) -> list[dict[str, Any]]:
 
 # [L1]
 def _analyze_with_spec(
-    source: str, file_path: str, *, spec: LanguageSpec, require_tier_tags: bool
+    source: str,
+    file_path: str,
+    *,
+    spec: LanguageSpec,
+    require_tier_tags: bool,
+    external_text: str = "",
 ) -> list[Violation]:
     parser = get_parser(spec.name)
     source_bytes = source.encode("utf-8")
@@ -127,6 +139,15 @@ def _analyze_with_spec(
         )
         + check_function_rules(all_functions, spec, file_path)
         + check_type_complexity(all_functions, source_bytes, file_path, spec=spec)
+        + check_debt_rules(
+            tree.root_node,
+            source_bytes,
+            top_functions,
+            spec=spec,
+            file_path=file_path,
+            call_graph=call_graph,
+            external_text=external_text,
+        )
         + check_module_size_and_packing(
             raw_lines, tree.root_node, file_path,
             fn_count=len(all_functions), comment_lines=comment_lines, directives=directives,

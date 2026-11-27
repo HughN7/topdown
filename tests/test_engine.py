@@ -1392,7 +1392,7 @@ class TestUniversalEngine(unittest.TestCase):
                 "}\n\n"
                 "export async function cleanFn(items: Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n"
                 "  type LocalRow = [number, number, number, number];\n"
-                "  const castVal = items as unknown as [number, number, number, number];\n"
+                "  const castVal = items as [number, number, number, number];\n"
                 "  return items;\n"
                 "}\n",
                 2,

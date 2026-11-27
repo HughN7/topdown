@@ -325,6 +325,7 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             "    return count + 1;\n"
             "  }\n"
             "</script>\n"
+            "<p>{runMain(1)}</p>\n"
         )
         js_viols = analyze_source(plain_js, "Plain.svelte")
         self.assertEqual([(viol.line, viol.rule) for viol in js_viols], [(2, "CANON-01"), (5, "CANON-01")])

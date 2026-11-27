@@ -49,6 +49,19 @@ def extract_svelte_scripts(source: str, file_path: str) -> list[SvelteScriptBloc
     return blocks
 
 
+# [L1]
+def extract_svelte_non_script_text(source: str) -> str:
+    """Extract Svelte template markup text outside <script>, <style>, and HTML comments."""
+    source_bytes = source.encode("utf-8")
+    tree = get_parser("svelte").parse(source_bytes)
+    parts = [
+        source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+        for node in tree.root_node.children
+        if node.type not in {"script_element", "style_element", "comment"}
+    ]
+    return "\n".join(parts)
+
+
 # [L2]
 def build_script_block(script_node: Any, file_path: str) -> SvelteScriptBlock:
     """Build a coordinate-padded SvelteScriptBlock and validate its JS/TS syntax."""
