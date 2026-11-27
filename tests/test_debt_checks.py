@@ -176,6 +176,201 @@ class TestDebtChecks(unittest.TestCase):
         ts_dead = [v for v in analyze_source(ts_src, "src/mapper.ts") if v.category == "dead-private"]
         self.assertEqual([v.message.split("'")[1] for v in ts_dead], ["_deadTs"])
 
+    def test_stale_waiver_strict_scoping_and_boundary_order(self) -> None:
+        from engine.analyzer import analyze_source
+        from engine.boundaries import BoundaryConfig, check_file_boundaries
+
+        stale_py = (
+            '# topdown-ignore(CANON-01, reason="small file")\n'
+            '# topdown-ignore(CANON-05, reason="old")\n'
+            "def clean_fn(x: int) -> int:\n"
+            "    return x + 1\n\n"
+            '# topdown-ignore(LLM-08, reason="old")\n'
+            "def other_fn(x: int) -> int:\n"
+            "    return x + 2\n"
+        )
+        stale_viols = [v for v in analyze_source(stale_py, "src/stale.py") if v.rule == "CANON-08"]
+        self.assertEqual(
+            [(v.line, v.rule, v.category) for v in stale_viols],
+            [
+                (1, "CANON-08", "stale-waiver"),
+                (2, "CANON-08", "stale-waiver"),
+                (6, "CANON-08", "stale-waiver"),
+            ],
+        )
+
+        unscoped_py = (
+            '# topdown-ignore(CANON-03, reason="manual")\n'
+            '# topdown-ignore(CANON-03/arity, reason="manual")\n'
+            '# topdown-ignore(LLM-02, reason="manual")\n'
+            '# topdown-ignore(LLM-03, reason="manual")\n'
+            '# topdown-ignore(LLM-07, reason="manual")\n'
+            '# topdown-ignore(CANON-02/bogus, reason="manual")\n'
+            '# topdown-ignore(reason="wildcard")\n'
+            "def clean_fn(x: int) -> int:\n"
+            "    return x + 1\n"
+        )
+        self.assertEqual(analyze_source(unscoped_py, "src/unscoped.py"), [])
+
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            pure_file = root / "src" / "domain" / "calc.py"
+            shell_file = root / "src" / "adapters" / "io.py"
+            other_file = root / "src" / "misc" / "helper.py"
+            for path in (pure_file, shell_file, other_file):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("", encoding="utf-8")
+            cfg = BoundaryConfig(
+                root_dir=root,
+                pure_dirs=("src/domain",),
+                shell_dirs=("src/adapters",),
+                extra_io_imports=(),
+                use_default_io_imports=True,
+            )
+            benign_pure = '# topdown-ignore(CANON-02, reason="benign")\nimport math\n'
+            active_pure = '# topdown-ignore(CANON-02, reason="adapter")\nimport httpx\n'
+            bogus_pure = '# topdown-ignore(CANON-02/bogus, reason="bogus")\nimport math\n'
+            outside_src = '# topdown-ignore(CANON-02, reason="outside pure")\nimport math\n'
+
+            benign_viols = check_file_boundaries(benign_pure, pure_file, cfg)
+            self.assertEqual(
+                [(v.line, v.rule, v.category) for v in benign_viols],
+                [(1, "CANON-08", "stale-waiver")],
+            )
+            self.assertEqual(check_file_boundaries(active_pure, pure_file, cfg), [])
+            self.assertEqual(check_file_boundaries(bogus_pure, pure_file, cfg), [])
+            self.assertEqual(check_file_boundaries(outside_src, shell_file, cfg), [])
+            self.assertEqual(check_file_boundaries(outside_src, other_file, cfg), [])
+
+    def test_exhaustive_dirs_opt_in_and_receipt_hotspots(self) -> None:
+        import subprocess
+        import tempfile
+
+        from engine.boundaries import BoundaryConfig, check_file_boundaries, load_boundary_config
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            (root / "topdown.toml").write_text(
+                '[boundaries]\npure_dirs = ["src/domain"]\nshell_dirs = ["src/adapters"]\n',
+                encoding="utf-8",
+            )
+            setup_py = root / "setup.py"
+            test_py = root / "tests" / "test_foo.py"
+            domain_py = root / "src" / "domain" / "ok.py"
+            adapter_py = root / "src" / "adapters" / "ok.py"
+            rogue_py = root / "src" / "rogue" / "file.py"
+            waived_py = root / "src" / "rogue" / "waived.py"
+            waived_rule_py = root / "src" / "rogue" / "waived_rule.py"
+            stale_mapped_py = root / "src" / "domain" / "stale_unmapped.py"
+            for path in (setup_py, test_py, domain_py, adapter_py, rogue_py, waived_py, waived_rule_py, stale_mapped_py):
+                path.parent.mkdir(parents=True, exist_ok=True)
+
+            clean_fn = "def add_one(x: int) -> int:\n    return x + 1\n"
+            setup_py.write_text(clean_fn, encoding="utf-8")
+            test_py.write_text(clean_fn, encoding="utf-8")
+            domain_py.write_text(clean_fn, encoding="utf-8")
+            adapter_py.write_text(clean_fn, encoding="utf-8")
+            rogue_py.write_text(clean_fn, encoding="utf-8")
+            waived_py.write_text('# topdown-ignore(CANON-02/unmapped-dir, reason="legacy")\n' + clean_fn, encoding="utf-8")
+            waived_rule_py.write_text('# topdown-ignore(CANON-02, reason="legacy")\n' + clean_fn, encoding="utf-8")
+            stale_mapped_py.write_text(
+                '# topdown-ignore(CANON-02/unmapped-dir, reason="stale")\n' + clean_fn, encoding="utf-8"
+            )
+
+            default_cfg, err = load_boundary_config(root, None)
+            self.assertIsNone(err)
+            assert default_cfg is not None
+            self.assertFalse(default_cfg.exhaustive_dirs)
+            self.assertEqual(check_file_boundaries(clean_fn, rogue_py, default_cfg), [])
+
+            (root / "topdown.toml").write_text(
+                '[boundaries]\nexhaustive_dirs = true\npure_dirs = ["src/domain"]\nshell_dirs = ["src/adapters"]\n',
+                encoding="utf-8",
+            )
+            ex_cfg, ex_err = load_boundary_config(root, None)
+            self.assertIsNone(ex_err)
+            assert isinstance(ex_cfg, BoundaryConfig)
+            self.assertTrue(ex_cfg.exhaustive_dirs)
+            self.assertEqual(check_file_boundaries(clean_fn, setup_py, ex_cfg), [])
+            self.assertEqual(check_file_boundaries(clean_fn, test_py, ex_cfg), [])
+            self.assertEqual(check_file_boundaries(clean_fn, domain_py, ex_cfg), [])
+            self.assertEqual(check_file_boundaries(clean_fn, adapter_py, ex_cfg), [])
+            self.assertEqual(
+                [(v.line, v.rule, v.category) for v in check_file_boundaries(clean_fn, rogue_py, ex_cfg)],
+                [(1, "CANON-02", "unmapped-dir")],
+            )
+            self.assertEqual(
+                check_file_boundaries(waived_py.read_text(encoding="utf-8"), waived_py, ex_cfg),
+                [],
+            )
+            self.assertEqual(
+                check_file_boundaries(waived_rule_py.read_text(encoding="utf-8"), waived_rule_py, ex_cfg),
+                [],
+            )
+            self.assertEqual(
+                [
+                    (v.line, v.rule, v.category)
+                    for v in check_file_boundaries(stale_mapped_py.read_text(encoding="utf-8"), stale_mapped_py, ex_cfg)
+                ],
+                [(1, "CANON-08", "stale-waiver")],
+            )
+
+            bad_toml = root / "bad_exhaustive.toml"
+            bad_toml.write_text('[boundaries]\nexhaustive_dirs = "true"\n', encoding="utf-8")
+            bad_cfg, bad_err = load_boundary_config(root, bad_toml)
+            self.assertIsNone(bad_cfg)
+            self.assertIsNotNone(bad_err)
+            assert bad_err is not None
+            self.assertIn("exhaustive_dirs", bad_err)
+            self.assertIn("boolean", bad_err)
+
+            clean_receipt = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(domain_py)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(clean_receipt.returncode, 0, msg=clean_receipt.stderr + clean_receipt.stdout)
+            self.assertNotIn("Complexity Hotspots", clean_receipt.stdout)
+
+            (root / "topdown.toml").write_text(
+                '[boundaries]\nexhaustive_dirs = true\nshell_dirs = ["src/adapters"]\n',
+                encoding="utf-8",
+            )
+            ex_only_receipt = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(adapter_py)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(ex_only_receipt.returncode, 0, msg=ex_only_receipt.stderr + ex_only_receipt.stdout)
+            self.assertIn(
+                "| **Boundary Integrity (`CANON-02`)** | PASS | 0 CANON-02 violations |",
+                ex_only_receipt.stdout,
+            )
+
+            branches = "\n".join(f"    if x == {i} and y > {i}:\n        return {i}" for i in range(6))
+            branchy_py = root / "src" / "adapters" / "branchy.py"
+            branchy_py.write_text(
+                f"# [L2] Branchy\ndef branchy(x: int, y: int) -> int:\n{branches}\n    return 0\n",
+                encoding="utf-8",
+            )
+            hotspot_receipt = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--receipt", str(branchy_py)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(hotspot_receipt.returncode, 0, msg=hotspot_receipt.stderr + hotspot_receipt.stdout)
+            hotspot_lines = hotspot_receipt.stdout.splitlines()
+            surf_idx = next(idx for idx, line in enumerate(hotspot_lines) if "**Verification Surface**" in line)
+            self.assertEqual(
+                hotspot_lines[surf_idx + 1],
+                "| **Complexity Hotspots (`CC > 10`)** | Advisory | 1 functions across 1 files (max CC=13) |",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

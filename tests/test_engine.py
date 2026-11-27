@@ -565,8 +565,8 @@ class TestUniversalEngine(unittest.TestCase):
         )
         same_line_close_no_leak = (
             '// topdown-ignore(CANON-05, reason="only first")\n'
-            "export function first(): number {\n"
-            "  return 1;\n"
+            "export function first(flagA: boolean, flagB: boolean, flagC: boolean): number {\n"
+            "  if (flagA) { if (flagB) { if (flagC) { return 1; } } }\n"
             "} export function second(flagA: boolean, flagB: boolean, flagC: boolean): number {\n"
             "  if (flagA) { if (flagB) { if (flagC) { return 1; } } }\n"
             "  return 0;\n"

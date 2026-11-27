@@ -46,14 +46,16 @@ class ReceiptStats:
     coverage: CoverageStats
     changed_filter: str | None = None
     surfaces: tuple[object, ...] = ()
+    cc_hotspots: tuple[object, ...] = ()
 
 
 class TargetAnalysis(NamedTuple):
-    """Collected structural violations, waiver count, and surface signals for a scan."""
+    """Collected structural violations, waiver count, surface signals, and CC hotspots for a scan."""
 
     violations: list[object]
     waivers: int
     surfaces: tuple[object, ...]
+    cc_hotspots: tuple[object, ...] = ()
 
 
 # [L0]
@@ -108,11 +110,12 @@ def main() -> int:
         receipt_stats = ReceiptStats(
             files_checked=coverage.files_checked,
             waivers=analysis.waivers,
-            boundaries_enabled=boundary_cfg is not None and bool(boundary_cfg.pure_dirs),
+            boundaries_enabled=boundary_cfg is not None and (bool(boundary_cfg.pure_dirs) or boundary_cfg.exhaustive_dirs),
             pure_dirs_count=len(boundary_cfg.pure_dirs) if boundary_cfg is not None else 0,
             coverage=coverage,
             changed_filter=options.changed_ref,
             surfaces=analysis.surfaces,
+            cc_hotspots=analysis.cc_hotspots,
         )
         print(format_verification_receipt(receipt_stats, analysis.violations))
     else:
@@ -228,16 +231,20 @@ def analyze_target_files(
     from engine.svelte import SvelteParseError
 
     surface_collector = None
+    hotspot_collector = None
     if collect_surfaces:
+        from engine.debt_checks import collect_file_cc_hotspots
         from engine.surface import collect_file_surface
 
         surface_collector = collect_file_surface
+        hotspot_collector = collect_file_cc_hotspots
     cfg = boundary_cfg if isinstance(boundary_cfg, BoundaryConfig) else None
     require_tier_tags = cfg.require_tier_tags if cfg is not None else True
-    has_boundaries = cfg is not None and bool(cfg.pure_dirs)
+    has_boundaries = cfg is not None and (bool(cfg.pure_dirs) or cfg.exhaustive_dirs)
     all_violations: list[object] = []
     waiver_count = 0
     surfaces: list[object] = []
+    cc_hotspots: list[object] = []
     for file_path in targets.files:
         try:
             source_text = file_path.read_text(encoding="utf-8")
@@ -251,13 +258,15 @@ def analyze_target_files(
             waiver_count += count_waiver_comments(source_text) if count_waivers else 0
             surface_entry = surface_collector(source_text, file_path, cfg) if surface_collector is not None else None
             surfaces.extend((surface_entry,) if surface_entry is not None else ())
+            hotspot_entries, _ = hotspot_collector(source_text, str(file_path)) if hotspot_collector is not None else ((), 0.0)
+            cc_hotspots.extend(hotspot_entries)
         except (OSError, UnicodeDecodeError) as exc:
             return TargetAnalysis([], 0, ()), f"Error reading {file_path}: {exc}"
         except SvelteParseError as exc:
             return TargetAnalysis([], 0, ()), str(exc)
         except Exception as exc:
             return TargetAnalysis([], 0, ()), f"Engine error on {file_path}: {exc}"
-    return TargetAnalysis(all_violations, waiver_count, tuple(surfaces)), None
+    return TargetAnalysis(all_violations, waiver_count, tuple(surfaces), tuple(cc_hotspots)), None
 
 
 # [L1]
@@ -265,13 +274,13 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
     from engine.surface import FileSurface, classify_verification_surface
 
     boundary_violations = [entry for entry in violations if getattr(entry, "rule", "") == "CANON-02"]
+    scope = f" across {stats.pure_dirs_count} pure_dirs" if stats.pure_dirs_count > 0 else ""
     if boundary_violations:
         boundary_status = "FAIL"
-        scope = f" across {stats.pure_dirs_count} pure_dirs" if stats.pure_dirs_count > 0 else ""
         boundary_detail = f"{len(boundary_violations)} CANON-02 violations{scope}"
     elif stats.boundaries_enabled:
         boundary_status = "PASS"
-        boundary_detail = f"0 CANON-02 violations across {stats.pure_dirs_count} pure_dirs"
+        boundary_detail = f"0 CANON-02 violations{scope}"
     else:
         boundary_status = "Opt-in"
         boundary_detail = "No pure_dirs configured in topdown.toml"
@@ -292,8 +301,11 @@ def format_verification_receipt(stats: ReceiptStats, violations: list[object]) -
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | Explicit `topdown-ignore` annotations across checked files |",
         f"| **Boundary Integrity (`CANON-02`)** | {boundary_status} | {boundary_detail} |",
         f"| **Verification Surface** | {surface_status} | {surface_detail} |",
-        f"| **Not Statically Verified** | Advisory | {not_proven_detail} |",
     ]
+    hotspot_row = format_hotspot_receipt_row(stats.cc_hotspots)
+    if hotspot_row is not None:
+        lines.append(hotspot_row)
+    lines.append(f"| **Not Statically Verified** | Advisory | {not_proven_detail} |")
     if violations:
         lines.extend(["", "### Violations", ""])
         for entry in violations:
@@ -404,6 +416,23 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         receipt=receipt,
         xray=xray,
         changed_ref=changed_ref,
+    )
+
+
+# [L3]
+def format_hotspot_receipt_row(cc_hotspots: tuple[object, ...]) -> str | None:
+    if not cc_hotspots:
+        return None
+    from engine.debt_checks import CcHotspot
+
+    typed_hotspots = tuple(entry for entry in cc_hotspots if isinstance(entry, CcHotspot))
+    if not typed_hotspots:
+        return None
+    hotspot_files = len({entry.path for entry in typed_hotspots})
+    max_cc = max(entry.cc for entry in typed_hotspots)
+    return (
+        f"| **Complexity Hotspots (`CC > 10`)** | Advisory | "
+        f"{len(typed_hotspots)} functions across {hotspot_files} files (max CC={max_cc}) |"
     )
 
 

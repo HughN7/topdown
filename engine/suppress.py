@@ -28,6 +28,18 @@ DEFAULT_HEADER_NOISE_PATTERN = re.compile(
     r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`|/\*[\s\S]*?\*/|//.*'
 )
 HEADER_PAIR_MAP = {"]": "[", ")": "(", "}": "{"}
+ENGINE_AST_WAIVER_RULES = frozenset({
+    "CANON-01",
+    "CANON-03/tuple-width",
+    "CANON-03/generic-depth",
+    "CANON-03/type-laundering",
+    "CANON-05",
+    "LLM-05",
+    "LLM-06",
+    "LLM-06/unlinked-todo",
+    "LLM-06/dead-private",
+    "LLM-08",
+})
 
 
 # [L3] Extract Ignore Directives
@@ -99,7 +111,7 @@ def collect_tree_comment_lines(
     return raw_line_comments & standalone, standalone
 
 
-# [L2] Filter Waived Violations
+# [L1] Filter Waived Violations
 def filter_suppressed(
     violations: list[Violation],
     top_functions: list[FunctionEntry],
@@ -109,6 +121,27 @@ def filter_suppressed(
     comment_lines: set[int],
     lang_name: str,
 ) -> list[Violation]:
+    kept, _ = filter_suppressed_with_hits(
+        violations,
+        top_functions,
+        directives,
+        raw_lines=raw_lines,
+        comment_lines=comment_lines,
+        lang_name=lang_name,
+    )
+    return kept
+
+
+# [L2] Filter Waived Violations With Hit Lines
+def filter_suppressed_with_hits(
+    violations: list[Violation],
+    top_functions: list[FunctionEntry],
+    directives: dict[int, IgnoreDirective],
+    *,
+    raw_lines: list[str],
+    comment_lines: set[int],
+    lang_name: str,
+) -> tuple[list[Violation], frozenset[int]]:
     fn_anchors = [
         (
             outer,
@@ -145,6 +178,7 @@ def filter_suppressed(
         span_headers.append(SpanHeader(outer, fn_entry.end_line, header_lines))
     decl_start_lines = {span.outer_start_line for span in span_headers} | {fn_entry.start_line for fn_entry in top_functions}
     kept: list[Violation] = []
+    used_lines: set[int] = set()
     for entry in violations:
         span_lines = {
             line_num
@@ -159,14 +193,16 @@ def filter_suppressed(
             else set()
         )
         candidate_lines = {entry.line} | prev_comment | span_lines
-        is_suppressed = any(
-            (directive := directives.get(check_line)) is not None
-            and matches_ignore_rule(entry, directive)
+        matched_lines = [
+            check_line
             for check_line in candidate_lines
-        )
-        if not is_suppressed:
+            if (directive := directives.get(check_line)) is not None and matches_ignore_rule(entry, directive)
+        ]
+        if matched_lines:
+            used_lines.update(matched_lines)
+        else:
             kept.append(entry)
-    return kept
+    return kept, frozenset(used_lines)
 
 
 # [L3] Collect Contiguous Header Lines
@@ -243,3 +279,29 @@ def matches_ignore_rule(entry: Violation, directive: IgnoreDirective) -> bool:
     if entry.rule in directive.rules:
         return True
     return bool(entry.category) and f"{entry.rule}/{entry.category}" in directive.rules
+
+
+# [L3] Collect Stale Waiver Violations
+def collect_stale_waiver_violations(
+    directives: dict[int, IgnoreDirective],
+    used_lines: frozenset[int],
+    *,
+    evaluated_rules: frozenset[str],
+    file_path: str,
+) -> list[Violation]:
+    return [
+        Violation(
+            file_path,
+            line_no,
+            "CANON-08",
+            f"Unused topdown-ignore({', '.join(sorted(directive.rules))}) waiver -> remove stale override.",
+            category="stale-waiver",
+            confidence="structural",
+        )
+        for line_no, directive in sorted(directives.items())
+        if directive.has_reason
+        and not directive.is_wildcard
+        and bool(directive.rules)
+        and directive.rules <= evaluated_rules
+        and line_no not in used_lines
+    ]

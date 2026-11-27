@@ -24,10 +24,12 @@ from engine.models import (
 )
 from engine.specs import LanguageSpec, is_svelte_path, spec_for_language, spec_for_path
 from engine.suppress import (
+    ENGINE_AST_WAIVER_RULES,
     collect_contiguous_header_lines,
+    collect_stale_waiver_violations,
     collect_tree_comment_lines,
     extract_ignore_directives,
-    filter_suppressed,
+    filter_suppressed_with_hits,
 )
 from engine.tier_graph import (
     check_order_and_depth,
@@ -123,6 +125,10 @@ def _analyze_with_spec(
         spec=spec, comment_sets=(line_comment_lines, comment_lines), extra_end_lines=extra_ends,
     )
     tier_state: TierState = (call_graph, declared_tags)
+    module_violations, used_preamble_lines = check_module_size_and_packing(
+        raw_lines, tree.root_node, file_path,
+        fn_count=len(all_functions), comment_lines=comment_lines, directives=directives,
+    )
     raw_violations = (
         multi_tag_violations
         + check_order_and_depth(top_functions, source_bytes, spec=spec, file_path=file_path)
@@ -148,16 +154,22 @@ def _analyze_with_spec(
             call_graph=call_graph,
             external_text=external_text,
         )
-        + check_module_size_and_packing(
-            raw_lines, tree.root_node, file_path,
-            fn_count=len(all_functions), comment_lines=comment_lines, directives=directives,
-        )
+        + module_violations
     )
-    kept = filter_suppressed(
+    kept, used_lines = filter_suppressed_with_hits(
         raw_violations, all_functions, directives,
         raw_lines=raw_lines, comment_lines=comment_lines, lang_name=spec.name,
     )
-    return sorted(ignore_violations + kept, key=lambda entry: (entry.line, entry.rule, entry.category or ""))
+    stale_violations = collect_stale_waiver_violations(
+        directives,
+        used_lines | used_preamble_lines,
+        evaluated_rules=ENGINE_AST_WAIVER_RULES,
+        file_path=file_path,
+    )
+    return sorted(
+        ignore_violations + kept + stale_violations,
+        key=lambda entry: (entry.line, entry.rule, entry.category or ""),
+    )
 
 
 # [L1]
@@ -265,19 +277,23 @@ def check_module_size_and_packing(
     fn_count: int,
     comment_lines: set[int],
     directives: dict[int, IgnoreDirective],
-) -> list[Violation]:
+) -> tuple[list[Violation], frozenset[int]]:
     violations: list[Violation] = []
+    used_preamble_lines: set[int] = set()
     if not TEST_PATH_PATTERN.search(file_path):
         code_lines = sum(1 for idx, line in enumerate(raw_lines, start=1) if line.strip() and idx not in comment_lines)
         first_code_line = next(
             (idx for idx, line in enumerate(raw_lines, start=1) if line.strip() and idx not in comment_lines),
             len(raw_lines) + 1,
         )
-        has_waiver = any(
-            line_no < first_code_line and directive.has_reason and (directive.is_wildcard or "CANON-01" in directive.rules)
+        preamble_lines = {
+            line_no
             for line_no, directive in directives.items()
-        )
-        if code_lines > MAX_MODULE_CODE_LINES and fn_count > MAX_MODULE_FUNCTIONS and not has_waiver:
+            if line_no < first_code_line and directive.has_reason and (directive.is_wildcard or "CANON-01" in directive.rules)
+        }
+        if code_lines > MAX_MODULE_CODE_LINES and fn_count > MAX_MODULE_FUNCTIONS and preamble_lines:
+            used_preamble_lines.update(preamble_lines)
+        elif code_lines > MAX_MODULE_CODE_LINES and fn_count > MAX_MODULE_FUNCTIONS:
             violations.append(
                 Violation(
                     file_path,
@@ -317,7 +333,7 @@ def check_module_size_and_packing(
         for line_no, count in sorted(cond_counts.items())
         if count >= 2 and line_no not in packed_lines
     )
-    return violations
+    return violations, frozenset(used_preamble_lines)
 
 
 # [L3] Inspect Function Body Nesting
