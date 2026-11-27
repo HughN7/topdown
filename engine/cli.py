@@ -37,6 +37,7 @@ class EngineOptions:
     outline: bool = False
     receipt: bool = False
     xray: bool = False
+    refactor_plan: bool = False
     changed_ref: str | None = None
     write_baseline: Path | None = None
     baseline_path: Path | None = None
@@ -72,7 +73,7 @@ def main() -> int:
     options = parse_cli_args(sys.argv[1:])
     if options is None:
         print(
-            "Usage: topdown [init ...] | [rules [--list] [<pack> ...]] | [hook [--always]] | [setup ...] | [uninstall ...] | [--json] [--outline] [--receipt] [--xray] [--changed[=<ref>]] [--baseline <file>] [--write-baseline <file>] [--config topdown.toml] <path> [...]",
+            "Usage: topdown [init ...] | [rules [--list] [<pack> ...]] | [hook [--always]] | [setup ...] | [uninstall ...] | [--json] [--outline] [--receipt] [--xray] [--refactor-plan] [--changed[=<ref>]] [--baseline <file>] [--write-baseline <file>] [--config topdown.toml] <path> [...]",
             file=sys.stderr,
         )
         return 2
@@ -100,6 +101,17 @@ def main() -> int:
         if baseline_err is not None or baseline_counts is None:
             print(baseline_err or f"Invalid baseline file: {options.baseline_path}", file=sys.stderr)
             return 2
+    if options.refactor_plan:
+        from engine.refactor_plan import run_engine_refactor_plan
+
+        return run_engine_refactor_plan(
+            options.paths,
+            boundary_cfg,
+            first_target=first_target,
+            as_json=options.as_json,
+            changed_ref=options.changed_ref,
+            baseline_counts=baseline_counts,
+        )
     targets, coverage, target_error = resolve_scan_targets(options, boundary_cfg, first_target)
     if target_error is not None or targets is None or coverage is None:
         print(target_error or "Failed to resolve scan targets.", file=sys.stderr)
@@ -453,6 +465,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
     outline = False
     receipt = False
     xray = False
+    refactor_plan = False
     changed_ref: str | None = None
     config_path: Path | None = None
     write_baseline: Path | None = None
@@ -469,6 +482,8 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
             receipt = True
         elif token == "--xray":
             xray = True
+        elif token == "--refactor-plan":
+            refactor_plan = True
         elif token == "--changed":
             changed_ref = "HEAD"
         elif token.startswith("--changed=") and not token[len("--changed=") :].strip():
@@ -499,7 +514,9 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         else:
             paths.append(token)
         idx += 1
-    active_modes = int(outline) + int(receipt) + int(xray) + int(write_baseline is not None)
+    active_modes = (
+        int(outline) + int(receipt) + int(xray) + int(refactor_plan) + int(write_baseline is not None)
+    )
     if (
         not paths
         or active_modes > 1
@@ -514,6 +531,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         outline=outline,
         receipt=receipt,
         xray=xray,
+        refactor_plan=refactor_plan,
         changed_ref=changed_ref,
         write_baseline=write_baseline,
         baseline_path=baseline_path,
