@@ -31,8 +31,8 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 | **Languages** | [`languages/`](languages/) | Idiom mappings + runnable linter configs (see support matrix below). |
 | **Zones** | [`zones/`](zones/) | Optional directory-scoped rule overrides—either **relaxing** rules where framework/systems mechanics require it ([`frontend-ui.md`](zones/frontend-ui.md), [`svelte-state.md`](zones/svelte-state.md), [`systems-hotpath.md`](zones/systems-hotpath.md)), **tightening** them for high-stakes paths ([`security-critical.md`](zones/security-critical.md)), or isolating throwaway spikes ([`prototype.md`](zones/prototype.md)). |
 | **Enforcement** | [`enforcement/`](enforcement/) | Zero-dependency Tier-1 hooks (`check_python.py`, `check_ts.mjs`, `check_rust.py`), `run_hook.py` (`PostToolUse` dispatcher with `node` → `bun` fallback), and PR escape-hatch workflow. |
-| **Guides** | [`guides/refactor-preflight.md`](guides/refactor-preflight.md) | Refactor preflight checklist: boundary inventory, adversarial lifecycle triggers, layer-isolated edits, and matching-surface verification. |
-| **Skills** | [`skills/`](skills/) | Progressive-disclosure daily workflow ([`skills/topdown/`](skills/topdown/SKILL.md)) and PR/legacy audit ([`skills/topdown-review/`](skills/topdown-review/SKILL.md)) skills; `topdown setup` bundles `./references/` rule packs and guides automatically into installed `topdown` skill folders. |
+| **Guides** | [`guides/refactor-preflight.md`](guides/refactor-preflight.md), [`guides/full-refactor.md`](guides/full-refactor.md) | Preflight boundary/lifecycle checklist + 4-phase leaf-first full-repo refactor workflow (`Phase 0`–`Phase 3`). |
+| **Skills** | [`skills/`](skills/) | Progressive-disclosure daily workflow ([`skills/topdown/`](skills/topdown/SKILL.md)), PR/legacy audit ([`skills/topdown-review/`](skills/topdown-review/SKILL.md)), and full-repo refactor ([`skills/topdown-refactor/`](skills/topdown-refactor/SKILL.md)) skills; `topdown setup` bundles `./references/` packs for `topdown` and `topdown-review` while `topdown-refactor` loads packs via `topdown rules`. |
 
 ### Language Support Matrix
 
@@ -68,18 +68,24 @@ topdown src/                                        # AST checks across all 5 la
 topdown --changed src/                              # Incremental adoption: check only git-changed files vs. HEAD (or --changed=<ref>)
 topdown --outline src/                              # 1-second module outline ([L0..L3] tiers, spans, callers/callees)
 topdown --xray src/                                 # Cross-boundary X-Ray: imports [io], await lines, error sites, unknown edges
+topdown --refactor-plan [--json] src/               # Local-import DAG, Tarjan SCC cycles, leaf-first phases, CC > 10 hotspots
+topdown --write-baseline .topdown-baseline.json src/ # Snapshot preexisting violations into a line-shift-resilient multiset baseline
+topdown --baseline .topdown-baseline.json src/      # Ratchet checks against a baseline (suppresses preexisting multiset counts)
 topdown --receipt src/                              # Deterministic Markdown PR verification receipt with Verification Surface
 topdown --config topdown.toml src/                  # Adds opt-in cross-file CANON-02 I/O boundary checks
 ```
 
 Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files or zero-supported-file scans (`check_ts.mjs` rejects explicit unsupported inputs and empty directory scans with exit `2` too). Directory walks automatically skip harness/build directories such as `.claude`, `.cursor`, and `.codex` (alongside `.git`, `node_modules`, `.venv`), while explicit file arguments still scan directly. Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture with zero external runtime dependencies). For contributors: standalone scripts in `enforcement/` stay frozen as zero-dependency single-file hooks (`Tier 1`), while new multi-language rules and repo-wide CLI workflows live in `engine/` (`Tier 2`; see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
-- **Incremental adoption (`--changed` / `--changed=<ref>`):** Scope checks, `--outline`, `--xray`, or `--receipt` to files changed in git (committed since `<ref>` plus uncommitted/untracked changes; bare `--changed` defaults to `HEAD`) so legacy files stay untouched until edited.
+- **Incremental adoption (`--changed` / `--changed=<ref>`):** Scope checks, `--outline`, `--xray`, `--refactor-plan`, or `--receipt` to files changed in git (committed since `<ref>` plus uncommitted/untracked changes; bare `--changed` defaults to `HEAD`) so legacy files stay untouched until edited.
+- **Full-repo refactor planner (`--refactor-plan` / `--refactor-plan --json`):** Builds the intra-repo local-import DAG, flags import cycles via Tarjan SCC (`Cycles:`), sequences files into a leaf-first `[Phase N]` queue, highlights `CC > 10` complexity hotspots (`cc_hotspots`), summarizes X-Ray & `Verification Surface` status, and emits `Phase 3 Dead-Code Verify` commands. See [`guides/full-refactor.md`](guides/full-refactor.md) and [`skills/topdown-refactor/SKILL.md`](skills/topdown-refactor/SKILL.md).
+- **Baseline ratchet (`--write-baseline <path>`, `--baseline <path>`):** Records preexisting violations in a line-shift-resilient multiset JSON file (`path`, `rule`, `category`, `message`, `count`) and filters matching counts during scans, `--changed`, `--json`, `--receipt`, and `--refactor-plan` so teams can freeze legacy debt and burn it down phase by phase.
+- **High-signal debt rules:** Tier-2 `engine/` detects `CANON-08/stale-waiver` (unused `topdown-ignore` waivers), `CANON-03/type-laundering` (TS/TSX chained casts via `unknown`/`any`), `LLM-06/unlinked-todo` (`TODO`/`FIXME` comments without `#123`, `PROJ-42`, or URL links), and `LLM-06/dead-private` (unused private top-level functions).
 - **Cross-boundary X-Ray (`--xray`):** Emits per-file `[io]` imports, `is_async`, `await_lines`, `error_sites`, and `unknown_edges` / `module_unknown_edges` (timers, dynamic imports, framework lifecycle hooks, spawned tasks) in text or `--json` before refactoring stateful/async paths.
 - **Matching-surface receipt (`--receipt`):** Includes a **`Verification Surface`** row distinguishing pure `L1–L3` changes (unit/property tests suffice) from `L0`/I/O/UI/`shell_dir` changes (requires an unmocked executable run; compile-only or mocked I/O is `INCONCLUSIVE`). See [`guides/refactor-preflight.md`](guides/refactor-preflight.md).
-- **Read-only verify discovery & guided setup (`topdown init`, `topdown setup`):** `topdown init` inspects `pyproject.toml`, `package.json`, and `Cargo.toml` to emit `suggested_verify_commands` in `--json` and `Suggested verify:` in text output without writing fragile runner scripts, can upsert a managed Topdown block in `AGENTS.md` / `CLAUDE.md` (`--write-agents` / `--yes`), and delegates harness hook/skill wiring to `topdown setup`.
+- **5-language verify & dead-code discovery (`topdown init`, `--refactor-plan`):** Inspects `pyproject.toml`, `package.json`, `Cargo.toml`, `Package.swift` / `.swiftlint.yml` / `.periphery.yml`, and `go.mod` / `.golangci.yml` to surface `suggested_verify_commands` (including `vulture`, `knip`, `cargo clippy --all-targets`, `swiftlint` / `periphery`, and `golangci-lint`) without writing fragile runner scripts, can upsert a managed Topdown block in `AGENTS.md` / `CLAUDE.md` (`--write-agents` / `--yes`), and delegates harness hook/skill wiring to `topdown setup`.
 
-Inspect module layout with `--outline` (`topdown --outline`, `check_python.py --outline`, or `check_ts.mjs --outline`) before adding new helpers to avoid `LLM-08` duplicate leaves. Multi-tier non-test modules require `[L0]..[L3]` tier signposts by default (opt out via `require_tier_tags = false` in `topdown.toml`). Topdown **never assumes directory names** (`core/`, `domain/`, etc.) on external repos. Cross-file `CANON-02` checks run *only* when you explicitly declare `pure_dirs` in `topdown.toml`:
+Inspect module layout with `--outline` (`topdown --outline`, `check_python.py --outline`, or `check_ts.mjs --outline`) before adding new helpers to avoid `LLM-08` duplicate leaves. Multi-tier non-test modules require `[L0]..[L3]` tier signposts by default (opt out via `require_tier_tags = false` in `topdown.toml`). Topdown **never assumes directory names** (`core/`, `domain/`, etc.) on external repos. Cross-file `CANON-02` checks run *only* when you explicitly declare `pure_dirs` in `topdown.toml`, and `exhaustive_dirs` defaults to `false` (only when you explicitly opt in with `exhaustive_dirs = true` alongside mapped directories does `CANON-02/unmapped-dir` flag unmapped subdirectories):
 
 ```toml
 exclude_dirs = [".svelte-kit", "migrations"]   # optional: skip generated code
@@ -89,6 +95,7 @@ exclude_dirs = [".svelte-kit", "migrations"]   # optional: skip generated code
 pure_dirs = ["src/domain"]        # required to enable cross-file CANON-02 checks
 shell_dirs = ["src/adapters"]     # optional: pure_dirs cannot import from shell_dirs
 extra_io_imports = ["stripe"]     # optional: project-specific I/O packages
+# exhaustive_dirs = true          # optional opt-in (default false): flag unmapped subdirs (CANON-02/unmapped-dir)
 ```
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
@@ -204,9 +211,12 @@ Runs the checkers against the example pairs in [`examples/fixtures/`](examples/f
 | TypeScript | 4 | 0 | -4 | PASS |
 | Rust | 4 | 0 | -4 | PASS |
 
-## Legacy Codebase Audit & PR Review ([`skills/topdown-review/SKILL.md`](skills/topdown-review/SKILL.md))
+## Legacy Codebase Audit, Full Refactor & PR Review
 
-For PR reviews and legacy migrations, use the bundled [`skills/topdown-review/SKILL.md`](skills/topdown-review/SKILL.md) workflow (installed automatically by `topdown setup`) alongside [`guides/refactor-preflight.md`](guides/refactor-preflight.md). It walks through automated `topdown` scans, `--xray` boundary inspection, Load-Calibrated Complexity & `LLM-06` dead-code pruning, a Review-Loop Circuit Breaker (requiring concrete failure triggers and human escalation on churn), implicit state-machine discovery, and `--receipt` Matching-Surface proof. Or paste this concise audit prompt into your coding agent:
+- **PR & Legacy Audit ([`skills/topdown-review/SKILL.md`](skills/topdown-review/SKILL.md)):** Use alongside [`guides/refactor-preflight.md`](guides/refactor-preflight.md) for `--changed` scans, `--xray` boundary inspection, Load-Calibrated Complexity & `LLM-06` pruning, the Review-Loop Circuit Breaker, implicit state-machine discovery, and `--receipt` Matching-Surface proof.
+- **Full-Repo Refactor ([`skills/topdown-refactor/SKILL.md`](skills/topdown-refactor/SKILL.md)):** Follow [`guides/full-refactor.md`](guides/full-refactor.md) to snapshot preexisting violations (`--write-baseline`), generate the leaf-first queue (`--refactor-plan`), break Tarjan SCC `Cycles:`, climb `[Phase 0] -> L0`, tighten `[boundaries]` (`pure_dirs`, `shell_dirs`, optional `exhaustive_dirs = true`), burn down `--baseline`, run `Phase 3 Dead-Code Verify` tools, and prove on the matching `--receipt` surface.
+
+Or paste this concise audit prompt into your coding agent:
 
 ```text
 Audit this codebase using Topdown (skills/topdown-review/SKILL.md + core/base.md + matching languages/*.md and zones/*.md):
