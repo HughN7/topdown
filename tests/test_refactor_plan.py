@@ -147,7 +147,6 @@ class TestRefactorPlan(unittest.TestCase):
 
             # Leaf with CC > 10 hotspot and TODO violation
             leaf = root / "pure" / "heavy_leaf.py"
-            branches = "\n".join(f"    if flag_{idx}:" for idx in range(1, 12))
             leaf.write_text(
                 "# TODO: split me\n"
                 "def branchy(\n"

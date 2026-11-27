@@ -522,6 +522,7 @@ def parse_cli_args(raw_args: list[str]) -> EngineOptions | None:
         or active_modes > 1
         or (receipt and as_json)
         or (write_baseline is not None and baseline_path is not None)
+        or (baseline_path is not None and (outline or xray))
     ):
         return None
     return EngineOptions(

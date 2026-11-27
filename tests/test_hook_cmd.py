@@ -331,6 +331,25 @@ class TestHookCmd(unittest.TestCase):
             self.assertEqual(broken_toml_proc.stdout, "{}\n")
             self.assertIn("skipped", broken_toml_proc.stderr)
 
+    def test_hook_enforces_exhaustive_dirs_with_shell_dirs_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text(
+                '[boundaries]\nexhaustive_dirs = true\nshell_dirs = ["app"]\n',
+                encoding="utf-8",
+            )
+            unmapped_dir = root / "misc"
+            unmapped_dir.mkdir()
+            unmapped_py = unmapped_dir / "helper.py"
+            unmapped_py.write_text("# [L3]\ndef add_one(value: int) -> int:\n    return value + 1\n", encoding="utf-8")
+
+            proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(unmapped_py)}}),
+                cwd=root,
+            )
+            self.assertEqual(proc.returncode, 2, msg=proc.stderr + proc.stdout)
+            self.assertIn("CANON-02/unmapped-dir", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

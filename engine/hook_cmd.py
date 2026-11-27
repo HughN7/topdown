@@ -81,7 +81,7 @@ def analyze_and_report(
         source = target_path.read_text(encoding="utf-8")
         require_tier_tags = boundary_cfg.require_tier_tags if boundary_cfg is not None else True
         violations = analyze_source(source, str(target_path), require_tier_tags=require_tier_tags)
-        if boundary_cfg is not None and boundary_cfg.pure_dirs:
+        if boundary_cfg is not None and (bool(boundary_cfg.pure_dirs) or boundary_cfg.exhaustive_dirs):
             violations = [*violations, *check_file_boundaries(source, target_path, boundary_cfg)]
         needs_outline = any(entry.rule in OUTLINE_RULES for entry in violations)
         outline_entries = outline_source(source, str(target_path)) if needs_outline else None

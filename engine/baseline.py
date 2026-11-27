@@ -145,7 +145,10 @@ def normalize_baseline_path(raw_path: str, baseline_root: Path) -> str:
     candidate = Path(raw_posix)
     try:
         resolved_root = baseline_root.resolve()
-        target = candidate.resolve() if candidate.is_absolute() else (resolved_root / candidate).resolve()
+        if candidate.is_absolute() or candidate.exists():
+            target = candidate.resolve()
+        else:
+            target = (resolved_root / candidate).resolve()
         return target.relative_to(resolved_root).as_posix()
     except (OSError, ValueError):
         return PurePosixPath(raw_posix).as_posix()

@@ -205,6 +205,93 @@ class TestBaselineRatchet(unittest.TestCase):
             )
             self.assertEqual(conflict_proc.returncode, 2)
 
+            for unsupported_mode in ("--outline", "--xray"):
+                mode_conflict_proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "engine.cli",
+                        "--baseline",
+                        str(baseline_file),
+                        unsupported_mode,
+                        str(src),
+                    ],
+                    cwd=str(ROOT_DIR),
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(mode_conflict_proc.returncode, 2, msg=unsupported_mode)
+
+    def test_baseline_relative_vs_absolute_paths_and_subdirectory_cwd(self) -> None:
+        import os
+
+        env = {**os.environ, "PYTHONPATH": f"{ROOT_DIR}{os.pathsep}{os.environ.get('PYTHONPATH', '')}"}
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir).resolve()
+            src = root / "src"
+            src.mkdir()
+            legacy = src / "legacy.py"
+            legacy.write_text(
+                "# TODO: pre-existing\ndef f(a, b, c) -> int:\n    if a:\n        if b:\n            if c:\n                return 1\n    return 0\n",
+                encoding="utf-8",
+            )
+            baseline_file = root / ".topdown-baseline.json"
+
+            # Without topdown.toml: relative target "src/" vs absolute target str(src)
+            write_no_toml = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--write-baseline", ".topdown-baseline.json", "src/"],
+                cwd=str(root),
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(write_no_toml.returncode, 0, msg=write_no_toml.stderr)
+            abs_no_toml = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--baseline", str(baseline_file), "--json", str(src)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(abs_no_toml.returncode, 0, msg=abs_no_toml.stderr + abs_no_toml.stdout)
+            self.assertGreater(json.loads(abs_no_toml.stdout)["baseline_suppressed"], 0)
+            self.assertEqual(json.loads(abs_no_toml.stdout)["violations"], [])
+
+            # With topdown.toml at parent root: write relative "src/", check absolute str(src), check from subdir CWD
+            (root / "topdown.toml").write_text('[boundaries]\npure_dirs = ["src"]\n', encoding="utf-8")
+            write_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--write-baseline", ".topdown-baseline.json", "src/"],
+                cwd=str(root),
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(write_proc.returncode, 0, msg=write_proc.stderr)
+            payload = json.loads(baseline_file.read_text(encoding="utf-8"))
+            self.assertTrue(all(entry["path"] == "src/legacy.py" for entry in payload["entries"]))
+
+            abs_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--baseline", str(baseline_file), "--json", str(src)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(abs_proc.returncode, 0, msg=abs_proc.stderr + abs_proc.stdout)
+            abs_json = json.loads(abs_proc.stdout)
+            self.assertGreater(abs_json["baseline_suppressed"], 0)
+            self.assertEqual(abs_json["violations"], [])
+
+            sub_proc = subprocess.run(
+                [sys.executable, "-m", "engine.cli", "--baseline", "../.topdown-baseline.json", "--json", "."],
+                cwd=str(src),
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(sub_proc.returncode, 0, msg=sub_proc.stderr + sub_proc.stdout)
+            sub_json = json.loads(sub_proc.stdout)
+            self.assertGreater(sub_json["baseline_suppressed"], 0)
+            self.assertEqual(sub_json["violations"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
