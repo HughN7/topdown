@@ -6,7 +6,9 @@ and raises `typer.Exit` with its exit code; `cli.py` registers them on the app.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
+from typing import NamedTuple
 
 import typer
 
@@ -23,9 +25,20 @@ SCOPES = frozenset({"local", "global"})
 UNINSTALL_SCOPES = frozenset({"local", "global", "all"})
 CONFIG_HELP = "Path to topdown.toml."
 AGENT_HELP = "Harness(es); comma-separated or repeated."
+COMMANDS = typer.Typer(add_completion=False)
+
+
+class SetupTarget(NamedTuple):
+    """Raw `target/--scope/--agent/--home` flags shared by setup and uninstall."""
+
+    target: Path
+    scope: str | None
+    agent: list[str]
+    home: Path | None
 
 
 # [L0] `topdown config {show,enable,disable,set,reset} [key] [value]`
+@COMMANDS.command("config")
 def config_command(
     action: str = typer.Argument(..., help="show | enable | disable | set | reset"),
     key: str | None = typer.Argument(None, help="Rule id, rule/category, or setting key."),
@@ -38,6 +51,7 @@ def config_command(
 
 
 # [L0] `topdown init [dir]`
+@COMMANDS.command("init")
 def init_command(
     target: Path = typer.Argument(Path("."), help="Directory to initialize."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
@@ -83,6 +97,7 @@ def init_command(
 
 
 # [L0] `topdown setup [dir]`
+@COMMANDS.command("setup")
 def setup_command(
     target: Path = typer.Argument(Path("."), help="Repository directory."),
     scope: str | None = typer.Option(None, "--scope", help="local | global"),
@@ -97,15 +112,12 @@ def setup_command(
 ) -> None:
     """Install (or with --uninstall remove) harness hooks and skills."""
     allowed = UNINSTALL_SCOPES if uninstall else SCOPES
-    options, error = _setup_options(target, scope, agent, home, allowed=allowed)
-    if options is None:
+    base, error = _setup_options(SetupTarget(target, scope, agent, home), allowed=allowed)
+    if base is None:
         typer.echo(error, err=True)
         raise typer.Exit(EXIT_ERROR)
-    options = SetupOptions(
-        target_dir=options.target_dir,
-        home_dir=options.home_dir,
-        scope=options.scope,
-        agents=options.agents,
+    options = replace(
+        base,
         install_hooks=not no_hooks,
         install_skills=not no_skills,
         uninstall=uninstall,
@@ -118,6 +130,7 @@ def setup_command(
 
 
 # [L0] `topdown uninstall [dir]`
+@COMMANDS.command("uninstall")
 def uninstall_command(
     target: Path = typer.Argument(Path("."), help="Repository directory."),
     scope: str | None = typer.Option(None, "--scope", help="local | global | all"),
@@ -130,15 +143,12 @@ def uninstall_command(
     home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
 ) -> None:
     """Remove Topdown hooks, skills, and managed docs."""
-    base, error = _setup_options(target, scope, agent, home, allowed=UNINSTALL_SCOPES)
+    base, error = _setup_options(SetupTarget(target, scope, agent, home), allowed=UNINSTALL_SCOPES)
     if base is None:
         typer.echo(error, err=True)
         raise typer.Exit(EXIT_ERROR)
-    options = SetupOptions(
-        target_dir=base.target_dir,
-        home_dir=base.home_dir,
-        scope=base.scope,
-        agents=base.agents,
+    options = replace(
+        base,
         uninstall=True,
         dry_run=dry_run,
         yes=yes,
@@ -151,6 +161,7 @@ def uninstall_command(
 
 
 # [L0] `topdown hook [--always]` (reads the harness payload from stdin)
+@COMMANDS.command("hook")
 def hook_command(
     always: bool = typer.Option(False, "--always", help="Run even without a topdown.toml."),
 ) -> None:
@@ -159,6 +170,7 @@ def hook_command(
 
 
 # [L0] `topdown doctor`
+@COMMANDS.command("doctor")
 def doctor_command(
     config: Path | None = typer.Option(None, "--config", help=CONFIG_HELP),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable checks."),
@@ -168,6 +180,7 @@ def doctor_command(
 
 
 # [L0] `topdown rules [--list] [<pack> ...]`
+@COMMANDS.command("rules")
 def rules_command(
     packs: list[str] = typer.Argument(None, help="Rule pack names to print."),
     list_packs: bool = typer.Option(False, "--list", help="List available rule packs."),
@@ -179,19 +192,15 @@ def rules_command(
 
 # [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
 def _setup_options(
-    target: Path,
-    scope: str | None,
-    agent: list[str],
-    home: Path | None,
-    *,
-    allowed: frozenset[str] = SCOPES,
+    flags: SetupTarget, *, allowed: frozenset[str] = SCOPES
 ) -> tuple[SetupOptions | None, str | None]:
-    agents, error = _parse_agents(agent)
-    if error is None and scope is not None and scope not in allowed:
-        error = f"Invalid --scope value: {scope}"
+    agents, error = _parse_agents(flags.agent)
+    if error is None and flags.scope is not None and flags.scope not in allowed:
+        error = f"Invalid --scope value: {flags.scope}"
     if error is not None:
         return None, error
-    return SetupOptions(target, resolve_home_dir(home), scope, agents), None
+    options = SetupOptions(flags.target, resolve_home_dir(flags.home), flags.scope, agents)
+    return options, None
 
 
 # [L3] Parse Repeated/Comma `--agent` Values (error message on an unsupported name)

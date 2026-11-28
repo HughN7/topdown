@@ -36,16 +36,7 @@ app = typer.Typer(
     help="Topdown: tree-sitter architecture checker. `topdown <paths...>` equals `topdown check`.",
 )
 
-for _name, _handler in (
-    ("config", cli_commands.config_command),
-    ("init", cli_commands.init_command),
-    ("setup", cli_commands.setup_command),
-    ("uninstall", cli_commands.uninstall_command),
-    ("hook", cli_commands.hook_command),
-    ("doctor", cli_commands.doctor_command),
-    ("rules", cli_commands.rules_command),
-):
-    app.command(_name)(_handler)
+app.add_typer(cli_commands.COMMANDS)
 
 
 # [L0] Console-Script And `python -m topdown` Entry Point
