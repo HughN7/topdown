@@ -1,13 +1,17 @@
-"""Role IMPOSED_SIGNATURE: a member whose signature an enclosing supertype dictates.
+"""Role IMPOSED_SIGNATURE: a function whose signature something other than the author dictates.
 
 Shared by CANON-03/arity and CANON-03/escape-bag, so both rules agree on which signatures the
 author cannot change. Grammar node names appear only in the data tables and the predicates below.
 
-A member is imposed when it carries an override modifier, or when its container names a supertype
-(Rust trait impl, Swift extension conformance, TypeScript `implements`). A conformance imposes only
-the member names its supertype declares. Matching is by name, so an overload of a declared name is
-also exempt. A supertype declared in another file cannot be resolved here, so every member of that
+A function is imposed when it carries an override modifier, when its container names a supertype
+(Rust trait impl, Swift extension conformance, TypeScript `implements`), or when its name is used as
+a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`). A conformance imposes only the
+member names its supertype declares. Matching is by name, so an overload of a declared name is also
+exempt. A supertype declared in another file cannot be resolved here, so every member of that
 container stays exempt; this is a known gap, not a proof of intent.
+
+STDLIB_MANDATED_METHODS is the escape-bag counterpart: methods whose names a standard library
+interface mandates (Go `As(any) bool`, TypeScript `toJSON`). Data, checked by its own predicate.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from typing import NamedTuple
 from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
+from topdown.core.roles.callbacks import is_callback_reference
 from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_OVERRIDE = "override"
@@ -48,9 +53,9 @@ class ImposingContainer(NamedTuple):
     supertypes: SupertypeGrammar | None
 
 
-# [L0] Whether A Function Is A Member Whose Signature A Supertype Dictates (Override Or Conformance)
+# [L0] Whether A Function Is Imposed: An Override, A Supertype Conformance, Or A Value Reference
 def is_imposed_signature(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    if _has_override(block, fn_node):
+    if _has_override(block, fn_node) or is_callback_reference(block, fn_node):
         return True
     imposing = IMPOSING_CONTAINERS.get(block.spec.name)
     if imposing is None:
@@ -65,6 +70,16 @@ def is_imposed_signature(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
         return True
     names = _names_declared_by(block, references, imposing.supertypes)
     return names is None or _member_name(block, fn_node) in names
+
+
+# [L0] Whether A Method's Name Is One A Standard Library Interface Mandates (Escape-Bag Exemption)
+def is_stdlib_mandated(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    mandated = STDLIB_MANDATED_METHODS.get(block.spec.name)
+    if mandated is None or fn_node.type not in mandated.member_types:
+        return False
+    if mandated.container_types and nearest_ancestor(fn_node, mandated.container_types) is None:
+        return False
+    return extract_node_name(fn_node, block.source_bytes) in mandated.names
 
 
 # [L1] Closest Ancestor Whose Type Is In The Given Set (Impl, Class, Extension Bodies Included)
@@ -236,4 +251,50 @@ IMPOSING_CONTAINERS: dict[str, ImposingContainer] = {
         TYPESCRIPT_CLASSES, _typescript_references, TYPESCRIPT_SUPERTYPES
     ),
     "tsx": ImposingContainer(TYPESCRIPT_CLASSES, _typescript_references, TYPESCRIPT_SUPERTYPES),
+}
+
+
+class MandatedMethods(NamedTuple):
+    """Method declarations whose names a standard library interface mandates, for one grammar.
+
+    `container_types` empty: the member declaration is itself the method (Go, TypeScript classes).
+    Otherwise the member must sit inside one of these containers (Swift methods live in classes).
+    """
+
+    member_types: frozenset[str]
+    container_types: frozenset[str]
+    names: frozenset[str]
+
+
+# Per-grammar stdlib-mandated method names (data, not logic). Escape-bag only: the signature is the
+# interface's, so a parameter typed `any` there is the interface's choice, not the author's.
+STDLIB_MANDATED_METHODS: dict[str, MandatedMethods] = {
+    "go": MandatedMethods(
+        frozenset({"method_declaration"}),
+        frozenset(),
+        frozenset(
+            {
+                "As",
+                "Is",
+                "Format",
+                "MarshalJSON",
+                "UnmarshalJSON",
+                "MarshalText",
+                "UnmarshalText",
+                "Scan",
+                "Value",
+                "Error",
+                "String",
+            }
+        ),
+    ),
+    "typescript": MandatedMethods(
+        frozenset({"method_definition"}), frozenset(), frozenset({"toJSON"})
+    ),
+    "tsx": MandatedMethods(frozenset({"method_definition"}), frozenset(), frozenset({"toJSON"})),
+    "swift": MandatedMethods(
+        frozenset({"function_declaration"}),
+        frozenset({"class_declaration"}),
+        frozenset({"application"}),
+    ),
 }
