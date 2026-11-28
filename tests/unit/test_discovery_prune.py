@@ -56,6 +56,13 @@ class IsGeneratedSourceTests(unittest.TestCase):
             with self.subTest(sample=sample):
                 self.assertFalse(is_generated_source(sample, "api.ts"))
 
+    def test_star_continuation_without_leading_marker_is_not_generated(self) -> None:
+        self.assertFalse(is_generated_source("* see @generated docs\n", "api.ts"))
+
+    def test_jsdoc_continuation_header_is_generated(self) -> None:
+        relay_header = "/**\n * @generated\n * @flow\n */\nexport const value = 1;\n"
+        self.assertTrue(is_generated_source(relay_header, "api.ts"))
+
     def test_known_generated_names_are_generated(self) -> None:
         for file_name in ("app.min.js", "api_pb2.py", "service.pb.go", "model.g.dart"):
             with self.subTest(file_name=file_name):

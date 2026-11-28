@@ -8,7 +8,7 @@ HEADER_LINE_LIMIT = 5
 HEADER_READ_LIMIT = 1024
 GENERATED_NAME_SUFFIXES: tuple[str, ...] = (".min.js", "_pb2.py", ".pb.go", ".g.dart")
 GO_GENERATED_LINE = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
-LEAD_MARKER_LINE = re.compile(r"^[ \t]*(?:#|//|/\*|--|;)[ \t]*(?:@generated|DO NOT EDIT)\b")
+LEAD_MARKER_LINE = re.compile(r"^[ \t]*(?:#|//|/\*|\*|--|;)[ \t]*(?:@generated|DO NOT EDIT)\b")
 
 
 # [L3] True When A File Carries A Generated-Code Marker Or A Known Generated File Name
