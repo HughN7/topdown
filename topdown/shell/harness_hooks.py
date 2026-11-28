@@ -1,0 +1,205 @@
+"""Hook JSON mergers and shape validation for the supported agent harnesses."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Protocol
+
+JsonMap = dict[str, object]
+ANTIGRAVITY_MATCHER = (
+    "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file"
+)
+CLAUDE_MATCHER = "Edit|Write|MultiEdit"
+TOPDOWN_HOOK_COMMAND = "topdown hook"
+LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
+
+
+# [L1]
+def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
+    """Idempotently merge or remove Topdown's PostToolUse entry in Claude settings."""
+    updated = copy.deepcopy(payload)
+    hooks_raw = updated.get("hooks")
+    hooks_map: JsonMap = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
+    post_raw = hooks_map.get("PostToolUse")
+    post_list = list(post_raw) if isinstance(post_raw, list) else []
+    if uninstall:
+        cleaned = uninstall_claude_post_tool_use(post_list)
+        if cleaned:
+            hooks_map["PostToolUse"] = cleaned
+        else:
+            hooks_map.pop("PostToolUse", None)
+        if hooks_map:
+            updated["hooks"] = hooks_map
+        else:
+            updated.pop("hooks", None)
+        return updated
+    hooks_map["PostToolUse"] = install_claude_post_tool_use(post_list)
+    updated["hooks"] = hooks_map
+    return updated
+
+
+# [L2]
+def uninstall_claude_post_tool_use(post_list: list[object]) -> list[object]:
+    """Remove only Topdown command entries from Claude `PostToolUse` hook groups."""
+    cleaned: list[object] = []
+    for entry in post_list:
+        if not isinstance(entry, dict) or not isinstance(entry.get("hooks"), list):
+            cleaned.append(entry)
+            continue
+        raw_hooks = entry["hooks"]
+        if not any(is_topdown_hook_command(hook_obj) for hook_obj in raw_hooks):
+            cleaned.append(entry)
+            continue
+        remaining = [hook_obj for hook_obj in raw_hooks if not is_topdown_hook_command(hook_obj)]
+        if remaining:
+            cleaned.append({**entry, "hooks": remaining})
+    return cleaned
+
+
+# [L2]
+def install_claude_post_tool_use(post_list: list[object]) -> list[object]:
+    """Insert or upgrade Topdown's Claude `PostToolUse` hook without duplicates."""
+    target_cmd: JsonMap = {"type": "command", "command": TOPDOWN_HOOK_COMMAND}
+    updated_list: list[object] = []
+    placed = False
+    for entry in post_list:
+        if not isinstance(entry, dict) or not isinstance(entry.get("hooks"), list):
+            updated_list.append(entry)
+            continue
+        raw_hooks = entry["hooks"]
+        if not any(is_topdown_hook_command(hook_obj) for hook_obj in raw_hooks):
+            updated_list.append(entry)
+            continue
+        other_hooks = [hook_obj for hook_obj in raw_hooks if not is_topdown_hook_command(hook_obj)]
+        next_hooks = [*other_hooks, target_cmd] if not placed else other_hooks
+        placed = True
+        if next_hooks:
+            next_matcher = (
+                CLAUDE_MATCHER if not other_hooks else entry.get("matcher", CLAUDE_MATCHER)
+            )
+            updated_list.append({**entry, "matcher": next_matcher, "hooks": next_hooks})
+    if not placed:
+        updated_list.append({"matcher": CLAUDE_MATCHER, "hooks": [target_cmd]})
+    return updated_list
+
+
+# [L2]
+def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool) -> JsonMap:
+    """Idempotently merge or remove Topdown's `afterFileEdit` entry in Cursor hooks."""
+    updated = copy.deepcopy(payload)
+    hooks_raw = updated.get("hooks")
+    hooks_map: JsonMap = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
+    after_raw = hooks_map.get("afterFileEdit")
+    after_list = list(after_raw) if isinstance(after_raw, list) else []
+    if uninstall:
+        filtered = [entry for entry in after_list if not is_topdown_hook_command(entry)]
+        if filtered:
+            hooks_map["afterFileEdit"] = filtered
+        else:
+            hooks_map.pop("afterFileEdit", None)
+        if hooks_map:
+            updated["hooks"] = hooks_map
+        else:
+            updated.pop("hooks", None)
+        return updated
+    if "version" not in updated:
+        updated["version"] = 1
+    non_topdown = [entry for entry in after_list if not is_topdown_hook_command(entry)]
+    hooks_map["afterFileEdit"] = [*non_topdown, {"command": TOPDOWN_HOOK_COMMAND}]
+    updated["hooks"] = hooks_map
+    return updated
+
+
+# [L3]
+def merge_antigravity_hooks(payload: JsonMap, *, uninstall: bool) -> JsonMap | None:
+    """Idempotently set or delete the `topdown-guard` block in Antigravity `hooks.json`."""
+    updated = copy.deepcopy(payload)
+    if uninstall:
+        updated.pop("topdown-guard", None)
+        return updated if updated else None
+    updated["topdown-guard"] = {
+        "PostToolUse": [
+            {
+                "matcher": ANTIGRAVITY_MATCHER,
+                "hooks": [{"type": "command", "command": TOPDOWN_HOOK_COMMAND, "timeout": 15}],
+            }
+        ]
+    }
+    return updated
+
+
+# [L1]
+def validate_parsed_json_shape(agent: str, target_path: Path, parsed: object) -> str | None:
+    """Check root and expected nested container types for an existing harness JSON file."""
+    if not isinstance(parsed, dict):
+        return f"Invalid JSON root in {target_path}: expected object."
+    if agent == "antigravity":
+        guard_entry = parsed.get("topdown-guard")
+        if guard_entry is not None and not isinstance(guard_entry, dict):
+            return f"Invalid 'topdown-guard' object in {target_path}."
+        return None
+    hooks_obj = parsed.get("hooks")
+    if hooks_obj is None:
+        return None
+    if not isinstance(hooks_obj, dict):
+        return f"Invalid 'hooks' object in {target_path}."
+    return _hooks_object_error(agent, target_path, hooks_obj)
+
+
+# [L2]
+def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> str | None:
+    """Per-agent check of the nested `hooks` object's container types."""
+    if agent == "claude":
+        return validate_claude_post_tool_use(target_path, hooks_obj.get("PostToolUse"))
+    after_edit = hooks_obj.get("afterFileEdit")
+    if agent == "cursor" and after_edit is not None and not isinstance(after_edit, list):
+        return f"Invalid 'hooks.afterFileEdit' array in {target_path}."
+    return None
+
+
+# [L3]
+def validate_claude_post_tool_use(target_path: Path, post_tool_use: object) -> str | None:
+    """Validate Claude `hooks.PostToolUse` list and entry hook containers."""
+    if post_tool_use is None:
+        return None
+    if not isinstance(post_tool_use, list):
+        return f"Invalid 'hooks.PostToolUse' array in {target_path}."
+    for entry in post_tool_use:
+        if not isinstance(entry, dict):
+            return f"Invalid entry in 'hooks.PostToolUse' in {target_path}: expected object."
+        nested_hooks = entry.get("hooks")
+        if nested_hooks is not None and not isinstance(nested_hooks, list):
+            return f"Invalid 'hooks' array inside 'PostToolUse' entry in {target_path}."
+    return None
+
+
+# [L3]
+def is_topdown_hook_command(entry: object) -> bool:
+    """Return True if a Claude or Cursor hook object invokes Topdown."""
+    if not isinstance(entry, dict):
+        return False
+    cmd = entry.get("command")
+    return isinstance(cmd, str) and (TOPDOWN_HOOK_COMMAND in cmd or LEGACY_HOOK_MARKER in cmd)
+
+
+# [L3]
+def merge_hooks(agent: str, payload: JsonMap, *, uninstall: bool) -> JsonMap | None:
+    """Merge or remove Topdown's hook block for one agent (`None` means delete the file)."""
+    merger = HOOK_MERGERS.get(agent)
+    if merger is None:
+        raise ValueError(f"Unsupported hook agent: {agent}")
+    return merger(payload, uninstall=uninstall)
+
+
+class HookMerger(Protocol):
+    """Callable shape shared by the per-agent hook mergers."""
+
+    def __call__(self, payload: JsonMap, *, uninstall: bool) -> JsonMap | None: ...
+
+
+HOOK_MERGERS: dict[str, HookMerger] = {
+    "antigravity": merge_antigravity_hooks,
+    "claude": merge_claude_settings,
+    "cursor": merge_cursor_hooks,
+}
