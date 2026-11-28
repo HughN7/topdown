@@ -42,6 +42,9 @@ class TestingScopeTests(unittest.TestCase):
     def test_swift_tests_dir(self) -> None:
         self.assertTrue(is_test_path("App/Tests/FooTests.swift", self._cfg()))
 
+    def test_swift_production_test_suffix_is_not_test_path(self) -> None:
+        self.assertFalse(is_test_path("Sources/App/SpeedTest.swift", self._cfg()))
+
     def test_not_test_globs_wins(self) -> None:
         cfg = self._cfg('[paths]\nnot_test_globs = ["automation/**"]\n')
         self.assertFalse(is_test_path("automation/login.spec.ts", cfg))
@@ -114,6 +117,10 @@ class TestingScopeTests(unittest.TestCase):
         block, entry = self._block_and_entry("#[bench]\nfn b() {}\n", "benches/perf.rs", "b")
         self.assertTrue(is_test_item(block, entry))
 
+    def test_rust_rstest_attr(self) -> None:
+        block, entry = self._block_and_entry("#[rstest]\nfn t() {}\n", "src/lib.rs", "t")
+        self.assertTrue(is_test_item(block, entry))
+
     def test_editor_tests_rs_unwrap_exempt(self) -> None:
         found = self._check("fn t() { x.unwrap(); }\n", "src/editor_tests.rs")
         self.assertFalse(_has(found, "LLM-02", "panic-unwrap"))
@@ -131,6 +138,11 @@ class TestingScopeTests(unittest.TestCase):
         found = self._check(source, "src/lib.rs")
         vague = [v.line for v in found if v.rule == "LLM-03" and v.category == "vague-name"]
         self.assertEqual(vague, [5])
+
+    def test_rust_test_item_skips_llm07_branching(self) -> None:
+        body = "{\n    if cfg!(test) {\n        x();\n    }\n}\n"
+        found = self._check(f"#[test]\nfn t() {body}fn f() {body}", "src/lib.rs")
+        self.assertEqual([v.line for v in found if v.rule == "LLM-07"], [8])
 
     def test_not_test_globs_reenables_rules(self) -> None:
         cfg = '[paths]\nnot_test_globs = ["automation/**"]\n'

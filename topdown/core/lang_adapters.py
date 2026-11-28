@@ -42,7 +42,6 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         name="swift",
         test_path_globs=(
             "**/*Tests.swift",
-            "**/*Test.swift",
             "Tests/**",
             "**/*Tests/**",
             "**/*UITests/**",

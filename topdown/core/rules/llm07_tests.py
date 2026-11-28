@@ -13,7 +13,7 @@ from topdown.core.rules.canon03_walk import (
 )
 from topdown.core.rules.llm07_markers import branching_message
 from topdown.core.rules.rule_types import BlockRule
-from topdown.core.testing_scope import is_test_path
+from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("LLM-07", "test-branching")
@@ -30,12 +30,12 @@ def check_test_branching(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
     return RuleOutcome(found, frozenset())
 
 
-# [L1] (node, message) For Every Branching Node In Non-cfg(test) Function Bodies
+# [L1] (node, message) For Every Branching Node In Non-test Function Bodies
 def _branching_nodes(block: ParsedBlock) -> list[tuple[TreeSitterNode, str]]:
     unique = {
         (node.start_byte, node.end_byte, node.type): node
         for entry in block_functions(block)
-        if entry.start_line not in block.cfg_test_lines
+        if not is_test_item(block, entry)
         for node in iter_nodes(entry.node)
     }
     pairs = [(node, branching_message(block, node)) for node in unique.values()]

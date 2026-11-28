@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Protocol, cast
 
 from topdown.core.config import TopdownConfig
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
@@ -45,11 +46,17 @@ def _built_in_test_path(rel_posix: str) -> bool:
     return spec is not None and _matches_any(adapter_for(spec.name).test_path_globs, rel_posix)
 
 
-# [L1] Rust Test Item: Inside A cfg(test) Span, Or Preceded By A test/bench Attribute
+# [L1] Rust Test Item: Inside A cfg(test) Span, Or Preceded By A test-like Or bench Attribute
 def _rust_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
     if entry.start_line in block.cfg_test_lines:
         return True
-    return _has_test_attr(_rust_attr_nodes(entry.node), adapter.test_item_attrs)
+    names = (_attr_name(node) for node in _rust_attr_nodes(entry.node))
+    return any(_is_rust_test_name(name, adapter.test_item_attrs) for name in names)
+
+
+# [L2] Rust Test Attribute Name: Last Path Segment Ends With "test", Or Is A Named Attribute
+def _is_rust_test_name(name: str | None, attrs: tuple[str, ...]) -> bool:
+    return name is not None and (name.endswith("test") or name in attrs)
 
 
 # [L1] Swift Test Item: Preceded By @Test/@Suite, Or Enclosing Type Inherits XCTestCase/@Suite
@@ -90,18 +97,21 @@ def _matches_any(patterns: tuple[str, ...], rel_posix: str) -> bool:
 
 # [L2] Rust attribute_item Siblings Directly Above A Function (Comments Skipped)
 def _rust_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
-    parent = node.parent
-    if parent is None:
-        return []
-    above = [child for child in parent.named_children if child.start_byte < node.start_byte]
     attrs: list[TreeSitterNode] = []
-    for sibling in reversed(above):
-        if sibling.type in _RUST_SKIPPED_SIBLINGS:
-            continue
-        if sibling.type != "attribute_item":
+    sibling = cast(_SiblingNode, node).prev_named_sibling
+    while sibling is not None:
+        if sibling.type == "attribute_item":
+            attrs.append(sibling)
+        elif sibling.type not in _RUST_SKIPPED_SIBLINGS:
             break
-        attrs.append(sibling)
+        sibling = sibling.prev_named_sibling
     return attrs
+
+
+# [L2] Node Protocol Extension Exposing The Previous Named Sibling (Walks Attributes In O(k))
+class _SiblingNode(TreeSitterNode, Protocol):
+    @property
+    def prev_named_sibling(self) -> _SiblingNode | None: ...
 
 
 # [L2] Swift Attribute Nodes In A Declaration's Modifiers (@Test, @Suite, @MainActor, ...)
