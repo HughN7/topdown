@@ -14,6 +14,8 @@ Roles:
   expression statement, or Swift's `try` expression that wraps `await`).
 - LOOP_CONTROL: statement nodes that may be trivial loop control (`break`, `continue`, bare
   `return`) inside a sleep-only guarded body.
+- TIMER_PROMISE (JS/TS): `new Promise(executor)` whose executor body is only a SLEEP_CALL, such as
+  `await new Promise((r) => setTimeout(r, ms))`. It counts as an awaited sleep.
 """
 
 from __future__ import annotations
@@ -37,6 +39,10 @@ class SleepGuardRoles:
     cancel_clauses: frozenset[str] = frozenset()
     statement_wrappers: frozenset[str] = frozenset()
     loop_control_nodes: frozenset[str] = frozenset()
+    constructor_nodes: frozenset[str] = frozenset()
+    promise_constructors: frozenset[str] = frozenset()
+    executor_nodes: frozenset[str] = frozenset()
+    argument_nodes: frozenset[str] = frozenset()
 
 
 _JS_GUARD = SleepGuardRoles(
@@ -46,6 +52,10 @@ _JS_GUARD = SleepGuardRoles(
     call_nodes=frozenset({"call_expression"}),
     statement_wrappers=frozenset({"expression_statement"}),
     loop_control_nodes=_JS_LOOP_CONTROL,
+    constructor_nodes=frozenset({"new_expression"}),
+    promise_constructors=frozenset({"Promise"}),
+    executor_nodes=frozenset({"arrow_function", "function_expression", "function"}),
+    argument_nodes=frozenset({"arguments"}),
 )
 
 # Rust has no catch handler in LLM-02/empty-catch, so body_nodes stays empty and the Rust sleep
@@ -115,8 +125,10 @@ class TryOptionalRoles:
     Swift-only syntax (`try?` and `??` have no counterpart elsewhere in the rule's languages), so
     these node names are recorded here as data rather than as rule logic.
 
-    `implicit_return_owners` are bodies whose lone expression is the returned value (closure,
-    computed property, getter). A function body does so only when it declares a `->` return type.
+    `implicit_return_owners` are bodies whose lone expression is the returned value (computed
+    property, getter). A function body does so only when it declares a `->` return type. A closure
+    does so too, unless it is passed to one of `discarding_closure_calls` (a Void `forEach`
+    closure discards its single expression).
     """
 
     expression_node: str = "try_expression"
@@ -130,9 +142,16 @@ class TryOptionalRoles:
     function_body_node: str = "function_body"
     function_node: str = "function_declaration"
     return_arrow: str = "->"
-    implicit_return_owners: frozenset[str] = frozenset(
-        {"lambda_literal", "computed_property", "computed_getter"}
+    implicit_return_owners: frozenset[str] = frozenset({"computed_property", "computed_getter"})
+    closure_node: str = "lambda_literal"
+    closure_wrapper_nodes: frozenset[str] = frozenset(
+        {"call_suffix", "value_arguments", "value_argument"}
     )
+    call_node: str = "call_expression"
+    callee_identifier_node: str = "simple_identifier"
+    navigation_node: str = "navigation_expression"
+    navigation_suffix_node: str = "navigation_suffix"
+    discarding_closure_calls: frozenset[str] = frozenset({"forEach", "each"})
 
 
 TRY_OPTIONAL = TryOptionalRoles()

@@ -230,6 +230,8 @@ def _is_implicit_return(block: ParsedBlock, statements: TreeSitterNode) -> bool:
         return False
     if owner.type == TRY_OPTIONAL.function_body_node:
         return _declares_return_clause(owner.parent)
+    if owner.type == TRY_OPTIONAL.closure_node:
+        return _closure_call_name(block, owner) not in TRY_OPTIONAL.discarding_closure_calls
     return owner.type in TRY_OPTIONAL.implicit_return_owners
 
 
@@ -238,6 +240,30 @@ def _declares_return_clause(function: TreeSitterNode | None) -> bool:
     if function is None or function.type != TRY_OPTIONAL.function_node:
         return False
     return any(kid.type == TRY_OPTIONAL.return_arrow for kid in function.children)
+
+
+# [L3] Name Of The Call A Closure Is Passed To (`forEach` for `xs.forEach { }` or
+# `xs.forEach({ })`), Or Empty When The Closure Is Not A Call Argument
+def _closure_call_name(block: ParsedBlock, closure: TreeSitterNode) -> str:
+    current = closure.parent
+    while current is not None and current.type in TRY_OPTIONAL.closure_wrapper_nodes:
+        current = current.parent
+    if current is None or current.type != TRY_OPTIONAL.call_node:
+        return ""
+    kids = code_children(block, current)
+    callee = kids[0] if kids else None
+    if callee is None:
+        return ""
+    if callee.type == TRY_OPTIONAL.callee_identifier_node:
+        return text_of(block, callee)
+    if callee.type != TRY_OPTIONAL.navigation_node:
+        return ""
+    suffixes = [
+        kid
+        for kid in code_children(block, callee)
+        if kid.type == TRY_OPTIONAL.navigation_suffix_node
+    ]
+    return text_of(block, suffixes[-1]).removeprefix(".").strip() if suffixes else ""
 
 
 # [L1] Defaulted Value: The Left Operand Of A Swift `??`

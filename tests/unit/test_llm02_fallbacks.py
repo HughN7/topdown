@@ -267,6 +267,16 @@ class SwiftTryOptionalTests(unittest.TestCase):
         )
         self.assertEqual(_lines(source, "Sources/App/Tail.swift", "default-fallback"), [2, 6])
 
+    def test_foreach_and_each_closures_discard_their_try_optional(self) -> None:
+        source = (
+            "func purge(urls: [URL]) {\n"
+            "    urls.forEach { try? remove($0) }\n"
+            "    urls.each({ try? remove($0) })\n"
+            "    let sizes = urls.compactMap { try? size($0) }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Purge.swift", "default-fallback"), [2, 3])
+
 
 class SleepGuardTests(unittest.TestCase):
     def test_swift_awaited_task_sleep_guard_is_exempt_but_other_awaits_are_flagged(self) -> None:
@@ -305,9 +315,7 @@ class SleepGuardTests(unittest.TestCase):
             "  } catch {}\n"
             "}\n"
         )
-        # Line 7 is a sleep nested in the Promise constructor's arguments, not an awaited sleep
-        # call, so under the sleep-only guard rule it is flagged.
-        self.assertEqual(_lines(source, "src/tick.ts", "empty-catch"), [7, 10, 13])
+        self.assertEqual(_lines(source, "src/tick.ts", "empty-catch"), [10, 13])
 
     def test_python_sleep_guard_needs_an_explicit_cancellation_clause(self) -> None:
         source = (
@@ -449,6 +457,38 @@ class SleepGuardTests(unittest.TestCase):
         self.assertEqual(_lines(typescript, "src/tick.ts", "empty-catch"), [5, 8, 11, 15])
         self.assertEqual(_lines(python, "src/tick.py", "empty-catch"), [9])
         self.assertEqual(_lines(swift, "Sources/App/Tick.swift", "empty-catch"), [5])
+
+    def test_promise_timer_sleep_guard_is_exempt(self) -> None:
+        source = (
+            "async function tick() {\n"
+            "  try {\n"
+            "    await new Promise((r) => setTimeout(r, 100));\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    await new Promise<void>((resolve) => { setTimeout(resolve, 50); });\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/timer.ts", "empty-catch"), [])
+
+    def test_promise_guard_with_other_executor_work_or_other_constructor_is_flagged(self) -> None:
+        source = (
+            "async function tick() {\n"
+            "  try {\n"
+            "    await doWork(sleep(1));\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    await new Promise((r) => { doWork(); setTimeout(r, 100); });\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    await new Waiter((r) => setTimeout(r, 100));\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    await new Promise((r) => fetchThing(r));\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/timer.ts", "empty-catch"), [4, 7, 10, 13])
 
 
 if __name__ == "__main__":
