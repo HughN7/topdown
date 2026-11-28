@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from topdown.core.roles.loop_bindings import is_zig_loop_capture
 from topdown.core.ts_node import TreeSitterNode
 
 Binding = tuple[TreeSitterNode, bool]
@@ -15,7 +16,8 @@ def zig_bindings(node: TreeSitterNode) -> list[Binding]:
         first = next((kid for kid in node.named_children if kid.type == "identifier"), None)
         return [] if first is None else [(first, False)]
     if node.type == "payload":
-        return [(kid, True) for kid in node.named_children if kid.type == "identifier"]
+        loop_scoped = is_zig_loop_capture(node)
+        return [(kid, loop_scoped) for kid in node.named_children if kid.type == "identifier"]
     return []
 
 

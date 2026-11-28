@@ -5,6 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from topdown.core.models import ParsedBlock
+from topdown.core.roles.loop_bindings import (
+    closure_of_params,
+    is_iterator_closure,
+    is_loop_head,
+    loop_target,
+)
 from topdown.core.rules.canon03_walk import iter_nodes
 from topdown.core.rules.llm03_zig import zig_bindings
 from topdown.core.ts_node import TreeSitterNode
@@ -79,7 +85,11 @@ def collect_bindings(block: ParsedBlock, function_node: TreeSitterNode) -> list[
     collector = COLLECTORS.get(block.spec.name)
     if collector is None:
         return []
-    return [found for node in iter_nodes(function_node) for found in collector(node)]
+    return [
+        found
+        for node in iter_nodes(function_node)
+        for found in _node_bindings(block.spec.name, collector, node)
+    ]
 
 
 # [L0] Bindings Of Module Or Class Body Declaration Kinds (signature lists excluded)
@@ -92,8 +102,23 @@ def collect_module_bindings(block: ParsedBlock) -> list[Binding]:
         found
         for node in iter_nodes(block.root_node)
         if node.type in kinds
-        for found in collector(node)
+        for found in _node_bindings(block.spec.name, collector, node)
     ]
+
+
+# [L1] One Node's Bindings: A Loop Head's Target Is Loop-Scoped, Anything Else Goes To Collector
+def _node_bindings(language: str, collector: Collector, node: TreeSitterNode) -> list[Binding]:
+    if is_loop_head(language, node):
+        return _flag(_loop_leaves(language, node), exempt=True)
+    return collector(node)
+
+
+# [L2] Identifier Leaves A Loop Head Binds; TS/JS for-in/of targets are plain names (no destructure)
+def _loop_leaves(language: str, node: TreeSitterNode) -> list[TreeSitterNode]:
+    target = loop_target(language, node)
+    if language in JS_FAMILY:
+        return _js_plain_identifier(target)
+    return _pattern_idents(target)
 
 
 # [L0] Callback Parameters Of TS/JS Arrow Or Function Expressions Anywhere In The Block
@@ -108,17 +133,17 @@ def collect_callback_bindings(block: ParsedBlock) -> list[Binding]:
     ]
 
 
-# [L1] Python Parameters (def and lambda), Assignment Targets, Loop Targets, And Alias Targets
+# [L1] Python Parameters (def and lambda), Assignment Targets, And Alias Targets (loop heads: role)
 def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameters", "lambda_parameters"}:
-        return _flag([leaf for child in node.named_children for leaf in _python_param(child)])
-    if kind in {"assignment", "augmented_assignment", "for_statement"}:
+        exempt = is_iterator_closure(closure_of_params(node))
+        leaves = [leaf for child in node.named_children for leaf in _python_param(child)]
+        return _flag(leaves, exempt=exempt)
+    if kind in {"assignment", "augmented_assignment"}:
         if _is_type_param_declaration(node):
             return []
         return _flag(_pattern_idents(node.child_by_field_name("left")))
-    if kind == "for_in_clause":
-        return _flag(_pattern_idents(node.child_by_field_name("left")), exempt=True)
     if kind == "named_expression":
         return _flag(_pattern_idents(node.child_by_field_name("name")))
     if kind == "as_pattern_target":
@@ -126,29 +151,34 @@ def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] TS/JS Parameters, Catch Parameters, Plain Declarators, And For-In/Of Targets
+# [L1] TS/JS Parameters (closure params exempt when iterator-fed), Catch Params, Plain Declarators
 def _js_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind == "formal_parameters":
-        return _flag([leaf for child in node.named_children for leaf in _js_param(child)])
+        exempt = is_iterator_closure(closure_of_params(node))
+        leaves = [leaf for child in node.named_children for leaf in _js_param(child)]
+        return _flag(leaves, exempt=exempt)
     if kind == "arrow_function":
-        return _flag(_pattern_idents(node.child_by_field_name("parameter")))
+        leaves = _pattern_idents(node.child_by_field_name("parameter"))
+        return _flag(leaves, exempt=is_iterator_closure(node))
     if kind == "catch_clause":
         return _flag(_pattern_idents(node.child_by_field_name("parameter")))
-    if kind in {"variable_declarator", "for_in_statement"}:
-        return _flag(_js_plain_identifier(node))
+    if kind == "variable_declarator":
+        return _flag(_js_plain_identifier(node.child_by_field_name("name")))
     return []
 
 
-# [L1] Rust Parameters, Let/Const/Static Bindings, For Patterns, Closure Params, Match/Let Patterns
+# [L1] Rust Parameters, Let/Const/Static Bindings, Closure Params, Match/Let Patterns
 def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
-    if kind in {"parameter", "let_declaration", "for_expression"}:
+    if kind in {"parameter", "let_declaration"}:
         return _flag(_pattern_idents(node.child_by_field_name("pattern")))
     if kind in {"const_item", "static_item"}:
         return _flag(_pattern_idents(node.child_by_field_name("name")))
     if kind == "closure_parameters":
-        return _flag([leaf for child in node.named_children for leaf in _pattern_idents(child)])
+        exempt = is_iterator_closure(closure_of_params(node))
+        leaves = [leaf for child in node.named_children for leaf in _pattern_idents(child)]
+        return _flag(leaves, exempt=exempt)
     if kind == "match_arm":
         return _flag(_pattern_idents(_rust_arm_pattern(node)))
     if kind == "let_condition":
@@ -156,17 +186,16 @@ def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] Swift Parameters (internal name), Closure Parameters, Local Properties, And For Items
+# [L1] Swift Parameters (internal name), Closure Parameters, Local Properties (loop heads: role)
 def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
     if node.type == "parameter":
         names = [child for child in node.named_children if child.type == "simple_identifier"]
         return _flag(names[-1:])
     if node.type == "lambda_parameter":
-        return _flag(_pattern_idents(node.child_by_field_name("name")))
+        exempt = is_iterator_closure(closure_of_params(node))
+        return _flag(_pattern_idents(node.child_by_field_name("name")), exempt=exempt)
     if node.type == "property_declaration":
         return _flag(_pattern_idents(node.child_by_field_name("name")))
-    if node.type == "for_statement":
-        return _flag(_pattern_idents(node.child_by_field_name("item")))
     return []
 
 
@@ -243,9 +272,8 @@ def _js_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     return _pattern_idents(child)
 
 
-# [L2] The Plain Identifier A TS/JS Declarator Or For-In Statement Binds (destructuring excluded)
-def _js_plain_identifier(node: TreeSitterNode) -> list[TreeSitterNode]:
-    name = node.child_by_field_name("name" if node.type == "variable_declarator" else "left")
+# [L3] The Node Itself When It Is A Plain Identifier (TS/JS destructuring patterns excluded)
+def _js_plain_identifier(name: TreeSitterNode | None) -> list[TreeSitterNode]:
     return [name] if name is not None and name.type == "identifier" else []
 
 

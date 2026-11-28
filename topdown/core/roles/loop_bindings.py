@@ -1,0 +1,103 @@
+"""LOOP_BINDING role: names a loop head or an iterator closure binds (LLM-03 vague-name exemption).
+
+A loop-scoped binding is one a loop head introduces: for-in/for-of targets, Python `for` and
+comprehension targets, Rust `for pat in`, Swift `for x in`, Zig `for`/`while` `|x|` captures,
+and the parameters of a closure passed to an iterator method (map, filter, forEach, ...).
+Function-level locals and returns are not loop-scoped. The data below names each grammar's node
+types; the rule code asks only the role functions and never branches on a language for this
+exemption.
+"""
+
+from __future__ import annotations
+
+from topdown.core.ts_node import TreeSitterNode
+
+# Loop head node type -> field holding the bound pattern. Keyed by language because Python and Swift
+# both name their loop node `for_statement` (different fields). TypeScript, TSX and JavaScript share
+# one grammar family, so they share one table.
+_JS_LOOP_FIELDS = {"for_in_statement": "left"}
+LOOP_TARGET_FIELDS: dict[str, dict[str, str]] = {
+    "python": {"for_statement": "left", "for_in_clause": "left"},
+    "typescript": _JS_LOOP_FIELDS,
+    "tsx": _JS_LOOP_FIELDS,
+    "javascript": _JS_LOOP_FIELDS,
+    "rust": {"for_expression": "pattern"},
+    "swift": {"for_statement": "item"},
+}
+# Zig captures sit under the loop node itself (`for (xs) |x|`); `if`/`switch` captures do not count.
+ZIG_LOOP_CAPTURE_OWNERS = frozenset({"for_statement", "while_statement"})
+# Closure node types. Each grammar owns its own name, so the union needs no language key.
+CLOSURE_NODES = frozenset(
+    {
+        "lambda",  # Python
+        "arrow_function",  # TypeScript, TSX, JavaScript
+        "function_expression",  # TypeScript, TSX, JavaScript
+        "closure_expression",  # Rust
+        "lambda_literal",  # Swift
+    }
+)
+# Wrappers between a closure and its parameter nodes (Swift nests `lambda_parameter` in two levels)
+PARAMETER_WRAPPERS = frozenset(
+    {
+        "formal_parameters",
+        "lambda_parameters",
+        "closure_parameters",
+        "lambda_function_type_parameters",
+        "lambda_function_type",
+    }
+)
+CALL_NODES = frozenset({"call_expression", "call"})
+# Wrappers between a call and a closure it receives as an argument (Swift trailing closures too)
+ARGUMENT_WRAPPERS = frozenset(
+    {"arguments", "argument_list", "value_arguments", "value_argument", "call_suffix"}
+)
+ITERATOR_METHODS = frozenset(
+    {"map", "filter", "forEach", "flatMap", "compactMap", "reduce", "each"}
+)
+
+
+# [L1] Whether A Node Is A Loop Head Of This Language That Binds A Pattern (role LOOP_BINDING)
+def is_loop_head(language: str, node: TreeSitterNode) -> bool:
+    return node.type in LOOP_TARGET_FIELDS.get(language, {})
+
+
+# [L1] The Pattern A Loop Head Binds (for-in/for-of target, Python for/comprehension target, ...)
+def loop_target(language: str, node: TreeSitterNode) -> TreeSitterNode | None:
+    field = LOOP_TARGET_FIELDS.get(language, {}).get(node.type)
+    return None if field is None else node.child_by_field_name(field)
+
+
+# [L1] Whether One Zig Capture (`|x|` payload) Sits Under A Loop Rather Than An `if` Or `switch`
+def is_zig_loop_capture(payload: TreeSitterNode) -> bool:
+    owner = payload.parent
+    return owner is not None and owner.type in ZIG_LOOP_CAPTURE_OWNERS
+
+
+# [L2] The Closure Whose Parameter List (Or Single Parameter Node) `node` Sits In, Else None
+def closure_of_params(node: TreeSitterNode) -> TreeSitterNode | None:
+    current = node.parent
+    while current is not None and current.type in PARAMETER_WRAPPERS:
+        current = current.parent
+    return current if current is not None and current.type in CLOSURE_NODES else None
+
+
+# [L2] Whether A Closure Is Passed As An Argument To An Iterator Method (map, filter, forEach, ...)
+def is_iterator_closure(closure: TreeSitterNode | None) -> bool:
+    if closure is None or closure.type not in CLOSURE_NODES:
+        return False
+    return _receiving_method_name(closure) in ITERATOR_METHODS
+
+
+# [L3] Last Segment Of The Callee Of The Call That Directly Receives A Closure Argument
+def _receiving_method_name(closure: TreeSitterNode) -> str | None:
+    owner = closure.parent
+    while owner is not None and owner.type in ARGUMENT_WRAPPERS:
+        owner = owner.parent
+    if owner is None or owner.type not in CALL_NODES:
+        return None
+    callee = owner.child_by_field_name("function")
+    if callee is None:
+        callee = next(iter(owner.named_children), None)
+    if callee is None:
+        return None
+    return (callee.text or b"").decode("utf-8", errors="replace").rsplit(".", 1)[-1].strip()
