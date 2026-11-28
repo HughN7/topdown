@@ -12,6 +12,7 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.rules.canon01_size import function_band_violations
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.testing_scope import is_test_path
@@ -32,9 +33,23 @@ def check_tier_tag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(check_tier_tags(block, config)), frozenset())
 
 
-# [L0] CANON-01/fn-lines: Function Longer Than max_function_lines
+# [L0] CANON-01/fn-lines: Function Body Code Lines Over The function_lines Max
 def check_fn_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    return RuleOutcome(tuple(function_size_violations(block, config)), frozenset())
+    return RuleOutcome(_band_findings(block, config, "fn-lines"), frozenset())
+
+
+# [L0] CANON-01/fn-target: Function Body Code Lines Over The function_lines Target (Warn)
+def check_fn_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(_band_findings(block, config, "fn-target"), frozenset())
+
+
+# [L1] One Category Of The Function Band Findings (each key toggles and waives on its own)
+def _band_findings(
+    block: ParsedBlock, config: TopdownConfig, category: str
+) -> tuple[Violation, ...]:
+    return tuple(
+        entry for entry in function_band_violations(block, config) if entry.category == category
+    )
 
 
 # [L0] CANON-01/file-lines: Module Over The Code-Line Or Function-Count Ceiling
@@ -67,23 +82,6 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
             )
             found.append(
                 Violation(block.file_path, entry.start_line, "CANON-01", message, "call-depth")
-            )
-    return found
-
-
-# [L1] Functions Longer Than max_function_lines
-def function_size_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
-    limit = config.thresholds.max_function_lines
-    found: list[Violation] = []
-    for entry in (*block.top_functions, *block.member_functions):
-        line_count = entry.end_line - entry.start_line + 1
-        if line_count > limit:
-            message = (
-                f"'{entry.name}' is {line_count} lines (max {limit}) "
-                "-> extract a cohesive L1/L2 pure helper."
-            )
-            found.append(
-                Violation(block.file_path, entry.start_line, "CANON-01", message, "fn-lines")
             )
     return found
 
@@ -160,5 +158,6 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(RuleSpec("CANON-01", "call-depth"), check_call_depth),
     BlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
     BlockRule(RuleSpec("CANON-01", "fn-lines"), check_fn_lines),
+    BlockRule(RuleSpec("CANON-01", "fn-target"), check_fn_target),
     BlockRule(RuleSpec("CANON-01", "file-lines"), check_file_lines),
 )

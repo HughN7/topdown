@@ -217,7 +217,9 @@
       "."
      ],
      "exit_code": 0,
-     "rules_exact": []
+     "rules_exact": [
+      "CANON-01/fn-target"
+     ]
     }
    ]
   },

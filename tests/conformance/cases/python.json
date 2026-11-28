@@ -187,6 +187,41 @@
    ]
   },
   {
+   "id": "py-canon01-fn-target",
+   "description": "CANON-01/fn-target: 70 body code lines is over the 60 target but under the 80 cap; warn only, exit 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/mid.py": {
+     "generate": {
+      "header": "def mid_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 68,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/mid.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "fn-target"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/fn-target"
+     ]
+    }
+   ]
+  },
+  {
    "id": "py-canon02-io-import",
    "description": "CANON-02/io-import: default I/O import inside pure_dirs.",
    "files": {

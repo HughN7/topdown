@@ -656,9 +656,12 @@ test("decorated TS methods and multi-line @Decorator({...}) headers suppress in 
       "  }",
       "}",
     ].join("\n");
+    // Decorators sit outside the body count: 78 body code lines is a warn target, never the cap.
     assert.deepEqual(
-      checkSourceWithAst(decLines, "dec_len.ts", tsMod).filter((e) => e.rule === "CANON-01"),
-      [],
+      checkSourceWithAst(decLines, "dec_len.ts", tsMod)
+        .filter((e) => e.rule === "CANON-01")
+        .map((e) => e.category),
+      ["fn-target"],
     );
   }
 });

@@ -55,7 +55,14 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "CANON-01/fn-lines",
         "block",
         "checked",
-        "Function longer than max_function_lines.",
+        "Function body code lines over the function_lines max (test units: test_function_lines).",
+    ),
+    RuleRow(
+        "CANON-01/fn-target",
+        "warn",
+        "checked",
+        "Function body code lines over the function_lines target; warn only, never promoted.",
+        promotable=False,
     ),
     RuleRow(
         "CANON-01/file-lines",

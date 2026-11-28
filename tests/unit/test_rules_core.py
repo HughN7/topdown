@@ -5,7 +5,13 @@ from __future__ import annotations
 import textwrap
 import unittest
 
-from topdown.core.config import BoundaryConfig, RuleConfig, ThresholdConfig, TopdownConfig
+from topdown.core.config import (
+    BoundaryConfig,
+    RuleConfig,
+    ThresholdConfig,
+    TopdownConfig,
+    load_config_from_toml,
+)
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.rules import (
@@ -98,10 +104,11 @@ class Canon01LayoutTests(unittest.TestCase):
         body = "\n".join(f"    x{i} = {i}" for i in range(9))
         source = f"def long():\n{body}\n"
         self.assertEqual(run(source), [])
-        config = TopdownConfig(thresholds=ThresholdConfig(max_function_lines=5))
+        config, error = load_config_from_toml("[thresholds]\nmax_function_lines = 5\n", "")
+        self.assertIsNone(error)
         found = run(source, config=config)
         self.assertEqual(keys(found), ["CANON-01/fn-lines"])
-        self.assertIn("'long' is 10 lines (max 5)", found[0].message)
+        self.assertIn("'long' is 9 body lines (cap 5)", found[0].message)
 
     def test_multi_tag_violation_is_emitted_once_by_the_registry(self) -> None:
         found = run("# [L1]\n# [L2]\ndef only():\n    return 1\n")
