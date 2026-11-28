@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from topdown.core.config import TopdownConfig, is_rule_enabled
+from topdown.core.ir.unit_symbols import attach_symbols
 from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec, Violation
 from topdown.core.rule_levels import apply_levels
 from topdown.core.rules import (
@@ -71,7 +72,7 @@ def evaluate_parsed_file(
     kept.extend(file_kept)
     used |= file_used
     kept.extend(_waiver_violations(parsed, config, frozenset(used), evaluated=evaluated))
-    leveled = apply_levels(kept, config.rules.overrides)
+    leveled = attach_symbols(apply_levels(kept, config.rules.overrides), parsed)
     return tuple(sorted(leveled, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
 
 

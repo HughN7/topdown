@@ -64,6 +64,7 @@ class Violation:
     category: str | None = None
     confidence: Literal["structural", "review-candidate"] = "structural"
     level: Literal["block", "warn"] = "block"
+    symbol: str = ""
 
 
 class RuleOutcome(NamedTuple):

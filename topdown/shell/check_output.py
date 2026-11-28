@@ -113,6 +113,7 @@ def violation_rows(violations: Sequence[Violation]) -> list[dict[str, object]]:
             "message": entry.message,
             "confidence": entry.confidence,
             "level": entry.level,
+            "symbol": entry.symbol,
         }
         for entry in violations
     ]
