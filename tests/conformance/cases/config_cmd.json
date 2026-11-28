@@ -18,7 +18,7 @@
        "require_tier_tags": true,
        "max_function_lines": 80,
        "max_nesting_depth": 2,
-       "max_complexity": 10,
+       "max_complexity": 15,
        "complexity_mode": "advisory",
        "bands": {
         "function_lines": {"target": 60, "max": 80},

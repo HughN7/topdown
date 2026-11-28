@@ -1232,10 +1232,10 @@
   },
   {
    "id": "py-canon05-complexity",
-   "description": "CANON-05/complexity: cyclomatic complexity over max_complexity blocks in error mode.",
+   "description": "CANON-05/complexity: cognitive complexity over max_complexity blocks in error mode.",
    "files": {
     "topdown.toml": "require_tier_tags = false\ncomplexity_mode = \"error\"\n",
-    "src/branchy.py": "def classify(amount: int) -> str:\n    label = \"none\"\n    if amount == 1:\n        label = \"step-1\"\n    if amount == 2:\n        label = \"step-2\"\n    if amount == 3:\n        label = \"step-3\"\n    if amount == 4:\n        label = \"step-4\"\n    if amount == 5:\n        label = \"step-5\"\n    if amount == 6:\n        label = \"step-6\"\n    if amount == 7:\n        label = \"step-7\"\n    if amount == 8:\n        label = \"step-8\"\n    if amount == 9:\n        label = \"step-9\"\n    if amount == 10:\n        label = \"step-10\"\n    if amount == 11:\n        label = \"step-11\"\n    return label\n"
+    "src/branchy.py": "def classify(amount: int) -> str:\n    label = \"none\"\n    if amount == 1:\n        label = \"step-1\"\n    if amount == 2:\n        label = \"step-2\"\n    if amount == 3:\n        label = \"step-3\"\n    if amount == 4:\n        label = \"step-4\"\n    if amount == 5:\n        label = \"step-5\"\n    if amount == 6:\n        label = \"step-6\"\n    if amount == 7:\n        label = \"step-7\"\n    if amount == 8:\n        label = \"step-8\"\n    if amount == 9:\n        label = \"step-9\"\n    if amount == 10:\n        label = \"step-10\"\n    if amount == 11:\n        label = \"step-11\"\n    if amount == 12:\n        label = \"step-12\"\n    if amount == 13:\n        label = \"step-13\"\n    if amount == 14:\n        label = \"step-14\"\n    if amount == 15:\n        label = \"step-15\"\n    if amount == 16:\n        label = \"step-16\"\n    return label\n"
    },
    "steps": [
     {
