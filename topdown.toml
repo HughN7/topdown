@@ -6,7 +6,6 @@ exclude_dirs = [".superpowers", "docs"]
 [thresholds]
 require_tier_tags = true
 file_lines = { target = 400, max = 450 }
-max_complexity = 10
 
 [boundaries]
 pure_dirs = ["topdown/core", "topdown/__init__.py"]

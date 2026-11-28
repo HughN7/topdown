@@ -29,7 +29,7 @@ THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
     "require_tier_tags": True,
     "max_function_lines": 80,
     "max_nesting_depth": 2,
-    "max_complexity": 10,
+    "max_complexity": 15,
     "complexity_mode": "advisory",
 }
 BOUNDARY_LIST_KEYS = ("pure_dirs", "shell_dirs", "extra_io_imports")
@@ -51,7 +51,7 @@ class ThresholdConfig:
     require_tier_tags: bool = True
     max_function_lines: int = 80
     max_nesting_depth: int = 2
-    max_complexity: int = 10
+    max_complexity: int = 15
     complexity_mode: str = "advisory"
     bands: BandConfig = field(default_factory=default_bands)
     # None keeps the language adapter's list; a [thresholds] list replaces it.

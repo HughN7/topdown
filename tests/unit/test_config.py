@@ -23,7 +23,7 @@ class DefaultConfigTests(unittest.TestCase):
         thr = cfg.thresholds
         self.assertTrue(thr.require_tier_tags)
         self.assertEqual(thr.bands.base["file_lines"], Band(400, 800))
-        self.assertEqual(thr.max_complexity, 10)
+        self.assertEqual(thr.max_complexity, 15)
         self.assertEqual(thr.complexity_mode, "advisory")
         self.assertFalse(cfg.boundaries.exhaustive_dirs)
 

@@ -14,7 +14,7 @@ UNTAGGED_PAIR = "def helper() -> int:\n    return 1\n\n\ndef main() -> int:\n   
 BIG_MODULE = "".join(f"value_{index} = {index}\n" for index in range(801))
 BRANCHY = (
     "def branchy(amount: int) -> int:\n    total = 0\n"
-    + "".join(f"    if amount == {index}:\n        total = {index}\n" for index in range(11))
+    + "".join(f"    if amount == {index}:\n        total = {index}\n" for index in range(16))
     + "    return total\n"
 )
 ERROR_MODE_TOML = '[thresholds]\ncomplexity_mode = "error"\nrequire_tier_tags = false\n'

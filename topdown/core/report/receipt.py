@@ -114,6 +114,6 @@ def _hotspot_row(hotspots: tuple[CcHotspot, ...]) -> str | None:
     files = len({entry.path for entry in hotspots})
     max_cc = max(entry.complexity for entry in hotspots)
     return (
-        f"| **Complexity Hotspots (`CC > 10`)** | Advisory | "
-        f"{len(hotspots)} functions across {files} files (max CC={max_cc}) |"
+        f"| **Complexity Hotspots (cognitive)** | Advisory | "
+        f"{len(hotspots)} functions across {files} files (max cognitive={max_cc}) |"
     )

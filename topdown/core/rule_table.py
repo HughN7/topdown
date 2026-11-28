@@ -169,7 +169,7 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "CANON-05/complexity",
         "warn",
         "checked",
-        "Cyclomatic complexity above max_complexity (block when complexity_mode is error).",
+        "Cognitive complexity above max_complexity (block when complexity_mode is error).",
     ),
     RuleRow(
         "CANON-05/nesting-depth",

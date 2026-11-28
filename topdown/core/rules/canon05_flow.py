@@ -1,4 +1,4 @@
-"""CANON-05: control-flow shape (nesting, nested fns, nested ternaries) plus CC measurement."""
+"""CANON-05: control-flow shape (nesting, nested fns, nested ternaries) plus complexity measure."""
 
 from __future__ import annotations
 
@@ -26,39 +26,11 @@ from topdown.core.rules.canon01_size import (
     module_unit_lines,
     zig_test_entries,
 )
+from topdown.core.rules.canon05_cognitive import cognitive_complexity
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
-CC_BRANCH_NODES = frozenset(
-    {
-        "if_statement",
-        "elif_clause",
-        "ternary_expression",
-        "conditional_expression",
-        "if_expression",
-        "for_statement",
-        "for_in_statement",
-        "while_statement",
-        "do_statement",
-        "for_expression",
-        "while_expression",
-        "loop_expression",
-        "except_clause",
-        "catch_clause",
-        "catch_block",
-        "match_arm",
-        "case_clause",
-        "switch_case",
-        "expression_case",
-        "type_case",
-        "switch_entry",
-        "boolean_operator",
-        "conjunction_expression",
-        "disjunction_expression",
-    }
-)
-SHORT_CIRCUIT_OPS = frozenset({b"&&", b"||"})
 CONDITIONAL_NODES = frozenset({"conditional_expression", "ternary_expression"})
 ELSE_PARENTS = frozenset({"else_clause", "elif_clause", "if_statement"})
 VIEW_BUILDER_BRANCH_NODES = frozenset({"if_statement", "switch_statement"})
@@ -77,7 +49,7 @@ NESTING_BLOCK_REMEDIES = (
 
 
 class FunctionMeasure(NamedTuple):
-    """Cyclomatic complexity, source lines, and complexity mass for one function."""
+    """Cognitive complexity, source lines, and complexity mass for one function."""
 
     path: str
     name: str
@@ -172,14 +144,14 @@ def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] Functions Whose Cyclomatic Complexity Exceeds max_complexity (Sorted By Line, Name)
+# [L0] Functions Whose Cognitive Complexity Exceeds max_complexity (Sorted By Line, Name)
 def collect_cc_hotspots(parsed: ParsedFile, config: TopdownConfig) -> tuple[CcHotspot, ...]:
     limit = config.thresholds.max_complexity
     rows = select_hotspots(measure_file_functions(parsed), limit)
     return tuple(CcHotspot(row.path, row.name, row.line, row.cc) for row in rows)
 
 
-# [L0] Total Complexity Mass (sum of cc * sqrt(sloc)) Of Every Function In The File
+# [L0] Total Complexity Mass (sum of cognitive * sqrt(sloc)) Of Every Function In The File
 def complexity_mass(parsed: ParsedFile) -> float:
     return round(sum(row.mass for row in measure_file_functions(parsed)), 2)
 
@@ -236,20 +208,13 @@ def _is_ternary(node: TreeSitterNode, language: str) -> bool:
     return node.type in CONDITIONAL_NODES and not is_gnu_elvis(node, language)
 
 
-# [L2] Cyclomatic Complexity, Source Lines, And Mass (cc * sqrt(sloc)) For One Function Node
+# [L2] Cognitive Complexity, Source Lines, And Mass (cognitive * sqrt(sloc)) For One Function
 def measure_function_complexity(
     fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[int, int, float]:
-    cc = 1
-    stack: list[TreeSitterNode] = list(reversed(fn_node.named_children))
-    while stack:
-        node = stack.pop()
-        if node.type in spec.function_nodes:
-            continue
-        stack.extend(reversed(node.named_children))
-        cc += 1 if _adds_branch(node, source_bytes) else 0
+    cognitive = cognitive_complexity(fn_node, source_bytes, spec)
     sloc = max(1, (fn_node.end_point[0] - fn_node.start_point[0]) + 1)
-    return cc, sloc, round(cc * math.sqrt(sloc), 2)
+    return cognitive, sloc, round(cognitive * math.sqrt(sloc), 2)
 
 
 # [L1] Maximum Nesting Depth Under Root Nodes (Roots Sit At Depth 0, Nested Functions Are Skipped)
@@ -338,16 +303,6 @@ def _is_else_if(node: TreeSitterNode) -> bool:
         and parent.type in ELSE_PARENTS
         and node != parent.child_by_field_name("consequence")
     )
-
-
-# [L3] True When A Node Is A Branch (if/elif, loop, handler, case, short-circuit operator)
-def _adds_branch(node: TreeSitterNode, source_bytes: bytes) -> bool:
-    if node.type in CC_BRANCH_NODES:
-        return True
-    operator = node.child_by_field_name("operator") if node.type == "binary_expression" else None
-    if operator is None:
-        return False
-    return source_bytes[operator.start_byte : operator.end_byte] in SHORT_CIRCUIT_OPS
 
 
 # [L3] Build A Categorised CANON-05 Violation

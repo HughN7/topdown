@@ -1,4 +1,4 @@
-"""Unit tests for Wave 5 AST debt checks and cyclomatic complexity."""
+"""Unit tests for Wave 5 AST debt checks and cognitive complexity."""
 
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ def collect_file_cc_hotspots(source: str, path: str) -> tuple[tuple[CcHotspot, .
 
 @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
 class TestDebtChecks(unittest.TestCase):
-    def test_cyclomatic_complexity_hotspots_and_mass(self) -> None:
-        branches = "\n".join(f"    if x == {i} and y > {i}:\n        return {i}" for i in range(6))
+    def test_cognitive_complexity_hotspots_and_mass(self) -> None:
+        branches = "\n".join(f"    if x == {i} and y > {i}:\n        return {i}" for i in range(8))
         src = (
             "# [L2] Branchy\n"
             "def branchy(x: int, y: int) -> int:\n"
@@ -68,19 +68,19 @@ class TestDebtChecks(unittest.TestCase):
         hotspots, mass = collect_file_cc_hotspots(src, "src/calc.py")
         self.assertEqual(len(hotspots), 1)
         self.assertEqual(hotspots[0].name, "branchy")
-        self.assertEqual(hotspots[0].complexity, 13)  # 1 + 6*(if) + 6*(and); stops at nested fn
+        self.assertEqual(hotspots[0].complexity, 16)  # 8*(if + and run); stops at nested fn
         self.assertGreater(mass, 0.0)
 
         svelte_branchy = (
             '<script lang="ts">\n'
             "  export function runMany(x: number, y: number): number {\n"
-            + "\n".join(f"    if (x === {i} && y > {i}) {{ return {i}; }}" for i in range(6))
+            + "\n".join(f"    if (x === {i} && y > {i}) {{ return {i}; }}" for i in range(8))
             + "\n    return 0;\n  }\n</script>\n"
         )
         sv_hotspots, sv_mass = collect_file_cc_hotspots(svelte_branchy, "src/Calc.svelte")
         self.assertEqual(len(sv_hotspots), 1)
         self.assertEqual(sv_hotspots[0].name, "runMany")
-        self.assertEqual(sv_hotspots[0].complexity, 13)
+        self.assertEqual(sv_hotspots[0].complexity, 16)
         self.assertGreater(sv_mass, 0.0)
 
     def test_type_laundering_and_unlinked_todo(self) -> None:
@@ -378,7 +378,7 @@ class TestDebtChecks(unittest.TestCase):
             )
 
             branches = "\n".join(
-                f"    if left == {i} and right > {i}:\n        return {i}" for i in range(6)
+                f"    if left == {i} and right > {i}:\n        return {i}" for i in range(8)
             )
             branchy_py = root / "src" / "adapters" / "branchy.py"
             branchy_py.write_text(
@@ -402,8 +402,8 @@ class TestDebtChecks(unittest.TestCase):
             )
             self.assertEqual(
                 hotspot_lines[surf_idx + 1],
-                "| **Complexity Hotspots (`CC > 10`)** | Advisory | 1 functions across 1 files "
-                "(max CC=13) |",
+                "| **Complexity Hotspots (cognitive)** | Advisory | 1 functions across 1 files "
+                "(max cognitive=16) |",
             )
 
 

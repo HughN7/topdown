@@ -311,7 +311,7 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         )
         self.assertIn("| **Boundary Integrity (`CANON-02`)** | Opt-in |", text)
         self.assertIn("touched: 1 L0/I/O, 1 shell_dir", text)
-        self.assertIn("1 functions across 1 files (max CC=12)", text)
+        self.assertIn("1 functions across 1 files (max cognitive=12)", text)
         self.assertIn("3 preexisting suppressed, 1 new", text)
         self.assertIn("- block shell/run.py:4: [LLM-03/vague-name] bad", text)
         clean = format_verification_receipt(ReceiptStats(1, 0, True, 2, COVERAGE), [])

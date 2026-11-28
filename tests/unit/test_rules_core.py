@@ -219,12 +219,12 @@ class Canon05FlowTests(unittest.TestCase):
         self.assertEqual(run(source), [])
 
     def test_complexity_measurement_and_hotspots(self) -> None:
-        branches = "\n".join(f"    if x == {i}:\n        return {i}" for i in range(11))
+        branches = "\n".join(f"    if x == {i}:\n        return {i}" for i in range(16))
         parsed = parse(f"def busy(x):\n{branches}\n    return -1\n\ndef calm():\n    return 1\n")
         hotspots = canon05_flow.collect_cc_hotspots(parsed, DEFAULT)
-        self.assertEqual([(h.name, h.line, h.complexity) for h in hotspots], [("busy", 1, 12)])
+        self.assertEqual([(h.name, h.line, h.complexity) for h in hotspots], [("busy", 1, 16)])
         self.assertEqual(hotspots[0].path, "pkg/mod.py")
-        loose = TopdownConfig(thresholds=ThresholdConfig(max_complexity=12))
+        loose = TopdownConfig(thresholds=ThresholdConfig(max_complexity=16))
         self.assertEqual(canon05_flow.collect_cc_hotspots(parsed, loose), ())
         self.assertGreater(canon05_flow.complexity_mass(parsed), 12.0)
 
@@ -234,8 +234,8 @@ class Canon05FlowTests(unittest.TestCase):
         cc, sloc, mass = canon05_flow.measure_function_complexity(
             block.top_functions[0].node, block.source_bytes, block.spec
         )
-        self.assertEqual((cc, sloc), (4, 2))
-        self.assertEqual(mass, round(4 * 2**0.5, 2))
+        self.assertEqual((cc, sloc), (3, 2))
+        self.assertEqual(mass, round(3 * 2**0.5, 2))
 
     def test_typescript_logical_operators_count(self) -> None:
         parsed = parse("function f(a, b, c) { return a && b || c; }\n", "mod.ts")
@@ -243,7 +243,7 @@ class Canon05FlowTests(unittest.TestCase):
         cc, _, _ = canon05_flow.measure_function_complexity(
             block.top_functions[0].node, block.source_bytes, block.spec
         )
-        self.assertEqual(cc, 3)
+        self.assertEqual(cc, 2)
 
 
 class Llm05GamingTests(unittest.TestCase):

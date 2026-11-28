@@ -48,7 +48,7 @@ class TestRefactorPlan(unittest.TestCase):
             (root / "pure").mkdir()
             (root / "shell").mkdir()
 
-            # Leaf with CC > 10 hotspot and TODO violation
+            # Leaf with cognitive complexity > 15 hotspot and TODO violation
             leaf = root / "pure" / "heavy_leaf.py"
             leaf.write_text(
                 "# TODO: split me\n"
@@ -57,7 +57,9 @@ class TestRefactorPlan(unittest.TestCase):
                 "    flag_5: bool, flag_6: bool, flag_7: bool, flag_8: bool,\n"
                 "    flag_9: bool, flag_10: bool, flag_11: bool,\n"
                 ") -> int:\n"
-                + "\n".join(f"    if flag_{idx}:\n        return {idx}" for idx in range(1, 12))
+                + "\n".join(
+                    f"    if flag_{idx} or flag_1:\n        return {idx}" for idx in range(1, 12)
+                )
                 + "\n    return 0\n",
                 encoding="utf-8",
             )
@@ -128,7 +130,7 @@ class TestRefactorPlan(unittest.TestCase):
             self.assertIn("LLM-06", heavy_node["violations_by_rule"])
             self.assertEqual(len(heavy_node["cc_hotspots"]), 1)
             self.assertEqual(heavy_node["cc_hotspots"][0]["name"], "branchy")
-            self.assertGreater(heavy_node["cc_hotspots"][0]["cc"], 10)
+            self.assertGreater(heavy_node["cc_hotspots"][0]["cc"], 15)
             self.assertGreater(heavy_node["complexity_mass"], 0.0)
             self.assertEqual(heavy_node["verification_surface"], "pure")
 

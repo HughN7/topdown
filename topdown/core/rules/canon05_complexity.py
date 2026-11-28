@@ -1,4 +1,4 @@
-"""CANON-05/complexity: cyclomatic complexity over max_complexity (level comes from [rules])."""
+"""CANON-05/complexity: cognitive complexity over max_complexity (level comes from [rules])."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from topdown.core.rules.rule_types import BlockRule
 SPEC = RuleSpec("CANON-05", "complexity")
 
 
-# [L0] CANON-05/complexity: Cyclomatic Complexity Over max_complexity (Level Set By [rules])
+# [L0] CANON-05/complexity: Cognitive Complexity Over max_complexity (Level Set By [rules])
 def check_complexity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     limit = config.thresholds.max_complexity
     found: list[Violation] = []
@@ -18,8 +18,8 @@ def check_complexity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         cc, _, _ = measure_function_complexity(entry.node, block.source_bytes, block.spec)
         if cc > limit:
             message = (
-                f"'{entry.name}' has cyclomatic complexity {cc} (max {limit}) "
-                "-> split branches into L3 predicates or early returns."
+                f"'{entry.name}' has cognitive complexity {cc} (max {limit}) "
+                "-> split branches into L3 predicates, use early returns, and flatten nesting."
             )
             found.append(
                 Violation(block.file_path, entry.start_line, "CANON-05", message, "complexity")

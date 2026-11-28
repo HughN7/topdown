@@ -47,7 +47,7 @@ class TypeComplexity(NamedTuple):
 
 
 class CcHotspot(NamedTuple):
-    """Cyclomatic-complexity measurement for one function."""
+    """Cognitive-complexity measurement for one function."""
 
     path: str
     name: str
