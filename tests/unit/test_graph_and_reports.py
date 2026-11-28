@@ -318,6 +318,19 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         self.assertIn("| PASS | 0 CANON-02 violations across 2 pure_dirs |", clean)
         self.assertIn("0 source files matched", clean)
 
+    def test_boundary_row_fails_only_on_block_canon02(self) -> None:
+        stats = ReceiptStats(1, 0, True, 2, COVERAGE)
+        block = Violation("app.py", 1, "CANON-02", "bad", "io-import", level="block")
+        warn = Violation("app.py", 1, "CANON-02", "bad", "io-import", level="warn")
+        blocked = format_verification_receipt(stats, [block])
+        self.assertIn("| **Boundary Integrity (`CANON-02`)** | FAIL |", blocked)
+        warned = format_verification_receipt(stats, [warn])
+        self.assertIn(
+            "| **Boundary Integrity (`CANON-02`)** | PASS | "
+            "0 CANON-02 violations across 2 pure_dirs, 1 warn |",
+            warned,
+        )
+
     def test_coverage_summary(self) -> None:
         self.assertEqual(
             format_coverage_summary(COVERAGE, violation_count=2, changed_filter="HEAD"),

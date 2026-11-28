@@ -96,11 +96,14 @@ def _parse_note(stats: ReceiptStats) -> str:
 # [L1] Boundary Integrity Status And Detail
 def _boundary_row(stats: ReceiptStats, violations: Sequence[Violation]) -> tuple[str, str]:
     canon02 = [entry for entry in violations if entry.rule == "CANON-02"]
+    blocks = sum(1 for entry in canon02 if entry.level == "block")
+    warns = len(canon02) - blocks
     scope = f" across {stats.pure_dirs_count} pure_dirs" if stats.pure_dirs_count > 0 else ""
-    if canon02:
-        return "FAIL", f"{len(canon02)} CANON-02 violations{scope}"
-    if stats.boundaries_enabled:
-        return "PASS", f"0 CANON-02 violations{scope}"
+    warn_note = f", {warns} warn" if warns else ""
+    if blocks:
+        return "FAIL", f"{blocks} CANON-02 violations{scope}{warn_note}"
+    if warns or stats.boundaries_enabled:
+        return "PASS", f"0 CANON-02 violations{scope}{warn_note}"
     return "Opt-in", "No pure_dirs configured in topdown.toml"
 
 

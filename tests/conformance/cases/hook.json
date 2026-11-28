@@ -393,6 +393,64 @@
      ]
     }
    ]
+  },
+  {
+   "id": "hook-warn-only-edit-is-silent-and-exits-0",
+   "description": "A file whose only findings are warn-level (LLM-03/vague-name) is reported by check with exit 0, while the hook stays silent: exit 0 and no Topdown line on stderr, because warn findings never block an edit.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/w.py": "def f(data): return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "src/w.py"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "LLM-03/vague-name"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/w.py\"}}",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-block-first-then-at-most-three-warns",
+   "description": "One block finding plus four warn findings in an edited file exits 2; stderr lists the block finding first, then exactly three warn lines (the fourth warn is capped away).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/mix.py": "def g(amount): return amount if amount else (amount if amount else amount)\ndef f1(i): return i\ndef f2(j): return j\ndef f3(k): return k\ndef f4(m): return m\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/mix.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "Topdown violations in",
+      "src/mix.py:1",
+      "CANON-05/nested-ternary",
+      "LLM-03/single-char"
+     ],
+     "output_regex": [
+      "(?s)Topdown violations in [^\\n]*\\n[^\\n]*CANON-05/nested-ternary[^\\n]*\\n(?:[^\\n]*\\n){3}\\Z"
+     ]
+    }
+   ]
   }
  ]
 }

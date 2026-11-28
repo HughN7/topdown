@@ -400,17 +400,17 @@
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.svelte": "<script>\nlet x = 1;\n</script>\n<div>{#if}</div>\n",
-    "src/v.py": "def g(i):\n    return i\n"
+    "src/v.py": "def g(amount): return amount if amount else (amount if amount else amount)\n"
    },
    "steps": [
     {
      "argv": [
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stdout_contains": [
       "src/v.py:1",
-      "LLM-03"
+      "CANON-05/nested-ternary"
      ],
      "stderr_contains": [
       "src/bad.svelte:4"
@@ -421,7 +421,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stderr_contains": [
       "Malformed Svelte"
      ],
@@ -429,7 +429,8 @@
       {
        "path": "src/v.py",
        "line": 1,
-       "rule": "LLM-03"
+       "rule": "CANON-05",
+       "category": "nested-ternary"
       }
      ],
      "json": {
@@ -465,7 +466,7 @@
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.py": "def broken(:\n",
-    "src/v.py": "def g(i):\n    return i\n"
+    "src/v.py": "def g(amount): return amount if amount else (amount if amount else amount)\n"
    },
    "steps": [
     {
@@ -473,7 +474,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stderr_contains": [
       "src/bad.py:1",
       "syntax error"
@@ -481,7 +482,8 @@
      "violations": [
       {
        "path": "src/v.py",
-       "rule": "LLM-03"
+       "rule": "CANON-05",
+       "category": "nested-ternary"
       }
      ],
      "paths_exact": [
@@ -503,9 +505,10 @@
      "argv": [
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stdout_contains": [
-      "src/v.py:1"
+      "src/v.py:1",
+      "CANON-05/nested-ternary"
      ],
      "stderr_contains": [
       "1 partial: syntax-error"
