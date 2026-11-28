@@ -32,8 +32,25 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     "typescript": LanguageAdapter(name="typescript", lifecycle_names=frozenset({"constructor"})),
     "tsx": LanguageAdapter(name="tsx", lifecycle_names=frozenset({"constructor"})),
     "javascript": LanguageAdapter(name="javascript", lifecycle_names=frozenset({"constructor"})),
-    "rust": LanguageAdapter(name="rust", lifecycle_names=frozenset({"new", "default", "drop"})),
-    "swift": LanguageAdapter(name="swift", lifecycle_names=frozenset({"init", "deinit"})),
+    "rust": LanguageAdapter(
+        name="rust",
+        test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
+        test_item_attrs=("test", "bench"),
+        lifecycle_names=frozenset({"new", "default", "drop"}),
+    ),
+    "swift": LanguageAdapter(
+        name="swift",
+        test_path_globs=(
+            "**/*Tests.swift",
+            "**/*Test.swift",
+            "Tests/**",
+            "**/*Tests/**",
+            "**/*UITests/**",
+        ),
+        test_item_attrs=("Test", "Suite"),
+        test_container_bases=("XCTestCase",),
+        lifecycle_names=frozenset({"init", "deinit"}),
+    ),
     "go": LanguageAdapter(name="go"),
 }
 

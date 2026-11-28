@@ -1,0 +1,81 @@
+"""Pins configurable per-path and per-item test detection (Task 0.6)."""
+
+from __future__ import annotations
+
+import unittest
+
+from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.ir.builder import build_parsed_file
+from topdown.core.models import FunctionEntry, ParsedBlock
+from topdown.core.test_detect import glob_match, is_test_item, is_test_path
+
+
+class TestDetectTests(unittest.TestCase):
+    def _cfg(self, toml_text: str = "") -> TopdownConfig:
+        cfg, err = load_config_from_toml(toml_text, "")
+        self.assertIsNone(err)
+        return cfg
+
+    def _block_and_entry(
+        self, source: str, rel_path: str, name: str
+    ) -> tuple[ParsedBlock, FunctionEntry]:
+        block = build_parsed_file(source, rel_path, "").blocks[0]
+        entries = (*block.top_functions, *block.member_functions)
+        return block, next(entry for entry in entries if entry.name == name)
+
+    def test_rust_tests_suffix(self) -> None:
+        self.assertTrue(is_test_path("crates/editor/src/editor_tests.rs", self._cfg()))
+
+    def test_benches_dir(self) -> None:
+        self.assertTrue(is_test_path("benches/perf.rs", self._cfg()))
+        self.assertFalse(is_test_path("src/perf.rs", self._cfg()))
+
+    def test_swift_tests_dir(self) -> None:
+        self.assertTrue(is_test_path("App/Tests/FooTests.swift", self._cfg()))
+
+    def test_not_test_globs_wins(self) -> None:
+        cfg = self._cfg('[paths]\nnot_test_globs = ["automation/**"]\n')
+        self.assertFalse(is_test_path("automation/login.spec.ts", cfg))
+        self.assertTrue(is_test_path("src/login.spec.ts", cfg))
+
+    def test_test_globs_replace_builtin(self) -> None:
+        cfg = self._cfg('[paths]\ntest_globs = ["qa/**"]\n')
+        self.assertFalse(is_test_path("tests/x.py", cfg))
+        self.assertTrue(is_test_path("qa/x.py", cfg))
+
+    def test_rust_item_attr(self) -> None:
+        block, entry = self._block_and_entry("#[tokio::test]\nasync fn t() {}\n", "src/lib.rs", "t")
+        self.assertTrue(is_test_item(block, entry))
+        block, entry = self._block_and_entry("fn f() {}\n", "src/lib.rs", "f")
+        self.assertFalse(is_test_item(block, entry))
+
+    def test_rust_cfg_test_module(self) -> None:
+        source = "#[cfg(test)]\nmod tests {\n    fn helper() {}\n}\n"
+        block, entry = self._block_and_entry(source, "src/lib.rs", "helper")
+        self.assertTrue(is_test_item(block, entry))
+
+    def test_swift_xctest_item(self) -> None:
+        source = "class FooTests: XCTestCase {\n    func testLogin() {}\n}\n"
+        block, entry = self._block_and_entry(source, "App/Tests/FooTests.swift", "testLogin")
+        self.assertTrue(is_test_item(block, entry))
+        block, entry = self._block_and_entry(
+            "class Foo {\n    func login() {}\n}\n", "App/Foo.swift", "login"
+        )
+        self.assertFalse(is_test_item(block, entry))
+
+    def test_swift_test_attr(self) -> None:
+        block, entry = self._block_and_entry(
+            "import Testing\n@Test func login() {}\n", "App/Login.swift", "login"
+        )
+        self.assertTrue(is_test_item(block, entry))
+
+    def test_paths_must_be_string_lists(self) -> None:
+        _, err = load_config_from_toml('[paths]\ntest_globs = "x"\n', "")
+        self.assertEqual(err, "Invalid topdown.toml: test_globs must be a list of strings.")
+
+    def test_glob_double_star_spans_any_depth(self) -> None:
+        self.assertTrue(glob_match("**/*_tests.rs", "editor_tests.rs"))
+        self.assertTrue(glob_match("**/*_tests.rs", "a/b/editor_tests.rs"))
+        self.assertTrue(glob_match("tests/**", "tests/a/b.rs"))
+        self.assertFalse(glob_match("tests/**", "src/tests.rs"))
+        self.assertFalse(glob_match("*.rs", "a/b.rs"))

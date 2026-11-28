@@ -69,12 +69,19 @@ class BoundaryConfig:
 
 
 @dataclass(frozen=True)
+class PathsConfig:
+    test_globs: tuple[str, ...] = ()
+    not_test_globs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class TopdownConfig:
     root_posix: str = ""
     rules: RuleConfig = field(default_factory=RuleConfig)
     thresholds: ThresholdConfig = field(default_factory=ThresholdConfig)
     boundaries: BoundaryConfig = field(default_factory=BoundaryConfig)
     exclude_dirs: tuple[str, ...] = ()
+    paths: PathsConfig = field(default_factory=PathsConfig)
 
 
 # [L0] Parse topdown.toml Text Into Effective Config
@@ -97,7 +104,13 @@ def load_config_from_toml(
     if err is not None:
         return base, f"Invalid topdown.toml: {err}"
     excludes = _str_list(_pick(raw, "exclude_dirs", ()))
-    cfg = TopdownConfig(root_posix, rules, thresholds, boundaries, tuple(map(_norm_dir, excludes)))
+    paths = PathsConfig(
+        test_globs=tuple(_str_list(_pick(raw, "test_globs", ()))),
+        not_test_globs=tuple(_str_list(_pick(raw, "not_test_globs", ()))),
+    )
+    cfg = TopdownConfig(
+        root_posix, rules, thresholds, boundaries, tuple(map(_norm_dir, excludes)), paths
+    )
     return cfg, None
 
 
@@ -219,7 +232,7 @@ def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
 
 # [L2] Error For The First List-Valued Setting Given As Anything But A List Of Strings
 def _list_setting_error(raw: dict[str, object]) -> str | None:
-    for name in (*BOUNDARY_LIST_KEYS, "exclude_dirs"):
+    for name in (*BOUNDARY_LIST_KEYS, "exclude_dirs", "test_globs", "not_test_globs"):
         found = _pick(raw, name, None)
         if found is not None and not (
             isinstance(found, list) and all(isinstance(item, str) for item in found)
@@ -228,9 +241,9 @@ def _list_setting_error(raw: dict[str, object]) -> str | None:
     return None
 
 
-# [L3] Look Up A Key In [thresholds], [boundaries], then top level (legacy)
+# [L3] Look Up A Key In [thresholds], [boundaries], [paths], then top level (legacy)
 def _pick(raw: dict[str, object], name: str, default: object) -> object:
-    for table_name in ("thresholds", "boundaries"):
+    for table_name in ("thresholds", "boundaries", "paths"):
         table = raw.get(table_name)
         if isinstance(table, dict) and name in table:
             return table[name]
