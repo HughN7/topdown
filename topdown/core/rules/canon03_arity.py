@@ -1,4 +1,8 @@
-"""CANON-03/arity: calibrated parameter limits (4 counted, C 5; Python and Swift 6 total)."""
+"""CANON-03/arity: calibrated parameter limits (4 counted, C 5; Swift 6 total).
+
+Python keyword-only params (after `*`) count toward neither limit; a function over a limit gets one
+finding, not one per limit.
+"""
 
 from __future__ import annotations
 
@@ -21,10 +25,7 @@ WAIVER_HINT = (
     'keep fixed external callbacks intact with topdown-ignore(CANON-03/arity, reason="...").'
 )
 REVIEW_CANDIDATE_NODES = frozenset({"init_declaration"})
-PY_ADVICE = {
-    "positional": "use keyword-only '*' or named inputs",
-    "total": "group inputs into a frozen dataclass or named structure",
-}
+PY_ADVICE = {"positional": "use keyword-only '*' or named inputs"}
 OTHER_ADVICE = "group extras into a destructured options object or named inputs"
 
 
@@ -65,14 +66,14 @@ def _effective_adapter(language: str, config: TopdownConfig) -> LanguageAdapter:
     )
 
 
-# [L1] Which Limits (kind, count, limit) A Parameter Count Exceeds
+# [L1] The One Limit (kind, count, limit) A Parameter Count Exceeds: Positional, Else Swift Total
+# Both limits describe the same parameters, so a function over both gets one finding (positional).
 def _exceeded(block: ParsedBlock, count: ArityCount, limit: int) -> list[tuple[str, int, int]]:
-    exceeded = []
     if count.positional > limit:
-        exceeded.append(("positional", count.positional, limit))
-    if block.spec.name in {"python", "swift"} and count.total > MAX_TOTAL:
-        exceeded.append(("total", count.total, MAX_TOTAL))
-    return exceeded
+        return [("positional", count.positional, limit)]
+    if block.spec.name == "swift" and count.total > MAX_TOTAL:
+        return [("total", count.total, MAX_TOTAL)]
+    return []
 
 
 # [L1] Human-Readable Arity Message With The Waiver Hint

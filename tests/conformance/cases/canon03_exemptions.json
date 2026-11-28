@@ -263,6 +263,213 @@
      "rules_exact": ["CANON-03/escape-bag"]
     }
    ]
+  },
+  {
+   "id": "canon03-zig-callback-reference-exempt",
+   "description": "CANON-03 callback-reference role: a Zig fn with five params whose name is passed as a value (&name) is imposed and exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bind.zig": "fn handle(first: u8, second: u8, third: u8, fourth: u8, fifth: u8) void {}\npub fn main() void {\n    bind(\"key\", &handle);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-zig-call-only-counts",
+   "description": "CANON-03 callback-reference role: the same Zig fn that is only called (never used as a value) still counts.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/call.zig": "pub fn main() void {\n    handle(1, 2, 3, 4, 5);\n}\nfn handle(first: u8, second: u8, third: u8, fourth: u8, fifth: u8) void {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/call.zig",
+       "line": 4,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-python-keyword-only-exempt",
+   "description": "CANON-03/arity: a Python constructor whose eight options are all keyword-only (after `*`) counts toward neither limit.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/encoder.py": "class Encoder:\n    def __init__(self, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, sort_keys=False, indent=None, separators=None, default=None):\n        self.skipkeys = skipkeys\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-python-positional-reports-once",
+   "description": "CANON-03/arity: seven positional Python args exceed both limits but produce one finding.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/run.py": "def run(first, second, third, fourth, fifth, sixth, seventh):\n    return first\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/run.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-go-printf-variadic-exempt",
+   "description": "CANON-03/escape-bag: a Go printf-style logger (`format string, args ...any`) is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/logger.go": "package logger\n\nfunc logf(request int, format string, args ...any) {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-go-non-format-variadic-counts",
+   "description": "CANON-03/escape-bag: a Go variadic `...any` with no format parameter before it still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/collect.go": "package collect\n\nfunc collect(values string, args ...any) {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/collect.go",
+       "line": 3,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-generic-argument-any-exempt",
+   "description": "CANON-03/escape-bag: TypeScript `any` used only as a generic type argument (IObservable<any>) is not an escape bag.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/logging.ts": "export function setLogObservableFn(fn: (obs: IObservable<any>) => void): void {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-array-any-counts",
+   "description": "CANON-03/escape-bag: a TypeScript `any[]` parameter is not a generic argument and still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/watch.ts": "export function watch(obs: any[]): void {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/watch.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-swift-application-delegate-exempt",
+   "description": "CANON-03/escape-bag: an AppDelegate `application(_:options:)` method (stdlib-mandated name) is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/AppDelegate.swift": "class AppDelegate: UIResponder, UIApplicationDelegate {\n    func application(_ app: UIApplication, options: [String: Any]?) {}\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
   }
  ]
 }

@@ -193,5 +193,67 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
         self.assertEqual(lines_of(escape_of(SWIFT_INIT_REQUIREMENT, "Shape.swift")), [6])
 
 
+GO_PRINTF_LOGGER = "package x\n\nfunc logf(r int, format string, args ...any) {}\n"
+GO_NON_FORMAT_VARIADIC = "package x\n\nfunc collect(values string, args ...any) {}\n"
+GO_AS_METHOD = "package x\n\ntype E struct{}\n\nfunc (e E) As(target any) bool { return true }\n"
+GO_FREE_AS = "package x\n\nfunc As(target any) bool { return true }\n"
+GO_OTHER_METHOD = (
+    "package x\n\ntype E struct{}\n\nfunc (e E) Lookup(target any) bool { return true }\n"
+)
+TS_REST_FORMAT = "export function log(format: string, ...args: any[]): void {}\n"
+TS_REST_NO_FORMAT = "export function collect(values: string, ...args: any[]): void {}\n"
+TS_GENERIC_ARGUMENT = "export function watch(obs: IObservable<any>): void {}\n"
+TS_ARRAY_OF_ANY = "export function watch(obs: any[]): void {}\n"
+TS_TO_JSON_METHOD = "export class Item {\n  toJSON(): any {\n    return 1;\n  }\n}\n"
+TS_FREE_TO_JSON = "export function toJSON(): any {\n  return 1;\n}\n"
+TS_OTHER_METHOD = "export class Item {\n  dump(): any {\n    return 1;\n  }\n}\n"
+PY_STAR_FORMAT = "def log(fmt, *args: Any):\n    return fmt\n"
+PY_STAR_NO_FORMAT = "def collect(values, *args: Any):\n    return values\n"
+SWIFT_DELEGATE_APPLICATION = (
+    "class AppDelegate: UIResponder, UIApplicationDelegate {\n"
+    "    func application(_ app: UIApplication, options: [String: Any]?) {}\n"
+    "}\n"
+)
+SWIFT_DELEGATE_OTHER = (
+    "class AppDelegate: UIResponder, UIApplicationDelegate {\n"
+    "    func launch(options: [String: Any]?) {}\n"
+    "}\n"
+)
+SWIFT_FREE_APPLICATION = "func application(_ app: UIApplication, options: [String: Any]?) {}\n"
+
+
+class StdlibMandatedAndPrintfEscapeTests(unittest.TestCase):
+    def test_go_printf_variadic_exempt_and_non_format_variadic_flagged(self) -> None:
+        self.assertEqual(escape_of(GO_PRINTF_LOGGER, "logger.go"), [])
+        self.assertEqual(lines_of(escape_of(GO_NON_FORMAT_VARIADIC, "collect.go")), [3])
+
+    def test_go_mandated_method_exempt_and_free_function_or_other_method_flagged(self) -> None:
+        self.assertEqual(escape_of(GO_AS_METHOD, "errors.go"), [])
+        self.assertEqual(lines_of(escape_of(GO_FREE_AS, "free.go")), [3])
+        self.assertEqual(lines_of(escape_of(GO_OTHER_METHOD, "other.go")), [5])
+
+    def test_typescript_rest_format_exempt_and_non_format_rest_flagged(self) -> None:
+        self.assertEqual(escape_of(TS_REST_FORMAT, "log.ts"), [])
+        self.assertEqual(lines_of(escape_of(TS_REST_NO_FORMAT, "collect.ts")), [1])
+
+    def test_typescript_generic_argument_any_exempt_and_array_any_flagged(self) -> None:
+        self.assertEqual(escape_of(TS_GENERIC_ARGUMENT, "watch.ts"), [])
+        self.assertEqual(lines_of(escape_of(TS_ARRAY_OF_ANY, "watch.ts")), [1])
+
+    def test_typescript_to_json_method_exempt_and_free_or_other_flagged(self) -> None:
+        self.assertEqual(escape_of(TS_TO_JSON_METHOD, "item.ts"), [])
+        self.assertEqual(lines_of(escape_of(TS_FREE_TO_JSON, "free.ts")), [1])
+        self.assertEqual(lines_of(escape_of(TS_OTHER_METHOD, "item.ts")), [2])
+
+    def test_python_star_args_after_format_exempt_and_plain_star_args_flagged(self) -> None:
+        self.assertEqual(escape_of(PY_STAR_FORMAT, "log.py"), [])
+        self.assertEqual(lines_of(escape_of(PY_STAR_NO_FORMAT, "collect.py")), [1])
+
+    def test_swift_application_delegate_exempt_and_other_or_free_flagged(self) -> None:
+        self.assertEqual(escape_of(SWIFT_DELEGATE_APPLICATION, "AppDelegate.swift"), [])
+        self.assertEqual(lines_of(escape_of(SWIFT_DELEGATE_OTHER, "AppDelegate.swift")), [2])
+        self.assertEqual(lines_of(escape_of(SWIFT_FREE_APPLICATION, "launch.swift")), [1])
+
+
 if __name__ == "__main__":
     unittest.main()

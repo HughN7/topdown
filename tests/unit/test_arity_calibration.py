@@ -281,6 +281,32 @@ class ArityCalibrationTests(unittest.TestCase):
         self.assertEqual(depth_of(RUST_TUPLE_GENERIC, "tuple.rs"), [])
         self.assertEqual([entry.line for entry in depth_of(RUST_DEEP_GENERIC, "deep.rs")], [1])
 
+    def test_python_keyword_only_params_count_toward_neither_limit(self) -> None:
+        options = ", ".join(f"option_{index}=None" for index in range(1, 9))
+        dump_like = f"def dump(obj, fp, *, {options}):\n    return obj\n"
+        constructor = (
+            f"class Encoder:\n    def __init__(self, *, {options}):\n        return None\n"
+        )
+        self.assertEqual(arity_of(dump_like, "encoder_dump.py"), [])
+        self.assertEqual(arity_of(constructor, "encoder.py"), [])
+
+    def test_python_positional_past_limit_with_keyword_only_still_flags_once(self) -> None:
+        source = (
+            "def run(first, second, third, fourth, fifth, *, sixth, seventh):\n    return first\n"
+        )
+        self.assertEqual([entry.line for entry in arity_of(source, "run.py")], [1])
+
+    def test_python_positional_over_both_limits_reports_once(self) -> None:
+        source = "def run(first, second, third, fourth, fifth, sixth, seventh):\n    return first\n"
+        self.assertEqual([entry.line for entry in arity_of(source, "run.py")], [1])
+
+    def test_swift_positional_and_total_over_limits_report_once(self) -> None:
+        source = (
+            "func run(_ one: Int, _ two: Int, _ three: Int, _ four: Int, _ five: Int, "
+            "six: Int, seven: Int, eight: Int) {}\n"
+        )
+        self.assertEqual([entry.line for entry in arity_of(source, "run.swift")], [1])
+
 
 if __name__ == "__main__":
     unittest.main()
