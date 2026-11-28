@@ -34,6 +34,36 @@ class RuleRow:
 
 RULE_TABLE: tuple[RuleRow, ...] = (
     RuleRow(
+        "CANON-01/order",
+        "block",
+        "checked",
+        "Function calls a callee defined above it (newspaper order).",
+    ),
+    RuleRow(
+        "CANON-01/tier-tag",
+        "block",
+        "checked",
+        "Tier tag missing, out of range, contradictory, or multiple on one function.",
+    ),
+    RuleRow(
+        "CANON-01/call-depth",
+        "block",
+        "checked",
+        "Call chain deeper than L0->L1->L2 plus one leaf.",
+    ),
+    RuleRow(
+        "CANON-01/fn-lines",
+        "block",
+        "checked",
+        "Function longer than max_function_lines.",
+    ),
+    RuleRow(
+        "CANON-01/file-lines",
+        "warn",
+        "checked",
+        "Module over max_module_code_lines or max_module_functions.",
+    ),
+    RuleRow(
         "CANON-02/io-import",
         "block",
         "checked",
@@ -88,6 +118,12 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "checked",
         "Untyped map or wildcard type in a function parameter or return annotation.",
         demote_review_candidates=True,
+    ),
+    RuleRow(
+        "CANON-05/complexity",
+        "warn",
+        "checked",
+        "Cyclomatic complexity above max_complexity (block when complexity_mode is error).",
     ),
     RuleRow(
         "CANON-05/nesting-depth",
@@ -190,7 +226,7 @@ RULE_TABLE: tuple[RuleRow, ...] = (
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
-RULE_IDS: frozenset[str] = frozenset({row.rule for row in RULE_TABLE} | {"CANON-01", "CANON-05"})
+RULE_IDS: frozenset[str] = frozenset({row.rule for row in RULE_TABLE})
 RULE_CATEGORIES: frozenset[str] = frozenset(ROWS_BY_KEY)
 
 

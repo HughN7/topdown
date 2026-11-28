@@ -378,7 +378,7 @@ class TestGitDiffFiltering(unittest.TestCase):
             text_proc = self._run_cli("--changed", str(repo_root))
             self.assertEqual(text_proc.returncode, 1, msg=text_proc.stderr + text_proc.stdout)
             self.assertIn("modified.py", text_proc.stdout)
-            self.assertIn("[CANON-01]", text_proc.stdout)
+            self.assertIn("[CANON-01/order]", text_proc.stdout)
             self.assertNotIn("legacy.py", text_proc.stdout)
             self.assertIn("1 checked", text_proc.stderr)
             self.assertIn("(changed filter: HEAD)", text_proc.stderr)

@@ -18,7 +18,7 @@ CHECKPOINT_EXPECTATIONS: tuple[tuple[str, frozenset[str]], ...] = (
         frozenset({"CANON-03/arity", "LLM-08/duplicate-leaf", "CANON-05/nesting-depth"}),
     ),
     ("cp2_clean.py", frozenset()),
-    ("cp3_naive.py", frozenset({"CANON-01", "CANON-03/state-candidate"})),
+    ("cp3_naive.py", frozenset({"CANON-01/order", "CANON-03/state-candidate"})),
     ("cp3_clean.py", frozenset()),
 )
 

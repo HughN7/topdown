@@ -323,7 +323,7 @@
      ],
      "exit_code": 1,
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/fn-lines"
      ]
     },
     {

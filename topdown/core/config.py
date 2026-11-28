@@ -10,10 +10,13 @@ from types import MappingProxyType
 
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
+from topdown.core.rule_table import default_level
 from topdown.core.toml_edit import SectionEdit, rewrite_section
 
 KNOWN_RULE_KEYS: frozenset[str] = VALID_RULE_IDS | VALID_RULE_CATEGORIES
 COMPLEXITY_MODES = ("advisory", "error", "off")
+COMPLEXITY_KEY = "CANON-05/complexity"
+COMPLEXITY_MODE_LEVELS: dict[str, str] = {"error": "block", "advisory": "warn", "off": "off"}
 THRESHOLD_TYPES: dict[str, type] = {
     "require_tier_tags": bool,
     "max_function_lines": int,
@@ -88,7 +91,7 @@ def load_config_from_toml(
     list_error = _list_setting_error(raw)
     if list_error is not None:
         return base, f"Invalid topdown.toml: {list_error}"
-    rules, err = _parse_rules(raw.get("rules"))
+    rules, err = _parse_rules(_with_complexity_mapping(raw))
     thresholds, err = _parse_thresholds(raw) if err is None else (base.thresholds, err)
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
     if err is not None:
@@ -122,6 +125,21 @@ def mutate_rule_config(
         drop = {key}
     adds = [] if action == "reset" else [f'"{key}" = {"true" if action == "enable" else "false"}']
     return rewrite_section(toml_text, SectionEdit("rules", frozenset(drop), tuple(adds)))
+
+
+# [L1] Legacy complexity_mode Becomes CANON-05/complexity Unless [rules] Already Names CANON-05
+def _with_complexity_mapping(raw: dict[str, object]) -> object:
+    rules = raw.get("rules")
+    mode = _pick(raw, "complexity_mode", None)
+    level = COMPLEXITY_MODE_LEVELS.get(mode) if isinstance(mode, str) else None
+    if level in (None, default_level(COMPLEXITY_KEY)) or not (
+        rules is None or isinstance(rules, dict)
+    ):
+        return rules
+    named = dict(rules or {})
+    if "CANON-05" in named or COMPLEXITY_KEY in named:
+        return rules
+    return {**named, COMPLEXITY_KEY: level}
 
 
 # [L1] Validate And Collect [rules] Overrides

@@ -36,6 +36,16 @@ WAVE6_CATEGORIES = frozenset(
         "LLM-08/duplicate-leaf",
     }
 )
+SPLIT_CATEGORIES = frozenset(
+    {
+        "CANON-01/order",
+        "CANON-01/tier-tag",
+        "CANON-01/call-depth",
+        "CANON-01/fn-lines",
+        "CANON-01/file-lines",
+        "CANON-05/complexity",
+    }
+)
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -54,6 +64,10 @@ WAVE6_IDS = frozenset(
 
 BLOCK_KEYS = frozenset(
     {
+        "CANON-01/order",
+        "CANON-01/tier-tag",
+        "CANON-01/call-depth",
+        "CANON-01/fn-lines",
         "CANON-02/io-import",
         "CANON-02/shell-import",
         "CANON-02/unmapped-dir",
@@ -73,8 +87,10 @@ BLOCK_KEYS = frozenset(
 )
 WARN_KEYS = frozenset(
     {
+        "CANON-01/file-lines",
         "CANON-03/state-candidate",
         "CANON-03/generic-depth",
+        "CANON-05/complexity",
         "CANON-05/nested-fn",
         "CANON-05/nesting-depth",
         "LLM-02/panic-unwrap",
@@ -88,9 +104,9 @@ WARN_KEYS = frozenset(
 
 
 class RuleTableKeyTests(unittest.TestCase):
-    def test_table_keys_equal_wave6_categories(self) -> None:
-        self.assertEqual(RULE_CATEGORIES, WAVE6_CATEGORIES)
-        self.assertEqual(len(RULE_TABLE), len(WAVE6_CATEGORIES))
+    def test_table_keys_equal_wave6_plus_task_0_3_split(self) -> None:
+        self.assertEqual(RULE_CATEGORIES, WAVE6_CATEGORIES | SPLIT_CATEGORIES)
+        self.assertEqual(len(RULE_TABLE), len(WAVE6_CATEGORIES | SPLIT_CATEGORIES))
         self.assertEqual(len(ROWS_BY_KEY), len(RULE_TABLE))
 
     def test_rule_ids_are_row_rules_plus_bare_ids(self) -> None:

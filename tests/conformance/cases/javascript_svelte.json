@@ -39,11 +39,11 @@
        "path": "src/order.js",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/order"
      ]
     }
    ]
@@ -170,11 +170,11 @@
        "path": "src/Order.svelte",
        "line": 6,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/order"
      ]
     }
    ]
@@ -198,11 +198,11 @@
        "path": "src/OrderModule.svelte",
        "line": 6,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/order"
      ]
     }
    ]

@@ -196,7 +196,7 @@
        "path": "src/order.py",
        "line": null,
        "rule": "CANON-01",
-       "category": null,
+       "category": "order",
        "message_contains": "caller_two"
       }
      ],

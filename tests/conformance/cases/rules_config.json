@@ -43,23 +43,23 @@
        "path": "src/mod.py",
        "line": 1,
        "rule": "CANON-01",
-       "category": null
+       "category": "tier-tag"
       },
       {
        "path": "src/mod.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "tier-tag"
       },
       {
        "path": "src/mod.py",
        "line": 9,
        "rule": "CANON-01",
-       "category": null
+       "category": "tier-tag"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/tier-tag"
      ]
     }
    ]
@@ -265,11 +265,11 @@
        "path": "src/big.py",
        "line": null,
        "rule": "CANON-01",
-       "category": null
+       "category": "file-lines"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/file-lines"
      ]
     }
    ]
@@ -393,13 +393,13 @@
        "path": "src/a_order.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       },
       {
        "path": "src/b_order.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       },
       {
        "path": "src/c_todo.py",

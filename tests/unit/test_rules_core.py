@@ -61,7 +61,7 @@ class Canon01LayoutTests(unittest.TestCase):
                 return leaf()
             """
         )
-        self.assertEqual(keys(found), ["CANON-01"])
+        self.assertEqual(keys(found), ["CANON-01/order"])
         self.assertIn("calls 'leaf' defined above it (line 2)", found[0].message)
 
     def test_missing_and_out_of_range_tier_tags(self) -> None:
@@ -74,7 +74,7 @@ class Canon01LayoutTests(unittest.TestCase):
                 return 1
             """
         )
-        self.assertEqual(keys(found), ["CANON-01", "CANON-01"])
+        self.assertEqual(keys(found), ["CANON-01/tier-tag", "CANON-01/tier-tag"])
         self.assertTrue(all("missing a tier signpost" in v.message for v in found))
         wrong = run(
             """
@@ -100,7 +100,7 @@ class Canon01LayoutTests(unittest.TestCase):
         self.assertEqual(run(source), [])
         config = TopdownConfig(thresholds=ThresholdConfig(max_function_lines=5))
         found = run(source, config=config)
-        self.assertEqual(keys(found), ["CANON-01"])
+        self.assertEqual(keys(found), ["CANON-01/fn-lines"])
         self.assertIn("'long' is 10 lines (max 5)", found[0].message)
 
     def test_multi_tag_violation_is_emitted_once_by_the_registry(self) -> None:
@@ -121,24 +121,24 @@ class ModuleCeilingTests(unittest.TestCase):
     def test_code_line_ceiling_is_strictly_greater_than_450(self) -> None:
         self.assertEqual(run(self.lines(450)), [])
         found = run(self.lines(451))
-        self.assertEqual(keys(found), ["CANON-01"])
+        self.assertEqual(keys(found), ["CANON-01/file-lines"])
         self.assertIn("451 code lines and 0 functions", found[0].message)
 
     def test_function_count_ceiling_is_strictly_greater_than_15(self) -> None:
         self.assertEqual(run(self.functions(15)), [])
         found = run(self.functions(16))
-        self.assertEqual(keys(found), ["CANON-01"])
+        self.assertEqual(keys(found), ["CANON-01/file-lines"])
         self.assertIn("and 16 functions", found[0].message)
 
     def test_either_limit_alone_fails_and_thresholds_are_configurable(self) -> None:
         config = TopdownConfig(thresholds=ThresholdConfig(max_module_functions=3))
-        self.assertEqual(keys(run(self.functions(4), config=config)), ["CANON-01"])
+        self.assertEqual(keys(run(self.functions(4), config=config)), ["CANON-01/file-lines"])
         self.assertEqual(run(self.functions(3), config=config), [])
 
     def test_member_functions_count_toward_the_function_ceiling(self) -> None:
         methods = "".join(f"    def m{i}(self):\n        return {i}\n" for i in range(16))
         found = run(f"class Box:\n{methods}")
-        self.assertEqual(keys(found), ["CANON-01"])
+        self.assertEqual(keys(found), ["CANON-01/file-lines"])
 
     def test_test_paths_and_comment_lines_are_exempt(self) -> None:
         self.assertEqual(run(self.lines(600), path="tests/test_big.py"), [])
@@ -156,7 +156,7 @@ class ModuleCeilingTests(unittest.TestCase):
         masked = f"pub fn real() {{}}\n\n#[cfg(test)]\nmod tests {{\n{fns}}}\n"
         self.assertEqual(run(masked, path="src/lib.rs"), [])
         plain = "".join(f"pub fn t{i}() {{}}\n" for i in range(16))
-        self.assertEqual(keys(run(plain, path="src/lib.rs")), ["CANON-01"])
+        self.assertEqual(keys(run(plain, path="src/lib.rs")), ["CANON-01/file-lines"])
 
 
 class Canon05FlowTests(unittest.TestCase):

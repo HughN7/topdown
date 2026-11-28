@@ -1,4 +1,4 @@
-"""CANON-01: top-down layout (order, depth, tier tags, function size, hard module ceiling)."""
+"""CANON-01 top-down layout: one BlockRule per category (order, call-depth, tier-tag, ...)."""
 
 from __future__ import annotations
 
@@ -17,16 +17,29 @@ from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_dept
 from topdown.core.rules.rule_types import BlockRule
 
 
-# [L0] Every CANON-01 Check For One Block (Multi-Tag Findings Come From The IR Itself)
-def check_layout(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    ceiling, used = module_ceiling(block, config)
-    found = [
-        *order_violations(block),
-        *depth_violations(block),
-        *check_tier_tags(block, config),
-        *function_size_violations(block, config),
-        *ceiling,
-    ]
+# [L0] CANON-01/order: Callee Defined Above Its Caller
+def check_order(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(tuple(order_violations(block)), frozenset())
+
+
+# [L0] CANON-01/call-depth: Call Chain Deeper Than L0->L1->L2 Plus One Leaf
+def check_call_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(tuple(depth_violations(block)), frozenset())
+
+
+# [L0] CANON-01/tier-tag: Tier Tag Missing, Out Of Range, Contradictory Or Repeated
+def check_tier_tag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(tuple(check_tier_tags(block, config)), frozenset())
+
+
+# [L0] CANON-01/fn-lines: Function Longer Than max_function_lines
+def check_fn_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(tuple(function_size_violations(block, config)), frozenset())
+
+
+# [L0] CANON-01/file-lines: Module Over The Code-Line Or Function-Count Ceiling
+def check_file_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    found, used = module_ceiling(block, config)
     return RuleOutcome(tuple(found), used)
 
 
@@ -52,7 +65,9 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
                 f"'{entry.name}' reaches call depth {depth} (max L0->L1->L2 + L3 leaf) "
                 "-> flatten pass-through calls."
             )
-            found.append(Violation(block.file_path, entry.start_line, "CANON-01", message))
+            found.append(
+                Violation(block.file_path, entry.start_line, "CANON-01", message, "call-depth")
+            )
     return found
 
 
@@ -67,7 +82,9 @@ def function_size_violations(block: ParsedBlock, config: TopdownConfig) -> list[
                 f"'{entry.name}' is {line_count} lines (max {limit}) "
                 "-> extract a cohesive L1/L2 pure helper."
             )
-            found.append(Violation(block.file_path, entry.start_line, "CANON-01", message))
+            found.append(
+                Violation(block.file_path, entry.start_line, "CANON-01", message, "fn-lines")
+            )
     return found
 
 
@@ -97,17 +114,21 @@ def module_ceiling(
         f"(max {limits.max_module_code_lines} lines / {limits.max_module_functions} functions) "
         "-> split by domain responsibility into cohesive modules."
     )
-    return [Violation(block.file_path, 1, "CANON-01", message)], frozenset()
+    return [Violation(block.file_path, 1, "CANON-01", message, "file-lines")], frozenset()
 
 
-# [L3] Reasoned CANON-01 (Or Wildcard) Waiver Lines Above The First Code Line
+# [L3] Reasoned CANON-01 Waiver Lines Above The First Code Line (Bare, Wildcard Or file-lines)
 def _preamble_waivers(block: ParsedBlock, first_code_line: int) -> frozenset[int]:
     return frozenset(
         line_no
         for line_no, directive in block.directives.items()
         if line_no < first_code_line
         and directive.has_reason
-        and (directive.is_wildcard or "CANON-01" in directive.rules)
+        and (
+            directive.is_wildcard
+            or "CANON-01" in directive.rules
+            or "CANON-01/file-lines" in directive.rules
+        )
     )
 
 
@@ -131,7 +152,13 @@ def _order_violation(
         f"'{name}' calls '{callee[0]}' defined above it (line {lines[callee]}) "
         f"-> move '{callee[0]}' below '{name}' for top-down order."
     )
-    return Violation(path, line, "CANON-01", message)
+    return Violation(path, line, "CANON-01", message, "order")
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(RuleSpec("CANON-01"), check_layout),)
+BLOCK_RULES: tuple[BlockRule, ...] = (
+    BlockRule(RuleSpec("CANON-01", "order"), check_order),
+    BlockRule(RuleSpec("CANON-01", "call-depth"), check_call_depth),
+    BlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
+    BlockRule(RuleSpec("CANON-01", "fn-lines"), check_fn_lines),
+    BlockRule(RuleSpec("CANON-01", "file-lines"), check_file_lines),
+)

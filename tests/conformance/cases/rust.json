@@ -39,11 +39,11 @@
        "path": "src/order.rs",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/order"
      ]
     }
    ]

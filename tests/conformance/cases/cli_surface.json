@@ -161,7 +161,7 @@
      ],
      "exit_code": 1,
      "stdout_regex": [
-      "order\\.py:5: \\[CANON-01\\] "
+      "order\\.py:5: \\[CANON-01/order\\] "
      ],
      "stderr_contains": [
       "1 violations"

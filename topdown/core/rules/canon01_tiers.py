@@ -91,11 +91,11 @@ def _entry_violation(
         message = missing_tier_message(
             entry.name, ctx.bounds_map[key].valid_tiers, ctx.comment_prefix
         )
-        return Violation(ctx.file_path, entry.start_line, "CANON-01", message)
+        return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
     message = _tag_problem(entry, key, tag, ctx=ctx)
     if message is None:
         return None
-    return Violation(ctx.file_path, entry.start_line, "CANON-01", message)
+    return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
 
 
 # [L2] Message For A Declared Tag That Contradicts Its Position In The Call Graph

@@ -1411,7 +1411,7 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertIn("1 waivers", fail_proc.stdout)
             self.assertIn("### Violations", fail_proc.stdout)
-            self.assertIn("[CANON-01]", fail_proc.stdout)
+            self.assertIn("[CANON-01/order]", fail_proc.stdout)
 
         with tempfile.TemporaryDirectory() as bound_dir:
             bound_root = Path(bound_dir)
@@ -1972,7 +1972,7 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(text_proc.returncode, 1, msg=text_proc.stderr)
-            self.assertIn("[CANON-01]", text_proc.stdout)
+            self.assertIn("[CANON-01/order]", text_proc.stdout)
             self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
             self.assertIn(
                 "topdown "

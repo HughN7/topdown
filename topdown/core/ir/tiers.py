@@ -158,4 +158,5 @@ def _multi_tag_violation(entry: FunctionEntry, file_path: str) -> Violation:
         entry.start_line,
         "CANON-01",
         f"'{entry.name}' has multiple tier tags -> keep a single [L0]..[L3] tag.",
+        "tier-tag",
     )

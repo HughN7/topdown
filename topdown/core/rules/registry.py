@@ -79,7 +79,7 @@ def _evaluate_block(
 ) -> tuple[list[Violation], frozenset[int]]:
     raw: list[Violation] = []
     consumed: set[int] = set()
-    if is_rule_enabled("CANON-01", None, config):
+    if is_rule_enabled("CANON-01", "tier-tag", config):
         raw.extend(block.multi_tag_violations)
     for rule in rules:
         outcome = rule.check(block, config)

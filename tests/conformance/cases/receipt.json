@@ -42,7 +42,7 @@
      "stdout_contains": [
       "| **Structural Compliance** | FAIL |",
       "### Violations",
-      "[CANON-01]"
+      "[CANON-01/order]"
      ]
     }
    ]

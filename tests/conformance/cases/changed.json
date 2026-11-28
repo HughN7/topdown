@@ -47,7 +47,7 @@
        "path": "src/new.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "paths_exact": [
@@ -102,7 +102,7 @@
        "path": "src/fresh.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "paths_exact": [
@@ -211,7 +211,7 @@
        "path": "src/new.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "paths_exact": [

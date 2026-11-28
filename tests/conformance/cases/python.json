@@ -20,11 +20,11 @@
        "path": "src/order.py",
        "line": 5,
        "rule": "CANON-01",
-       "category": null
+       "category": "order"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/order"
      ]
     }
    ]
@@ -55,11 +55,11 @@
        "path": "src/many.py",
        "line": null,
        "rule": "CANON-01",
-       "category": null
+       "category": "file-lines"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/file-lines"
      ]
     }
    ]
@@ -116,11 +116,11 @@
        "path": "src/big.py",
        "line": null,
        "rule": "CANON-01",
-       "category": null
+       "category": "file-lines"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/file-lines"
      ]
     }
    ]
@@ -177,11 +177,11 @@
        "path": "src/long.py",
        "line": 1,
        "rule": "CANON-01",
-       "category": null
+       "category": "fn-lines"
       }
      ],
      "rules_exact": [
-      "CANON-01"
+      "CANON-01/fn-lines"
      ]
     }
    ]
@@ -1034,6 +1034,64 @@
      "violation_count": 1,
      "rules_exact": [
       "LLM-03/single-char"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-call-depth",
+   "description": "CANON-01/call-depth: call chain deeper than L0->L1->L2 plus one leaf.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/chain.py": "def entry(value: int) -> int:\n    return level_one(value)\n\n\ndef level_one(value: int) -> int:\n    return level_two(value)\n\n\ndef level_two(value: int) -> int:\n    return level_three(value)\n\n\ndef level_three(value: int) -> int:\n    return level_four(value)\n\n\ndef level_four(value: int) -> int:\n    return value\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/chain.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "call-depth"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "CANON-01/call-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon05-complexity",
+   "description": "CANON-05/complexity: cyclomatic complexity over max_complexity blocks in error mode.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\ncomplexity_mode = \"error\"\n",
+    "src/branchy.py": "def classify(amount: int) -> str:\n    label = \"none\"\n    if amount == 1:\n        label = \"step-1\"\n    if amount == 2:\n        label = \"step-2\"\n    if amount == 3:\n        label = \"step-3\"\n    if amount == 4:\n        label = \"step-4\"\n    if amount == 5:\n        label = \"step-5\"\n    if amount == 6:\n        label = \"step-6\"\n    if amount == 7:\n        label = \"step-7\"\n    if amount == 8:\n        label = \"step-8\"\n    if amount == 9:\n        label = \"step-9\"\n    if amount == 10:\n        label = \"step-10\"\n    if amount == 11:\n        label = \"step-11\"\n    return label\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/branchy.py",
+       "line": 1,
+       "rule": "CANON-05",
+       "category": "complexity"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "CANON-05/complexity"
      ]
     }
    ]
