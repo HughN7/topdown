@@ -148,6 +148,6 @@ def _relative_posix(path: Path, config_root: Path) -> str:
 # [L3] UTF-8 Text Of A File Or None When It Cannot Be Read
 def _read_source(path: Path) -> str | None:
     try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
         return None

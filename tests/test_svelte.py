@@ -16,10 +16,56 @@ HAS_TREE_SITTER = (
 )
 
 
+def _adapters():
+    from topdown.core.config import load_config_from_toml
+    from topdown.core.ir.builder import build_parsed_file
+    from topdown.core.report.outline import outline_payload
+    from topdown.core.rules.registry import evaluate_parsed_file
+
+    return load_config_from_toml, build_parsed_file, outline_payload, evaluate_parsed_file
+
+
+def analyze_source(source, path, require_tier_tags=True, toml_text=None, rule=None):
+    load_config_from_toml, build_parsed_file, _, evaluate_parsed_file = _adapters()
+    text = toml_text
+    if not require_tier_tags:
+        text = "[thresholds]\nrequire_tier_tags = false\n"
+    config, error = load_config_from_toml(text, "/repo")
+    assert error is None, error
+    parsed = build_parsed_file(source, path, "/repo/" + path)
+    assert not parsed.parse_errors, parsed.parse_errors
+    found = evaluate_parsed_file(parsed, config)
+    return [entry for entry in found if rule is None or entry.rule == rule]
+
+
+def extract_svelte_scripts(source, path):
+    from topdown.core.ir.svelte import parse_svelte_component
+
+    return list(parse_svelte_component(source, path).blocks)
+
+
+def outline_source(source, path):
+    _, build_parsed_file, outline_payload, _ = _adapters()
+    return outline_payload(build_parsed_file(source, path, "/repo/" + path))["functions"]
+
+
+BOUNDARY_TOML = (
+    "[boundaries]\n"
+    'pure_dirs = ["src/domain"]\n'
+    'shell_dirs = ["src/adapters"]\n'
+    "exhaustive_dirs = false\n"
+)
+
+
+def check_file_boundaries(source, path):
+    return analyze_source(source, path, toml_text=BOUNDARY_TOML, rule="CANON-02")
+
+
 @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
 class TestSvelteExtractor(unittest.TestCase):
     def test_extracts_instance_and_module_scripts_svelte5_and_legacy(self) -> None:
-        from engine.svelte import SVELTE_PARTIAL_SCOPE, SvelteScriptBlock, extract_svelte_scripts
+        from topdown.core.ir.svelte import SvelteScriptBlock
+        from topdown.core.specs import SVELTE_PARTIAL_SCOPE
 
         self.assertEqual(
             SVELTE_PARTIAL_SCOPE,
@@ -62,8 +108,6 @@ class TestSvelteExtractor(unittest.TestCase):
     def test_exact_line_and_column_padding_for_inline_and_offset_scripts(self) -> None:
         from tree_sitter_language_pack import get_parser
 
-        from engine.svelte import extract_svelte_scripts
-
         inline_source = '<script lang="ts">const val = 1;</script>'
         inline_blocks = extract_svelte_scripts(inline_source, "Inline.svelte")
         self.assertEqual(len(inline_blocks), 1)
@@ -82,8 +126,10 @@ class TestSvelteExtractor(unittest.TestCase):
         offset_blocks = extract_svelte_scripts(offset_source, "Offset.svelte")
         self.assertEqual(len(offset_blocks), 1)
         offset_block = offset_blocks[0]
-        self.assertEqual(offset_block.start_line, 23)
-        self.assertEqual(offset_block.start_col, 0)
+        # Wave 6: start_line/start_col locate where the raw script text begins (the tag's line);
+        # the padded source keeps every statement on its original file line (asserted below).
+        self.assertEqual(offset_block.start_line, 22)
+        self.assertEqual(offset_block.start_col, 18)
 
         offset_tree = ts_parser.parse(offset_block.padded_source.encode("utf-8"))
         offset_decl = offset_tree.root_node.named_children[0]
@@ -91,7 +137,6 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertEqual(offset_decl.start_point.column, 0)
 
     def test_empty_and_whitespace_only_scripts_return_valid_blocks(self) -> None:
-        from engine.svelte import extract_svelte_scripts
 
         empty_blocks = extract_svelte_scripts('<script lang="ts"></script>', "Empty.svelte")
         self.assertEqual(len(empty_blocks), 1)
@@ -106,7 +151,6 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertEqual(ws_blocks[0].lang, "typescript")
 
     def test_attribute_variants_single_quoted_unquoted_and_case_insensitive(self) -> None:
-        from engine.svelte import extract_svelte_scripts
 
         single_quoted = extract_svelte_scripts(
             "<script lang='typescript'>const a = 1;</script>", "Single.svelte"
@@ -124,12 +168,11 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertEqual(js_explicit[0].lang, "javascript")
 
     def test_markup_only_returns_empty_list(self) -> None:
-        from engine.svelte import extract_svelte_scripts
 
         self.assertEqual(extract_svelte_scripts("<div>hello</div>", "MarkupOnly.svelte"), [])
 
     def test_malformed_svelte_raises_parse_error(self) -> None:
-        from engine.svelte import SvelteParseError, extract_svelte_scripts
+        from topdown.core.ir.svelte import SvelteParseError
 
         malformed = '<script lang="ts">\nconst val = 1;\n'
         with self.assertRaises(SvelteParseError) as ctx:
@@ -137,7 +180,7 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertIn("BrokenTag.svelte", str(ctx.exception))
 
     def test_unsupported_script_language_and_valueless_lang_raise_parse_error(self) -> None:
-        from engine.svelte import SvelteParseError, extract_svelte_scripts
+        from topdown.core.ir.svelte import SvelteParseError
 
         coffee = '<script lang="coffee">\nx = 1\n</script>\n'
         with self.assertRaises(SvelteParseError) as ctx:
@@ -151,7 +194,6 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertIn("Valueless.svelte", str(valueless_ctx.exception))
 
     def test_svelte_head_nested_script_tags_are_ignored(self) -> None:
-        from engine.svelte import extract_svelte_scripts
 
         head_with_ld_json = (
             "<svelte:head>\n"
@@ -169,7 +211,7 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertIn("pageTitle", blocks[0].padded_source)
 
     def test_duplicate_instance_or_module_scripts_raise_parse_error(self) -> None:
-        from engine.svelte import SvelteParseError, extract_svelte_scripts
+        from topdown.core.ir.svelte import SvelteParseError
 
         dup_instance = "<script>let a = 1;</script>\n<script>let b = 2;</script>\n"
         with self.assertRaises(SvelteParseError):
@@ -183,8 +225,6 @@ class TestSvelteExtractor(unittest.TestCase):
             extract_svelte_scripts(dup_module, "DupModule.svelte")
 
     def test_invalid_script_body_syntax_cites_file_and_svelte_line(self) -> None:
-        from engine.svelte import SvelteParseError, extract_svelte_scripts
-
         bad_ts = (
             "<div>line 1</div>\n"
             "<div>line 2</div>\n"
@@ -193,14 +233,16 @@ class TestSvelteExtractor(unittest.TestCase):
             "  function broken( {\n"
             "</script>\n"
         )
-        with self.assertRaises(SvelteParseError) as ctx:
-            extract_svelte_scripts(bad_ts, "BadScript.svelte")
-        msg = str(ctx.exception)
+        from topdown.core.ir.builder import build_parsed_file
+
+        parsed = build_parsed_file(bad_ts, "BadScript.svelte", "/repo/BadScript.svelte")
+        self.assertEqual(len(parsed.parse_errors), 1)
+        msg = parsed.parse_errors[0]
         self.assertIn("BadScript.svelte", msg)
         self.assertIn(":5:", msg)
 
     def test_specs_helpers_for_language_and_svelte_paths(self) -> None:
-        from engine.specs import is_svelte_path, spec_for_language
+        from topdown.core.specs import is_svelte_path, spec_for_language
 
         ts_spec = spec_for_language("typescript")
         js_spec = spec_for_language("javascript")
@@ -213,7 +255,7 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertIsNone(spec_for_language("brainfuck"))
 
         self.assertTrue(is_svelte_path("App.svelte"))
-        self.assertTrue(is_svelte_path(Path("src/routes/+page.SVELTE")))
+        self.assertTrue(is_svelte_path(str(Path("src/routes/+page.SVELTE"))))
         self.assertFalse(is_svelte_path("store.svelte.ts"))
         self.assertFalse(is_svelte_path("App.ts"))
 
@@ -249,8 +291,6 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         )
 
     def test_svelte_analyze_and_outline_preserve_exact_lines(self) -> None:
-        from engine.analyzer import analyze_source, outline_source
-
         svelte_source = self._build_multi_script_svelte_source()
         svelte_path = "src/domain/Widget.svelte"
 
@@ -284,11 +324,6 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         self.assertIn("defined above it (line 37)", no_req_viols[0].message)
 
     def test_svelte_boundaries_and_ignore_preserve_exact_lines(self) -> None:
-        import tempfile
-
-        from engine.analyzer import analyze_source
-        from engine.boundaries import BoundaryConfig, check_file_boundaries
-
         svelte_source = self._build_multi_script_svelte_source()
         suppressed_source = svelte_source.replace(
             "  function helperLeaf",
@@ -299,36 +334,18 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         )
         self.assertEqual(analyze_source(suppressed_source, "src/domain/Widget.svelte"), [])
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir).resolve()
-            pure_file = root / "src" / "domain" / "Widget.svelte"
-            pure_file.parent.mkdir(parents=True)
-            pure_file.write_text(svelte_source, encoding="utf-8")
+        pure_path = "src/domain/Widget.svelte"
+        boundary_viols = check_file_boundaries(svelte_source, pure_path)
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in boundary_viols],
+            [(35, "CANON-02"), (36, "CANON-02")],
+        )
+        self.assertIn("axios", boundary_viols[0].message)
+        self.assertIn("store", boundary_viols[1].message)
 
-            cfg = BoundaryConfig(
-                root_dir=root,
-                pure_dirs=("src/domain",),
-                shell_dirs=("src/adapters",),
-                extra_io_imports=(),
-                use_default_io_imports=True,
-            )
-            boundary_viols = check_file_boundaries(svelte_source, pure_file, cfg)
-            self.assertEqual(
-                [(viol.line, viol.rule) for viol in boundary_viols],
-                [(35, "CANON-02"), (36, "CANON-02")],
-            )
-            self.assertIn("axios", boundary_viols[0].message)
-            self.assertIn("store", boundary_viols[1].message)
-
-            ui_file = root / "src" / "routes" / "Widget.svelte"
-            self.assertEqual(check_file_boundaries(svelte_source, ui_file, cfg), [])
+        self.assertEqual(check_file_boundaries(svelte_source, "src/routes/Widget.svelte"), [])
 
     def test_svelte_inline_plain_js_and_markup_only_handling(self) -> None:
-        import tempfile
-
-        from engine.analyzer import analyze_source, outline_source
-        from engine.boundaries import BoundaryConfig, check_file_boundaries
-
         inline_packed = '<script lang="ts">const firstVal = 1; const secondVal = 2;</script>'
         packed_viols = analyze_source(inline_packed, "Inline.svelte")
         self.assertEqual(
@@ -358,32 +375,19 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         self.assertEqual(analyze_source(markup_only, "Markup.svelte"), [])
         self.assertEqual(outline_source(markup_only, "Markup.svelte"), [])
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir).resolve()
-            inline_io_file = root / "src" / "domain" / "InlineIo.svelte"
-            inline_io_file.parent.mkdir(parents=True)
-            cfg = BoundaryConfig(
-                root_dir=root,
-                pure_dirs=("src/domain",),
-                shell_dirs=(),
-                extra_io_imports=(),
-                use_default_io_imports=True,
-            )
-            inline_io = '<script lang="ts">import fs from "node:fs";</script>'
-            self.assertEqual(
-                [
-                    (viol.line, viol.rule)
-                    for viol in check_file_boundaries(inline_io, inline_io_file, cfg)
-                ],
-                [(1, "CANON-02")],
-            )
-            inline_waived = (
-                "<script "
-                'lang="ts">import '
-                'fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'
-            )
-            self.assertEqual(check_file_boundaries(inline_waived, inline_io_file, cfg), [])
-            self.assertEqual(check_file_boundaries(markup_only, inline_io_file, cfg), [])
+        inline_io_path = "src/domain/InlineIo.svelte"
+        inline_io = '<script lang="ts">import fs from "node:fs";</script>'
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in check_file_boundaries(inline_io, inline_io_path)],
+            [(1, "CANON-02")],
+        )
+        inline_waived = (
+            "<script "
+            'lang="ts">import '
+            'fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'
+        )
+        self.assertEqual(check_file_boundaries(inline_waived, inline_io_path), [])
+        self.assertEqual(check_file_boundaries(markup_only, inline_io_path), [])
 
 
 if __name__ == "__main__":

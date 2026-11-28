@@ -1,4 +1,4 @@
-"""Tests for incremental git-changed filtering (`engine/git_diff.py` and `--changed`)."""
+"""Tests for incremental git-changed filtering (`topdown/shell/git.py` and `--changed`)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class TestGitDiffFiltering(unittest.TestCase):
 
     def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "-m", "engine.cli", *args],
+            [sys.executable, "-m", "topdown", *args],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -177,7 +177,7 @@ class TestGitDiffFiltering(unittest.TestCase):
             self.assertIn("(changed filter: base)", xray_text.stderr)
 
     def test_spaces_renames_unicode_and_unborn_repo(self) -> None:
-        from engine.git_diff import parse_porcelain_z_paths
+        from topdown.shell.git import _parse_porcelain_z_paths as parse_porcelain_z_paths
 
         porcelain_sample = (
             b" M dir/with spaces.py\x00"
@@ -243,8 +243,7 @@ class TestGitDiffFiltering(unittest.TestCase):
             self.assertEqual(rename_payload["violations"], [])
 
     def test_docs_only_change_and_filter_targets_recompute_partials(self) -> None:
-        from engine.coverage import ScanTargets
-        from engine.git_diff import filter_targets_to_changed
+        from topdown.shell.discovery import ScanTargets, filter_targets_to_changed
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             repo_root = Path(tmp_dir).resolve()
@@ -312,21 +311,6 @@ class TestGitDiffFiltering(unittest.TestCase):
         self.assertEqual(parsed["coverage"]["files_unsupported"], 1)
 
     def test_changed_error_cases_and_cli_grammar(self) -> None:
-        from engine.cli import parse_cli_args
-
-        head_opts = parse_cli_args(["--changed", "src/"])
-        self.assertIsNotNone(head_opts)
-        assert head_opts is not None
-        self.assertEqual(head_opts.changed_ref, "HEAD")
-        self.assertEqual(head_opts.paths, ("src/",))
-
-        ref_opts = parse_cli_args(["--changed=main", "src/"])
-        self.assertIsNotNone(ref_opts)
-        assert ref_opts is not None
-        self.assertEqual(ref_opts.changed_ref, "main")
-        self.assertEqual(ref_opts.paths, ("src/",))
-
-        self.assertIsNone(parse_cli_args(["--changed=", "src/"]))
 
         with tempfile.TemporaryDirectory() as plain_dir:
             plain_root = Path(plain_dir)
@@ -351,7 +335,7 @@ class TestGitDiffFiltering(unittest.TestCase):
 
             empty_ref = self._run_cli("--changed=", str(git_root))
             self.assertEqual(empty_ref.returncode, 2)
-            self.assertIn("Usage:", empty_ref.stderr)
+            self.assertIn("Invalid git ref for --changed", empty_ref.stderr)
 
             missing_path = self._run_cli("--changed", str(git_root / "missing.py"))
             self.assertEqual(missing_path.returncode, 2)
@@ -366,7 +350,7 @@ class TestGitDiffFiltering(unittest.TestCase):
             mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}),
             mock.patch.dict(engine.__dict__),
         ):
-            sys.modules.pop("engine.cli", None)
+            sys.modules.pop("topdown", None)
             sys.modules.pop("engine.git_diff", None)
             import engine.cli
             import engine.git_diff

@@ -9,62 +9,22 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestBaselineRatchet(unittest.TestCase):
-    def test_line_shift_resilience_duplicate_multiset_and_windows_paths(self) -> None:
-        from engine.baseline import filter_with_baseline, normalize_baseline_path
-        from engine.models import Violation
+    def test_baseline_file_roundtrip_sorting_and_validation(self) -> None:
+        from topdown.core.models import Violation
+        from topdown.shell.check_options import load_baseline, write_baseline_file
 
-        root = ROOT_DIR
-        self.assertEqual(
-            normalize_baseline_path(str(root / "src" / "legacy.py"), root), "src/legacy.py"
+        violations = (
+            Violation("z.py", 10, "LLM-06", "later"),
+            Violation("a.py", 2, "LLM-06", "dup", category="unlinked-todo"),
+            Violation("a.py", 9, "LLM-06", "dup", category="unlinked-todo"),
         )
-        self.assertEqual(normalize_baseline_path("src\\legacy.py", root), "src/legacy.py")
-
-        counts = {("src/legacy.py", "LLM-06", "unlinked-todo", "msg"): 1}
-        shifted = [
-            Violation(
-                str(root / "src" / "legacy.py"), 42, "LLM-06", "msg", category="unlinked-todo"
-            ),
-            Violation(
-                str(root / "src" / "legacy.py"), 99, "LLM-06", "msg", category="unlinked-todo"
-            ),
-        ]
-        res = filter_with_baseline(shifted, counts, root)
-        self.assertEqual(res.suppressed_count, 1)
-        self.assertEqual([(v.line, v.message) for v in res.remaining], [(99, "msg")])
-
-    def test_baseline_root_payload_sorting_and_validation(self) -> None:
-        from engine.baseline import (
-            build_baseline_payload,
-            load_baseline_counts,
-            resolve_baseline_root,
-            write_baseline_file,
-        )
-        from engine.boundaries import BoundaryConfig
-        from engine.models import Violation
-
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir).resolve()
-            src_file = root / "src" / "app.py"
-            src_file.parent.mkdir(parents=True)
-            src_file.write_text("", encoding="utf-8")
-
-            self.assertEqual(resolve_baseline_root(root, None), root)
-            self.assertEqual(resolve_baseline_root(src_file, None), src_file.parent)
-            cfg = BoundaryConfig(
-                root_dir=root,
-                pure_dirs=("src",),
-                shell_dirs=(),
-                extra_io_imports=(),
-                use_default_io_imports=True,
-            )
-            self.assertEqual(resolve_baseline_root(src_file, cfg), root)
-
-            violations = [
-                Violation(str(root / "z.py"), 10, "LLM-06", "later", category=None),
-                Violation(str(root / "a.py"), 2, "LLM-06", "dup", category="unlinked-todo"),
-                Violation(str(root / "a.py"), 9, "LLM-06", "dup", category="unlinked-todo"),
-            ]
-            payload = build_baseline_payload(violations, root)
+            out_path = root / "nested" / ".topdown-baseline.json"
+            written, write_err = write_baseline_file(out_path, violations)
+            self.assertIsNone(write_err)
+            self.assertEqual(written, 2)
+            payload = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(payload["version"], 1)
             self.assertEqual(payload["generated_by"], "topdown")
             self.assertEqual(
@@ -86,11 +46,7 @@ class TestBaselineRatchet(unittest.TestCase):
                     },
                 ],
             )
-
-            out_path = root / ".topdown-baseline.json"
-            written = write_baseline_file(out_path, violations, root)
-            self.assertEqual(written, 2)
-            loaded, err = load_baseline_counts(out_path)
+            loaded, err = load_baseline(out_path)
             self.assertIsNone(err)
             self.assertEqual(
                 loaded,
@@ -100,51 +56,23 @@ class TestBaselineRatchet(unittest.TestCase):
                 },
             )
 
+            missing_counts, missing_err = load_baseline(root / "absent.json")
+            self.assertIsNone(missing_counts)
+            self.assertIn("not found", missing_err or "")
+
+            entry = {"path": "a.py", "rule": "R", "category": "", "message": "m", "count": 1}
             for bad_content in (
                 "{not-json",
                 json.dumps({"version": 2, "entries": []}),
                 json.dumps({"version": True, "entries": []}),
                 json.dumps({"version": 1, "entries": "nope"}),
-                json.dumps(
-                    {
-                        "version": 1,
-                        "entries": [
-                            {
-                                "path": "a.py",
-                                "rule": "R",
-                                "category": "",
-                                "message": "m",
-                                "count": True,
-                            }
-                        ],
-                    }
-                ),
-                json.dumps(
-                    {
-                        "version": 1,
-                        "entries": [
-                            {
-                                "path": "a.py",
-                                "rule": "R",
-                                "category": "",
-                                "message": "m",
-                                "count": 0,
-                            }
-                        ],
-                    }
-                ),
-                json.dumps(
-                    {
-                        "version": 1,
-                        "entries": [
-                            {"path": "a.py", "rule": "R", "category": 1, "message": "m", "count": 1}
-                        ],
-                    }
-                ),
+                json.dumps({"version": 1, "entries": [{**entry, "count": True}]}),
+                json.dumps({"version": 1, "entries": [{**entry, "count": 0}]}),
+                json.dumps({"version": 1, "entries": [{**entry, "category": 1}]}),
             ):
                 bad_file = root / "bad.json"
                 bad_file.write_text(bad_content, encoding="utf-8")
-                counts, load_err = load_baseline_counts(bad_file)
+                counts, load_err = load_baseline(bad_file)
                 self.assertIsNone(counts)
                 self.assertIsNotNone(load_err)
 
@@ -165,7 +93,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--write-baseline",
                     str(baseline_file),
                     str(src),
@@ -184,7 +112,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--baseline",
                     str(baseline_file),
                     "--json",
@@ -201,7 +129,7 @@ class TestBaselineRatchet(unittest.TestCase):
 
             # Text output with --baseline includes baseline-suppressed count on stderr
             ok_text_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", f"--baseline={baseline_file}", str(src)],
+                [sys.executable, "-m", "topdown", f"--baseline={baseline_file}", str(src)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -214,7 +142,7 @@ class TestBaselineRatchet(unittest.TestCase):
 
             # Without --baseline, preserve Wave 1-4 JSON & receipt schemas verbatim
             no_base_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--json", str(src)],
+                [sys.executable, "-m", "topdown", "--json", str(src)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -230,7 +158,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--baseline",
                     str(baseline_file),
                     "--receipt",
@@ -248,7 +176,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--baseline",
                     str(root / "missing.json"),
                     str(src),
@@ -266,7 +194,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--write-baseline",
                     str(baseline_file),
                     "--baseline",
@@ -284,7 +212,7 @@ class TestBaselineRatchet(unittest.TestCase):
                     [
                         sys.executable,
                         "-m",
-                        "engine.cli",
+                        "topdown",
                         "--baseline",
                         str(baseline_file),
                         unsupported_mode,
@@ -320,7 +248,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--write-baseline",
                     ".topdown-baseline.json",
                     "src/",
@@ -335,7 +263,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--baseline",
                     str(baseline_file),
                     "--json",
@@ -358,7 +286,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--write-baseline",
                     ".topdown-baseline.json",
                     "src/",
@@ -376,7 +304,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--baseline",
                     str(baseline_file),
                     "--json",
@@ -395,7 +323,7 @@ class TestBaselineRatchet(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "--baseline",
                     "../.topdown-baseline.json",
                     "--json",

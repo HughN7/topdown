@@ -34,7 +34,7 @@ class SetupTarget(NamedTuple):
     target: Path
     scope: str | None
     agent: list[str]
-    home: Path | None
+    home: str | None
 
 
 # [L0] `topdown config {show,enable,disable,set,reset} [key] [value]`
@@ -65,12 +65,14 @@ def init_command(
     agent: list[str] = typer.Option([], "--agent", help=AGENT_HELP),
     no_hooks: bool = typer.Option(False, "--no-hooks", help="Skip hook installation."),
     no_skills: bool = typer.Option(False, "--no-skills", help="Skip skill installation."),
-    home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
+    home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
     pure_dirs: list[str] = typer.Option([], "--pure-dirs", help="Pure (no-I/O) dirs, repeatable."),
     shell_dirs: list[str] = typer.Option([], "--shell-dirs", help="Shell (I/O) dirs, repeatable."),
 ) -> None:
     """Create topdown.toml and optionally wire agent harnesses."""
     agents, error = _parse_agents(agent)
+    home_dir, home_error = _home_path(home)
+    error = error or home_error
     if error is None and scope is not None and scope not in SCOPES:
         error = f"Invalid --scope value: {scope}"
     if error is not None:
@@ -89,7 +91,7 @@ def init_command(
         agents=agents,
         install_hooks=not no_hooks,
         install_skills=not no_skills,
-        home_dir=home,
+        home_dir=home_dir,
         pure_dirs=tuple(pure_dirs),
         shell_dirs=tuple(shell_dirs),
     )
@@ -108,7 +110,7 @@ def setup_command(
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
     yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
-    home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
+    home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
 ) -> None:
     """Install (or with --uninstall remove) harness hooks and skills."""
     allowed = UNINSTALL_SCOPES if uninstall else SCOPES
@@ -140,7 +142,7 @@ def uninstall_command(
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
     yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
-    home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
+    home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
 ) -> None:
     """Remove Topdown hooks, skills, and managed docs."""
     base, error = _setup_options(SetupTarget(target, scope, agent, home), allowed=UNINSTALL_SCOPES)
@@ -195,11 +197,13 @@ def _setup_options(
     flags: SetupTarget, *, allowed: frozenset[str] = SCOPES
 ) -> tuple[SetupOptions | None, str | None]:
     agents, error = _parse_agents(flags.agent)
+    home_dir, home_error = _home_path(flags.home)
+    error = error or home_error
     if error is None and flags.scope is not None and flags.scope not in allowed:
         error = f"Invalid --scope value: {flags.scope}"
     if error is not None:
         return None, error
-    options = SetupOptions(flags.target, resolve_home_dir(flags.home), flags.scope, agents)
+    options = SetupOptions(flags.target, resolve_home_dir(home_dir), flags.scope, agents)
     return options, None
 
 
@@ -212,3 +216,12 @@ def _parse_agents(raw_agents: list[str]) -> tuple[tuple[str, ...], str | None]:
             return (), f"Unsupported agent value: {raw}"
         parsed.extend(tokens)
     return tuple(dict.fromkeys(parsed)), None
+
+
+# [L3] Raw `--home` Text To A Path (An Empty Value Is An Error, Not The Current Directory)
+def _home_path(raw_home: str | None) -> tuple[Path | None, str | None]:
+    if raw_home is None:
+        return None, None
+    if not raw_home.strip():
+        return None, "Invalid --home value: path cannot be empty."
+    return Path(raw_home), None

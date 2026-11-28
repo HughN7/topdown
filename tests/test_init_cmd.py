@@ -9,6 +9,15 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 
+def _no_boundaries(root: Path) -> None:
+    from topdown.shell.runner import load_effective_config
+
+    cfg, cfg_error = load_effective_config(root, None)
+    assert cfg_error is None, cfg_error
+    assert cfg.boundaries.pure_dirs == () and cfg.boundaries.shell_dirs == ()
+    assert not cfg.boundaries.exhaustive_dirs and cfg.exclude_dirs == ()
+
+
 class TestInitCmd(unittest.TestCase):
     def test_init_detects_languages_dry_run_and_json_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -24,7 +33,7 @@ class TestInitCmd(unittest.TestCase):
             (root / "AGENTS.md").write_text("# Existing\n", encoding="utf-8")
 
             dry_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -53,7 +62,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertFalse((root / "topdown.toml").exists())
 
             create_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root)],
+                [sys.executable, "-m", "topdown", "init", str(root)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -64,18 +73,18 @@ class TestInitCmd(unittest.TestCase):
             self.assertTrue((root / "topdown.toml").is_file())
             self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
             self.assertIn(
-                "# require_tier_tags = true", (root / "topdown.toml").read_text(encoding="utf-8")
+                "require_tier_tags = true", (root / "topdown.toml").read_text(encoding="utf-8")
             )
 
-            from engine.boundaries import load_boundary_config
+            from topdown.shell.runner import load_effective_config
 
-            boundary_cfg, cfg_error = load_boundary_config(root, None)
+            loaded_cfg, cfg_error = load_effective_config(root, None)
             self.assertIsNone(cfg_error)
-            self.assertIsNotNone(boundary_cfg)
-            self.assertEqual(boundary_cfg.exclude_dirs, ("dist",))
+            self.assertEqual(loaded_cfg.exclude_dirs, ("dist",))
+            self.assertTrue(loaded_cfg.thresholds.require_tier_tags)
 
             keep_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -85,7 +94,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("exists", json.loads(keep_proc.stdout)["topdown_toml_status"])
 
             force_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--force", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--force", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -95,14 +104,12 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(json.loads(force_proc.stdout)["topdown_toml_status"], "overwritten")
 
     def test_init_parses_empty_excludes_and_rejects_bad_flags_or_missing_dir(self) -> None:
-        from engine.boundaries import load_boundary_config
-
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "main.go").write_text("package main\nfunc main() {}\n", encoding="utf-8")
             (root / "global.d.ts").write_text("declare const x: number;\n", encoding="utf-8")
             proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -110,12 +117,10 @@ class TestInitCmd(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertEqual(json.loads(proc.stdout)["detected_languages"], ["go"])
-            boundary_cfg, cfg_error = load_boundary_config(root, None)
-            self.assertIsNone(cfg_error)
-            self.assertIsNone(boundary_cfg)
+            _no_boundaries(root)
 
         bad_flag = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "init", "--bogus"],
+            [sys.executable, "-m", "topdown", "init", "--bogus"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -125,7 +130,7 @@ class TestInitCmd(unittest.TestCase):
         self.assertIn("Usage:", bad_flag.stderr)
 
         missing_dir = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "init", "does-not-exist-dir-xyz"],
+            [sys.executable, "-m", "topdown", "init", "does-not-exist-dir-xyz"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -145,7 +150,7 @@ class TestInitCmd(unittest.TestCase):
             )
 
             json_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -171,11 +176,11 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("<script>", steps_text)
             self.assertIn("<script module>", steps_text)
             self.assertIn("markup/CSS/runes", steps_text)
-            self.assertIn(".svelte", steps_text)
-            self.assertIn("engine.cli", steps_text)
+            self.assertIn("Svelte script-only analysis", steps_text)
+            self.assertIn("topdown", steps_text)
 
             text_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root)],
+                [sys.executable, "-m", "topdown", "init", str(root)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -188,13 +193,9 @@ class TestInitCmd(unittest.TestCase):
                 text_proc.stdout,
             )
 
-            from engine.boundaries import load_boundary_config
-
             toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
-            self.assertIn("# require_tier_tags = true", toml_text)
-            boundary_cfg, cfg_error = load_boundary_config(root, None)
-            self.assertIsNone(cfg_error)
-            self.assertIsNone(boundary_cfg)
+            self.assertIn("require_tier_tags = true", toml_text)
+            _no_boundaries(root)
 
     def test_init_detects_svelte_rune_modules_and_deduplicates_frontend_zone(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -214,7 +215,7 @@ class TestInitCmd(unittest.TestCase):
             )
 
             proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -228,11 +229,11 @@ class TestInitCmd(unittest.TestCase):
                 manifest["recommended_zones"], ["zones/svelte-state.md", "zones/frontend-ui.md"]
             )
 
-    def test_init_and_load_boundary_config_work_without_tree_sitter(self) -> None:
+    def test_init_and_load_config_work_without_tree_sitter(self) -> None:
         from unittest import mock
 
-        from engine import cli
-        from engine.boundaries import load_boundary_config
+        from topdown.shell.cli import main_entry
+        from topdown.shell.runner import load_effective_config
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -245,20 +246,15 @@ class TestInitCmd(unittest.TestCase):
                 sys.modules,
                 {"tree_sitter_language_pack": None, "questionary": None},
             ):
-                with mock.patch.object(sys, "argv", ["topdown", "init", str(root)]):
-                    self.assertEqual(cli.main(), 0)
-                boundary_cfg, cfg_error = load_boundary_config(root, None)
-                self.assertIsNone(cfg_error)
-                self.assertIsNone(boundary_cfg)
+                self.assertEqual(main_entry(["init", str(root)]), 0)
+                _no_boundaries(root)
                 section_toml = root / "section_tier.toml"
                 section_toml.write_text(
                     "[boundaries]\nrequire_tier_tags = false\n", encoding="utf-8"
                 )
-                section_cfg, section_err = load_boundary_config(root, section_toml)
+                section_cfg, section_err = load_effective_config(root, section_toml)
                 self.assertIsNone(section_err)
-                self.assertIsNotNone(section_cfg)
-                assert section_cfg is not None
-                self.assertFalse(section_cfg.require_tier_tags)
+                self.assertFalse(section_cfg.thresholds.require_tier_tags)
 
     def test_init_discovers_verify_commands_without_creating_topdown_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -286,7 +282,7 @@ class TestInitCmd(unittest.TestCase):
             )
 
             dry_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -309,7 +305,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertFalse((root / "topdown.toml").exists())
 
             text_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root)],
+                [sys.executable, "-m", "topdown", "init", str(root)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -329,7 +325,7 @@ class TestInitCmd(unittest.TestCase):
             (root / "package.json").write_text('{"scripts": {"test": ', encoding="utf-8")
 
             proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -352,7 +348,7 @@ class TestInitCmd(unittest.TestCase):
             (root / ".oxlintrc.json").write_text("{}", encoding="utf-8")
 
             proc_a = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -380,7 +376,7 @@ class TestInitCmd(unittest.TestCase):
             (root / "eslint.config.mjs").write_text("export default [];\n", encoding="utf-8")
 
             proc_b = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -407,7 +403,7 @@ class TestInitCmd(unittest.TestCase):
                     encoding="utf-8",
                 )
                 proc = subprocess.run(
-                    [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                    [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                     cwd=str(ROOT_DIR),
                     capture_output=True,
                     text=True,
@@ -428,7 +424,7 @@ class TestInitCmd(unittest.TestCase):
             )
             (lint_root / ".oxlintrc.json").write_text("{}", encoding="utf-8")
             lint_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(lint_root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(lint_root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -446,7 +442,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(array_root),
                     "--dry-run",
@@ -478,7 +474,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(root),
                     "--write-agents",
@@ -499,7 +495,7 @@ class TestInitCmd(unittest.TestCase):
             )
 
             apply_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--write-agents"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -516,7 +512,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertFalse((root / ".claude").exists())
 
             repeat_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--write-agents", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -542,7 +538,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(root),
                     "--yes",
@@ -574,7 +570,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(root),
                     "--yes",
@@ -590,7 +586,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("Cannot combine --no-hooks and --no-skills", invalid_combo.stderr)
 
             empty_agents_file = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--agents-file="],
+                [sys.executable, "-m", "topdown", "init", str(root), "--agents-file="],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -611,7 +607,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(claude_root),
                     "--yes",
@@ -632,7 +628,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertTrue((claude_root / ".claude" / "skills" / "topdown" / "SKILL.md").is_file())
 
     def test_init_and_coverage_skip_harness_config_dirs_on_directory_walks(self) -> None:
-        from engine.coverage import collect_supported_files
+        from topdown.shell.discovery import collect_supported_files
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -662,7 +658,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(explicit_targets.files, (root / ".claude" / "hook.py",))
 
             proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -676,7 +672,7 @@ class TestInitCmd(unittest.TestCase):
     ) -> None:
         from unittest import mock
 
-        from engine import cli
+        from topdown.shell import cli
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             root = Path(repo_tmp)
@@ -684,9 +680,10 @@ class TestInitCmd(unittest.TestCase):
             (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
 
             with (
-                mock.patch("engine.prompts.is_interactive_tty", return_value=True),
+                mock.patch("topdown.shell.init_cmd.is_interactive_tty", return_value=True),
                 mock.patch(
-                    "engine.prompts.ask_confirm", side_effect=AssertionError("Should not prompt")
+                    "topdown.shell.init_cmd.ask_confirm",
+                    side_effect=AssertionError("Should not prompt"),
                 ),
                 mock.patch.object(
                     sys,
@@ -704,7 +701,7 @@ class TestInitCmd(unittest.TestCase):
                     ],
                 ),
             ):
-                self.assertEqual(cli.main(), 0)
+                self.assertEqual(cli.main_entry(), 0)
 
             self.assertTrue((root / "topdown.toml").is_file())
             self.assertFalse((root / "AGENTS.md").exists())
@@ -716,7 +713,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(root),
                     "--agent=antigravity,cursor",
@@ -748,8 +745,8 @@ class TestInitCmd(unittest.TestCase):
         from contextlib import redirect_stderr, redirect_stdout
         from unittest import mock
 
-        from engine import cli
-        from engine.setup_cmd import SetupOptions
+        from topdown.shell import cli
+        from topdown.shell.setup_support import SetupOptions
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             root = Path(repo_tmp)
@@ -758,7 +755,9 @@ class TestInitCmd(unittest.TestCase):
 
             cancel_out = io.StringIO()
             with (
-                mock.patch("engine.prompts.ask_confirm", return_value=None),
+                mock.patch("topdown.shell.init_cmd.ask_confirm", return_value=None),
+                mock.patch("topdown.shell.init_propose.ask_confirm", return_value=None),
+                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
                 mock.patch.object(
                     sys,
                     "argv",
@@ -766,7 +765,7 @@ class TestInitCmd(unittest.TestCase):
                 ),
                 redirect_stdout(cancel_out),
             ):
-                self.assertEqual(cli.main(), 0)
+                self.assertEqual(cli.main_entry(), 0)
             self.assertIn("Setup cancelled; no further changes made.", cancel_out.getvalue())
             self.assertFalse((root / "AGENTS.md").exists())
             self.assertFalse((root / ".agents").exists())
@@ -785,8 +784,12 @@ class TestInitCmd(unittest.TestCase):
             )
             happy_out = io.StringIO()
             with (
-                mock.patch("engine.prompts.ask_confirm", side_effect=[True, True]),
-                mock.patch("engine.setup_cmd.prompt_interactive_setup", return_value=chosen_setup),
+                mock.patch("topdown.shell.init_cmd.ask_confirm", side_effect=[True, True]),
+                mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+                mock.patch(
+                    "topdown.shell.init_cmd.prompt_interactive_setup", return_value=chosen_setup
+                ),
                 mock.patch.object(
                     sys,
                     "argv",
@@ -794,7 +797,7 @@ class TestInitCmd(unittest.TestCase):
                 ),
                 redirect_stdout(happy_out),
             ):
-                self.assertEqual(cli.main(), 0)
+                self.assertEqual(cli.main_entry(), 0)
             self.assertIn(
                 "<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8")
             )
@@ -818,16 +821,18 @@ class TestInitCmd(unittest.TestCase):
                 ),
                 redirect_stderr(bad_err),
             ):
-                self.assertEqual(cli.main(), 2)
+                self.assertEqual(cli.main_entry(), 2)
             self.assertIn("Corrupted Topdown managed block markers", bad_err.getvalue())
             self.assertFalse((bad_root / "topdown.toml").exists())
             self.assertFalse((bad_root / ".agents").exists())
 
             interactive_err = io.StringIO()
             with (
-                mock.patch("engine.prompts.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.init_cmd.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
                 mock.patch(
-                    "engine.setup_cmd.prompt_interactive_setup",
+                    "topdown.shell.init_cmd.prompt_interactive_setup",
                     side_effect=AssertionError("Should abort before setup"),
                 ),
                 mock.patch.object(
@@ -837,7 +842,7 @@ class TestInitCmd(unittest.TestCase):
                 ),
                 redirect_stderr(interactive_err),
             ):
-                self.assertEqual(cli.main(), 2)
+                self.assertEqual(cli.main_entry(), 2)
             self.assertIn("Corrupted Topdown managed block markers", interactive_err.getvalue())
             self.assertFalse((bad_root / ".agents").exists())
 
@@ -848,7 +853,7 @@ class TestInitCmd(unittest.TestCase):
         from contextlib import redirect_stderr
         from unittest import mock
 
-        from engine import cli
+        from topdown.shell import cli
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             root = Path(repo_tmp)
@@ -858,7 +863,7 @@ class TestInitCmd(unittest.TestCase):
             err_buf = io.StringIO()
             with (
                 mock.patch(
-                    "engine.prompts.ask_confirm",
+                    "topdown.shell.init_cmd.ask_confirm",
                     side_effect=AssertionError("Should fail before prompting"),
                 ),
                 mock.patch.object(
@@ -877,9 +882,9 @@ class TestInitCmd(unittest.TestCase):
                 ),
                 redirect_stderr(err_buf),
             ):
-                self.assertEqual(cli.main(), 2)
+                self.assertEqual(cli.main_entry(), 2)
             self.assertIn(
-                "Cannot combine --no-hooks and --no-skills when configuring harness setup.",
+                "Cannot combine --no-hooks and --no-skills: nothing to do.",
                 err_buf.getvalue(),
             )
             self.assertFalse((root / "topdown.toml").exists())
@@ -889,7 +894,7 @@ class TestInitCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "init",
                     str(root),
                     "--write-agents",

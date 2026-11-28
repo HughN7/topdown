@@ -240,6 +240,28 @@ class Llm03NamesTests(unittest.TestCase):
         )
         self.assertEqual(_keys(_run(arrow, "arrow.ts", rules)), [(2, "LLM-03", "single-char")])
 
+    def test_typescript_module_scope_callbacks_and_type_only_signatures(self) -> None:
+        rules = _rules_of("llm03_names")
+        top_callback = 'const matched = entries.filter((e) => e.value === "search");' + "\n"
+        self.assertEqual(
+            _keys(_run(top_callback, "cb_top.ts", rules)), [(1, "LLM-03", "single-char")]
+        )
+        bare_param = (
+            "const names = rows.map(row => row.name);"
+            + "\n"
+            + "const firsts = rows.map(f => f);"
+            + "\n"
+        )
+        self.assertEqual(_keys(_run(bare_param, "bare.ts", rules)), [(2, "LLM-03", "single-char")])
+        self.assertEqual(
+            _run("const labels = rows.map((row) => row.label);" + "\n", "ok.ts", rules), ()
+        )
+        type_only = (
+            "export type Mapper = (e: string) => number;" + "\n"
+            "export interface Lookup { (x: number): string; }" + "\n"
+        )
+        self.assertEqual(_run(type_only, "types.ts", rules), ())
+
     def test_rust_self_exempt_and_go_receiver_exempt(self) -> None:
         rules = _rules_of("llm03_names")
         rust = (

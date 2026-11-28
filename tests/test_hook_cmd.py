@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -24,7 +25,7 @@ def run_cli_hook_subprocess(
     merged_env["PYTHONPATH"] = (
         f"{ROOT_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(ROOT_DIR)
     )
-    cmd = [sys.executable, "-m", "engine.cli", "hook", *(args or [])]
+    cmd = [sys.executable, "-m", "topdown", "hook", *(args or [])]
     return subprocess.run(
         cmd,
         input=payload_text,
@@ -64,8 +65,6 @@ class TestHookCmd(unittest.TestCase):
                 self.assertEqual(proc.stderr, "")
 
     def test_hook_always_flag_checks_without_topdown_toml_and_blocks_lock(self) -> None:
-        from engine.hook_cmd import run_hook_cli
-
         locked_env = {**os.environ, "TOPDOWN_LOCK_CONFIGS": "1"}
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -96,35 +95,32 @@ class TestHookCmd(unittest.TestCase):
             self.assertEqual(lock_proc.returncode, 2)
             self.assertIn("Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", lock_proc.stderr)
 
-        fake_stderr = io.StringIO()
-        with mock.patch.object(sys, "stderr", fake_stderr):
-            bad_arg_code = run_hook_cli(["--unknown"])
-            extra_pos_code = run_hook_cli(["extra.py"])
-        self.assertEqual(bad_arg_code, 2)
-        self.assertEqual(extra_pos_code, 2)
-        self.assertIn("Usage: topdown hook [--always]", fake_stderr.getvalue())
+        for bad_args in (["--unknown"], ["extra.py"]):
+            usage_proc = run_cli_hook_subprocess("", args=bad_args)
+            self.assertEqual(usage_proc.returncode, 2, msg=str(bad_args))
+            self.assertIn("Usage: topdown hook", usage_proc.stderr)
 
     def test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml(self) -> None:
-        from engine.hook_cmd import (
-            MAX_OUTLINE_LINES,
-            MAX_VIOLATION_LINES,
-            is_locked_config_path,
-            run_hook_cli,
-        )
+        from topdown.shell.hook import is_locked_config_path, run_hook_payload
+        from topdown.shell.hook_report import MAX_OUTLINE_LINES, MAX_VIOLATION_LINES
 
         self.assertEqual(MAX_VIOLATION_LINES, 15)
         self.assertEqual(MAX_OUTLINE_LINES, 25)
-        self.assertTrue(is_locked_config_path(Path("topdown.toml")))
-        self.assertTrue(is_locked_config_path(Path("Topdown.toml")))
-        self.assertTrue(is_locked_config_path(Path("AGENTS.md")))
-        self.assertTrue(is_locked_config_path(Path("agents.md")))
-        self.assertTrue(is_locked_config_path(Path("CLAUDE.md")))
-        self.assertTrue(is_locked_config_path(Path("claude.md")))
-        self.assertTrue(is_locked_config_path(Path(".cursor/rules/topdown.mdc")))
-        self.assertTrue(is_locked_config_path(Path(".Cursor/Rules/Topdown.mdc")))
-        self.assertTrue(is_locked_config_path(Path("core/base.md")))
-        self.assertTrue(is_locked_config_path(Path("Core/base.md")))
-        self.assertFalse(is_locked_config_path(Path("README.md")))
+        lock_root = ROOT_DIR
+        for locked_name in (
+            "topdown.toml",
+            "Topdown.toml",
+            "AGENTS.md",
+            "agents.md",
+            "CLAUDE.md",
+            "claude.md",
+            ".cursor/rules/topdown.mdc",
+            ".Cursor/Rules/Topdown.mdc",
+            "core/base.md",
+            "Core/base.md",
+        ):
+            self.assertTrue(is_locked_config_path(lock_root / locked_name, lock_root), locked_name)
+        self.assertFalse(is_locked_config_path(lock_root / "README.md", lock_root))
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -255,25 +251,20 @@ class TestHookCmd(unittest.TestCase):
             agents_md = root / "AGENTS.md"
             agents_md.write_text("# Agents\n", encoding="utf-8")
             for locked_file in (root / "topdown.toml", agents_md, claude_md, cursor_rule, core_md):
-                payload = json.dumps({"tool_input": {"file_path": str(locked_file)}}).encode(
-                    "utf-8"
-                )
-                fake_stdin = mock.MagicMock()
-                fake_stdin.buffer = io.BytesIO(payload)
+                payload = json.dumps({"tool_input": {"file_path": str(locked_file)}})
                 fake_stderr = io.StringIO()
                 with (
                     mock.patch.dict(os.environ, locked_env, clear=True),
-                    mock.patch.object(sys, "stdin", fake_stdin),
                     mock.patch.object(sys, "stderr", fake_stderr),
                 ):
-                    code = run_hook_cli([])
+                    code = run_hook_payload(payload)
                 self.assertEqual(code, 2, msg=f"Expected lock block for {locked_file}")
                 self.assertIn(
                     "Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", fake_stderr.getvalue()
                 )
 
     def test_hook_graceful_on_malformed_svelte_json_or_missing_tree_sitter(self) -> None:
-        from engine.hook_cmd import run_hook_cli
+        from topdown.shell.hook import run_hook_payload
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -326,23 +317,22 @@ class TestHookCmd(unittest.TestCase):
             sample_py = root / "sample.py"
             sample_py.write_text("# [L0]\ndef ok() -> int:\n    return 1\n", encoding="utf-8")
 
-            # Simulate missing tree_sitter_language_pack / engine.analyzer via ImportError
+            # Simulate a missing parser stack (ImportError while building the IR)
             payload = json.dumps(
                 {"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}
-            ).encode("utf-8")
-            fake_stdin = mock.MagicMock()
-            fake_stdin.buffer = io.BytesIO(payload)
+            )
             fake_stdout = io.StringIO()
             fake_stderr = io.StringIO()
             with (
-                mock.patch.dict(
-                    sys.modules, {"engine.analyzer": None, "tree_sitter_language_pack": None}
+                mock.patch(
+                    "topdown.shell.hook_report.build_parsed_file",
+                    side_effect=ImportError("tree_sitter_language_pack"),
                 ),
-                mock.patch.object(sys, "stdin", fake_stdin),
                 mock.patch.object(sys, "stdout", fake_stdout),
                 mock.patch.object(sys, "stderr", fake_stderr),
+                contextlib.chdir(root),
             ):
-                import_err_code = run_hook_cli([])
+                import_err_code = run_hook_payload(payload)
             self.assertEqual(import_err_code, 0)
             self.assertEqual(fake_stdout.getvalue(), "{}\n")
             self.assertIn("skipped", fake_stderr.getvalue())
@@ -379,6 +369,81 @@ class TestHookCmd(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 2, msg=proc.stderr + proc.stdout)
             self.assertIn("CANON-02/unmapped-dir", proc.stderr)
+
+    def test_hook_swift_violation_and_non_structural_findings_skip_outline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "topdown.toml").write_text("[boundaries]\npure_dirs = []\n", encoding="utf-8")
+            bad_swift = root / "sample.swift"
+            bad_swift.write_text(
+                "func applyFee(amountCents: Int) -> Int { return amountCents - 50 }\n\n"
+                "func orchestrate(amountCents: Int) -> Int "
+                "{ return applyFee(amountCents: amountCents) }\n",
+                encoding="utf-8",
+            )
+            swift_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(bad_swift)}}), cwd=root
+            )
+            self.assertEqual(swift_proc.returncode, 2, msg=swift_proc.stderr)
+            self.assertIn("CANON-01", swift_proc.stderr)
+
+            canon03_only = root / "canon03_only.py"
+            canon03_only.write_text(
+                "def many_args(first: int, second: int, third: int, fourth: int) -> int:\n"
+                "    return first + second + third + fourth\n",
+                encoding="utf-8",
+            )
+            py_proc = run_cli_hook_subprocess(
+                json.dumps({"tool_input": {"file_path": str(canon03_only)}}), cwd=root
+            )
+            self.assertEqual(py_proc.returncode, 2, msg=py_proc.stderr)
+            self.assertIn("CANON-03", py_proc.stderr)
+            self.assertNotIn("\nModule outline:\n", py_proc.stderr)
+
+    def test_hook_config_lock_is_disabled_by_default(self) -> None:
+        clean_env = dict(os.environ)
+        clean_env.pop("TOPDOWN_LOCK_CONFIGS", None)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            toml_file = root / "topdown.toml"
+            toml_file.write_text("[boundaries]\npure_dirs = []\n", encoding="utf-8")
+            zone_file = root / "zones" / "prototype.md"
+            zone_file.parent.mkdir(parents=True)
+            zone_file.write_text("# Prototype\n", encoding="utf-8")
+            for target_file in (toml_file, zone_file, ROOT_DIR / "zones" / "prototype.md"):
+                proc = run_cli_hook_subprocess(
+                    json.dumps({"tool_input": {"file_path": str(target_file)}}),
+                    env=clean_env,
+                    cwd=root,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+    def test_hook_antigravity_post_tool_use_payload_clean_and_violating(self) -> None:
+        clean_py = ROOT_DIR / "examples" / "fixtures" / "python_after.py"
+        clean_proc = run_cli_hook_subprocess(
+            json.dumps(
+                {
+                    "hookEventName": "PostToolUse",
+                    "toolCall": {"name": "edit_file", "args": {"Path": str(clean_py)}},
+                }
+            ),
+            args=["--always"],
+        )
+        self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
+        self.assertEqual(clean_proc.stdout.strip(), "{}")
+
+        bad_py = ROOT_DIR / "examples" / "fixtures" / "python_before.py"
+        bad_proc = run_cli_hook_subprocess(
+            json.dumps(
+                {
+                    "hookEventName": "PostToolUse",
+                    "toolCall": {"name": "write_file", "args": {"TargetFile": str(bad_py)}},
+                }
+            ),
+            args=["--always"],
+        )
+        self.assertEqual(bad_proc.returncode, 2)
+        self.assertIn("CANON-", bad_proc.stderr)
 
 
 if __name__ == "__main__":

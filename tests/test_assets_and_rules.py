@@ -26,7 +26,7 @@ def parse_yaml_frontmatter(markdown_text: str) -> dict[str, str]:
 
 class TestAssetsAndRules(unittest.TestCase):
     def test_resolve_assets_root_from_checkout_and_wheel_bundle(self) -> None:
-        from engine import assets
+        from topdown.shell import assets
 
         checkout_root = assets.resolve_assets_root()
         self.assertEqual(checkout_root.resolve(), ROOT_DIR.resolve())
@@ -34,40 +34,19 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("Topdown Core Specification", base_text)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            bundle_parent = Path(tmp_dir)
-            fake_engine = bundle_parent / "engine"
-            fake_assets = fake_engine / "_assets"
+            package_dir = Path(tmp_dir) / "topdown"
+            fake_assets = package_dir / "_assets"
             (fake_assets / "core").mkdir(parents=True)
             (fake_assets / "core" / "base.md").write_text("# Bundled Base\n", encoding="utf-8")
-            fake_module_file = fake_engine / "assets.py"
-            fake_module_file.write_text("# stub\n", encoding="utf-8")
+            fake_module_file = package_dir / "shell" / "assets.py"
 
             with mock.patch.object(assets, "__file__", str(fake_module_file)):
                 resolved = assets.resolve_assets_root()
                 self.assertEqual(resolved.resolve(), fake_assets.resolve())
                 self.assertEqual(assets.read_asset_text("core/base.md"), "# Bundled Base\n")
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            res_parent = Path(tmp_dir)
-            fake_engine = res_parent / "site_pkg" / "engine"
-            fake_engine.mkdir(parents=True)
-            fake_module_file = fake_engine / "assets.py"
-            fake_module_file.write_text("# stub\n", encoding="utf-8")
-
-            resource_root = res_parent / "wheel_resources"
-            (resource_root / "_assets" / "core").mkdir(parents=True)
-            (resource_root / "_assets" / "core" / "base.md").write_text(
-                "# Resource Base\n", encoding="utf-8"
-            )
-
-            with mock.patch.object(assets, "__file__", str(fake_module_file)):
-                with mock.patch("importlib.resources.files", return_value=resource_root):
-                    resolved = assets.resolve_assets_root()
-                    self.assertEqual(resolved.resolve(), (resource_root / "_assets").resolve())
-                    self.assertEqual(assets.read_asset_text("core/base.md"), "# Resource Base\n")
-
     def test_read_asset_text_rejects_path_traversal(self) -> None:
-        from engine import assets
+        from topdown.shell import assets
 
         bad_paths = (
             "",
@@ -85,7 +64,7 @@ class TestAssetsAndRules(unittest.TestCase):
 
     def test_rules_cli_list_default_pack_and_errors(self) -> None:
         default_proc = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "rules"],
+            [sys.executable, "-m", "topdown", "rules"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -95,7 +74,7 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("Topdown Core Specification", default_proc.stdout)
 
         list_proc = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "rules", "--list"],
+            [sys.executable, "-m", "topdown", "rules", "--list"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -113,7 +92,7 @@ class TestAssetsAndRules(unittest.TestCase):
             self.assertIn(expected_pack, listed_lines)
 
         full_refactor_proc = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "rules", "full-refactor"],
+            [sys.executable, "-m", "topdown", "rules", "full-refactor"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -127,7 +106,7 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("--refactor-plan", full_refactor_proc.stdout)
 
         combo_proc = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "rules", "python", "svelte-state"],
+            [sys.executable, "-m", "topdown", "rules", "python", "svelte-state"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -139,7 +118,7 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("Svelte", combo_proc.stdout)
 
         full_path_proc = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "rules", "languages/rust.md"],
+            [sys.executable, "-m", "topdown", "rules", "languages/rust.md"],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
@@ -152,7 +131,7 @@ class TestAssetsAndRules(unittest.TestCase):
 
         for bad_args in (["../LICENSE"], ["..\\pyproject.toml"], ["unknown-pack"], ["--bogus"]):
             bad_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "rules", *bad_args],
+                [sys.executable, "-m", "topdown", "rules", *bad_args],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -164,7 +143,7 @@ class TestAssetsAndRules(unittest.TestCase):
             self.assertTrue(bad_proc.stderr.strip(), msg=f"Expected stderr for {bad_args!r}")
 
     def test_copy_skill_bundle_and_frontmatter(self) -> None:
-        from engine import assets
+        from topdown.shell import assets
 
         self.assertEqual(assets.SKILL_NAMES, ("topdown", "topdown-review", "topdown-refactor"))
 

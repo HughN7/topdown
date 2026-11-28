@@ -72,7 +72,10 @@ class TestLocalImportGraphAndTarjan(unittest.TestCase):
         )
         self.assertEqual(deps["pypkg/cyc_b.py"], ("pypkg/cyc_a.py",))
         self.assertEqual(deps["pypkg/entry.py"], ("pypkg/cyc_a.py",))
+        self.assertEqual(deps["src/lib/util.ts"], ())
         self.assertEqual(deps["src/App.svelte"], ("src/lib/util.ts",))
+        self.assertEqual(deps["rs_app/src/leaf.rs"], ())
+        self.assertEqual(deps["go_app/internal/store/repo.go"], ())
         self.assertEqual(deps["rs_app/src/mid.rs"], ("rs_app/src/leaf.rs",))
         self.assertEqual(
             set(deps["rs_app/src/lib.rs"]), {"rs_app/src/leaf.rs", "rs_app/src/mid.rs"}
@@ -86,7 +89,10 @@ class TestLocalImportGraphAndTarjan(unittest.TestCase):
         self.assertEqual(phases["pypkg/leaf.py"], 0)
         self.assertEqual(phases["pypkg/cyc_a.py"], 1)
         self.assertEqual(phases["pypkg/entry.py"], 2)
+        self.assertEqual(phases["src/lib/util.ts"], 0)
         self.assertEqual(phases["src/App.svelte"], 1)
+        self.assertEqual(phases["rs_app/src/leaf.rs"], 0)
+        self.assertEqual(phases["go_app/internal/store/repo.go"], 0)
         self.assertEqual(phases["rs_app/src/lib.rs"], 2)
         self.assertEqual(phases["go_app/cmd/main.go"], 1)
 

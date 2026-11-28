@@ -10,6 +10,10 @@ from topdown.core.ts_node import TreeSitterNode
 
 Binding = tuple[TreeSitterNode, bool]
 Collector = Callable[[TreeSitterNode], list[Binding]]
+JS_FAMILY = frozenset({"typescript", "tsx", "javascript"})
+CALLBACK_OWNERS = frozenset(
+    {"arrow_function", "function_expression", "function", "generator_function"}
+)
 LEAF_TYPES = frozenset({"identifier", "shorthand_property_identifier_pattern", "simple_identifier"})
 PASS_THROUGH = frozenset(
     {
@@ -42,6 +46,18 @@ def collect_bindings(block: ParsedBlock, function_node: TreeSitterNode) -> list[
     if collector is None:
         return []
     return [found for node in iter_nodes(function_node) for found in collector(node)]
+
+
+# [L0] Callback Parameters Of TS/JS Arrow Or Function Expressions Anywhere In The Block
+def collect_callback_bindings(block: ParsedBlock) -> list[Binding]:
+    if block.spec.name not in JS_FAMILY:
+        return []
+    return [
+        found
+        for node in iter_nodes(block.root_node)
+        if _is_callback_node(node)
+        for found in _js_bindings(node)
+    ]
 
 
 # [L1] Python Parameters, Assignment Targets, Loop Targets, And `with ... as` Aliases
@@ -158,6 +174,14 @@ def _is_go_receiver(node: TreeSitterNode) -> bool:
         return False
     receiver = owner.child_by_field_name("receiver")
     return receiver is not None and receiver.start_byte == parent.start_byte
+
+
+# [L3] An arrow function or the formal parameters owned by a function expression
+def _is_callback_node(node: TreeSitterNode) -> bool:
+    if node.type == "arrow_function":
+        return True
+    owner = node.parent
+    return node.type == "formal_parameters" and owner is not None and owner.type in CALLBACK_OWNERS
 
 
 COLLECTORS: dict[str, Collector] = {

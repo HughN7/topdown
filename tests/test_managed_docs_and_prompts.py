@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT_DIR))
 
 class TestManagedDocsAndPrompts(unittest.TestCase):
     def test_build_and_upsert_managed_block_preserves_surrounding_prose(self) -> None:
-        from engine.managed_docs import (
+        from topdown.shell.managed_docs import (
             END_MARKER,
             START_MARKER,
             build_agents_managed_block,
@@ -106,7 +106,7 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             self.assertEqual(upsert_managed_agents_block(agents_path, updated_block), "unchanged")
 
     def test_corrupted_or_reversed_markers_raise_value_error_without_writing(self) -> None:
-        from engine.managed_docs import (
+        from topdown.shell.managed_docs import (
             END_MARKER,
             START_MARKER,
             build_agents_managed_block,
@@ -144,7 +144,7 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), original_bytes)
 
     def test_remove_managed_agents_block_and_cursor_mdc(self) -> None:
-        from engine.managed_docs import (
+        from topdown.shell.managed_docs import (
             build_agents_managed_block,
             build_cursor_rule_mdc,
             remove_managed_agents_block,
@@ -191,7 +191,7 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
 
     def test_prompts_fallback_without_questionary(self) -> None:
         sys.modules.pop("questionary", None)
-        import engine.prompts as prompts
+        import topdown.shell.prompts as prompts
 
         self.assertNotIn("questionary", sys.modules)
 

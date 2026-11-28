@@ -1,3 +1,6 @@
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -9,7 +12,10 @@ sys.path.insert(0, str(ROOT_DIR))
 
 class TestVerifyDiscovery(unittest.TestCase):
     def test_discovers_verify_and_dead_code_across_five_languages(self) -> None:
-        from engine.verify_discovery import discover_dead_code_commands, discover_verify_commands
+        from topdown.shell.verify_discovery import (
+            discover_dead_code_commands,
+            discover_verify_commands,
+        )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -61,7 +67,10 @@ class TestVerifyDiscovery(unittest.TestCase):
             )
 
     def test_node_knip_script_dedup_and_malformed_manifests(self) -> None:
-        from engine.verify_discovery import discover_dead_code_commands, discover_verify_commands
+        from topdown.shell.verify_discovery import (
+            discover_dead_code_commands,
+            discover_verify_commands,
+        )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -78,7 +87,10 @@ class TestVerifyDiscovery(unittest.TestCase):
             self.assertEqual(discover_verify_commands(root), ())
 
     def test_node_knip_script_and_config_variants(self) -> None:
-        from engine.verify_discovery import discover_dead_code_commands, discover_verify_commands
+        from topdown.shell.verify_discovery import (
+            discover_dead_code_commands,
+            discover_verify_commands,
+        )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -99,13 +111,30 @@ class TestVerifyDiscovery(unittest.TestCase):
                 self.assertEqual(discover_verify_commands(root), ("npx knip",), msg=config_name)
                 self.assertEqual(discover_dead_code_commands(root), ("npx knip",), msg=config_name)
 
-    def test_go_golangci_yml_and_init_reexport_and_cli_dispatch(self) -> None:
-        from engine.cli import dispatch_subcommand
-        from engine.init_cmd import discover_verify_commands as init_reexport
-        from engine.verify_discovery import discover_dead_code_commands, discover_verify_commands
+    def test_go_golangci_yml_and_path_named_like_subcommand_is_checked(self) -> None:
+        from topdown.shell.init_scan import discover_verify_commands as init_reexport
+        from topdown.shell.verify_discovery import (
+            discover_dead_code_commands,
+            discover_verify_commands,
+        )
 
         self.assertIs(init_reexport, discover_verify_commands)
-        self.assertIsNone(dispatch_subcommand(["--json", "engine/"]))
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            subcommand_named_dir = Path(tmp_dir) / "init"
+            subcommand_named_dir.mkdir()
+            (subcommand_named_dir / "ok.py").write_text(
+                "# [L3]\ndef ok() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "--json", "init/"],
+                cwd=tmp_dir,
+                env={**os.environ, "PYTHONPATH": str(ROOT_DIR)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(json.loads(proc.stdout)["violations"], [])
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

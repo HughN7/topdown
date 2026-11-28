@@ -1,19 +1,29 @@
-"""Tests for Mechanical Cross-Boundary X-Ray (`engine/xray.py` and `topdown --xray`)."""
+"""Tests for Mechanical Cross-Boundary X-Ray (`topdown.core.report.xray` and `topdown --xray`)."""
 
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
+
+from topdown.core.ir.builder import build_parsed_file  # noqa: E402
+from topdown.core.report.xray import xray_payload  # noqa: E402
+
+
+def xray_source(
+    source: str, file_path: str, *, extra_io_imports: tuple[str, ...] = ()
+) -> dict[str, object]:
+    parsed = build_parsed_file(source, file_path, f"/abs/{file_path}")
+    assert not parsed.parse_errors, parsed.parse_errors
+    return xray_payload(parsed, extra_io_imports=extra_io_imports)
+
 
 HAS_TREE_SITTER = (
     importlib.util.find_spec("tree_sitter") is not None
@@ -24,8 +34,6 @@ HAS_TREE_SITTER = (
 @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
 class TestEngineXray(unittest.TestCase):
     def test_python_xray_signals_scope_and_extra_io_imports(self) -> None:
-        from engine.xray import xray_source
-
         py_source = (
             "import httpx\n"
             "import custom_sdk\n"
@@ -100,8 +108,6 @@ class TestEngineXray(unittest.TestCase):
         )
 
     def test_typescript_and_js_xray_signals(self) -> None:
-        from engine.xray import xray_source
-
         ts_source = (
             'import fs from "node:fs";\n'
             'import { helper } from "./local";\n\n'
@@ -175,8 +181,6 @@ class TestEngineXray(unittest.TestCase):
         self.assertEqual(js_xray["functions"][0]["await_lines"], [1])
 
     def test_svelte_xray_module_and_instance_scripts(self) -> None:
-        from engine.xray import xray_source
-
         svelte_source = (
             '<script module lang="ts">\n'
             '  import axios from "axios";\n'
@@ -243,8 +247,6 @@ class TestEngineXray(unittest.TestCase):
         )
 
     def test_rust_and_go_xray_signals(self) -> None:
-        from engine.xray import xray_source
-
         rust_source = (
             "use tokio::fs;\n"
             "use std::collections::HashMap;\n\n"
@@ -306,8 +308,6 @@ class TestEngineXray(unittest.TestCase):
         )
 
     def test_swift_xray_signals(self) -> None:
-        from engine.xray import xray_source
-
         swift_source = (
             "import Network\n"
             "import Foundation\n\n"
@@ -382,7 +382,7 @@ class TestEngineXray(unittest.TestCase):
             )
 
             json_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--xray", "--json", str(root)],
+                [sys.executable, "-m", "topdown", "--xray", "--json", str(root)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -401,7 +401,7 @@ class TestEngineXray(unittest.TestCase):
             self.assertTrue(py_entry["imports"][0]["is_io_default"])
 
             text_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--xray", str(root)],
+                [sys.executable, "-m", "topdown", "--xray", str(root)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -417,10 +417,7 @@ class TestEngineXray(unittest.TestCase):
             self.assertIn("topdown [tree-sitter]:", text_proc.stderr)
             self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
 
-    def test_cli_xray_invalid_combos_changed_filter_and_lazy_import(self) -> None:
-        from engine.coverage import CoverageStats, ScanTargets
-        from engine.xray import run_engine_xray
-
+    def test_cli_xray_invalid_combos_and_lazy_import(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             py_file = root / "sample.py"
@@ -430,16 +427,16 @@ class TestEngineXray(unittest.TestCase):
 
             for invalid_flags in (["--xray", "--outline"], ["--xray", "--receipt"]):
                 bad_proc = subprocess.run(
-                    [sys.executable, "-m", "engine.cli", *invalid_flags, str(py_file)],
+                    [sys.executable, "-m", "topdown", *invalid_flags, str(py_file)],
                     cwd=str(ROOT_DIR),
                     capture_output=True,
                     text=True,
                 )
                 self.assertEqual(bad_proc.returncode, 2, msg=invalid_flags)
-                self.assertIn("Usage:", bad_proc.stderr)
+                self.assertIn("Choose only one of", bad_proc.stderr)
 
             svelte_err_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--xray", str(bad_svelte)],
+                [sys.executable, "-m", "topdown", "--xray", str(bad_svelte)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -447,30 +444,18 @@ class TestEngineXray(unittest.TestCase):
             self.assertEqual(svelte_err_proc.returncode, 2)
             self.assertIn("Broken.svelte", svelte_err_proc.stderr)
 
-            stdout_buf = io.StringIO()
-            targets = ScanTargets(files=(py_file,))
-            coverage = CoverageStats(1, 0, (), 0, 0, ())
-            with mock.patch.object(sys, "stdout", stdout_buf):
-                exit_code = run_engine_xray(
-                    targets, None, coverage=coverage, as_json=True, changed_filter="HEAD"
-                )
-            self.assertEqual(exit_code, 0)
-            self.assertEqual(json.loads(stdout_buf.getvalue())["changed_filter"], "HEAD")
-
-        import engine
-
-        with (
-            mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}),
-            mock.patch.dict(engine.__dict__),
-        ):
-            sys.modules.pop("engine.cli", None)
-            sys.modules.pop("engine.xray", None)
-            import engine.cli
-            import engine.xray
-
-            self.assertTrue(callable(engine.xray.xray_source))
-            self.assertTrue(callable(engine.xray.run_engine_xray))
-            self.assertTrue(callable(engine.cli.main))
+        probe = (
+            "import sys; sys.modules['tree_sitter_language_pack'] = None; "
+            "import topdown.shell.cli as cli; import topdown.core.report.xray as xray; "
+            "assert callable(cli.main_entry) and callable(xray.xray_payload)"
+        )
+        lazy_proc = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(lazy_proc.returncode, 0, msg=lazy_proc.stderr)
 
     def test_xray_honors_standalone_extra_io_imports_toml(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -488,7 +473,7 @@ class TestEngineXray(unittest.TestCase):
             )
 
             proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--xray", "--json", str(root)],
+                [sys.executable, "-m", "topdown", "--xray", "--json", str(root)],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,

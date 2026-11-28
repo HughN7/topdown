@@ -5,7 +5,7 @@ from __future__ import annotations
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
-from topdown.core.rules.llm03_bindings import collect_bindings
+from topdown.core.rules.llm03_bindings import collect_bindings, collect_callback_bindings
 from topdown.core.rules.rule_types import BlockRule
 
 VAGUE_NOUNS = frozenset({"data", "info", "item", "temp", "result", "handler"})
@@ -26,10 +26,14 @@ def check_single_char_names(block: ParsedBlock, config: TopdownConfig) -> RuleOu
 
 # [L1] Violations Of One Category Across Every Function Of The Block
 def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
+    found = [
+        binding
+        for entry in block_functions(block)
+        for binding in collect_bindings(block, entry.node)
+    ]
     unique = {
         ident.start_byte: (ident, exempt_vague)
-        for entry in block_functions(block)
-        for ident, exempt_vague in collect_bindings(block, entry.node)
+        for ident, exempt_vague in (*found, *collect_callback_bindings(block))
     }
     names = [(line_of(ident), text_of(block, ident), exempt) for ident, exempt in unique.values()]
     return tuple(

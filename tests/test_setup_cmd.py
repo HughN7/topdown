@@ -12,9 +12,21 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 
+def run_setup_cli(args: list[str]) -> int:
+    from topdown.shell.cli import main_entry
+
+    return main_entry(["setup", *args])
+
+
+def run_uninstall_cli(args: list[str]) -> int:
+    from topdown.shell.cli import main_entry
+
+    return main_entry(["uninstall", *args])
+
+
 class TestSetupCmd(unittest.TestCase):
     def test_setup_local_and_global_across_all_harnesses_with_temp_home(self) -> None:
-        from engine.setup_cmd import resolve_home_dir
+        from topdown.shell.setup_cmd import resolve_home_dir
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             repo_dir = Path(repo_tmp)
@@ -30,7 +42,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--scope",
@@ -103,7 +115,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--scope",
@@ -210,7 +222,7 @@ class TestSetupCmd(unittest.TestCase):
                     [
                         sys.executable,
                         "-m",
-                        "engine.cli",
+                        "topdown",
                         "setup",
                         str(repo_dir),
                         "--agent",
@@ -279,7 +291,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--agent",
@@ -303,7 +315,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--agent",
@@ -330,7 +342,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--home",
@@ -349,7 +361,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     "--uninstall",
                     str(repo_dir),
@@ -368,7 +380,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--no-hooks",
@@ -389,7 +401,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "setup",
                     str(repo_dir),
                     "--home",
@@ -410,7 +422,7 @@ class TestSetupCmd(unittest.TestCase):
             self.assertEqual(list(home_dir.iterdir()), [])
 
     def test_full_uninstall_cli_and_safety_guards(self) -> None:
-        from engine.managed_docs import END_MARKER, START_MARKER
+        from topdown.shell.managed_docs import END_MARKER, START_MARKER
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             repo_dir = Path(repo_tmp)
@@ -421,7 +433,7 @@ class TestSetupCmd(unittest.TestCase):
                     [
                         sys.executable,
                         "-m",
-                        "engine.cli",
+                        "topdown",
                         "setup",
                         str(repo_dir),
                         "--scope",
@@ -470,7 +482,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--home",
@@ -488,7 +500,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--home",
@@ -515,7 +527,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--home",
@@ -539,7 +551,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--home",
@@ -567,7 +579,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--home",
@@ -605,7 +617,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--home",
@@ -624,15 +636,14 @@ class TestSetupCmd(unittest.TestCase):
             self.assertFalse(toml_path.exists())
 
     def test_setup_and_uninstall_interactive_tty_paths_with_mocked_prompts(self) -> None:
-        from engine.setup_cmd import run_setup_cli, run_uninstall_cli
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             repo_dir = Path(repo_tmp)
             home_dir = Path(home_tmp)
 
-            with mock.patch("engine.setup_cmd.is_interactive_tty", return_value=True):
+            with mock.patch("topdown.shell.setup_cmd.is_interactive_tty", return_value=True):
                 with (
-                    mock.patch("engine.setup_cmd.ask_checkbox", return_value=None),
+                    mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=None),
                     mock.patch("sys.stdout", new_callable=io.StringIO) as out_buf,
                 ):
                     self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -641,9 +652,11 @@ class TestSetupCmd(unittest.TestCase):
                     self.assertEqual(list(home_dir.iterdir()), [])
 
                 with (
-                    mock.patch("engine.setup_cmd.ask_checkbox", return_value=("antigravity",)),
-                    mock.patch("engine.setup_cmd.ask_select", return_value="local"),
-                    mock.patch("engine.setup_cmd.ask_confirm", side_effect=[True, True]),
+                    mock.patch(
+                        "topdown.shell.setup_prompts.ask_checkbox", return_value=("antigravity",)
+                    ),
+                    mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
+                    mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -651,10 +664,11 @@ class TestSetupCmd(unittest.TestCase):
 
                 with (
                     mock.patch(
-                        "engine.setup_cmd.ask_checkbox", return_value=("antigravity", "cursor")
+                        "topdown.shell.setup_prompts.ask_checkbox",
+                        return_value=("antigravity", "cursor"),
                     ),
-                    mock.patch("engine.setup_cmd.ask_select", return_value="global"),
-                    mock.patch("engine.setup_cmd.ask_confirm", side_effect=[True, True]),
+                    mock.patch("topdown.shell.setup_prompts.ask_select", return_value="global"),
+                    mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -662,18 +676,22 @@ class TestSetupCmd(unittest.TestCase):
                     self.assertTrue((home_dir / ".cursor" / "hooks.json").is_file())
 
                 with (
-                    mock.patch("engine.setup_cmd.ask_select", return_value="local"),
-                    mock.patch("engine.setup_cmd.ask_checkbox", return_value=("antigravity",)),
-                    mock.patch("engine.setup_cmd.ask_confirm", return_value=False),
+                    mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
+                    mock.patch(
+                        "topdown.shell.setup_prompts.ask_checkbox", return_value=("antigravity",)
+                    ),
+                    mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=False),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(run_uninstall_cli([str(repo_dir), "--home", str(home_dir)]), 0)
                     self.assertTrue((repo_dir / ".agents" / "hooks.json").is_file())
 
                 with (
-                    mock.patch("engine.setup_cmd.ask_select", return_value="local"),
-                    mock.patch("engine.setup_cmd.ask_checkbox", return_value=("antigravity",)),
-                    mock.patch("engine.setup_cmd.ask_confirm", return_value=True),
+                    mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
+                    mock.patch(
+                        "topdown.shell.setup_prompts.ask_checkbox", return_value=("antigravity",)
+                    ),
+                    mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(run_uninstall_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -681,9 +699,8 @@ class TestSetupCmd(unittest.TestCase):
                     self.assertTrue((home_dir / ".gemini" / "config" / "hooks.json").is_file())
 
     def test_scoped_or_agent_narrowed_uninstall_preserves_local_repo_files(self) -> None:
-        from engine.harness_configs import sync_hook_json_file
-        from engine.managed_docs import END_MARKER, START_MARKER
-        from engine.setup_cmd import run_uninstall_cli
+        from topdown.shell.harness_configs import sync_hook_json_file
+        from topdown.shell.managed_docs import END_MARKER, START_MARKER
 
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             repo_dir = Path(repo_tmp)
@@ -694,7 +711,7 @@ class TestSetupCmd(unittest.TestCase):
                     [
                         sys.executable,
                         "-m",
-                        "engine.cli",
+                        "topdown",
                         "setup",
                         str(repo_dir),
                         "--scope",
@@ -726,7 +743,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--scope",
@@ -768,13 +785,13 @@ class TestSetupCmd(unittest.TestCase):
             )
 
             with (
-                mock.patch("engine.setup_cmd.is_interactive_tty", return_value=True),
-                mock.patch("engine.setup_cmd.ask_select", return_value="global"),
+                mock.patch("topdown.shell.setup_cmd.is_interactive_tty", return_value=True),
+                mock.patch("topdown.shell.setup_prompts.ask_select", return_value="global"),
                 mock.patch(
-                    "engine.setup_cmd.ask_checkbox",
+                    "topdown.shell.setup_prompts.ask_checkbox",
                     return_value=("antigravity", "claude", "cursor", "generic"),
                 ),
-                mock.patch("engine.setup_cmd.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 self.assertEqual(run_uninstall_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -786,7 +803,7 @@ class TestSetupCmd(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "engine.cli",
+                    "topdown",
                     "uninstall",
                     str(repo_dir),
                     "--agent",
@@ -822,7 +839,7 @@ class TestSetupCmd(unittest.TestCase):
                         [
                             sys.executable,
                             "-m",
-                            "engine.cli",
+                            "topdown",
                             cmd,
                             str(repo_dir),
                             *empty_home_args,
