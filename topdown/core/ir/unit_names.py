@@ -15,6 +15,13 @@ ANONYMOUS_NODES = frozenset(
 )
 EXPRESSION_NODES = frozenset({"function_expression", "function", "generator_function"})
 BINDER_NODES = frozenset({"identifier", "simple_identifier", "property_identifier"})
+SIGNATURE_NODES = frozenset({"function_signature", "method_signature"})
+BINDING_PARENTS = {
+    "variable_declarator": "name",
+    "pair": "key",
+    "public_field_definition": "name",
+    "field_definition": "property",
+}
 SELF_PARAMETERS = frozenset({"self", "cls"})
 GO_RECEIVER = re.compile(r"\*?\s*([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*\)\s*$")
 
@@ -43,21 +50,32 @@ def receiver_name(node: TreeSitterNode, source_bytes: bytes) -> str | None:
 # [L2] Name Of A Callable Node, Or None When Anonymous
 def function_name(node: TreeSitterNode, source_bytes: bytes) -> str | None:
     if node.type in ANONYMOUS_NODES:
-        return _bound_name(node, source_bytes)
+        return _binding_text(node.parent, source_bytes)
     if node.type in EXPRESSION_NODES:
         field = node.child_by_field_name("name")
         if field is not None:
             return node_text(source_bytes, field)
-        return _bound_name(node, source_bytes) or extract_node_name(node, source_bytes)
+        return _binding_text(node.parent, source_bytes) or extract_node_name(node, source_bytes)
     return extract_node_name(node, source_bytes)
 
 
-# [L3] `const name = <callable>` Binds The Callable To `name`
-def _bound_name(node: TreeSitterNode, source_bytes: bytes) -> str | None:
+# [L3] Name An Object Literal Is Bound To (`const cfg = { ... }`), Else None
+def object_binding(node: TreeSitterNode, source_bytes: bytes) -> str | None:
     parent = node.parent
-    if parent is None or parent.type != "variable_declarator":
+    if node.type != "object" or parent is None or parent.type != "variable_declarator":
         return None
     target = parent.child_by_field_name("name")
+    if target is None or target.type not in BINDER_NODES:
+        return None
+    return node_text(source_bytes, target)
+
+
+# [L3] Name A Callable Is Bound To: `const name = <fn>`, `{ name: <fn> }` Or `name = <fn>`
+def _binding_text(parent: TreeSitterNode | None, source_bytes: bytes) -> str | None:
+    field = None if parent is None else BINDING_PARENTS.get(parent.type)
+    if parent is None or field is None:
+        return None
+    target = parent.child_by_field_name(field)
     if target is None or target.type not in BINDER_NODES:
         return None
     return node_text(source_bytes, target)
@@ -89,6 +107,13 @@ def _strip_generics(text: str) -> str:
     return text.split("<", 1)[0].strip()
 
 
+# [L1] Overloading Languages Always Suffix; Others Only Gain Declaration Order On Repeats
+def overload_signature(node: TreeSitterNode, block: ParsedBlock) -> str:
+    if block.spec.name == "swift" or node.type in SIGNATURE_NODES:
+        return signature(node, block) or "()"
+    return ""
+
+
 # [L2] Arity (Swift: Argument Labels) Used To Tell Overloads Apart
 def signature(node: TreeSitterNode, block: ParsedBlock) -> str:
     if block.spec.name == "swift":
@@ -111,3 +136,11 @@ def signature(node: TreeSitterNode, block: ParsedBlock) -> str:
 def _swift_label(param: TreeSitterNode, source_bytes: bytes) -> str:
     label = param.child_by_field_name("external_name") or param.child_by_field_name("name")
     return "_" if label is None else node_text(source_bytes, label)
+
+
+# [L3] `export default <node>` Without A Name
+def is_default_export(node: TreeSitterNode) -> bool:
+    parent = node.parent
+    if parent is None or parent.type != "export_statement":
+        return False
+    return any(child.type == "default" for child in parent.children)

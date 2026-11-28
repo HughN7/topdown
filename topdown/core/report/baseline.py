@@ -74,7 +74,7 @@ def filter_with_baseline(
     return BaselineFilterResult(remaining, suppressed)
 
 
-# [L2] Index Entry Keys By Their Symbol Slot And By Their Message Slot
+# [L1] Index Entry Keys By Their Symbol Slot And By Their Message Slot
 def _index_entries(
     budget: BaselineCounts,
 ) -> tuple[dict[BaselineKey, list[BaselineKey]], dict[BaselineKey, list[BaselineKey]]]:
@@ -88,7 +88,7 @@ def _index_entries(
     return by_symbol, by_message
 
 
-# [L2] First Entry With Budget Left: Matching Symbol, Else Matching Message
+# [L1] First Entry With Budget Left: Matching Symbol, Else Matching Message
 def _spendable_key(
     violation: Violation,
     budget: BaselineCounts,
@@ -98,11 +98,8 @@ def _spendable_key(
     lookups = [(by_message, _key_for(violation, by_symbol=False))]
     if violation.symbol:
         lookups.insert(0, (by_symbol, _key_for(violation, by_symbol=True)))
-    for index, lookup_key in lookups:
-        for entry_key in index.get(lookup_key, ()):
-            if budget.get(entry_key, 0) > 0:
-                return entry_key
-    return None
+    candidates = (entry for index, lookup_key in lookups for entry in index.get(lookup_key, ()))
+    return next((entry for entry in candidates if budget.get(entry, 0) > 0), None)
 
 
 # [L0] Validate A Decoded Baseline JSON Payload Into Multiset Counts
@@ -177,15 +174,15 @@ def _parse_entry(raw_entry: object, source_label: str) -> tuple[BaselineEntry | 
     return BaselineEntry(key, count), None
 
 
+# [L2] Unit Symbol Recorded In A Key Identity, Empty For Message-Only Keys
+def _symbol_of_ident(ident: str) -> str:
+    return _split_ident(ident)[0].removeprefix(SYMBOL_PREFIX)
+
+
 # [L3] Symbol And Message Slots Of A Key Identity (Symbol Slot Empty For Message-Only Keys)
 def _split_ident(ident: str) -> tuple[str, str]:
     symbol_slot, _, message_slot = ident.rpartition(IDENT_SEPARATOR)
     return symbol_slot, message_slot
-
-
-# [L3] Unit Symbol Recorded In A Key Identity, Empty For Message-Only Keys
-def _symbol_of_ident(ident: str) -> str:
-    return _split_ident(ident)[0].removeprefix(SYMBOL_PREFIX)
 
 
 # [L3] Drop `(line N)` References And Collapse Bare `line N` So Unrelated Edits Do Not Resurface

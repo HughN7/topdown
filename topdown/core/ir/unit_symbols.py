@@ -9,11 +9,14 @@ from typing import NamedTuple
 from topdown.core.ir.unit_names import (
     ANONYMOUS_NODES,
     EXPRESSION_NODES,
+    SIGNATURE_NODES,
     function_name,
+    is_default_export,
     line_bounds,
+    object_binding,
+    overload_signature,
     qualified,
     receiver_name,
-    signature,
     type_name,
 )
 from topdown.core.models import ParsedBlock, ParsedFile, Violation
@@ -37,7 +40,10 @@ TYPE_NODES = frozenset(
         "type_spec",
     }
 )
-FUNCTION_NODES = frozenset({"function_signature"}) | ANONYMOUS_NODES | EXPRESSION_NODES
+FUNCTION_NODES = SIGNATURE_NODES | ANONYMOUS_NODES | EXPRESSION_NODES
+DEFAULT_SYMBOL = "default"
+SVELTE_MODULE_PREFIX = "module:"
+ORDER_MARK = "~"
 
 
 class UnitSpan(NamedTuple):
@@ -74,12 +80,12 @@ def unit_spans(block: ParsedBlock) -> tuple[UnitSpan, ...]:
     stack: list[tuple[TreeSitterNode, _Scope]] = [(block.root_node, MODULE_SCOPE)]
     while stack:
         node, scope = stack.pop()
-        found = _classify(node, block, scope, counters)
-        if found is not None:
-            units.append(found[0])
-            scope = found[1]
+        unit, scope = _classify(node, block, scope, counters)
+        if unit is not None:
+            units.append(unit)
         stack.extend((child, scope) for child in reversed(node.named_children))
-    return _suffix_overloads(units)
+    prefix = SVELTE_MODULE_PREFIX if block.script_kind == "module" else ""
+    return tuple(span._replace(symbol=prefix + span.symbol) for span in _finalize(units))
 
 
 # [L2] Module-Level Categories Pin To The Module; Others Use The Innermost Unit
@@ -100,37 +106,42 @@ def symbol_for_line(spans: Sequence[UnitSpan], line: int) -> str:
     return MODULE_SYMBOL if best is None else best.symbol
 
 
-# [L2] Same Qualified Name More Than Once In A Block Gains A Signature Suffix
-def _suffix_overloads(units: Sequence[_Unit]) -> tuple[UnitSpan, ...]:
+# [L2] Overloadable Units Always Carry Their Signature; Repeated Names Gain A Declaration Order
+def _finalize(units: Sequence[_Unit]) -> tuple[UnitSpan, ...]:
     seen: dict[str, int] = {}
+    spans: list[UnitSpan] = []
     for unit in units:
-        seen[unit.span.symbol] = seen.get(unit.span.symbol, 0) + 1
-    return tuple(
-        unit.span._replace(symbol=f"{unit.span.symbol}/{unit.signature}")
-        if seen[unit.span.symbol] > 1 and unit.signature
-        else unit.span
-        for unit in units
-    )
+        symbol = f"{unit.span.symbol}/{unit.signature}" if unit.signature else unit.span.symbol
+        seen[symbol] = seen.get(symbol, 0) + 1
+        if seen[symbol] > 1:
+            symbol = f"{symbol}{ORDER_MARK}{seen[symbol]}"
+        spans.append(unit.span._replace(symbol=symbol))
+    return tuple(spans)
 
 
-# [L2] A Unit And The Scope Its Children Live In, If This Node Is A Unit
+# [L2] A Unit (If Any) And The Scope Its Children Live In, When This Node Opens One
 def _classify(
     node: TreeSitterNode, block: ParsedBlock, scope: _Scope, counters: dict[str, int]
-) -> tuple[_Unit, _Scope] | None:
+) -> tuple[_Unit | None, _Scope]:
     if node.type in TYPE_NODES:
         return _type_unit(node, block, scope)
     if node.type in block.spec.function_nodes or node.type in FUNCTION_NODES:
         return _function_unit(node, block, scope, counters)
-    return None
+    owner = object_binding(node, block.source_bytes)
+    if owner is not None:
+        return None, _Scope(qualified(scope.symbol, scope.joiner, owner), ".")
+    return None, scope
 
 
-# [L3] Type, Impl Or Module Unit; Nameless Types Stay Transparent
+# [L3] Type, Impl Or Module Unit; Nameless Default Export Is `default`
 def _type_unit(
     node: TreeSitterNode, block: ParsedBlock, scope: _Scope
-) -> tuple[_Unit, _Scope] | None:
+) -> tuple[_Unit | None, _Scope]:
     name, joiner = type_name(node, block.source_bytes)
+    if name is None and is_default_export(node):
+        name = DEFAULT_SYMBOL
     if name is None:
-        return None
+        return None, scope
     symbol = qualified(scope.symbol, scope.joiner, name)
     start, end = line_bounds(node, block.spec.wrapper_nodes)
     return _Unit(UnitSpan(symbol, start, end), ""), _Scope(symbol, joiner)
@@ -142,6 +153,8 @@ def _function_unit(
 ) -> tuple[_Unit, _Scope]:
     name = function_name(node, block.source_bytes)
     owner = receiver_name(node, block.source_bytes)
+    if name is None and is_default_export(node):
+        name = DEFAULT_SYMBOL
     if name is None:
         base = scope.symbol or MODULE_SYMBOL
         counters[base] = counters.get(base, 0) + 1
@@ -151,5 +164,5 @@ def _function_unit(
     else:
         symbol = qualified(scope.symbol, scope.joiner, name)
     start, end = line_bounds(node, block.spec.wrapper_nodes)
-    unit = _Unit(UnitSpan(symbol, start, end), signature(node, block))
+    unit = _Unit(UnitSpan(symbol, start, end), overload_signature(node, block))
     return unit, _Scope(symbol, ".")

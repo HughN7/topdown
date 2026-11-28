@@ -51,6 +51,41 @@ class UnitSymbolTests(unittest.TestCase):
         source = "package p\nfunc (r *Box) Open() {}\n"
         self.assertEqual(symbols_of(source, "a.go"), ["Box.Open"])
 
+    def test_default_export_arrow_is_default(self) -> None:
+        self.assertEqual(symbols_of("export default () => {};\n", "a.ts"), ["default"])
+
+    def test_default_class_members_are_qualified(self) -> None:
+        source = "export default class {\n  m() {}\n}\n"
+        self.assertEqual(symbols_of(source, "a.ts"), ["default", "default.m"])
+
+    def test_object_literal_members_take_the_binding_name(self) -> None:
+        source = "const cfg = {\n  m() {},\n  n: () => 1,\n};\n"
+        self.assertEqual(symbols_of(source, "a.ts"), ["cfg.m", "cfg.n"])
+
+    def test_named_class_field_arrow_uses_field_name(self) -> None:
+        source = "class C {\n  f = () => 1;\n}\n"
+        self.assertEqual(symbols_of(source, "a.ts"), ["C", "C.f"])
+
+    def test_overload_suffix_is_stable_when_a_sibling_is_added(self) -> None:
+        one = "func f(a: Int) {}\n"
+        two = "func f(a: Int) {}\nfunc f(a: Int, b: Int) {}\n"
+        self.assertEqual(symbols_of(one, "a.swift"), ["f/a:"])
+        self.assertEqual(symbols_of(two, "a.swift")[0], "f/a:")
+        sigs = "function f(a: number): void;\nfunction f(a: number, b: number): void;\n"
+        self.assertEqual(
+            symbols_of(sigs, "a.ts")[0], symbols_of(sigs.split(";")[0] + ";", "a.ts")[0]
+        )
+
+    def test_duplicate_definitions_gain_declaration_order(self) -> None:
+        source = "def f():\n    return 1\ndef f():\n    return 2\n"
+        self.assertEqual(symbols_of(source, "a.py"), ["f", "f~2"])
+
+    def test_svelte_module_script_symbols_are_prefixed(self) -> None:
+        source = (
+            "<script module>\nfunction f() {}\n</script>\n<script>\nfunction f() {}\n</script>\n"
+        )
+        self.assertEqual(symbols_of(source, "App.svelte"), ["module:f", "f"])
+
     def test_module_level_finding_uses_module(self) -> None:
         source = "VALUE = 1\n" * 1500
         parsed = build_parsed_file(source, "a.py", "a.py")
