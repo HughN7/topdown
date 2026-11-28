@@ -2,30 +2,38 @@
 
 from __future__ import annotations
 
-from topdown.core.models import GAMING_NAME_PATTERN, ParsedBlock, RuleOutcome, RuleSpec, Violation
+import re
+from collections.abc import Iterator
+
+from topdown.core.models import (
+    GAMING_NAME_PATTERN,
+    FnKey,
+    FunctionEntry,
+    ParsedBlock,
+    RuleOutcome,
+    RuleSpec,
+    Violation,
+)
+from topdown.core.roles.statements import CONDITIONAL_STATEMENT, STATEMENT, STATEMENT_SEQUENCE
 from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
-STATEMENT_CONTAINERS = frozenset(
-    {
-        "module",
-        "program",
-        "source_file",
-        "block",
-        "statement_block",
-        "function_body",
-        "statements",
-        "statement_list",
-    }
-)
-CONDITIONAL_NODES = frozenset({"conditional_expression", "ternary_expression"})
+MAX_SPLIT_BODY_LINES = 5
+CODE_PUNCTUATION = "{}()[];,"
+COMMENT_PREFIXES = ("//", "#", "/*", "*", "--")
 PACKED_STATEMENTS = (
     "Multiple statements packed onto one line -> format with one statement per line."
 )
+INLINE_BODY = "Inline conditional body on its condition's line -> put the body on its own line."
 
 
-# [L0] LLM-05/gaming-name: Functions Named Like A Mechanical Split (_part2, _helper)
+# [L0] LLM-05/gaming-name: A Helper-Suffixed Function With One Caller And A Tiny Body
 def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
+    entries = (*block.top_functions, *block.member_functions)
+    suspects = [entry for entry in entries if GAMING_NAME_PATTERN.search(entry.name)]
+    if not suspects:
+        return RuleOutcome((), frozenset())
+    sites = _call_sites(block, {entry.name for entry in suspects})
     found = [
         Violation(
             block.file_path,
@@ -35,61 +43,135 @@ def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
             "-> rename by domain responsibility or inline.",
             category="gaming-name",
         )
-        for entry in (*block.top_functions, *block.member_functions)
-        if GAMING_NAME_PATTERN.search(entry.name)
+        for entry in suspects
+        if _is_mechanical_split(block, entry, entries, sites)
     ]
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] LLM-05/line-packing: Several Statements Or Inline Conditionals On One Line
+# [L1] Exactly One Calling Function In The File, And A Body Of At Most Five Code Lines
+def _is_mechanical_split(
+    block: ParsedBlock,
+    entry: FunctionEntry,
+    entries: tuple[FunctionEntry, ...],
+    sites: dict[str, list[int]],
+) -> bool:
+    callers = {_enclosing_key(entries, offset) for offset in sites.get(entry.name, [])}
+    callers.discard((entry.name, entry.start_line))
+    return len(callers) == 1 and _body_code_lines(block, entry) <= MAX_SPLIT_BODY_LINES
+
+
+# [L2] Start Bytes Of Each Call, Keyed By The Callee's Last Name, For The Given Names
+def _call_sites(block: ParsedBlock, names: set[str]) -> dict[str, list[int]]:
+    sites: dict[str, list[int]] = {}
+    for node in _named_nodes(block.root_node):
+        if node.type not in block.spec.call_nodes:
+            continue
+        callee = _callee_name(node, block.source_bytes)
+        if callee in names:
+            sites.setdefault(callee, []).append(node.start_byte)
+    return sites
+
+
+# [L2] Key Of The Innermost Function Entry Holding A Byte Offset (None At Module Level)
+def _enclosing_key(entries: tuple[FunctionEntry, ...], offset: int) -> FnKey | None:
+    holders = [entry for entry in entries if entry.node.start_byte <= offset < entry.node.end_byte]
+    if not holders:
+        return None
+    inner = max(holders, key=lambda entry: entry.node.start_byte)
+    return (inner.name, inner.start_line)
+
+
+# [L2] Code Lines Of A Function Body: Blank, Comment-Only And Punctuation-Only Lines Excluded
+def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
+    body = entry.node.child_by_field_name("body")
+    root = body if body is not None else entry.node
+    text = block.source_bytes[root.start_byte : root.end_byte].decode("utf-8", errors="replace")
+    return sum(1 for line in text.splitlines() if _is_code_line(line))
+
+
+# [L0] LLM-05/line-packing: Two Statements, Or An Inline Conditional Body, On One Line
 def check_line_packing(block: ParsedBlock) -> RuleOutcome:
-    packed = _packed_statement_lines(block.root_node)
+    language = block.spec.name
+    statements = STATEMENT.get(language, frozenset())
+    sequences = STATEMENT_SEQUENCE.get(language, frozenset())
+    conditionals = CONDITIONAL_STATEMENT.get(language, frozenset())
+    nodes = list(_named_nodes(block.root_node))
+    packed = {
+        line for node in nodes if node.type in sequences for line in _shared_lines(node, statements)
+    }
+    inline = {
+        line
+        for node in nodes
+        if node.type in conditionals
+        for line in _inline_body_lines(node, conditionals, block)
+    }
     found = [_packing(block, line, PACKED_STATEMENTS) for line in sorted(packed)]
-    for line, count in sorted(_inline_conditional_counts(block.root_node).items()):
-        if count >= 2 and line not in packed:
-            message = f"{count} inline conditionals packed onto one line"
-            found.append(_packing(block, line, f"{message} -> split into readable statements."))
+    found += [_packing(block, line, INLINE_BODY) for line in sorted(inline - packed)]
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Lines Holding More Than One Statement Of The Same Block
-def _packed_statement_lines(root: TreeSitterNode) -> set[int]:
-    packed: set[int] = set()
-    stack: list[TreeSitterNode] = [root]
+# [L1] Lines Of Inline Bodies Of One Conditional Clause (Not Braced, Not Another Clause)
+def _inline_body_lines(
+    clause: TreeSitterNode, conditionals: frozenset[str], block: ParsedBlock
+) -> list[int]:
+    condition = clause.child_by_field_name("condition")
+    if condition is None:
+        anchor, bodies = clause.start_point[0] + 1, list(clause.named_children)
+    else:
+        anchor = condition.end_point[0] + 1
+        bodies = [
+            child for child in clause.named_children if child.start_byte >= condition.end_byte
+        ]
+    return [
+        body.start_point[0] + 1
+        for body in bodies
+        if body.type not in conditionals
+        and body.type not in block.spec.comment_nodes
+        and body.start_point[0] + 1 == anchor
+        and not _braced(body, block.source_bytes)
+    ]
+
+
+# [L3] Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
+def _shared_lines(container: TreeSitterNode, statements: frozenset[str]) -> list[int]:
+    kids = [child for child in container.named_children if child.type in statements]
+    return [
+        cur.start_point[0] + 1
+        for prev, cur in zip(kids, kids[1:])
+        if cur.start_point[0] == prev.start_point[0]
+    ]
+
+
+# [L3] A Node Whose Source Opens With A Brace, So It Is A Braced Block Rather Than Inline
+def _braced(node: TreeSitterNode, source: bytes) -> bool:
+    return source[node.start_byte : node.start_byte + 1] == b"{"
+
+
+# [L3] Last Name Segment Of A Call's Callee ("self.helper" -> "helper", "Self::helper" -> "helper")
+def _callee_name(call: TreeSitterNode, source: bytes) -> str:
+    callee = call.child_by_field_name("function")
+    if callee is None and call.named_children:
+        callee = call.named_children[0]
+    if callee is None:
+        return ""
+    text = source[callee.start_byte : callee.end_byte].decode("utf-8", errors="replace")
+    return re.split(r"[.:>]", text)[-1].strip()
+
+
+# [L3] A Source Line That Holds Code: Not Blank, Not A Comment, Not Only Punctuation
+def _is_code_line(line: str) -> bool:
+    text = line.strip()
+    return bool(text.strip(CODE_PUNCTUATION)) and not text.startswith(COMMENT_PREFIXES)
+
+
+# [L3] Every Named Node Under A Root, Depth First
+def _named_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
+    stack = [root]
     while stack:
         node = stack.pop()
+        yield node
         stack.extend(node.named_children)
-        if node.type in STATEMENT_CONTAINERS:
-            packed.update(_repeated_lines(_statement_lines(node)))
-    return packed
-
-
-# [L1] Outermost Inline Conditionals Per Line
-def _inline_conditional_counts(root: TreeSitterNode) -> dict[int, int]:
-    counts: dict[int, int] = {}
-    stack: list[tuple[TreeSitterNode, bool]] = [(root, False)]
-    while stack:
-        node, inside = stack.pop()
-        is_cond = node.type in CONDITIONAL_NODES
-        if is_cond and not inside:
-            line = node.start_point[0] + 1
-            counts[line] = counts.get(line, 0) + 1
-        stack.extend((child, inside or is_cond) for child in node.named_children)
-    return counts
-
-
-# [L3] Start Lines Of A Block's Non-Comment Statements In Order
-def _statement_lines(container: TreeSitterNode) -> list[int]:
-    return [
-        child.start_point[0] + 1
-        for child in container.named_children
-        if "comment" not in child.type and child.type != "attribute_item"
-    ]
-
-
-# [L3] Lines Already Seen Earlier In The Same Sequence
-def _repeated_lines(lines: list[int]) -> set[int]:
-    return {line for idx, line in enumerate(lines) if line in lines[:idx]}
 
 
 # [L3] Build A Categorised LLM-05 Packing Violation

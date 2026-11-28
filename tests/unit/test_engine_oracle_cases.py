@@ -103,7 +103,11 @@ class TestUniversalEngine(unittest.TestCase):
             "    return applyFee(amountCents: amountCents)\n"
             "}\n"
         )
+        # process_part2 has one caller and five code lines, so it is a mechanical split (LLM-05).
         rust_deep_and_gaming = (
+            "pub fn run() -> i64 {\n"
+            "    process_part2(true, true, true)\n"
+            "}\n\n"
             "pub fn process_part2(flag_a: bool, flag_b: bool, flag_c: bool) -> i64 {\n"
             "    if flag_a {\n"
             "        if flag_b {\n"
@@ -603,11 +607,18 @@ class TestUniversalEngine(unittest.TestCase):
             "  return 0;\n"
             "}\n"
         )
+        # Each waiver must sit on a real LLM-05 hit (one caller, tiny body), or it is stale.
         single_line_suppressed = (
-            '# topdown-ignore(LLM-05, reason="ok")\ndef foo_part1() -> int: return 1\n'
+            "# [L0] Entry\n"
+            "def run() -> int: return foo_part1()\n"
+            "# [L1] Leaf\n"
+            '# topdown-ignore(LLM-05, reason="ok")\n'
+            "def foo_part1() -> int: return 1\n"
         )
         single_line_preceded = (
-            "def alpha() -> int: return 0\n"
+            "# [L0] Entry\n"
+            "def alpha() -> int: return beta_part2()\n"
+            "# [L1] Leaf\n"
             '# topdown-ignore(LLM-05, reason="ok")\n'
             "def beta_part2() -> int: return 2\n"
         )
@@ -1601,8 +1612,9 @@ class TestUniversalEngine(unittest.TestCase):
             "    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n"
             "    return first + second + pair[0]\n"
         )
+        # The ternary pair on the third line is an expression, not packed statements: one hit.
         llm05 = [v for v in analyze_source(packed, "src/packed.py") if v.rule == "LLM-05"]
-        self.assertEqual(len(llm05), 2, msg=str(llm05))
+        self.assertEqual(len(llm05), 1, msg=str(llm05))
 
         rust_inline_attr = "#[inline] pub fn fast() -> i64 {\n    1\n}\n"
         self.assertEqual(
