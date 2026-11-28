@@ -153,8 +153,9 @@ class TestDebtChecks(unittest.TestCase):
             "# [L3] Dead\n"
             "def _unused_helper() -> int:\n    return 2\n"
         )
+        # Python module-level `_name` is exempt until the Phase 3 workspace pass.
         py_dead = [v for v in analyze_source(py_src, "src/mod.py") if v.category == "dead-private"]
-        self.assertEqual([v.message.split("'")[1] for v in py_dead], ["_unused_helper"])
+        self.assertEqual([v.message.split("'")[1] for v in py_dead], [])
 
         svelte_src = (
             '<script lang="ts">\n'

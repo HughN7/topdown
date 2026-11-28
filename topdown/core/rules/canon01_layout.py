@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
+from topdown.core.graph.tarjan import compute_tarjan_sccs
 from topdown.core.models import (
     MAX_BUSINESS_DEPTH,
+    FnKey,
     ParsedBlock,
     RuleOutcome,
     RuleSpec,
@@ -86,14 +88,16 @@ def _type_findings(
     )
 
 
-# [L1] Call Chains Deeper Than L0->L1->L2 Plus One Leaf
+# [L1] Call Chains Deeper Than L0->L1->L2 Plus One Leaf; Mutual-Recursion Cycles Are Exempt
 def depth_violations(block: ParsedBlock) -> list[Violation]:
     found: list[Violation] = []
     limit = MAX_BUSINESS_DEPTH + 1
+    recursive = _mutually_recursive_keys(block)
     for entry in block.top_functions:
-        depth, leaf_calls_local = compute_chain_depth(
-            (entry.name, entry.start_line), block.call_graph
-        )
+        key: FnKey = (entry.name, entry.start_line)
+        if key in recursive:
+            continue
+        depth, leaf_calls_local = compute_chain_depth(key, block.call_graph)
         if depth > limit or (depth == limit and leaf_calls_local):
             message = (
                 f"'{entry.name}' reaches call depth {depth} (max L0->L1->L2 + L3 leaf) "
@@ -103,6 +107,22 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
                 Violation(block.file_path, entry.start_line, "CANON-01", message, "call-depth")
             )
     return found
+
+
+# [L2] Keys Of Functions In A Mutual-Recursion Cycle (Strongly Connected Component Of Two Or More)
+def _mutually_recursive_keys(block: ParsedBlock) -> frozenset[FnKey]:
+    keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
+    index_text = {key: str(position) for position, key in enumerate(keys)}
+    deps = {
+        index_text[key]: tuple(
+            index_text[callee]
+            for callee in block.call_graph.get(key, set())
+            if callee in index_text
+        )
+        for key in keys
+    }
+    cycle_ids = compute_tarjan_sccs(tuple(index_text.values()), deps).cycle_ids
+    return frozenset(key for key in keys if cycle_ids[index_text[key]] is not None)
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

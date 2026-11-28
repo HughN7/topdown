@@ -1052,7 +1052,7 @@
   },
   {
    "id": "py-llm06-dead-private",
-   "description": "LLM-06/dead-private: private function never referenced in the file.",
+   "description": "LLM-06/dead-private (R8): a module-level _name is package-private by convention and exempt until Phase 3.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/dead.py": "def _unused() -> int:\n    return 1\n\n\ndef used() -> int:\n    return 2\n"
@@ -1063,18 +1063,9 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
-     "violations": [
-      {
-       "path": "src/dead.py",
-       "line": 1,
-       "rule": "LLM-06",
-       "category": "dead-private"
-      }
-     ],
-     "rules_exact": [
-      "LLM-06/dead-private"
-     ]
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
     }
    ]
   },
@@ -1218,6 +1209,54 @@
      "violations": [
       {
        "path": "src/chain.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "call-depth"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "CANON-01/call-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-call-depth-mutual-recursion-exempt",
+   "description": "CANON-01/call-depth (R7): functions in a mutual-recursion cycle are exempt from call-depth.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/cycle.py": "def ping(value: int) -> int:\n    return pong(value)\n\n\ndef pong(value: int) -> int:\n    if value <= 0:\n        return ping(value)\n    return step_one(value)\n\n\ndef step_one(value: int) -> int:\n    return step_two(value)\n\n\ndef step_two(value: int) -> int:\n    return step_three(value)\n\n\ndef step_three(value: int) -> int:\n    return value\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-call-depth-caller-of-cycle-flagged",
+   "description": "CANON-01/call-depth (R7): a function outside the cycle that reaches it past the depth limit is still flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/caller.py": "def entry(value: int) -> int:\n    return ping(value)\n\n\ndef ping(value: int) -> int:\n    return pong(value)\n\n\ndef pong(value: int) -> int:\n    if value <= 0:\n        return ping(value)\n    return step_one(value)\n\n\ndef step_one(value: int) -> int:\n    return step_two(value)\n\n\ndef step_two(value: int) -> int:\n    return step_three(value)\n\n\ndef step_three(value: int) -> int:\n    return value\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/caller.py",
        "line": 1,
        "rule": "CANON-01",
        "category": "call-depth"

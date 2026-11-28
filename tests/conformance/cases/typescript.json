@@ -133,6 +133,84 @@
    ]
   },
   {
+   "id": "ts-canon03-type-laundering-test-and-global-exempt",
+   "description": "CANON-03/type-laundering (R9): test files and casts rooted at globalThis are exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/timeApi.ts": "export const setTimer = globalThis.setTimeout.bind(globalThis) as unknown as TimeApi['setTimeout'];\n",
+    "tests/launder.test.ts": "export const value = raw as unknown as number;\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-type-laundering-unlisted-global-flagged",
+   "description": "CANON-03/type-laundering (R9): a cast rooted at a name that is not a platform global stays flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/cache.ts": "export const cached = globalCache as unknown as CacheShape;\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/cache.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "CANON-03/type-laundering"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-llm06-dead-private-underscore-still-flagged",
+   "description": "LLM-06/dead-private (R8): a TypeScript module-private _name nothing references is still flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/api.ts": "export function publicApi(): number {\n  return 1;\n}\n\nfunction _deadTs(): number {\n  return 0;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/api.ts",
+       "line": 5,
+       "rule": "LLM-06",
+       "category": "dead-private"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "LLM-06/dead-private"
+     ]
+    }
+   ]
+  },
+  {
    "id": "ts-canon03-tuple-width",
    "description": "CANON-03/tuple-width in TS.",
    "files": {
