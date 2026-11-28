@@ -19,7 +19,7 @@ AGENT_CHOICES: tuple[tuple[str, str], ...] = (
 SKILLS_PROMPT = f"Install Topdown skills ({', '.join(SKILL_NAMES)})?"
 
 
-# [L3] Interactive Prompts For Harness, Scope, Hooks, And Skills
+# [L2] Interactive Prompts For Harness, Scope, Hooks, And Skills
 def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOptions | None:
     detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
     agents = ask_checkbox("Select harnesses to configure:", AGENT_CHOICES, defaults=detected)
@@ -40,7 +40,7 @@ def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOpt
     scope = ask_select("Select installation scope:", scope_choices, default="local")
     hooks = ask_confirm("Install Topdown PostToolUse hooks?") if options.install_hooks else False
     skills = ask_confirm(SKILLS_PROMPT) if options.install_skills else False
-    if scope is None or hooks is None or skills is None or not (hooks or skills):
+    if _is_cancelled(scope, hooks, skills):
         print("Setup cancelled; no changes made.")
         return None
     return replace(
@@ -51,6 +51,13 @@ def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOpt
         install_hooks=hooks,
         install_skills=skills,
     )
+
+
+# [L3] True When Any Answer Was Cancelled Or Neither Hooks Nor Skills Were Chosen
+def _is_cancelled(scope: str | None, hooks: bool | None, skills: bool | None) -> bool:
+    if scope is None or hooks is None or skills is None:
+        return True
+    return not (hooks or skills)
 
 
 # [L3] Interactive Prompts For Uninstall Scope, Harnesses, And Confirmation

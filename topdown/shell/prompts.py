@@ -39,12 +39,32 @@ def ask_select(
         return None
     questionary_mod = _load_questionary()
     if questionary_mod is not None:
-        q_choices = [questionary_mod.Choice(title=label, value=value) for value, label in choices]
-        try:
-            answer = questionary_mod.select(message, choices=q_choices, default=default).ask()
-        except (KeyboardInterrupt, EOFError):
-            return None
-        return str(answer) if answer is not None else None
+        return _questionary_select(questionary_mod, message, choices, default=default)
+    return _numbered_select(message, choices, default=default)
+
+
+# [L1]
+def _questionary_select(
+    questionary_mod: ModuleType,
+    message: str,
+    choices: tuple[tuple[str, str], ...],
+    *,
+    default: str | None,
+) -> str | None:
+    """Single-choice prompt through `questionary` (`None` on Ctrl-C/EOF)."""
+    q_choices = [questionary_mod.Choice(title=label, value=value) for value, label in choices]
+    try:
+        answer = questionary_mod.select(message, choices=q_choices, default=default).ask()
+    except (KeyboardInterrupt, EOFError):
+        return None
+    return str(answer) if answer is not None else None
+
+
+# [L1]
+def _numbered_select(
+    message: str, choices: tuple[tuple[str, str], ...], *, default: str | None
+) -> str | None:
+    """Numbered single-choice prompt on plain stdin."""
     print(message)
     for index, (value, label) in enumerate(choices, start=1):
         suffix = " (default)" if default is not None and value == default else ""
@@ -100,7 +120,7 @@ def ask_checkbox(
         print(f"Please enter comma-separated numbers between 1 and {len(choices)}.")
 
 
-# [L0]
+# [L2]
 def read_fallback_line(prompt_text: str) -> str | None:
     """Read a line from stdin, returning `None` on EOF or keyboard interrupt."""
     try:

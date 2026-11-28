@@ -41,15 +41,30 @@ def validate_options(options: CheckOptions) -> str | None:
     modes = (options.outline, options.xray, options.receipt, options.refactor_plan)
     if sum(modes) + int(options.write_baseline is not None) > 1:
         return MODE_CONFLICT
-    if options.receipt and options.as_json:
-        return "--receipt emits Markdown and cannot be combined with --json."
-    if options.write_baseline is not None and options.baseline_path is not None:
-        return "--write-baseline cannot be combined with --baseline."
-    if options.baseline_path is not None and (options.outline or options.xray):
-        return "--baseline cannot be combined with --outline or --xray."
-    if options.churn and not options.refactor_plan:
-        return "--churn requires --refactor-plan."
+    for conflicts, message in _flag_conflicts(options):
+        if conflicts:
+            return message
     return None
+
+
+# [L3] (Conflict Detected, Usage Message) Pairs For The Pairwise Flag Rules
+def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
+    has_baseline = options.baseline_path is not None
+    return (
+        (
+            options.receipt and options.as_json,
+            "--receipt emits Markdown and cannot be combined with --json.",
+        ),
+        (
+            options.write_baseline is not None and has_baseline,
+            "--write-baseline cannot be combined with --baseline.",
+        ),
+        (
+            has_baseline and (options.outline or options.xray),
+            "--baseline cannot be combined with --outline or --xray.",
+        ),
+        (options.churn and not options.refactor_plan, "--churn requires --refactor-plan."),
+    )
 
 
 # [L1] Read And Validate A Baseline File Into Multiset Counts

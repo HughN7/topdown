@@ -116,30 +116,36 @@ def node_lint_fallback(root_dir: Path, scripts: dict[str, object]) -> list[str]:
     return ["npx eslint ."] if has_eslint else []
 
 
-# [L3]
+# [L2]
 def discover_node_knip_command(
     root_dir: Path,
     parsed: dict[str, object],
     scripts: dict[str, object],
 ) -> str | None:
-    knip_script = scripts.get("knip")
-    if isinstance(knip_script, str) and knip_script.strip():
+    if _is_nonempty_str(scripts.get("knip")):
         return "npm run knip"
-    for key in NODE_VERIFY_SCRIPT_KEYS:
-        script_cmd = scripts.get(key)
-        if isinstance(script_cmd, str) and KNIP_COMMAND_PATTERN.search(script_cmd):
-            return None
-    deps = parsed.get("dependencies")
-    dev_deps = parsed.get("devDependencies")
-    has_knip_dep = (isinstance(deps, dict) and "knip" in deps) or (
-        isinstance(dev_deps, dict) and "knip" in dev_deps
-    )
-    has_knip_config = "knip" in parsed or any(
-        (root_dir / name).is_file() for name in KNIP_CONFIG_FILES
-    )
-    if has_knip_dep or has_knip_config:
-        return "npx knip"
-    return None
+    if _knip_in_verify_scripts(scripts):
+        return None
+    return "npx knip" if _declares_knip(root_dir, parsed) else None
+
+
+# [L3]
+def _is_nonempty_str(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+# [L3]
+def _knip_in_verify_scripts(scripts: dict[str, object]) -> bool:
+    commands = (scripts.get(key) for key in NODE_VERIFY_SCRIPT_KEYS)
+    return any(isinstance(cmd, str) and KNIP_COMMAND_PATTERN.search(cmd) for cmd in commands)
+
+
+# [L3]
+def _declares_knip(root_dir: Path, parsed: dict[str, object]) -> bool:
+    dep_tables = (parsed.get("dependencies"), parsed.get("devDependencies"))
+    listed = any(isinstance(table, dict) and "knip" in table for table in dep_tables)
+    configured = "knip" in parsed or any((root_dir / name).is_file() for name in KNIP_CONFIG_FILES)
+    return listed or configured
 
 
 # [L3]
