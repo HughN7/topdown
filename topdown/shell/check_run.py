@@ -52,7 +52,9 @@ def run_check(options: CheckOptions) -> int:
         if options.refactor_plan
         else _run_mode(options, session, baseline)
     )
-    # A file that could not be fully parsed means the run is never green: exit 2 over 1 and 0
+    # Violations win (exit 1); otherwise a file that could not be fully parsed exits 2, never 0
+    if code == EXIT_VIOLATIONS:
+        return code
     return EXIT_ERROR if session.parse_errors else code
 
 

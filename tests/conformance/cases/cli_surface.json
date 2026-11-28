@@ -396,7 +396,7 @@
   },
   {
    "id": "cli-svelte-malformed-markup-exit-2-scans-rest",
-   "description": "A malformed Svelte file never yields a green run: it is reported as path:line on stderr (exit 2) while every other file is still scanned and its violations printed (unified with other languages; reverses the earlier abort-everything behavior).",
+   "description": "A malformed Svelte file never yields a green run: it is reported as path:line on stderr while every other file is still scanned and its violations printed; with violations present the check exits 1 (violations outrank parse errors), and outline exits 2 (unified with other languages; reverses the earlier abort-everything behavior).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.svelte": "<script>\nlet x = 1;\n</script>\n<div>{#if}</div>\n",
@@ -407,7 +407,7 @@
      "argv": [
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stdout_contains": [
       "src/v.py:1",
       "LLM-03"
@@ -421,7 +421,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stderr_contains": [
       "Malformed Svelte"
      ],
@@ -460,8 +460,8 @@
    ]
   },
   {
-   "id": "cli-python-syntax-error-exit-2-keeps-other-violations",
-   "description": "A tree-sitter syntax error in one file is reported (path:line, syntax-error partial scope) and forces exit 2, while violations from other files are still printed; exit 2 outranks exit 1 in every mode.",
+   "id": "cli-python-syntax-error-with-violations-exits-1",
+   "description": "A tree-sitter syntax error in one file is reported (path:line, syntax-error partial scope) while violations from other files are still printed; violations win with exit 1 in the check modes, and outline, xray and refactor-plan carry no violation exit so they exit 2.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.py": "def broken(:\n",
@@ -473,7 +473,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stderr_contains": [
       "src/bad.py:1",
       "syntax error"
@@ -503,7 +503,7 @@
      "argv": [
       "src"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stdout_contains": [
       "src/v.py:1"
      ],
@@ -548,7 +548,7 @@
   },
   {
    "id": "cli-syntax-error-is-never-green-every-language",
-   "description": "Every language family (Python, TS, JS, Rust, Go, Swift, Svelte script) reports a syntax error as a parse-error diagnostic with path:line, counts the file as partial under the syntax-error scope and exits 2 (never 0 with '0 violations').",
+   "description": "Every language family (Python, TS, JS, Rust, Go, Swift, Svelte script) reports a syntax error as a parse-error diagnostic with path:line, counts the file as partial under the syntax-error scope and exits 2 (never 0 with '0 violations'); the Svelte script file also carries an LLM-05 violation, so its step exits 1 because violations outrank parse errors.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.py": "def f(:\n",
@@ -697,7 +697,7 @@
       "--json",
       "src/bad_script.svelte"
      ],
-     "exit_code": 2,
+     "exit_code": 1,
      "stderr_contains": [
       "src/bad_script.svelte:2",
       "syntax error"
