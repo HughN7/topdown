@@ -41,6 +41,23 @@ def types_under_errors(root: TreeSitterNode) -> list[str]:
     return found
 
 
+def error_conditionals_without_consequence(root: TreeSitterNode) -> list[int]:
+    """Lines of conditional expressions that have a parse error inside and no consequence field
+    (fixture sanity check, not rule logic)."""
+    found: list[int] = []
+    stack: list[TreeSitterNode] = [root]
+    while stack:
+        node = stack.pop()
+        if (
+            node.type == "conditional_expression"
+            and node.has_error
+            and node.child_by_field_name("consequence") is None
+        ):
+            found.append(node.start_point[0] + 1)
+        stack.extend(node.named_children)
+    return found
+
+
 class NestedFnTests(unittest.TestCase):
     def test_named_nested_declarations_are_flagged(self) -> None:
         cases = [
@@ -244,6 +261,79 @@ class NestedFnTests(unittest.TestCase):
             with self.subTest(case=index, path=path):
                 self.assertEqual(lines_of(run(source, path), "nested-fn"), [])
 
+    def test_named_declarations_inside_methods_of_local_types_are_flagged(self) -> None:
+        # The method itself belongs to its type and is not flagged; a named declaration inside
+        # the method body is nested in a function and is flagged.
+        cases = [
+            (
+                "mod.py",
+                """
+                def outer(count):
+                    class Box:
+                        def total(self):
+                            def helper(step):
+                                return step + 1
+                            return helper(count)
+                    return Box().total()
+                """,
+                [4],
+            ),
+            (
+                "mod.py",
+                """
+                def outer(count):
+                    class Box:
+                        def total(self):
+                            class Inner:
+                                def value(self):
+                                    def helper():
+                                        return count
+                                    return helper()
+                            return Inner().value()
+                    return Box().total()
+                """,
+                [6],
+            ),
+            (
+                "mod.rs",
+                """
+                fn outer() -> i64 {
+                    struct Tally;
+                    impl Tally {
+                        fn total(&self) -> i64 {
+                            fn helper(step: i64) -> i64 {
+                                step + 1
+                            }
+                            helper(1)
+                        }
+                    }
+                    Tally.total()
+                }
+                """,
+                [5],
+            ),
+            (
+                "mod.js",
+                """
+                function outer(count) {
+                  class Box {
+                    total() {
+                      function helper(step) {
+                        return step + 1;
+                      }
+                      return helper(count);
+                    }
+                  }
+                  return new Box().total();
+                }
+                """,
+                [4],
+            ),
+        ]
+        for index, (path, source, expected) in enumerate(cases):
+            with self.subTest(case=index, path=path):
+                self.assertEqual(lines_of(run(source, path), "nested-fn"), expected)
+
     def test_local_computed_property_is_not_a_nested_function(self) -> None:
         source = """
             func outer() -> Int {
@@ -298,6 +388,18 @@ class NestedTernaryTests(unittest.TestCase):
                 return a ? b : b > c ? b : c;
             }
             """
+        self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2])
+
+    def test_c_error_recovered_ternary_is_not_hidden_as_an_elvis(self) -> None:
+        # Tree-sitter drops the consequence of `a ? ) : ...` under a parse error. The node has no
+        # consequence field, but it is a ternary whose alternative is a ternary: it must be flagged.
+        source = """
+            int pick(int a, int b, int c, int d) {
+                return a ? ) : (b ? c : d);
+            }
+            """
+        parsed = build_parsed_file(textwrap.dedent(source).lstrip("\n"), "mod.c", "mod.c")
+        self.assertEqual(error_conditionals_without_consequence(parsed.blocks[0].root_node), [2])
         self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2])
 
     def test_python_conditional_without_field_names_is_still_nested(self) -> None:

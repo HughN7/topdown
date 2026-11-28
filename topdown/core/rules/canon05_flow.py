@@ -158,7 +158,7 @@ def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
         _flow(block, line, "nested-fn", message=message)
         for entry in (*block.top_functions, *block.member_functions)
         if not entry.node.has_error
-        for line in _nested_fn_lines(entry.node.named_children, block.spec.name)
+        for line in _nested_fn_lines(entry.node.named_children, block.spec)
     ]
     return RuleOutcome(tuple(found), frozenset())
 
@@ -184,17 +184,31 @@ def complexity_mass(parsed: ParsedFile) -> float:
     return round(sum(row.mass for row in measure_file_functions(parsed)), 2)
 
 
-# [L1] Lines Of Named Function Declarations Under A Function Body, Never Entering Member Scopes
-def _nested_fn_lines(roots: Sequence[TreeSitterNode], language: str) -> list[int]:
+# [L1] Lines Of Named Function Declarations Under A Function Body. Inside A Member Scope (A Type Or
+# Module Declared In The Body) A Named Function Is A Method: Not Flagged, But Its Body Is Searched.
+def _nested_fn_lines(roots: Sequence[TreeSitterNode], spec: LanguageSpec) -> list[int]:
     lines: list[int] = []
-    stack: list[TreeSitterNode] = list(roots)
+    stack: list[tuple[TreeSitterNode, bool]] = [(node, False) for node in roots]
     while stack:
-        node = stack.pop()
-        if is_nested_fn_decl(node, language):
+        node, in_member = stack.pop()
+        if is_nested_fn_decl(node, spec.name) and not in_member:
             lines.append(node.start_point[0] + 1)
-        elif not is_member_scope(node, language):
-            stack.extend(node.named_children)
+        else:
+            stack.extend(_search_children(node, spec, in_member))
     return sorted(lines)
+
+
+# [L2] Children To Search For Nested Functions, Each Tagged With Whether It Sits In A Member Scope
+def _search_children(
+    node: TreeSitterNode, spec: LanguageSpec, in_member: bool
+) -> list[tuple[TreeSitterNode, bool]]:
+    if is_member_scope(node, spec.name):
+        return [(child, True) for child in node.named_children]
+    # A function opens a body that is a function scope again, so nothing below it is a method.
+    # That covers a method (a named declaration in a member scope) and a non-declaration function
+    # node such as a JS method_definition or a Swift init.
+    opens_body = node.type in spec.function_nodes or is_nested_fn_decl(node, spec.name)
+    return [(child, in_member and not opens_body) for child in node.named_children]
 
 
 # [L1] Line Of Every Ternary Conditional Expression That Contains Another Ternary
