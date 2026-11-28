@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
+from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
 from topdown.core.toml_edit import SectionEdit, rewrite_section
 
 KNOWN_RULE_KEYS: frozenset[str] = VALID_RULE_IDS | VALID_RULE_CATEGORIES
@@ -41,7 +42,7 @@ SETTING_SECTIONS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class RuleConfig:
-    overrides: Mapping[str, bool] = field(default_factory=lambda: MappingProxyType({}))
+    overrides: Mapping[str, RuleValue] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)
@@ -97,13 +98,9 @@ def load_config_from_toml(
     return cfg, None
 
 
-# [L0] Cascade Resolution (explicit RULE/category beats RULE; default ON)
+# [L0] Cascade Resolution (explicit RULE/category beats RULE; default level, off disables)
 def is_rule_enabled(rule: str, category: str | None, cfg: TopdownConfig) -> bool:
-    overrides = cfg.rules.overrides
-    scoped = f"{rule}/{category}" if category else None
-    if scoped is not None and scoped in overrides:
-        return overrides[scoped]
-    return overrides.get(rule, True)
+    return rule_level(rule, category, cfg.rules.overrides) != "off"
 
 
 # [L0] Deterministic Edit Of topdown.toml Text (disable|enable|reset|set)
@@ -129,16 +126,8 @@ def mutate_rule_config(
 
 # [L1] Validate And Collect [rules] Overrides
 def _parse_rules(raw_rules: object) -> tuple[RuleConfig, str | None]:
-    if raw_rules is None:
-        return RuleConfig(), None
-    if not isinstance(raw_rules, dict):
-        return RuleConfig(), "[rules] must be a table."
-    for name, flag in raw_rules.items():
-        if name not in KNOWN_RULE_KEYS:
-            return RuleConfig(), f"Unknown rule or category '{name}' in [rules]."
-        if not isinstance(flag, bool):
-            return RuleConfig(), f"[rules] value for '{name}' must be a boolean."
-    return RuleConfig(MappingProxyType(dict(raw_rules))), None
+    overrides, err = parse_rule_levels(raw_rules, KNOWN_RULE_KEYS)
+    return (RuleConfig(overrides), None) if err is None else (RuleConfig(), err)
 
 
 # [L1] Merge Defaults With [thresholds] And Legacy Top-Level Keys
@@ -174,6 +163,8 @@ def _parse_boundaries(raw: dict[str, object]) -> tuple[BoundaryConfig, str | Non
 
 # [L1] Apply `topdown config set <key> <value>`
 def _mutate_setting(toml_text: str, key: str, value: str | None) -> tuple[str | None, str | None]:
+    if key in KNOWN_RULE_KEYS and value is not None:
+        return _set_rule_level(toml_text, key, value)
     section = SETTING_SECTIONS.get(key)
     if section is None or value is None:
         return None, f"Unknown or valueless setting '{key}'."
@@ -181,6 +172,14 @@ def _mutate_setting(toml_text: str, key: str, value: str | None) -> tuple[str | 
     if literal is None:
         return None, err
     edit = SectionEdit(section, frozenset({key}), (f"{key} = {literal}",))
+    return rewrite_section(toml_text, edit)
+
+
+# [L2] Write `"<RULE[/category]>" = "<block|warn|off>"` Into [rules]
+def _set_rule_level(toml_text: str, key: str, value: str) -> tuple[str | None, str | None]:
+    if value not in LEVEL_BY_WORD:
+        return None, f"Invalid level '{value}' for {key} (expected block, warn or off)."
+    edit = SectionEdit("rules", frozenset({key}), (f'"{key}" = "{value}"',))
     return rewrite_section(toml_text, edit)
 
 
