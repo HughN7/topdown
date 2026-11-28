@@ -181,10 +181,6 @@ class _Walker:
             not node.is_named and node.type in SKIP_DELIMS
         )
 
-    # [L3] Text Of A Node
-    def _text(self, node: TreeSitterNode) -> str:
-        return self.source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
-
     # [L2] Emit Tokens For Identifiers, Shorthands, And Childless Nodes; False To Descend
     def _leaf(self, op: Op, node: TreeSitterNode) -> bool:
         spec = self.spec
@@ -202,6 +198,10 @@ class _Walker:
         else:
             return False
         return True
+
+    # [L3] Text Of A Node
+    def _text(self, node: TreeSitterNode) -> str:
+        return self.source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
 
     # [L3] Bind A Parameter/Variable Name To A Fresh Placeholder Unless Already Bound
     def _bind(self, op: Op, node: TreeSitterNode, raw: str) -> None:
