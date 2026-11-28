@@ -45,6 +45,30 @@ class RuleLevelTests(unittest.TestCase):
     def test_false_override_resolves_to_off(self) -> None:
         self.assertEqual(rule_level("LLM-03", "single-char", {"LLM-03": False}), "off")
 
+    def test_set_bare_rule_clears_category_overrides(self) -> None:
+        start = '[rules]\n"LLM-03/vague-name" = "block"\n'
+        text, err = mutate_rule_config(start, action="set", key="LLM-03", value="off")
+        self.assertIsNone(err)
+        self.assertNotIn("vague-name", text or "")
+        cfg, cfg_err = load_config_from_toml(text, "/r")
+        self.assertIsNone(cfg_err)
+        self.assertEqual(rule_level("LLM-03", "vague-name", cfg.rules.overrides), "off")
+
+    def test_set_category_leaves_sibling_entries_alone(self) -> None:
+        start = '[rules]\n"LLM-03/single-char" = "off"\n'
+        text, err = mutate_rule_config(start, action="set", key="LLM-03/vague-name", value="warn")
+        self.assertIsNone(err)
+        self.assertIn('"LLM-03/single-char" = "off"', text or "")
+        cfg, cfg_err = load_config_from_toml(text, "/r")
+        self.assertIsNone(cfg_err)
+        self.assertEqual(rule_level("LLM-03", "single-char", cfg.rules.overrides), "off")
+        self.assertEqual(rule_level("LLM-03", "vague-name", cfg.rules.overrides), "warn")
+
+    def test_set_invalid_bare_rule_level_is_an_error(self) -> None:
+        text, err = mutate_rule_config("", action="set", key="LLM-03", value="loud")
+        self.assertIsNone(text)
+        self.assertIn("Invalid level 'loud' for LLM-03", err or "")
+
 
 if __name__ == "__main__":
     unittest.main()

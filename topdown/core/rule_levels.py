@@ -12,7 +12,6 @@ RuleValue = bool | Level | Literal["default"]
 LEVEL_BY_WORD: Mapping[str, Level] = MappingProxyType(
     {"block": "block", "warn": "warn", "off": "off"}
 )
-VALUE_WORDS: frozenset[str] = frozenset({"block", "warn", "off", "default"})
 
 
 # [L1] Validate [rules] Values And Keep Each As Written (bool, or block/warn/off/default)
@@ -44,7 +43,9 @@ def rule_level(rule: str, category: str | None, overrides: Mapping[str, RuleValu
 
 # [L2] True For A Boolean Or One Of block/warn/off/default
 def _is_valid_value(value: object) -> bool:
-    return isinstance(value, bool) or (isinstance(value, str) and value in VALUE_WORDS)
+    if isinstance(value, bool):
+        return True
+    return isinstance(value, str) and (value == "default" or value in LEVEL_BY_WORD)
 
 
 # [L2] Turn One Stored Value Into A Level (true: table default, false: off, words: themselves)

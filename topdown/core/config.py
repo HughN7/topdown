@@ -175,11 +175,12 @@ def _mutate_setting(toml_text: str, key: str, value: str | None) -> tuple[str | 
     return rewrite_section(toml_text, edit)
 
 
-# [L2] Write `"<RULE[/category]>" = "<block|warn|off>"` Into [rules]
+# [L2] Write A Level Into [rules]; A Bare RULE Also Clears Its RULE/* Children
 def _set_rule_level(toml_text: str, key: str, value: str) -> tuple[str | None, str | None]:
     if value not in LEVEL_BY_WORD:
         return None, f"Invalid level '{value}' for {key} (expected block, warn or off)."
-    edit = SectionEdit("rules", frozenset({key}), (f'"{key}" = "{value}"',))
+    children = {known for known in KNOWN_RULE_KEYS if known.startswith(f"{key}/")}
+    edit = SectionEdit("rules", frozenset({key, *children}), (f'"{key}" = "{value}"',))
     return rewrite_section(toml_text, edit)
 
 
