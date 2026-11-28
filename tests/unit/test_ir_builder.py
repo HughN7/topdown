@@ -292,7 +292,3 @@ class RunnerAndCliTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(collect_git_churn(Path(tmp)), {})
-
-
-if __name__ == "__main__":
-    unittest.main()

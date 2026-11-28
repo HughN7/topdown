@@ -32,7 +32,7 @@ class DefaultCheckGroup(TyperGroup):
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
         if args and args[0] not in self.commands and args[0] not in GROUP_FLAGS:
             args = ["check", *args]
-        return super().parse_args(ctx, args)
+        return super().parse_args(ctx, _expand_bare_changed(args))
 
 
 app = typer.Typer(
@@ -74,7 +74,9 @@ def check(
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
     config: Path | None = typer.Option(None, "--config", help="Path to topdown.toml."),
     changed: str | None = typer.Option(
-        None, "--changed", help="Only files changed vs this git ref."
+        None,
+        "--changed",
+        help="Only files changed vs git. Bare --changed = HEAD; use --changed=REF for a ref.",
     ),
 ) -> None:
     """Check source files against Topdown rules (exit 0 clean, 1 violations, 2 errors)."""
@@ -146,3 +148,8 @@ def _exit_code(exc: SystemExit) -> int:
     if isinstance(exc.code, int):
         return exc.code
     return EXIT_OK if exc.code is None else EXIT_VIOLATIONS
+
+
+# [L3] Rewrite A Bare `--changed` Flag To `--changed=HEAD` (Paths Are Never Taken As Refs)
+def _expand_bare_changed(args: list[str]) -> list[str]:
+    return ["--changed=HEAD" if arg == "--changed" else arg for arg in args]

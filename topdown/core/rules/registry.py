@@ -33,7 +33,9 @@ class FileRule:
     check: FileChecker
 
 
-# Task 2.1 populates these tuples with the Stage 1 rule checkers.
+# Pattern: each lane's rule module exports its checker functions (and optionally its own
+# BlockRule/FileRule tuples) without touching this file. Only Task 2.1 edits the two tuples
+# below, importing those exports, so parallel lanes never conflict here.
 BLOCK_RULES: tuple[BlockRule, ...] = ()
 FILE_RULES: tuple[FileRule, ...] = ()
 
