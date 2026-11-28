@@ -35,6 +35,8 @@ def is_test_item(block: ParsedBlock, entry: FunctionEntry) -> bool:
         return _rust_test_item(block, entry, adapter)
     if block.spec.name == "swift":
         return _swift_test_item(block, entry, adapter)
+    if block.spec.name == "zig":
+        return _inside_zig_test(entry.node)
     return False
 
 
@@ -69,6 +71,14 @@ def _swift_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: Language
     if _type_header_words(block.source_bytes, container) & set(adapter.test_container_bases):
         return True
     return _has_test_attr(_swift_attr_nodes(container), adapter.test_item_attrs)
+
+
+# [L2] Zig Test Item: A Function Declared Inside A `test "..." { }` Block
+def _inside_zig_test(node: TreeSitterNode) -> bool:
+    current = node.parent
+    while current is not None and current.type != "test_declaration":
+        current = current.parent
+    return current is not None
 
 
 # [L2] Nearest Enclosing Swift Type Declaration Node, If Any

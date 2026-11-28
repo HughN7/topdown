@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from topdown.core.models import ParsedBlock
 from topdown.core.rules.canon03_walk import iter_nodes
+from topdown.core.rules.llm03_zig import zig_bindings
 from topdown.core.ts_node import TreeSitterNode
 
 Binding = tuple[TreeSitterNode, bool]
@@ -60,6 +61,7 @@ MODULE_KINDS: dict[str, frozenset[str]] = {
     "swift": frozenset({"property_declaration", "lambda_parameter"}),
     "go": frozenset({"var_spec"}),
     "c": frozenset({"declaration"}),
+    "zig": frozenset({"variable_declaration"}),
 }
 C_DECLARATORS = frozenset(
     {
@@ -293,4 +295,5 @@ COLLECTORS: dict[str, Collector] = {
     "swift": _swift_bindings,
     "go": _go_bindings,
     "c": _c_bindings,
+    "zig": zig_bindings,
 }

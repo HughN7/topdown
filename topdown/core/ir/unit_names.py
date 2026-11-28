@@ -8,6 +8,7 @@ from collections.abc import Collection
 from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
+from topdown.core.ir.zig_nodes import zig_parameters
 from topdown.core.models import ParsedBlock
 from topdown.core.ts_node import TreeSitterNode
 
@@ -120,7 +121,9 @@ def signature(node: TreeSitterNode, block: ParsedBlock) -> str:
     if block.spec.name == "swift":
         params = [child for child in node.named_children if child.type == "parameter"]
         return "".join(f"{_swift_label(param, block.source_bytes)}:" for param in params)
-    params_node = node.child_by_field_name("parameters") or c_function_parts(node)[1]
+    params_node = (
+        node.child_by_field_name("parameters") or c_function_parts(node)[1] or zig_parameters(node)
+    )
     if params_node is None:
         return "0"
     kept = [

@@ -121,6 +121,15 @@ ADAPTERS: dict[str, LanguageAdapter] = {
             "rand",
         ),
     ),
+    "zig": LanguageAdapter(
+        name="zig",
+        single_char_ok=frozenset({"T"}),
+        ambient_params=frozenset({"alloc", "allocator"}),
+        order_domains="containers",
+        entry_statement_nodes=frozenset({"comptime_declaration", "test_declaration"}),
+        lifecycle_names=frozenset({"init", "deinit"}),
+        io_calls=("std.fs", "std.net", "std.process", "std.time", "std.debug.print"),
+    ),
 }
 
 

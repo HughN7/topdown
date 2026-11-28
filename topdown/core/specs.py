@@ -229,6 +229,34 @@ _C = LanguageSpec(
     member_key_fields=frozenset({"field"}),
 )
 
+# Zig grammar (tree-sitter-language-pack): a `fn` is a `function_declaration` whose parameters are
+# direct `parameter` children; every `struct`/`enum`/`union`/`opaque` body is a container (an
+# ordering domain), and the file itself is the top-level one. `test_declaration` is no function.
+_ZIG = LanguageSpec(
+    name="zig",
+    extensions=(".zig",),
+    function_nodes=frozenset({"function_declaration"}),
+    wrapper_nodes=frozenset({"variable_declaration"}),
+    container_nodes=frozenset(
+        {"struct_declaration", "enum_declaration", "union_declaration", "opaque_declaration"}
+    ),
+    call_nodes=frozenset({"call_expression"}),
+    control_nodes=frozenset(
+        {
+            "if_statement",
+            "if_expression",
+            "for_statement",
+            "while_statement",
+            "switch_expression",
+            "labeled_statement",
+        }
+    ),
+    import_nodes=frozenset({"builtin_function"}),
+    comment_nodes=frozenset({"comment"}),
+    default_io_imports=("std.fs", "std.net", "std.process", "std.time"),
+    param_nodes=frozenset({"parameter"}),
+)
+
 LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
     _PYTHON,
     LanguageSpec(name="typescript", extensions=(".ts",), param_nodes=_TS_PARAMS, **_JS_COMMON),
@@ -243,6 +271,7 @@ LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
     _SWIFT,
     _GO,
     _C,
+    _ZIG,
 )
 
 EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {

@@ -33,7 +33,7 @@ def _pack_state() -> tuple[bool, str]:
 
 # [L2] One Grammar's Facts: Wheel Module Found Or Not, Its Distribution Version, The Pack's State
 def _facts_of(lang_name: str, pack_installed: bool, pack_version: str) -> GrammarFacts:
-    has_wheel = lang_name in WHEEL_ENTRYPOINTS  # pack-only grammars (C) have no wheel to probe
+    has_wheel = lang_name in WHEEL_ENTRYPOINTS  # pack-only grammars (C, Zig) have no wheel to probe
     wheel_installed = has_wheel and module_available(WHEEL_ENTRYPOINTS[lang_name][0])
     wheel_version = dist_version(install_dist(lang_name)) if has_wheel else UNKNOWN_VERSION
     return GrammarFacts(wheel_installed, wheel_version, pack_installed, pack_version)

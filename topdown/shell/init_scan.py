@@ -22,6 +22,7 @@ EXT_TO_LANG: dict[str, str] = {
     ".go": "go",
     ".c": "c",
     ".h": "c",
+    ".zig": "zig",
 }
 LANG_PACK_PATHS: dict[str, str] = {
     "python": "languages/python.md",

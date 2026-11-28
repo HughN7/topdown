@@ -20,13 +20,14 @@ from typing import NamedTuple
 
 from topdown.core.bands import Band, band_for
 from topdown.core.config import TopdownConfig
+from topdown.core.ir.zig_nodes import zig_container_name
 from topdown.core.models import FunctionEntry, OverloadSpan, ParsedBlock, Violation
 from topdown.core.rules.canon01_size import docstring_lines
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
 
 TYPE_LANGUAGES: frozenset[str] = frozenset(
-    {"python", "typescript", "tsx", "javascript", "swift", "rust"}
+    {"python", "typescript", "tsx", "javascript", "swift", "rust", "zig"}
 )
 _DECLARATION_NODES: frozenset[str] = frozenset(
     {
@@ -36,6 +37,10 @@ _DECLARATION_NODES: frozenset[str] = frozenset(
         "struct_item",
         "enum_item",
         "union_item",
+        "struct_declaration",
+        "enum_declaration",
+        "union_declaration",
+        "opaque_declaration",
     }
 )
 _SWIFT_ROLES: dict[str, str] = {
@@ -253,12 +258,17 @@ def _role(node: TreeSitterNode) -> str | None:
     kind = node.child_by_field_name("declaration_kind")
     if kind is not None:
         return _SWIFT_ROLES.get(kind.type)
-    return "decl" if node.type in _DECLARATION_NODES else None
+    if node.type not in _DECLARATION_NODES:
+        return None
+    named = node.child_by_field_name("name") or zig_container_name(node)
+    return None if named is None else "decl"
 
 
 # [L3] Type Name Of A Declaration Or Extension: name Field (Rust impl: type Field), Generics Dropped
 def _type_name(node: TreeSitterNode) -> str:
     field = node.child_by_field_name("type" if node.type == "impl_item" else "name")
+    if field is None and node.type.endswith("_declaration"):
+        field = zig_container_name(node)
     raw = b"" if field is None else (field.text or b"")
     return raw.decode("utf-8", errors="replace").split("<", 1)[0].rsplit("::", 1)[-1].strip()
 

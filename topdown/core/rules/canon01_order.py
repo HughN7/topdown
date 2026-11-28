@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
+from topdown.core.ir.zig_nodes import zig_container_name
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
 from topdown.core.rules.canon01_prototypes import missing_prototype_violations
@@ -29,6 +30,7 @@ RECEIVER_MEMBER_FIELDS = (
     ("value", "field"),
     ("path", "name"),
     ("target", "suffix"),
+    ("object", "member"),
 )
 OWNER_TYPES = frozenset(
     {
@@ -40,6 +42,10 @@ OWNER_TYPES = frozenset(
         "trait_item",
         "mod_item",
         "protocol_declaration",
+        "struct_declaration",
+        "enum_declaration",
+        "union_declaration",
+        "opaque_declaration",
     }
 )
 EXEMPT_OWNER_TYPES = frozenset({"trait_item", "mod_item", "protocol_declaration"})
@@ -166,7 +172,9 @@ def _reference_names(node: TreeSitterNode, language: str) -> tuple[set[str], set
         stack.extend(current.named_children)
         callee = _callee_node(current, language)
         if callee is not None:
-            called.update(filter(None, [_callee_member_name(callee)]))
+            called.update(
+                filter(None, [_callee_member_name(callee), _zig_bare_callee(callee, language)])
+            )
         if language == "swift":
             read.update(filter(None, [_bare_read_name(current), _self_suffix_name(current)]))
     return called, read
@@ -207,6 +215,8 @@ def _owner_is_exempt(owner: TreeSitterNode) -> bool:
 # [L3] Type Name Of An Owner Node, Generics Stripped (None When Anonymous)
 def _owner_name(source_bytes: bytes, owner: TreeSitterNode) -> str | None:
     name_node = owner.child_by_field_name("type" if owner.type == "impl_item" else "name")
+    if name_node is None and owner.type.endswith("_declaration"):
+        name_node = zig_container_name(owner)
     if name_node is None:
         return None
     text = source_bytes[name_node.start_byte : name_node.end_byte].decode("utf-8", "replace")
@@ -249,6 +259,13 @@ def _callee_member_name(callee: TreeSitterNode) -> str | None:
             inner = member.child_by_field_name("suffix") or member
             return (inner.text or b"").decode("utf-8", "replace")
     return None
+
+
+# [L3] Zig Bare Call (`helper()`): A Sibling Declaration Of The Enclosing Container
+def _zig_bare_callee(callee: TreeSitterNode, language: str) -> str | None:
+    if language != "zig" or callee.type != "identifier":
+        return None
+    return (callee.text or b"").decode("utf-8", "replace")
 
 
 # [L3] Text Of A Swift Identifier Used As A Bare Value Read (Not Label, Suffix, Pattern Or Decl)

@@ -82,6 +82,7 @@ UNREACHED_LABELS_ALLOWED: frozenset[str] = frozenset()
 LANGUAGE_EXTENSIONS: dict[str, str] = {
     "python": ".py", "typescript": ".ts", "javascript": ".js",
     "svelte": ".svelte", "rust": ".rs", "go": ".go", "swift": ".swift", "c": ".c",
+    "zig": ".zig",
 }  # fmt: skip
 REQUIRED_FLAGS: tuple[str, ...] = (
     "--outline", "--xray", "--receipt", "--baseline", "--write-baseline",

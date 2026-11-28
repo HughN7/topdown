@@ -6,6 +6,7 @@ import re
 from typing import NamedTuple
 
 from topdown.core.ir.c_declarators import c_function_parts
+from topdown.core.ir.zig_nodes import zig_parameters
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.rules.canon03_walk import text_of
@@ -38,7 +39,11 @@ def _parameter_nodes(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
     single = fn_node.child_by_field_name("parameter")
     if single is not None:
         return [single]
-    container = fn_node.child_by_field_name("parameters") or c_function_parts(fn_node)[1]
+    container = (
+        fn_node.child_by_field_name("parameters")
+        or c_function_parts(fn_node)[1]
+        or zig_parameters(fn_node)
+    )
     parent = container if container is not None else fn_node
     skip = block.spec.comment_nodes
     wanted = [kid for kid in parent.named_children if kid.type not in skip]
