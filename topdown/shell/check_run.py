@@ -104,7 +104,7 @@ def _report(options: CheckOptions, session: runner.ScanSession, findings: Findin
             as_json=options.as_json,
             changed_filter=options.changed_ref,
             baseline_suppressed=findings.suppressed,
-            parse_errors=session.parse_errors,
+            parsed=session.parsed,
         )
     return EXIT_VIOLATIONS if has_blocking(violations) else EXIT_OK
 

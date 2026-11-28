@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 
 import typer
 
+from topdown.core.ir.parser_loader import SVELTE_GRAMMAR, GrammarInfo, grammar_info
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.coverage import CoverageStats, format_coverage_summary
 from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.xray import format_xray_text, xray_payload
-from topdown.core.specs import is_svelte_path
+from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.discovery import ScanTargets
 
 SYNTAX_ERROR_SCOPE = "syntax-error"
@@ -26,12 +27,13 @@ def emit_violations(
     as_json: bool,
     changed_filter: str | None = None,
     baseline_suppressed: int | None = None,
-    parse_errors: Sequence[str] = (),
+    parsed: Sequence[ParsedFile] = (),
 ) -> None:
     if as_json:
         envelope = _envelope(coverage, changed_filter, baseline_suppressed)
         envelope["violations"] = violation_rows(violations)
-        envelope["parse_errors"] = list(parse_errors)
+        envelope["parse_errors"] = [error for unit in parsed for error in unit.parse_errors]
+        envelope["grammars"] = grammar_rows(grammars_for_scan(parsed))
         typer.echo(json.dumps(envelope, indent=2))
         return
     for entry in violations:
@@ -100,6 +102,30 @@ def coverage_of(targets: ScanTargets, parsed: Sequence[ParsedFile] = ()) -> Cove
         files_unsupported=targets.unsupported_files,
         unsupported_extensions=targets.unsupported_extensions,
     )
+
+
+# [L2] Grammar Provenance For Every Language Present In The Scanned Files
+def grammars_for_scan(parsed: Sequence[ParsedFile]) -> dict[str, GrammarInfo]:
+    names = sorted({name for unit in parsed for name in _languages_of(unit)})
+    return {name: grammar_info(name) for name in names}
+
+
+# [L3] JSON Map Of Grammar Provenance (`source` and `version`) By Language
+def grammar_rows(grammars: Mapping[str, GrammarInfo]) -> dict[str, dict[str, str]]:
+    return {
+        lang: {"source": info.source, "version": info.version} for lang, info in grammars.items()
+    }
+
+
+# [L3] Grammar Names One Parsed File Needs (A Svelte Component also needs the svelte grammar)
+def _languages_of(unit: ParsedFile) -> set[str]:
+    names = {block.spec.name for block in unit.blocks}
+    if is_svelte_path(unit.rel_posix_path):
+        names.add(SVELTE_GRAMMAR)
+    spec = spec_for_path(unit.rel_posix_path)
+    if spec is not None:
+        names.add(spec.name)
+    return names
 
 
 # [L3] JSON Rows For Violations (Stable Keys)

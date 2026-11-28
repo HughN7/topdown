@@ -1,4 +1,4 @@
-"""`topdown doctor`: Python version, grammar wheels, PATH visibility, and topdown.toml health."""
+"""`topdown doctor`: Python version, grammar provenance, PATH visibility, and config health."""
 
 from __future__ import annotations
 
@@ -10,11 +10,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
-from topdown.core.ir.parser_loader import WHEEL_ENTRYPOINTS
+from topdown.core.ir.parser_loader import (
+    GRAMMAR_NAMES,
+    GrammarInfo,
+    grammar_info,
+    prefetch_pack_grammar,
+)
 from topdown.shell.runner import find_config_path
 
 MIN_PYTHON = (3, 12)
-PACK_MODULE = "tree_sitter_language_pack"
 CORE_MODULE = "tree_sitter"
 FAIL_EXIT = 2
 
@@ -23,6 +27,7 @@ class Check(NamedTuple):
     name: str
     status: str  # "ok" | "warn" | "fail"
     detail: str
+    grammar: GrammarInfo | None = None
 
 
 # [L0] Entry Point: Print Health Checks; Exit 2 If Any Check Fails (PATH Misses Only Warn)
@@ -34,11 +39,32 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         check_path(),
         check_config(config_path or find_config_path(Path.cwd())),
     ]
+    return _emit(checks, as_json)
+
+
+# [L0] `topdown doctor --prefetch`: Download And Load Every Grammar Via The Pack; Exit 2 On Failure
+def run_prefetch(*, as_json: bool = False) -> int:
+    checks = [grammar_check(prefetch_pack_grammar(lang)) for lang in GRAMMAR_NAMES]
+    return _emit(checks, as_json)
+
+
+# [L2] Print Checks As Text Or A JSON Envelope; Return The Exit Code
+def _emit(checks: list[Check], as_json: bool) -> int:
     if as_json:
-        print(json.dumps({"checks": [check._asdict() for check in checks]}, indent=2))
+        print(json.dumps({"checks": [check_row(check) for check in checks]}, indent=2))
     else:
         print("\n".join(format_check(check) for check in checks))
     return FAIL_EXIT if any(check.status == "fail" for check in checks) else 0
+
+
+# [L3] JSON Row For One Check; Grammar Rows Also Carry source, version and abi
+def check_row(check: Check) -> dict[str, object]:
+    row: dict[str, object] = {"name": check.name, "status": check.status, "detail": check.detail}
+    if check.grammar is not None:
+        row.update(
+            source=check.grammar.source, version=check.grammar.version, abi=check.grammar.abi
+        )
+    return row
 
 
 # [L3] Human-Readable Single Check Line
@@ -62,19 +88,19 @@ def check_tree_sitter() -> Check:
     return Check("tree-sitter", "fail", f"missing {CORE_MODULE}; run: pip install tree-sitter")
 
 
-# [L2] One Check Per Language: Wheel Installed, Else Language-Pack Fallback, Else Fail
+# [L2] One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
 def check_grammars() -> list[Check]:
-    pack_ready = module_available(PACK_MODULE)
-    checks: list[Check] = []
-    for lang, (module_name, _) in WHEEL_ENTRYPOINTS.items():
-        if module_available(module_name):
-            checks.append(Check(f"grammar:{lang}", "ok", f"wheel {module_name}"))
-        elif pack_ready:
-            checks.append(Check(f"grammar:{lang}", "ok", f"{PACK_MODULE} fallback"))
-        else:
-            hint = f"missing wheel {module_name}; run: pip install {module_name.replace('_', '-')}"
-            checks.append(Check(f"grammar:{lang}", "fail", hint))
-    return checks
+    return [grammar_check(grammar_info(lang)) for lang in GRAMMAR_NAMES]
+
+
+# [L3] Doctor Row For One Grammar Result
+def grammar_check(provenance: GrammarInfo) -> Check:
+    name = f"grammar {provenance.language}"
+    if provenance.error is not None:
+        return Check(name, "fail", provenance.error, provenance)
+    return Check(
+        name, "ok", f"{provenance.source} {provenance.version} (ABI {provenance.abi})", provenance
+    )
 
 
 # [L3] `topdown` Binary Visibility (Hooks Invoke It By Name)

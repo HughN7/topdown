@@ -14,7 +14,7 @@ import typer
 
 from topdown.shell.assets import run_rules_cli
 from topdown.shell.config_cmd import run_config
-from topdown.shell.doctor import run_doctor
+from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
 from topdown.shell.hook import run_hook_payload
 from topdown.shell.init_cmd import InitOptions, run_init
@@ -176,8 +176,15 @@ def hook_command(
 def doctor_command(
     config: Path | None = typer.Option(None, "--config", help=CONFIG_HELP),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable checks."),
+    prefetch: bool = typer.Option(
+        False,
+        "--prefetch",
+        help="Download and load every grammar through the language pack (offline prep).",
+    ),
 ) -> None:
-    """Check the Python version, tree-sitter grammars, PATH, and config."""
+    """Check the Python version, tree-sitter grammars (provenance, ABI), PATH, and config."""
+    if prefetch:
+        raise typer.Exit(run_prefetch(as_json=as_json))
     raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
 
 

@@ -17,6 +17,7 @@ MAX_OUTLINE_LINES = 25
 MAX_WARN_LINES = 3
 BOUNDARY_RULE = "CANON-02"
 OUTLINE_RULES = frozenset({"CANON-01", "LLM-08"})
+GRAMMAR_FIX_HINT = "`topdown doctor`"  # every grammar failure message names the fix with this
 
 
 # [L1] Parse Once, Evaluate Enabled Rules, And Print A Capped Report Only When A block Remains
@@ -31,7 +32,7 @@ def analyze_and_report(
         source = target.read_text(encoding="utf-8")
         parsed = build_parsed_file(source, rel_posix, str(target))
         if parsed.parse_errors and not parsed.blocks:
-            print(f"Topdown hook skipped ({target}): {parsed.parse_errors[0]}", file=sys.stderr)
+            print(unchecked_file_line(target, parsed.parse_errors[0]), file=sys.stderr)
             return 0
         for note in parsed.parse_errors:
             print(f"Topdown hook: {note}", file=sys.stderr)
@@ -49,6 +50,13 @@ def analyze_and_report(
     body = format_violation_report(shown, outline_text)
     print(f"Topdown violations in {target}:\n{body}", file=sys.stderr)
     return 2
+
+
+# [L3] Hook Line For A File With No Checkable Block: A Grammar Failure Is Loud (Edit Still Allowed)
+def unchecked_file_line(target: Path, reason: str) -> str:
+    if GRAMMAR_FIX_HINT in reason:
+        return f"Topdown could not check {target}: {reason}"
+    return f"Topdown hook skipped ({target}): {reason}"
 
 
 # [L3] Findings The Hook Reports: Every block Finding Plus Up To MAX_WARN_LINES warn, Else None

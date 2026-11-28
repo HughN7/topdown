@@ -89,7 +89,7 @@ class ParserLoaderTests(unittest.TestCase):
             self.assertIsNotNone(parser, lang)
 
     def test_explicit_wheel_is_used_without_language_pack(self) -> None:
-        with mock.patch.object(parser_loader, "_pack_parser", side_effect=RuntimeError("pack")):
+        with mock.patch.object(parser_loader, "_pack_language", side_effect=RuntimeError("pack")):
             parser, err = parser_loader.get_language_parser("python")
         self.assertIsNone(err)
         self.assertIsNotNone(parser)
@@ -100,7 +100,7 @@ class ParserLoaderTests(unittest.TestCase):
                 parser_loader.importlib, "import_module", side_effect=ImportError("x")
             ),
             mock.patch.object(
-                parser_loader, "_pack_parser", side_effect=RuntimeError("DownloadError")
+                parser_loader, "_pack_language", side_effect=RuntimeError("DownloadError")
             ),
         ):
             parser, err = parser_loader.get_language_parser("python")

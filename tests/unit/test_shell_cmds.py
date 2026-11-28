@@ -15,7 +15,11 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest import mock
 
+import tree_sitter_python
+from tree_sitter import Language
+
 from topdown.core.config import load_config_from_toml
+from topdown.core.ir import parser_loader
 from topdown.core.models import ParsedFile, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.registry import FileRule
 from topdown.shell import (
@@ -541,31 +545,36 @@ class VerifyDiscoveryTests(unittest.TestCase):
 
 class DoctorTests(unittest.TestCase):
     def test_reports_ok_when_wheels_present_and_path_only_warns(self) -> None:
-        with temp_repo(), mock.patch.object(doctor, "module_available", return_value=True):
-            with mock.patch("topdown.shell.doctor.shutil.which", return_value=None):
-                code, out, _ = call(doctor.run_doctor)
-            self.assertEqual(code, 0)
-            self.assertIn("[WARN] path", out)
-            self.assertIn("grammar:python", out)
+        with temp_repo(), mock.patch("topdown.shell.doctor.shutil.which", return_value=None):
+            code, out, _ = call(doctor.run_doctor)
+        self.assertEqual(code, 0)
+        self.assertIn("[WARN] path", out)
+        self.assertIn("grammar python: wheel", out)
 
     def test_missing_grammars_and_bad_toml_fail_with_exit_2(self) -> None:
-        with temp_repo() as root, mock.patch.object(doctor, "module_available", return_value=False):
+        with (
+            temp_repo() as root,
+            mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
+            mock.patch.object(parser_loader, "_pack_language", side_effect=RuntimeError("offline")),
+        ):
             (root / "topdown.toml").write_text("bad = [", "utf-8")
             code, out, _ = call(doctor.run_doctor, as_json=True)
             self.assertEqual(code, 2)
             statuses = {check["name"]: check["status"] for check in json.loads(out)["checks"]}
-            self.assertEqual(statuses["grammar:python"], "fail")
+            self.assertEqual(statuses["grammar python"], "fail")
             self.assertEqual(statuses["config"], "fail")
             self.assertEqual(statuses["python"], "ok")
 
     def test_language_pack_counts_as_grammar_source(self) -> None:
-        def only_pack(name: str) -> bool:
-            return name in (doctor.PACK_MODULE, doctor.CORE_MODULE)
-
-        with temp_repo(), mock.patch.object(doctor, "module_available", side_effect=only_pack):
+        pack_stand_in = Language(tree_sitter_python.language())
+        with (
+            temp_repo(),
+            mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
+            mock.patch.object(parser_loader, "_pack_language", return_value=pack_stand_in),
+        ):
             code, out, _ = call(doctor.run_doctor)
         self.assertEqual(code, 0)
-        self.assertIn("fallback", out)
+        self.assertIn("grammar python: pack", out)
 
     def test_missing_tree_sitter_core_fails_doctor(self) -> None:
         def no_core(name: str) -> bool:
