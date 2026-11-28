@@ -292,6 +292,31 @@ class Llm05GamingTests(unittest.TestCase):
         )
         self.assertEqual(self.gaming_lines(recursive), [5])
 
+    def test_c_dereference_lines_are_code_not_comments(self) -> None:
+        # Six code lines, one of them `*p = 1;`: over the five-line limit, so not a split.
+        six = (
+            "int run(int *p) {\n    return fee_part2(p);\n}\n\n"
+            "int fee_part2(int *p) {\n    *p = 1;\n    int a = 2;\n    int b = a + 1;\n"
+            "    int c = b + 1;\n    int d = c + 1;\n    return d;\n}\n"
+        )
+        self.assertEqual(self.gaming_lines(six, "src/g.c"), [])
+        # Five code lines, one of them `*p = 1;`: at the limit with one caller, so flagged.
+        five = (
+            "int run(int *p) {\n    return fee_part2(p);\n}\n\n"
+            "int fee_part2(int *p) {\n    *p = 1;\n    int a = 2;\n    int b = a + 1;\n"
+            "    int c = b + 1;\n    return c;\n}\n"
+        )
+        self.assertEqual(self.gaming_lines(five, "src/g.c"), [5])
+
+    def test_block_comment_continuation_lines_are_not_code(self) -> None:
+        # Five code lines plus a four-line block comment: its `*` lines are comment text.
+        source = (
+            "int run(int *p) {\n    return fee_part2(p);\n}\n\n"
+            "int fee_part2(int *p) {\n    /* first\n     * second\n     * third\n     */\n"
+            "    *p = 1;\n    int a = 2;\n    int b = a + 1;\n    int c = b + 1;\n    return c;\n}\n"
+        )
+        self.assertEqual(self.gaming_lines(source, "src/g.c"), [5])
+
     def test_packed_statements_and_inline_conditionals(self) -> None:
         packed = run("a = 1; b = 2\n")
         self.assertEqual(keys(packed), ["LLM-05/line-packing"])

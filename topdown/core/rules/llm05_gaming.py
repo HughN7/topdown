@@ -20,7 +20,6 @@ from topdown.core.ts_node import TreeSitterNode
 
 MAX_SPLIT_BODY_LINES = 5
 CODE_PUNCTUATION = "{}()[];,"
-COMMENT_PREFIXES = ("//", "#", "/*", "*", "--")
 PACKED_STATEMENTS = (
     "Multiple statements packed onto one line -> format with one statement per line."
 )
@@ -86,8 +85,20 @@ def _enclosing_key(entries: tuple[FunctionEntry, ...], offset: int) -> FnKey | N
 def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
     body = entry.node.child_by_field_name("body")
     root = body if body is not None else entry.node
-    text = block.source_bytes[root.start_byte : root.end_byte].decode("utf-8", errors="replace")
+    text = _code_text(block, root)
     return sum(1 for line in text.splitlines() if _is_code_line(line))
+
+
+# [L2] Body Source With Every Comment Node Blanked (Line Breaks Kept), Decoded
+def _code_text(block: ParsedBlock, root: TreeSitterNode) -> str:
+    origin = root.start_byte
+    source = bytearray(block.source_bytes[origin : root.end_byte])
+    for node in _named_nodes(root):
+        if node.type in block.spec.comment_nodes:
+            for index in range(node.start_byte - origin, node.end_byte - origin):
+                if source[index] not in b"\r\n":
+                    source[index] = ord(" ")
+    return source.decode("utf-8", errors="replace")
 
 
 # [L0] LLM-05/line-packing: Two Statements, Or An Inline Conditional Body, On One Line
@@ -159,10 +170,9 @@ def _callee_name(call: TreeSitterNode, source: bytes) -> str:
     return re.split(r"[.:>]", text)[-1].strip()
 
 
-# [L3] A Source Line That Holds Code: Not Blank, Not A Comment, Not Only Punctuation
+# [L3] A Source Line That Holds Code: Not Blank, Not Only Punctuation (Comments Already Blanked)
 def _is_code_line(line: str) -> bool:
-    text = line.strip()
-    return bool(text.strip(CODE_PUNCTUATION)) and not text.startswith(COMMENT_PREFIXES)
+    return bool(line.strip().strip(CODE_PUNCTUATION))
 
 
 # [L3] Every Named Node Under A Root, Depth First
