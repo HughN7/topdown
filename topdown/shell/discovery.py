@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from topdown.core.generated import is_generated_source
 from topdown.core.specs import SVELTE_PARTIAL_SCOPE, is_svelte_path, spec_for_path
 
 SKIP_DIRS = frozenset(
@@ -26,6 +28,7 @@ SKIP_DIRS = frozenset(
         ".codex",
     }
 )
+HEAD_READ_CHARS = 4096
 
 
 @dataclass(frozen=True)
@@ -97,18 +100,38 @@ def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Pat
 def _scan_directory(
     target_dir: Path, exclude_dirs: tuple[str, ...], exclude_root: Path | None, *, tally: _Tally
 ) -> None:
-    for path in sorted(target_dir.rglob("*")):
-        if not path.is_file() or any(
-            part in SKIP_DIRS for part in path.relative_to(target_dir).parts
-        ):
-            continue
+    for path in sorted(_walk_regular_files(target_dir)):
         if _is_config_excluded(path, target_dir, exclude_dirs, exclude_root=exclude_root):
             tally.excluded += 1
-        elif is_supported_target(path):
-            _add_supported(tally, path)
-        else:
+        elif not is_supported_target(path):
             tally.unsupported += 1
             tally.extensions.add(describe_file_extension(path))
+        elif _is_generated(path):
+            tally.excluded += 1
+        else:
+            _add_supported(tally, path)
+
+
+# [L3] Regular Files Under A Directory; SKIP_DIRS Are Pruned In Place Before Descending
+def _walk_regular_files(target_dir: Path) -> list[Path]:
+    found: list[Path] = []
+    for dir_path, dir_names, file_names in os.walk(target_dir):
+        dir_names[:] = [name for name in dir_names if name not in SKIP_DIRS]
+        base = Path(dir_path)
+        found.extend(
+            base / name for name in file_names if name not in SKIP_DIRS and (base / name).is_file()
+        )
+    return found
+
+
+# [L3] Whether A Supported File Carries A Generated-Code Marker Or Generated Name
+def _is_generated(path: Path) -> bool:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            head = handle.read(HEAD_READ_CHARS)
+    except OSError:
+        head = ""
+    return is_generated_source(head, path.name)
 
 
 # [L3] Record A Supported File
