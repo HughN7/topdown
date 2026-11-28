@@ -81,7 +81,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
 UNREACHED_LABELS_ALLOWED: frozenset[str] = frozenset()
 LANGUAGE_EXTENSIONS: dict[str, str] = {
     "python": ".py", "typescript": ".ts", "javascript": ".js",
-    "svelte": ".svelte", "rust": ".rs", "go": ".go", "swift": ".swift",
+    "svelte": ".svelte", "rust": ".rs", "go": ".go", "swift": ".swift", "c": ".c",
 }  # fmt: skip
 REQUIRED_FLAGS: tuple[str, ...] = (
     "--outline", "--xray", "--receipt", "--baseline", "--write-baseline",

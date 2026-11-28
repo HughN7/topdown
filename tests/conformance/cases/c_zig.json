@@ -1,0 +1,71 @@
+{
+ "suite": "c_zig",
+ "cases": [
+  {
+   "id": "c-canon01-order-prototype",
+   "description": "CANON-01 order in C: prototype above the caller keeps caller-first order clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.c": "#include <stdio.h>\n\nstatic int helper(int value);\n\nint main(void) {\n    return helper(1);\n}\n\nstatic int helper(int value) {\n    return value;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "c-canon01-order-missing-prototype",
+   "description": "CANON-01 order in C: callee defined below its caller with no prototype above.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.c": "#include <stdio.h>\n\nint main(void) {\n    return helper(1);\n}\n\nstatic int helper(int value) {\n    return value;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/sample.c",
+       "line": 3,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "c-canon03-arity-5-ok",
+   "description": "CANON-03 arity: five parameters are within the C maximum.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.c": "int total(int one, int two, int three, int four, int five) {\n    return one + two + three + four + five;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  }
+ ]
+}
