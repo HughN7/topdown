@@ -88,7 +88,7 @@ def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
 
 
 # [L3] One Setup Action Row For A Harness Target
-def action_row(target: HarnessTargets, kind: str, path: Path, status: str) -> JsonMap:
+def action_row(target: HarnessTargets, kind: str, path: Path, *, status: str) -> JsonMap:
     return {
         "agent": target.agent,
         "scope": target.scope,

@@ -60,7 +60,7 @@ def collect_supported_files(
         if not target.exists():
             return ScanTargets(files=()), f"Path not found: {raw_entry}"
         if target.is_dir():
-            _scan_directory(target, exclude_dirs, exclude_root, tally)
+            _scan_directory(target, exclude_dirs, exclude_root, tally=tally)
         elif is_supported_target(target):
             _add_supported(tally, target)
         else:
@@ -95,14 +95,14 @@ def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Pat
 
 # [L1] Walk One Directory, Classifying Every File
 def _scan_directory(
-    target_dir: Path, exclude_dirs: tuple[str, ...], exclude_root: Path | None, tally: _Tally
+    target_dir: Path, exclude_dirs: tuple[str, ...], exclude_root: Path | None, *, tally: _Tally
 ) -> None:
     for path in sorted(target_dir.rglob("*")):
         if not path.is_file() or any(
             part in SKIP_DIRS for part in path.relative_to(target_dir).parts
         ):
             continue
-        if _is_config_excluded(path, target_dir, exclude_dirs, exclude_root):
+        if _is_config_excluded(path, target_dir, exclude_dirs, exclude_root=exclude_root):
             tally.excluded += 1
         elif is_supported_target(path):
             _add_supported(tally, path)
@@ -143,7 +143,7 @@ def _empty_scan_message(raw_paths: Sequence[str], targets: ScanTargets) -> str:
 
 # [L3] True When A File Falls Under A Configured exclude_dirs Prefix
 def _is_config_excluded(
-    file_path: Path, target_root: Path, exclude_dirs: tuple[str, ...], exclude_root: Path | None
+    file_path: Path, target_root: Path, exclude_dirs: tuple[str, ...], *, exclude_root: Path | None
 ) -> bool:
     if not exclude_dirs:
         return False

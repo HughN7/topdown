@@ -104,9 +104,9 @@ def build_refactor_plan_data(
             parsed,
             request,
             tarjan,
-            deps[parsed.rel_posix_path],
-            dependents[parsed.rel_posix_path],
-            churn_counts,
+            deps=deps[parsed.rel_posix_path],
+            dependents=dependents[parsed.rel_posix_path],
+            churn_counts=churn_counts,
         )
         for parsed in request.parsed_files
         if visible is None or parsed.rel_posix_path in visible
@@ -135,6 +135,7 @@ def _node_row(
     parsed: ParsedFile,
     request: PlanRequest,
     tarjan: TarjanResult,
+    *,
     deps: tuple[str, ...],
     dependents: list[str],
     churn_counts: dict[str, int] | None,

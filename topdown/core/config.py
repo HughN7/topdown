@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import re
 import tomllib
 from dataclasses import dataclass, field
 
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
+from topdown.core.toml_edit import SectionEdit, rewrite_section
 
 KNOWN_RULE_KEYS: frozenset[str] = VALID_RULE_IDS | VALID_RULE_CATEGORIES
 COMPLEXITY_MODES = ("advisory", "error", "off")
@@ -35,8 +35,6 @@ SETTING_SECTIONS: dict[str, str] = {
     **{key: "thresholds" for key in THRESHOLD_TYPES},
     **{key: "boundaries" for key in BOUNDARY_LIST_KEYS + BOUNDARY_BOOL_KEYS},
 }
-SECTION_PATTERN = re.compile(r"^\s*\[+\s*([^\[\]]+?)\s*\]+\s*(?:#.*)?$")
-KEY_PATTERN = re.compile(r'^\s*(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*=')
 
 
 @dataclass(frozen=True)
@@ -121,7 +119,7 @@ def mutate_rule_config(
     if action == "enable":
         drop = {key}
     adds = [] if action == "reset" else [f'"{key}" = {"true" if action == "enable" else "false"}']
-    return _rewrite_section(toml_text, "rules", drop, adds)
+    return rewrite_section(toml_text, SectionEdit("rules", frozenset(drop), tuple(adds)))
 
 
 # [L1] Validate And Collect [rules] Overrides
@@ -177,37 +175,8 @@ def _mutate_setting(toml_text: str, key: str, value: str | None) -> tuple[str | 
     literal, err = _coerce_value(key, value)
     if literal is None:
         return None, err
-    return _rewrite_section(toml_text, section, {key}, [f"{key} = {literal}"])
-
-
-# [L2] Drop Keys (whole multi-line values) From A Section, Append Lines, Validate Result
-def _rewrite_section(
-    text: str, section: str, drop: set[str], adds: list[str]
-) -> tuple[str | None, str | None]:
-    lines = text.splitlines()
-    bounds = _section_bounds(lines, section)
-    if bounds is None and not adds:
-        return text, None
-    if bounds is None:
-        lines = [*lines, *([""] if lines else []), f"[{section}]"]
-        bounds = (len(lines) - 1, len(lines))
-    start, end = bounds
-    kept: list[str] = []
-    index = start + 1
-    while index < end:
-        stop = _value_end(lines, index, end) if _key_of_line(lines[index]) in drop else None
-        if stop is None:
-            kept.append(lines[index])
-        index = (stop or index) + 1
-    while kept and not kept[-1].strip():
-        kept.pop()
-    tail = [""] if end < len(lines) else []
-    out = "\n".join([*lines[: start + 1], *kept, *adds, *tail, *lines[end:]]) + "\n"
-    try:
-        tomllib.loads(out)
-    except tomllib.TOMLDecodeError as exc:
-        return None, f"Refusing to write invalid topdown.toml: {exc}"
-    return out, None
+    edit = SectionEdit(section, frozenset({key}), (f"{key} = {literal}",))
+    return rewrite_section(toml_text, edit)
 
 
 # [L2] Coerce CLI String Into A TOML Literal Using The Setting's Declared Type
@@ -223,24 +192,6 @@ def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
     if expected is str and value in COMPLEXITY_MODES:
         return json.dumps(value), None
     return None, f"Invalid value '{value}' for {key} (expected {expected.__name__})."
-
-
-# [L3] Locate [section] Body As (header_index, end_exclusive)
-def _section_bounds(lines: list[str], section: str) -> tuple[int, int] | None:
-    start = None
-    for index, line in enumerate(lines):
-        match = SECTION_PATTERN.match(line)
-        if start is not None and match:
-            return start, index
-        if start is None and match and match.group(1) == section:
-            start = index
-    return None if start is None else (start, len(lines))
-
-
-# [L3] Extract The Assigned Key Name From A TOML Line
-def _key_of_line(line: str) -> str | None:
-    match = KEY_PATTERN.match(line)
-    return (match.group(1) or match.group(2)) if match else None
 
 
 # [L3] Look Up A Key In [thresholds], [boundaries], then top level (legacy)
@@ -260,14 +211,3 @@ def _str_list(value: object) -> list[str]:
 # [L3] Normalize Directory Prefix To Bare Posix Form
 def _norm_dir(entry: str) -> str:
     return entry.replace("\\", "/").strip().strip("/").removeprefix("./")
-
-
-# [L3] Index Of The Last Line Of A (possibly multi-line) TOML Value Starting At `start`
-def _value_end(lines: list[str], start: int, end: int) -> int:
-    for stop in range(start, end):
-        try:
-            tomllib.loads("\n".join(lines[start : stop + 1]))
-        except tomllib.TOMLDecodeError:
-            continue
-        return stop
-    return end - 1

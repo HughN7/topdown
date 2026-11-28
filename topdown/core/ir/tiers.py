@@ -33,8 +33,8 @@ def collect_module_tier_context(
     top_functions: Sequence[FunctionEntry],
     member_functions: Sequence[FunctionEntry],
     source_bytes: bytes,
-    file_path: str,
     *,
+    file_path: str,
     spec: LanguageSpec,
     comment_sets: tuple[frozenset[int], frozenset[int]],
 ) -> ModuleTierContext:

@@ -69,7 +69,7 @@ def evaluate_parsed_file(
     file_kept, file_used = _evaluate_file_rules(parsed, active_file, config)
     kept.extend(file_kept)
     used |= file_used
-    kept.extend(_waiver_violations(parsed, config, frozenset(used), evaluated))
+    kept.extend(_waiver_violations(parsed, config, frozenset(used), evaluated=evaluated))
     return tuple(sorted(kept, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
 
 
@@ -107,7 +107,7 @@ def _evaluate_file_rules(
 
 # [L3] Missing-Reason And Unified Stale-Waiver Violations For Every Block
 def _waiver_violations(
-    parsed: ParsedFile, config: TopdownConfig, used: frozenset[int], evaluated: frozenset[str]
+    parsed: ParsedFile, config: TopdownConfig, used: frozenset[int], *, evaluated: frozenset[str]
 ) -> list[Violation]:
     found: list[Violation] = []
     check_reason = is_rule_enabled("CANON-08", "missing-reason", config)

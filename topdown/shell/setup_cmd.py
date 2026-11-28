@@ -109,7 +109,9 @@ def execute_setup(
         for name in scopes
         for agent in agents
     ]
-    validation_err = prevalidate_setup_targets(options, targets, repo_root, include_extras)
+    validation_err = prevalidate_setup_targets(
+        options, targets, repo_root, validate_local_docs=include_extras
+    )
     if validation_err is not None:
         return None, validation_err
     actions, notes = apply_harness_targets(options, targets, recommended_packs)
@@ -132,6 +134,7 @@ def prevalidate_setup_targets(
     options: SetupOptions,
     targets: list[HarnessTargets],
     repo_root: Path,
+    *,
     validate_local_docs: bool,
 ) -> str | None:
     seen: dict[Path, str] = {}
@@ -162,7 +165,7 @@ def apply_harness_targets(
             status = sync_hook_json_file(
                 target.agent, hooks_path, uninstall=uninstall, dry_run=dry_run
             )
-            actions.append(action_row(target, "hooks", hooks_path, status))
+            actions.append(action_row(target, "hooks", hooks_path, status=status))
         if options.install_skills and target.skills_dir not in seen:
             seen.add(target.skills_dir)
             actions.extend(sync_skill_directory(target, uninstall=uninstall, dry_run=dry_run))
@@ -171,7 +174,7 @@ def apply_harness_targets(
             seen.add(rule_path)
             content = build_cursor_rule_mdc(recommended_packs)
             status = sync_cursor_rule_file(rule_path, content, uninstall=uninstall, dry_run=dry_run)
-            actions.append(action_row(target, "rule", rule_path, status))
+            actions.append(action_row(target, "rule", rule_path, status=status))
     return actions, build_setup_notes(options, targets)
 
 

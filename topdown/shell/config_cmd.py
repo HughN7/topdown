@@ -34,7 +34,7 @@ def run_config(
     if key is None or (action == "set" and value is None):
         print(USAGE, file=sys.stderr)
         return 2
-    return edit_config(action, key, value, config_path)
+    return edit_config(action, key, value, config_path=config_path)
 
 
 # [L1] Print The Effective Merged Config (Defaults + topdown.toml Overrides)
@@ -50,7 +50,7 @@ def show_config(config_path: Path | None, *, as_json: bool) -> int:
 
 
 # [L1] Apply One Mutation To topdown.toml (Unknown Rule/Key Exits 2 Without Writing)
-def edit_config(action: str, key: str, value: str | None, config_path: Path | None) -> int:
+def edit_config(action: str, key: str, value: str | None, *, config_path: Path | None) -> int:
     target = config_path or find_config_path(Path.cwd()) or Path.cwd() / CONFIG_FILENAME
     try:
         current = target.read_text(encoding="utf-8") if target.is_file() else ""

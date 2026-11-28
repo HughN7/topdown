@@ -19,7 +19,7 @@ def build_local_import_graph(
     rust_crates: tuple[str, ...],
     python_roots: tuple[str, ...] = ("",),
 ) -> dict[str, tuple[str, ...]]:
-    ctx = _build_context(parsed_files, go_modules, rust_crates, python_roots)
+    ctx = _build_context(parsed_files, go_modules, rust_crates, python_roots=python_roots)
     graph: dict[str, tuple[str, ...]] = {}
     for parsed in parsed_files:
         deps: set[str] = set()
@@ -49,6 +49,7 @@ def _build_context(
     parsed_files: tuple[ParsedFile, ...],
     go_modules: dict[str, str],
     rust_crates: tuple[str, ...],
+    *,
     python_roots: tuple[str, ...],
 ) -> ResolverContext:
     paths = tuple(parsed.rel_posix_path for parsed in parsed_files)

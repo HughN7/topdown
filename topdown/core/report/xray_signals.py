@@ -154,12 +154,12 @@ def _classify(node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec) -> 
     text = " ".join(
         source_bytes[callee.start_byte : callee.end_byte].decode("utf-8", errors="replace").split()
     )
-    return _classify_call(spec, callee, text, line)
+    return _classify_call(spec, callee, text, line=line)
 
 
 # [L2] Classify One Call Expression By Callee
 def _classify_call(
-    spec: LanguageSpec, callee: TreeSitterNode, text: str, line: int
+    spec: LanguageSpec, callee: TreeSitterNode, text: str, *, line: int
 ) -> Signal | None:
     is_js_ts = spec.name in JS_TS_LANGS
     if is_js_ts and callee.type == "import":

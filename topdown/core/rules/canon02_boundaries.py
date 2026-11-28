@@ -94,12 +94,12 @@ def _block_violations(block: ParsedBlock, config: TopdownConfig, category: str) 
         if kind == "shell-import" and not matches_shell_import(target, shell_segments):
             continue
         if kind == category:
-            found.append(_import_violation(block, line, target, category))
+            found.append(_import_violation(block, line, target, category=category))
     return found
 
 
 # [L3] Build One Import Violation From Its Category
-def _import_violation(block: ParsedBlock, line: int, target: str, category: str) -> Violation:
+def _import_violation(block: ParsedBlock, line: int, target: str, *, category: str) -> Violation:
     template = IO_MESSAGE if category == "io-import" else SHELL_MESSAGE
     return Violation(block.file_path, line, "CANON-02", template.format(target=target), category)
 

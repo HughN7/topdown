@@ -27,7 +27,7 @@ def filter_suppressed_with_hits(
     kept: list[Violation] = []
     used: set[int] = set()
     for entry in violations:
-        matched = _matched_directive_lines(entry, spans, decl_starts, block)
+        matched = _matched_directive_lines(entry, spans, decl_starts, block=block)
         if matched:
             used.update(matched)
         else:
@@ -97,7 +97,7 @@ def _span_headers(functions: Sequence[FunctionEntry], block: ParsedBlock) -> lis
 
 # [L3] Directive Lines Whose Rule Selector Matches This Violation
 def _matched_directive_lines(
-    entry: Violation, spans: Sequence[SpanHeader], decl_starts: set[int], block: ParsedBlock
+    entry: Violation, spans: Sequence[SpanHeader], decl_starts: set[int], *, block: ParsedBlock
 ) -> list[int]:
     span_lines = {
         line_num

@@ -72,13 +72,16 @@ def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation
         and len(functions) >= 2
         and any(block.call_graph.values())
     )
-    found = (_entry_violation(entry, ctx, needs_tags, block.multi_tag_keys) for entry in functions)
+    found = (
+        _entry_violation(entry, ctx, needs_tags, skip_keys=block.multi_tag_keys)
+        for entry in functions
+    )
     return [violation for violation in found if violation is not None]
 
 
 # [L1] One Function's Tier-Tag Verdict
 def _entry_violation(
-    entry: FunctionEntry, ctx: TierContext, needs_tags: bool, skip_keys: frozenset[FnKey]
+    entry: FunctionEntry, ctx: TierContext, needs_tags: bool, *, skip_keys: frozenset[FnKey]
 ) -> Violation | None:
     key: FnKey = (entry.name, entry.start_line)
     tag = ctx.declared_tags.get(key)
@@ -89,14 +92,14 @@ def _entry_violation(
             entry.name, ctx.bounds_map[key].valid_tiers, ctx.comment_prefix
         )
         return Violation(ctx.file_path, entry.start_line, "CANON-01", message)
-    message = _tag_problem(entry, key, tag, ctx)
+    message = _tag_problem(entry, key, tag, ctx=ctx)
     if message is None:
         return None
     return Violation(ctx.file_path, entry.start_line, "CANON-01", message)
 
 
 # [L2] Message For A Declared Tag That Contradicts Its Position In The Call Graph
-def _tag_problem(entry: FunctionEntry, key: FnKey, tag: int, ctx: TierContext) -> str | None:
+def _tag_problem(entry: FunctionEntry, key: FnKey, tag: int, *, ctx: TierContext) -> str | None:
     bounds = ctx.bounds_map[key]
     if tag == 3 and bounds.height > 0:
         return (
@@ -105,7 +108,7 @@ def _tag_problem(entry: FunctionEntry, key: FnKey, tag: int, ctx: TierContext) -
         )
     if tag < bounds.lb_0 or tag > bounds.ub_0:
         return _range_message(entry.name, tag, bounds)
-    ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx)
+    ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx=ctx)
     return None if ancestor is None else _ancestor_message(entry.name, tag, ancestor)
 
 
@@ -137,8 +140,8 @@ def compute_tier_bounds(
         is_adapter = key in adapters
         lb_0 = 0 if is_adapter else d_max[key]
         ub_0 = 3 - height[key]
-        lower = _ancestor_lower_bounds(key, dist, declared_tags, is_adapter)
-        upper = _descendant_upper_bounds(key, dist, declared_tags, adapters)
+        lower = _ancestor_lower_bounds(key, dist, declared_tags, is_adapter=is_adapter)
+        upper = _descendant_upper_bounds(key, dist, declared_tags, adapters=adapters)
         lb, ub = max([lb_0, *lower]), min([ub_0, *upper])
         valid = [f"L{tier}" for tier in range(4) if lb <= tier <= ub]
         bounds[key] = TierBounds(d_max[key], height[key], lb_0, ub_0, is_adapter, valid)
@@ -161,7 +164,7 @@ def _range_message(name: str, tag: int, bounds: TierBounds) -> str:
 
 # [L3] First Tagged Ancestor As (key, tag, distance) That Sits Too Close To A Tag
 def _shallow_ancestor(
-    key: FnKey, tag: int, is_adapter: bool, ctx: TierContext
+    key: FnKey, tag: int, is_adapter: bool, *, ctx: TierContext
 ) -> tuple[FnKey, int, int] | None:
     for anc_key, anc_tag in ctx.declared_tags.items():
         dist = ctx.dist_map.get((anc_key, key))
@@ -246,7 +249,7 @@ def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, b
 
 # [L3] Minimum Tier Implied By Tagged Ancestors
 def _ancestor_lower_bounds(
-    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, is_adapter: bool
+    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, *, is_adapter: bool
 ) -> list[int]:
     return [
         (declared[anc] or 0) + distance
@@ -259,7 +262,7 @@ def _ancestor_lower_bounds(
 
 # [L3] Maximum Tier Implied By Tagged Descendants
 def _descendant_upper_bounds(
-    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, adapters: set[FnKey]
+    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, *, adapters: set[FnKey]
 ) -> list[int]:
     return [
         0

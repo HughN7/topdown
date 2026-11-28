@@ -59,7 +59,7 @@ def run_hook_payload(
     rel_posix = relative_posix(target, config)
     if is_excluded(rel_posix, config) or not is_supported_source(target):
         return finish_clean_hook(has_event)
-    code = analyze_and_report(target, config, rel_posix, (block_rules, file_rules))
+    code = analyze_and_report(target, config, rel_posix, rule_sets=(block_rules, file_rules))
     return finish_clean_hook(has_event) if code == 0 else code
 
 
@@ -68,6 +68,7 @@ def analyze_and_report(
     target: Path,
     config: TopdownConfig,
     rel_posix: str,
+    *,
     rule_sets: tuple[Sequence[BlockRule] | None, Sequence[FileRule] | None],
 ) -> int:
     try:

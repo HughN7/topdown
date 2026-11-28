@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
@@ -69,7 +70,7 @@ def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
                 f"'{entry.name}' has nesting depth {depth} (max {limit}) "
                 "-> invert with early return/continue or extract an L2 predicate."
             )
-            found.append(_flow(block, entry.start_line, "nesting-depth", message))
+            found.append(_flow(block, entry.start_line, "nesting-depth", message=message))
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -77,7 +78,7 @@ def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
 def check_nested_fn(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     message = "Nested function declaration inside a function is banned -> lift to module top level."
     found = [
-        _flow(block, line, "nested-fn", message)
+        _flow(block, line, "nested-fn", message=message)
         for entry in (*block.top_functions, *block.member_functions)
         for line in inspect_function_body(entry.node, block.spec)[1]
     ]
@@ -87,7 +88,7 @@ def check_nested_fn(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 # [L0] CANON-05/nested-ternary: Conditional Expression Directly Containing Another
 def check_nested_ternary(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     found = [
-        _flow(block, line, "nested-ternary", NESTED_TERNARY_MESSAGE)
+        _flow(block, line, "nested-ternary", message=NESTED_TERNARY_MESSAGE)
         for line in _nested_ternary_lines(block.root_node)
     ]
     return RuleOutcome(tuple(found), frozenset())
@@ -96,15 +97,13 @@ def check_nested_ternary(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
 # [L0] Functions Whose Cyclomatic Complexity Exceeds max_complexity (Sorted By Line, Name)
 def collect_cc_hotspots(parsed: ParsedFile, config: TopdownConfig) -> tuple[CcHotspot, ...]:
     limit = config.thresholds.max_complexity
-    rows = sorted(
-        (m for m in measure_file_functions(parsed) if m.cc > limit), key=lambda m: (m.line, m.name)
-    )
-    return tuple(CcHotspot(m.path, m.name, m.line, m.cc) for m in rows)
+    rows = select_hotspots(measure_file_functions(parsed), limit)
+    return tuple(CcHotspot(row.path, row.name, row.line, row.cc) for row in rows)
 
 
 # [L0] Total Complexity Mass (sum of cc * sqrt(sloc)) Of Every Function In The File
 def complexity_mass(parsed: ParsedFile) -> float:
-    return round(sum(m.mass for m in measure_file_functions(parsed)), 2)
+    return round(sum(row.mass for row in measure_file_functions(parsed)), 2)
 
 
 # [L1] Line Of Every Conditional Expression That Contains Another Conditional
@@ -197,7 +196,7 @@ def _adds_branch(node: TreeSitterNode, source_bytes: bytes) -> bool:
 
 
 # [L3] Build A Categorised CANON-05 Violation
-def _flow(block: ParsedBlock, line: int, category: str, message: str) -> Violation:
+def _flow(block: ParsedBlock, line: int, category: str, *, message: str) -> Violation:
     return Violation(block.file_path, line, "CANON-05", message, category=category)
 
 
@@ -206,3 +205,9 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(RuleSpec("CANON-05", "nested-fn"), check_nested_fn),
     BlockRule(RuleSpec("CANON-05", "nested-ternary"), check_nested_ternary),
 )
+
+
+# [L3] Measured Functions Above The Complexity Limit, Sorted By (Line, Name)
+def select_hotspots(measures: Sequence[FunctionMeasure], limit: int) -> list[FunctionMeasure]:
+    over_limit = (row for row in measures if row.cc > limit)
+    return sorted(over_limit, key=lambda row: (row.line, row.name))

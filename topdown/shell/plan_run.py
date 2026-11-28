@@ -21,7 +21,7 @@ from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.baseline import BaselineCounts, filter_with_baseline
 from topdown.core.report.coverage import format_coverage_summary
 from topdown.core.report.refactor_plan_fmt import format_refactor_plan_text
-from topdown.core.rules.canon05_flow import measure_file_functions
+from topdown.core.rules.canon05_flow import measure_file_functions, select_hotspots
 from topdown.shell import runner
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK, CheckOptions
 from topdown.shell.check_output import coverage_of
@@ -107,10 +107,7 @@ def _file_facts(
     limit = config.thresholds.max_complexity
     measures = measure_file_functions(parsed)
     show = config.thresholds.complexity_mode != "off"
-    spots = sorted(
-        (item for item in measures if item.cc > limit and show),
-        key=lambda item: (item.line, item.name),
-    )
+    spots = select_hotspots(measures, limit) if show else []
     return FileFacts(
         violations=violations,
         hotspots=tuple(

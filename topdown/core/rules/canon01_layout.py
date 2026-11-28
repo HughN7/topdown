@@ -117,7 +117,7 @@ def _late_callees(
 ) -> list[Violation]:
     key: FnKey = (entry.name, entry.start_line)
     return [
-        _order_violation(block.file_path, entry.name, entry.start_line, callee, lines)
+        _order_violation(block.file_path, entry.name, entry.start_line, callee=callee, lines=lines)
         for callee in sorted(block.call_graph.get(key, set()))
         if callee != key and lines[callee] < entry.start_line
     ]
@@ -125,7 +125,7 @@ def _late_callees(
 
 # [L3] Message For A Callee Defined Above Its Caller
 def _order_violation(
-    path: str, name: str, line: int, callee: FnKey, lines: dict[FnKey, int]
+    path: str, name: str, line: int, *, callee: FnKey, lines: dict[FnKey, int]
 ) -> Violation:
     message = (
         f"'{name}' calls '{callee[0]}' defined above it (line {lines[callee]}) "

@@ -79,7 +79,7 @@ def collect_block_functions(
             continue
         absorbed = tuple(stub for stub_name, stub in pending if stub_name == name)
         pending = []
-        entries.append(_entry_from(target, name, span, absorbed))
+        entries.append(_entry_from(target, name, span, absorbed=absorbed))
     return tuple(entries)
 
 
@@ -167,7 +167,7 @@ def rust_declared_mods(root_node: TreeSitterNode, source_bytes: bytes) -> tuple[
 
 # [L3] Build A FunctionEntry From An Unwrapped Target
 def _entry_from(
-    target: TreeSitterNode, name: str, span: OverloadSpan, absorbed: tuple[OverloadSpan, ...]
+    target: TreeSitterNode, name: str, span: OverloadSpan, *, absorbed: tuple[OverloadSpan, ...]
 ) -> FunctionEntry:
     return FunctionEntry(
         name=name,

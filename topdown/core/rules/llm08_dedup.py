@@ -26,7 +26,7 @@ def check_duplicate_leaves(block: ParsedBlock, config: TopdownConfig) -> RuleOut
         if count_leaf_body_lines(entry.node, block) < MIN_LEAF_BODY_LINES:
             continue
         sig = extract_signature(entry.node, block.source_bytes, block.spec)
-        skeleton = normalize_leaf_skeleton(entry.node, block.source_bytes, block.spec, sig)
+        skeleton = normalize_leaf_skeleton(entry.node, block.source_bytes, block.spec, sig=sig)
         if not skeleton:
             continue
         first = seen.get(skeleton)

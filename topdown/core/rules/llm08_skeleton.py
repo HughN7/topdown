@@ -231,14 +231,14 @@ class _Walker:
             self.stack.append(Op("POP", None, None))
         ordered = _ordered_children(node, spec)
         self.stack.extend(
-            Op(_child_kind(op.kind, node, name, child, spec), child, name)
+            Op(_child_kind(op.kind, node, name, child=child, spec=spec), child, name)
             for name, child in reversed(ordered)
         )
 
 
 # [L0] Alpha-Renamed Token Skeleton Of A Function; Empty Tuple When It Has No Body
 def normalize_leaf_skeleton(
-    fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec, sig: Signature
+    fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec, *, sig: Signature
 ) -> tuple[object, ...]:
     if not sig.body_stmts and fn_node.child_by_field_name("body") is None:
         return ()
@@ -290,9 +290,14 @@ def _loop_order(row: tuple[str | None, TreeSitterNode]) -> int:
 
 # [L2] How A Child Is Visited Given Its Parent's Mode: Literal, Plain, Inherited, Or Binding
 def _child_kind(
-    kind: str, parent: TreeSitterNode, name: str | None, child: TreeSitterNode, spec: LanguageSpec
+    kind: str,
+    parent: TreeSitterNode,
+    name: str | None,
+    *,
+    child: TreeSitterNode,
+    spec: LanguageSpec,
 ) -> str:
-    if _is_literal_child(kind, parent, name, child, spec.member_key_fields):
+    if _is_literal_child(kind, parent, name, child=child, keys=spec.member_key_fields):
         return "LIT"
     if kind != "AST":
         return "AST" if (parent.type, name) in BIND_DEFAULT_FIELDS else kind
@@ -307,6 +312,7 @@ def _is_literal_child(
     kind: str,
     parent: TreeSitterNode,
     name: str | None,
+    *,
     child: TreeSitterNode,
     keys: frozenset[str],
 ) -> bool:

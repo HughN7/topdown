@@ -93,7 +93,9 @@ def run_init_apply_mode(plan: InitPlan) -> int:
     block, packs = build_repo_managed_block(plan)
     write_agents = options.write_agents or options.yes
     setup_opts = setup_options_for(plan) if has_setup_target else None
-    precheck_err = precheck_apply(plan, block, packs, setup_opts, write_agents)
+    precheck_err = precheck_apply(
+        plan, block, packs, setup_opts=setup_opts, write_agents=write_agents
+    )
     if precheck_err is not None:
         print(precheck_err, file=sys.stderr)
         return 2
@@ -231,6 +233,7 @@ def precheck_apply(
     plan: InitPlan,
     block: str,
     packs: tuple[str, ...],
+    *,
     setup_opts: SetupOptions | None,
     write_agents: bool,
 ) -> str | None:
