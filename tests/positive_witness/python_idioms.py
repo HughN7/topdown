@@ -1,4 +1,4 @@
-"""Positive-witness Python idioms: must pass check_python.py with 0 violations and 0 waivers."""
+"""Positive-witness Python idioms: must pass `topdown` with 0 violations and 0 waivers."""
 
 from __future__ import annotations
 

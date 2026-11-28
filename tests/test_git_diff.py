@@ -9,7 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
@@ -344,20 +343,17 @@ class TestGitDiffFiltering(unittest.TestCase):
             self.assertEqual(unsupported_file.returncode, 2)
             self.assertIn("README.md", unsupported_file.stderr)
 
-        import engine
-
-        with (
-            mock.patch.dict(sys.modules, {"tree_sitter_language_pack": None}),
-            mock.patch.dict(engine.__dict__),
-        ):
-            sys.modules.pop("topdown", None)
-            sys.modules.pop("engine.git_diff", None)
-            import engine.cli
-            import engine.git_diff
-
-            self.assertTrue(callable(engine.git_diff.resolve_changed_paths))
-            self.assertTrue(callable(engine.git_diff.filter_targets_to_changed))
-            self.assertTrue(callable(engine.cli.main))
+        probe = (
+            "import sys; sys.modules['tree_sitter_language_pack'] = None; "
+            "import topdown.shell.cli as cli; import topdown.shell.git as git; "
+            "from topdown.shell.discovery import filter_targets_to_changed; "
+            "assert callable(git.resolve_changed_paths) and callable(filter_targets_to_changed) "
+            "and callable(cli.main_entry)"
+        )
+        lazy_proc = subprocess.run(
+            [sys.executable, "-c", probe], cwd=str(ROOT_DIR), capture_output=True, text=True
+        )
+        self.assertEqual(lazy_proc.returncode, 0, msg=lazy_proc.stderr)
 
     def test_changed_exits_one_and_reports_only_modified_file_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
