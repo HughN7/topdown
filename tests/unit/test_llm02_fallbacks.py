@@ -594,6 +594,43 @@ class EmptyCatchIntentTests(unittest.TestCase):
         self.assertEqual(_lines(guarded_source, "src/run.ts", "empty-catch"), [5])
         self.assertEqual(_lines(fail_free_test, "src/run.test.ts", "empty-catch"), [4])
 
+    def test_python_pass_or_ellipsis_with_a_comment_is_not_silent(self) -> None:
+        leading = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        # the cache may be cold\n"
+            "        pass\n"
+        )
+        trailing = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        pass  # the cache may be cold\n"
+        )
+        ellipsis = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        ...  # the cache may be cold\n"
+        )
+        self.assertEqual(_lines(leading, "src/load.py", "empty-catch"), [])
+        self.assertEqual(_lines(trailing, "src/load.py", "empty-catch"), [])
+        self.assertEqual(_lines(ellipsis, "src/load.py", "empty-catch"), [])
+
+    def test_bare_python_pass_without_a_comment_still_flags(self) -> None:
+        source = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(source, "src/load.py", "empty-catch"), [4])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -220,7 +220,8 @@ def _clause_names(block: ParsedBlock, clause: TreeSitterNode) -> frozenset[str]:
     return frozenset(part.split(" as ")[0].strip() for part in raw.split(","))
 
 
-# [L1] Python Broad Handler Whose Body Is `pass` Or An Empty Return
+# [L1] Python Broad Handler Whose Body Is `pass` Or An Empty Return. A `pass` body with a non-empty
+# comment in the handler states intent (R10), so it is not silent.
 def _is_silent_python(block: ParsedBlock, clause: TreeSitterNode) -> bool:
     kids = code_children(block, clause)
     if not kids or kids[-1].type != "block":
@@ -228,7 +229,17 @@ def _is_silent_python(block: ParsedBlock, clause: TreeSitterNode) -> bool:
     caught = kids[:-1]
     if caught and not _is_broad_python(block, caught[0]):
         return False
-    return _is_silent_body(block, kids[-1])
+    body = kids[-1]
+    commented = _has_intent_comment(block, clause) or _has_intent_comment(block, body)
+    if commented and _is_bare_pass(block, body):
+        return False
+    return _is_silent_body(block, body)
+
+
+# [L3] Whether A Python Handler Body Is Exactly One `pass` Statement
+def _is_bare_pass(block: ParsedBlock, body: TreeSitterNode) -> bool:
+    statements = code_children(block, body)
+    return len(statements) == 1 and statements[0].type == "pass_statement"
 
 
 # [L2] Body With No Statements (and no non-empty comment) Or One Statement That Quietly Gives Up
