@@ -229,16 +229,23 @@ class TestCheckPython(unittest.TestCase):
             "def calculate_fee_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n"
         )
         part_gaming = [
-            v for v in check_python.check_source(bad_part, "ag1.py") if v.rule == "LLM-05"
+            item for item in check_python.check_source(bad_part, "ag1.py") if item.rule == "LLM-05"
         ]
         helper_gaming = [
-            v for v in check_python.check_source(bad_helper, "ag2.py") if v.rule == "LLM-05"
+            item
+            for item in check_python.check_source(bad_helper, "ag2.py")
+            if item.rule == "LLM-05"
         ]
-        self.assertEqual([v.line for v in part_gaming], [5])
-        self.assertEqual([v.line for v in helper_gaming], [5])
+        self.assertEqual([item.line for item in part_gaming], [5])
+        self.assertEqual([item.line for item in helper_gaming], [5])
         self.assertIn("->", part_gaming[0].message)
         self.assertEqual(
-            [v for v in check_python.check_source(good_name, "ag3.py") if v.rule == "LLM-05"], []
+            [
+                item
+                for item in check_python.check_source(good_name, "ag3.py")
+                if item.rule == "LLM-05"
+            ],
+            [],
         )
 
     def test_test_runner_branching_flags_llm07_in_prod_but_not_tests(self) -> None:

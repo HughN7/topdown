@@ -248,7 +248,7 @@ class Canon05FlowTests(unittest.TestCase):
 
 class Llm05GamingTests(unittest.TestCase):
     def gaming_lines(self, source: str, path: str = "pkg/mod.py") -> list[int]:
-        return [v.line for v in run(source, path) if v.category == "gaming-name"]
+        return [item.line for item in run(source, path) if item.category == "gaming-name"]
 
     def test_single_caller_one_liner_split_is_flagged(self) -> None:
         single = "def run():\n    return build_part2()\n\n\ndef build_part2():\n    return 1\n"

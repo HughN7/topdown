@@ -18,7 +18,7 @@ def packed_lines(source: str, path: str) -> list[int]:
     found = evaluate_parsed_file(
         parsed, DEFAULT, block_rules=llm05_gaming.BLOCK_RULES, file_rules=()
     )
-    return [v.line for v in found if v.category == "line-packing"]
+    return [violation.line for violation in found if violation.category == "line-packing"]
 
 
 class PythonPackingTests(unittest.TestCase):
