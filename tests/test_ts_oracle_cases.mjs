@@ -1230,7 +1230,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
     ],
   );
 
-  const boundDestructuredBad = "function renderBound({ q }) { return q; }\nfunction renderArr([r]) { return r; }\nfunction renderOmit([, t]) { return t; }\n";
+  const boundDestructuredBad = "const renderBound = ({ q }) => q;\nconst renderArr = ([r]) => r;\nconst renderOmit = ([, t]) => t;\n";
   const boundBadViols = checkSourceAll(boundDestructuredBad, "destruct_bad.ts", tsMod);
   assert.deepEqual(
     boundBadViols.map((entry) => [entry.rule, entry.line]),
@@ -1256,7 +1256,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
     "export function fallback(flagKey: unknown): number {",
     "  return flagKey ? 1 : 0;",
     "}",
-    "export function readMixed({ e: entry, w = fallback(e) }: { e: number; w?: number }): number { return entry + w; }",
+    "export const readMixed = ({ e: entry, w = fallback(e) }: { e: number; w?: number }): number => entry + w;",
   ].join("\n");
   const mixedViols = checkSourceAll(renamedWithDefaultBadX, "destruct_mixed.ts", tsMod);
   assert.equal(mixedViols.length, 1, JSON.stringify(mixedViols));

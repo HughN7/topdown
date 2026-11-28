@@ -87,5 +87,105 @@ class VagueNameExemptionTests(unittest.TestCase):
         self.assertEqual(len(vague_of(SWIFT_OTHER_TYPE, "Sender.swift")), 1)
 
 
+PY_LAMBDA = "def run(items):\n    return sorted(items, key=lambda v: v)\n"
+PY_EXCEPT_ALIAS = (
+    "def run(fn):\n"
+    "    try:\n"
+    "        return fn()\n"
+    "    except ValueError as e:\n"
+    "        return None\n"
+)
+TS_CATCH = (
+    "export function run(fn: () => void): void {\n"
+    "    try {\n"
+    "        fn();\n"
+    "    } catch (e) {\n"
+    "        console.log(e);\n"
+    "    }\n"
+    "}\n"
+)
+RUST_CLOSURE = "fn run(xs: Vec<i32>) -> Vec<i32> {\n    xs.iter().map(|x| x + 1).collect()\n}\n"
+RUST_MATCH = (
+    "fn run(option: Option<i32>) -> i32 {\n"
+    "    match option {\n"
+    "        Some(n) => n,\n"
+    "        None => 0,\n"
+    "    }\n"
+    "}\n"
+)
+RUST_IF_LET = (
+    "fn run(option: Option<i32>) -> i32 {\n"
+    "    if let Some(n) = option {\n"
+    "        n\n"
+    "    } else {\n"
+    "        0\n"
+    "    }\n"
+    "}\n"
+)
+RUST_WHILE_LET = (
+    "fn run(stack: Vec<i32>) -> i32 {\n"
+    "    let mut total = 0;\n"
+    "    while let Some(n) = stack.pop() {\n"
+    "        total += n;\n"
+    "    }\n"
+    "    total\n"
+    "}\n"
+)
+SWIFT_CLOSURE = (
+    "class Doubler {\n"
+    "    func run(values: [Int]) -> [Int] {\n"
+    "        return values.map { q in q + 1 }\n"
+    "    }\n"
+    "}\n"
+)
+GO_RECEIVER = "package main\n\ntype S struct{}\n\nfunc (s *S) Start() {}\n"
+PY_MODULE_CONST = "C = 3\n\ndef run(items):\n    return items\n"
+PY_MODULE_TYPEVAR = 'T = TypeVar("T")\n\ndef run(items: list[T]) -> list[T]:\n    return items\n'
+RUST_MODULE_CONST = "const C: i32 = 3;\n\nfn run() -> i32 {\n    C\n}\n"
+
+
+# [L0] Names Flagged As Single-Char For One Source (the quoted name in each message)
+def flagged_names(source: str, path: str) -> list[str]:
+    return [entry.message.split("'")[1] for entry in single_char_of(source, path)]
+
+
+class BindingPositionTests(unittest.TestCase):
+    def test_python_lambda_param_flagged(self) -> None:
+        self.assertEqual(flagged_names(PY_LAMBDA, "lam.py"), ["v"])
+
+    def test_python_except_alias_flagged(self) -> None:
+        self.assertEqual(flagged_names(PY_EXCEPT_ALIAS, "handler.py"), ["e"])
+
+    def test_ts_catch_param_flagged(self) -> None:
+        self.assertEqual(flagged_names(TS_CATCH, "catch.ts"), ["e"])
+
+    def test_rust_untyped_closure_param_flagged(self) -> None:
+        self.assertEqual(flagged_names(RUST_CLOSURE, "closure.rs"), ["x"])
+
+    def test_rust_match_some_binding_flagged(self) -> None:
+        self.assertEqual(flagged_names(RUST_MATCH, "match.rs"), ["n"])
+
+    def test_rust_if_let_binding_flagged(self) -> None:
+        self.assertEqual(flagged_names(RUST_IF_LET, "if_let.rs"), ["n"])
+
+    def test_rust_while_let_binding_flagged(self) -> None:
+        self.assertEqual(flagged_names(RUST_WHILE_LET, "while_let.rs"), ["n"])
+
+    def test_swift_closure_param_flagged(self) -> None:
+        self.assertEqual(flagged_names(SWIFT_CLOSURE, "Doubler.swift"), ["q"])
+
+    def test_go_receiver_flagged(self) -> None:
+        self.assertEqual(flagged_names(GO_RECEIVER, "receiver.go"), ["s"])
+
+    def test_python_module_assignment_flagged(self) -> None:
+        self.assertEqual(flagged_names(PY_MODULE_CONST, "const.py"), ["C"])
+
+    def test_rust_module_const_flagged(self) -> None:
+        self.assertEqual(flagged_names(RUST_MODULE_CONST, "const.rs"), ["C"])
+
+    def test_python_typevar_declaration_not_flagged(self) -> None:
+        self.assertEqual(flagged_names(PY_MODULE_TYPEVAR, "generic.py"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

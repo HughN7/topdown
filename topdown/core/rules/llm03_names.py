@@ -7,7 +7,11 @@ import re
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
-from topdown.core.rules.llm03_bindings import collect_bindings, collect_callback_bindings
+from topdown.core.rules.llm03_bindings import (
+    collect_bindings,
+    collect_callback_bindings,
+    collect_module_bindings,
+)
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
@@ -29,11 +33,15 @@ def check_single_char_names(block: ParsedBlock, config: TopdownConfig) -> RuleOu
     return RuleOutcome(_scan(block, "single-char"), frozenset())
 
 
-# [L1] Violations Of One Category Across Every Function Of The Block
+# [L1] Violations Of One Category Across The Block (module-scope entries first)
 def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
     unique = {
         ident.start_byte: (ident, exempt_vague)
-        for ident, exempt_vague in (*_function_bindings(block), *collect_callback_bindings(block))
+        for ident, exempt_vague in (
+            *collect_module_bindings(block),
+            *_function_bindings(block),
+            *collect_callback_bindings(block),
+        )
     }
     hits: list[Violation] = []
     for node, exempt_vague in unique.values():

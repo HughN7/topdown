@@ -61,7 +61,7 @@ def root(
         False,
         "--version",
         help="Show the Topdown version and exit.",
-        callback=lambda v: _show_version(v),
+        callback=lambda value: _show_version(value),
         is_eager=True,
     ),
 ) -> None:

@@ -38,6 +38,28 @@ WRAPPED_FIELD = {
     "object_assignment_pattern": "left",
     "pair_pattern": "value",
 }
+ALIAS_OWNERS = frozenset({"with_item", "except_clause"})
+TYPE_PARAM_CALLS = frozenset({"TypeVar", "ParamSpec", "TypeVarTuple"})
+# Node kinds a module or class body can declare (signature parameter lists are deliberately absent)
+MODULE_KINDS: dict[str, frozenset[str]] = {
+    "python": frozenset(
+        {
+            "assignment",
+            "augmented_assignment",
+            "for_statement",
+            "for_in_clause",
+            "named_expression",
+            "as_pattern_target",
+            "lambda_parameters",
+        }
+    ),
+    "typescript": frozenset({"variable_declarator", "for_in_statement", "catch_clause"}),
+    "tsx": frozenset({"variable_declarator", "for_in_statement", "catch_clause"}),
+    "javascript": frozenset({"variable_declarator", "for_in_statement", "catch_clause"}),
+    "rust": frozenset({"const_item", "static_item"}),
+    "swift": frozenset({"property_declaration", "lambda_parameter"}),
+    "go": frozenset({"var_spec"}),
+}
 
 
 # [L0] Identifier Bindings (param and local) Declared Anywhere Inside One Function Node
@@ -46,6 +68,20 @@ def collect_bindings(block: ParsedBlock, function_node: TreeSitterNode) -> list[
     if collector is None:
         return []
     return [found for node in iter_nodes(function_node) for found in collector(node)]
+
+
+# [L0] Bindings Of Module Or Class Body Declaration Kinds (signature lists excluded)
+def collect_module_bindings(block: ParsedBlock) -> list[Binding]:
+    collector = COLLECTORS.get(block.spec.name)
+    kinds = MODULE_KINDS.get(block.spec.name, frozenset())
+    if collector is None:
+        return []
+    return [
+        found
+        for node in iter_nodes(block.root_node)
+        if node.type in kinds
+        for found in collector(node)
+    ]
 
 
 # [L0] Callback Parameters Of TS/JS Arrow Or Function Expressions Anywhere In The Block
@@ -60,12 +96,14 @@ def collect_callback_bindings(block: ParsedBlock) -> list[Binding]:
     ]
 
 
-# [L1] Python Parameters, Assignment Targets, Loop Targets, And `with ... as` Aliases
+# [L1] Python Parameters (def and lambda), Assignment Targets, Loop Targets, And Alias Targets
 def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
-    if kind == "parameters":
+    if kind in {"parameters", "lambda_parameters"}:
         return _flag([leaf for child in node.named_children for leaf in _python_param(child)])
     if kind in {"assignment", "augmented_assignment", "for_statement"}:
+        if _is_type_param_declaration(node):
+            return []
         return _flag(_pattern_idents(node.child_by_field_name("left")))
     if kind == "for_in_clause":
         return _flag(_pattern_idents(node.child_by_field_name("left")), exempt=True)
@@ -76,34 +114,43 @@ def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] TS/JS Parameters, Single-Identifier Variable Declarators, And For-In/Of Targets
+# [L1] TS/JS Parameters, Catch Parameters, Plain Declarators, And For-In/Of Targets
 def _js_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind == "formal_parameters":
         return _flag([leaf for child in node.named_children for leaf in _js_param(child)])
     if kind == "arrow_function":
         return _flag(_pattern_idents(node.child_by_field_name("parameter")))
-    if kind == "variable_declarator":
-        name = node.child_by_field_name("name")
-        return _flag([name] if name is not None and name.type == "identifier" else [])
-    if kind == "for_in_statement":
-        left = node.child_by_field_name("left")
-        return _flag([left] if left is not None and left.type == "identifier" else [])
+    if kind == "catch_clause":
+        return _flag(_pattern_idents(node.child_by_field_name("parameter")))
+    if kind in {"variable_declarator", "for_in_statement"}:
+        return _flag(_js_plain_identifier(node))
     return []
 
 
-# [L1] Rust Parameters, Let Bindings, And For Patterns (self parameters are not bindings)
+# [L1] Rust Parameters, Let/Const/Static Bindings, For Patterns, Closure Params, Match/Let Patterns
 def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
-    if node.type in {"parameter", "let_declaration", "for_expression"}:
+    kind = node.type
+    if kind in {"parameter", "let_declaration", "for_expression"}:
+        return _flag(_pattern_idents(node.child_by_field_name("pattern")))
+    if kind in {"const_item", "static_item"}:
+        return _flag(_pattern_idents(node.child_by_field_name("name")))
+    if kind == "closure_parameters":
+        return _flag([leaf for child in node.named_children for leaf in _pattern_idents(child)])
+    if kind == "match_arm":
+        return _flag(_pattern_idents(_rust_arm_pattern(node)))
+    if kind == "let_condition":
         return _flag(_pattern_idents(node.child_by_field_name("pattern")))
     return []
 
 
-# [L1] Swift Parameters (internal name), Local Properties, And For Items
+# [L1] Swift Parameters (internal name), Closure Parameters, Local Properties, And For Items
 def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
     if node.type == "parameter":
         names = [child for child in node.named_children if child.type == "simple_identifier"]
         return _flag(names[-1:])
+    if node.type == "lambda_parameter":
+        return _flag(_pattern_idents(node.child_by_field_name("name")))
     if node.type == "property_declaration":
         return _flag(_pattern_idents(node.child_by_field_name("name")))
     if node.type == "for_statement":
@@ -111,12 +158,11 @@ def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] Go Parameters (receivers excluded), Short Declarations, Vars, And Range Targets
+# [L1] Go Parameters (method receivers included), Short Declarations, Vars, And Range Targets
 def _go_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameter_declaration", "variadic_parameter_declaration"}:
-        names = [child for child in node.named_children if child.type == "identifier"]
-        return _flag([] if _is_go_receiver(node) else names)
+        return _flag([child for child in node.named_children if child.type == "identifier"])
     if kind in {"short_var_declaration", "range_clause"}:
         return _flag(_pattern_idents(node.child_by_field_name("left")))
     if kind == "var_spec":
@@ -133,12 +179,22 @@ def _python_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     return _pattern_idents(child)
 
 
-# [L2] `with ... as name` alias (except-handler aliases are not bindings of interest)
+# [L2] `with ... as name` or `except ... as name` alias (the bound name of either form)
 def _python_with_alias(node: TreeSitterNode) -> list[Binding]:
     owner = node.parent.parent if node.parent is not None else None
-    if owner is None or owner.type != "with_item":
+    if owner is None or owner.type not in ALIAS_OWNERS:
         return []
     return _flag(_pattern_idents(node.named_children[0] if node.named_children else None))
+
+
+# [L2] Whether one Python assignment declares a generic type parameter (`T = TypeVar("T")`)
+def _is_type_param_declaration(node: TreeSitterNode) -> bool:
+    right = node.child_by_field_name("right")
+    if node.type != "assignment" or right is None or right.type != "call":
+        return False
+    callee = right.child_by_field_name("function")
+    text = (callee.text or b"").decode("utf-8", errors="replace") if callee is not None else ""
+    return text.rsplit(".", 1)[-1] in TYPE_PARAM_CALLS
 
 
 # [L2] Identifier Leaves Of One TS/JS Formal Parameter
@@ -146,6 +202,20 @@ def _js_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     if child.type in {"required_parameter", "optional_parameter"}:
         return _pattern_idents(child.child_by_field_name("pattern"))
     return _pattern_idents(child)
+
+
+# [L2] The Plain Identifier A TS/JS Declarator Or For-In Statement Binds (destructuring excluded)
+def _js_plain_identifier(node: TreeSitterNode) -> list[TreeSitterNode]:
+    name = node.child_by_field_name("name" if node.type == "variable_declarator" else "left")
+    return [name] if name is not None and name.type == "identifier" else []
+
+
+# [L2] Pattern Of One Rust Match Arm (first child of its `match_pattern` wrapper; guards excluded)
+def _rust_arm_pattern(arm: TreeSitterNode) -> TreeSitterNode | None:
+    pattern = arm.child_by_field_name("pattern")
+    if pattern is None or pattern.type != "match_pattern":
+        return pattern
+    return pattern.named_children[0] if pattern.named_children else None
 
 
 # [L3] Identifier Leaves Bound By A Destructuring Or Plain Pattern
@@ -156,6 +226,9 @@ def _pattern_idents(node: TreeSitterNode | None) -> list[TreeSitterNode]:
         return [node]
     if node.type in WRAPPED_FIELD:
         return _pattern_idents(node.child_by_field_name(WRAPPED_FIELD[node.type]))
+    if node.type == "tuple_struct_pattern":
+        # Rust `Some(n)`: the constructor path (first named child) is not a binding
+        return [leaf for child in node.named_children[1:] for leaf in _pattern_idents(child)]
     if node.type not in PASS_THROUGH:
         return []
     return [leaf for child in node.named_children for leaf in _pattern_idents(child)]
@@ -164,16 +237,6 @@ def _pattern_idents(node: TreeSitterNode | None) -> list[TreeSitterNode]:
 # [L3] Mark Pattern Leaves With The Loop-Target Vague-Name Exemption Flag
 def _flag(leaves: list[TreeSitterNode], *, exempt: bool = False) -> list[Binding]:
     return [(leaf, exempt) for leaf in leaves]
-
-
-# [L3] Whether A Go parameter declaration is the method receiver
-def _is_go_receiver(node: TreeSitterNode) -> bool:
-    parent = node.parent
-    owner = parent.parent if parent is not None else None
-    if parent is None or owner is None or owner.type != "method_declaration":
-        return False
-    receiver = owner.child_by_field_name("receiver")
-    return receiver is not None and receiver.start_byte == parent.start_byte
 
 
 # [L3] An arrow function or the formal parameters owned by a function expression

@@ -275,7 +275,7 @@ class Llm03NamesTests(unittest.TestCase):
         )
         self.assertEqual(_run(type_only, "types.ts", rules), ())
 
-    def test_rust_self_exempt_and_go_receiver_exempt(self) -> None:
+    def test_rust_self_exempt_and_go_receiver_flagged(self) -> None:
         rules = _rules_of("llm03_names")
         rust = (
             "impl Worker {\n"
@@ -298,7 +298,11 @@ class Llm03NamesTests(unittest.TestCase):
         )
         self.assertEqual(
             _keys(_run(go, "srv.go", rules)),
-            [(3, "LLM-03", "vague-name"), (4, "LLM-03", "vague-name")],
+            [
+                (3, "LLM-03", "single-char"),
+                (3, "LLM-03", "vague-name"),
+                (4, "LLM-03", "vague-name"),
+            ],
         )
 
     def test_swift_params_and_locals(self) -> None:
@@ -1119,12 +1123,12 @@ class ExpressionArrowTests(unittest.TestCase):
     def test_expression_bodied_const_arrow_is_scanned_without_duplicates(self) -> None:
         escape = _rules_of("canon03_escape")
         names = _rules_of("llm03_names")
-        expr = "export const f = (data: any) => data;\n"
+        expr = "export const scale = (data: any) => data;\n"
         self.assertEqual([entry.line for entry in _run(expr, "a.ts", escape)], [1])
         self.assertEqual(_keys(_run(expr, "a.ts", names)), [(1, "LLM-03", "vague-name")])
-        clean = "export const f = (value: number): number => value;\n"
+        clean = "export const scale = (value: number): number => value;\n"
         self.assertEqual(_run(clean, "a.ts", (*escape, *names)), ())
-        block_body = "export const f = (data: any) => {\n  return data;\n};\n"
+        block_body = "export const scale = (data: any) => {\n  return data;\n};\n"
         self.assertEqual(len(_run(block_body, "a.ts", escape)), 1)
         self.assertEqual(len(_run(block_body, "a.ts", names)), 1)
 
