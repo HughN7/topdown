@@ -7,10 +7,10 @@ import unittest
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import FunctionEntry, ParsedBlock
-from topdown.core.test_detect import glob_match, is_test_item, is_test_path
+from topdown.core.testing_scope import glob_match, is_test_item, is_test_path
 
 
-class TestDetectTests(unittest.TestCase):
+class TestingScopeTests(unittest.TestCase):
     def _cfg(self, toml_text: str = "") -> TopdownConfig:
         cfg, err = load_config_from_toml(toml_text, "")
         self.assertIsNone(err)
@@ -79,3 +79,28 @@ class TestDetectTests(unittest.TestCase):
         self.assertTrue(glob_match("tests/**", "tests/a/b.rs"))
         self.assertFalse(glob_match("tests/**", "src/tests.rs"))
         self.assertFalse(glob_match("*.rs", "a/b.rs"))
+
+    def test_rust_attr_does_not_leak_to_next_item(self) -> None:
+        source = "#[test] fn a() {}\nfn b() {}\n"
+        block, entry = self._block_and_entry(source, "src/lib.rs", "a")
+        self.assertTrue(is_test_item(block, entry))
+        block, entry = self._block_and_entry(source, "src/lib.rs", "b")
+        self.assertFalse(is_test_item(block, entry))
+
+    def test_swift_attr_does_not_leak_to_next_item(self) -> None:
+        source = "import Testing\n@Test func a() {}\nfunc b() {}\n"
+        block, entry = self._block_and_entry(source, "App/Login.swift", "a")
+        self.assertTrue(is_test_item(block, entry))
+        block, entry = self._block_and_entry(source, "App/Login.swift", "b")
+        self.assertFalse(is_test_item(block, entry))
+
+    def test_rust_multiline_and_blank_line_attr(self) -> None:
+        source = '#[tokio::test(\n    flavor = "multi_thread"\n)]\nasync fn t() {}\n'
+        block, entry = self._block_and_entry(source, "src/lib.rs", "t")
+        self.assertTrue(is_test_item(block, entry))
+        block, entry = self._block_and_entry("#[test]\n\nfn t() {}\n", "src/lib.rs", "t")
+        self.assertTrue(is_test_item(block, entry))
+
+    def test_rust_bench_attr(self) -> None:
+        block, entry = self._block_and_entry("#[bench]\nfn b() {}\n", "benches/perf.rs", "b")
+        self.assertTrue(is_test_item(block, entry))

@@ -12,8 +12,8 @@ from topdown.core.ts_node import TreeSitterNode
 
 _GLOB_TOKEN = re.compile(r"\*\*/|/\*\*$|\*\*|\*|\?|.")
 _GLOB_REGEX = {"**/": "(?:.*/)?", "/**": "/.*", "**": ".*", "*": "[^/]*", "?": "[^/]"}
-_ATTR_NAME = re.compile(r"(?:#\[|@)\s*(?:\w+\s*::\s*)*(\w+)")
-_ATTR_LEADS = ("#[", "@")
+_ATTR_NAME = re.compile(r"[#\[@\s]*(?:\w+\s*::\s*)*(\w+)")
+_RUST_SKIPPED_SIBLINGS = frozenset({"line_comment", "block_comment"})
 _WORD = re.compile(r"\w+")
 
 
@@ -49,19 +49,19 @@ def _built_in_test_path(rel_posix: str) -> bool:
 def _rust_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
     if entry.start_line in block.cfg_test_lines:
         return True
-    return _has_test_attr(block.raw_lines, entry.start_line, adapter.test_item_attrs)
+    return _has_test_attr(_rust_attr_nodes(entry.node), adapter.test_item_attrs)
 
 
 # [L1] Swift Test Item: Preceded By @Test/@Suite, Or Enclosing Type Inherits XCTestCase/@Suite
 def _swift_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
-    if _has_test_attr(block.raw_lines, entry.start_line, adapter.test_item_attrs):
+    if _has_test_attr(_swift_attr_nodes(entry.node), adapter.test_item_attrs):
         return True
     container = _enclosing_type(entry.node)
     if container is None:
         return False
     if _type_header_words(block.source_bytes, container) & set(adapter.test_container_bases):
         return True
-    return _has_test_attr(block.raw_lines, container.start_point[0] + 1, adapter.test_item_attrs)
+    return _has_test_attr(_swift_attr_nodes(container), adapter.test_item_attrs)
 
 
 # [L2] Nearest Enclosing Swift Type Declaration Node, If Any
@@ -78,9 +78,9 @@ def _type_header_words(source_bytes: bytes, node: TreeSitterNode) -> set[str]:
     return set(_WORD.findall(header.decode("utf-8", errors="replace")))
 
 
-# [L2] Does An Item Carry One Of The Named Attributes (Its Own Line Or Attribute Lines Above)
-def _has_test_attr(raw_lines: tuple[str, ...], line: int, attrs: tuple[str, ...]) -> bool:
-    return any(name in attrs for name in _attr_names_at(raw_lines, line))
+# [L2] Does Any Attribute Node Carry One Of The Named Test Attributes
+def _has_test_attr(attr_nodes: list[TreeSitterNode], attrs: tuple[str, ...]) -> bool:
+    return any(_attr_name(node) in attrs for node in attr_nodes)
 
 
 # [L2] Match A Repo-Relative Path Against Any Glob In The Sequence
@@ -88,18 +88,37 @@ def _matches_any(patterns: tuple[str, ...], rel_posix: str) -> bool:
     return any(glob_match(pattern, rel_posix) for pattern in patterns)
 
 
-# [L3] Attribute Names On An Item's Own Line And On The Attribute Lines Directly Above It
-def _attr_names_at(raw_lines: tuple[str, ...], line: int) -> list[str]:
-    names = _ATTR_NAME.findall(raw_lines[line - 1])
-    idx = line - 2
-    while idx >= 0:
-        text = raw_lines[idx].lstrip()
-        if text.startswith(_ATTR_LEADS):
-            names.extend(_ATTR_NAME.findall(text))
-        elif not text.startswith("//"):
+# [L2] Rust attribute_item Siblings Directly Above A Function (Comments Skipped)
+def _rust_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
+    parent = node.parent
+    if parent is None:
+        return []
+    above = [child for child in parent.named_children if child.start_byte < node.start_byte]
+    attrs: list[TreeSitterNode] = []
+    for sibling in reversed(above):
+        if sibling.type in _RUST_SKIPPED_SIBLINGS:
+            continue
+        if sibling.type != "attribute_item":
             break
-        idx -= 1
-    return names
+        attrs.append(sibling)
+    return attrs
+
+
+# [L2] Swift Attribute Nodes In A Declaration's Modifiers (@Test, @Suite, @MainActor, ...)
+def _swift_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
+    return [
+        attr
+        for modifiers in node.named_children
+        if modifiers.type == "modifiers"
+        for attr in modifiers.named_children
+        if attr.type == "attribute"
+    ]
+
+
+# [L3] Attribute Name Of An attribute_item Or Swift attribute Node (`tokio::test(...)` Gives test)
+def _attr_name(node: TreeSitterNode) -> str | None:
+    match = _ATTR_NAME.match((node.text or b"").decode("utf-8", errors="replace"))
+    return match.group(1) if match else None
 
 
 # [L3] Match A Path Against A Glob (`**/` Spans Zero Or More Directories; `*` Stays In One)
