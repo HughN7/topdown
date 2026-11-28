@@ -5,21 +5,21 @@ build-backend = "hatchling.build"
 [project]
 name = "topdown-arch"
 version = "0.6.0"
-description = "Universal tree-sitter AST engine and opt-in boundary checker for Topdown"
+description = "Universal tree-sitter AST engine and architecture checker for Topdown"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
-    "typer>=0.12.0",
+    "typer>=0.15.4",
     "questionary>=2.0.0",
-    "tree-sitter>=0.23.0",
-    "tree-sitter-python",
-    "tree-sitter-typescript",
-    "tree-sitter-javascript",
-    "tree-sitter-rust",
-    "tree-sitter-go",
-    "tree-sitter-swift",
-    "tree-sitter-svelte",
+    "tree-sitter>=0.25.0",
+    "tree-sitter-python>=0.23.0",
+    "tree-sitter-typescript>=0.23.0",
+    "tree-sitter-javascript>=0.23.0",
+    "tree-sitter-rust>=0.23.0",
+    "tree-sitter-go>=0.23.0",
+    "tree-sitter-swift>=0.7.4",
+    "tree-sitter-svelte>=1.0.0",
 ]
 
 [project.optional-dependencies]

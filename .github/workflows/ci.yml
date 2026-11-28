@@ -8,6 +8,10 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -15,7 +19,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -50,3 +54,41 @@ jobs:
 
       - name: Verify examples
         run: python examples/verify_examples.py
+
+  # Installs ONLY the declared runtime dependencies (no dev extra, so tree-sitter-language-pack
+  # cannot mask a broken or ABI-incompatible grammar wheel) at the newest and the oldest allowed
+  # versions, then smoke-checks every grammar and runs the black-box conformance suite.
+  declared-deps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+        resolution: ["highest", "lowest-direct"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install declared dependencies only
+        run: |
+          python -m pip install --upgrade pip uv
+          uv venv .decl-venv
+          uv pip install --python .decl-venv/bin/python --resolution ${{ matrix.resolution }} .
+
+      - name: Grammar smoke check (wheels only, no language-pack)
+        run: |
+          set -o pipefail
+          if .decl-venv/bin/python -c "import tree_sitter_language_pack" 2>/dev/null; then
+            echo "tree-sitter-language-pack must not be installed in this job"; exit 1
+          fi
+          .decl-venv/bin/topdown doctor | tee doctor.txt
+          test "$(grep -c "wheel tree_sitter" doctor.txt)" -ge 8
+          ! grep -E "^\[(FAIL|ERROR)" doctor.txt
+
+      - name: Conformance suite against the installed CLI
+        run: TOPDOWN_CONFORMANCE_CMD="$PWD/.decl-venv/bin/topdown" .decl-venv/bin/python -m unittest tests.conformance.test_conformance

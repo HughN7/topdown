@@ -8,7 +8,7 @@ description: Use when reviewing PRs, auditing legacy codebases for Topdown compl
 Execute this 5-step audit deterministically and cite concrete file/line evidence for every finding:
 
 1. **Automated Structural & Boundary Check:**
-   - Run `topdown --changed=<base> --json` on PRs/branches (or `topdown <src> --json` for full audits) to collect `CANON-*`, `LLM-*`, and opt-in `CANON-02` boundary violations.
+   - Run `topdown --changed=<base> --json .` on PRs/branches (or `topdown <src> --json` for full audits) to collect `CANON-*`, `LLM-*`, and opt-in `CANON-02` boundary violations.
 2. **Cross-Boundary X-Ray:**
    - Run `topdown --xray <target>` on touched modules to inspect `[io]` imports, `await_lines`, `error_sites`, and `unknown_edges` / `module_unknown_edges`.
 3. **Load-Calibrated Complexity, Dead Code & Review-Loop Circuit Breaker:**
