@@ -1,0 +1,278 @@
+{
+ "suite": "baseline",
+ "cases": [
+  {
+   "id": "baseline-write",
+   "description": "--write-baseline records entries with line numbers stripped from message keys.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 1 baseline entries"
+     ],
+     "file_json": {
+      "bl.json": {
+       "entries": [
+        {
+         "path": "src/order.py",
+         "rule": "CANON-01",
+         "count": 1
+        }
+       ]
+      }
+     },
+     "file_not_regex": {
+      "bl.json": [
+       "line \\d+"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "baseline-suppresses-preexisting",
+   "description": "--baseline suppresses recorded violations: exit 0, baseline_suppressed = 1.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 1 baseline entries"
+     ],
+     "file_json": {
+      "bl.json": {
+       "entries": [
+        {
+         "path": "src/order.py",
+         "rule": "CANON-01",
+         "count": 1
+        }
+       ]
+      }
+     },
+     "file_not_regex": {
+      "bl.json": [
+       "line \\d+"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "--baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "json": {
+      "baseline_suppressed": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "baseline-survives-line-shift",
+   "description": "Line-stripped keys: shifting lines does not resurrect baselined violations.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 1 baseline entries"
+     ],
+     "file_json": {
+      "bl.json": {
+       "entries": [
+        {
+         "path": "src/order.py",
+         "rule": "CANON-01",
+         "count": 1
+        }
+       ]
+      }
+     },
+     "file_not_regex": {
+      "bl.json": [
+       "line \\d+"
+      ]
+     }
+    },
+    {
+     "write_files": {
+      "src/order.py": "# padding\n# padding\n# padding\ndef leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "--baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "json": {
+      "baseline_suppressed": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "baseline-reports-new-violations",
+   "description": "Only new violations (beyond the baseline) are reported.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 1 baseline entries"
+     ],
+     "file_json": {
+      "bl.json": {
+       "entries": [
+        {
+         "path": "src/order.py",
+         "rule": "CANON-01",
+         "count": 1
+        }
+       ]
+      }
+     },
+     "file_not_regex": {
+      "bl.json": [
+       "line \\d+"
+      ]
+     }
+    },
+    {
+     "write_files": {
+      "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n\n\ndef leaf_two() -> int:\n    return 2\n\n\ndef caller_two() -> int:\n    return leaf_two()\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "--baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/order.py",
+       "line": null,
+       "rule": "CANON-01",
+       "category": null,
+       "message_contains": "caller_two"
+      }
+     ],
+     "violation_count": 1
+    }
+   ]
+  },
+  {
+   "id": "baseline-receipt-ratchet-row",
+   "description": "--baseline --receipt shows the Baseline Ratchet row.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 1 baseline entries"
+     ],
+     "file_json": {
+      "bl.json": {
+       "entries": [
+        {
+         "path": "src/order.py",
+         "rule": "CANON-01",
+         "count": 1
+        }
+       ]
+      }
+     },
+     "file_not_regex": {
+      "bl.json": [
+       "line \\d+"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--baseline",
+      "bl.json",
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "| **Baseline Ratchet** | Active | 1 preexisting suppressed, 0 new |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "baseline-missing-file-exits-2",
+   "description": "--baseline pointing at a missing file exits 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--baseline",
+      "nosuch.json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "nosuch.json"
+     ]
+    }
+   ]
+  }
+ ]
+}

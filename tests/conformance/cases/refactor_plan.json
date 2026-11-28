@@ -1,0 +1,179 @@
+{
+ "suite": "refactor_plan",
+ "cases": [
+  {
+   "id": "refactor-plan-json-cycle",
+   "description": "--refactor-plan --json detects an import cycle (Tarjan SCC) and marks queue entries.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/alpha.py": "import beta\n\n\ndef alpha_fn() -> int:\n    return beta.beta_fn()\n",
+    "src/beta.py": "import alpha\n\n\ndef beta_fn() -> int:\n    return alpha.alpha_fn()\n",
+    "src/solo.py": "def solo() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--refactor-plan",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "json": {
+      "summary": {
+       "files": 3,
+       "cycles": 1,
+       "total_violations": 0
+      },
+      "cycles": [
+       {
+        "id": "cycle-1",
+        "files": [
+         "src/alpha.py",
+         "src/beta.py"
+        ]
+       }
+      ],
+      "queue": [
+       {
+        "path": "src/alpha.py",
+        "in_cycle": true,
+        "cycle_id": "cycle-1",
+        "local_deps": [
+         "src/beta.py"
+        ],
+        "violations_count": 0
+       },
+       {
+        "path": "src/beta.py",
+        "in_cycle": true,
+        "cycle_id": "cycle-1",
+        "local_deps": [
+         "src/alpha.py"
+        ]
+       },
+       {
+        "path": "src/solo.py",
+        "in_cycle": false,
+        "cycle_id": null
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "refactor-plan-text-cycle",
+   "description": "--refactor-plan text names cycles and phases.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/alpha.py": "import beta\n\n\ndef alpha_fn() -> int:\n    return beta.beta_fn()\n",
+    "src/beta.py": "import alpha\n\n\ndef beta_fn() -> int:\n    return alpha.alpha_fn()\n",
+    "src/solo.py": "def solo() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--refactor-plan",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "Cycles:",
+      "cycle-1: src/alpha.py, src/beta.py",
+      "[Phase 0]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "refactor-plan-json-dag-phases",
+   "description": "Acyclic imports: dependencies are scheduled in an earlier phase.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/top.py": "import util\n\n\ndef top_fn() -> int:\n    return util.util_fn()\n",
+    "src/util.py": "def util_fn() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--refactor-plan",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "json": {
+      "summary": {
+       "files": 2,
+       "phases": 2,
+       "cycles": 0
+      },
+      "cycles": [],
+      "queue": [
+       {
+        "path": "src/util.py",
+        "phase": 0,
+        "local_deps": []
+       },
+       {
+        "path": "src/top.py",
+        "phase": 1,
+        "local_deps": [
+         "src/util.py"
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "refactor-plan-counts-violations",
+   "description": "violations_count / violations_by_rule are populated per queue entry.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--refactor-plan",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "json": {
+      "summary": {
+       "total_violations": 1
+      },
+      "queue": [
+       {
+        "path": "src/order.py",
+        "violations_count": 1,
+        "violations_by_rule": {
+         "CANON-01": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "refactor-plan-missing-path-exit-2",
+   "description": "--refactor-plan on a missing path exits 2 without a traceback.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "--refactor-plan",
+      "nosuch"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "not found"
+     ]
+    }
+   ]
+  }
+ ]
+}

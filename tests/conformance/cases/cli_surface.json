@@ -1,0 +1,271 @@
+{
+ "suite": "cli_surface",
+ "cases": [
+  {
+   "id": "cli-help",
+   "description": "--help documents usage and the check subcommand (spine).",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "--help"
+     ],
+     "exit_code": 0,
+     "stdout_regex": [
+      "Usage",
+      "check"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-help-lists-wave6-subcommands",
+   "description": "--help lists config, init and doctor subcommands.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "--help"
+     ],
+     "exit_code": 0,
+     "stdout_regex": [
+      "config",
+      "init",
+      "doctor"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-check-help-lists-flags",
+   "description": "check --help documents every mode flag.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--help"
+     ],
+     "exit_code": 0,
+     "stdout_regex": [
+      "--json",
+      "--outline",
+      "--xray",
+      "--receipt",
+      "--refactor-plan",
+      "--changed",
+      "--baseline",
+      "--write-baseline",
+      "--config"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-version",
+   "description": "--version prints 'topdown <semver>' and exits 0.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "--version"
+     ],
+     "exit_code": 0,
+     "stdout_regex": [
+      "^topdown \\d+\\.\\d+\\.\\d+"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-clean-exit-0-text",
+   "description": "Clean file: exit 0 and a '0 violations' summary on stderr.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "src/clean.py"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "0 violations"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-clean-exit-0-json",
+   "description": "Clean file with --json: exit 0 and empty violations array.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src/clean.py"
+     ],
+     "exit_code": 0,
+     "json": {
+      "violations": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "cli-check-subcommand-equals-bare",
+   "description": "'topdown check X' and 'topdown X' behave identically.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "json": {
+      "violations": []
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "json": {
+      "violations": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "cli-violation-exit-1-text",
+   "description": "Violations: exit 1, 'path:line: [RULE] message' lines, violation count on stderr.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "src/order.py"
+     ],
+     "exit_code": 1,
+     "stdout_regex": [
+      "order\\.py:5: \\[CANON-01\\] "
+     ],
+     "stderr_contains": [
+      "1 violations"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-violation-json-shape",
+   "description": "--json violations carry path, line, rule, category, message, confidence.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/arity.py": "def combine(first: int, second: int, third: int, fourth: int) -> int:\n    return first + second + third + fourth\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src/arity.py"
+     ],
+     "exit_code": 1,
+     "violation_keys": [
+      "path",
+      "line",
+      "rule",
+      "category",
+      "message",
+      "confidence"
+     ],
+     "violations": [
+      {
+       "path": "src/arity.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-text-category-label",
+   "description": "Text output labels categorised rules as [RULE/category].",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/arity.py": "def combine(first: int, second: int, third: int, fourth: int) -> int:\n    return first + second + third + fourth\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "src/arity.py"
+     ],
+     "exit_code": 1,
+     "stdout_regex": [
+      "arity\\.py:1: \\[CANON-03/arity\\] "
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-missing-path-exit-2",
+   "description": "Nonexistent path exits 2 with a message.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "nosuch.py"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "not found"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-unknown-flag-exit-2",
+   "description": "Unknown option exits 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--bogus",
+      "src"
+     ],
+     "exit_code": 2
+    }
+   ]
+  },
+  {
+   "id": "cli-no-args-prints-usage",
+   "description": "Bare 'topdown' prints usage rather than crashing.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [],
+     "output_regex": [
+      "Usage"
+     ]
+    }
+   ]
+  }
+ ]
+}

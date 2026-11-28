@@ -1,0 +1,416 @@
+{
+ "suite": "typescript",
+ "cases": [
+  {
+   "id": "ts-clean",
+   "description": "Well-formed tiered TS module is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.ts": "// [L0] Entry\nexport function entry(count: number): number {\n  return helper(count);\n}\n\n// [L3] Leaf\nfunction helper(count: number): number {\n  return count + 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "ts-canon01-order",
+   "description": "CANON-01 order in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.ts": "function leaf(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return leaf();\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/order.ts",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-arity",
+   "description": "CANON-03/arity in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/arity.ts": "export function combine(first: number, second: number, third: number, fourth: number): number {\n  return first + second + third + fourth;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/arity.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-state-candidate",
+   "description": "CANON-03/state-candidate: isLoading + isFailed on an interface.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/state.ts": "export interface JobState {\n  isLoading: boolean;\n  isFailed: boolean;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/state.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/state-candidate"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-type-laundering",
+   "description": "CANON-03/type-laundering: 'as unknown as T' chained cast.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/launder.ts": "export function launder(value: string): number {\n  return value as unknown as number;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/launder.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/type-laundering"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-tuple-width",
+   "description": "CANON-03/tuple-width in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/tuples.ts": "export function wide(): [number, number, number, number, number, number] {\n  return [1, 2, 3, 4, 5, 6];\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/tuples.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/tuple-width"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-generic-depth",
+   "description": "CANON-03/generic-depth in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/generics.ts": "export function deep(values: Array<Array<Array<Array<number>>>>): number {\n  return values.length;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/generics.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "generic-depth"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/generic-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon03-escape-bag",
+   "description": "CANON-03/escape-bag: Record<string, unknown> and any.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bag.ts": "export function load(payload: Record<string, unknown>): any {\n  return payload;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/bag.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon05-nested-ternary",
+   "description": "CANON-05/nested-ternary in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/tern.ts": "export function pick(left: number, right: number): string {\n  return left > 0 ? \"x\" : right > 0 ? \"y\" : \"z\";\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/tern.ts",
+       "line": 2,
+       "rule": "CANON-05",
+       "category": "nested-ternary"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nested-ternary"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-canon05-nesting",
+   "description": "CANON-05/nesting-depth in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nest.ts": "export function nest(items: number[]): number {\n  let total = 0;\n  for (const item of items) {\n    if (item > 0) {\n      for (const other of items) {\n        if (other > item) {\n          total += other;\n        }\n      }\n    }\n  }\n  return total;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/nest.ts",
+       "line": 1,
+       "rule": "CANON-05",
+       "category": "nesting-depth"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nesting-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-llm02-empty-catch",
+   "description": "LLM-02/empty-catch in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.ts": "export function risky(): void {\n  try {\n    JSON.parse(\"{\");\n  } catch (error) {\n  }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/err.ts",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-llm03-vague-name",
+   "description": "LLM-03/vague-name in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/names.ts": "export function run(data: number): number {\n  return data;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.ts",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ],
+     "rules_exact": [
+      "LLM-03/vague-name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-llm03-single-char",
+   "description": "LLM-03/single-char in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/names.ts": "export function run(count: number): number {\n  let total = 0;\n  for (let i = 0; i < count; i += 1) {\n    total += i;\n  }\n  return total;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.ts",
+       "line": 3,
+       "rule": "LLM-03",
+       "category": "single-char"
+      }
+     ],
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.ts": "// TODO: fix this later\nexport function todo(): number {\n  return 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/todo.ts",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ts-llm07-test-branching",
+   "description": "LLM-07/test-branching: NODE_ENV === 'test' in TS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/runtime.ts": "export function mode(): string {\n  if (process.env.NODE_ENV === \"test\") {\n    return \"test\";\n  }\n  return \"prod\";\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/runtime.ts",
+       "line": 2,
+       "rule": "LLM-07",
+       "category": "test-branching"
+      }
+     ],
+     "rules_exact": [
+      "LLM-07/test-branching"
+     ]
+    }
+   ]
+  }
+ ]
+}

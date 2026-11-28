@@ -1,0 +1,415 @@
+{
+ "suite": "rules_config",
+ "cases": [
+  {
+   "id": "cfg-zero-config-default-on",
+   "description": "No topdown.toml: every AST rule is ON by default (LLM-03 fires).",
+   "files": {
+    "src/names.py": "def run(data: int) -> int:\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.py",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-tier-tags-required-by-default",
+   "description": "Default require_tier_tags = true: multi-tier module without signposts is flagged on each top-level function.",
+   "files": {
+    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count)\n\n\ndef middle(count: int) -> int:\n    return helper(count)\n\n\ndef helper(count: int) -> int:\n    return count\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/mod.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": null
+      },
+      {
+       "path": "src/mod.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      },
+      {
+       "path": "src/mod.py",
+       "line": 9,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-tier-tags-opt-out",
+   "description": "[thresholds] require_tier_tags = false removes the signpost requirement.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n",
+    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count)\n\n\ndef middle(count: int) -> int:\n    return helper(count)\n\n\ndef helper(count: int) -> int:\n    return count\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "cfg-disable-parent-rule",
+   "description": "[rules] \"LLM-03\" = false disables the whole rule family.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "cfg-disable-category-keeps-sibling",
+   "description": "Disabling LLM-03/single-char keeps LLM-03/vague-name active.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03/single-char\" = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.py",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ],
+     "rules_exact": [
+      "LLM-03/vague-name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-category-overrides-parent",
+   "description": "Explicit RULE/category = true beats RULE = false (cascade).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"CANON-05\" = false\n\"CANON-05/nested-fn\" = true\n",
+    "src/mod.py": "def outer() -> int:\n    def inner() -> int:\n        return 1\n\n    return inner() if True else (2 if False else 3)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/mod.py",
+       "line": 2,
+       "rule": "CANON-05",
+       "category": "nested-fn"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nested-fn"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-unknown-rule-key-exits-2",
+   "description": "Unknown [rules] key fails loudly with exit 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"CANON-99\" = false\n",
+    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "CANON-99"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-invalid-toml-exits-2",
+   "description": "Malformed topdown.toml exits 2 with a clear message.",
+   "files": {
+    "topdown.toml": "this is = = not toml [\n",
+    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "."
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "Invalid topdown.toml"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-threshold-max-function-lines",
+   "description": "[thresholds] max_function_lines raises the function length ceiling.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\nmax_function_lines = 100\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "cfg-threshold-max-module-functions",
+   "description": "[thresholds] max_module_functions raises the module function ceiling.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\nmax_module_functions = 20\n",
+    "src/many.py": {
+     "generate": {
+      "header": "",
+      "line": "def fn_{i}() -> int:\n    return {i}\n\n\n",
+      "count": 16,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "cfg-threshold-max-module-code-lines",
+   "description": "[thresholds] max_module_code_lines tightens the code-line ceiling.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\nmax_module_code_lines = 10\n",
+    "src/big.py": "VALUE_0 = 0\nVALUE_1 = 1\nVALUE_2 = 2\nVALUE_3 = 3\nVALUE_4 = 4\nVALUE_5 = 5\nVALUE_6 = 6\nVALUE_7 = 7\nVALUE_8 = 8\nVALUE_9 = 9\nVALUE_10 = 10\nVALUE_11 = 11\nVALUE_12 = 12\nVALUE_13 = 13\nVALUE_14 = 14\nVALUE_15 = 15\nVALUE_16 = 16\nVALUE_17 = 17\nVALUE_18 = 18\nVALUE_19 = 19\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/big.py",
+       "line": null,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-explicit-config-flag",
+   "description": "--config <file> selects an alternate config.",
+   "files": {
+    "alt.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "--config",
+      "alt.toml",
+      "src"
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    },
+    {
+     "argv": [
+      "--json",
+      "--config",
+      "nosuch.toml",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "nosuch.toml"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-exclude-dirs",
+   "description": "exclude_dirs removes directories from scanning.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\nexclude_dirs = [\"gen\"]\n",
+    "gen/bad.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
+    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "cfg-test-files-exempt",
+   "description": "Test files are exempt from LLM-07 test-branching.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "tests/test_mode.py": "import os\n\n\ndef mode() -> str:\n    if os.environ.get(\"PYTEST_CURRENT_TEST\"):\n        return \"test\"\n    return \"prod\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "cfg-unsupported-extension-in-dir-ignored",
+   "description": "Unsupported extensions inside a scanned directory are skipped; explicitly passing one exits 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n",
+    "src/README.txt": "notes\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "src/README.txt"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "Unsupported"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-determinism-and-ordering",
+   "description": "Output is deterministic and violations are sorted by (path, line).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/b_order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
+    "src/a_order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
+    "src/c_todo.py": "# TODO: fix this later\ndef todo() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations_sorted": true,
+     "repeat_identical": true,
+     "violations": [
+      {
+       "path": "src/a_order.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      },
+      {
+       "path": "src/b_order.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      },
+      {
+       "path": "src/c_todo.py",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,295 @@
+{
+ "suite": "go_swift",
+ "cases": [
+  {
+   "id": "go-clean",
+   "description": "Well-formed tiered Go file is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.go": "package clean\n\n// [L0] Entry\nfunc Entry(count int) int {\n\treturn helper(count)\n}\n\n// [L3] Leaf\nfunc helper(count int) int {\n\treturn count + 1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "go-canon01-order",
+   "description": "CANON-01 order in Go.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.go": "package order\n\nfunc leaf() int {\n\treturn 1\n}\n\nfunc caller() int {\n\treturn leaf()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/order.go",
+       "line": 7,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "go-canon03-state-candidate",
+   "description": "CANON-03/state-candidate on a Go struct.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/state.go": "package state\n\ntype Job struct {\n\tIsLoading bool\n\tIsFailed  bool\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/state.go",
+       "line": 3,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/state-candidate"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "go-canon03-escape-bag",
+   "description": "CANON-03/escape-bag: map[string]any.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bag.go": "package bag\n\nfunc Load(payload map[string]any) map[string]any {\n\treturn payload\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/bag.go",
+       "line": 3,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "go-canon05-nesting",
+   "description": "CANON-05/nesting-depth in Go.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nest.go": "package nest\n\nfunc Nest(items []int) int {\n\ttotal := 0\n\tfor _, item := range items {\n\t\tif item > 0 {\n\t\t\tfor _, other := range items {\n\t\t\t\tif other > item {\n\t\t\t\t\ttotal += other\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\treturn total\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/nest.go",
+       "line": 3,
+       "rule": "CANON-05",
+       "category": "nesting-depth"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nesting-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "go-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo in Go.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.go": "package todo\n\n// TODO: fix this later\nfunc Todo() int {\n\treturn 1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/todo.go",
+       "line": 3,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-clean",
+   "description": "Well-formed tiered Swift file is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Clean.swift": "// [L0] Entry\nfunc entry(count: Int) -> Int {\n    return helper(count: count)\n}\n\n// [L3] Leaf\nfunc helper(count: Int) -> Int {\n    return count + 1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "swift-canon01-order",
+   "description": "CANON-01 order in Swift.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Order.swift": "func leaf() -> Int {\n    return 1\n}\n\nfunc caller() -> Int {\n    return leaf()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Order.swift",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-canon03-escape-bag",
+   "description": "CANON-03/escape-bag: [String: Any].",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Bag.swift": "func load(payload: [String: Any]) -> [String: Any] {\n    return payload\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Bag.swift",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-llm02-empty-catch",
+   "description": "LLM-02/empty-catch: empty catch block in Swift.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Err.swift": "func risky() {\n    do {\n        try work()\n    } catch {\n    }\n}\n\nfunc work() throws {\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Err.swift",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo in Swift.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Todo.swift": "// TODO: fix this later\nfunc todo() -> Int {\n    return 1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Todo.swift",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  }
+ ]
+}

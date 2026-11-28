@@ -1,0 +1,131 @@
+{
+ "suite": "receipt",
+ "cases": [
+  {
+   "id": "receipt-clean",
+   "description": "Clean receipt: PASS rows, exit 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "## Topdown Verification Receipt",
+      "| Check | Status | Details |",
+      "| **Structural Compliance** | PASS |",
+      "Boundary Integrity (`CANON-02`)",
+      "| **Not Statically Verified** | Advisory |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "receipt-violation",
+   "description": "Violating receipt: FAIL, Violations section, exit 1 (legacy: receipt exits 1 on violations).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 1,
+     "stdout_contains": [
+      "| **Structural Compliance** | FAIL |",
+      "### Violations",
+      "[CANON-01]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "receipt-counts-waivers",
+   "description": "Receipt counts topdown-ignore waivers (AST comments, not docstrings).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waive.py": "def nest(elements: list[int]) -> int:  # topdown-ignore(CANON-05, reason=\"legacy loop\")\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                total += peer\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "| **Override Waivers (`CANON-08`)** | 1 waivers |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "receipt-ignores-waiver-text-in-docstring",
+   "description": "topdown-ignore text inside a docstring is not counted as a waiver.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/doc.py": "def documented() -> int:\n    \"\"\"Mention # topdown-ignore(CANON-05, reason=\"x\") in prose.\"\"\"\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "| **Override Waivers (`CANON-08`)** | 0 waivers |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "receipt-boundary-pass",
+   "description": "Boundary Integrity PASS when pure_dirs is configured and clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\n",
+    "domain/pure.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "domain"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "Boundary Integrity (`CANON-02`)** | PASS |"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "receipt-boundary-fail",
+   "description": "Boundary Integrity FAIL on a CANON-02 violation.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\n",
+    "domain/pure.py": "import sqlite3\n\n\ndef connect() -> object:\n    return sqlite3.connect(\":memory:\")\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "domain"
+     ],
+     "exit_code": 1,
+     "stdout_contains": [
+      "Boundary Integrity (`CANON-02`)** | FAIL |"
+     ]
+    }
+   ]
+  }
+ ]
+}

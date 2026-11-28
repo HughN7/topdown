@@ -1,0 +1,241 @@
+{
+ "suite": "init_doctor",
+ "cases": [
+  {
+   "id": "init-yes-writes-default-on-toml",
+   "description": "init --yes writes active [thresholds], commented [rules]/[boundaries], never invents boundaries, and points at setup/hook/config.",
+   "files": {
+    "src/domain/a.py": "def f() -> int:\n    return 1\n",
+    "src/adapters/b.py": "def g() -> int:\n    return 2\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-skills"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "topdown setup",
+      "topdown hook",
+      "topdown config"
+     ],
+     "stdout_not_contains": [
+      "run_hook.py"
+     ],
+     "file_contains": {
+      "topdown.toml": [
+       "[thresholds]",
+       "[rules]",
+       "max_function_lines = 80",
+       "# pure_dirs",
+       "# shell_dirs"
+      ]
+     },
+     "file_not_regex": {
+      "topdown.toml": [
+       "(?m)^pure_dirs",
+       "(?m)^shell_dirs",
+       "(?m)^exhaustive_dirs"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-explicit-dirs-activate-boundaries",
+   "description": "init --yes --pure-dirs/--shell-dirs activates [boundaries] with exhaustive_dirs = true.",
+   "files": {
+    "src/domain/a.py": "def f() -> int:\n    return 1\n",
+    "src/adapters/b.py": "def g() -> int:\n    return 2\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-skills",
+      "--pure-dirs",
+      "src/domain",
+      "--shell-dirs",
+      "src/adapters"
+     ],
+     "exit_code": 0,
+     "file_regex": {
+      "topdown.toml": [
+       "(?m)^\\[boundaries\\]",
+       "(?m)^pure_dirs = \\[\"src/domain\"\\]",
+       "(?m)^shell_dirs = \\[\"src/adapters\"\\]",
+       "(?m)^exhaustive_dirs = true"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-output-is-valid-config",
+   "description": "The generated topdown.toml parses (config show succeeds) and the repo checks clean.",
+   "files": {
+    "src/domain/a.py": "def f() -> int:\n    return 1\n",
+    "src/adapters/b.py": "def g() -> int:\n    return 2\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-skills"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "show",
+      "--json"
+     ],
+     "exit_code": 0,
+     "json": {
+      "thresholds": {
+       "max_function_lines": 80
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "init-boundaries-enforced-after-init",
+   "description": "Boundaries written by init are enforced by check.",
+   "files": {
+    "src/domain/a.py": "import sqlite3\n\n\ndef connect() -> object:\n    return sqlite3.connect(\":memory:\")\n",
+    "src/adapters/b.py": "def g() -> int:\n    return 2\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-skills",
+      "--pure-dirs",
+      "src/domain",
+      "--shell-dirs",
+      "src/adapters"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/domain/a.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "io-import"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "init-preserves-existing-toml",
+   "description": "init without --force keeps an existing topdown.toml.",
+   "files": {
+    "src/domain/a.py": "def f() -> int:\n    return 1\n",
+    "src/adapters/b.py": "def g() -> int:\n    return 2\n",
+    "topdown.toml": "# mine\nrequire_tier_tags = false\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-skills"
+     ],
+     "exit_code": 0,
+     "file_contains": {
+      "topdown.toml": [
+       "# mine"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "doctor-healthy",
+   "description": "doctor exits 0 and reports Python, grammars, topdown.toml and PATH status.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "doctor"
+     ],
+     "exit_code": 0,
+     "output_regex": [
+      "(?i)python",
+      "(?i)tree-sitter",
+      "(?i)grammar",
+      "topdown\\.toml",
+      "(?i)path"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "doctor-no-config-ok",
+   "description": "doctor works without a topdown.toml (defaults are active).",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "doctor"
+     ],
+     "exit_code": 0,
+     "output_regex": [
+      "(?i)tree-sitter"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "doctor-reports-invalid-config",
+   "description": "doctor surfaces an invalid topdown.toml and exits non-zero.",
+   "files": {
+    "topdown.toml": "[rules]\n\"CANON-99\" = true\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "doctor"
+     ],
+     "exit_code_in": [
+      1,
+      2
+     ],
+     "output_regex": [
+      "(?i)CANON-99|invalid"
+     ]
+    }
+   ]
+  }
+ ]
+}
