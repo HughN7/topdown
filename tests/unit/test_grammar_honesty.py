@@ -18,8 +18,13 @@ import tree_sitter
 import tree_sitter_python
 from tree_sitter import Language
 
+from topdown.core.config import load_config_from_toml
 from topdown.core.ir import parser_loader
+from topdown.core.ir.builder import build_parsed_file
+from topdown.core.models import Violation
+from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.shell.cli import main_entry
+from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import run_hook_payload
 
 PY_SOURCE = "def total(count: int) -> int:\n    return count\n"
@@ -41,13 +46,20 @@ def _missing_pack(lang_name: str) -> Language:
     raise RuntimeError(f"offline: cannot fetch {lang_name}")
 
 
+def _boundary_hits(source: str, path: str, toml_text: str) -> list[Violation]:
+    parsed = build_parsed_file(source, path, "/repo/" + path)
+    config, error = load_config_from_toml(toml_text, "/repo")
+    assert error is None, error
+    return [entry for entry in evaluate_parsed_file(parsed, config) if entry.rule == "CANON-02"]
+
+
 class GrammarInfoTests(unittest.TestCase):
     def setUp(self) -> None:
         parser_loader.clear_parser_cache()
         self.addCleanup(parser_loader.clear_parser_cache)
 
     def test_grammar_info_python_wheel(self) -> None:
-        info = parser_loader.grammar_info("python")
+        info = parser_loader.grammar_info("python", probe_grammar_facts()["python"])
         self.assertEqual(info.source, "wheel")
         self.assertIsNone(info.error)
         self.assertNotEqual(info.version, "unknown")
@@ -75,21 +87,19 @@ class GrammarInfoTests(unittest.TestCase):
         self.assertIn("wheel", error or "")
         pack.assert_not_called()
 
-    def test_missing_wheel_falls_back_to_pack_with_pack_provenance(self) -> None:
-        with (
-            mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
-            mock.patch.object(parser_loader, "_pack_language", return_value=_pack_stand_in()),
-        ):
-            info = parser_loader.grammar_info("python")
-        self.assertEqual(info.source, "pack")
-        self.assertIsNone(info.error)
+    def test_missing_wheel_reports_pack_availability_without_loading_it(self) -> None:
+        facts = parser_loader.GrammarFacts(False, "unknown", True, "1.25.2")
+        with mock.patch.object(
+            parser_loader, "_pack_language", side_effect=AssertionError("download")
+        ) as pack:
+            info = parser_loader.grammar_info("python", facts)
+        pack.assert_not_called()
+        self.assertEqual((info.source, info.abi, info.error), ("pack", None, None))
 
     def test_missing_grammar_is_reported_not_raised(self) -> None:
-        with (
-            mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
-            mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
-        ):
-            info = parser_loader.grammar_info("python")
+        facts = parser_loader.GrammarFacts(False, "unknown", False, "unknown")
+        with mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack):
+            info = parser_loader.grammar_info("python", facts)
         self.assertEqual(info.source, "missing")
         self.assertIsNone(info.abi)
         self.assertIn("topdown doctor", info.error or "")
@@ -119,7 +129,7 @@ class CheckJsonGrammarTests(unittest.TestCase):
             Path(tmp, "app.py").write_text(PY_SOURCE, "utf-8")
             code, out, _ = _run("check", "--json", "app.py")
         self.assertEqual(code, 0)
-        expected = parser_loader.grammar_info("python")
+        expected = parser_loader.grammar_info("python", probe_grammar_facts()["python"])
         self.assertEqual(
             json.loads(out)["grammars"],
             {"python": {"source": "wheel", "version": expected.version}},
@@ -129,7 +139,7 @@ class CheckJsonGrammarTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
             Path(tmp, "app.py").write_text(PY_SOURCE, "utf-8")
             with (
-                mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
+                mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
                 mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
             ):
                 code, out, _ = _run("check", "--json", "app.py")
@@ -153,7 +163,7 @@ class HookGrammarTests(unittest.TestCase):
             payload = json.dumps({"tool_input": {"file_path": str(target)}})
             err = io.StringIO()
             with (
-                mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
+                mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
                 mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
                 contextlib.redirect_stderr(err),
             ):
@@ -185,6 +195,73 @@ class PrefetchTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("[FAIL] grammar rust", out)
         self.assertIn("[OK  ] grammar python: pack", out)
+
+
+class CoreIoImportListTests(unittest.TestCase):
+    """The self-clean gate must see importlib probes in pure code (default CANON-02 I/O list)."""
+
+    BOUNDARY_TOML = '[boundaries]\npure_dirs = ["src/domain"]\nexhaustive_dirs = false\n'
+
+    def test_pure_dir_importing_importlib_probes_is_flagged(self) -> None:
+        for module in ("importlib.metadata", "importlib.util", "importlib.resources"):
+            with self.subTest(module=module):
+                found = _boundary_hits(
+                    f"import {module}\n", "src/domain/probe.py", self.BOUNDARY_TOML
+                )
+                self.assertEqual([(v.rule, v.category) for v in found], [("CANON-02", "io-import")])
+
+    def test_pure_dir_importing_plain_stdlib_is_not_flagged(self) -> None:
+        self.assertEqual(
+            _boundary_hits("import math\n", "src/domain/calc.py", self.BOUNDARY_TOML), []
+        )
+
+
+class NoSurpriseDownloadTests(unittest.TestCase):
+    def setUp(self) -> None:
+        parser_loader.clear_parser_cache()
+        self.addCleanup(parser_loader.clear_parser_cache)
+
+    def test_plain_doctor_and_check_json_never_call_the_pack_when_wheels_present(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.chdir(tmp),
+            mock.patch.object(
+                parser_loader, "_pack_language", side_effect=AssertionError("download")
+            ) as pack,
+        ):
+            Path(tmp, "app.py").write_text(PY_SOURCE, "utf-8")
+            _run("doctor")
+            code, _, _ = _run("check", "--json", "app.py")
+        self.assertEqual(code, 0)
+        pack.assert_not_called()
+
+    def test_doctor_with_wheel_missing_reports_pack_availability_without_loading_it(self) -> None:
+        with (
+            mock.patch(
+                "topdown.shell.grammar_probe.module_available",
+                side_effect=lambda name: name == parser_loader.PACK_MODULE,
+            ),
+            mock.patch.object(
+                parser_loader, "_pack_language", return_value=_pack_stand_in()
+            ) as pack,
+        ):
+            _, out, _ = _run("doctor")
+        pack.assert_not_called()
+        self.assertIn("grammar python: pack", out)
+        self.assertIn("not verified", out)
+
+
+class MissingGrammarHintTests(unittest.TestCase):
+    def test_missing_grammar_row_shows_the_pip_install_hint(self) -> None:
+        with (
+            mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
+            mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
+        ):
+            code, out, _ = _run("doctor")
+        self.assertEqual(code, 2)
+        row = next(line for line in out.splitlines() if line.startswith("[FAIL] grammar python:"))
+        self.assertIn("pip install tree-sitter-python", row)
+        self.assertNotIn("topdown doctor", row)
 
 
 if __name__ == "__main__":

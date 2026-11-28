@@ -108,6 +108,9 @@ _PYTHON = LanguageSpec(
         "pathlib",
         "subprocess",
         "socket",
+        "importlib.metadata",
+        "importlib.util",
+        "importlib.resources",
     ),
     param_nodes=frozenset(
         {

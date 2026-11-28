@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
+from topdown.core.ir.parser_loader import GrammarFacts
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.shell.discovery import (
@@ -18,6 +19,7 @@ from topdown.shell.discovery import (
     filter_targets_to_changed,
 )
 from topdown.shell.git import collect_git_churn, resolve_changed_paths
+from topdown.shell.grammar_probe import probe_grammar_facts
 
 CONFIG_FILENAME = "topdown.toml"
 __all__ = [
@@ -71,7 +73,8 @@ def scan_paths(
     targets, changed_error = _apply_changed_filter(targets, first, changed_ref)
     if changed_error is not None:
         return None, changed_error
-    parsed = tuple(_parse_file(path, config_root) for path in targets.files)
+    facts = probe_grammar_facts()
+    parsed = tuple(_parse_file(path, config_root, facts) for path in targets.files)
     warnings = (*_root_warnings(raw_paths, config_root, config_path), *config.notices)
     return ScanSession(config, config_root, targets, parsed, changed_ref, warnings), None
 
@@ -151,13 +154,13 @@ def _apply_changed_filter(
 
 
 # [L1] Read One File Once And Build Its ParsedFile
-def _parse_file(path: Path, config_root: Path) -> ParsedFile:
+def _parse_file(path: Path, config_root: Path, facts: Mapping[str, GrammarFacts]) -> ParsedFile:
     rel_posix = relative_posix(path, config_root)
     source = _read_source(path)
     if source is None:
         abs_path = str(path.resolve())
         return ParsedFile(rel_posix, abs_path, "", (), (f"{rel_posix}: unreadable source file.",))
-    return build_parsed_file(source, rel_posix, str(path.resolve()))
+    return build_parsed_file(source, rel_posix, str(path.resolve()), facts)
 
 
 # [L3] Root-Relative POSIX Path; Outside The Root It Is Relative With `..` (Absolute Off-Drive)

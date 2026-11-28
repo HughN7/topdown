@@ -2,14 +2,15 @@
 
 A dedicated wheel that is installed but fails to load (or fails the ABI gate) is reported as is and
 never masked by the pack: the pack is only the source for grammars with no installed wheel.
+
+Installed-state facts (is a wheel present, which versions) are probed in `topdown/shell` and passed
+in as `GrammarFacts`; this module never inspects the environment itself.
 """
 
 from __future__ import annotations
 
 import importlib
-import importlib.metadata
-import importlib.util
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Literal, NamedTuple
 
 import tree_sitter
@@ -32,11 +33,15 @@ WHEEL_ENTRYPOINTS: dict[str, tuple[str, str]] = {
     SVELTE_GRAMMAR: ("tree_sitter_svelte", "language"),
 }
 GRAMMAR_NAMES: tuple[str, ...] = (*(spec.name for spec in LANGUAGE_SPECS), SVELTE_GRAMMAR)
+SourceKind = Literal["wheel", "pack"]
 _PARSER_CACHE: dict[str, Parser] = {}
 
 
 class GrammarInfo(NamedTuple):
-    """Provenance of one grammar. `source` is "missing" when no usable language was loaded."""
+    """Provenance of one grammar. `source` is "missing" when no usable language was loaded.
+
+    `abi` is None for a pack grammar that was only probed (available, not downloaded or verified).
+    """
 
     language: str
     source: Literal["wheel", "pack", "missing"]
@@ -45,12 +50,28 @@ class GrammarInfo(NamedTuple):
     error: str | None
 
 
+class GrammarFacts(NamedTuple):
+    """Installed-state facts for one grammar, probed in topdown/shell and passed in as data."""
+
+    wheel_installed: bool
+    wheel_version: str  # "unknown" when the wheel's distribution metadata is missing
+    pack_installed: bool
+    pack_version: str  # the pack distribution's version, not a per-grammar version
+
+
+# Used when a caller supplies no probe: grammar wheels are hard dependencies (pyproject.toml), so
+# the wheel is assumed present and an unprobed call loads it instead of the pack.
+ASSUMED_FACTS = GrammarFacts(True, "unknown", False, "unknown")
+
+
 # [L0] Resolve A Parser Or A Structured Error String
-def get_language_parser(lang_name: str) -> tuple[Parser | None, str | None]:
+def get_language_parser(
+    lang_name: str, facts: GrammarFacts = ASSUMED_FACTS
+) -> tuple[Parser | None, str | None]:
     cached = _PARSER_CACHE.get(lang_name)
     if cached is not None:
         return cached, None
-    language, provenance = _resolve_language(lang_name)
+    language, provenance = _resolve_language(lang_name, facts)
     if language is None:
         return None, provenance.error
     try:
@@ -61,15 +82,21 @@ def get_language_parser(lang_name: str) -> tuple[Parser | None, str | None]:
     return parser, None
 
 
-# [L0] Provenance, Version And ABI Of One Grammar (Never Raises; `error` is set when unusable)
-def grammar_info(lang_name: str) -> GrammarInfo:
-    _, provenance = _resolve_language(lang_name)
-    return provenance
+# [L0] Provenance, Version And ABI Of One Grammar From Its Facts; Pack Is Availability Only
+def grammar_info(lang_name: str, facts: GrammarFacts) -> GrammarInfo:
+    if _uses_wheel(lang_name, facts):
+        _, provenance = _load_source(lang_name, "wheel", facts.wheel_version, _wheel_language)
+        return provenance
+    if facts.pack_installed:
+        return GrammarInfo(lang_name, "pack", facts.pack_version, None, None)
+    reason = f"{install_dist(lang_name)} is not installed"
+    missing_error = _unavailable(lang_name, reason)
+    return GrammarInfo(lang_name, "missing", facts.wheel_version, None, missing_error)
 
 
-# [L0] Download And Load One Grammar Through The Pack (`topdown doctor --prefetch`)
-def prefetch_pack_grammar(lang_name: str) -> GrammarInfo:
-    _, provenance = _load_source(lang_name, "pack", _pack_language)
+# [L0] Download And Load One Grammar Through The Pack (`topdown doctor --prefetch` only)
+def prefetch_pack_grammar(lang_name: str, facts: GrammarFacts) -> GrammarInfo:
+    _, provenance = _load_source(lang_name, "pack", facts.pack_version, _pack_language)
     return provenance
 
 
@@ -78,18 +105,36 @@ def clear_parser_cache() -> None:
     _PARSER_CACHE.clear()
 
 
+# [L3] One Grammar's Facts From A Probed Map; A Missing Entry (Or No Map) Uses ASSUMED_FACTS
+def facts_for(facts: Mapping[str, GrammarFacts] | None, lang_name: str) -> GrammarFacts:
+    if facts is None:
+        return ASSUMED_FACTS
+    return facts.get(lang_name, ASSUMED_FACTS)
+
+
+# [L3] Distribution A Grammar Installs From (`pip install <dist>`); The Pack For Non-Wheel Grammars
+def install_dist(lang_name: str) -> str:
+    if lang_name in WHEEL_ENTRYPOINTS:
+        return WHEEL_ENTRYPOINTS[lang_name][0].replace("_", "-")
+    return PACK_DIST
+
+
 # [L1] The Installed Wheel's Language, Else The Pack's Language, Each ABI-Gated
-def _resolve_language(lang_name: str) -> tuple[Language | None, GrammarInfo]:
-    if lang_name in WHEEL_ENTRYPOINTS and _wheel_installed(lang_name):
-        return _load_source(lang_name, "wheel", _wheel_language)
-    return _load_source(lang_name, "pack", _pack_language)
+def _resolve_language(lang_name: str, facts: GrammarFacts) -> tuple[Language | None, GrammarInfo]:
+    if _uses_wheel(lang_name, facts):
+        return _load_source(lang_name, "wheel", facts.wheel_version, _wheel_language)
+    return _load_source(lang_name, "pack", facts.pack_version, _pack_language)
+
+
+# [L3] True When The Explicit Wheel Serves This Grammar Under The Given Facts
+def _uses_wheel(lang_name: str, facts: GrammarFacts) -> bool:
+    return lang_name in WHEEL_ENTRYPOINTS and facts.wheel_installed
 
 
 # [L2] Load One Source's Language And Gate It On The ABI; Returns (usable language, provenance)
 def _load_source(
-    lang_name: str, source: str, loader: Callable[[str], Language]
+    lang_name: str, source: SourceKind, version: str, loader: Callable[[str], Language]
 ) -> tuple[Language | None, GrammarInfo]:
-    version = _dist_version(_dist_name(lang_name, source))
     try:
         language = loader(lang_name)
     except Exception as exc:  # every load failure is reported as data, never raised
@@ -103,7 +148,7 @@ def _load_source(
 
 
 # [L3] ABI Gate: None When The Language Fits This tree-sitter's Range, Else The Error Message
-def _abi_problem(lang_name: str, source: str, version: str, abi: int) -> str | None:
+def _abi_problem(lang_name: str, source: SourceKind, version: str, abi: int) -> str | None:
     lowest = tree_sitter.MIN_COMPATIBLE_LANGUAGE_VERSION
     highest = tree_sitter.LANGUAGE_VERSION
     if lowest <= abi <= highest:
@@ -131,30 +176,6 @@ def _wheel_language(lang_name: str) -> Language:
 def _pack_language(lang_name: str) -> Language:
     pack = importlib.import_module(PACK_MODULE)
     return pack.get_language(lang_name)
-
-
-# [L3] True When The Explicit Wheel's Module Is Installed (Found, Not Imported)
-def _wheel_installed(lang_name: str) -> bool:
-    module_name = WHEEL_ENTRYPOINTS[lang_name][0]
-    try:
-        return importlib.util.find_spec(module_name) is not None
-    except (ImportError, ValueError):
-        return False
-
-
-# [L3] Distribution Whose Version Describes This Source's Grammar
-def _dist_name(lang_name: str, source: str) -> str:
-    if source == "pack":
-        return PACK_DIST
-    return WHEEL_ENTRYPOINTS[lang_name][0].replace("_", "-")
-
-
-# [L3] Installed Distribution Version, Or "unknown" When Its Metadata Is Missing
-def _dist_version(dist_name: str) -> str:
-    try:
-        return importlib.metadata.version(dist_name)
-    except importlib.metadata.PackageNotFoundError:
-        return "unknown"
 
 
 # [L3] Structured Load Failure Naming The Grammar And What Was Tried

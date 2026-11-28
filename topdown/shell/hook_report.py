@@ -11,6 +11,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.rule_levels import has_blocking
 from topdown.core.rules.registry import BlockRule, FileRule, evaluate_parsed_file
+from topdown.shell.grammar_probe import probe_grammar_facts
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
@@ -30,7 +31,7 @@ def analyze_and_report(
 ) -> int:
     try:
         source = target.read_text(encoding="utf-8")
-        parsed = build_parsed_file(source, rel_posix, str(target))
+        parsed = build_parsed_file(source, rel_posix, str(target), probe_grammar_facts())
         if parsed.parse_errors and not parsed.blocks:
             print(unchecked_file_line(target, parsed.parse_errors[0]), file=sys.stderr)
             return 0

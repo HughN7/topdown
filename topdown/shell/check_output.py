@@ -15,6 +15,7 @@ from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.xray import format_xray_text, xray_payload
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.discovery import ScanTargets
+from topdown.shell.grammar_probe import probe_grammar_facts
 
 SYNTAX_ERROR_SCOPE = "syntax-error"
 
@@ -107,7 +108,8 @@ def coverage_of(targets: ScanTargets, parsed: Sequence[ParsedFile] = ()) -> Cove
 # [L2] Grammar Provenance For Every Language Present In The Scanned Files
 def grammars_for_scan(parsed: Sequence[ParsedFile]) -> dict[str, GrammarInfo]:
     names = sorted({name for unit in parsed for name in _languages_of(unit)})
-    return {name: grammar_info(name) for name in names}
+    facts = probe_grammar_facts()
+    return {name: grammar_info(name, facts[name]) for name in names}
 
 
 # [L3] JSON Map Of Grammar Provenance (`source` and `version`) By Language

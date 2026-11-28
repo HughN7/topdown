@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Literal, NamedTuple
 
 from topdown.core.ir.comments import collect_comment_lines, extract_ignore_directives
 from topdown.core.ir.imports import extract_imports
-from topdown.core.ir.parser_loader import get_language_parser
+from topdown.core.ir.parser_loader import GrammarFacts, facts_for, get_language_parser
 from topdown.core.ir.svelte import SvelteParseError, find_first_error_line, parse_svelte_component
 from topdown.core.ir.symbols import (
     collect_member_functions,
@@ -33,30 +34,39 @@ class BlockInput(NamedTuple):
     external_text: str
 
 
-# [L0] Build The ParsedFile For One Source Text (Never Raises)
-def build_parsed_file(source: str, rel_posix_path: str, abs_path: str) -> ParsedFile:
+# [L0] Build The ParsedFile For One Source Text (Never Raises); `facts` Are The Probed Grammars
+def build_parsed_file(
+    source: str,
+    rel_posix_path: str,
+    abs_path: str,
+    facts: Mapping[str, GrammarFacts] | None = None,
+) -> ParsedFile:
     if is_svelte_path(rel_posix_path):
-        blocks, errors = _build_svelte_blocks(source, rel_posix_path)
+        blocks, errors = _build_svelte_blocks(source, rel_posix_path, facts)
     else:
-        blocks, errors = _build_plain_blocks(source, rel_posix_path)
+        blocks, errors = _build_plain_blocks(source, rel_posix_path, facts)
     return ParsedFile(rel_posix_path, abs_path, source, blocks, errors)
 
 
 # [L1] Single Block For A Plain (Non-Svelte) Source File
-def _build_plain_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
+def _build_plain_blocks(
+    source: str, rel_posix_path: str, facts: Mapping[str, GrammarFacts] | None
+) -> BlocksAndErrors:
     spec = spec_for_path(rel_posix_path)
     if spec is None:
         return (), ()
-    block, error = _build_block(BlockInput(source, rel_posix_path, spec, None, ""))
+    block, error = _build_block(BlockInput(source, rel_posix_path, spec, None, ""), facts)
     if block is None:
         return (), (error or f"{rel_posix_path}: parse failed.",)
     return (block,), (error,) if error else ()
 
 
 # [L1] One Block Per Svelte Script, Each With Its Markup And Sibling Text
-def _build_svelte_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
+def _build_svelte_blocks(
+    source: str, rel_posix_path: str, facts: Mapping[str, GrammarFacts] | None
+) -> BlocksAndErrors:
     try:
-        component = parse_svelte_component(source, rel_posix_path)
+        component = parse_svelte_component(source, rel_posix_path, facts)
     except SvelteParseError as exc:
         return (), (str(exc),)
     scripts = component.blocks
@@ -69,7 +79,7 @@ def _build_svelte_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
         siblings = [other.padded_source for pos, other in enumerate(scripts) if pos != idx]
         external = f"{component.markup_text}\n{chr(10).join(siblings)}".strip()
         request = BlockInput(script.padded_source, rel_posix_path, spec, script.kind, external)
-        block, error = _build_block(request)
+        block, error = _build_block(request, facts)
         if block is None:
             return (), (error or f"{rel_posix_path}: Svelte script could not be parsed.",)
         built.append(block)
@@ -78,9 +88,11 @@ def _build_svelte_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
 
 
 # [L2] Parse One Source Text; A Syntax Error Keeps The Partial Block And Adds A Diagnostic
-def _build_block(request: BlockInput) -> tuple[ParsedBlock | None, str | None]:
+def _build_block(
+    request: BlockInput, facts: Mapping[str, GrammarFacts] | None
+) -> tuple[ParsedBlock | None, str | None]:
     file_path, spec = request.file_path, request.spec
-    parser, err = get_language_parser(spec.name)
+    parser, err = get_language_parser(spec.name, facts_for(facts, spec.name))
     if parser is None:
         return None, f"{file_path}: {err}"
     source_bytes = request.source.encode("utf-8")

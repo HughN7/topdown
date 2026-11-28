@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import shutil
 import sys
@@ -11,11 +10,14 @@ from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
 from topdown.core.ir.parser_loader import (
+    DOCTOR_HINT,
     GRAMMAR_NAMES,
     GrammarInfo,
     grammar_info,
+    install_dist,
     prefetch_pack_grammar,
 )
+from topdown.shell.grammar_probe import module_available, probe_grammar_facts
 from topdown.shell.runner import find_config_path
 
 MIN_PYTHON = (3, 12)
@@ -44,7 +46,8 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
 
 # [L0] `topdown doctor --prefetch`: Download And Load Every Grammar Via The Pack; Exit 2 On Failure
 def run_prefetch(*, as_json: bool = False) -> int:
-    checks = [grammar_check(prefetch_pack_grammar(lang)) for lang in GRAMMAR_NAMES]
+    facts = probe_grammar_facts()
+    checks = [grammar_check(prefetch_pack_grammar(lang, facts[lang])) for lang in GRAMMAR_NAMES]
     return _emit(checks, as_json)
 
 
@@ -88,16 +91,26 @@ def check_tree_sitter() -> Check:
     return Check("tree-sitter", "fail", f"missing {CORE_MODULE}; run: pip install tree-sitter")
 
 
-# [L2] One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
+# [L1] One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
 def check_grammars() -> list[Check]:
-    return [grammar_check(grammar_info(lang)) for lang in GRAMMAR_NAMES]
+    facts = probe_grammar_facts()
+    return [grammar_check(grammar_info(lang, facts[lang])) for lang in GRAMMAR_NAMES]
 
 
-# [L3] Doctor Row For One Grammar Result
+# [L3] Doctor Row For One Grammar: Fail When Unusable, Warn When Only The Pack Is Available
 def grammar_check(provenance: GrammarInfo) -> Check:
     name = f"grammar {provenance.language}"
+    if provenance.source == "missing":
+        reason = (provenance.error or "").removesuffix(f"; {DOCTOR_HINT}.")
+        detail = f"{reason}; run: pip install {install_dist(provenance.language)}"
+        return Check(name, "fail", detail, provenance)
     if provenance.error is not None:
         return Check(name, "fail", provenance.error, provenance)
+    if provenance.abi is None:
+        detail = (
+            f"pack {provenance.version} available, not verified; run: topdown doctor --prefetch"
+        )
+        return Check(name, "warn", detail, provenance)
     return Check(
         name, "ok", f"{provenance.source} {provenance.version} (ABI {provenance.abi})", provenance
     )
@@ -123,11 +136,3 @@ def check_config(config_path: Path | None) -> Check:
     if error is not None:
         return Check("config", "fail", f"{config_path}: {error}")
     return Check("config", "ok", f"{config_path} is valid")
-
-
-# [L3] True When A Top-Level Module Can Be Imported (Without Importing It)
-def module_available(module_name: str) -> bool:
-    try:
-        return importlib.util.find_spec(module_name) is not None
-    except (ImportError, ValueError):
-        return False

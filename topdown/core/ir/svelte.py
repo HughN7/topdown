@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 from topdown.core.ir.nodes import decode_text, first_child, node_text
-from topdown.core.ir.parser_loader import get_language_parser
+from topdown.core.ir.parser_loader import GrammarFacts, facts_for, get_language_parser
 from topdown.core.ts_node import TreeSitterNode
 
 ScriptKind = Literal["instance", "module"]
@@ -44,8 +45,10 @@ class SvelteComponent:
 
 
 # [L0] Parse A Svelte Component Once
-def parse_svelte_component(source: str, file_path: str) -> SvelteComponent:
-    parser, err = get_language_parser("svelte")
+def parse_svelte_component(
+    source: str, file_path: str, facts: Mapping[str, GrammarFacts] | None = None
+) -> SvelteComponent:
+    parser, err = get_language_parser("svelte", facts_for(facts, "svelte"))
     if parser is None:
         raise SvelteParseError(f"{file_path}: {err}")
     source_bytes = source.encode("utf-8")

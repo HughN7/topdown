@@ -554,7 +554,7 @@ class DoctorTests(unittest.TestCase):
     def test_missing_grammars_and_bad_toml_fail_with_exit_2(self) -> None:
         with (
             temp_repo() as root,
-            mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
+            mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
             mock.patch.object(parser_loader, "_pack_language", side_effect=RuntimeError("offline")),
         ):
             (root / "topdown.toml").write_text("bad = [", "utf-8")
@@ -569,7 +569,10 @@ class DoctorTests(unittest.TestCase):
         pack_stand_in = Language(tree_sitter_python.language())
         with (
             temp_repo(),
-            mock.patch.object(parser_loader, "_wheel_installed", return_value=False),
+            mock.patch(
+                "topdown.shell.grammar_probe.module_available",
+                side_effect=lambda name: name == parser_loader.PACK_MODULE,
+            ),
             mock.patch.object(parser_loader, "_pack_language", return_value=pack_stand_in),
         ):
             code, out, _ = call(doctor.run_doctor)
