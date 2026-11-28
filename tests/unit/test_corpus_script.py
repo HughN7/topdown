@@ -136,6 +136,17 @@ class KlocTests(unittest.TestCase):
             kloc = corpus.count_kloc([source_dir], (".rs",))
         self.assertAlmostEqual(kloc, 0.002)
 
+    def test_kloc_mirrors_topdown_discovery(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            source_dir = Path(scratch)
+            (source_dir / "keep.ts").write_text("const a = 1;\n", encoding="utf-8")
+            (source_dir / "types.d.ts").write_text("declare const b: number;\n", encoding="utf-8")
+            (source_dir / "node_modules").mkdir()
+            (source_dir / "node_modules" / "dep.ts").write_text("const c = 1;\n", encoding="utf-8")
+            (source_dir / "gen.ts").write_text("// @generated\nconst d = 1;\n", encoding="utf-8")
+            kloc = corpus.count_kloc([source_dir], (".ts",))
+        self.assertAlmostEqual(kloc, 0.001)
+
 
 class PinScanTests(unittest.TestCase):
     def test_scan_counts_only_pin_language_and_keeps_partial_files(self):

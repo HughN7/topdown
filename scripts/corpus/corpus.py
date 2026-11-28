@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+from topdown.shell.discovery import collect_supported_files
+
 HARNESS_DIR = Path(__file__).resolve().parent
 TOPDOWN_ROOT = HARNESS_DIR.parents[1]
 PINS_PATH = HARNESS_DIR / "pins.toml"
@@ -353,15 +355,12 @@ def absolute_under(base: Path, relative: str) -> str:
     return str((base / relative).resolve())
 
 
-# [L3] Non-Blank Lines, In Thousands, Of Every File With One Of The Extensions Under The Paths
+# [L3] Non-Blank Lines, In Thousands, Of Every File Topdown Scans With One Of The Extensions
+# File set comes from Topdown's own discovery (SKIP_DIRS, generated markers, no .d.ts).
 # Partly parsed files stay in: findings and kloc then share one file set.
 def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
-    sources = [
-        source
-        for base in paths
-        for source in base.rglob("*")
-        if source.suffix in extensions and source.is_file()
-    ]
+    targets, _ = collect_supported_files([str(base) for base in paths])
+    sources = [source for source in targets.files if source.suffix in extensions]
     text_lines = (
         line
         for source in sources
