@@ -11,9 +11,8 @@ This repository develops **Topdown** and strictly dogfoods every rule on its own
 
 ## Maintenance & Repository Invariants
 
-- **2-Tier Checker Boundary (see [`CONTRIBUTING.md`](CONTRIBUTING.md)):**
-  - **Tier 1 (`enforcement/check_python.py`, `check_ts.mjs`, `check_rust.py`):** Feature-frozen at v0.5 (bug fixes only) single-file `PostToolUse` hooks. Do not duplicate new full-repo workflows into Tier-1 scripts.
-  - **Tier 2 (`engine/`):** Single home for new multi-language rules, cross-file boundary checks, and repo CLI workflows (`init`, `--outline`, `--receipt`).
+- **Unified Package (see [`CONTRIBUTING.md`](CONTRIBUTING.md)):** `topdown/` is the single home for all rules, checks, and CLI workflows (`check`, `config`, `init`, `setup`, `uninstall`, `hook`, `doctor`, `rules`). `topdown/core/` is pure (no I/O); `topdown/shell/` owns filesystem, git, and harness I/O. There are no standalone per-language scripts.
+- **Dogfooding:** `topdown/` holds zero `topdown-ignore` waivers, zero import cycles, and no `CC > 10` hotspots, and every module stays within `450` code lines or `15` functions (hard OR ceiling).
 - **Zero External-Codebase Assumptions:** Keep cross-file `CANON-02` boundary checks strictly opt-in via `topdown.toml` (`pure_dirs`), and keep `L1–L3` exception guidance in docs rather than hard AST bans.
 - **Docs Line Budgets:** `core/base.md <= 50` lines; `core/base.md + any 1 language pack + any 1 zone <= 150` lines.
 - **Pre-Edit Layout:** Inspect existing module structure with `--outline` before adding helpers to avoid `LLM-08` duplicates.
@@ -22,11 +21,10 @@ This repository develops **Topdown** and strictly dogfoods every rule on its own
 ## Delivery Gate (Run Before Declaring Done)
 
 ```bash
+python3 -m ruff format --check topdown tests
+python3 -m ruff check topdown tests
 python3 -m unittest discover -s tests -p "test_*.py" -v
-node --test tests/test_check_ts.mjs
-python3 enforcement/check_python.py enforcement/check_python.py enforcement/check_rust.py enforcement/run_hook.py examples/verify_examples.py engine/
-node enforcement/check_ts.mjs --backend=heuristic enforcement/check_ts.mjs .agents/run_hook.mjs
-node enforcement/check_ts.mjs --backend=ast enforcement/check_ts.mjs .agents/run_hook.mjs
-python3 -m engine.cli enforcement/ engine/ .agents/run_hook.mjs examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
+python3 -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
+python3 -m topdown --refactor-plan --json topdown/
 python3 examples/verify_examples.py
 ```

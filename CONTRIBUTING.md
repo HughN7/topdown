@@ -1,6 +1,6 @@
 # Contributing to Topdown
 
-Topdown keeps rule packs lean so every rule earns its token budget, keeps Tier-1 `enforcement/` hooks strictly **zero-dependency**, and limits `engine/` to lightweight packaging and UX dependencies.
+Topdown keeps rule packs lean so every rule earns its token budget, and ships one unified `topdown/` package (tree-sitter based) for every checker, CLI command, and hook.
 
 ---
 
@@ -11,7 +11,7 @@ Topdown keeps rule packs lean so every rule earns its token budget, keeps Tier-1
 1. Create `languages/<lang>.md` following the 3-section contract:
    - **`## 1. Idiom Mapping`** — Table mapping `CANON-01..08` and `LLM-01..08` to the language's idioms (auto-formatter, boundary types, named/options parameters, error propagation, dead-code tool, comment syntax).
    - **`## 2. Standard Linter Config`** — Copy-pasteable config for that ecosystem's standard linter (e.g., `.golangci.yml`, `.swiftlint.yml`).
-   - **`## 3. Structural Checker`** — Command to run a custom checker if one exists, or note that enforcement is linter-only.
+   - **`## 3. Structural Checker`** — `topdown check` usage for the language, or note that enforcement is linter-only.
 2. Add a row for the language to the **Language Support Matrix** in [`README.md`](README.md).
 3. Keep the file concise so `core/base.md + languages/<lang>.md + any zone <= 150 lines` (verified by `tests/test_docs_budget.py`).
 
@@ -22,24 +22,24 @@ Topdown keeps rule packs lean so every rule earns its token budget, keeps Tier-1
    - **`## Rule Overrides`** table marking each override as **`Relax`** or **`Tighten`**, paired with a concrete guardrail.
 2. Link the zone in [`README.md`](README.md) and ensure `tests/test_docs_budget.py` still passes.
 
-## Adding or Updating Enforcement Checkers
+## Adding or Updating Rules and Checkers
 
-Topdown separates enforcement into **two maintenance tiers** so new features never have to be duplicated across 3–4 separate scripts:
+All checkers live in the unified `topdown/` package, with one tree-sitter backend for every language:
 
-- **Tier 1 — Standalone `PostToolUse` Hooks (Feature-Frozen at v0.5, Zero-Dependency):** [`enforcement/check_python.py`](enforcement/check_python.py), [`enforcement/check_ts.mjs`](enforcement/check_ts.mjs), [`enforcement/check_rust.py`](enforcement/check_rust.py), and [`enforcement/run_hook.py`](enforcement/run_hook.py) stay feature-frozen at v0.5 (`bug fixes only`) and strictly zero-dependency (with `node` → `bun` runtime selection in [`enforcement/run_hook.py`](enforcement/run_hook.py) for TS/JS). Do not add new full-repo workflows or cross-file rules to standalone scripts (note: [`enforcement/check_ts.mjs`](enforcement/check_ts.mjs) preserves its optional `typescript` AST fallback unless `--backend=ast` is requested).
-- **Tier 2 — Universal Full-Repo Engine (`engine/`):** All new multi-language rules, cross-file boundary checks, and CLI workflows (`init`, `setup`, `uninstall`, `rules`, `hook`, `--outline`, `--xray`, `--receipt`) live exclusively in `engine/`. `engine/` allows pragmatic, lightweight packaging and UX dependencies (`tree-sitter`, `tree-sitter-language-pack`, `hatchling` for wheel asset bundling, and lazy-imported `questionary` for interactive prompts) as long as hot paths (`topdown hook` and single-file checks) stay fast without importing interactive UI modules.
-- To add a new language to `engine/`, add a single `LanguageSpec` entry to [`engine/specs.py`](engine/specs.py) (`function_nodes`, `call_nodes`, `comment_nodes` automatically enable `[L0..L3]` tier tag verification and `topdown --outline`) and a test case in `tests/test_engine.py`.
-- **AST-only call-graph & duplicate-leaf rule (`--fix`, `--outline`, `[L0..L3]` verification, `LLM-08`, complex inline types):** Only implement structural AST passes on AST-backed checkers (`engine/` and Tier-1 AST modes); never rewrite source code or guess call graphs or duplicate skeletons from regex/brace heuristics.
-- **Contiguous header rule (all checkers):** Every checker's `filter_suppressed` must walk contiguous leading comments, `[L0..L3]` signposts, JSDoc/rustdoc block comments, and outer attributes/decorators (`#[...]`, `@decorator`) above a declaration so stacking `topdown-ignore` and `[L0..L3]` works uniformly across AST and heuristic paths.
-- Add unit tests in `tests/` and idiomatic zero-waiver cases in `tests/positive_witness/`.
-- **Dogfood everything before opening a PR** (using `python3`, or `.venv/bin/python` / `.venv\Scripts\python.exe` on Windows):
+- **Layout:** `topdown/core/` is pure (config, IR, rules, graph, reports; no filesystem, subprocess, network, or `print`), and `topdown/shell/` owns I/O (CLI, discovery, git, hooks, harness setup). Cross-file `CANON-02` checks stay opt-in via `topdown.toml`.
+- **New rule:** add it under `topdown/core/rules/`, register it so it is default-ON with a `topdown config disable <RULE>` opt-out, and add tests under `tests/unit/`.
+- **New language:** add a `LanguageSpec` entry in `topdown/core/specs.py` (function, call, and comment node types enable `[L0..L3]` tier verification and `--outline`) plus the grammar wheel in `pyproject.toml` and a test case.
+- **AST-only call graphs:** structural passes (`--outline`, `[L0..L3]` verification, `LLM-08`, nested generic types) must come from the parsed tree; never guess call graphs or duplicate skeletons from regex or brace heuristics. Topdown never rewrites source (`--fix` was removed).
+- **Contiguous header rule:** `topdown-ignore` and `[L0..L3]` signposts stack above a declaration across leading comments, doc comments, and attributes/decorators uniformly for every language.
+- **Self-check gates:** `topdown/` keeps zero violations, zero `topdown-ignore` waivers, zero import cycles, no `CC > 10` hotspots, and every module at `450` code lines or `15` functions at most.
+- Add idiomatic zero-waiver cases in `tests/positive_witness/`.
+- **Dogfood everything before opening a PR** (using `python3`, or `.venv/bin/python` / `.venv\Scripts\python.exe` on Windows, after `pip install -e ".[dev]"`):
 
 ```bash
+python3 -m ruff format --check topdown tests
+python3 -m ruff check topdown tests
 python3 -m unittest discover -s tests -p "test_*.py" -v
-node --test tests/test_check_ts.mjs
-python3 enforcement/check_python.py enforcement/check_python.py enforcement/check_rust.py enforcement/run_hook.py examples/verify_examples.py engine/
-node enforcement/check_ts.mjs --backend=heuristic enforcement/check_ts.mjs .agents/run_hook.mjs
-node enforcement/check_ts.mjs --backend=ast enforcement/check_ts.mjs .agents/run_hook.mjs
-python3 -m engine.cli enforcement/ engine/ .agents/run_hook.mjs examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
+python3 -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
+python3 -m topdown --refactor-plan --json topdown/
 python3 examples/verify_examples.py
 ```

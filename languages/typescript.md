@@ -41,7 +41,7 @@ export default [{ rules: {
 ## 3. Structural Checker
 
 ```bash
-node enforcement/check_ts.mjs [--backend=auto|ast|heuristic] [--fix] [--dry-run] [--outline] [--json] src/
+topdown check [--outline] [--json] src/
 ```
 
-Uses optional `typescript` AST (`ts.createSourceFile`) when installed for full parity + `[L0]..[L3]` tier tag verification + `CANON-03` nested generic/wide-tuple checks + `LLM-08` duplicate-leaf detection + `--outline` pre-edit X-Ray (auto-appended by `run_hook.py` on `CANON-01`/`LLM-08` failures) + safe-subset `--fix` on hoisted `function` declarations; falls back to zero-dep heuristics otherwise.
+Tree-sitter AST (single backend) with `[L0]..[L3]` tier tag verification + `CANON-03` nested generic/wide-tuple checks + `LLM-08` duplicate-leaf detection + `--outline` pre-edit X-Ray (auto-appended by `topdown hook` on `CANON-01`/`LLM-08` failures).

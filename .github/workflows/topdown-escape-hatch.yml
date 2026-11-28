@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           DIFF_OUTPUT=$(git diff --unified=0 "origin/${BASE_REF}...HEAD" -- \
-            ':!.github/workflows/**' ':!enforcement/**')
+            ':!.github/workflows/**')
           MATCHES=$(printf '%s\n' "$DIFF_OUTPUT" | grep -E '^\+([^+].*)?topdown-ignore' || true)
 
           if [ -z "$MATCHES" ]; then
@@ -45,7 +45,7 @@ jobs:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           set -euo pipefail
-          CHANGED_RULES=$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -E '^(topdown\.toml|.*/topdown\.toml|AGENTS\.md|.*/AGENTS\.md|(core|languages|zones)/.+\.md)$' || true)
+          CHANGED_RULES=$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -E '^(topdown\.toml|.*/topdown\.toml|AGENTS\.md|.*/AGENTS\.md|CLAUDE\.md|.*/CLAUDE\.md|\.cursor/rules/topdown\.mdc|(core|languages|zones)/.+\.md)$' || true)
 
           if [ -z "$CHANGED_RULES" ]; then
             echo "No Topdown rule or config modifications detected."

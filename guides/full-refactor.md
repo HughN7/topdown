@@ -10,6 +10,8 @@ Use this phased workflow to bring an existing repository to full Topdown complia
 
 ## Phase 1: Break Tarjan SCC Cycles & Refactor Pure Leaves
 
+**The interface is the test surface:** lock tests on each module's public boundary before restructuring its `L1–L3` internals, so refactors prove behavior without coupling to private helpers.
+
 1. **Break `Cycles:` first:** Resolve every Tarjan SCC listed under `Cycles:` before climbing callers. Extract shared pure `L2`/`L3` domain types or helpers into a lower-phase module, or lift orchestration into an `L0` caller, so local imports form an acyclic DAG.
 2. **Work `[Phase 0]` leaves before callers:** Start at `[Phase 0]` files with zero local dependencies (`deps=[]`), prioritizing `pure` surface leaves and high `violations_count` / `cc_hotspots`.
 3. **Run preflight on stateful or async boundaries:** Before editing modules with I/O imports, `await_lines`, or teardown paths, run `topdown --xray <path>` and walk through [`guides/refactor-preflight.md`](refactor-preflight.md) (5-item boundary inventory, 5 adversarial triggers, and `LLM-01` anti-trampoline check).

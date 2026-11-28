@@ -12,4 +12,4 @@
 
 ## Enforcement Note
 
-Checkers are zone-agnostic. Point `enforcement/check_ts.mjs` at strict directories (`src/domain/`, `src/state/`) and use ESLint flat-config file overrides for `src/components/**`.
+Checkers are zone-agnostic. Point `topdown check` at strict directories (`src/domain/`, `src/state/`) and use ESLint flat-config file overrides for `src/components/**`.

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./run_hook.mjs",
+            "command": "topdown hook",
             "timeout": 15
           }
         ]
