@@ -6,8 +6,12 @@ Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any
 Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
-TypeScript `implements` members; role IMPOSED_SIGNATURE) are not the author's to change, so they
-are not flagged. Free functions with `Any` still are.
+TypeScript `implements` members, a name used as a value in its file; role IMPOSED_SIGNATURE) are
+not the author's to change, so they are not flagged. Free functions with `Any` still are.
+Exempt by shape: a printf-style variadic (`format string, args ...any`, `*args: Any`,
+`...args: any[]` after a `format` parameter); TypeScript `any` used only as a generic type argument
+(`IObservable<any>`); stdlib-mandated method names (Go `As(any)`, TypeScript `toJSON`, Swift
+`application(_:...)` in a class; role STDLIB_MANDATED_METHODS).
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import re
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.roles.imposed_signatures import is_imposed_signature
+from topdown.core.roles.imposed_signatures import is_imposed_signature, is_stdlib_mandated
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -33,6 +37,7 @@ SPEC = RuleSpec("CANON-03", "escape-bag")
 SERDE_VALUE_IMPORT = re.compile(r"serde_json::(?:Value\b|\{[^}]*\bValue\b)")
 WILDCARD_VALUES = frozenset({"any", "unknown"})
 PY_BARE_MAPS = frozenset({"dict", "Dict"})
+FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
 ADVICE = (
     "-> use a dataclass/TypedDict/interface/struct, or dict[str, object] with explicit narrowing; "
     'waive boundary decoders with topdown-ignore(CANON-03/escape-bag, reason="...").'
@@ -46,7 +51,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     typed = [
         (entry.name, type_node)
         for entry in block_functions(block)
-        if not is_imposed_signature(block, entry.node)
+        if not is_imposed_signature(block, entry.node) and not is_stdlib_mandated(block, entry.node)
         for type_node in _signature_types(block, entry.node)
     ]
     snippets = [(name, node, _escape_snippet(block, node)) for name, node in typed]
@@ -74,9 +79,54 @@ def _signature_types(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
     params = fn_node.child_by_field_name("parameters")
     holders = list(fn_node.named_children) if block.spec.name == "swift" else []
     holders = holders or ([] if params is None else list(params.named_children))
-    roots.extend(root for holder in holders for root in _param_types(block, holder))
+    for index, holder in enumerate(holders):
+        if not _is_printf_variadic(block, holders, index):
+            roots.extend(_param_types(block, holder))
     ret = _return_type(block, fn_node)
     return [*roots, *([ret] if ret is not None else [])]
+
+
+# [L2] A Printf-Style Variadic: A Rest Parameter Directly After A `format`/`fmt` Parameter
+def _is_printf_variadic(block: ParsedBlock, holders: list[TreeSitterNode], index: int) -> bool:
+    if index == 0 or not _is_variadic(block, holders[index]):
+        return False
+    return _declared_name(block, holders[index - 1]) in FORMAT_PARAM_NAMES
+
+
+# [L3] Rest/variadic Parameter Shapes Per Grammar (Go `...T`, Python `*args`, TypeScript `...args`)
+_VARIADIC_SHAPES = {
+    "go": lambda param: param.type == "variadic_parameter_declaration",
+    "python": lambda param: (
+        param.type == "typed_parameter"
+        and any(kid.type == "list_splat_pattern" for kid in param.named_children)
+    ),
+    "typescript": lambda param: _pattern_type(param) == "rest_pattern",
+    "tsx": lambda param: _pattern_type(param) == "rest_pattern",
+}
+
+
+# [L3] Whether A Parameter Is A Variadic (Rest) Parameter In This Grammar
+def _is_variadic(block: ParsedBlock, param: TreeSitterNode) -> bool:
+    shape = _VARIADIC_SHAPES.get(block.spec.name)
+    return shape is not None and shape(param)
+
+
+# [L3] Node Type Of A Parameter's `pattern` Field (TypeScript `...args` is a rest_pattern)
+def _pattern_type(param: TreeSitterNode) -> str | None:
+    pattern = param.child_by_field_name("pattern")
+    return None if pattern is None else pattern.type
+
+
+# [L3] Bare Name A Parameter Declares (`format string` gives format; `fmt string` gives fmt)
+def _declared_name(block: ParsedBlock, param: TreeSitterNode) -> str | None:
+    if param.type == "identifier":
+        return text_of(block, param)
+    for field in ("name", "pattern"):
+        kid = param.child_by_field_name(field)
+        if kid is not None and kid.type == "identifier":
+            return text_of(block, kid)
+    identifier = next((kid for kid in param.named_children if kid.type == "identifier"), None)
+    return None if identifier is None else text_of(block, identifier)
 
 
 # [L2] Declared Type Nodes Of One parameter child
@@ -132,7 +182,7 @@ def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
 # [L2] TS: any, Record<string, any|unknown>, or an index signature valued any/unknown
 def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "predefined_type":
-        return text_of(block, node) == "any"
+        return text_of(block, node) == "any" and not _is_type_argument(node)
     if node.type == "index_signature":
         value = node.child_by_field_name("type")
         return value is not None and text_of(block, value).lstrip(": ") in WILDCARD_VALUES
@@ -144,6 +194,11 @@ def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
         return False
     parts = args.named_children
     return len(parts) == 2 and text_of(block, parts[1]) in WILDCARD_VALUES
+
+
+# [L3] `any` As A Generic Type Argument (`IObservable<any>`) Is The Generic's Choice, Not A Bag
+def _is_type_argument(node: TreeSitterNode) -> bool:
+    return node.parent is not None and node.parent.type == "type_arguments"
 
 
 # [L2] Rust: serde_json::Value (qualified, or bare `Value` when imported from serde_json)
