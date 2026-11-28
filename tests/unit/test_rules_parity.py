@@ -1067,8 +1067,18 @@ class ExpressionArrowTests(unittest.TestCase):
         bad = "import typing\n\ndef f(a_map: typing.Dict[str, typing.Any]) -> int:\n    return 1\n"
         self.assertEqual(_run(ok, "a.py", escape), ())
         self.assertEqual(len(_run(bad, "a.py", escape)), 1)
-        splat = "def f(*a, **k) -> int:\n    return 1\n"
-        self.assertEqual(_run(splat, "a.py", names), ())
+        clean = "def f(*args, **kwargs) -> int:\n    return 1\n"
+        self.assertEqual(_run(clean, "a.py", names), ())
+        single = "def f(*a, **k) -> int:\n    return 1\n"
+        self.assertEqual(
+            _keys(_run(single, "a.py", names)),
+            [(1, "LLM-03", "single-char"), (1, "LLM-03", "single-char")],
+        )
+        vague = "def f(*data, **info) -> int:\n    return 1\n"
+        self.assertEqual(
+            _keys(_run(vague, "a.py", names)),
+            [(1, "LLM-03", "vague-name"), (1, "LLM-03", "vague-name")],
+        )
 
 
 if __name__ == "__main__":
