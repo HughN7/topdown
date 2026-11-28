@@ -141,7 +141,7 @@ class TestCheckPython(unittest.TestCase):
         )
         ternary = (
             "def pick(flag_a: bool, flag_b: bool) -> str:\n"
-            '    return "a" if flag_a else ("b" if flag_b else "c")\n'
+            '    return ("a" if flag_a else "b") if flag_b else "c"\n'
         )
         self.assertIn("CANON-05", [v.rule for v in check_python.check_source(deep, "d.py")])
         self.assertIn("CANON-05", [v.rule for v in check_python.check_source(inner, "i.py")])
@@ -283,12 +283,12 @@ class TestCheckPython(unittest.TestCase):
         suppressed = (
             '# topdown-ignore(CANON-05, reason="legacy state machine")\n'
             "def pick(flag_a: bool, flag_b: bool) -> str:\n"
-            '    return "a" if flag_a else ("b" if flag_b else "c")\n'
+            '    return ("a" if flag_a else "b") if flag_b else "c"\n'
         )
         missing_reason = (
             "# topdown-ignore(CANON-05)\n"
             "def pick(flag_a: bool, flag_b: bool) -> str:\n"
-            '    return "a" if flag_a else ("b" if flag_b else "c")\n'
+            '    return ("a" if flag_a else "b") if flag_b else "c"\n'
         )
         self.assertEqual(check_python.check_source(suppressed, "ig1.py"), [])
         self.assertIn(
@@ -317,7 +317,7 @@ class TestCheckPython(unittest.TestCase):
         parens_reason = (
             '# topdown-ignore(CANON-05, reason="mirrors f() behavior")\n'
             "def pick(flag_a: bool, flag_b: bool) -> str:\n"
-            '    return "a" if flag_a else ("b" if flag_b else "c")\n'
+            '    return ("a" if flag_a else "b") if flag_b else "c"\n'
         )
         in_string = 'def describe() -> str:\n    return "# topdown-ignore(CANON-05)"\n'
         self.assertIn("CANON-08", [v.rule for v in check_python.check_source(bare, "b.py")])
@@ -502,7 +502,7 @@ class TestCheckPython(unittest.TestCase):
             '# topdown-ignore(CANON-05, reason="migrating from [L1] state machine")\n'
             "# [L0] Entrypoint\n"
             "def pick(flag_a: bool, flag_b: bool) -> str:\n"
-            '    return "a" if flag_a else ("b" if flag_b else "c")\n'
+            '    return ("a" if flag_a else "b") if flag_b else "c"\n'
         )
         self.assertEqual(check_python.check_source(valid_with_l0_adapter, "ok.py"), [])
         self.assertIn("CANON-01", [v.rule for v in check_python.check_source(non_leaf_l3, "l3.py")])

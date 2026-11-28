@@ -14,9 +14,12 @@ from topdown.core.ts_node import TreeSitterNode
 _JS_FUNCTIONS = frozenset({"function_declaration", "generator_function_declaration"})
 _JS_CLASSES = frozenset({"class_declaration", "class"})
 
-# Role NESTED_FN: a named function declaration (`def`, `fn`, `func`, `function`), or a C GNU
-# nested function definition. Closures, lambdas, arrow functions, generator expressions and
-# other anonymous function expressions are absent on purpose: they are values, not declarations.
+# Role NESTED_FN: a named function declaration (`def`, `fn`, `func`, `function`). Closures, lambdas,
+# arrow functions, generator expressions and other anonymous function expressions are absent on
+# purpose: they are values, not declarations.
+# C is absent on purpose too: its only nested form is the GNU extension, which is rare, and
+# tree-sitter-c reads a macro loop header such as `for_each_possible_cpu(cpu) {` as a nested
+# function_definition. A language with no nodes here has the nested-fn rule off.
 NESTED_FN_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "python": frozenset({"function_definition"}),
@@ -27,7 +30,7 @@ NESTED_FN_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
         "swift": frozenset({"function_declaration"}),
         # Go has no nested func declarations; a func literal is a closure.
         "go": frozenset(),
-        "c": frozenset({"function_definition"}),
+        "c": frozenset(),
         "zig": frozenset({"function_declaration"}),
     }
 )

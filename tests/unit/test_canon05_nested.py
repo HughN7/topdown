@@ -107,22 +107,46 @@ class NestedFnTests(unittest.TestCase):
                 """,
                 [2],
             ),
-            (
-                "mod.c",
-                """
-                int outer(int count) {
-                    int inner(int step) {
-                        return step + 1;
-                    }
-                    return inner(count);
-                }
-                """,
-                [2],
-            ),
         ]
         for path, source, expected in cases:
             with self.subTest(path=path):
                 self.assertEqual(lines_of(run(source, path), "nested-fn"), expected)
+
+    def test_c_macro_loop_header_and_gnu_nested_function_are_not_flagged(self) -> None:
+        # nested-fn is off for C (roles/nesting.py): a macro loop header with a block body parses as
+        # a nested function_definition, and the GNU nested function is too rare to police.
+        cases = [
+            """
+            void count(int cpus) {
+                for_each_possible_cpu(cpu) {
+                    run(cpu);
+                }
+            }
+            """,
+            """
+            int outer(int count) {
+                int inner(int step) {
+                    return step + 1;
+                }
+                return inner(count);
+            }
+            """,
+        ]
+        for index, source in enumerate(cases):
+            with self.subTest(case=index):
+                self.assertEqual(lines_of(run(source, "mod.c"), "nested-fn"), [])
+
+    def test_nested_declarations_in_typescript_and_python_stay_flagged(self) -> None:
+        ts = (
+            "function outer(count) {\n  function inner(step) {\n    return step + 1;\n  }\n"
+            "  return inner(count);\n}\n"
+        )
+        py = (
+            "def outer(count):\n    def inner(step):\n"
+            "        return step + 1\n    return inner(count)\n"
+        )
+        self.assertEqual(lines_of(run(ts, "mod.ts"), "nested-fn"), [2])
+        self.assertEqual(lines_of(run(py, "mod.py"), "nested-fn"), [2])
 
     def test_closures_and_lambdas_are_not_nested_functions(self) -> None:
         cases = [
@@ -440,20 +464,51 @@ class NestedTernaryTests(unittest.TestCase):
             """
         self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [])
 
+    def test_flat_else_chains_are_not_nested(self) -> None:
+        # Each else-position ternary continues one chain, a ladder like a switch, not nesting.
+        c_chain = """
+            int pick(int a, int b, int c) {
+                return a ? b : b > c ? b : c;
+            }
+            """
+        chains = {
+            "mod.c": c_chain,
+            "mod.py": "value = 1 if a else 2 if b else 3\n",
+            "mod.ts": "const v = a ? 1 : b ? 2 : c ? 3 : 4;\n",
+            # tree-sitter-swift reads this chain left-associatively; a bare condition is no nesting.
+            "Mod.swift": "let v = a ? 1 : b ? 2 : 3\n",
+        }
+        for path, source in chains.items():
+            with self.subTest(path=path):
+                self.assertEqual(lines_of(run(source, path), "nested-ternary"), [])
+
+    def test_nesting_in_condition_or_consequence_is_reported_once_per_outermost(self) -> None:
+        # Line 2 nests in the condition. Line 3 nests in the consequence: three ternaries, one
+        # finding at the outermost. Line 4 is a flat else-chain and stays unflagged.
+        source = """
+            int pick(int a, int b, int c) {
+                int first = (a ? b : c) ? a : b;
+                int second = a ? (b ? (c ? a : b) : c) : b;
+                int third = a ? b : b > c ? b : c;
+                return first + second + third;
+            }
+            """
+        self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2, 3])
+
     def test_c_real_nested_ternary_is_still_flagged(self) -> None:
         source = """
             int pick(int a, int b, int c) {
-                return a ? b : b > c ? b : c;
+                return a ? (b > c ? b : c) : c;
             }
             """
         self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2])
 
     def test_c_error_recovered_ternary_is_not_hidden_as_an_elvis(self) -> None:
-        # Tree-sitter drops the consequence of `a ? ) : ...` under a parse error. The node has no
-        # consequence field, but it is a ternary whose alternative is a ternary: it must be flagged.
+        # Tree-sitter drops the consequence of `a ? ) : b` under a parse error. The node has no
+        # consequence field, but it is a ternary sitting in the condition: it must be flagged.
         source = """
             int pick(int a, int b, int c, int d) {
-                return a ? ) : (b ? c : d);
+                return (a ? ) : b) ? c : d;
             }
             """
         parsed = build_parsed_file(textwrap.dedent(source).lstrip("\n"), "mod.c", "mod.c")
@@ -461,7 +516,8 @@ class NestedTernaryTests(unittest.TestCase):
         self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2])
 
     def test_python_conditional_without_field_names_is_still_nested(self) -> None:
-        source = "value = 1 if a else (2 if b else 3)\n"
+        # Python's conditional_expression has no field names; the consequence is its first operand.
+        source = "value = (1 if a else 2) if b else 3\n"
         self.assertEqual(lines_of(run(source, "mod.py"), "nested-ternary"), [1])
 
 

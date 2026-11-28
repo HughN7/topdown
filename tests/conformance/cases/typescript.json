@@ -221,7 +221,7 @@
    "description": "CANON-05/nested-ternary in TS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/tern.ts": "export function pick(left: number, right: number): string {\n  return left > 0 ? \"x\" : right > 0 ? \"y\" : \"z\";\n}\n"
+    "src/tern.ts": "export function pick(left: number, right: number): string {\n  return right > 0 ? (left > 0 ? \"x\" : \"y\") : \"z\";\n}\n"
    },
    "steps": [
     {

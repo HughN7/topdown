@@ -118,6 +118,26 @@ class CognitiveComplexityTests(unittest.TestCase):
         source = "void f(int x) { switch (x) { case 1: case 2: run(); break; default: stop(); } }\n"
         self.assertEqual(_measure(source, "m.c"), 1)
 
+    def test_result_builder_trailing_closure_adds_no_nesting(self) -> None:
+        # A SwiftUI body: the VStack closure is a trailing closure in a result-builder scope, so the
+        # if inside it is not a level deeper. if (+1) > if (+2) = 3.
+        source = (
+            "struct Follow: View {\n var body: some View {\n  VStack {\n"
+            "   if a {\n    if b { run() }\n   }\n  }\n }\n}\n"
+        )
+        self.assertEqual(_measure(source, "Follow.swift", name="body"), 3)
+
+    def test_swiftui_body_ifs_still_score_their_nesting(self) -> None:
+        # Branches directly in a body still nest: if (+1) > if (+2) > if (+3) = 6. The same closure in
+        # a plain function still nests: if (+2) > if (+3) = 5.
+        body = (
+            "struct Follow: View {\n var body: some View {\n  if a {\n   if b {\n"
+            "    if c { run() }\n   }\n  }\n }\n}\n"
+        )
+        plain = "func f(a: Bool, b: Bool) {\n VStack {\n  if a {\n   if b { run() }\n  }\n }\n}\n"
+        self.assertEqual(_measure(body, "Follow.swift", name="body"), 6)
+        self.assertEqual(_measure(plain, "Mod.swift"), 5)
+
     def test_nested_function_is_measured_apart(self) -> None:
         source = "def f(a):\n    def inner(b):\n        if b:\n            pass\n    return a\n"
         self.assertEqual(_measure(source, "m.py"), 0)

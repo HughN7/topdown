@@ -192,15 +192,24 @@ def _search_children(
     return [(child, in_member and not opens_body) for child in node.named_children]
 
 
-# [L1] Line Of Every Ternary Conditional Expression That Contains Another Ternary
+# [L1] Line Of Each Nested Ternary Tree's Outermost Ternary. A Ternary Nests When Another Sits In
+# Its Condition Or Consequence; in the else position it only continues a flat chain. Nothing below
+# a reported ternary is reported again; a call or other expression in between starts a new tree.
 def _nested_ternary_lines(root: TreeSitterNode, language: str) -> list[int]:
     lines: list[int] = []
-    stack: list[TreeSitterNode] = [root]
+    stack: list[tuple[TreeSitterNode, bool]] = [(root, False)]
     while stack:
-        node = stack.pop()
-        stack.extend(node.named_children)
-        if _is_ternary(node, language) and _has_conditional_child(node, language):
+        node, covered = stack.pop()
+        if not _is_ternary(node, language):
+            stack.extend((child, False) for child in node.named_children)
+            continue
+        reported = not covered and _has_nested_operand(node, language)
+        if reported:
             lines.append(node.start_point[0] + 1)
+        inside = covered or reported
+        for child in node.named_children:
+            operand = _unwrap_parens(child)
+            stack.append((operand, inside) if _is_ternary(operand, language) else (child, False))
     return sorted(lines)
 
 
@@ -221,9 +230,16 @@ def _depth_message(name: str, depth: int, bound: str, *, remedies: str) -> str:
     return f"'{name}' has nesting depth {depth} ({bound}). {remedies}"
 
 
-# [L2] True When Any Direct Operand (Parentheses Stripped) Is Itself A Ternary
-def _has_conditional_child(node: TreeSitterNode, language: str) -> bool:
-    return any(_is_ternary(_unwrap_parens(child), language) for child in node.named_children)
+# [L2] True When A Condition Or Consequence Operand (Parentheses Stripped) Is A Ternary. The last
+# operand is the alternative and never nests. A bare condition does not nest either: no grammar
+# here takes an unparenthesized ternary as a condition, so tree-sitter-swift's left-associated
+# reading of `a ? 1 : b ? 2 : 3` as `(a ? 1 : b) ? 2 : 3` is a flat chain.
+def _has_nested_operand(node: TreeSitterNode, language: str) -> bool:
+    for index, child in enumerate(node.named_children[:-1]):
+        bare_condition = index == 0 and child.type != "parenthesized_expression"
+        if _is_ternary(_unwrap_parens(child), language) and not bare_condition:
+            return True
+    return False
 
 
 # [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
@@ -235,7 +251,8 @@ def _is_ternary(node: TreeSitterNode, language: str) -> bool:
 def measure_function_complexity(
     fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[int, int, float]:
-    cognitive = cognitive_complexity(fn_node, source_bytes, spec)
+    builder = _is_view_builder(fn_node, adapter_for(spec.name))
+    cognitive = cognitive_complexity(fn_node, source_bytes, spec, result_builder=builder)
     sloc = max(1, (fn_node.end_point[0] - fn_node.start_point[0]) + 1)
     return cognitive, sloc, round(cognitive * math.sqrt(sloc), 2)
 
@@ -265,50 +282,39 @@ def _adds_depth(node: TreeSitterNode, spec: LanguageSpec, flat_branches: bool) -
     return not (flat_branches and node.type in VIEW_BUILDER_BRANCH_NODES)
 
 
-# [L2] True When A Unit Is A UI-Builder Scope: @ViewBuilder On It, Or SwiftUI `var body: some View`
+# [L3] SwiftUI Result-Builder Scope: @ViewBuilder On The Unit's Declaration, Or A Computed `body`
+# Property Typed `some View` Or `some Scene`. One leaf on purpose: the nesting and complexity call
+# chains already reach call depth three here, so this function calls no other helper.
 def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
-    decl = _declaration_of(fn_node)
-    if any(_attr_name(node) in adapter.ui_builder_attrs for node in _attribute_nodes(decl)):
-        return True
-    return _is_view_body(fn_node)
-
-
-# [L3] The Node Holding A Computed Property's Attributes: Its property_declaration Or Subscript
-def _declaration_of(fn_node: TreeSitterNode) -> TreeSitterNode:
+    is_property = fn_node.type == "computed_property"
     parent = fn_node.parent
-    if fn_node.type == "computed_property" and parent is not None:
-        return parent
-    return fn_node
-
-
-# [L3] SwiftUI Body Scope: A Computed Property Named body Whose Type Is some View Or some Scene
-def _is_view_body(fn_node: TreeSitterNode) -> bool:
-    decl = fn_node.parent
-    if fn_node.type != "computed_property" or decl is None:
+    decl = parent if is_property and parent is not None else fn_node
+    attrs = [child for child in decl.named_children if child.type == "attribute"]
+    attrs += [
+        attr
+        for mod in decl.named_children
+        if mod.type == "modifiers"
+        for attr in mod.named_children
+        if attr.type == "attribute"
+    ]
+    # Attribute name without its leading at-sign or argument list
+    attr_names = {
+        (attr.text or b"").decode("utf-8", errors="replace").lstrip("@").split("(")[0].strip()
+        for attr in attrs
+    }
+    if attr_names & adapter.ui_builder_attrs:
+        return True
+    if not is_property or parent is None:
         return False
-    name = decl.child_by_field_name("name")
+    name = parent.child_by_field_name("name")
     annotation = next(
-        (child for child in decl.named_children if child.type == "type_annotation"), None
+        (child for child in parent.named_children if child.type == "type_annotation"), None
     )
     if name is None or annotation is None:
         return False
     name_text = (name.text or b"").decode("utf-8", errors="replace")
     annotation_text = (annotation.text or b"").decode("utf-8", errors="replace")
     return name_text == "body" and SOME_BUILDER_TYPE.fullmatch(annotation_text) is not None
-
-
-# [L3] Attribute Nodes On A Declaration: Direct Children, Or Children Of Its modifiers Node
-def _attribute_nodes(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
-    direct = [child for child in fn_node.named_children if child.type == "attribute"]
-    modifiers = [child for child in fn_node.named_children if child.type == "modifiers"]
-    nested = [attr for mod in modifiers for attr in mod.named_children if attr.type == "attribute"]
-    return [*direct, *nested]
-
-
-# [L3] Attribute Name Without Its Leading At-Sign Or Argument List
-def _attr_name(node: TreeSitterNode) -> str:
-    text = (node.text or b"").decode("utf-8", errors="replace")
-    return text.lstrip("@").split("(")[0].strip()
 
 
 # [L3] Strip Redundant Parentheses Around An Expression

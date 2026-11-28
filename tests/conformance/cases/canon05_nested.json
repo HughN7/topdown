@@ -2,6 +2,22 @@
   "suite": "canon05_nested",
   "cases": [
     {
+      "id": "c-canon05-flat-else-chain-not-nested",
+      "description": "CANON-05/nested-ternary: a flat right-associative else-chain (`a ? x : b ? y : z`) is a ladder, not nesting.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/chain.c": "int pick(int first, int second, int third) {\n    return first ? second : second > third ? second : third;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
       "id": "c-canon05-gnu-elvis-not-nested-ternary",
       "description": "GNU C `a ?: b` fallbacks, including one wrapped in parentheses, are not nested ternaries.",
       "files": {
@@ -19,10 +35,10 @@
     },
     {
       "id": "c-canon05-real-nested-ternary-still-flagged",
-      "description": "The C GNU exception covers only `?:`; a real conditional alternative still nests.",
+      "description": "The C GNU exception covers only `?:`; a ternary nested in the consequence still nests.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "src/ternary.c": "int pick(int first, int second, int third) {\n    return first ? second : second > third ? second : third;\n}\n"
+        "src/ternary.c": "int pick(int first, int second, int third) {\n    return first ? (second > third ? second : third) : third;\n}\n"
       },
       "steps": [
         {
@@ -41,25 +57,18 @@
       ]
     },
     {
-      "id": "c-canon05-gnu-nested-function-flagged",
-      "description": "CANON-05/nested-fn: a named C GNU nested function definition is still a nested function.",
+      "id": "c-canon05-gnu-nested-function-not-flagged",
+      "description": "CANON-05/nested-fn is off for C: a GNU nested function definition and a macro loop header (`for_each_possible_cpu(cpu) {`) are not nested functions.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "src/gnu_nested.c": "int outer(int count) {\n    int inner(int step) {\n        return step + 1;\n    }\n    return inner(count);\n}\n"
+        "src/gnu_nested.c": "int outer(int count) {\n    int inner(int step) {\n        return step + 1;\n    }\n    for_each_possible_cpu(cpu) {\n        run(cpu);\n    }\n    return inner(count);\n}\n"
       },
       "steps": [
         {
           "argv": ["--json", "."],
           "exit_code": 0,
-          "violations": [
-            {
-              "path": "src/gnu_nested.c",
-              "line": 2,
-              "rule": "CANON-05",
-              "category": "nested-fn"
-            }
-          ],
-          "rules_exact": ["CANON-05/nested-fn"]
+          "violations": [],
+          "rules_exact": []
         }
       ]
     },
