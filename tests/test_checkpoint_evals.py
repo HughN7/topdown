@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -8,23 +9,14 @@ from types import ModuleType
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 EVALS_DIR = ROOT_DIR / "tests" / "checkpoint_evals"
-CHECK_PYTHON_PATH = ROOT_DIR / "enforcement" / "check_python.py"
-sys.path.insert(0, str(ROOT_DIR))
-sys.path.insert(0, str(ROOT_DIR / "enforcement"))
 
-import check_python
-
-HAS_TREE_SITTER = (
-    importlib.util.find_spec("tree_sitter") is not None
-    and importlib.util.find_spec("tree_sitter_language_pack") is not None
-)
-
-CHECKPOINT_EXPECTATIONS: tuple[tuple[str, frozenset[str], frozenset[str]], ...] = (
-    ("cp1_base.py", frozenset(), frozenset()),
-    ("cp2_naive.py", frozenset({"CANON-03", "LLM-08", "CANON-05"}), frozenset({"LLM-08", "CANON-05"})),
-    ("cp2_clean.py", frozenset(), frozenset()),
-    ("cp3_naive.py", frozenset({"CANON-01", "CANON-03"}), frozenset({"CANON-01"})),
-    ("cp3_clean.py", frozenset(), frozenset()),
+# Rule labels ("RULE" or "RULE/category") that `topdown` must report for each checkpoint fixture.
+CHECKPOINT_EXPECTATIONS: tuple[tuple[str, frozenset[str]], ...] = (
+    ("cp1_base.py", frozenset()),
+    ("cp2_naive.py", frozenset({"CANON-03/arity", "LLM-08", "CANON-05/nesting-depth"})),
+    ("cp2_clean.py", frozenset()),
+    ("cp3_naive.py", frozenset({"CANON-01", "CANON-03/state-candidate"})),
+    ("cp3_clean.py", frozenset()),
 )
 
 CLEAN_CHECKPOINTS: tuple[str, ...] = ("cp1_base.py", "cp2_clean.py", "cp3_clean.py")
@@ -36,48 +28,73 @@ EXPECTED_OUTLINE_NAMES: list[str] = [
 ]
 
 
+def run_topdown(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run `python -m topdown ...` from the repo root (this checkout's package)."""
+    env = {**os.environ, "PYTHONPATH": str(ROOT_DIR), "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run(
+        [sys.executable, "-m", "topdown", *args],
+        cwd=str(ROOT_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def check_violations(target: Path) -> list[dict[str, object]]:
+    proc = run_topdown("--json", str(target))
+    if proc.returncode not in (0, 1):
+        raise AssertionError(
+            f"topdown --json {target.name} exited {proc.returncode}: {proc.stderr}"
+        )
+    return json.loads(proc.stdout)["violations"]
+
+
+def rule_label(violation: dict[str, object]) -> str:
+    category = violation.get("category")
+    return f"{violation['rule']}/{category}" if category else str(violation["rule"])
+
+
 class TestCheckpointEvals(unittest.TestCase):
     def test_checkpoint_fixtures_do_not_match_test_glob(self) -> None:
         self.assertEqual(list(EVALS_DIR.glob("test_*.py")), [])
-        expected_files = {name for name, _, _ in CHECKPOINT_EXPECTATIONS}
+        expected_files = {name for name, _ in CHECKPOINT_EXPECTATIONS}
         actual_files = {path.name for path in EVALS_DIR.glob("*.py")}
         self.assertEqual(actual_files, expected_files)
 
-    def test_check_python_detects_erosion_and_clean_refactors(self) -> None:
-        for filename, expected_py_rules, _ in CHECKPOINT_EXPECTATIONS:
-            target = EVALS_DIR / filename
-            source = target.read_text(encoding="utf-8")
-            violations = check_python.check_source(source, str(target))
-            actual_rules = frozenset(entry.rule for entry in violations)
-            self.assertEqual(actual_rules, expected_py_rules, msg=f"Unexpected rules for {filename}: {violations}")
+    def test_topdown_detects_erosion_and_clean_refactors(self) -> None:
+        by_file: dict[str, list[dict[str, object]]] = {}
+        for filename, expected_rules in CHECKPOINT_EXPECTATIONS:
+            violations = check_violations(EVALS_DIR / filename)
+            by_file[filename] = violations
+            actual_rules = frozenset(rule_label(entry) for entry in violations)
+            self.assertEqual(
+                actual_rules, expected_rules, msg=f"Unexpected rules for {filename}: {violations}"
+            )
 
-        cp2_viols = check_python.check_source((EVALS_DIR / "cp2_naive.py").read_text(encoding="utf-8"), "cp2_naive.py")
-        llm08_msgs = [entry.message for entry in cp2_viols if entry.rule == "LLM-08"]
+        llm08_msgs = [str(v["message"]) for v in by_file["cp2_naive.py"] if v["rule"] == "LLM-08"]
         self.assertEqual(len(llm08_msgs), 1)
         self.assertIn("format_usd_cents", llm08_msgs[0])
 
-        cp3_viols = check_python.check_source((EVALS_DIR / "cp3_naive.py").read_text(encoding="utf-8"), "cp3_naive.py")
-        canon03_msgs = [entry.message for entry in cp3_viols if entry.rule == "CANON-03"]
-        self.assertTrue(any("is_retrying" in msg and "is_failed" in msg for msg in canon03_msgs), msg=canon03_msgs)
+        state_msgs = [
+            str(v["message"])
+            for v in by_file["cp3_naive.py"]
+            if rule_label(v) == "CANON-03/state-candidate"
+        ]
+        self.assertTrue(
+            any("is_retrying" in msg and "is_failed" in msg for msg in state_msgs), msg=state_msgs
+        )
 
     def test_clean_checkpoints_emit_valid_outline_dag(self) -> None:
         for filename in CLEAN_CHECKPOINTS:
             target = EVALS_DIR / filename
-            source = target.read_text(encoding="utf-8")
-            outline_rows = check_python.build_file_outline(source, str(target))
-            assert_valid_outline_dag(self, outline_rows, label=filename)
-
-            proc = subprocess.run(
-                [sys.executable, str(CHECK_PYTHON_PATH), "--outline", "--json", str(target)],
-                cwd=str(ROOT_DIR),
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+            proc = run_topdown("--outline", "--json", str(target))
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             payload = json.loads(proc.stdout)
             self.assertEqual(len(payload), 1)
-            assert_valid_outline_dag(self, payload[0]["functions"], label=f"{filename} --outline --json")
+            assert_valid_outline_dag(
+                self, payload[0]["functions"], label=f"{filename} --outline --json"
+            )
 
     def test_clean_checkpoints_execute_behaviorally(self) -> None:
         cp1 = load_checkpoint_module(EVALS_DIR / "cp1_base.py", "checkpoint_eval_cp1_base")
@@ -99,7 +116,9 @@ class TestCheckpointEvals(unittest.TestCase):
 
         cp2 = load_checkpoint_module(EVALS_DIR / "cp2_clean.py", "checkpoint_eval_cp2_clean")
         cp2_requests = (
-            cp2.PayoutRequest("acct_fx", 10_000, True, True, tier_override="vip", fx_rate_bps=12_000),
+            cp2.PayoutRequest(
+                "acct_fx", 10_000, True, True, tier_override="vip", fx_rate_bps=12_000
+            ),
         )
         cp2_summary = cp2.process_payout_batch(
             cp2_requests,
@@ -134,31 +153,6 @@ class TestCheckpointEvals(unittest.TestCase):
             ],
         )
 
-    @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
-    def test_engine_analyzer_matches_checkpoint_expectations(self) -> None:
-        from engine.analyzer import analyze_source, outline_source
-
-        try:
-            for filename, _, expected_engine_rules in CHECKPOINT_EXPECTATIONS:
-                target = EVALS_DIR / filename
-                source = target.read_text(encoding="utf-8")
-                violations = analyze_source(source, str(target))
-                actual_rules = frozenset(entry.rule for entry in violations)
-                self.assertEqual(
-                    actual_rules,
-                    expected_engine_rules,
-                    msg=f"Unexpected engine rules for {filename}: {violations}",
-                )
-
-            for filename in CLEAN_CHECKPOINTS:
-                target = EVALS_DIR / filename
-                outline_rows = outline_source(target.read_text(encoding="utf-8"), str(target))
-                assert_valid_outline_dag(self, outline_rows, label=f"engine:{filename}")
-        except Exception as exc:
-            if "DownloadError" in type(exc).__name__ or "DownloadError" in str(exc):
-                self.skipTest(f"Tree-sitter Python grammar unavailable offline: {exc}")
-            raise
-
 
 def load_checkpoint_module(module_path: Path, module_name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(module_name, module_path)
@@ -184,14 +178,27 @@ def assert_valid_outline_dag(
         expected_tier = f"L{tier_idx}"
         test_case.assertEqual(row["declared_tier"], expected_tier, msg=label)
         test_case.assertEqual(row["valid_tiers"], [expected_tier], msg=label)
-    edges_by_name = {
-        str(row["name"]): (row["callers"], row["callees"])
-        for row in outline_rows
-    }
-    test_case.assertEqual(edges_by_name["process_payout_batch"], ([], ["format_usd_cents", "settle_eligible_payouts"]), msg=label)
-    test_case.assertEqual(edges_by_name["settle_eligible_payouts"], (["process_payout_batch"], ["build_settled_payout"]), msg=label)
-    test_case.assertEqual(edges_by_name["build_settled_payout"], (["settle_eligible_payouts"], ["format_usd_cents"]), msg=label)
-    test_case.assertEqual(edges_by_name["format_usd_cents"], (["build_settled_payout", "process_payout_batch"], []), msg=label)
+    edges_by_name = {str(row["name"]): (row["callers"], row["callees"]) for row in outline_rows}
+    test_case.assertEqual(
+        edges_by_name["process_payout_batch"],
+        ([], ["format_usd_cents", "settle_eligible_payouts"]),
+        msg=label,
+    )
+    test_case.assertEqual(
+        edges_by_name["settle_eligible_payouts"],
+        (["process_payout_batch"], ["build_settled_payout"]),
+        msg=label,
+    )
+    test_case.assertEqual(
+        edges_by_name["build_settled_payout"],
+        (["settle_eligible_payouts"], ["format_usd_cents"]),
+        msg=label,
+    )
+    test_case.assertEqual(
+        edges_by_name["format_usd_cents"],
+        (["build_settled_payout", "process_payout_batch"], []),
+        msg=label,
+    )
 
 
 if __name__ == "__main__":

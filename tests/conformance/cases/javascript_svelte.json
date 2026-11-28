@@ -1,0 +1,267 @@
+{
+ "suite": "javascript_svelte",
+ "cases": [
+  {
+   "id": "js-clean",
+   "description": "Well-formed tiered JS module is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.js": "// [L0] Entry\nexport function entry(count) {\n  return helper(count);\n}\n\n// [L3] Leaf\nfunction helper(count) {\n  return count + 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "js-canon01-order",
+   "description": "CANON-01 order in JS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.js": "function leaf() {\n  return 1;\n}\n\nexport function caller() {\n  return leaf();\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/order.js",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "js-canon05-nested-ternary",
+   "description": "CANON-05/nested-ternary in JS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/tern.js": "export function pick(left, right) {\n  return left > 0 ? \"x\" : right > 0 ? \"y\" : \"z\";\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/tern.js",
+       "line": 2,
+       "rule": "CANON-05",
+       "category": "nested-ternary"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nested-ternary"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "js-llm02-empty-catch",
+   "description": "LLM-02/empty-catch in JS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.js": "export function risky() {\n  try {\n    JSON.parse(\"{\");\n  } catch (error) {\n  }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/err.js",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "js-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo in JS.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.js": "// TODO: fix this later\nexport function todo() {\n  return 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/todo.js",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "svelte-clean",
+   "description": "Well-formed tiered Svelte <script> is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Clean.svelte": "<script lang=\"ts\">\n  // [L0] Entry\n  function entry(count: number): number {\n    return helper(count);\n  }\n\n  // [L3] Leaf\n  function helper(count: number): number {\n    return count + 1;\n  }\n</script>\n\n<p>{entry(1)}</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "svelte-canon01-order-instance",
+   "description": "CANON-01 order inside a Svelte instance <script>; lines are file-relative.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Order.svelte": "<script lang=\"ts\">\n  function leaf(): number {\n    return 1;\n  }\n\n  function caller(): number {\n    return leaf();\n  }\n</script>\n\n<p>{caller()}</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Order.svelte",
+       "line": 6,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "svelte-canon01-order-module",
+   "description": "CANON-01 order inside a Svelte <script module>; lines are file-relative.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/OrderModule.svelte": "<script module lang=\"ts\">\n  export function leaf(): number {\n    return 1;\n  }\n\n  export function caller(): number {\n    return leaf();\n  }\n</script>\n\n<p>hi</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/OrderModule.svelte",
+       "line": 6,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "svelte-canon05-nested-ternary",
+   "description": "CANON-05/nested-ternary inside a Svelte script.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Tern.svelte": "<script lang=\"ts\">\n  function pick(left: number, right: number): string {\n    return left > 0 ? \"x\" : right > 0 ? \"y\" : \"z\";\n  }\n</script>\n\n<p>{pick(1, 2)}</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Tern.svelte",
+       "line": 3,
+       "rule": "CANON-05",
+       "category": "nested-ternary"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nested-ternary"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "svelte-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo inside a Svelte script.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Todo.svelte": "<script lang=\"ts\">\n  // TODO: fix this later\n  function todo(): number {\n    return 1;\n  }\n</script>\n\n<p>{todo()}</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Todo.svelte",
+       "line": 2,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  }
+ ]
+}

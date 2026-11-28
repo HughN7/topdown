@@ -1,0 +1,938 @@
+{
+ "suite": "python",
+ "cases": [
+  {
+   "id": "py-canon01-order",
+   "description": "CANON-01: caller above callee (newspaper order).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/order.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-fn-ceiling",
+   "description": "Wave 6 hard OR ceiling: 16 functions (> 15) fails CANON-01 even with tiny code_lines.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/many.py": {
+     "generate": {
+      "header": "",
+      "line": "def fn_{i}() -> int:\n    return {i}\n\n\n",
+      "count": 16,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/many.py",
+       "line": null,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-fn-at-limit",
+   "description": "Exactly 15 functions is within the module ceiling.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/many.py": {
+     "generate": {
+      "header": "",
+      "line": "def fn_{i}() -> int:\n    return {i}\n\n\n",
+      "count": 15,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-line-ceiling",
+   "description": "Wave 6 hard OR ceiling: 460 code lines (> 450) fails CANON-01 with zero functions.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/big.py": {
+     "generate": {
+      "header": "",
+      "line": "VALUE_{i} = {i}\n",
+      "count": 460,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/big.py",
+       "line": null,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-line-at-limit",
+   "description": "Exactly 450 code lines is within the module ceiling.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/big.py": {
+     "generate": {
+      "header": "",
+      "line": "VALUE_{i} = {i}\n",
+      "count": 450,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-fn-length",
+   "description": "CANON-01: function longer than 80 lines.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/long.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon02-io-import",
+   "description": "CANON-02/io-import: default I/O import inside pure_dirs.",
+   "files": {
+    "domain/pure.py": "import sqlite3\n\n\ndef connect() -> object:\n    return sqlite3.connect(\":memory:\")\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\nshell_dirs = [\"adapters\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "domain/pure.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "io-import"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/io-import"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon02-shell-import",
+   "description": "CANON-02/shell-import: pure_dirs importing from shell_dirs.",
+   "files": {
+    "domain/pure.py": "from adapters import gateway\n\n\ndef run() -> int:\n    return gateway.send()\n",
+    "adapters/gateway.py": "def send() -> int:\n    return 1\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\nshell_dirs = [\"adapters\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "domain/pure.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "shell-import"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/shell-import"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon02-unmapped-dir",
+   "description": "CANON-02/unmapped-dir: exhaustive_dirs flags an unmapped top-level dir.",
+   "files": {
+    "misc/loose.py": "def loose() -> int:\n    return 1\n",
+    "domain/pure.py": "def pure() -> int:\n    return 1\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\nexhaustive_dirs = true\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "misc/loose.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "unmapped-dir"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/unmapped-dir"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-arity",
+   "description": "CANON-03/arity: more than 3 positional parameters.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/arity.py": "def combine(first: int, second: int, third: int, fourth: int) -> int:\n    return first + second + third + fourth\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/arity.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-state-candidate",
+   "description": "CANON-03/state-candidate: parallel lifecycle booleans on a dataclass.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/state.py": "from dataclasses import dataclass\n\n\n@dataclass\nclass Job:\n    is_loading: bool\n    is_failed: bool\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/state.py",
+       "line": 5,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/state-candidate"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-tuple-width",
+   "description": "CANON-03/tuple-width: wide tuple return type.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/tuples.py": "def wide() -> tuple[int, int, int, int, int, int]:\n    return (1, 2, 3, 4, 5, 6)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/tuples.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/tuple-width"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-generic-depth",
+   "description": "CANON-03/generic-depth: deeply nested generic annotation.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/generics.py": "def deep(value: dict[str, list[dict[str, list[int]]]]) -> int:\n    return len(value)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/generics.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "generic-depth"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/generic-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-escape-bag",
+   "description": "CANON-03/escape-bag (new): bare dict parameter/return.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bag.py": "def load(payload: dict, mode: str) -> dict:\n    return payload\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/bag.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-escape-any",
+   "description": "CANON-03/escape-bag (new): dict[str, Any] parameter.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bag.py": "from typing import Any\n\n\ndef load(payload: dict[str, Any]) -> int:\n    return len(payload)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/bag.py",
+       "line": 4,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon03-escape-allows-object",
+   "description": "dict[str, object] JSON envelopes are explicitly allowed by escape-bag.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bag.py": "def load(payload: dict[str, object], mode: str) -> dict[str, object]:\n    return payload\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-canon05-nesting",
+   "description": "CANON-05/nesting-depth: nesting depth 3 > 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nest.py": "def nest(elements: list[int]) -> int:\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                if peer > element:\n                    total += peer\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/nest.py",
+       "line": 1,
+       "rule": "CANON-05",
+       "category": "nesting-depth"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nesting-depth"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon05-nested-fn",
+   "description": "CANON-05/nested-fn: inner function definition.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/inner.py": "def outer() -> int:\n    def inner() -> int:\n        return 1\n\n    return inner()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/inner.py",
+       "line": 2,
+       "rule": "CANON-05",
+       "category": "nested-fn"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nested-fn"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon05-nested-ternary",
+   "description": "CANON-05/nested-ternary: conditional inside conditional.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/tern.py": "def pick(left: int, right: int) -> str:\n    return \"x\" if left > 0 else (\"y\" if right > 0 else \"z\")\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/tern.py",
+       "line": 2,
+       "rule": "CANON-05",
+       "category": "nested-ternary"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nested-ternary"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon08-missing-reason",
+   "description": "CANON-08/missing-reason: waiver without reason is invalid and does not suppress.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waive.py": "def nest(elements: list[int]) -> int:  # topdown-ignore(CANON-05)\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                total += peer\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/waive.py",
+       "line": 1,
+       "rule": "CANON-08",
+       "category": "missing-reason"
+      },
+      {
+       "path": "src/waive.py",
+       "line": 1,
+       "rule": "CANON-05",
+       "category": "nesting-depth"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nesting-depth",
+      "CANON-08/missing-reason"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon08-valid-waiver",
+   "description": "A topdown-ignore waiver with a reason suppresses the targeted rule.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waive.py": "def nest(elements: list[int]) -> int:  # topdown-ignore(CANON-05, reason=\"legacy loop\")\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                total += peer\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-canon08-stale-waiver",
+   "description": "CANON-08/stale-waiver: waiver that suppresses nothing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/stale.py": "# topdown-ignore(CANON-05, reason=\"legacy\")\ndef simple() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/stale.py",
+       "line": 1,
+       "rule": "CANON-08",
+       "category": "stale-waiver"
+      }
+     ],
+     "rules_exact": [
+      "CANON-08/stale-waiver"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm02-empty-catch",
+   "description": "LLM-02/empty-catch: pass-only except clause.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.py": "def risky() -> None:\n    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        pass\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/err.py",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm03-vague-name",
+   "description": "LLM-03/vague-name: parameter named 'data'.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.py",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ],
+     "rules_exact": [
+      "LLM-03/vague-name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm03-single-char",
+   "description": "LLM-03/single-char: loop variable 'i'.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/names.py": "def run(count: int) -> int:\n    total = 0\n    for i in range(count):\n        total += i\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.py",
+       "line": 3,
+       "rule": "LLM-03",
+       "category": "single-char"
+      }
+     ],
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm05-gaming-name",
+   "description": "LLM-05/gaming-name: *_part1 splitting-to-game-limits name.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/gaming.py": "def process_part1() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/gaming.py",
+       "line": 1,
+       "rule": "LLM-05",
+       "category": "gaming-name"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/gaming-name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm05-line-packing",
+   "description": "LLM-05/line-packing: multiple statements on one line.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/pack.py": "def packed(base: int) -> int:\n    first = 1; second = 2; third = 3\n    return base + first + second + third\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/pack.py",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo: TODO without a tracker link.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.py": "# TODO: fix this later\ndef todo() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/todo.py",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm06-linked-todo-ok",
+   "description": "A TODO with an https:// link is linked.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.py": "# TODO(https://example.com/issues/42): fix this later\ndef todo() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-llm06-rule-id-not-link",
+   "description": "Tightened TODO_LINK_PATTERN: rule IDs like CANON-03 are NOT tracker links, and rule-ID-only TODO text is not flagged as unlinked noise.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.py": "# TODO CANON-03: fix this later\ndef todo() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-llm06-dead-private",
+   "description": "LLM-06/dead-private: private function never referenced in the file.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dead.py": "def _unused() -> int:\n    return 1\n\n\ndef used() -> int:\n    return 2\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/dead.py",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "dead-private"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/dead-private"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm07-test-branching",
+   "description": "LLM-07/test-branching: PYTEST_CURRENT_TEST branch in runtime code.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/runtime.py": "import os\n\n\ndef mode() -> str:\n    if os.environ.get(\"PYTEST_CURRENT_TEST\"):\n        return \"test\"\n    return \"prod\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/runtime.py",
+       "line": 5,
+       "rule": "LLM-07",
+       "category": "test-branching"
+      }
+     ],
+     "rules_exact": [
+      "LLM-07/test-branching"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm08-duplicate-leaf",
+   "description": "LLM-08/duplicate-leaf: second leaf duplicates the first.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/dup.py",
+       "line": 10,
+       "rule": "LLM-08",
+       "category": "duplicate-leaf"
+      }
+     ],
+     "rules_exact": [
+      "LLM-08/duplicate-leaf"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-clean",
+   "description": "Well-formed tiered module is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  }
+ ]
+}

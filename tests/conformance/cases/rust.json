@@ -1,0 +1,267 @@
+{
+ "suite": "rust",
+ "cases": [
+  {
+   "id": "rs-clean",
+   "description": "Well-formed tiered Rust module is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.rs": "// [L0] Entry\npub fn entry(count: i32) -> i32 {\n    helper(count)\n}\n\n// [L3] Leaf\nfn helper(count: i32) -> i32 {\n    count + 1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "rs-canon01-order",
+   "description": "CANON-01 order in Rust.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.rs": "fn leaf() -> i32 {\n    1\n}\n\npub fn caller() -> i32 {\n    leaf()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/order.rs",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "rules_exact": [
+      "CANON-01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-canon03-state-candidate",
+   "description": "CANON-03/state-candidate on a Rust struct.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/state.rs": "pub struct Job {\n    pub is_loading: bool,\n    pub is_failed: bool,\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/state.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/state-candidate"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-canon03-escape-bag",
+   "description": "CANON-03/escape-bag: serde_json::Value parameter/return.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bag.rs": "pub fn load(payload: serde_json::Value) -> serde_json::Value {\n    payload\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/bag.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-llm02-panic-unwrap",
+   "description": "LLM-02/panic-unwrap: .unwrap() in non-test Rust.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.rs": "pub fn parse(text: &str) -> i32 {\n    text.parse::<i32>().unwrap()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/err.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "panic-unwrap"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/panic-unwrap"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-llm02-unwrap-in-cfg-test-ok",
+   "description": "Rust #[cfg(test)] mod tests is masked: .unwrap() there is not flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.rs": "pub fn parse(text: &str) -> Result<i32, std::num::ParseIntError> {\n    text.parse::<i32>()\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn parses() {\n        assert_eq!(parse(\"1\").unwrap(), 1);\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "rs-llm03-single-char",
+   "description": "LLM-03/single-char: loop variable 'i' in Rust.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/names.rs": "pub fn total(count: i32) -> i32 {\n    let mut sum = 0;\n    for i in 0..count {\n        sum += i;\n    }\n    sum\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.rs",
+       "line": 3,
+       "rule": "LLM-03",
+       "category": "single-char"
+      }
+     ],
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-llm06-unlinked-todo",
+   "description": "LLM-06/unlinked-todo in Rust.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/todo.rs": "// TODO: fix this later\npub fn todo() -> i32 {\n    1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/todo.rs",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-llm06-dead-private",
+   "description": "LLM-06/dead-private: private fn never referenced.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dead.rs": "fn unused() -> i32 {\n    1\n}\n\npub fn used() -> i32 {\n    2\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/dead.rs",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "dead-private"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/dead-private"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-llm07-test-branching",
+   "description": "LLM-07/test-branching: cfg!(test) in runtime Rust.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/runtime.rs": "pub fn mode() -> &'static str {\n    if cfg!(test) {\n        return \"test\";\n    }\n    \"prod\"\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/runtime.rs",
+       "line": 2,
+       "rule": "LLM-07",
+       "category": "test-branching"
+      }
+     ],
+     "rules_exact": [
+      "LLM-07/test-branching"
+     ]
+    }
+   ]
+  }
+ ]
+}

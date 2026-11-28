@@ -1,0 +1,299 @@
+{
+ "suite": "outline_xray",
+ "cases": [
+  {
+   "id": "outline-json-python",
+   "description": "--outline --json: array of {path, functions[...]} with tiers, spans and call edges.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src/clean.py"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "path": "~re:clean\\.py$",
+       "functions": [
+        {
+         "name": "entry",
+         "start_line": 2,
+         "end_line": 3,
+         "line_count": 2,
+         "declared_tier": "L0",
+         "valid_tiers": [
+          "L0",
+          "L1",
+          "L2"
+         ],
+         "callers": [],
+         "callees": [
+          "helper"
+         ]
+        },
+        {
+         "name": "helper",
+         "start_line": 7,
+         "end_line": 8,
+         "line_count": 2,
+         "declared_tier": "L3",
+         "valid_tiers": [
+          "L0",
+          "L1",
+          "L2",
+          "L3"
+         ],
+         "callers": [
+          "entry"
+         ],
+         "callees": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "outline-text-python",
+   "description": "--outline text: '[tier] name (Lstart-Lend, NL) <- callers -> callees'.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "src/clean.py"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "[L0] entry (L2-L3, 2L) -> helper",
+      "[L3] helper (L7-L8, 2L) <- entry"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "outline-exits-0-on-violations",
+   "description": "--outline reports structure even for violating files and exits 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src/order.py"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "functions": [
+        {
+         "name": "leaf",
+         "callers": [
+          "caller"
+         ]
+        },
+        {
+         "name": "caller",
+         "callees": [
+          "leaf"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "outline-json-svelte-script-kinds",
+   "description": "--outline --json tags Svelte functions with script_kind instance/module.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Both.svelte": "<script lang=\"ts\">\n  function entry(count: number): number {\n    return helper(count);\n  }\n\n  function helper(count: number): number {\n    return count + 1;\n  }\n</script>\n<script module lang=\"ts\">\n  export function shared(): number {\n    return 1;\n  }\n</script>\n\n<p>{entry(1)}</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src/Both.svelte"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "path": "~re:Both\\.svelte$",
+       "functions": [
+        {
+         "name": "entry",
+         "start_line": 2,
+         "end_line": 4,
+         "declared_tier": null,
+         "callees": [
+          "helper"
+         ],
+         "script_kind": "instance"
+        },
+        {
+         "name": "helper",
+         "start_line": 6,
+         "end_line": 8,
+         "callers": [
+          "entry"
+         ],
+         "script_kind": "instance"
+        },
+        {
+         "name": "shared",
+         "start_line": 11,
+         "end_line": 13,
+         "script_kind": "module"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "outline-text-svelte-script-kind-prefix",
+   "description": "--outline text prefixes Svelte functions with [instance]/[module].",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Both.svelte": "<script lang=\"ts\">\n  function entry(count: number): number {\n    return helper(count);\n  }\n\n  function helper(count: number): number {\n    return count + 1;\n  }\n</script>\n<script module lang=\"ts\">\n  export function shared(): number {\n    return 1;\n  }\n</script>\n\n<p>{entry(1)}</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "src/Both.svelte"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "[instance] ",
+      "[module] ",
+      "shared (L11-L13, 3L)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "outline-json-typescript",
+   "description": "--outline --json on TypeScript.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.ts": "// [L0] Entry\nexport function entry(count: number): number {\n  return helper(count);\n}\n\n// [L3] Leaf\nfunction helper(count: number): number {\n  return count + 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src/clean.ts"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "functions": [
+        {
+         "name": "entry",
+         "declared_tier": "L0",
+         "callees": [
+          "helper"
+         ]
+        },
+        {
+         "name": "helper",
+         "declared_tier": "L3",
+         "callers": [
+          "entry"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xray-text-pure",
+   "description": "--xray text for a pure module.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--xray",
+      "src/clean.py"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "Functions:",
+      "[L0] entry (L2-L3)",
+      "[L3] helper (L7-L8)",
+      "(pure / no async, error, or dynamic edges)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xray-json-async-and-imports",
+   "description": "--xray --json: imports, async/await lines per function.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/af.py": "import asyncio\n\n\nasync def fetch() -> int:\n    await asyncio.sleep(1)\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--xray",
+      "--json",
+      "src/af.py"
+     ],
+     "exit_code": 0,
+     "json": {
+      "files": [
+       {
+        "path": "~re:af\\.py$",
+        "imports": [
+         {
+          "line": 1,
+          "target": "asyncio",
+          "is_io_default": false
+         }
+        ],
+        "functions": [
+         {
+          "name": "fetch",
+          "start_line": 4,
+          "end_line": 6,
+          "is_async": true,
+          "await_lines": [
+           5
+          ],
+          "error_sites": [],
+          "unknown_edges": []
+         }
+        ],
+        "module_unknown_edges": []
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

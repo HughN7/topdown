@@ -1,0 +1,813 @@
+{
+ "suite": "config_cmd",
+ "cases": [
+  {
+   "id": "config-show-json-defaults",
+   "description": "config show --json prints effective defaults when no topdown.toml exists.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "show",
+      "--json"
+     ],
+     "exit_code": 0,
+     "json": {
+      "thresholds": {
+       "require_tier_tags": true,
+       "max_function_lines": 80,
+       "max_module_code_lines": 450,
+       "max_module_functions": 15,
+       "max_nesting_depth": 2,
+       "max_complexity": 10,
+       "complexity_mode": "advisory"
+      },
+      "boundaries": {
+       "pure_dirs": [],
+       "shell_dirs": [],
+       "exhaustive_dirs": false,
+       "use_default_io_imports": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "config-show-reflects-toml",
+   "description": "config show --json merges topdown.toml overrides over defaults.",
+   "files": {
+    "topdown.toml": "[thresholds]\nmax_function_lines = 120\n[rules]\n\"LLM-03\" = false\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "show",
+      "--json"
+     ],
+     "exit_code": 0,
+     "json": {
+      "thresholds": {
+       "max_function_lines": 120,
+       "max_nesting_depth": 2
+      },
+      "rules": {
+       "LLM-03": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "config-show-text",
+   "description": "config show (text) lists thresholds.",
+   "files": {},
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "show"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "max_function_lines",
+      "80"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config-disable-then-check",
+   "description": "config disable <rule> writes [rules] and the rule stops firing; comments are preserved.",
+   "files": {
+    "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src/names.py"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.py",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03"
+     ],
+     "exit_code": 0,
+     "file_contains": {
+      "topdown.toml": [
+       "\"LLM-03\" = false",
+       "# keep me"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/names.py"
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "config-enable-restores",
+   "description": "config enable <rule> re-enables a disabled rule.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src/names.py"
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    },
+    {
+     "argv": [
+      "config",
+      "enable",
+      "LLM-03"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "--json",
+      "src/names.py"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/names.py",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config-disable-parent-clears-children",
+   "description": "Disabling a parent clears stale RULE/* overrides.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03/vague-name\" = true\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03"
+     ],
+     "exit_code": 0,
+     "file_contains": {
+      "topdown.toml": [
+       "\"LLM-03\" = false"
+      ]
+     },
+     "file_not_regex": {
+      "topdown.toml": [
+       "LLM-03/vague-name"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "config-disable-category",
+   "description": "config disable RULE/category accepts canonical category IDs.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03/single-char"
+     ],
+     "exit_code": 0,
+     "file_contains": {
+      "topdown.toml": [
+       "\"LLM-03/single-char\" = false"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/names.py"
+     ],
+     "exit_code": 1,
+     "rules_exact": [
+      "LLM-03/vague-name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config-reset-removes-override",
+   "description": "config reset <rule> deletes the override.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "reset",
+      "LLM-03"
+     ],
+     "exit_code": 0,
+     "file_not_regex": {
+      "topdown.toml": [
+       "LLM-03"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/names.py"
+     ],
+     "exit_code": 1,
+     "rules_exact": [
+      "LLM-03/single-char",
+      "LLM-03/vague-name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config-set-threshold",
+   "description": "config set <threshold> <int> updates [thresholds] and takes effect.",
+   "files": {
+    "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src/long.py"
+     ],
+     "exit_code": 1,
+     "rules_exact": [
+      "CANON-01"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "set",
+      "max_function_lines",
+      "100"
+     ],
+     "exit_code": 0,
+     "file_regex": {
+      "topdown.toml": [
+       "(?m)^max_function_lines = 100$"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/long.py"
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "config-set-boolean",
+   "description": "config set <bool-key> false writes a TOML boolean.",
+   "files": {
+    "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "set",
+      "exhaustive_dirs",
+      "false"
+     ],
+     "exit_code": 0,
+     "file_regex": {
+      "topdown.toml": [
+       "(?m)^exhaustive_dirs = false$"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "config",
+      "set",
+      "require_tier_tags",
+      "true"
+     ],
+     "exit_code": 0,
+     "file_regex": {
+      "topdown.toml": [
+       "(?m)^require_tier_tags = true$"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "config-unknown-rule-exits-2",
+   "description": "Unknown rules/categories exit 2 so typos fail loudly (disable, enable, reset).",
+   "files": {
+    "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-04"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "CANON-04"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "enable",
+      "NOPE-99"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "NOPE-99"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "reset",
+      "LLM-03/bogus"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "LLM-03/bogus"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-04"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "LLM-04"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config-set-invalid-exits-2",
+   "description": "config set rejects unknown keys and ill-typed values.",
+   "files": {
+    "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
+    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n",
+    "src/long.py": {
+     "generate": {
+      "header": "def long_function() -> int:\n    total = 0\n",
+      "line": "    total += {i}\n",
+      "count": 85,
+      "footer": "    return total\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "set",
+      "bogus_key",
+      "1"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "bogus_key"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "set",
+      "max_function_lines",
+      "abc"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "max_function_lines"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "set",
+      "complexity_mode",
+      "loud"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "complexity_mode"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "config-all-canonical-ids-accepted",
+   "description": "Every canonical rule and category ID is accepted by config disable.",
+   "files": {
+    "topdown.toml": ""
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-01"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-02"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-05"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-08"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-02"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-05"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-06"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-07"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-08"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-02/io-import"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-02/shell-import"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-02/unmapped-dir"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03/arity"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03/state-candidate"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03/tuple-width"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03/generic-depth"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03/type-laundering"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-03/escape-bag"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-05/nesting-depth"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-05/nested-fn"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-05/nested-ternary"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-08/missing-reason"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "CANON-08/stale-waiver"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-02/empty-catch"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-02/panic-unwrap"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-02/default-fallback"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03/vague-name"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03/single-char"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-05/gaming-name"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-05/line-packing"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-06/unlinked-todo"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-06/dead-private"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-07/test-branching"
+     ],
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-08/duplicate-leaf"
+     ],
+     "exit_code": 0
+    }
+   ]
+  }
+ ]
+}

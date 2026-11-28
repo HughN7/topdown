@@ -1,0 +1,284 @@
+{
+ "suite": "changed",
+ "cases": [
+  {
+   "id": "changed-bare-is-head",
+   "description": "Bare --changed checks only files changed vs HEAD (modified + untracked).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/old.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
+    "src/new.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/new.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "--changed",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/new.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "paths_exact": [
+      "src/new.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "changed-untracked-included",
+   "description": "Untracked files count as changed.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/old.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
+    "src/seed.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/fresh.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "--changed",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/fresh.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "paths_exact": [
+      "src/fresh.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "changed-nothing-changed-is-clean",
+   "description": "No changes vs HEAD: preexisting violations are not reported and exit is 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/old.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "--changed",
+      "src"
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "changed-explicit-ref",
+   "description": "--changed=REF compares against a ref (HEAD~1 here).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/old.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
+    "src/new.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/new.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+     }
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "second"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "--changed=HEAD~1",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/new.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": null
+      }
+     ],
+     "paths_exact": [
+      "src/new.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "changed-not-a-git-repo-exits-2",
+   "description": "--changed outside a git repository exits 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--changed",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "git"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "changed-invalid-ref-exits-2",
+   "description": "--changed=<bad ref> exits 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "argv": [
+      "--changed=no-such-ref",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "ref"
+     ]
+    }
+   ]
+  }
+ ]
+}
