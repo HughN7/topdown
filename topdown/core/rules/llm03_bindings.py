@@ -9,6 +9,7 @@ from topdown.core.roles.loop_bindings import (
     closure_of_params,
     is_iterator_closure,
     is_loop_head,
+    is_loop_let_condition,
     loop_target,
 )
 from topdown.core.rules.canon03_walk import iter_nodes
@@ -182,7 +183,8 @@ def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
     if kind == "match_arm":
         return _flag(_pattern_idents(_rust_arm_pattern(node)))
     if kind == "let_condition":
-        return _flag(_pattern_idents(node.child_by_field_name("pattern")))
+        exempt = is_loop_let_condition(node)
+        return _flag(_pattern_idents(node.child_by_field_name("pattern")), exempt=exempt)
     return []
 
 
@@ -199,12 +201,12 @@ def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] Go Parameters (method receivers included), Short Declarations, Vars, And Range Targets
+# [L1] Go Parameters (method receivers included), Short Declarations, And Vars (range: role)
 def _go_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameter_declaration", "variadic_parameter_declaration"}:
         return _flag([child for child in node.named_children if child.type == "identifier"])
-    if kind in {"short_var_declaration", "range_clause"}:
+    if kind == "short_var_declaration":
         return _flag(_pattern_idents(node.child_by_field_name("left")))
     if kind == "var_spec":
         return _flag([child for child in node.named_children if child.type == "identifier"])

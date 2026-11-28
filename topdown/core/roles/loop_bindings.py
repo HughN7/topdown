@@ -1,8 +1,9 @@
 """LOOP_BINDING role: names a loop head or an iterator closure binds (LLM-03 vague-name exemption).
 
 A loop-scoped binding is one a loop head introduces: for-in/for-of targets, Python `for` and
-comprehension targets, Rust `for pat in`, Swift `for x in`, Zig `for`/`while` `|x|` captures,
-and the parameters of a closure passed to an iterator method (map, filter, forEach, ...).
+comprehension targets, Rust `for pat in` and `while let` patterns, Swift `for x in`, Go
+`for key, value := range`, and the parameters of a closure passed to an iterator method (map,
+filter, forEach, ...).
 Function-level locals and returns are not loop-scoped. The data below names each grammar's node
 types; the rule code asks only the role functions and never branches on a language for this
 exemption.
@@ -23,9 +24,11 @@ LOOP_TARGET_FIELDS: dict[str, dict[str, str]] = {
     "javascript": _JS_LOOP_FIELDS,
     "rust": {"for_expression": "pattern"},
     "swift": {"for_statement": "item"},
+    # Go `for key, value := range xs`: the range clause is a child of the for statement
+    "go": {"range_clause": "left"},
 }
-# Zig captures sit under the loop node itself (`for (xs) |x|`); `if`/`switch` captures do not count.
-ZIG_LOOP_CAPTURE_OWNERS = frozenset({"for_statement", "while_statement"})
+# Rust `while let` puts its let_condition directly under the while; `if let` does not count
+LOOP_CONDITION_OWNERS = frozenset({"while_expression"})
 # Closure node types. Each grammar owns its own name, so the union needs no language key.
 CLOSURE_NODES = frozenset(
     {
@@ -67,10 +70,10 @@ def loop_target(language: str, node: TreeSitterNode) -> TreeSitterNode | None:
     return None if field is None else node.child_by_field_name(field)
 
 
-# [L1] Whether One Zig Capture (`|x|` payload) Sits Under A Loop Rather Than An `if` Or `switch`
-def is_zig_loop_capture(payload: TreeSitterNode) -> bool:
-    owner = payload.parent
-    return owner is not None and owner.type in ZIG_LOOP_CAPTURE_OWNERS
+# [L1] Whether A Rust let_condition Is The Condition Of A While Loop (`while let`, not `if let`)
+def is_loop_let_condition(condition: TreeSitterNode) -> bool:
+    owner = condition.parent
+    return owner is not None and owner.type in LOOP_CONDITION_OWNERS
 
 
 # [L2] The Closure Whose Parameter List (Or Single Parameter Node) `node` Sits In, Else None

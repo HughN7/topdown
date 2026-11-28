@@ -343,8 +343,71 @@ ZIG_FUNCTION_RESULT = (
 )
 
 
+ZIG_SWITCH_CAPTURE = (
+    "const Tag = union(enum) { a: u32, b: u32 };\n"
+    "fn run(tag: Tag) u32 {\n"
+    "    return switch (tag) {\n"
+    "        .a => |result| result,\n"
+    "        .b => 0,\n"
+    "    };\n"
+    "}\n"
+)
+RUST_WHILE_LET_ITEM = (
+    "fn run(stack: Vec<i32>) -> i32 {\n"
+    "    let mut total = 0;\n"
+    "    while let Some(item) = stack.clone().pop() {\n"
+    "        total += item;\n"
+    "    }\n"
+    "    total\n"
+    "}\n"
+)
+RUST_IF_LET_RESULT = (
+    "fn run(stack: Vec<i32>) -> i32 {\n"
+    "    let mut total = 0;\n"
+    "    if let Some(result) = stack.first() {\n"
+    "        total += *result;\n"
+    "    }\n"
+    "    total\n"
+    "}\n"
+)
+GO_RANGE_ITEM = (
+    "package main\n\n"
+    "func run(items []int) int {\n"
+    "\ttotal := 0\n"
+    "\tfor _, item := range items {\n"
+    "\t\ttotal += item\n"
+    "\t}\n"
+    "\treturn total\n"
+    "}\n"
+)
+GO_RANGE_KEY = (
+    "package main\n\n"
+    "func run(entries map[string]int) int {\n"
+    "\ttotal := 0\n"
+    "\tfor key, item := range entries {\n"
+    "\t\ttotal += item\n"
+    "\t\t_ = key\n"
+    "\t}\n"
+    "\treturn total\n"
+    "}\n"
+)
+GO_RANGE_SINGLE = (
+    "package main\n\n"
+    "func run(items []int) int {\n"
+    "\ttotal := 0\n"
+    "\tfor i, v := range items {\n"
+    "\t\ttotal += v + i\n"
+    "\t}\n"
+    "\treturn total\n"
+    "}\n"
+)
+GO_FUNCTION_RESULT = (
+    "package main\n\nfunc run(items []int) int {\n\tresult := len(items)\n\treturn result\n}\n"
+)
+
+
 class LoopBindingExemptTests(unittest.TestCase):
-    """A for, for-in/for-of, comprehension, or Zig capture target is loop-scoped: never vague."""
+    """A for, for-in/of, comprehension, range, or while-let binding is loop-scoped: never vague."""
 
     def test_python_for_target_exempt(self) -> None:
         self.assertEqual(vague_names(PY_FOR_ITEM, "loop.py"), [])
@@ -383,6 +446,25 @@ class LoopBindingExemptTests(unittest.TestCase):
     def test_zig_while_capture_exempt(self) -> None:
         self.assertEqual(vague_names(ZIG_WHILE_CAPTURE, "total.zig"), [])
 
+    def test_rust_while_let_pattern_exempt(self) -> None:
+        self.assertEqual(vague_names(RUST_WHILE_LET_ITEM, "pop.rs"), [])
+
+    def test_go_range_value_exempt(self) -> None:
+        self.assertEqual(vague_names(GO_RANGE_ITEM, "sum.go"), [])
+
+    def test_go_range_key_and_value_exempt(self) -> None:
+        self.assertEqual(vague_names(GO_RANGE_KEY, "entries.go"), [])
+
+
+class ZigPayloadCaptureExemptTests(unittest.TestCase):
+    """Zig payload captures stay exempt from vague-name on if and switch, as before LOOP_BINDING."""
+
+    def test_zig_if_capture_exempt(self) -> None:
+        self.assertEqual(vague_names(ZIG_IF_CAPTURE, "maybe.zig"), [])
+
+    def test_zig_switch_capture_exempt(self) -> None:
+        self.assertEqual(vague_names(ZIG_SWITCH_CAPTURE, "tag.zig"), [])
+
 
 class FunctionLevelStillFlaggedTests(unittest.TestCase):
     """Function-level locals and returns stay flagged, even beside an exempt loop binding."""
@@ -411,8 +493,11 @@ class FunctionLevelStillFlaggedTests(unittest.TestCase):
     def test_zig_function_result_flagged(self) -> None:
         self.assertEqual(vague_names(ZIG_FUNCTION_RESULT, "run.zig"), ["result"])
 
-    def test_zig_if_capture_flagged(self) -> None:
-        self.assertEqual(vague_names(ZIG_IF_CAPTURE, "maybe.zig"), ["result"])
+    def test_rust_if_let_binding_flagged(self) -> None:
+        self.assertEqual(vague_names(RUST_IF_LET_RESULT, "if_let.rs"), ["result"])
+
+    def test_go_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(GO_FUNCTION_RESULT, "run.go"), ["result"])
 
 
 class LoopSingleCharUnchangedTests(unittest.TestCase):
@@ -423,6 +508,9 @@ class LoopSingleCharUnchangedTests(unittest.TestCase):
 
     def test_zig_capture_single_char_still_flagged(self) -> None:
         self.assertEqual(flagged_names(ZIG_SINGLE_CAPTURE, "single.zig"), ["x"])
+
+    def test_go_range_single_char_still_flagged(self) -> None:
+        self.assertEqual(flagged_names(GO_RANGE_SINGLE, "single.go"), ["i", "v"])
 
 
 if __name__ == "__main__":
