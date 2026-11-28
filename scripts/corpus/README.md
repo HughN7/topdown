@@ -14,6 +14,6 @@ Corpus code is data, never code. Clones are shallow, checked out at pinned SHAs,
 - `fetch`: shallow-fetches each pin at its full SHA. Skipped when the checkout is already there.
 - `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords).
 - `sample`: writes `samples/<rule>.jsonl` with `pin`, `path`, `line`, `rule`, `snippet`, `verdict`. The `samples/` directory is git-ignored; fill in `verdict` by hand.
-- `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`. A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines` and `CANON-01/type-lines` are never gated.
+- `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`. A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines`, `CANON-01/type-lines`, `CANON-01/fn-target`, `CANON-01/type-target` and `CANON-01/file-target` are never gated. Files Topdown cannot parse are counted as `parse-error files` and left out of kloc.
 
 The harness runs Topdown with a generated config that sets `require_tier_tags = false`. Only `pins.toml` (metadata), this README, the scripts and aggregate numbers in `ceilings.json` are committed.

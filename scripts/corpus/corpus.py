@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,16 @@ CEILINGS_PATH = HARNESS_DIR / "ceilings.json"
 SAMPLES_DIR = HARNESS_DIR / "samples"
 CORPUS_ENV = "TOPDOWN_CORPUS_DIR"
 DEFAULT_CORPUS_DIR = Path.home() / "Documents" / "GitHub" / "topdown-corpus"
-TASTE_RULES = frozenset({"CANON-01/order", "CANON-01/fn-lines", "CANON-01/type-lines"})
+TASTE_RULES = frozenset(
+    {
+        "CANON-01/order",
+        "CANON-01/fn-lines",
+        "CANON-01/type-lines",
+        "CANON-01/fn-target",
+        "CANON-01/type-target",
+        "CANON-01/file-target",
+    }
+)
 LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "rust": (".rs",),
     "swift": (".swift",),
@@ -42,6 +52,8 @@ LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
 NEUTRAL_CONFIG = "require_tier_tags = false\n"
 DEFAULT_SEED = 11
 SNIPPET_LIMIT = 200
+# Topdown's parse-error text starts with `path:line: ...` or `path: ...`; the path is the group.
+PARSE_ERROR_PATH = re.compile(r"^(?P<path>.+?)(?::\d+)?: ")
 
 
 @dataclass(frozen=True)
@@ -63,11 +75,18 @@ class PinScan(NamedTuple):
     language: str
     rows: list[dict[str, object]]
     kloc: float
+    unparsed: list[str]  # repo-relative files Topdown could not parse; left out of kloc
 
 
 class Measure(NamedTuple):
     counts: Counter[str]
     kloc: float
+    unparsed: int
+
+
+class TopdownRun(NamedTuple):
+    rows: list[dict[str, object]]  # violation rows, each with an absolute `file`
+    parse_errors: list[str]  # absolute paths of files Topdown could not fully parse
 
 
 # [L0] Entry Point: Run The Chosen Subcommand; Usage, Corpus And Topdown Errors Exit 2
@@ -132,6 +151,7 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
 def cmd_compare(arguments: argparse.Namespace) -> int:
     totals = totals_by_language(scan_all(load_pins(PINS_PATH), corpus_root()))
     breaches = over_ceiling(language_rates(totals), load_ceilings(CEILINGS_PATH), TASTE_RULES)
+    print(parse_error_summary(totals))
     for breach in breaches:
         print(breach)
     if breaches:
@@ -172,23 +192,28 @@ def scan_all(pins: Sequence[Pin], root: Path) -> list[PinScan]:
 def scan_pin(pin: Pin, root: Path) -> PinScan:
     checkout = (root / pin.repo_dir).resolve()
     paths = [checkout / sub for sub in pin.paths]
+    run = run_topdown(paths)
     rows = [
         {**row, "pin": pin.name, "path": Path(str(row["file"])).relative_to(checkout).as_posix()}
-        for row in run_topdown(paths)
+        for row in run.rows
     ]
-    kloc = count_kloc(paths, LANGUAGE_EXTENSIONS[pin.language])
+    kloc = count_kloc(paths, LANGUAGE_EXTENSIONS[pin.language], frozenset(run.parse_errors))
     if kloc <= 0:
         raise RuntimeError(f"{pin.name}: no {pin.language} files under {list(pin.paths)}")
-    return PinScan(pin.name, pin.language, rows, kloc)
+    unparsed = [Path(path).relative_to(checkout).as_posix() for path in run.parse_errors]
+    return PinScan(pin.name, pin.language, rows, kloc, unparsed)
 
 
 # [L2] Sum Findings And Kloc Across Pins That Share A Language (Swift = ghostty, IceCubes, isowords)
 def totals_by_language(scans: Sequence[PinScan]) -> dict[str, Measure]:
     totals: dict[str, Measure] = {}
     for scan in scans:
-        previous = totals.get(scan.language, Measure(Counter(), 0.0))
+        previous = totals.get(scan.language, Measure(Counter(), 0.0, 0))
         counts = Counter(rule_key_of(row) for row in scan.rows)
-        totals[scan.language] = Measure(previous.counts + counts, previous.kloc + scan.kloc)
+        unparsed = previous.unparsed + len(scan.unparsed)
+        totals[scan.language] = Measure(
+            previous.counts + counts, previous.kloc + scan.kloc, unparsed
+        )
     return totals
 
 
@@ -264,8 +289,8 @@ def write_jsonl(target: Path, records: Iterable[Mapping[str, object]]) -> None:
     target.write_text(text, encoding="utf-8")
 
 
-# [L3] Run Topdown's JSON Check On Paths With A Neutral Config; Return Rows With Absolute `file`
-def run_topdown(paths: Sequence[Path]) -> list[dict[str, object]]:
+# [L3] Run Topdown's JSON Check On Paths With A Neutral Config; Return Rows And Parse Errors
+def run_topdown(paths: Sequence[Path]) -> TopdownRun:
     with tempfile.TemporaryDirectory() as scratch:
         # Topdown reports paths relative to the config's directory, so resolve them in here.
         config_dir = Path(scratch)
@@ -292,17 +317,44 @@ def run_topdown(paths: Sequence[Path]) -> list[dict[str, object]]:
         )
         if not done.stdout.strip():
             raise RuntimeError(f"topdown printed no JSON (exit {done.returncode}): {done.stderr}")
-        rows = json.loads(done.stdout)["violations"]
-        return [{**row, "file": str((config_dir / str(row["path"])).resolve())} for row in rows]
+        return read_envelope(done.stdout, config_dir)
 
 
-# [L3] Non-Blank Lines, In Thousands, Of Every File With One Of The Extensions Under The Paths
-def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
+# [L3] Parse A Topdown Parse-Error Message's Leading Path (`path:line: ...` Or `path: ...`)
+def parse_error_path(message: str) -> str:
+    match = PARSE_ERROR_PATH.match(message)
+    if match is None:
+        raise RuntimeError(f"unrecognised Topdown parse-error message: {message!r}")
+    return match.group("path")
+
+
+# [L3] Split Topdown's JSON Envelope Into Violation Rows And Unparsed Files (Absolute Paths)
+def read_envelope(stdout: str, base: Path) -> TopdownRun:
+    envelope = json.loads(stdout)
+    rows = [
+        {**row, "file": absolute_under(base, str(row["path"]))} for row in envelope["violations"]
+    ]
+    messages = envelope.get("parse_errors", [])
+    unparsed = list(dict.fromkeys(absolute_under(base, parse_error_path(str(m))) for m in messages))
+    return TopdownRun(rows, unparsed)
+
+
+# [L3] Absolute, Resolved Path Of A Path Topdown Reported Relative To The Config Directory
+def absolute_under(base: Path, relative: str) -> str:
+    return str((base / relative).resolve())
+
+
+# [L3] Non-Blank Lines, In Thousands, Of Parsed Files With One Of The Extensions Under The Paths
+def count_kloc(
+    paths: Sequence[Path], extensions: tuple[str, ...], unparsed: frozenset[str]
+) -> float:
     sources = [
         source
         for base in paths
         for source in base.rglob("*")
-        if source.suffix in extensions and source.is_file()
+        if source.suffix in extensions
+        and source.is_file()
+        and str(source.resolve()) not in unparsed
     ]
     text_lines = (
         line
@@ -353,7 +405,22 @@ def load_pins(path: Path) -> list[Pin]:
 
 # [L3] Per-Language Ceilings From ceilings.json; A Missing Entry Means The Rule Is Not Gated
 def load_ceilings(path: Path) -> dict[str, dict[str, float]]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return validate_ceilings(json.loads(path.read_text(encoding="utf-8")))
+
+
+# [L3] Check ceilings.json Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
+def validate_ceilings(raw: object) -> dict[str, dict[str, float]]:
+    if not isinstance(raw, dict):
+        raise ValueError("ceilings.json must be an object of {language: {rule_key: ceiling}}")
+    ceilings: dict[str, dict[str, float]] = {}
+    for language, limits in raw.items():
+        if not isinstance(limits, dict):
+            raise ValueError(f"ceilings.json: {language!r} must map rule keys to numbers")
+        for rule_key, ceiling in limits.items():
+            if isinstance(ceiling, bool) or not isinstance(ceiling, int | float):
+                raise ValueError(f"ceilings.json: {language}/{rule_key} must be a number")
+        ceilings[language] = {key: float(value) for key, value in limits.items()}
+    return ceilings
 
 
 # [L2] Findings Per Kloc For Every Language, As Language -> Rule Key -> Rate
@@ -381,6 +448,7 @@ def report_payload(totals: Mapping[str, Measure], rates: Mapping[str, object]) -
     return {
         language: {
             "kloc": round(totals[language].kloc, 3),
+            "parse_error_files": totals[language].unparsed,
             "findings": dict(totals[language].counts),
             "per_kloc": rates[language],
         }
@@ -388,11 +456,18 @@ def report_payload(totals: Mapping[str, Measure], rates: Mapping[str, object]) -
     }
 
 
+# [L2] One Line Counting Parse-Error Files Across Languages; Their Lines Are Left Out Of kloc
+def parse_error_summary(totals: Mapping[str, Measure]) -> str:
+    unparsed = sum(measure.unparsed for measure in totals.values())
+    return f"parse-error files (left out of kloc): {unparsed}"
+
+
 # [L3] Human-Readable `measure` Table: A Header Per Language, Then One Row Per Rule
 def format_table(totals: Mapping[str, Measure], rates: Mapping[str, dict[str, float]]) -> str:
     lines: list[str] = []
     for language in sorted(totals):
-        lines.append(f"{language}: {totals[language].kloc:.1f} kloc")
+        measure = totals[language]
+        lines.append(f"{language}: {measure.kloc:.1f} kloc, {measure.unparsed} parse-error file(s)")
         for rule_key in sorted(rates[language]):
             count = totals[language].counts[rule_key]
             rate = rates[language][rule_key]
