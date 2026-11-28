@@ -1,6 +1,6 @@
 """STATEMENT role for LLM-05/line-packing: the node types that are one statement, per language.
 
-Three tables, all data (pure, no logic), keyed by the language spec name:
+Tables, all data (pure, no logic), keyed by the language spec name:
 
 - ``STATEMENT``: node types that are one statement. Comments, attributes and a bare ``;``
   (``empty_statement``) are not listed, so ``unsafe { f() };`` holds one statement.
@@ -8,6 +8,10 @@ Three tables, all data (pure, no logic), keyed by the language spec name:
   (a block, a module, a switch case). Two consecutive statements that begin on one line are packed.
 - ``CONDITIONAL_STATEMENT``: if-like clauses whose body may sit on the condition's line
   (``if (x) return;``). Languages that require braces around every body list none.
+- ``JUMP_STATEMENT``: the jumps (return, break, continue, goto, throw) that make a single-jump
+  inline guard. Such a body is not line-packing in any language.
+- ``MACRO_CALL`` / ``MACRO_BLOCK``: a call statement and the block that follows it on one line
+  (C ``NAME(args) { ... }``). Such a pair is one macro invocation, not two packed statements.
 
 A language absent from a table is never flagged for that fact.
 """
@@ -210,6 +214,14 @@ _ZIG_STATEMENTS = frozenset(
     }
 )
 
+_JS_JUMPS = frozenset(
+    {"return_statement", "break_statement", "continue_statement", "throw_statement"}
+)
+_C_JUMPS = frozenset(
+    {"return_statement", "break_statement", "continue_statement", "goto_statement"}
+)
+_ZIG_JUMPS = frozenset({"return_expression", "break_expression", "continue_expression"})
+
 STATEMENT: dict[str, frozenset[str]] = {
     "python": _PYTHON_STATEMENTS,
     "typescript": _JS_STATEMENTS | _TS_DECLARATIONS,
@@ -244,3 +256,24 @@ CONDITIONAL_STATEMENT: dict[str, frozenset[str]] = {
     "c": _JS_CONDITIONALS,
     "zig": frozenset({"if_statement"}),
 }
+
+# Python has no throw statement; ``raise`` is its throw. Swift's control_transfer_statement covers
+# return, throw, break and continue in one node. Rust and Zig jumps are expressions.
+JUMP_STATEMENT: dict[str, frozenset[str]] = {
+    "python": frozenset(
+        {"return_statement", "break_statement", "continue_statement", "raise_statement"}
+    ),
+    "typescript": _JS_JUMPS,
+    "tsx": _JS_JUMPS,
+    "javascript": _JS_JUMPS,
+    "rust": frozenset({"return_expression", "break_expression", "continue_expression"}),
+    "swift": frozenset({"control_transfer_statement"}),
+    "go": _C_JUMPS,
+    "c": _C_JUMPS,
+    "zig": _ZIG_JUMPS,
+}
+
+# C macro invocation ``NAME(args) { ... }``: tree-sitter-c has no macro grammar, so the call parses
+# as an expression_statement that lacks its ';', followed by a compound_statement on the same line.
+MACRO_CALL: dict[str, frozenset[str]] = {"c": frozenset({"expression_statement"})}
+MACRO_BLOCK: dict[str, frozenset[str]] = {"c": frozenset({"compound_statement"})}

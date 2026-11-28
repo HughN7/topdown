@@ -14,7 +14,14 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
-from topdown.core.roles.statements import CONDITIONAL_STATEMENT, STATEMENT, STATEMENT_SEQUENCE
+from topdown.core.roles.statements import (
+    CONDITIONAL_STATEMENT,
+    JUMP_STATEMENT,
+    MACRO_BLOCK,
+    MACRO_CALL,
+    STATEMENT,
+    STATEMENT_SEQUENCE,
+)
 from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
@@ -106,13 +113,11 @@ def _code_text(block: ParsedBlock, root: TreeSitterNode) -> str:
 
 # [L0] LLM-05/line-packing: Two Statements, Or An Inline Conditional Body, On One Line
 def check_line_packing(block: ParsedBlock) -> RuleOutcome:
-    language = block.spec.name
-    statements = STATEMENT.get(language, frozenset())
-    sequences = STATEMENT_SEQUENCE.get(language, frozenset())
-    conditionals = CONDITIONAL_STATEMENT.get(language, frozenset())
+    sequences = STATEMENT_SEQUENCE.get(block.spec.name, frozenset())
+    conditionals = CONDITIONAL_STATEMENT.get(block.spec.name, frozenset())
     nodes = list(_named_nodes(block.root_node))
     packed = {
-        line for node in nodes if node.type in sequences for line in _shared_lines(node, statements)
+        line for node in nodes if node.type in sequences for line in _shared_lines(node, block)
     }
     inline = {
         line
@@ -125,10 +130,11 @@ def check_line_packing(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Lines Of Inline Bodies Of One Conditional Clause (Not Braced, Not Another Clause)
+# [L1] Lines Of Inline Bodies Of One Conditional Clause (Not Braced, Not Another Clause, Not A Jump)
 def _inline_body_lines(
     clause: TreeSitterNode, conditionals: frozenset[str], block: ParsedBlock
 ) -> list[int]:
+    jumps = JUMP_STATEMENT.get(block.spec.name, frozenset())
     condition = clause.child_by_field_name("condition")
     if condition is None:
         anchor, bodies = clause.start_point[0] + 1, list(clause.named_children)
@@ -144,17 +150,40 @@ def _inline_body_lines(
         and body.type not in block.spec.comment_nodes
         and body.start_point[0] + 1 == anchor
         and not _braced(body, block.source_bytes)
+        and not _is_single_jump(body, jumps)
     ]
 
 
-# [L3] Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
-def _shared_lines(container: TreeSitterNode, statements: frozenset[str]) -> list[int]:
+# [L3] A Body That Is Exactly One Jump, Bare Or As The Only Statement Of A Wrapper (Python's block)
+def _is_single_jump(body: TreeSitterNode, jumps: frozenset[str]) -> bool:
+    if body.type in jumps:
+        return True
+    inner = body.named_children
+    return len(inner) == 1 and inner[0].type in jumps
+
+
+# [L2] Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
+def _shared_lines(container: TreeSitterNode, block: ParsedBlock) -> list[int]:
+    statements = STATEMENT.get(block.spec.name, frozenset())
     kids = [child for child in container.named_children if child.type in statements]
     return [
         cur.start_point[0] + 1
         for prev, cur in zip(kids, kids[1:])
-        if cur.start_point[0] == prev.start_point[0]
+        if cur.start_point[0] == prev.start_point[0] and not _is_macro_invocation(prev, cur, block)
     ]
+
+
+# [L3] A Macro Invocation And The Block After It: An Unterminated Call Statement, Then A Block
+def _is_macro_invocation(
+    call: TreeSitterNode, follower: TreeSitterNode, block: ParsedBlock
+) -> bool:
+    language = block.spec.name
+    if call.type not in MACRO_CALL.get(language, frozenset()):
+        return False
+    if follower.type not in MACRO_BLOCK.get(language, frozenset()):
+        return False
+    # C statements end in ';', so a call statement without one is the macro form NAME(args) {...}.
+    return block.source_bytes[call.end_byte - 1 : call.end_byte] != b";"
 
 
 # [L3] A Node Whose Source Opens With A Brace, So It Is A Braced Block Rather Than Inline
