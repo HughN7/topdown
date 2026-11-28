@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
+from topdown.core.rule_table import RULE_CATEGORIES, RULE_IDS
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -23,50 +24,8 @@ TEST_PATH_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-VALID_RULE_IDS: frozenset[str] = frozenset(
-    {
-        "CANON-01",
-        "CANON-02",
-        "CANON-03",
-        "CANON-05",
-        "CANON-08",
-        "LLM-02",
-        "LLM-03",
-        "LLM-05",
-        "LLM-06",
-        "LLM-07",
-        "LLM-08",
-    }
-)
-VALID_RULE_CATEGORIES: frozenset[str] = frozenset(
-    {
-        "CANON-02/io-import",
-        "CANON-02/shell-import",
-        "CANON-02/unmapped-dir",
-        "CANON-03/arity",
-        "CANON-03/state-candidate",
-        "CANON-03/tuple-width",
-        "CANON-03/generic-depth",
-        "CANON-03/type-laundering",
-        "CANON-03/escape-bag",
-        "CANON-05/nesting-depth",
-        "CANON-05/nested-fn",
-        "CANON-05/nested-ternary",
-        "CANON-08/missing-reason",
-        "CANON-08/stale-waiver",
-        "LLM-02/empty-catch",
-        "LLM-02/panic-unwrap",
-        "LLM-02/default-fallback",
-        "LLM-03/vague-name",
-        "LLM-03/single-char",
-        "LLM-05/gaming-name",
-        "LLM-05/line-packing",
-        "LLM-06/unlinked-todo",
-        "LLM-06/dead-private",
-        "LLM-07/test-branching",
-        "LLM-08/duplicate-leaf",
-    }
-)
+VALID_RULE_IDS: frozenset[str] = RULE_IDS
+VALID_RULE_CATEGORIES: frozenset[str] = RULE_CATEGORIES
 
 FnKey = tuple[str, int]
 FnPair = tuple[FnKey, FnKey]

@@ -1,0 +1,154 @@
+"""Pins the single rule table: keys, labels, default levels, models derivation (Task 0.1)."""
+
+from __future__ import annotations
+
+import unittest
+
+from topdown.core import models, rule_table
+from topdown.core.rule_table import ROWS_BY_KEY, RULE_CATEGORIES, RULE_IDS, RULE_TABLE, RuleRow
+
+WAVE6_CATEGORIES = frozenset(
+    {
+        "CANON-02/io-import",
+        "CANON-02/shell-import",
+        "CANON-02/unmapped-dir",
+        "CANON-03/arity",
+        "CANON-03/state-candidate",
+        "CANON-03/tuple-width",
+        "CANON-03/generic-depth",
+        "CANON-03/type-laundering",
+        "CANON-03/escape-bag",
+        "CANON-05/nesting-depth",
+        "CANON-05/nested-fn",
+        "CANON-05/nested-ternary",
+        "CANON-08/missing-reason",
+        "CANON-08/stale-waiver",
+        "LLM-02/empty-catch",
+        "LLM-02/panic-unwrap",
+        "LLM-02/default-fallback",
+        "LLM-03/vague-name",
+        "LLM-03/single-char",
+        "LLM-05/gaming-name",
+        "LLM-05/line-packing",
+        "LLM-06/unlinked-todo",
+        "LLM-06/dead-private",
+        "LLM-07/test-branching",
+        "LLM-08/duplicate-leaf",
+    }
+)
+WAVE6_IDS = frozenset(
+    {
+        "CANON-01",
+        "CANON-02",
+        "CANON-03",
+        "CANON-05",
+        "CANON-08",
+        "LLM-02",
+        "LLM-03",
+        "LLM-05",
+        "LLM-06",
+        "LLM-07",
+        "LLM-08",
+    }
+)
+
+BLOCK_KEYS = frozenset(
+    {
+        "CANON-02/io-import",
+        "CANON-02/shell-import",
+        "CANON-02/unmapped-dir",
+        "CANON-03/arity",
+        "CANON-03/tuple-width",
+        "CANON-03/type-laundering",
+        "CANON-03/escape-bag",
+        "CANON-05/nested-ternary",
+        "CANON-08/missing-reason",
+        "CANON-08/stale-waiver",
+        "LLM-02/empty-catch",
+        "LLM-05/gaming-name",
+        "LLM-06/dead-private",
+        "LLM-07/test-branching",
+        "LLM-08/duplicate-leaf",
+    }
+)
+WARN_KEYS = frozenset(
+    {
+        "CANON-03/state-candidate",
+        "CANON-03/generic-depth",
+        "CANON-05/nested-fn",
+        "CANON-05/nesting-depth",
+        "LLM-02/panic-unwrap",
+        "LLM-02/default-fallback",
+        "LLM-03/vague-name",
+        "LLM-03/single-char",
+        "LLM-05/line-packing",
+        "LLM-06/unlinked-todo",
+    }
+)
+
+
+class RuleTableKeyTests(unittest.TestCase):
+    def test_table_keys_equal_wave6_categories(self) -> None:
+        self.assertEqual(RULE_CATEGORIES, WAVE6_CATEGORIES)
+        self.assertEqual(len(RULE_TABLE), len(WAVE6_CATEGORIES))
+        self.assertEqual(len(ROWS_BY_KEY), len(RULE_TABLE))
+
+    def test_rule_ids_are_row_rules_plus_bare_ids(self) -> None:
+        self.assertEqual(RULE_IDS, WAVE6_IDS)
+        self.assertEqual(RULE_IDS, {row.rule for row in RULE_TABLE} | {"CANON-01", "CANON-05"})
+
+    def test_models_derive_from_table(self) -> None:
+        self.assertIs(models.VALID_RULE_CATEGORIES, rule_table.RULE_CATEGORIES)
+        self.assertIs(models.VALID_RULE_IDS, rule_table.RULE_IDS)
+
+    def test_rule_and_category_properties(self) -> None:
+        row = ROWS_BY_KEY["CANON-02/io-import"]
+        self.assertEqual(row.rule, "CANON-02")
+        self.assertEqual(row.category, "io-import")
+        bare = RuleRow(key="CANON-01", default_level="block", label="checked", summary="x")
+        self.assertEqual(bare.rule, "CANON-01")
+        self.assertIsNone(bare.category)
+
+
+class RuleTableLevelTests(unittest.TestCase):
+    def test_default_levels_match_spec(self) -> None:
+        self.assertEqual(BLOCK_KEYS | WARN_KEYS, RULE_CATEGORIES)
+        self.assertFalse(BLOCK_KEYS & WARN_KEYS)
+        for key in BLOCK_KEYS:
+            self.assertEqual(rule_table.default_level(key), "block", key)
+            self.assertEqual(ROWS_BY_KEY[key].default_level, "block", key)
+        for key in WARN_KEYS:
+            self.assertEqual(rule_table.default_level(key), "warn", key)
+            self.assertEqual(ROWS_BY_KEY[key].default_level, "warn", key)
+
+    def test_unknown_keys_and_bare_ids_default_to_block(self) -> None:
+        self.assertEqual(rule_table.default_level("CANON-01/call-depth"), "block")
+        self.assertEqual(rule_table.default_level("CANON-01"), "block")
+        self.assertEqual(rule_table.default_level("CANON-05"), "block")
+        self.assertEqual(rule_table.default_level("NOPE/unknown"), "block")
+
+    def test_demote_review_candidates_only_on_escape_bag_and_arity(self) -> None:
+        demoted = {key for key, row in ROWS_BY_KEY.items() if row.demote_review_candidates}
+        self.assertEqual(demoted, {"CANON-03/escape-bag", "CANON-03/arity"})
+
+    def test_every_row_has_summary_and_label(self) -> None:
+        for row in RULE_TABLE:
+            self.assertTrue(row.summary.strip(), row.key)
+            self.assertIn(row.label, {"checked", "partial", "taught"}, row.key)
+
+    def test_partial_rows_carry_scope(self) -> None:
+        partial = {row.key: row.scope for row in RULE_TABLE if row.label == "partial"}
+        self.assertEqual(
+            partial,
+            {
+                "LLM-08/duplicate-leaf": "same file, leaf functions, exact shape",
+                "LLM-06/dead-private": "unused private functions in one file",
+            },
+        )
+        for row in RULE_TABLE:
+            if row.label == "checked":
+                self.assertEqual(row.scope, "", row.key)
+
+
+if __name__ == "__main__":
+    unittest.main()

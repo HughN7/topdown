@@ -1,0 +1,200 @@
+"""Single rule table: rule keys, default levels, honesty labels, summaries (leaf module)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+Level = Literal["block", "warn", "off"]
+Label = Literal["checked", "partial", "taught"]
+
+
+@dataclass(frozen=True)
+class RuleRow:
+    key: str
+    default_level: Level
+    label: Label
+    summary: str
+    scope: str = ""
+    languages: tuple[str, ...] = ()
+    promotable: bool = True
+    demote_review_candidates: bool = False
+
+    # [L0] Rule Id Part Of The Key (Text Before The Slash)
+    @property
+    def rule(self) -> str:
+        return self.key.partition("/")[0]
+
+    # [L0] Category Part Of The Key (Text After The Slash; None For A Bare Rule Id)
+    @property
+    def category(self) -> str | None:
+        _, sep, category = self.key.partition("/")
+        return category if sep else None
+
+
+RULE_TABLE: tuple[RuleRow, ...] = (
+    RuleRow(
+        "CANON-02/io-import",
+        "block",
+        "checked",
+        "Pure-core file imports an I/O module.",
+    ),
+    RuleRow(
+        "CANON-02/shell-import",
+        "block",
+        "checked",
+        "Pure-core file imports a module from a shell directory.",
+    ),
+    RuleRow(
+        "CANON-02/unmapped-dir",
+        "block",
+        "checked",
+        "File sits under a directory that no boundary list mentions.",
+    ),
+    RuleRow(
+        "CANON-03/arity",
+        "block",
+        "checked",
+        "Function has more positional or total parameters than the maximum.",
+        demote_review_candidates=True,
+    ),
+    RuleRow(
+        "CANON-03/state-candidate",
+        "warn",
+        "checked",
+        "Parallel lifecycle booleans that should be one explicit state.",
+    ),
+    RuleRow(
+        "CANON-03/tuple-width",
+        "block",
+        "checked",
+        "Anonymous tuple wider than 3 elements.",
+    ),
+    RuleRow(
+        "CANON-03/generic-depth",
+        "warn",
+        "checked",
+        "Inline generic nested deeper than 2 levels.",
+    ),
+    RuleRow(
+        "CANON-03/type-laundering",
+        "block",
+        "checked",
+        "Chained casts through unknown or any (x as unknown as T, <T><any>x).",
+    ),
+    RuleRow(
+        "CANON-03/escape-bag",
+        "block",
+        "checked",
+        "Untyped map or wildcard type in a function parameter or return annotation.",
+        demote_review_candidates=True,
+    ),
+    RuleRow(
+        "CANON-05/nesting-depth",
+        "warn",
+        "checked",
+        "Control-flow nesting deeper than max_nesting_depth.",
+    ),
+    RuleRow(
+        "CANON-05/nested-fn",
+        "warn",
+        "checked",
+        "Function declared inside another function.",
+    ),
+    RuleRow(
+        "CANON-05/nested-ternary",
+        "block",
+        "checked",
+        "Conditional expression directly containing another conditional.",
+    ),
+    RuleRow(
+        "CANON-08/missing-reason",
+        "block",
+        "checked",
+        "topdown-ignore waiver given without a reason.",
+    ),
+    RuleRow(
+        "CANON-08/stale-waiver",
+        "block",
+        "checked",
+        "topdown-ignore waiver that suppresses nothing.",
+    ),
+    RuleRow(
+        "LLM-02/empty-catch",
+        "block",
+        "checked",
+        "Exception handler that swallows the error without acting on it.",
+    ),
+    RuleRow(
+        "LLM-02/panic-unwrap",
+        "warn",
+        "checked",
+        "Rust .unwrap() outside tests.",
+    ),
+    RuleRow(
+        "LLM-02/default-fallback",
+        "warn",
+        "checked",
+        "Rust .unwrap_or_default() outside tests.",
+    ),
+    RuleRow(
+        "LLM-03/vague-name",
+        "warn",
+        "checked",
+        "Generic binding name such as data, info, item, temp, result, or handler.",
+    ),
+    RuleRow(
+        "LLM-03/single-char",
+        "warn",
+        "checked",
+        "One-letter parameter or local name.",
+    ),
+    RuleRow(
+        "LLM-05/gaming-name",
+        "block",
+        "checked",
+        "Function named like a mechanical split (_part2, _helper).",
+    ),
+    RuleRow(
+        "LLM-05/line-packing",
+        "warn",
+        "checked",
+        "Several statements or inline conditionals packed onto one line.",
+    ),
+    RuleRow(
+        "LLM-06/unlinked-todo",
+        "warn",
+        "checked",
+        "Debt-marker comment without a real issue reference.",
+    ),
+    RuleRow(
+        "LLM-06/dead-private",
+        "block",
+        "partial",
+        "Private top-level function that nothing in its module references.",
+        scope="unused private functions in one file",
+    ),
+    RuleRow(
+        "LLM-07/test-branching",
+        "block",
+        "checked",
+        "Test-runner branching inside production runtime code.",
+    ),
+    RuleRow(
+        "LLM-08/duplicate-leaf",
+        "block",
+        "partial",
+        "Non-entry leaf of 6+ lines whose skeleton matches an earlier one.",
+        scope="same file, leaf functions, exact shape",
+    ),
+)
+
+ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
+RULE_IDS: frozenset[str] = frozenset({row.rule for row in RULE_TABLE} | {"CANON-01", "CANON-05"})
+RULE_CATEGORIES: frozenset[str] = frozenset(ROWS_BY_KEY)
+
+
+# [L0] Default Level For A Rule Key (Unknown Keys And Bare Rule Ids Fall Back To block)
+def default_level(key: str) -> Level:
+    row = ROWS_BY_KEY.get(key)
+    return "block" if row is None else row.default_level
