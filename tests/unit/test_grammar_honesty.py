@@ -186,14 +186,14 @@ class PrefetchTests(unittest.TestCase):
 
     def test_prefetch_reports_each_failure_and_exits_2(self) -> None:
         def flaky(lang_name: str) -> Language:
-            if lang_name == "rust":
+            if lang_name == "c":
                 return _missing_pack(lang_name)
             return _pack_stand_in()
 
         with mock.patch.object(parser_loader, "_pack_language", side_effect=flaky):
             code, out, _ = _run("doctor", "--prefetch")
         self.assertEqual(code, 2)
-        self.assertIn("[FAIL] grammar rust", out)
+        self.assertIn("[FAIL] grammar c", out)
         self.assertIn("[OK  ] grammar python: pack", out)
 
 
@@ -264,9 +264,9 @@ class MissingGrammarHintTests(unittest.TestCase):
         self.assertNotIn("topdown doctor", row)
 
 
-def _fail_row(out: str, lang_name: str) -> str:
-    """The `[FAIL]` doctor row for one grammar, or "" when the output has none."""
-    prefix = f"[FAIL] grammar {lang_name}:"
+def _row(out: str, status: str, lang_name: str) -> str:
+    """The doctor row with `status` for one grammar, or "" when the output has none."""
+    prefix = f"[{status}] grammar {lang_name}:"
     return next((line for line in out.splitlines() if line.startswith(prefix)), "")
 
 
@@ -278,7 +278,7 @@ def _pack_except(failing: str, lang_name: str) -> Language:
 class PrefetchHintTests(unittest.TestCase):
     """A pip hint only when no wheel is installed and the pack cannot supply the grammar."""
 
-    def _prefetch(self, installed: set[str], failing: str) -> str:
+    def _prefetch(self, installed: set[str], failing: str) -> tuple[int, str]:
         with (
             mock.patch(
                 "topdown.shell.grammar_probe.module_available",
@@ -290,38 +290,67 @@ class PrefetchHintTests(unittest.TestCase):
                 side_effect=lambda name: _pack_except(failing, name),
             ),
         ):
-            _, out, _ = _run("doctor", "--prefetch")
-        return out
+            code, out, _ = _run("doctor", "--prefetch")
+        return code, out
 
-    def test_pack_failure_with_installed_wheel_says_the_wheel_is_used(self) -> None:
-        out = self._prefetch({"tree_sitter_rust", parser_loader.PACK_MODULE}, failing="rust")
+    def test_pack_failure_with_installed_wheel_warns_and_exits_0(self) -> None:
+        code, out = self._prefetch({"tree_sitter_rust", parser_loader.PACK_MODULE}, failing="rust")
         self.assertEqual(
-            _fail_row(out, "rust"),
-            "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
+            _row(out, "WARN", "rust"),
+            "[WARN] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
             "the installed wheel is used",
         )
+        self.assertEqual(code, 0)
 
     def test_pack_failure_without_wheel_keeps_the_pip_hint(self) -> None:
-        out = self._prefetch({parser_loader.PACK_MODULE}, failing="rust")
+        _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="rust")
         self.assertEqual(
-            _fail_row(out, "rust"),
+            _row(out, "FAIL", "rust"),
             "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
             "run: pip install tree-sitter-rust",
         )
 
     def test_pack_only_grammar_points_to_a_network_retry(self) -> None:
-        out = self._prefetch({parser_loader.PACK_MODULE}, failing="c")
+        _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="c")
         self.assertEqual(
-            _fail_row(out, "c"),
+            _row(out, "FAIL", "c"),
             "[FAIL] grammar c: pack download failed: RuntimeError: offline: cannot fetch c; "
             "check network or run `topdown doctor --prefetch` online",
         )
 
-    def test_pack_only_grammar_without_the_pack_points_to_the_pack_install(self) -> None:
-        out = self._prefetch(set(), failing="c")
+    def test_missing_pack_module_is_named_not_a_failed_download(self) -> None:
+        with (
+            mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
+            mock.patch.object(
+                parser_loader,
+                "_pack_language",
+                side_effect=ModuleNotFoundError("No module named 'tree_sitter_language_pack'"),
+            ),
+        ):
+            _, out, _ = _run("doctor", "--prefetch")
         self.assertEqual(
-            _fail_row(out, "c"),
-            "[FAIL] grammar c: pack download failed: RuntimeError: offline: cannot fetch c; "
+            _row(out, "FAIL", "c"),
+            "[FAIL] grammar c: tree-sitter-language-pack not installed; "
+            "run: pip install tree-sitter-language-pack",
+        )
+        self.assertNotIn("download failed", out)
+
+    def test_missing_pack_module_with_installed_wheel_warns(self) -> None:
+        with (
+            mock.patch(
+                "topdown.shell.grammar_probe.module_available",
+                side_effect=lambda name: name == "tree_sitter_rust",
+            ),
+            mock.patch.object(
+                parser_loader,
+                "_pack_language",
+                side_effect=ModuleNotFoundError("No module named 'tree_sitter_language_pack'"),
+            ),
+        ):
+            _, out, _ = _run("doctor", "--prefetch")
+        self.assertEqual(
+            _row(out, "WARN", "rust"),
+            "[WARN] grammar rust: tree-sitter-language-pack not installed; "
             "run: pip install tree-sitter-language-pack",
         )
 
@@ -332,7 +361,7 @@ class PrefetchHintTests(unittest.TestCase):
         ):
             _, out, _ = _run("doctor")
         self.assertEqual(
-            _fail_row(out, "python"),
+            _row(out, "FAIL", "python"),
             "[FAIL] grammar python: Tree-sitter grammar 'python' is unavailable "
             "(wheel: ValueError: bad)",
         )

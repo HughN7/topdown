@@ -12,6 +12,7 @@ from topdown.core.config import load_config_from_toml
 from topdown.core.ir.parser_loader import (
     DOCTOR_HINT,
     GRAMMAR_NAMES,
+    PACK_DIST,
     WHEEL_ENTRYPOINTS,
     GrammarFacts,
     GrammarInfo,
@@ -102,11 +103,12 @@ def check_grammars() -> list[Check]:
     return [grammar_check(grammar_info(lang, facts[lang]), facts[lang]) for lang in GRAMMAR_NAMES]
 
 
-# [L2] Doctor Row For One Grammar: Fail When Unusable, Warn When Only The Pack Is Available
+# [L2] Doctor Row For One Grammar: Fail When Unusable, Warn When A Wheel Still Serves It
 def grammar_check(provenance: GrammarInfo, facts: GrammarFacts) -> Check:
     name = f"grammar {provenance.language}"
     if provenance.source == "missing":
-        return Check(name, "fail", _missing_detail(provenance, facts), provenance)
+        status, detail = _missing_row(provenance, facts)
+        return Check(name, status, detail, provenance)
     if provenance.error is not None:
         return Check(name, "fail", provenance.error, provenance)
     if provenance.abi is None:
@@ -119,22 +121,27 @@ def grammar_check(provenance: GrammarInfo, facts: GrammarFacts) -> Check:
     )
 
 
-# [L3] Detail For A Grammar With No Usable Source; Each Failure Cause Gets Only Its Own Hint
-def _missing_detail(provenance: GrammarInfo, facts: GrammarFacts) -> str:
+# [L3] Status And Detail For A Grammar With No Usable Source; Each Cause Gets Its Own Hint
+def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str]:
     base = (provenance.error or "").removesuffix(f"; {DOCTOR_HINT}.")
     lang = provenance.language
     # The cause sits in the parentheses: "pack: ...", "wheel: ..." or "<dist> is not installed"
     cause = base.partition(" (")[2].removesuffix(")")
     if cause.startswith("wheel: "):  # the installed wheel itself failed to load: nothing to install
-        return base
+        return "fail", base
     if not cause.startswith("pack: "):
-        return f"{base}; run: pip install {install_dist(lang)}"
+        return "fail", f"{base}; run: pip install {install_dist(lang)}"
+    # A failed pack download is only a warning when the installed wheel still serves this grammar
+    serves = lang in WHEEL_ENTRYPOINTS and facts.wheel_installed
+    if not facts.pack_installed:  # no pack module means no download was attempted to fail
+        status = "warn" if serves else "fail"
+        return status, f"{PACK_DIST} not installed; run: pip install {PACK_DIST}"
     head = f"pack download failed: {cause.removeprefix('pack: ')}"
-    if lang in WHEEL_ENTRYPOINTS and facts.wheel_installed:
-        return f"{head}; the installed wheel is used"
-    if not facts.pack_installed or lang in WHEEL_ENTRYPOINTS:
-        return f"{head}; run: pip install {install_dist(lang)}"
-    return f"{head}; check network or run `topdown doctor --prefetch` online"
+    if serves:
+        return "warn", f"{head}; the installed wheel is used"
+    if lang in WHEEL_ENTRYPOINTS:
+        return "fail", f"{head}; run: pip install {install_dist(lang)}"
+    return "fail", f"{head}; check network or run `topdown doctor --prefetch` online"
 
 
 # [L3] `topdown` Binary Visibility (Hooks Invoke It By Name)
