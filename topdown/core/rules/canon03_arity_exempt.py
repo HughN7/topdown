@@ -1,4 +1,8 @@
-"""CANON-03/arity exemptions: trait impls, Swift overrides, conformances, listed decorators."""
+"""CANON-03/arity exemptions: imposed signatures, Swift stored-field inits, Zig extern, decorators.
+
+C prototypes and Rust items inside `extern` blocks are not function units (`specs.py`
+`function_nodes`), so they never reach this module; the arity unit tests pin that behaviour.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,8 @@ from typing import Protocol, cast
 
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
+from topdown.core.roles.imposed_signatures import is_imposed_signature
+from topdown.core.rules.canon03_arity_init import is_stored_field_init
 from topdown.core.rules.canon03_walk import text_of
 from topdown.core.ts_node import TreeSitterNode
 
@@ -20,13 +26,11 @@ class _SiblingNode(TreeSitterNode, Protocol):
     def prev_named_sibling(self) -> _SiblingNode | None: ...
 
 
-# [L0] Exempt Functions: Trait Impls, Swift Overrides, Conformance Extensions, Listed Decorators
+# [L0] Exempt Functions: Imposed Signatures, Stored-Field Inits, Zig Extern, Listed Decorators
 def is_exempt(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
-    if block.spec.name == "rust" and _in_trait_impl(entry.node):
+    if is_imposed_signature(block, entry.node) or is_stored_field_init(block, entry.node):
         return True
-    if block.spec.name == "swift" and (
-        _is_override(block, entry.node) or _in_conformance_extension(entry.node)
-    ):
+    if _is_foreign_declaration(block, entry.node):
         return True
     entries = tuple(_dotted(name) for name in adapter.arity_exempt_decorators)
     return _matches_any(_decorator_paths(block, entry.node), entries)
@@ -89,35 +93,10 @@ def _dotted(text: str) -> str:
     return text.strip().replace("::", ".").replace(" ", "")
 
 
-# [L1] Whether The Function Is A Rust Method Inside `impl Trait for T`
-def _in_trait_impl(node: TreeSitterNode) -> bool:
-    current = node.parent
-    while current is not None and current.type != "impl_item":
-        current = current.parent
-    return current is not None and current.child_by_field_name("trait") is not None
-
-
-# [L1] Swift `override` Member Modifier On A Function Declaration
-def _is_override(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    return any(
-        text_of(block, kid) == "override"
-        for modifiers in node.named_children
-        if modifiers.type == "modifiers"
-        for kid in modifiers.named_children
-        if kid.type == "member_modifier"
-    )
-
-
-# [L1] Whether The Enclosing Swift Type Is An `extension T: P` (A Declared Conformance)
-def _in_conformance_extension(node: TreeSitterNode) -> bool:
-    current = node.parent
-    while current is not None and current.type != "class_declaration":
-        current = current.parent
-    if current is None:
-        return False
-    kind = current.child_by_field_name("declaration_kind")
+# [L1] Zig `extern fn`: A Function Declaration Carrying The `extern` Keyword, Defined Elsewhere
+def _is_foreign_declaration(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return (
-        kind is not None
-        and kind.type == "extension"
-        and any(kid.type == "inheritance_specifier" for kid in current.named_children)
+        block.spec.name == "zig"
+        and fn_node.type == "function_declaration"
+        and any(kid.type == "extern" for kid in fn_node.children)
     )

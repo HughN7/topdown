@@ -37,6 +37,37 @@ SWIFT_BARE_EXTENSION = (
     "extension Shape {\n    func draw(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) {}\n}\n"
 )
 SWIFT_INIT = "struct Point {\n    init(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) {}\n}\n"
+SWIFT_STORES = "".join(f"        self.f{index} = f{index}\n" for index in range(1, 8))
+SWIFT_UNLABELED_STORES = "".join(f"        self.{name} = {name}\n" for name in "abcde")
+ZIG_EXTERN = 'pub extern "c" fn ReadFile(a: c_int, b: c_int, c: c_int, d: c_int, e: c_int) c_int;\n'
+ZIG_EXTERN_BARE = "extern fn UCKeyTranslate(a: u8, b: u8, c: u8, d: u8, e: u8) void;\n"
+ZIG_LOCAL = "fn local(a: u8, b: u8, c: u8, d: u8, e: u8) void {}\n"
+C_PROTOTYPES = (
+    "int external_api(int a, int b, int c, int d, int e, int f);\n"
+    "extern int other_api(int a, int b, int c, int d, int e, int f);\n"
+)
+C_DEFINED = "int local_fn(int a, int b, int c, int d, int e, int f) { return a; }\n"
+RUST_EXTERN_BLOCK = 'extern "C" {\n    fn ffi_call(a: A, b: B, c: C, d: D, e: E);\n}\n'
+RUST_EXTERN_DEFINITION = 'extern "C" fn callback(a: A, b: B, c: C, d: D, e: E) {}\n'
+TS_IMPLEMENTS = (
+    "class Canvas implements Drawable {\n"
+    "  draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
+)
+TS_EXTENDS_IMPLEMENTS = (
+    "class Both extends Base implements Drawable, Other {\n"
+    "  draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
+)
+TS_ABSTRACT_IMPLEMENTS = (
+    "abstract class Canvas implements Drawable {\n"
+    "  draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
+)
+TS_PLAIN = (
+    "class Plain {\n  draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
+)
+TS_EXTENDS_ONLY = (
+    "class Canvas extends Base {\n"
+    "  draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
+)
 
 
 # [L0] Arity Findings (CANON-03/arity) For One Source, Under The Given topdown.toml
@@ -51,6 +82,14 @@ def depth_of(source: str, path: str) -> list[Violation]:
     return [
         entry for entry in found if (entry.rule, entry.category) == ("CANON-03", "generic-depth")
     ]
+
+
+# [L0] Seven-Field Swift Struct Whose Memberwise-Style Initializer Body Is The Given Statements
+def swift_client(body: str, *, relabel: bool = False, seventh: str = "    var f7: Int\n") -> str:
+    fields = "".join(f"    var f{index}: Int\n" for index in range(1, 7)) + seventh
+    labels = [f"label{index} " if relabel else "" for index in range(1, 8)]
+    args = ", ".join(f"{label}f{index}: Int" for index, label in enumerate(labels, start=1))
+    return f"struct Client {{\n{fields}    init({args}) {{\n{body}    }}\n}}\n"
 
 
 class ArityCalibrationTests(unittest.TestCase):
@@ -126,6 +165,55 @@ class ArityCalibrationTests(unittest.TestCase):
         self.assertEqual(arity_of(registered, "registry.py"), [])
         self.assertEqual(arity_of(typer_app, "cli.py"), [])
         self.assertEqual([entry.line for entry in arity_of(memoized, "memo.py")], [2])
+
+    def test_swift_memberwise_init_exempt_when_it_only_stores_each_parameter(self) -> None:
+        self.assertEqual(arity_of(swift_client(SWIFT_STORES), "Client.swift"), [])
+        self.assertEqual(arity_of(swift_client(SWIFT_STORES, relabel=True), "Relabel.swift"), [])
+        commented = "        // stores every field\n" + SWIFT_STORES
+        self.assertEqual(arity_of(swift_client(commented), "Commented.swift"), [])
+
+    def test_swift_init_doing_more_than_storing_still_counts(self) -> None:
+        cases = {
+            "extra call": swift_client(SWIFT_STORES + "        print(f1)\n"),
+            "missing store": swift_client(SWIFT_STORES.replace("        self.f7 = f7\n", "")),
+            "transformed store": swift_client(SWIFT_STORES.replace("= f7\n", "= f7 + 1\n")),
+            "computed property": swift_client(SWIFT_STORES, seventh="    var f7: Int { 1 }\n"),
+        }
+        for label, source in cases.items():
+            with self.subTest(label):
+                self.assertEqual([entry.line for entry in arity_of(source, "Client.swift")], [9])
+
+    def test_swift_unlabeled_memberwise_init_exempt_and_extra_statement_counts(self) -> None:
+        fields = "".join(f"    var {name}: Int\n" for name in "abcde")
+        header = "    init(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) {\n"
+        exempt = f"struct P {{\n{fields}{header}{SWIFT_UNLABELED_STORES}    }}\n}}\n"
+        flagged = (
+            f"struct P {{\n{fields}{header}{SWIFT_UNLABELED_STORES}        print(a)\n    }}\n}}\n"
+        )
+        self.assertEqual(arity_of(exempt, "P.swift"), [])
+        self.assertEqual([entry.line for entry in arity_of(flagged, "P.swift")], [7])
+
+    def test_zig_extern_fn_exempt_and_local_fn_still_counts(self) -> None:
+        self.assertEqual(arity_of(ZIG_EXTERN, "ffi.zig"), [])
+        self.assertEqual(arity_of(ZIG_EXTERN_BARE, "bare.zig"), [])
+        self.assertEqual([entry.line for entry in arity_of(ZIG_LOCAL, "local.zig")], [1])
+
+    def test_c_prototypes_not_flagged_and_defined_function_still_counts(self) -> None:
+        self.assertEqual(arity_of(C_PROTOTYPES, "api.h"), [])
+        self.assertEqual([entry.line for entry in arity_of(C_PROTOTYPES + C_DEFINED, "api.c")], [3])
+
+    def test_rust_extern_block_items_exempt_but_extern_definition_counts(self) -> None:
+        self.assertEqual(arity_of(RUST_EXTERN_BLOCK, "ffi.rs"), [])
+        found = arity_of(RUST_EXTERN_DEFINITION, "callback.rs")
+        self.assertEqual([entry.line for entry in found], [1])
+
+    def test_ts_class_implementing_interface_exempt_and_plain_class_counts(self) -> None:
+        self.assertEqual(arity_of(TS_IMPLEMENTS, "canvas.ts"), [])
+        self.assertEqual(arity_of(TS_IMPLEMENTS, "canvas.tsx"), [])
+        self.assertEqual(arity_of(TS_EXTENDS_IMPLEMENTS, "both.ts"), [])
+        self.assertEqual(arity_of(TS_ABSTRACT_IMPLEMENTS, "abstract.ts"), [])
+        self.assertEqual([entry.line for entry in arity_of(TS_PLAIN, "plain.ts")], [2])
+        self.assertEqual([entry.line for entry in arity_of(TS_EXTENDS_ONLY, "canvas.ts")], [2])
 
     def test_generic_depth_3_ok(self) -> None:
         self.assertEqual(depth_of(RUST_TUPLE_GENERIC, "tuple.rs"), [])
