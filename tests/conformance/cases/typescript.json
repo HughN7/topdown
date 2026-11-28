@@ -301,6 +301,25 @@
    ]
   },
   {
+   "id": "ts-llm03-loop-binding-exempt",
+   "description": "LLM-03/vague-name: for-of target and map-callback parameter 'item' are loop-scoped (exempt).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/loops.ts": "export function run(items: number[]): number[] {\n  const doubled = items.map((item) => item * 2);\n  for (const item of doubled) {\n    console.log(item);\n  }\n  return doubled;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violation_count": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
    "id": "ts-llm03-vague-name",
    "description": "LLM-03/vague-name in TS.",
    "files": {
