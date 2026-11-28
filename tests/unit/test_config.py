@@ -1,0 +1,96 @@
+"""Pins default-ON rule config, boundary defaults, and rule mutation (Task 0.1)."""
+
+from __future__ import annotations
+
+import unittest
+
+from topdown.core.config import is_rule_enabled, load_config_from_toml, mutate_rule_config
+from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
+from topdown.core.specs import is_svelte_path, spec_for_language, spec_for_path
+
+
+class DefaultConfigTests(unittest.TestCase):
+    def test_absent_toml_enables_everything(self) -> None:
+        cfg, err = load_config_from_toml(None, "/repo")
+        self.assertIsNone(err)
+        for rule in VALID_RULE_IDS:
+            self.assertTrue(is_rule_enabled(rule, None, cfg), rule)
+        for entry in VALID_RULE_CATEGORIES:
+            rule, category = entry.split("/")
+            self.assertTrue(is_rule_enabled(rule, category, cfg), entry)
+        thr = cfg.thresholds
+        self.assertTrue(thr.require_tier_tags)
+        self.assertEqual(thr.max_module_code_lines, 450)
+        self.assertEqual(thr.max_module_functions, 15)
+        self.assertEqual(thr.max_complexity, 10)
+        self.assertEqual(thr.complexity_mode, "advisory")
+        self.assertFalse(cfg.boundaries.exhaustive_dirs)
+
+    def test_exhaustive_defaults_true_with_boundaries_and_opts_out(self) -> None:
+        cfg, _ = load_config_from_toml('[boundaries]\npure_dirs = ["src/domain"]\n', "/repo")
+        self.assertTrue(cfg.boundaries.exhaustive_dirs)
+        self.assertEqual(cfg.boundaries.pure_dirs, ("src/domain",))
+        text = '[boundaries]\npure_dirs = ["src/domain"]\nexhaustive_dirs = false\n'
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertFalse(cfg.boundaries.exhaustive_dirs)
+
+    def test_legacy_top_level_keys(self) -> None:
+        text = 'require_tier_tags = false\nexclude_dirs = ["dist/", "docs"]\n'
+        cfg, err = load_config_from_toml(text, "/repo")
+        self.assertIsNone(err)
+        self.assertFalse(cfg.thresholds.require_tier_tags)
+        self.assertEqual(cfg.exclude_dirs, ("dist", "docs"))
+
+    def test_invalid_toml_and_types_report_errors(self) -> None:
+        self.assertIsNotNone(load_config_from_toml("[[[", "/repo")[1])
+        self.assertIsNotNone(load_config_from_toml("require_tier_tags = 3\n", "/repo")[1])
+        self.assertIsNotNone(load_config_from_toml('[rules]\n"CANON-99" = false\n', "/repo")[1])
+
+
+class MutateTests(unittest.TestCase):
+    def test_disable_parent_clears_children(self) -> None:
+        start = '[rules]\n"CANON-05/nested-ternary" = true\n'
+        text, err = mutate_rule_config(start, action="disable", key="CANON-05")
+        self.assertIsNone(err)
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertFalse(is_rule_enabled("CANON-05", "nested-ternary", cfg))
+        self.assertFalse(is_rule_enabled("CANON-05", None, cfg))
+        self.assertNotIn("nested-ternary", text)
+
+    def test_unknown_id_errors(self) -> None:
+        text, err = mutate_rule_config("", action="disable", key="CANON-99")
+        self.assertIsNone(text)
+        self.assertIsInstance(err, str)
+
+    def test_enable_reset_and_set(self) -> None:
+        text, _ = mutate_rule_config("", action="disable", key="LLM-03/vague-name")
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertFalse(is_rule_enabled("LLM-03", "vague-name", cfg))
+        self.assertTrue(is_rule_enabled("LLM-03", "single-char", cfg))
+        text, _ = mutate_rule_config(text or "", action="reset", key="LLM-03/vague-name")
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertTrue(is_rule_enabled("LLM-03", "vague-name", cfg))
+        text, err = mutate_rule_config(
+            text or "", action="set", key="max_function_lines", value="100"
+        )
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertEqual(cfg.thresholds.max_function_lines, 100)
+        text, _ = mutate_rule_config(text or "", action="set", key="exhaustive_dirs", value="false")
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertFalse(cfg.boundaries.exhaustive_dirs)
+        self.assertIsNotNone(mutate_rule_config("", action="set", key="bogus", value="1")[1])
+        self.assertIsNotNone(mutate_rule_config("", action="nope", key="LLM-03")[1])
+
+
+class SpecTests(unittest.TestCase):
+    def test_spec_lookup(self) -> None:
+        spec = spec_for_path("a/b.py")
+        self.assertIsNotNone(spec)
+        self.assertEqual(spec.name if spec else "", "python")
+        self.assertIsNone(spec_for_path("x.unknown"))
+        self.assertIsNotNone(spec_for_language("Rust"))
+        self.assertTrue(is_svelte_path("App.svelte"))
+
+
+if __name__ == "__main__":
+    unittest.main()

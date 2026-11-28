@@ -216,15 +216,15 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("questionary>=2.0.0", project["dependencies"])
 
         wheel_cfg = pyproject_data["tool"]["hatch"]["build"]["targets"]["wheel"]
-        self.assertEqual(wheel_cfg["packages"], ["engine"])
+        self.assertEqual(wheel_cfg["packages"], ["topdown"])
         self.assertEqual(
             wheel_cfg["force-include"],
             {
-                "core": "engine/_assets/core",
-                "languages": "engine/_assets/languages",
-                "zones": "engine/_assets/zones",
-                "guides": "engine/_assets/guides",
-                "skills": "engine/_assets/skills",
+                "core": "topdown/_assets/core",
+                "languages": "topdown/_assets/languages",
+                "zones": "topdown/_assets/zones",
+                "guides": "topdown/_assets/guides",
+                "skills": "topdown/_assets/skills",
             },
         )
 

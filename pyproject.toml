@@ -10,20 +10,43 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
-    "tree-sitter>=0.23.0",
-    "tree-sitter-language-pack>=0.7.0",
+    "typer>=0.12.0",
     "questionary>=2.0.0",
+    "tree-sitter>=0.23.0",
+    "tree-sitter-python",
+    "tree-sitter-typescript",
+    "tree-sitter-javascript",
+    "tree-sitter-rust",
+    "tree-sitter-go",
+    "tree-sitter-swift",
+    "tree-sitter-svelte",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.9.0",
+    "tree-sitter-language-pack>=0.7.0",
 ]
 
 [project.scripts]
-topdown = "engine.cli:main"
+topdown = "topdown.shell.cli:main_entry"
 
 [tool.hatch.build.targets.wheel]
-packages = ["engine"]
+packages = ["topdown"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"core" = "engine/_assets/core"
-"languages" = "engine/_assets/languages"
-"zones" = "engine/_assets/zones"
-"guides" = "engine/_assets/guides"
-"skills" = "engine/_assets/skills"
+"core" = "topdown/_assets/core"
+"languages" = "topdown/_assets/languages"
+"zones" = "topdown/_assets/zones"
+"guides" = "topdown/_assets/guides"
+"skills" = "topdown/_assets/skills"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10

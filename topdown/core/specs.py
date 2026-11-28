@@ -1,0 +1,226 @@
+"""Declarative language grammar specifications (pure; no filesystem access)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+_JS_IO = ("node:fs", "fs", "node:http", "node:https", "axios", "pg", "mysql2")
+_JS_CONTROL = frozenset(
+    {
+        "if_statement",
+        "for_statement",
+        "for_in_statement",
+        "while_statement",
+        "switch_statement",
+        "try_statement",
+    }
+)
+_JS_SHORTHAND = frozenset(
+    {"shorthand_property_identifier", "shorthand_property_identifier_pattern"}
+)
+_TS_PARAMS = frozenset(
+    {
+        "required_parameter",
+        "optional_parameter",
+        "identifier",
+        "assignment_pattern",
+        "rest_pattern",
+        "object_pattern",
+        "array_pattern",
+    }
+)
+_JS_PARAMS = frozenset(
+    {"identifier", "assignment_pattern", "rest_pattern", "object_pattern", "array_pattern"}
+)
+
+
+@dataclass(frozen=True)
+class LanguageSpec:
+    name: str
+    extensions: tuple[str, ...]
+    function_nodes: frozenset[str]
+    wrapper_nodes: frozenset[str]
+    container_nodes: frozenset[str]
+    call_nodes: frozenset[str]
+    control_nodes: frozenset[str]
+    import_nodes: frozenset[str]
+    comment_nodes: frozenset[str]
+    default_io_imports: tuple[str, ...]
+    supports_top_level_const_arrows: bool = False
+    param_nodes: frozenset[str] = frozenset()
+    shorthand_nodes: frozenset[str] = frozenset()
+    member_key_fields: frozenset[str] = frozenset()
+
+
+_JS_COMMON: dict[str, object] = {
+    "function_nodes": frozenset({"function_declaration", "method_definition"}),
+    "wrapper_nodes": frozenset({"export_statement"}),
+    "container_nodes": frozenset({"class_declaration", "class_body"}),
+    "call_nodes": frozenset({"call_expression"}),
+    "control_nodes": _JS_CONTROL,
+    "import_nodes": frozenset({"import_statement", "export_statement"}),
+    "comment_nodes": frozenset({"comment"}),
+    "default_io_imports": _JS_IO,
+    "supports_top_level_const_arrows": True,
+    "shorthand_nodes": _JS_SHORTHAND,
+    "member_key_fields": frozenset({"key", "property"}),
+}
+
+
+_PYTHON = LanguageSpec(
+    name="python",
+    extensions=(".py",),
+    function_nodes=frozenset({"function_definition"}),
+    wrapper_nodes=frozenset({"decorated_definition"}),
+    container_nodes=frozenset({"class_definition", "block"}),
+    call_nodes=frozenset({"call"}),
+    control_nodes=frozenset(
+        {
+            "if_statement",
+            "for_statement",
+            "while_statement",
+            "with_statement",
+            "try_statement",
+            "match_statement",
+        }
+    ),
+    import_nodes=frozenset({"import_statement", "import_from_statement"}),
+    comment_nodes=frozenset({"comment"}),
+    default_io_imports=(
+        "httpx",
+        "requests",
+        "urllib",
+        "sqlite3",
+        "psycopg",
+        "pathlib",
+        "subprocess",
+        "socket",
+    ),
+    param_nodes=frozenset(
+        {
+            "identifier",
+            "typed_parameter",
+            "default_parameter",
+            "typed_default_parameter",
+            "list_splat_pattern",
+            "dictionary_splat_pattern",
+            "positional_separator",
+            "keyword_separator",
+        }
+    ),
+    member_key_fields=frozenset({"attribute", "keyword_argument.name"}),
+)
+
+_RUST = LanguageSpec(
+    name="rust",
+    extensions=(".rs",),
+    function_nodes=frozenset({"function_item"}),
+    wrapper_nodes=frozenset(),
+    container_nodes=frozenset({"impl_item", "declaration_list", "mod_item"}),
+    call_nodes=frozenset({"call_expression"}),
+    control_nodes=frozenset(
+        {
+            "if_expression",
+            "for_expression",
+            "while_expression",
+            "loop_expression",
+            "match_expression",
+        }
+    ),
+    import_nodes=frozenset({"use_declaration"}),
+    comment_nodes=frozenset({"line_comment", "block_comment"}),
+    default_io_imports=("std::fs", "std::net", "reqwest", "tokio::fs", "tokio::net", "sqlx"),
+    param_nodes=frozenset({"parameter", "self_parameter"}),
+    shorthand_nodes=frozenset({"shorthand_field_initializer", "shorthand_field_identifier"}),
+    member_key_fields=frozenset({"type", "field"}),
+)
+
+_SWIFT = LanguageSpec(
+    name="swift",
+    extensions=(".swift",),
+    function_nodes=frozenset({"function_declaration"}),
+    wrapper_nodes=frozenset(),
+    container_nodes=frozenset(
+        {"class_declaration", "class_body", "protocol_declaration", "protocol_body"}
+    ),
+    call_nodes=frozenset({"call_expression"}),
+    control_nodes=frozenset(
+        {"if_statement", "for_statement", "while_statement", "switch_statement", "do_statement"}
+    ),
+    import_nodes=frozenset({"import_declaration"}),
+    comment_nodes=frozenset({"comment", "multiline_comment"}),
+    default_io_imports=("SwiftData", "CoreData", "Network", "Foundation.FileManager"),
+    param_nodes=frozenset({"parameter"}),
+    member_key_fields=frozenset({"suffix"}),
+)
+
+_GO = LanguageSpec(
+    name="go",
+    extensions=(".go",),
+    function_nodes=frozenset({"function_declaration", "method_declaration"}),
+    wrapper_nodes=frozenset(),
+    container_nodes=frozenset(),
+    call_nodes=frozenset({"call_expression"}),
+    control_nodes=frozenset(
+        {
+            "if_statement",
+            "for_statement",
+            "expression_switch_statement",
+            "type_switch_statement",
+            "select_statement",
+        }
+    ),
+    import_nodes=frozenset({"import_spec"}),
+    comment_nodes=frozenset({"comment"}),
+    default_io_imports=("net/http", "os", "database/sql", "net"),
+    param_nodes=frozenset({"parameter_declaration", "variadic_parameter_declaration"}),
+    member_key_fields=frozenset({"field"}),
+)
+
+LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
+    _PYTHON,
+    LanguageSpec(name="typescript", extensions=(".ts",), param_nodes=_TS_PARAMS, **_JS_COMMON),
+    LanguageSpec(name="tsx", extensions=(".tsx",), param_nodes=_TS_PARAMS, **_JS_COMMON),
+    LanguageSpec(
+        name="javascript",
+        extensions=(".js", ".jsx", ".mjs", ".cjs"),
+        param_nodes=_JS_PARAMS,
+        **_JS_COMMON,
+    ),
+    _RUST,
+    _SWIFT,
+    _GO,
+)
+
+EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {
+    ext: spec for spec in LANGUAGE_SPECS for ext in spec.extensions
+}
+NAME_TO_SPEC: dict[str, LanguageSpec] = {spec.name: spec for spec in LANGUAGE_SPECS}
+SVELTE_PARTIAL_SCOPE = "svelte-script-only: markup/CSS/runes not analyzed"
+NOT_STATICALLY_PROVEN: tuple[str, ...] = (
+    "async freshness",
+    "resource teardown",
+    "runtime/framework scheduling",
+    "cross-file state ownership",
+)
+
+
+# [L0] Resolve Spec By File Suffix
+def spec_for_path(file_path: str) -> LanguageSpec | None:
+    return EXTENSION_TO_SPEC.get(_suffix_of(file_path))
+
+
+# [L0] Resolve Spec By Language Name
+def spec_for_language(lang_name: str) -> LanguageSpec | None:
+    return NAME_TO_SPEC.get(lang_name.lower())
+
+
+# [L0] Detect Svelte Component Path
+def is_svelte_path(file_path: str) -> bool:
+    return _suffix_of(file_path) == ".svelte"
+
+
+# [L3] Lowercased Suffix Of A Path String
+def _suffix_of(file_path: str) -> str:
+    return PurePosixPath(file_path.replace("\\", "/")).suffix.lower()
