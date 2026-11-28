@@ -627,10 +627,10 @@
   },
   {
    "id": "py-llm02-empty-catch",
-   "description": "LLM-02/empty-catch: pass-only except clause.",
+   "description": "LLM-02/empty-catch: broad `except Exception: pass` swallows errors.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/err.py": "def risky() -> None:\n    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        pass\n"
+    "src/err.py": "def risky() -> None:\n    try:\n        raise ValueError(\"x\")\n    except Exception:\n        pass\n"
    },
    "steps": [
     {
@@ -650,6 +650,53 @@
      "rules_exact": [
       "LLM-02/empty-catch"
      ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm02-bare-except",
+   "description": "LLM-02/empty-catch: bare `except: pass`.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.py": "def risky() -> None:\n    try:\n        raise ValueError(\"x\")\n    except:\n        pass\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/err.py",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-llm02-narrow-except-ok",
+   "description": "Legacy semantics: a narrow `except ValueError: pass` is NOT flagged (only bare/Exception/BaseException).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.py": "def risky() -> None:\n    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        pass\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
     }
    ]
   },

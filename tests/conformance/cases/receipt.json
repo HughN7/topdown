@@ -27,7 +27,7 @@
   },
   {
    "id": "receipt-violation",
-   "description": "Violating receipt: FAIL, Violations section, exit 1.",
+   "description": "Violating receipt: FAIL row and Violations section; --receipt is a report and exits 0 (legacy ruling).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
@@ -38,7 +38,7 @@
       "--receipt",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "stdout_contains": [
       "| **Structural Compliance** | FAIL |",
       "### Violations",
@@ -120,7 +120,7 @@
       "--receipt",
       "domain"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "stdout_contains": [
       "Boundary Integrity (`CANON-02`)** | FAIL |"
      ]
