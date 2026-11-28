@@ -1,9 +1,10 @@
-"""LLM-02: silent error handlers (Python/TS/JS/Swift) and Rust unwrap fallbacks."""
+"""LLM-02: silent error handlers, Rust unwrap fallbacks, and Swift `try?` swallows."""
 
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.fallbacks import TRY_OPTIONAL
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     Confidence,
@@ -13,12 +14,18 @@ from topdown.core.rules.canon03_walk import (
     text_of,
     violation_at,
 )
-from topdown.core.rules.llm02_silence import in_cleanup_scope, is_silent_handler
+from topdown.core.rules.llm02_fallback import (
+    rust_receiver_is_result,
+    rust_result_fn_names,
+    swift_try_swallows,
+)
+from topdown.core.rules.llm02_silence import in_cleanup_scope, in_sleep_guard, is_silent_handler
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 HANDLER_TYPES = frozenset({"except_clause", "except_group_clause", "catch_clause", "catch_block"})
+DEFAULT_METHODS = frozenset({"unwrap_or_default", "unwrap_or"})
 SWALLOW_MESSAGE = (
     "Empty or silent error handler swallows errors -> catch a specific exception or propagate "
     "to L0; if isolating multi-resource cleanup/recovery, log or report failure so later "
@@ -29,8 +36,12 @@ UNWRAP_MESSAGE = (
     '.expect("invariant: ...") when a static invariant is proven.'
 )
 DEFAULT_MESSAGE = (
-    "Verify .unwrap_or_default() in non-test code -> confirm an intentional Option empty-value "
-    "contract; if Result, handle error or propagate instead of masking failure."
+    "Result error swallowed by a default fallback (.unwrap_or_default() / .unwrap_or(..)) in "
+    "non-test code -> handle the Err or propagate with ? instead of masking the failure."
+)
+SWIFT_TRY_MESSAGE = (
+    "Swift try? swallows the error (value discarded or defaulted with ??) in non-test code -> "
+    "use do/catch and handle the error, or propagate with try instead of masking the failure."
 )
 CATCH_SPEC = RuleSpec("LLM-02", "empty-catch")
 UNWRAP_SPEC = RuleSpec("LLM-02", "panic-unwrap")
@@ -49,7 +60,9 @@ def check_empty_catch(block: ParsedBlock) -> RuleOutcome:
             confidence="review-candidate",
         )
         for node in handlers
-        if is_silent_handler(block, node) and not in_cleanup_scope(block, node)
+        if is_silent_handler(block, node)
+        and not in_cleanup_scope(block, node)
+        and not in_sleep_guard(block, node)
     )
     return RuleOutcome(found, frozenset())
 
@@ -66,16 +79,57 @@ def check_panic_unwrap(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     )
 
 
-# [L0] LLM-02/default-fallback For Rust .unwrap_or_default() Outside Tests
+# [L0] LLM-02/default-fallback For Rust Result Fallbacks And Swift `try?` Swallows Outside Tests
 def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    return _rust_method_calls(
-        block,
-        DEFAULT_SPEC,
-        config,
-        method="unwrap_or_default",
-        message=DEFAULT_MESSAGE,
-        confidence="review-candidate",
+    if block.spec.name == "swift":
+        return _swift_try_fallbacks(block, config)
+    return _rust_result_fallbacks(block, config)
+
+
+# [L1] Rust `.unwrap_or_default()` / `.unwrap_or(..)` Whose Receiver Is A Result, Outside Tests
+def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    if block.spec.name != "rust" or is_test_path(block.file_path, config):
+        return NO_OUTCOME
+    fields = _rust_method_fields(block, DEFAULT_METHODS)
+    if not fields:
+        return NO_OUTCOME
+    result_fns = rust_result_fn_names(block)
+    test_lines = _test_lines(block)
+    found = tuple(
+        violation_at(
+            block,
+            line_of(field),
+            DEFAULT_SPEC,
+            message=DEFAULT_MESSAGE,
+            confidence="review-candidate",
+        )
+        for field in fields
+        if rust_receiver_is_result(block, _receiver_of(field), result_fns)
+        and line_of(field) not in test_lines
     )
+    return RuleOutcome(found, frozenset())
+
+
+# [L1] Swift `try?` Whose Optional Is Discarded Or Defaulted, Outside Tests And Cleanup Scopes
+def _swift_try_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    if block.spec.name != "swift" or is_test_path(block.file_path, config):
+        return NO_OUTCOME
+    test_lines = _test_lines(block)
+    found = tuple(
+        violation_at(
+            block,
+            line_of(node),
+            DEFAULT_SPEC,
+            message=SWIFT_TRY_MESSAGE,
+            confidence="review-candidate",
+        )
+        for node in iter_nodes(block.root_node)
+        if node.type == TRY_OPTIONAL.expression_node
+        and swift_try_swallows(block, node)
+        and line_of(node) not in test_lines
+        and not in_cleanup_scope(block, node)
+    )
+    return RuleOutcome(found, frozenset())
 
 
 # [L1] Rust Calls To One Method Name, Skipping Test Paths, Test Items, And cfg(test) Lines
@@ -90,17 +144,28 @@ def _rust_method_calls(
 ) -> RuleOutcome:
     if block.spec.name != "rust" or is_test_path(block.file_path, config):
         return NO_OUTCOME
-    methods = [_called_method(node) for node in iter_nodes(block.root_node)]
-    calls = [field for field in methods if field is not None and text_of(block, field) == method]
-    if not calls:
+    fields = _rust_method_fields(block, frozenset({method}))
+    if not fields:
         return NO_OUTCOME
     test_lines = _test_lines(block)
     found: list[Violation] = [
         violation_at(block, line_of(field), spec, message=message, confidence=confidence)
-        for field in calls
+        for field in fields
         if line_of(field) not in test_lines
     ]
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L2] Method-Name Nodes Of Rust `value.method()` Calls Whose Name Is One Of `methods`
+def _rust_method_fields(block: ParsedBlock, methods: frozenset[str]) -> list[TreeSitterNode]:
+    fields = [_called_method(node) for node in iter_nodes(block.root_node)]
+    return [field for field in fields if field is not None and text_of(block, field) in methods]
+
+
+# [L3] Receiver Expression Of A Rust `receiver.method` Method-Name Node
+def _receiver_of(field: TreeSitterNode) -> TreeSitterNode | None:
+    owner = field.parent
+    return owner.child_by_field_name("value") if owner is not None else None
 
 
 # [L2] Lines Inside Rust Test Items (test/bench functions, cfg(test) spans) Plus cfg(test) Lines

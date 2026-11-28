@@ -77,7 +77,7 @@ class TestCheckRust(unittest.TestCase):
         self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(deep, "d.rs")])
         self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(nested, "n.rs")])
 
-    def test_unwrap_and_unwrap_or_default_flag_llm02(self) -> None:
+    def test_unwrap_flags_and_option_unwrap_or_default_does_not(self) -> None:
         source = (
             "fn load_val(opt: Option<i64>) -> i64 {\n"
             "    let first = opt.unwrap();\n"
@@ -86,24 +86,19 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         violations = check_rust.check_source(source, "u.rs")
+        # An Option receiver is never a swallowed error, so only panic-unwrap remains.
         self.assertEqual(
             [(v.line, v.rule, v.category, v.confidence) for v in violations],
-            [
-                (2, "LLM-02", "panic-unwrap", "structural"),
-                (3, "LLM-02", "default-fallback", "review-candidate"),
-            ],
+            [(2, "LLM-02", "panic-unwrap", "structural")],
         )
         self.assertIn("?", violations[0].message)
         self.assertIn("match", violations[0].message)
         self.assertIn('.expect("invariant: ...")', violations[0].message)
-        self.assertIn("Option", violations[1].message)
-        self.assertIn("Result", violations[1].message)
-        self.assertIn("masking", violations[1].message)
 
     def test_llm02_same_line_scoped_waiver_and_invariant_expect(self) -> None:
         same_line = (
-            "fn combine(first: Option<i64>, second: Option<i64>) -> i64 {\n"
-            "    let sum = first.unwrap_or_default() + second.unwrap();\n"
+            "fn combine(first: &str, second: Option<i64>) -> i64 {\n"
+            "    let sum = first.parse::<i64>().unwrap_or_default() + second.unwrap();\n"
             "    sum\n"
             "}\n"
         )
@@ -117,14 +112,14 @@ class TestCheckRust(unittest.TestCase):
         )
 
         scoped_waiver = (
-            "fn load_items(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            "fn load_items(first: &str, second: Option<i64>) -> i64 {\n"
             " "
             " "
             " "
             " "
             "// "
             'topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
-            "    let a = first.unwrap_or_default();\n"
+            "    let a = first.parse::<i64>().unwrap_or_default();\n"
             "    let b = second.unwrap();\n"
             "    a + b\n"
             "}\n"
@@ -136,14 +131,14 @@ class TestCheckRust(unittest.TestCase):
         )
 
         same_line_scoped = (
-            "fn combine_waived(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            "fn combine_waived(first: &str, second: Option<i64>) -> i64 {\n"
             " "
             " "
             " "
             " "
             "// "
             'topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
-            "    first.unwrap_or_default() + second.unwrap()\n"
+            "    first.parse::<i64>().unwrap_or_default() + second.unwrap()\n"
             "}\n"
         )
         same_line_waived_viols = check_rust.check_source(same_line_scoped, "same_line_scoped.rs")
@@ -828,10 +823,10 @@ class TestCheckRust(unittest.TestCase):
             self.assertEqual((row["category"], row["confidence"]), ("panic-unwrap", "structural"))
 
         unwrap_default = (
-            "pub fn pick(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            "pub fn pick(first: Option<i64>, second: &str) -> i64 {\n"
             "    // topdown-ignore(LLM-02/default-fallback, "
             'reason="preserve LLM-02/panic-unwrap")\n'
-            "    first.unwrap() + second.unwrap_or_default()\n}\n"
+            "    first.unwrap() + second.parse::<i64>().unwrap_or_default()\n}\n"
         )
         waived = [(v.line, v.category) for v in check_rust.check_source(unwrap_default, "w.rs")]
         # The category waiver covers only the default-fallback finding, never the panic one.
@@ -925,8 +920,8 @@ class TestCheckRust(unittest.TestCase):
 
     def test_unwrap_and_default_on_one_line_report_sorted_categories(self) -> None:
         direct = check_rust.check_source(
-            "pub fn total(first: Option<i64>, second: Option<i64>) -> i64 {\n"
-            "    let sum = first.unwrap() + second.unwrap_or_default();\n"
+            "pub fn total(first: Option<i64>, second: &str) -> i64 {\n"
+            "    let sum = first.unwrap() + second.parse::<i64>().unwrap_or_default();\n"
             "    sum\n}\n",
             "direct.rs",
         )

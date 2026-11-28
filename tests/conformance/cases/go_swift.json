@@ -264,6 +264,68 @@
    ]
   },
   {
+   "id": "swift-llm02-sleep-guard-exempt",
+   "description": "LLM-02/empty-catch: a catch around an awaited Task.sleep is a cancellation-tolerant guard (exempt); the sibling catch around a non-sleep await is still flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Tick.swift": "func tick() async {\n    do {\n        try await Task.sleep(nanoseconds: 1)\n    } catch {\n    }\n    do {\n        try await work()\n    } catch {\n    }\n}\n\nfunc work() async throws {\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Tick.swift",
+       "line": 8,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-llm02-default-fallback-try",
+   "description": "LLM-02/default-fallback: Swift try? whose value is discarded or defaulted with ?? swallows the error; a try? bound with let is left to the caller.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Save.swift": "func save() {\n    _ = try? write()\n    let fallback = try? write() ?? 0\n    let kept = try? write()\n}\n\nfunc write() throws -> Int {\n    1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/Save.swift",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      },
+      {
+       "path": "src/Save.swift",
+       "line": 3,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/default-fallback"
+     ]
+    }
+   ]
+  },
+  {
    "id": "swift-llm06-unlinked-todo",
    "description": "LLM-06/unlinked-todo in Swift.",
    "files": {
