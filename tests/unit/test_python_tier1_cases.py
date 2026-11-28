@@ -212,17 +212,34 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(check_python.check_source(good_discard, "sc4.py"), [])
 
     def test_anti_gaming_function_names_flag_llm05_and_messages_are_actionable(self) -> None:
-        bad_part = "def process_part2(amount_cents: int) -> int:\n    return amount_cents + 1\n"
-        bad_helper = "def fee_helper(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+        # A helper-suffixed name is a split only with one caller and a body of at most 5 lines.
+        bad_part = (
+            "def run(amount_cents: int) -> int:\n"
+            "    return process_part2(amount_cents)\n\n\n"
+            "def process_part2(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+        )
+        bad_helper = (
+            "def run(amount_cents: int) -> int:\n"
+            "    return fee_helper(amount_cents)\n\n\n"
+            "def fee_helper(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+        )
         good_name = (
+            "def run(amount_cents: int) -> int:\n"
+            "    return calculate_fee_cents(amount_cents)\n\n\n"
             "def calculate_fee_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n"
         )
-        part_violations = check_python.check_source(bad_part, "ag1.py")
-        helper_violations = check_python.check_source(bad_helper, "ag2.py")
-        self.assertIn("LLM-05", [v.rule for v in part_violations])
-        self.assertIn("LLM-05", [v.rule for v in helper_violations])
-        self.assertIn("->", part_violations[0].message)
-        self.assertEqual(check_python.check_source(good_name, "ag3.py"), [])
+        part_gaming = [
+            v for v in check_python.check_source(bad_part, "ag1.py") if v.rule == "LLM-05"
+        ]
+        helper_gaming = [
+            v for v in check_python.check_source(bad_helper, "ag2.py") if v.rule == "LLM-05"
+        ]
+        self.assertEqual([v.line for v in part_gaming], [5])
+        self.assertEqual([v.line for v in helper_gaming], [5])
+        self.assertIn("->", part_gaming[0].message)
+        self.assertEqual(
+            [v for v in check_python.check_source(good_name, "ag3.py") if v.rule == "LLM-05"], []
+        )
 
     def test_test_runner_branching_flags_llm07_in_prod_but_not_tests(self) -> None:
         prod_pytest = (

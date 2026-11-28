@@ -2,21 +2,38 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
-from topdown.core.models import GAMING_NAME_PATTERN, ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.models import (
+    GAMING_NAME_PATTERN,
+    FnKey,
+    FunctionEntry,
+    ParsedBlock,
+    RuleOutcome,
+    RuleSpec,
+    Violation,
+)
 from topdown.core.roles.statements import CONDITIONAL_STATEMENT, STATEMENT, STATEMENT_SEQUENCE
 from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
+MAX_SPLIT_BODY_LINES = 5
+CODE_PUNCTUATION = "{}()[];,"
+COMMENT_PREFIXES = ("//", "#", "/*", "*", "--")
 PACKED_STATEMENTS = (
     "Multiple statements packed onto one line -> format with one statement per line."
 )
 INLINE_BODY = "Inline conditional body on its condition's line -> put the body on its own line."
 
 
-# [L0] LLM-05/gaming-name: Functions Named Like A Mechanical Split (_part2, _helper)
+# [L0] LLM-05/gaming-name: A Helper-Suffixed Function With One Caller And A Tiny Body
 def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
+    entries = (*block.top_functions, *block.member_functions)
+    suspects = [entry for entry in entries if GAMING_NAME_PATTERN.search(entry.name)]
+    if not suspects:
+        return RuleOutcome((), frozenset())
+    sites = _call_sites(block, {entry.name for entry in suspects})
     found = [
         Violation(
             block.file_path,
@@ -26,10 +43,51 @@ def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
             "-> rename by domain responsibility or inline.",
             category="gaming-name",
         )
-        for entry in (*block.top_functions, *block.member_functions)
-        if GAMING_NAME_PATTERN.search(entry.name)
+        for entry in suspects
+        if _is_mechanical_split(block, entry, entries, sites)
     ]
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] Exactly One Calling Function In The File, And A Body Of At Most Five Code Lines
+def _is_mechanical_split(
+    block: ParsedBlock,
+    entry: FunctionEntry,
+    entries: tuple[FunctionEntry, ...],
+    sites: dict[str, list[int]],
+) -> bool:
+    callers = {_enclosing_key(entries, offset) for offset in sites.get(entry.name, [])}
+    callers.discard((entry.name, entry.start_line))
+    return len(callers) == 1 and _body_code_lines(block, entry) <= MAX_SPLIT_BODY_LINES
+
+
+# [L2] Start Bytes Of Each Call, Keyed By The Callee's Last Name, For The Given Names
+def _call_sites(block: ParsedBlock, names: set[str]) -> dict[str, list[int]]:
+    sites: dict[str, list[int]] = {}
+    for node in _named_nodes(block.root_node):
+        if node.type not in block.spec.call_nodes:
+            continue
+        callee = _callee_name(node, block.source_bytes)
+        if callee in names:
+            sites.setdefault(callee, []).append(node.start_byte)
+    return sites
+
+
+# [L2] Key Of The Innermost Function Entry Holding A Byte Offset (None At Module Level)
+def _enclosing_key(entries: tuple[FunctionEntry, ...], offset: int) -> FnKey | None:
+    holders = [entry for entry in entries if entry.node.start_byte <= offset < entry.node.end_byte]
+    if not holders:
+        return None
+    inner = max(holders, key=lambda entry: entry.node.start_byte)
+    return (inner.name, inner.start_line)
+
+
+# [L2] Code Lines Of A Function Body: Blank, Comment-Only And Punctuation-Only Lines Excluded
+def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
+    body = entry.node.child_by_field_name("body")
+    root = body if body is not None else entry.node
+    text = block.source_bytes[root.start_byte : root.end_byte].decode("utf-8", errors="replace")
+    return sum(1 for line in text.splitlines() if _is_code_line(line))
 
 
 # [L0] LLM-05/line-packing: Two Statements, Or An Inline Conditional Body, On One Line
@@ -88,6 +146,23 @@ def _shared_lines(container: TreeSitterNode, statements: frozenset[str]) -> list
 # [L3] A Node Whose Source Opens With A Brace, So It Is A Braced Block Rather Than Inline
 def _braced(node: TreeSitterNode, source: bytes) -> bool:
     return source[node.start_byte : node.start_byte + 1] == b"{"
+
+
+# [L3] Last Name Segment Of A Call's Callee ("self.helper" -> "helper", "Self::helper" -> "helper")
+def _callee_name(call: TreeSitterNode, source: bytes) -> str:
+    callee = call.child_by_field_name("function")
+    if callee is None and call.named_children:
+        callee = call.named_children[0]
+    if callee is None:
+        return ""
+    text = source[callee.start_byte : callee.end_byte].decode("utf-8", errors="replace")
+    return re.split(r"[.:>]", text)[-1].strip()
+
+
+# [L3] A Source Line That Holds Code: Not Blank, Not A Comment, Not Only Punctuation
+def _is_code_line(line: str) -> bool:
+    text = line.strip()
+    return bool(text.strip(CODE_PUNCTUATION)) and not text.startswith(COMMENT_PREFIXES)
 
 
 # [L3] Every Named Node Under A Root, Depth First

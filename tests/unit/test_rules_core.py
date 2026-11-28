@@ -247,9 +247,50 @@ class Canon05FlowTests(unittest.TestCase):
 
 
 class Llm05GamingTests(unittest.TestCase):
-    def test_gaming_names(self) -> None:
-        found = run("def build_part2():\n    return 1\n\ndef util_helper3():\n    return 2\n")
-        self.assertEqual(keys(found), ["LLM-05/gaming-name", "LLM-05/gaming-name"])
+    def gaming_lines(self, source: str, path: str = "pkg/mod.py") -> list[int]:
+        return [v.line for v in run(source, path) if v.category == "gaming-name"]
+
+    def test_single_caller_one_liner_split_is_flagged(self) -> None:
+        single = "def run():\n    return build_part2()\n\n\ndef build_part2():\n    return 1\n"
+        self.assertEqual(self.gaming_lines(single), [5])
+        rust = "fn run() -> i64 {\n    fee_part2()\n}\n\nfn fee_part2() -> i64 {\n    1\n}\n"
+        self.assertEqual(self.gaming_lines(rust, "src/g.rs"), [5])
+        ts = (
+            "function run() {\n  return feeHelper();\n}\n\nfunction feeHelper() {\n  return 1;\n}\n"
+        )
+        self.assertEqual(self.gaming_lines(ts, "src/g.ts"), [5])
+
+    def test_caller_count_is_distinct_calling_functions(self) -> None:
+        two_callers = (
+            "def a():\n    return build_part2()\n\n\n"
+            "def b():\n    return build_part2()\n\n\n"
+            "def build_part2():\n    return 1\n"
+        )
+        self.assertEqual(self.gaming_lines(two_callers), [])
+        # Two calls from one function are still one caller; a module-level call is a caller too.
+        same_caller = (
+            "def run():\n    return build_part2() + build_part2()\n\n\n"
+            "def build_part2():\n    return 1\n"
+        )
+        self.assertEqual(self.gaming_lines(same_caller), [5])
+        module_level = "def build_part2():\n    return 1\n\n\nVALUE = build_part2()\n"
+        self.assertEqual(self.gaming_lines(module_level), [1])
+
+    def test_zero_callers_long_bodies_plain_names_and_self_recursion(self) -> None:
+        self.assertEqual(self.gaming_lines("def build_part2():\n    return 1\n"), [])
+        long_body = (
+            "def run():\n    return build_part2(1)\n\n\n"
+            "def build_part2(x):\n    a = x + 1\n    b = a + 1\n    c = b + 1\n"
+            "    d = c + 1\n    e = d + 1\n    return e\n"
+        )
+        self.assertEqual(self.gaming_lines(long_body), [])
+        plain = "def run():\n    return build()\n\n\ndef build():\n    return 1\n"
+        self.assertEqual(self.gaming_lines(plain), [])
+        recursive = (
+            "def run():\n    return build_part2(3)\n\n\n"
+            "def build_part2(n):\n    return build_part2(n - 1) if n else 0\n"
+        )
+        self.assertEqual(self.gaming_lines(recursive), [5])
 
     def test_packed_statements_and_inline_conditionals(self) -> None:
         packed = run("a = 1; b = 2\n")

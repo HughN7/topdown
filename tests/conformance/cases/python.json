@@ -892,10 +892,10 @@
   },
   {
    "id": "py-llm05-gaming-name",
-   "description": "LLM-05/gaming-name: *_part1 splitting-to-game-limits name.",
+   "description": "LLM-05/gaming-name: *_part1 splitting-to-game-limits name with one caller and a one-line body.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/gaming.py": "def process_part1() -> int:\n    return 1\n"
+    "src/gaming.py": "def run() -> int:\n    return process_part1()\n\n\ndef process_part1() -> int:\n    return 1\n"
    },
    "steps": [
     {
@@ -907,7 +907,7 @@
      "violations": [
       {
        "path": "src/gaming.py",
-       "line": 1,
+       "line": 5,
        "rule": "LLM-05",
        "category": "gaming-name"
       }
