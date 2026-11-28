@@ -195,6 +195,18 @@ class RustResultFallbackTests(unittest.TestCase):
         )
         self.assertEqual(_lines(source, "src/else.rs", "default-fallback"), [2])
 
+    def test_saturating_conversion_to_a_const_bound_is_exempt(self) -> None:
+        source = (
+            "pub fn clamp(n: usize, text: &str) -> u64 {\n"
+            "    let a = u64::try_from(n).unwrap_or(u64::MAX);\n"
+            "    let b: u8 = n.try_into().unwrap_or(LIMIT);\n"
+            "    let c = u64::try_from(n).unwrap_or(0);\n"
+            "    let d = text.parse::<u64>().unwrap_or(u64::MAX);\n"
+            "    a + u64::from(b) + c + d\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/clamp.rs", "default-fallback"), [4, 5])
+
 
 class SwiftTryOptionalTests(unittest.TestCase):
     def test_discarded_and_defaulted_try_optional_are_flagged(self) -> None:
@@ -276,6 +288,18 @@ class SwiftTryOptionalTests(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(_lines(source, "Sources/App/Purge.swift", "default-fallback"), [2, 3])
+
+    def test_try_optional_task_sleep_is_exempt_but_other_discards_are_flagged(self) -> None:
+        source = (
+            "func tick(url: URL) {\n"
+            "    Task {\n"
+            "        try? await Task.sleep(nanoseconds: 2)\n"
+            "        guard !Task.isCancelled else { return }\n"
+            "    }\n"
+            "    try? remove(url)\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Tick.swift", "default-fallback"), [6])
 
 
 class SleepGuardTests(unittest.TestCase):
@@ -489,6 +513,123 @@ class SleepGuardTests(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(_lines(source, "src/timer.ts", "empty-catch"), [4, 7, 10, 13])
+
+
+class EmptyCatchIntentTests(unittest.TestCase):
+    def test_comment_only_catch_bodies_state_intent_and_are_not_silent(self) -> None:
+        typescript = (
+            "export function load(): void {\n"
+            "  try {\n"
+            "    JSON.parse('{');\n"
+            "  } catch {\n"
+            "    // the cache may be cold; the fallback path handles it\n"
+            "  }\n"
+            "  try {\n"
+            "    JSON.parse('[');\n"
+            "  } catch (error) {\n"
+            "    /* ignore: optional warm-up */\n"
+            "  }\n"
+            "}\n"
+        )
+        swift = (
+            "func save() {\n"
+            "    do {\n"
+            "        try work()\n"
+            "    } catch {\n"
+            "        // ignore: the file is optional\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(typescript, "src/load.ts", "empty-catch"), [])
+        self.assertEqual(_lines(swift, "Sources/App/Save.swift", "empty-catch"), [])
+
+    def test_empty_or_blank_comment_catch_bodies_still_flag(self) -> None:
+        typescript = (
+            "export function load(): void {\n"
+            "  try {\n"
+            "    JSON.parse('{');\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    JSON.parse('[');\n"
+            "  } catch (error) {\n"
+            "  }\n"
+            "  try {\n"
+            "    JSON.parse('(');\n"
+            "  } catch {\n"
+            "    /**/\n"
+            "  }\n"
+            "}\n"
+        )
+        swift = "func save() {\n    do {\n        try work()\n    } catch {\n    }\n}\n"
+        self.assertEqual(_lines(typescript, "src/load.ts", "empty-catch"), [4, 7, 11])
+        self.assertEqual(_lines(swift, "Sources/App/Save.swift", "empty-catch"), [4])
+
+    def test_test_file_catch_guarding_an_explicit_fail_is_exempt(self) -> None:
+        source = (
+            "test('rejects', async () => {\n"
+            "  try {\n"
+            "    await run();\n"
+            "    assert.fail('should not be here');\n"
+            "  } catch (err) {}\n"
+            "});\n"
+        )
+        self.assertEqual(_lines(source, "src/run.test.ts", "empty-catch"), [])
+
+    def test_fail_guard_outside_test_files_and_fail_free_test_catches_still_flag(self) -> None:
+        guarded_source = (
+            "test('rejects', async () => {\n"
+            "  try {\n"
+            "    await run();\n"
+            "    assert.fail('should not be here');\n"
+            "  } catch (err) {}\n"
+            "});\n"
+        )
+        fail_free_test = (
+            "test('rejects', async () => {\n"
+            "  try {\n"
+            "    await run();\n"
+            "  } catch (err) {}\n"
+            "});\n"
+        )
+        self.assertEqual(_lines(guarded_source, "src/run.ts", "empty-catch"), [5])
+        self.assertEqual(_lines(fail_free_test, "src/run.test.ts", "empty-catch"), [4])
+
+    def test_python_pass_or_ellipsis_with_a_comment_is_not_silent(self) -> None:
+        leading = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        # the cache may be cold\n"
+            "        pass\n"
+        )
+        trailing = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        pass  # the cache may be cold\n"
+        )
+        ellipsis = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        ...  # the cache may be cold\n"
+        )
+        self.assertEqual(_lines(leading, "src/load.py", "empty-catch"), [])
+        self.assertEqual(_lines(trailing, "src/load.py", "empty-catch"), [])
+        self.assertEqual(_lines(ellipsis, "src/load.py", "empty-catch"), [])
+
+    def test_bare_python_pass_without_a_comment_still_flags(self) -> None:
+        source = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(source, "src/load.py", "empty-catch"), [4])
 
 
 if __name__ == "__main__":

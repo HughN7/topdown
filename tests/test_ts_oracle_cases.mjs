@@ -193,7 +193,7 @@ test("bare topdown-ignore, parens in reason, and ignore inside string literal", 
 
 test("multi-line empty catch flags LLM-02 and non-nested ternaries/optional tuples pass", async () => {
   const { checkSource } = await import("./support/topdown_ts.mjs");
-  const multilineEmptyCatch = "function parse(raw: string): number {\n  try {\n    return Number(raw);\n  } catch (err) {\n    // ignored\n  }\n  return 0;\n}\n";
+  const multilineEmptyCatch = "function parse(raw: string): number {\n  try {\n    return Number(raw);\n  } catch (err) {\n  }\n  return 0;\n}\n";
   const twoSingleTernaries = "const pair = [a ? 1 : 2, b ? 3 : 4];\ntype Pair = [number?, string?];\n";
   assert.ok(checkSource(multilineEmptyCatch, "mc.ts").some((entry) => entry.rule === "LLM-02"));
   assert.deepEqual(checkSource(twoSingleTernaries, "ok.ts"), []);
