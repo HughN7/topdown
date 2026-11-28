@@ -1,4 +1,4 @@
-"""LLM-03 single-char idioms and vague-name exemptions (Task 0.15, spec §7.0.5.2)."""
+"""LLM-03 single-char flags every one-letter binding; vague-name exemptions stay (Task 0.15b)."""
 
 from __future__ import annotations
 
@@ -8,28 +8,16 @@ from topdown.core.models import Violation
 
 from ._oracle import NO_TIER_TAGS_TOML, check_source
 
-PY_LOOP_INDEX = "def run():\n    for i in range(3):\n        print(i)\n"
+PY_LOOP_INDEX = "def run(count):\n    for i in range(count):\n        print(i)\n"
+PY_X_PARAM = "def square(x: int) -> int:\n    return x * x\n"
 PY_TWO_PARAM_DEF = "def cmp(a, b):\n    return a - b\n"
+PY_UNDERSCORE = "def run(items):\n    for _ in items:\n        pass\n"
 TS_COMPARATOR = (
     "export function sorted(xs: number[]): number[] {\n    return xs.sort((a, b) => a - b);\n}\n"
 )
-TS_SHORT_CLOSURE = (
-    "export function ids(items: Item[]): number[] {\n    return items.map(q => q.id);\n}\n"
-)
-TS_LONG_CLOSURE = (
-    "export function ids(items: Item[]): number[] {\n"
-    "    return items.map(q => {\n"
-    "        const x = q.id;\n"
-    "        const y = x + 1;\n"
-    "        return y;\n"
-    "    });\n"
-    "}\n"
-)
+TS_HANDLER = 'const matched = entries.filter((e) => e.value === "search");\n'
 RUST_UPPER_LET = "fn f() {\n    let C = 3;\n    let _ = C;\n}\n"
 RUST_FMT = "impl X {\n    fn fmt(&self, f: &mut Formatter) -> Result {\n        Ok(())\n    }\n}\n"
-RUST_LOOP_BODY = (
-    "fn f(xs: Vec<u8>) {\n    for q in xs {\n        let i = q;\n        let _ = i;\n    }\n}\n"
-)
 SWIFT_DATA_PARAM = "class Sender {\n    func send(data: Data) {}\n}\n"
 SWIFT_OTHER_TYPE = "class Sender {\n    func send(data: Payload) {}\n}\n"
 SWIFT_FOR_TUPLE = (
@@ -57,33 +45,38 @@ def vague_of(source: str, path: str) -> list[Violation]:
     return [entry for entry in found if (entry.rule, entry.category) == ("LLM-03", "vague-name")]
 
 
-class SingleCharIdiomTests(unittest.TestCase):
-    def test_loop_index_ok(self) -> None:
-        self.assertEqual(single_char_of(PY_LOOP_INDEX, "loop.py"), [])
+class SingleCharFlaggedTests(unittest.TestCase):
+    def test_loop_index_i_flagged_warn(self) -> None:
+        found = single_char_of(PY_LOOP_INDEX, "loop.py")
+        self.assertEqual(len(found), 1)
+        self.assertIn("'i'", found[0].message)
+        self.assertEqual([entry.level for entry in found], ["warn"])
 
-    def test_comparator_ab_ok(self) -> None:
-        self.assertEqual(single_char_of(TS_COMPARATOR, "sort.ts"), [])
+    def test_param_x_flagged(self) -> None:
+        self.assertEqual(len(single_char_of(PY_X_PARAM, "sq.py")), 1)
 
-    def test_short_closure_param_ok(self) -> None:
-        self.assertEqual(single_char_of(TS_SHORT_CLOSURE, "ids.ts"), [])
+    def test_comparator_a_b_flagged(self) -> None:
+        self.assertEqual(len(single_char_of(TS_COMPARATOR, "sort.ts")), 2)
+
+    def test_two_param_def_a_b_flagged(self) -> None:
+        self.assertEqual(len(single_char_of(PY_TWO_PARAM_DEF, "cmp.py")), 2)
+
+    def test_closure_e_flagged(self) -> None:
+        self.assertEqual(len(single_char_of(TS_HANDLER, "entries.ts")), 1)
+
+    def test_rust_f_flagged(self) -> None:
+        self.assertEqual(len(single_char_of(RUST_FMT, "fmt.rs")), 1)
 
     def test_upper_let_flagged(self) -> None:
         self.assertEqual(len(single_char_of(RUST_UPPER_LET, "f.rs")), 1)
 
-    def test_rust_f_ok(self) -> None:
-        self.assertEqual(single_char_of(RUST_FMT, "fmt.rs"), [])
+    def test_swift_for_tuple_flagged(self) -> None:
+        self.assertEqual(len(single_char_of(SWIFT_FOR_TUPLE, "Table.swift")), 2)
 
-    def test_swift_for_tuple_ok(self) -> None:
-        self.assertEqual(single_char_of(SWIFT_FOR_TUPLE, "Table.swift"), [])
 
-    def test_two_param_def_is_not_a_comparator(self) -> None:
-        self.assertEqual(len(single_char_of(PY_TWO_PARAM_DEF, "cmp.py")), 2)
-
-    def test_long_closure_param_flagged(self) -> None:
-        self.assertEqual(len(single_char_of(TS_LONG_CLOSURE, "ids.ts")), 1)
-
-    def test_loop_body_binding_is_not_a_loop_index(self) -> None:
-        self.assertEqual(len(single_char_of(RUST_LOOP_BODY, "f.rs")), 2)
+class SingleCharExemptTests(unittest.TestCase):
+    def test_underscore_not_flagged(self) -> None:
+        self.assertEqual(single_char_of(PY_UNDERSCORE, "loop_us.py"), [])
 
 
 class VagueNameExemptionTests(unittest.TestCase):
