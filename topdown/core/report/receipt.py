@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from topdown.core.models import CcHotspot, ParsedFile, Violation, format_rule_label
 from topdown.core.report.coverage import CoverageStats, format_coverage_details
 from topdown.core.report.surface import FileSurface, classify_verification_surface
+from topdown.core.rule_levels import has_blocking
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
         "| Check | Status | Details |",
         "|---|---|---|",
         f"| **Structural Compliance** | {_structural_status(stats, violations)} | "
-        f"{stats.files_checked} files checked{scope_suffix}, {len(violations)} violations"
+        f"{stats.files_checked} files checked{scope_suffix}, {_level_counts(violations)}"
         f"{_parse_note(stats)} |",
         f"| **Coverage & Scope** | tree-sitter | {format_coverage_details(stats.coverage)} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | "
@@ -67,16 +68,22 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
     if violations:
         lines.extend(["", "### Violations", ""])
         lines.extend(
-            f"- {entry.path}:{entry.line}: "
+            f"- {entry.level} {entry.path}:{entry.line}: "
             f"{format_rule_label(entry.rule, entry.category)} {entry.message}"
             for entry in violations
         )
     return "\n".join(lines)
 
 
-# [L1] FAIL On Violations, PARTIAL When Any File Failed To Parse, Else PASS
+# [L1] Block And Warn Counts For The Structural Compliance Detail
+def _level_counts(violations: Sequence[Violation]) -> str:
+    blocks = sum(1 for entry in violations if entry.level == "block")
+    return f"{blocks} block / {len(violations) - blocks} warn"
+
+
+# [L1] FAIL On A block Finding, PARTIAL When Any File Failed To Parse, Else PASS
 def _structural_status(stats: ReceiptStats, violations: Sequence[Violation]) -> str:
-    if violations:
+    if has_blocking(violations):
         return "FAIL"
     return "PARTIAL" if stats.parse_errors else "PASS"
 

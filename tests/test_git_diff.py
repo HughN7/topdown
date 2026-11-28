@@ -164,7 +164,8 @@ class TestGitDiffFiltering(unittest.TestCase):
             receipt_proc = self._run_cli("--changed=base", "--receipt", str(repo_root))
             self.assertEqual(receipt_proc.returncode, 0, msg=receipt_proc.stderr)
             self.assertIn(
-                "PASS | 2 files checked (changed filter: base), 0 violations", receipt_proc.stdout
+                "PASS | 2 files checked (changed filter: base), 0 block / 0 warn",
+                receipt_proc.stdout,
             )
 
             xray_proc = self._run_cli("--changed=base", "--xray", "--json", str(repo_root))
@@ -295,7 +296,7 @@ class TestGitDiffFiltering(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=f"flags={flags} stderr={proc.stderr}")
         if "--receipt" in flags:
             self.assertIn(
-                "PASS | 0 files checked (changed filter: HEAD), 0 violations", proc.stdout
+                "PASS | 0 files checked (changed filter: HEAD), 0 block / 0 warn", proc.stdout
             )
             return
         if "--json" not in flags:

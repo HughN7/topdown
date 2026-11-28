@@ -9,15 +9,17 @@ from pathlib import Path
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
+from topdown.core.rule_levels import has_blocking
 from topdown.core.rules.registry import BlockRule, FileRule, evaluate_parsed_file
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
+MAX_WARN_LINES = 3
 BOUNDARY_RULE = "CANON-02"
 OUTLINE_RULES = frozenset({"CANON-01", "LLM-08"})
 
 
-# [L1] Parse Once, Evaluate Enabled Rules, And Print A Capped Report
+# [L1] Parse Once, Evaluate Enabled Rules, And Print A Capped Report Only When A block Remains
 def analyze_and_report(
     target: Path,
     config: TopdownConfig,
@@ -36,17 +38,26 @@ def analyze_and_report(
         found = evaluate_parsed_file(
             parsed, config, block_rules=rule_sets[0], file_rules=rule_sets[1]
         )
-        violations = gate_violations(found, config)
-        needs_outline = any(entry.rule in OUTLINE_RULES for entry in violations)
+        shown = hook_findings(gate_violations(found, config))
+        needs_outline = any(entry.rule in OUTLINE_RULES for entry in shown)
         outline_text = render_outline_block(parsed) if needs_outline else ""
     except Exception as exc:
         print(f"Topdown hook skipped ({target}): {exc}", file=sys.stderr)
         return 0
-    if not violations:
+    if not shown:
         return 0
-    body = format_violation_report(violations, outline_text)
+    body = format_violation_report(shown, outline_text)
     print(f"Topdown violations in {target}:\n{body}", file=sys.stderr)
     return 2
+
+
+# [L3] Findings The Hook Reports: Every block Finding Plus Up To MAX_WARN_LINES warn, Else None
+def hook_findings(violations: Sequence[Violation]) -> list[Violation]:
+    if not has_blocking(violations):
+        return []
+    blocks = [entry for entry in violations if entry.level == "block"]
+    warns = [entry for entry in violations if entry.level == "warn"]
+    return [*blocks, *warns[:MAX_WARN_LINES]]
 
 
 # [L2] Format Capped Hook Violation Report

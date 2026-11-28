@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from types import MappingProxyType
 from typing import Literal
 
-from topdown.core.rule_table import Level, default_level
+from topdown.core.models import RuleSpec, Violation
+from topdown.core.rule_table import ROWS_BY_KEY, Level, default_level
 
 RuleValue = bool | Level | Literal["default"]
 LEVEL_BY_WORD: Mapping[str, Level] = MappingProxyType(
@@ -32,7 +34,34 @@ def parse_rule_levels(
     return MappingProxyType(dict(raw_rules)), None
 
 
-# [L0] Effective Level Of A Rule Key: explicit RULE/category, then explicit RULE, then table default
+# [L0] Set Each Finding's Level From [rules] And Drop Findings Whose Rule Is off
+def apply_levels(
+    violations: Sequence[Violation], overrides: Mapping[str, RuleValue]
+) -> tuple[Violation, ...]:
+    kept: list[Violation] = []
+    for entry in violations:
+        level = rule_level(entry.rule, entry.category, overrides)
+        if level == "block" and _demoted(entry, overrides):
+            level = "warn"
+        if level != "off":
+            kept.append(replace(entry, level=level))
+    return tuple(kept)
+
+
+# [L0] Promote Every warn Finding To block Unless Its Table Row Is Not promotable (--strict)
+def promote_strict(violations: Sequence[Violation]) -> tuple[Violation, ...]:
+    return tuple(
+        replace(entry, level="block") if entry.level == "warn" and _promotable(entry) else entry
+        for entry in violations
+    )
+
+
+# [L0] True When Any Finding Is block (only block findings change an exit code)
+def has_blocking(violations: Sequence[Violation]) -> bool:
+    return any(entry.level == "block" for entry in violations)
+
+
+# [L1] Effective Level Of A Rule Key: explicit RULE/category, then explicit RULE, then table default
 def rule_level(rule: str, category: str | None, overrides: Mapping[str, RuleValue]) -> Level:
     key = f"{rule}/{category}" if category else rule
     for candidate in (key, rule):
@@ -55,3 +84,20 @@ def _resolve(value: RuleValue, key: str) -> Level:
     if value == "default":
         return default_level(key)
     return LEVEL_BY_WORD[value]
+
+
+# [L2] Review-Candidate Finding Of A Demoting Row (escape-bag, arity) Without An Explicit Override
+def _demoted(entry: Violation, overrides: Mapping[str, RuleValue]) -> bool:
+    key = RuleSpec(entry.rule, entry.category).key
+    row = ROWS_BY_KEY.get(key)
+    if entry.confidence != "review-candidate" or row is None:
+        return False
+    if not row.demote_review_candidates:
+        return False
+    return key not in overrides and entry.rule not in overrides
+
+
+# [L2] A warn Finding Can Be Promoted Unless Its Table Row Says promotable = False
+def _promotable(entry: Violation) -> bool:
+    row = ROWS_BY_KEY.get(RuleSpec(entry.rule, entry.category).key)
+    return row is None or row.promotable

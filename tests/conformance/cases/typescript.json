@@ -89,7 +89,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/state.ts",
@@ -173,7 +173,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/generics.ts",
@@ -257,7 +257,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/nest.ts",
@@ -313,7 +313,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.ts",
@@ -341,7 +341,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.ts",
@@ -369,7 +369,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/todo.ts",
@@ -426,7 +426,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "paths_exact": [
       "src/plain.ts"
      ],

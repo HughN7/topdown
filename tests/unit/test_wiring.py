@@ -229,7 +229,11 @@ class CliModeTests(unittest.TestCase):
             self.assertEqual(xray["files"][0]["path"], "a.py")
             envelope = json.loads(_run("--json", str(root))[1])
             self.assertEqual(envelope["backend"], "tree-sitter")
-            self.assertEqual(envelope["violations"], [])
+            # Ruling C (Task 0.4): the branchy function's complexity finding is warn-level
+            self.assertEqual(
+                [(row["rule"], row["category"], row["level"]) for row in envelope["violations"]],
+                [("CANON-05", "complexity", "warn")],
+            )
 
     def test_internal_crash_exits_2_not_the_violations_code(self) -> None:
         with _temp_project(self.FILES) as root:

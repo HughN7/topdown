@@ -1359,7 +1359,7 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr + clean_proc.stdout)
             self.assertIn("## Topdown Verification Receipt", clean_proc.stdout)
             self.assertIn(
-                "| **Structural Compliance** | PASS | 1 files checked, 0 violations |",
+                "| **Structural Compliance** | PASS | 1 files checked, 0 block / 0 warn |",
                 clean_proc.stdout,
             )
             self.assertIn("| **Override Waivers (`CANON-08`)** | 0 waivers |", clean_proc.stdout)
@@ -1406,7 +1406,7 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(fail_proc.returncode, 1, msg=fail_proc.stderr + fail_proc.stdout)
             self.assertIn("## Topdown Verification Receipt", fail_proc.stdout)
             self.assertIn(
-                "| **Structural Compliance** | FAIL | 1 files checked, 1 violations |",
+                "| **Structural Compliance** | FAIL | 1 files checked, 1 block / 0 warn |",
                 fail_proc.stdout,
             )
             self.assertIn("1 waivers", fail_proc.stdout)
@@ -1433,7 +1433,7 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(bound_proc.returncode, 0, msg=bound_proc.stderr + bound_proc.stdout)
             self.assertIn(
-                "| **Structural Compliance** | PASS | 1 files checked, 0 violations |",
+                "| **Structural Compliance** | PASS | 1 files checked, 0 block / 0 warn |",
                 bound_proc.stdout,
             )
             self.assertIn("| **Boundary Integrity (`CANON-02`)** | PASS |", bound_proc.stdout)
@@ -2182,7 +2182,7 @@ class TestUniversalEngine(unittest.TestCase):
         receipt_text = format_verification_receipt(
             ReceiptStats(1, 0, False, 0, coverage), [tuple_v]
         )
-        self.assertIn("- app.py:2: [CANON-03/tuple-width] tuple", receipt_text)
+        self.assertIn("- block app.py:2: [CANON-03/tuple-width] tuple", receipt_text)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir).resolve()

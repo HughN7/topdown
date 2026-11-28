@@ -1,4 +1,4 @@
-"""CANON-05/complexity: cyclomatic complexity over max_complexity (active only in error mode)."""
+"""CANON-05/complexity: cyclomatic complexity over max_complexity (level comes from [rules])."""
 
 from __future__ import annotations
 
@@ -10,10 +10,8 @@ from topdown.core.rules.rule_types import BlockRule
 SPEC = RuleSpec("CANON-05", "complexity")
 
 
-# [L0] CANON-05/complexity: Cyclomatic Complexity Over max_complexity (Error Mode Only)
+# [L0] CANON-05/complexity: Cyclomatic Complexity Over max_complexity (Level Set By [rules])
 def check_complexity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    if not _error_mode(config):
-        return RuleOutcome((), frozenset())
     limit = config.thresholds.max_complexity
     found: list[Violation] = []
     for entry in (*block.top_functions, *block.member_functions):
@@ -29,9 +27,4 @@ def check_complexity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L3] The complexity rule fires only for complexity_mode = "error"; advisory and off stay silent
-def _error_mode(config: TopdownConfig) -> bool:
-    return config.thresholds.complexity_mode == "error"
-
-
-BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(SPEC, check_complexity, _error_mode),)
+BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(SPEC, check_complexity),)

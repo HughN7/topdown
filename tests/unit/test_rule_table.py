@@ -143,9 +143,11 @@ class RuleTableLevelTests(unittest.TestCase):
         self.assertEqual(rule_table.default_level("CANON-05"), "block")
         self.assertEqual(rule_table.default_level("NOPE/unknown"), "block")
 
-    def test_demote_review_candidates_only_on_escape_bag_and_arity(self) -> None:
-        demoted = {key for key, row in ROWS_BY_KEY.items() if row.demote_review_candidates}
-        self.assertEqual(demoted, {"CANON-03/escape-bag", "CANON-03/arity"})
+    def test_escape_bag_and_arity_do_not_demote_until_task_0_14(self) -> None:
+        # Ruling A (Task 0.4): detectors mark every finding review-candidate, so both rows stay
+        # block. Task 0.14 re-enables demotion once only Swift initializers are review-candidate.
+        self.assertFalse(ROWS_BY_KEY["CANON-03/arity"].demote_review_candidates)
+        self.assertFalse(ROWS_BY_KEY["CANON-03/escape-bag"].demote_review_candidates)
 
     def test_every_row_has_summary_and_label(self) -> None:
         for row in RULE_TABLE:

@@ -147,10 +147,11 @@ class TestBaselineRatchet(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(no_base_proc.returncode, 1)
+            # Ruling C (Task 0.4): the vague-name finding is warn-level, so warn-only exits 0
+            self.assertEqual(no_base_proc.returncode, 0)
             self.assertNotIn("baseline_suppressed", json.loads(no_base_proc.stdout))
 
-            # Add new violation -> exit 1
+            # Add new violation -> still reported; LLM-06/unlinked-todo is warn-level, so exit 0
             legacy.write_text(
                 legacy.read_text(encoding="utf-8") + "\n# TODO: brand new\n", encoding="utf-8"
             )
@@ -168,8 +169,10 @@ class TestBaselineRatchet(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(fail_proc.returncode, 1, msg=fail_proc.stderr + fail_proc.stdout)
+            # Ruling C (Task 0.4): warn-only new finding exits 0; the ratchet still counts it
+            self.assertEqual(fail_proc.returncode, 0, msg=fail_proc.stderr + fail_proc.stdout)
             self.assertIn("| **Baseline Ratchet** | Active |", fail_proc.stdout)
+            self.assertIn("1 new", fail_proc.stdout)
 
             # Malformed / missing baseline -> exit 2 BEFORE printing violations
             bad_proc = subprocess.run(

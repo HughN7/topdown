@@ -117,7 +117,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/todo.js",
@@ -248,7 +248,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/Todo.svelte",
@@ -277,7 +277,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "paths_exact": [
       "src/Plain.svelte"
      ],

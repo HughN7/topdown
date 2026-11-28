@@ -36,7 +36,8 @@ def emit_violations(
         return
     for entry in violations:
         label = format_rule_label(entry.rule, entry.category)
-        typer.echo(f"{entry.path}:{entry.line}: {label} {entry.message}")
+        suffix = " [warn]" if entry.level == "warn" else ""
+        typer.echo(f"{entry.path}:{entry.line}: {label} {entry.message}{suffix}")
     summary = format_coverage_summary(
         coverage,
         violation_count=len(violations),
@@ -111,6 +112,7 @@ def violation_rows(violations: Sequence[Violation]) -> list[dict[str, object]]:
             "category": entry.category,
             "message": entry.message,
             "confidence": entry.confidence,
+            "level": entry.level,
         }
         for entry in violations
     ]

@@ -30,6 +30,7 @@ from topdown.shell import (
     setup_cmd,
     verify_discovery,
 )
+from topdown.shell.cli import main_entry
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, topdown_path_warning
 from topdown.shell.init_cmd import InitOptions, run_init
 from topdown.shell.setup_cmd import SetupOptions, run_setup, run_uninstall
@@ -596,6 +597,23 @@ class PipedOutputEncodingTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         self.assertIn("—".encode(), proc.stdout)
         proc.stdout.decode("utf-8")
+
+
+class CheckLevelTests(unittest.TestCase):
+    def test_warn_only_exits_zero(self) -> None:
+        with temp_repo() as root:
+            (root / "topdown.toml").write_text("[thresholds]\nrequire_tier_tags = false\n", "utf-8")
+            (root / "a.py").write_text("def f(data):\n    return data\n", "utf-8")
+            code, out, _ = call(main_entry, ["--json", "a.py"])
+            self.assertEqual(code, 0)
+            rows = json.loads(out)["violations"]
+            vague = [row for row in rows if row["category"] == "vague-name"]
+            self.assertEqual(len(vague), 1)
+            self.assertEqual(vague[0]["level"], "warn")
+            code, out, _ = call(main_entry, ["--strict", "a.py"])
+            self.assertEqual(code, 1)
+            self.assertIn("[LLM-03/vague-name]", out)
+            self.assertNotIn("[warn]", out)
 
 
 if __name__ == "__main__":

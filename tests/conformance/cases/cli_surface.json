@@ -407,7 +407,7 @@
      "argv": [
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 2,
      "stdout_contains": [
       "src/v.py:1",
       "LLM-03"
@@ -421,7 +421,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 2,
      "stderr_contains": [
       "Malformed Svelte"
      ],
@@ -473,7 +473,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 2,
      "stderr_contains": [
       "src/bad.py:1",
       "syntax error"
@@ -503,7 +503,7 @@
      "argv": [
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 2,
      "stdout_contains": [
       "src/v.py:1"
      ],
@@ -697,7 +697,7 @@
       "--json",
       "src/bad_script.svelte"
      ],
-     "exit_code": 1,
+     "exit_code": 2,
      "stderr_contains": [
       "src/bad_script.svelte:2",
       "syntax error"
@@ -729,7 +729,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/a.py",
@@ -747,7 +747,7 @@
       "src",
       "other"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "paths_exact": [
       "src/a.py",
       "other/o.py"
@@ -759,7 +759,7 @@
       "other",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "paths_exact": [
       "src/a.py",
       "other/o.py"
@@ -770,7 +770,7 @@
       "--json",
       "./src/a.py"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "paths_exact": [
       "src/a.py"
      ]
@@ -793,9 +793,9 @@
       "--receipt",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "stdout_contains": [
-      "- src/a.py:1:"
+      "- warn src/a.py:1:"
      ]
     }
    ]
@@ -867,7 +867,7 @@
       "a",
       "b"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "stderr_contains": [
       "different topdown.toml roots"
      ],
@@ -881,12 +881,41 @@
       "--json",
       "a"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "stderr_not_contains": [
       "different topdown.toml roots"
      ],
      "paths_exact": [
       "x.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-strict-promotes-warn",
+   "description": "A warn-only finding exits 0; --strict promotes the vague-name warn to block and exits 1.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "a.py": "def f(data):\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "a.py"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "[LLM-03/vague-name]"
+     ]
+    },
+    {
+     "argv": [
+      "--strict",
+      "a.py"
+     ],
+     "exit_code": 1,
+     "stdout_contains": [
+      "[LLM-03/vague-name]"
      ]
     }
    ]

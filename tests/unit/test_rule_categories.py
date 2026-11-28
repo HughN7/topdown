@@ -59,9 +59,11 @@ class CategorySplitTests(unittest.TestCase):
 
 
 class ComplexityGateTests(unittest.TestCase):
-    def test_advisory_mode_emits_no_complexity(self) -> None:
+    def test_advisory_mode_emits_warn_complexity(self) -> None:
+        # Ruling C (Task 0.4): complexity is always active; advisory mode is a warn-level finding
         found = check_source(BRANCHY, "pkg/branchy.py", NO_TIER_TAGS_TOML)
-        self.assertNotIn(("CANON-05", "complexity"), _labels(found))
+        self.assertIn(("CANON-05", "complexity"), _labels(found))
+        self.assertEqual({v.level for v in found if v.category == "complexity"}, {"warn"})
 
     def test_complexity_mode_off_disables_rule(self) -> None:
         found = check_source(BRANCHY, "pkg/branchy.py", OFF_MODE_TOML)

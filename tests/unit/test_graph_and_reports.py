@@ -306,12 +306,14 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         text = format_verification_receipt(
             stats, [Violation("shell/run.py", 4, "LLM-03", "bad", "vague-name")]
         )
-        self.assertIn("| **Structural Compliance** | FAIL | 1 files checked, 1 violations |", text)
+        self.assertIn(
+            "| **Structural Compliance** | FAIL | 1 files checked, 1 block / 0 warn |", text
+        )
         self.assertIn("| **Boundary Integrity (`CANON-02`)** | Opt-in |", text)
         self.assertIn("touched: 1 L0/I/O, 1 shell_dir", text)
         self.assertIn("1 functions across 1 files (max CC=12)", text)
         self.assertIn("3 preexisting suppressed, 1 new", text)
-        self.assertIn("- shell/run.py:4: [LLM-03/vague-name] bad", text)
+        self.assertIn("- block shell/run.py:4: [LLM-03/vague-name] bad", text)
         clean = format_verification_receipt(ReceiptStats(1, 0, True, 2, COVERAGE), [])
         self.assertIn("| PASS | 0 CANON-02 violations across 2 pure_dirs |", clean)
         self.assertIn("0 source files matched", clean)

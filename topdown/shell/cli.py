@@ -88,8 +88,13 @@ def check(
     write_baseline: Path | None = typer.Option(
         None, "--write-baseline", help="Write current violations as a baseline file."
     ),
+    strict: bool = typer.Option(
+        False,
+        "--strict",
+        help="Promote warn findings to block (target categories excepted).",
+    ),
 ) -> None:
-    """Check source files against Topdown rules (exit 0 clean, 1 violations, 2 errors)."""
+    """Check source files against Topdown rules (exit 0 clean or warn-only, 1 block, 2 errors)."""
     options = CheckOptions(
         paths=tuple(paths),
         as_json=as_json,
@@ -102,6 +107,7 @@ def check(
         churn=churn,
         baseline_path=baseline,
         write_baseline=write_baseline,
+        strict=strict,
     )
     raise typer.Exit(run_check(options))
 

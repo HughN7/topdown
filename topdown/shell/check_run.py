@@ -11,6 +11,7 @@ from topdown.core.models import Violation
 from topdown.core.report.baseline import BaselineCounts, filter_with_baseline
 from topdown.core.report.receipt import ReceiptStats, count_waivers, format_verification_receipt
 from topdown.core.report.surface import collect_file_surface
+from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.core.rules.canon05_flow import collect_cc_hotspots
 from topdown.shell import check_output, plan_run, runner
 from topdown.shell.check_options import (
@@ -83,12 +84,14 @@ def _run_mode(
         )
         return EXIT_OK
     violations = runner.evaluate_session(session)
+    if options.strict:
+        violations = promote_strict(violations)
     if options.write_baseline is not None:
         return _write_baseline(options, violations)
     return _report(options, session, _apply_baseline(violations, baseline))
 
 
-# [L2] Print The Receipt Or The Violation Report; Exit 1 When Violations Remain
+# [L2] Print The Receipt Or The Violation Report; Exit 1 Only When A block Finding Remains
 def _report(options: CheckOptions, session: runner.ScanSession, findings: Findings) -> int:
     violations = findings.violations
     if options.receipt:
@@ -103,7 +106,7 @@ def _report(options: CheckOptions, session: runner.ScanSession, findings: Findin
             baseline_suppressed=findings.suppressed,
             parse_errors=session.parse_errors,
         )
-    return EXIT_VIOLATIONS if violations else EXIT_OK
+    return EXIT_VIOLATIONS if has_blocking(violations) else EXIT_OK
 
 
 # [L3] Receipt Inputs From The Already-Parsed Files (Surfaces, Waivers, CC Hotspots)

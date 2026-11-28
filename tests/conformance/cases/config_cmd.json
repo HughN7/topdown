@@ -98,7 +98,7 @@
       "--json",
       "src/names.py"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.py",
@@ -169,7 +169,7 @@
       "--json",
       "src/names.py"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.py",
@@ -251,7 +251,7 @@
       "--json",
       "src/names.py"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "rules_exact": [
       "LLM-03/vague-name"
      ]
@@ -292,7 +292,7 @@
       "--json",
       "src/names.py"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "rules_exact": [
       "LLM-03/single-char",
       "LLM-03/vague-name"

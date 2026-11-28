@@ -34,6 +34,7 @@ class CheckOptions:
     churn: bool = False
     baseline_path: Path | None = None
     write_baseline: Path | None = None
+    strict: bool = False
 
 
 # [L0] Usage Error For An Invalid Flag Combination (None When The Options Are Valid)

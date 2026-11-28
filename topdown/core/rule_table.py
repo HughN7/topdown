@@ -86,7 +86,8 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Function has more positional or total parameters than the maximum.",
-        demote_review_candidates=True,
+        # Ruling A (Task 0.4): off until Task 0.14 leaves only Swift initializers review-candidate.
+        demote_review_candidates=False,
     ),
     RuleRow(
         "CANON-03/state-candidate",
@@ -117,7 +118,8 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Untyped map or wildcard type in a function parameter or return annotation.",
-        demote_review_candidates=True,
+        # Ruling A (Task 0.4): off until override detection exists (Task 0.14 gap, see progress.md).
+        demote_review_candidates=False,
     ),
     RuleRow(
         "CANON-05/complexity",

@@ -820,7 +820,8 @@ class TestCheckRust(unittest.TestCase):
                 encoding="utf-8",
             )
             text_proc = run_cli(str(sample), cwd=Path(tmp_dir))
-            self.assertEqual(text_proc.returncode, 1, msg=text_proc.stderr)
+            # Ruling C (Task 0.4): LLM-02 panic-unwrap is warn-level, so warn-only exits 0
+            self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr)
             self.assertIn("lib.rs:2: [LLM-02/panic-unwrap]", text_proc.stdout)
             json_proc = run_cli("--json", str(sample), cwd=Path(tmp_dir))
             row = json.loads(json_proc.stdout)["violations"][0]
@@ -917,7 +918,8 @@ class TestCheckRust(unittest.TestCase):
             sample = Path(tmp_dir) / "state.rs"
             sample.write_text(struct_and_fn, encoding="utf-8")
             proc = run_cli(str(sample), cwd=Path(tmp_dir))
-            self.assertEqual(proc.returncode, 1)
+            # Ruling C (Task 0.4): CANON-03/state-candidate is warn-level, so warn-only exits 0
+            self.assertEqual(proc.returncode, 0)
             self.assertIn("state.rs:1: [CANON-03/state-candidate]", proc.stdout)
             self.assertIn("state.rs:6: [CANON-03/state-candidate]", proc.stdout)
 

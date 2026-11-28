@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from topdown.core.config import TopdownConfig, is_rule_enabled
 from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec, Violation
+from topdown.core.rule_levels import apply_levels
 from topdown.core.rules import (
     canon01_layout,
     canon02_boundaries,
@@ -70,7 +71,8 @@ def evaluate_parsed_file(
     kept.extend(file_kept)
     used |= file_used
     kept.extend(_waiver_violations(parsed, config, frozenset(used), evaluated=evaluated))
-    return tuple(sorted(kept, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
+    leveled = apply_levels(kept, config.rules.overrides)
+    return tuple(sorted(leveled, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
 
 
 # [L3] Run Block Rules Against One Block And Filter Its Waivers

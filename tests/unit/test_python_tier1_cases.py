@@ -280,7 +280,8 @@ class TestCheckPython(unittest.TestCase):
             viol_file = Path(tmp_dir) / "viol.py"
             viol_file.write_text("def fn(data: int) -> int:\n    return data\n", encoding="utf-8")
             json_proc = run_cli("--json", str(viol_file), cwd=Path(tmp_dir))
-            self.assertEqual(json_proc.returncode, 1)
+            # Ruling C (Task 0.4): LLM-03 vague-name is warn-level, so warn-only exits 0
+            self.assertEqual(json_proc.returncode, 0)
             payload = json.loads(json_proc.stdout)
             self.assertEqual(payload["violations"][0]["rule"], "LLM-03")
 

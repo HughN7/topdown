@@ -61,7 +61,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/state.rs",
@@ -117,7 +117,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/err.rs",
@@ -164,7 +164,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.rs",
@@ -192,7 +192,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/todo.rs",
@@ -276,7 +276,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/lib.rs",

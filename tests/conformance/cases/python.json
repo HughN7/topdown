@@ -49,7 +49,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/many.py",
@@ -110,7 +110,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/big.py",
@@ -313,7 +313,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/state.py",
@@ -369,7 +369,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/generics.py",
@@ -472,7 +472,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/nest.py",
@@ -500,7 +500,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/inner.py",
@@ -713,7 +713,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.py",
@@ -741,7 +741,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/names.py",
@@ -797,7 +797,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/pack.py",
@@ -825,7 +825,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/todo.py",
@@ -872,7 +872,7 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/todo.py",
@@ -1022,7 +1022,7 @@
       "--json",
       "src"
      ],
-     "exit_code": 1,
+     "exit_code": 0,
      "violations": [
       {
        "path": "src/crlf.py",
