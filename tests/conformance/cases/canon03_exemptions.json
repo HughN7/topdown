@@ -1,0 +1,255 @@
+{
+ "suite": "canon03_exemptions",
+ "cases": [
+  {
+   "id": "canon03-swift-memberwise-init-exempt",
+   "description": "CANON-03 imposed-signature role: a Swift memberwise init that only stores each parameter is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Client.swift": "struct Client {\n    var one: Int\n    var two: Int\n    var three: Int\n    var four: Int\n    var five: Int\n    var six: Int\n    var seven: Int\n    init(one: Int, two: Int, three: Int, four: Int, five: Int, six: Int, seven: Int) {\n        self.one = one\n        self.two = two\n        self.three = three\n        self.four = four\n        self.five = five\n        self.six = six\n        self.seven = seven\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-swift-init-with-extra-statement-counts",
+   "description": "CANON-03/arity: a Swift initializer that does more than store its parameters still counts (review-candidate).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Client.swift": "struct Client {\n    var one: Int\n    var two: Int\n    var three: Int\n    var four: Int\n    var five: Int\n    var six: Int\n    var seven: Int\n    init(one: Int, two: Int, three: Int, four: Int, five: Int, six: Int, seven: Int) {\n        self.one = one\n        self.two = two\n        self.three = three\n        self.four = four\n        self.five = five\n        self.six = six\n        self.seven = seven\n        print(one)\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/Client.swift",
+       "line": 9,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": ["CANON-03/arity"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-zig-extern-fn-exempt",
+   "description": "CANON-03/arity: a Zig extern fn declaration is defined outside this file and is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/ffi.zig": "pub extern \"c\" fn ReadFile(first: c_int, second: c_int, third: c_int, fourth: c_int, fifth: c_int) c_int;\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-zig-local-fn-counts",
+   "description": "CANON-03/arity: a Zig fn with a body and five parameters still blocks.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/local.zig": "fn local(first: u8, second: u8, third: u8, fourth: u8, fifth: u8) void {}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/local.zig",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": ["CANON-03/arity"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-c-prototypes-exempt",
+   "description": "CANON-03/arity: C prototypes of external APIs are not function units and never flag.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/api.h": "int external_api(int first, int second, int third, int fourth, int fifth, int sixth);\nextern int other_api(int first, int second, int third, int fourth, int fifth, int sixth);\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-c-defined-function-counts",
+   "description": "CANON-03/arity: a C function defined in the file with six parameters (C maximum is five) still blocks.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/api.c": "int local_fn(int first, int second, int third, int fourth, int fifth, int sixth) {\n    return first;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/api.c",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": ["CANON-03/arity"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-rust-extern-block-exempt",
+   "description": "CANON-03/arity: Rust items inside an extern \"C\" block declare a foreign API and never flag.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/ffi.rs": "extern \"C\" {\n    fn ffi_call(first: A, second: B, third: C, fourth: D, fifth: E);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-implements-member-exempt",
+   "description": "CANON-03 imposed-signature role: TypeScript class members of a class that implements an interface are exempt from arity and escape-bag.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/store.ts": "export interface Store {\n  load(key: string): any;\n}\nexport class Canvas implements Store {\n  draw(first: number, second: number, third: number, fourth: number, fifth: number): any {\n    return first;\n  }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-plain-class-arity-counts",
+   "description": "CANON-03/arity: a TypeScript class member with five parameters and no implements clause still blocks.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/plain.ts": "export class Plain {\n  draw(first: number, second: number, third: number, fourth: number, fifth: number): void {}\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/plain.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": ["CANON-03/arity"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-swift-override-escape-exempt",
+   "description": "CANON-03/escape-bag: a Swift override carries a framework-imposed [String: Any] parameter and is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/AppDelegate.swift": "class AppDelegate: UIResponder {\n    override func launch(options: [String: Any]?) {}\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-swift-free-function-any-counts",
+   "description": "CANON-03/escape-bag: a free Swift function with a [String: Any] parameter still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/launch.swift": "func launch(options: [String: Any]) {}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/launch.swift",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": ["CANON-03/escape-bag"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-rust-trait-impl-escape-exempt",
+   "description": "CANON-03/escape-bag: a Rust impl Trait for T member returning serde_json::Value is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/widget.rs": "impl Debuggable for Widget {\n    fn debug_state(&self) -> serde_json::Value {\n        unimplemented!()\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-rust-free-function-serde-value-counts",
+   "description": "CANON-03/escape-bag: a free Rust function taking serde_json::Value still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/debug.rs": "pub fn debug_state(value: serde_json::Value) {}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/debug.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": ["CANON-03/escape-bag"]
+    }
+   ]
+  }
+ ]
+}

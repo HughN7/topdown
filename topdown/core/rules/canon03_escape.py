@@ -5,6 +5,9 @@ Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any
 `[String: Any]`. Allowed: `dict[str, object]`, `TreeSitterNode`-style protocols, `unknown`.
 Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
+Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
+TypeScript `implements` members; role IMPOSED_SIGNATURE) are not the author's to change, so they
+are not flagged. Free functions with `Any` still are.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import re
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.imposed_signatures import is_imposed_signature
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -42,6 +46,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     typed = [
         (entry.name, type_node)
         for entry in block_functions(block)
+        if not is_imposed_signature(block, entry.node)
         for type_node in _signature_types(block, entry.node)
     ]
     snippets = [(name, node, _escape_snippet(block, node)) for name, node in typed]
