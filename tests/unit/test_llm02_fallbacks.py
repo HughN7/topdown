@@ -1,0 +1,166 @@
+"""LLM-02 default-fallback: Result receivers flagged, Option receivers and cleanup not.
+
+Each exemption has an exempt case and a still-flagged case. Cases run through the real LLM-02 block
+rules on parsed sources, so the tree-sitter shapes the predicates depend on are exercised too.
+"""
+
+# ruff: noqa: E501
+from __future__ import annotations
+
+import unittest
+
+from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.ir.builder import build_parsed_file
+from topdown.core.models import Violation
+from topdown.core.rules import llm02_errors
+from topdown.core.rules.registry import evaluate_parsed_file
+
+
+def _config() -> TopdownConfig:
+    cfg, err = load_config_from_toml(None, "/repo")
+    assert err is None
+    return cfg
+
+
+def _run(source: str, path: str) -> tuple[Violation, ...]:
+    parsed = build_parsed_file(source, path, f"/abs/{path}")
+    fatal = [msg for msg in parsed.parse_errors if "syntax error" not in msg]
+    assert not fatal, fatal
+    return evaluate_parsed_file(parsed, _config(), block_rules=llm02_errors.BLOCK_RULES)
+
+
+def _lines(source: str, path: str, category: str) -> list[int]:
+    return [v.line for v in _run(source, path) if v.rule == "LLM-02" and v.category == category]
+
+
+class RustResultFallbackTests(unittest.TestCase):
+    def test_option_receivers_are_never_flagged(self) -> None:
+        source = (
+            "pub fn run(opt: Option<i64>, map: &std::collections::HashMap<i32, i64>, cursor: &Settings) -> i64 {\n"
+            "    let a = opt.unwrap_or_default();\n"
+            "    let b = map.get(&1).unwrap_or_default();\n"
+            "    let c = cursor.shape.unwrap_or(0);\n"
+            "    let d = opt.unwrap_or(0);\n"
+            "    a + b + c + d\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "default-fallback"), [])
+
+    def test_result_receivers_are_flagged(self) -> None:
+        source = (
+            "use std::str::FromStr;\n"
+            "fn load(text: &str) -> Result<i64, String> {\n"
+            "    text.parse::<i64>().map_err(|e| e.to_string())\n"
+            "}\n"
+            "pub fn run(text: &str) -> i64 {\n"
+            "    let a = text.parse::<i64>().unwrap_or_default();\n"
+            "    let b = text.parse::<i64>().unwrap_or(0);\n"
+            "    let c = text.parse::<i64>().ok().unwrap_or_default();\n"
+            "    let d = load(text).unwrap_or(0);\n"
+            '    let e = std::env::var("LIMIT").unwrap_or_default();\n'
+            "    let f = i64::from_str(text).unwrap_or_default();\n"
+            "    a + b + c + d + e + f\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "default-fallback"), [6, 7, 8, 9, 10, 11])
+
+    def test_in_file_method_returning_result_is_flagged(self) -> None:
+        source = (
+            "struct Store;\n"
+            "impl Store {\n"
+            "    fn read(&self) -> Result<i64, String> {\n"
+            "        Ok(1)\n"
+            "    }\n"
+            "    pub fn total(&self) -> i64 {\n"
+            "        self.read().unwrap_or_default()\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/store.rs", "default-fallback"), [7])
+
+    def test_option_returning_and_ambiguous_names_are_not_flagged(self) -> None:
+        option_fn = (
+            "fn find(key: &str) -> Option<i64> {\n"
+            "    None\n"
+            "}\n"
+            "pub fn run(key: &str) -> i64 {\n"
+            "    find(key).unwrap_or_default()\n"
+            "}\n"
+        )
+        ambiguous = (
+            "struct Disk;\n"
+            "struct Cache;\n"
+            "impl Disk {\n"
+            "    fn load(&self) -> Result<i64, String> {\n"
+            "        Ok(1)\n"
+            "    }\n"
+            "}\n"
+            "impl Cache {\n"
+            "    fn load(&self) -> Option<i64> {\n"
+            "        None\n"
+            "    }\n"
+            "}\n"
+            "pub fn run(disk: &Disk, cache: &Cache) -> i64 {\n"
+            "    disk.load().unwrap_or(0) + cache.load().unwrap_or_default()\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(option_fn, "src/a.rs", "default-fallback"), [])
+        self.assertEqual(_lines(ambiguous, "src/b.rs", "default-fallback"), [])
+
+    def test_test_items_and_test_paths_skip_result_fallbacks(self) -> None:
+        in_test_module = (
+            "#[cfg(test)]\n"
+            "mod tests {\n"
+            "    #[test]\n"
+            "    fn parses() {\n"
+            '        let value = "1".parse::<i64>().unwrap_or_default();\n'
+            "        assert_eq!(value, 1);\n"
+            "    }\n"
+            "}\n"
+        )
+        result_in_lib = 'pub fn run() -> i64 {\n    "1".parse::<i64>().unwrap_or_default()\n}\n'
+        self.assertEqual(_lines(in_test_module, "src/lib.rs", "default-fallback"), [])
+        self.assertEqual(_lines(result_in_lib, "tests/parse_test.rs", "default-fallback"), [])
+        self.assertEqual(_lines(result_in_lib, "src/lib.rs", "default-fallback"), [2])
+
+
+class SwiftTryOptionalTests(unittest.TestCase):
+    def test_discarded_and_defaulted_try_optional_are_flagged(self) -> None:
+        source = (
+            "func save(url: URL) {\n"
+            "    try? remove(url)\n"
+            "    _ = try? remove(url)\n"
+            "    let _ = try? remove(url)\n"
+            "    let size = try? measure() ?? 0\n"
+            "    let total = (try? measure()) ?? 0\n"
+            "}\n"
+        )
+        self.assertEqual(
+            _lines(source, "Sources/App/Save.swift", "default-fallback"), [2, 3, 4, 5, 6]
+        )
+
+    def test_bound_or_assigned_or_returned_try_optional_is_left_to_the_caller(self) -> None:
+        source = (
+            "func load(url: URL) -> Int? {\n"
+            "    if let kept = try? measure() { use(kept) }\n"
+            "    let kept2 = try? measure()\n"
+            "    var assigned: Int? = nil\n"
+            "    assigned = try? measure()\n"
+            "    return try? measure()\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Load.swift", "default-fallback"), [])
+
+    def test_cleanup_scope_and_test_paths_skip_try_optional(self) -> None:
+        cleanup = "func close() {\n    _ = try? file.close()\n}\n"
+        ordinary = "func save() {\n    _ = try? file.close()\n}\n"
+        test_file = "func save() {\n    _ = try? file.close()\n}\n"
+        self.assertEqual(_lines(cleanup, "Sources/App/Close.swift", "default-fallback"), [])
+        self.assertEqual(_lines(ordinary, "Sources/App/Close.swift", "default-fallback"), [2])
+        self.assertEqual(
+            _lines(test_file, "Tests/AppTests/SaveTests.swift", "default-fallback"), []
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

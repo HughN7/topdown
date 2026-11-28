@@ -264,6 +264,40 @@
    ]
   },
   {
+   "id": "swift-llm02-default-fallback-try",
+   "description": "LLM-02/default-fallback: Swift try? whose value is discarded or defaulted with ?? swallows the error; a try? bound with let is left to the caller.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Save.swift": "func save() {\n    _ = try? write()\n    let fallback = try? write() ?? 0\n    let kept = try? write()\n}\n\nfunc write() throws -> Int {\n    1\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/Save.swift",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      },
+      {
+       "path": "src/Save.swift",
+       "line": 3,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/default-fallback"
+     ]
+    }
+   ]
+  },
+  {
    "id": "swift-llm06-unlinked-todo",
    "description": "LLM-06/unlinked-todo in Swift.",
    "files": {

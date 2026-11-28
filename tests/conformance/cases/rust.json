@@ -265,10 +265,29 @@
   },
   {
    "id": "rs-llm02-default-fallback",
-   "description": "LLM-02/default-fallback: unwrap_or_default() in non-test Rust is a review candidate.",
+   "description": "LLM-02/default-fallback: unwrap_or_default() on an Option is a deliberate empty value, not a swallowed error; no violation (expectation changed from a flag: false-positive removal, Task 0.27b.2 lane 3).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/lib.rs": "pub fn run(name: Option<String>) -> String {\n    name.unwrap_or_default()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "rs-llm02-default-fallback-result",
+   "description": "LLM-02/default-fallback: unwrap_or_default() on a Result (parse) discards the Err; review candidate.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lib.rs": "pub fn run(text: &str) -> i64 {\n    text.parse::<i64>().unwrap_or_default()\n}\n"
    },
    "steps": [
     {

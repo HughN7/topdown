@@ -129,9 +129,9 @@ class Llm02ErrorsTests(unittest.TestCase):
     def test_rust_unwrap_and_default_fallback_skip_cfg_test_and_test_paths(self) -> None:
         rules = _rules_of("llm02_errors")
         source = (
-            "fn load(value: Option<i32>) -> i32 {\n"
+            "fn load(value: Option<i32>, text: &str) -> i32 {\n"
             "    let first = value.unwrap();\n"
-            "    let second = value.unwrap_or_default();\n"
+            "    let second = text.parse::<i32>().unwrap_or_default();\n"
             "    first + second + value.unwrap_or(0)\n"
             "}\n\n"
             "#[cfg(test)]\n"
@@ -978,8 +978,8 @@ class LegacyOracleExtrasTests(unittest.TestCase):
     def test_rust_same_line_scoped_waiver_expect_and_cfg_test_module(self) -> None:
         rules = _rules_of("llm02_errors")
         same_line = (
-            "fn combine(first: Option<i64>, second: Option<i64>) -> i64 {\n"
-            "    let sum = first.unwrap_or_default() + second.unwrap();\n"
+            "fn combine(first: &str, second: Option<i64>) -> i64 {\n"
+            "    let sum = first.parse::<i64>().unwrap_or_default() + second.unwrap();\n"
             "    sum\n"
             "}\n"
         )
@@ -988,9 +988,9 @@ class LegacyOracleExtrasTests(unittest.TestCase):
             [(2, "LLM-02", "default-fallback"), (2, "LLM-02", "panic-unwrap")],
         )
         scoped_waiver = (
-            "fn load_items(first: Option<i64>, second: Option<i64>) -> i64 {\n"
+            "fn load_items(first: &str, second: Option<i64>) -> i64 {\n"
             '    // topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
-            "    let a = first.unwrap_or_default();\n"
+            "    let a = first.parse::<i64>().unwrap_or_default();\n"
             "    let b = second.unwrap();\n"
             "    a + b\n"
             "}\n"
