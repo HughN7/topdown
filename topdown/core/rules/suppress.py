@@ -5,12 +5,24 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from topdown.core.ir.headers import directive_matches, entry_anchor_headers
-from topdown.core.models import FunctionEntry, IgnoreDirective, ParsedBlock, Violation
+from topdown.core.ir.headers import (
+    collect_contiguous_header_lines,
+    directive_matches,
+    entry_anchor_headers,
+)
+from topdown.core.models import (
+    FunctionEntry,
+    IgnoreDirective,
+    OverloadSpan,
+    ParsedBlock,
+    Violation,
+)
+from topdown.core.rules.canon01_types import type_declaration_spans
 
 
 class SpanHeader(NamedTuple):
-    """Function span (outer decorator/attribute line to end) and its suppression header lines."""
+    """Declaration span (outer decorator/attribute line to end; a type's declaration line alone)
+    and its suppression header lines."""
 
     outer_start_line: int
     end_line: int
@@ -22,7 +34,7 @@ def filter_suppressed_with_hits(
     violations: Sequence[Violation], block: ParsedBlock
 ) -> tuple[list[Violation], frozenset[int]]:
     functions = block.top_functions + block.member_functions
-    spans = _span_headers(functions, block)
+    spans = _span_headers(functions, type_declaration_spans(block), block)
     decl_starts = {span.outer_start_line for span in spans} | {fn.start_line for fn in functions}
     kept: list[Violation] = []
     used: set[int] = set()
@@ -76,8 +88,13 @@ def stale_waiver_violations(
     )
 
 
-# [L3] Per-Function Spans With Their Header Lines (Decorators, Attributes, Comments)
-def _span_headers(functions: Sequence[FunctionEntry], block: ParsedBlock) -> list[SpanHeader]:
+# [L3] Declaration Spans With Their Header Lines (Decorators, Attributes, Comments): Functions Span
+# To Their End; A Type Matches Only On Its Declaration Line
+def _span_headers(
+    functions: Sequence[FunctionEntry],
+    type_spans: Sequence[OverloadSpan],
+    block: ParsedBlock,
+) -> list[SpanHeader]:
     headers = entry_anchor_headers(
         functions,
         (),
@@ -85,14 +102,28 @@ def _span_headers(functions: Sequence[FunctionEntry], block: ParsedBlock) -> lis
         comment_lines=block.comment_lines,
         lang_name=block.spec.name,
     )
-    return [
+    spans = [
         SpanHeader(
-            entry.outer_start_line or entry.start_line,
-            entry.end_line,
+            anchors[0].outer_start_line,
+            anchors[0].end_line,
             lines | {anchor.start_line for anchor in anchors},
         )
-        for entry, (lines, anchors) in zip(functions, headers, strict=True)
+        for lines, anchors in headers
     ]
+    ends = [span.end_line for span in spans] + [span.end_line for span in type_spans]
+    for span in type_spans:
+        prev_end = max((end for end in ends if end < span.start_line), default=0)
+        lines = collect_contiguous_header_lines(
+            block.raw_lines,
+            span.start_line,
+            prev_end_line=prev_end,
+            comment_lines=block.comment_lines,
+            lang_name=block.spec.name,
+        )
+        spans.append(
+            SpanHeader(span.start_line, span.start_line, frozenset(lines | {span.start_line}))
+        )
+    return spans
 
 
 # [L3] Directive Lines Whose Rule Selector Matches This Violation

@@ -74,7 +74,7 @@ def body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
             block, first=entry.start_line + 1, last=entry.end_line, skipped=frozenset()
         )
     first = body.start_point[0] + 1
-    skipped = _docstring_lines(block, body)
+    skipped = docstring_lines(block, body)
     rest = _code_line_count(block, first=first + 1, last=entry.end_line, skipped=skipped)
     return rest + (1 if _first_line_counts(block, body, first=first, skipped=skipped) else 0)
 
@@ -92,7 +92,7 @@ def _first_line_counts(
 
 
 # [L2] Python Docstring Lines: The Body's First Statement When It Is A String Expression
-def _docstring_lines(block: ParsedBlock, body: TreeSitterNode) -> frozenset[int]:
+def docstring_lines(block: ParsedBlock, body: TreeSitterNode) -> frozenset[int]:
     if block.spec.name != "python":
         return frozenset()
     statements = [kid for kid in body.named_children if kid.type != "comment"]

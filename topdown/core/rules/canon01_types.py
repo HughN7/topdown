@@ -4,7 +4,10 @@ Type unit: a Python or TypeScript/JavaScript class; a Swift struct/class/enum/ac
 same-file `extension <Name>`; a Rust struct/enum/union with every same-file `impl <Name>` and
 `impl <Trait> for <Name>`. Over the max is type-lines (block); over the target is type-target
 (warn, never promoted). Nested named types are separate units and their lines are subtracted from
-the parent; inline test blocks are excluded; types with no non-test function members are exempt.
+the parent; inline test blocks are excluded; decorator/attribute lines and Python docstrings are
+not counted, as in the function band. Qualified Swift extensions (`extension Outer.Inner`) aggregate
+into the nested `Outer.Inner`. Types with no non-test function members are exempt; this includes
+XCTest-style classes whose functions are all test items (deliberate ruling, fix round 1).
 Pure: no I/O.
 """
 
@@ -15,7 +18,8 @@ from typing import NamedTuple
 
 from topdown.core.bands import Band, band_for
 from topdown.core.config import TopdownConfig
-from topdown.core.models import FunctionEntry, ParsedBlock, Violation
+from topdown.core.models import FunctionEntry, OverloadSpan, ParsedBlock, Violation
+from topdown.core.rules.canon01_size import docstring_lines
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
 
@@ -39,6 +43,13 @@ _SWIFT_ROLES: dict[str, str] = {
     "actor": "decl",
     "extension": "ext",
 }
+_ATTRIBUTE_NODES: frozenset[str] = frozenset(
+    {"decorator", "attribute_item", "inner_attribute_item"}
+)
+_DOCSTRING_OWNERS: frozenset[str] = frozenset({"class_definition", "function_definition"})
+
+
+_Scope = tuple[str, ...]
 
 
 class TypeUnit(NamedTuple):
@@ -51,6 +62,7 @@ class TypeUnit(NamedTuple):
 class _Named(NamedTuple):
     name: str
     node: TreeSitterNode
+    key: str
 
 
 # [L0] Type Band Findings For One Module: type-lines Over The Max, Else type-target Over The Target
@@ -98,7 +110,7 @@ def collect_type_units(block: ParsedBlock) -> tuple[TypeUnit, ...]:
     declared = [named for role, named in nodes if role == "decl"]
     owner = _owner_lines(_unit_entries(nodes, declared))
     tests, members = _function_split(block)
-    counts = _code_counts(block, owner, _excluded_lines(block, tests))
+    counts = _code_counts(block, owner, _excluded_lines(block, tests) | _structural_lines(block))
     with_functions = {owner[entry.start_line] for entry in members if entry.start_line in owner}
     return tuple(
         TypeUnit(
@@ -112,31 +124,46 @@ def collect_type_units(block: ParsedBlock) -> tuple[TypeUnit, ...]:
     )
 
 
+# [L1] Declaration Span Of Each Type Unit (Line To End); Waiver Headers Attach Above It
+def type_declaration_spans(block: ParsedBlock) -> tuple[OverloadSpan, ...]:
+    if block.spec.name not in TYPE_LANGUAGES:
+        return ()
+    spans: list[OverloadSpan] = []
+    for role, named in _type_nodes(block):
+        line = named.node.start_point[0] + 1
+        if role == "decl" and line not in block.cfg_test_lines:
+            spans.append(OverloadSpan(line, line, named.node.end_point[0] + 1))
+    return tuple(spans)
+
+
 # [L2] Declarations And Same-File Extensions/impls In Source Order (Nested Ones Included)
 def _type_nodes(block: ParsedBlock) -> list[tuple[str, _Named]]:
     found: list[tuple[str, _Named]] = []
-    stack: list[TreeSitterNode] = [block.root_node]
+    stack: list[tuple[TreeSitterNode, _Scope]] = [(block.root_node, ())]
     while stack:
-        node = stack.pop()
+        node, outer = stack.pop()
         role = _role(node)
+        scope = outer
         if role is not None:
-            found.append((role, _Named(_type_name(node), node)))
-        stack.extend(node.named_children)
+            name = _type_name(node)
+            found.append((role, _Named(name, node, ".".join((*outer, name)))))
+            scope = (*outer, name)
+        stack.extend((child, scope) for child in node.named_children)
     return sorted(found, key=lambda pair: pair[1].node.start_byte)
 
 
-# [L2] Owner Entries: Each Declaration With Its Index, Then Same-File Extensions/impls Of Its Name
+# [L2] Owner Entries: Each Declaration With Its Index, Then Same-File Extensions/impls Of Its Key
 def _unit_entries(
     nodes: list[tuple[str, _Named]], declared: list[_Named]
 ) -> list[tuple[int, TreeSitterNode]]:
     first_index: dict[str, int] = {}
     for position, named in enumerate(declared):
-        first_index.setdefault(named.name, position)
+        first_index.setdefault(named.key, position)
     entries = [(position, named.node) for position, named in enumerate(declared)]
     entries.extend(
-        (first_index[named.name], named.node)
+        (first_index[named.key], named.node)
         for role, named in nodes
-        if role == "ext" and named.name in first_index
+        if role == "ext" and named.key in first_index
     )
     return entries
 
@@ -167,6 +194,34 @@ def _excluded_lines(block: ParsedBlock, tests: list[FunctionEntry]) -> frozenset
     for entry in tests:
         lines.update(range(entry.start_line, entry.end_line + 1))
     return frozenset(lines)
+
+
+# [L2] Decorator, Attribute, And Python Docstring Lines Of The Block (Not Code, As Functions)
+def _structural_lines(block: ParsedBlock) -> frozenset[int]:
+    lines: set[int] = set()
+    stack: list[TreeSitterNode] = [block.root_node]
+    while stack:
+        node = stack.pop()
+        if _is_attribute(node) and _starts_line(block, node):
+            lines.update(range(node.start_point[0] + 1, node.end_point[0] + 2))
+        body = node.child_by_field_name("body") if node.type in _DOCSTRING_OWNERS else None
+        if body is not None:
+            lines |= docstring_lines(block, body)
+        stack.extend(node.named_children)
+    return frozenset(lines)
+
+
+# [L3] Attribute Node Kinds: Decorators, Rust Attribute Items, And Swift Attributes In Modifiers
+def _is_attribute(node: TreeSitterNode) -> bool:
+    if node.type == "attribute":
+        return node.parent is not None and node.parent.type == "modifiers"
+    return node.type in _ATTRIBUTE_NODES
+
+
+# [L3] True When Only Whitespace Precedes A Node On Its First Line (A Whole-Line Attribute)
+def _starts_line(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    line_start = node.start_byte - node.start_point[1]
+    return not block.source_bytes[line_start : node.start_byte].strip()
 
 
 # [L2] Code Lines Per Owning Unit Index (Non-Blank, Non-Comment, Not Excluded)
