@@ -108,7 +108,10 @@ class TestCheckPython(unittest.TestCase):
         self.assertIn("CANON-01", [v.rule for v in violations])
 
     def test_positional_and_total_params_canon03(self) -> None:
-        bad_pos = "def fn_bad(a: int, b: int, c: int, d: int) -> int:\n    return a + b + c + d\n"
+        bad_pos = (
+            "def fn_bad(a: int, b: int, c: int, d: int, e: int) -> int:\n"
+            "    return a + b + c + d + e\n"
+        )
         good_kw = (
             "def fn_good(first: int, second: int, third: int, *, fourth: int, fifth: int) -> int:\n"
             "    return first + second + third + fourth + fifth\n"
@@ -399,8 +402,8 @@ class TestCheckPython(unittest.TestCase):
             "class LegacyController:\n"
             "    is_loading: bool = False\n"
             "    is_error: bool = False\n"
-            "    def compute(self, a1: int, a2: int, a3: int, a4: int) -> int:\n"
-            "        return a1 + a2 + a3 + a4\n"
+            "    def compute(self, a1: int, a2: int, a3: int, a4: int, a5: int) -> int:\n"
+            "        return a1 + a2 + a3 + a4 + a5\n"
         )
         self.assertIn(
             "CANON-03", [v.rule for v in check_python.check_source(bad_dataclass, "state.py")]
@@ -558,25 +561,26 @@ class TestCheckPython(unittest.TestCase):
             "# [L3] Leaf parser\n"
             '# topdown-ignore(CANON-03, reason="legacy overloaded positional signature")\n'
             "@overload\n"
-            "def parse_value(val: int, p2: int, p3: int, x: int) -> int: ...\n"
+            "def parse_value(val: int, p2: int, p3: int, x: int, p4: int) -> int: ...\n"
             "@typing.overload\n"
-            "def parse_value(val: str, p2: int, p3: int, x: int) -> str: ...\n"
+            "def parse_value(val: str, p2: int, p3: int, x: int, p4: int) -> str: ...\n"
             "def "
             "parse_value(val: "
-            "int | str, p2: int = 0, p3: int = 0, extra: int = 0) -> int | str:\n"
+            "int | str, p2: int = 0, p3: int = 0, extra: int = 0, more: int = 0) -> int | str:\n"
             "    return val\n\n"
             "class Formatter:\n"
             '    # topdown-ignore(CANON-03, reason="legacy method overload")\n'
             "    @overload\n"
-            "    def format_cell(self, raw: int, p2: int, p3: int, p4: int) -> str: ...\n"
+            "    def format_cell(self, raw: int, p2: int, p3: int, p4: int, p5: int) -> str: ...\n"
             "    @typing.overload\n"
-            "    def format_cell(self, raw: str, p2: int, p3: int, p4: int) -> str: ...\n"
+            "    def format_cell(self, raw: str, p2: int, p3: int, p4: int, p5: int) -> str: ...\n"
             " "
             " "
             " "
             " "
             "def "
-            "format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0) -> str:\n"
+            "format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0, "
+            "p5: int = 0) -> str:\n"
             "        return str(raw)\n"
         )
         self.assertEqual(check_python.check_source(overloaded, "ov.py"), [])
@@ -1001,8 +1005,8 @@ class TestCheckPython(unittest.TestCase):
         bad_code = (
             "from typing import Optional\n\n"
             "def deep_return(\n"
-            "    matrix: dict[str, dict[str, list[int]]],\n"
-            ") -> dict[tuple[tuple[str, int], tuple[str, int]], int]:\n"
+            "    matrix: dict[str, dict[str, list[set[int]]]],\n"
+            ") -> dict[tuple[tuple[str, list[int]], tuple[str, int]], int]:\n"
             "    state: tuple[int, int, int, int, bool, list[str]] = (1, 2, 3, 4, True, [])\n"
             "    return {}\n\n"
             "def wide_return() -> tuple[str, int, bool, float]:\n"
@@ -1015,7 +1019,7 @@ class TestCheckPython(unittest.TestCase):
             v for v in check_python.check_source(bad_code, "types.py") if v.rule == "CANON-03"
         ]
         self.assertEqual(len(violations), 4, msg=str(violations))
-        self.assertTrue(any("nesting depth 3" in v.message for v in violations))
+        self.assertTrue(any("nesting depth 4" in v.message for v in violations))
         self.assertTrue(any("6 elements" in v.message for v in violations))
         self.assertTrue(any("4 elements" in v.message for v in violations))
 
@@ -1118,7 +1122,7 @@ class TestCheckPython(unittest.TestCase):
 
         arity_src = (
             '# topdown-ignore(CANON-03/arity, reason="positional signature")\n'
-            "def many(first: int, second: int, third: int, fourth: int) "
+            "def many(first: int, second: int, third: int, fourth: int, fifth: int) "
             "-> tuple[int, int, int, int]:\n"
             "    return (first, second, third, fourth)\n"
         )
@@ -1141,13 +1145,13 @@ class TestCheckPython(unittest.TestCase):
         arity_pos_src = (
             "def "
             "dispatch_event(channel: "
-            "str, event_name: str, payload_json: str, timeout_ms: int) -> int:\n"
+            "str, event_name: str, payload_json: str, timeout_ms: int, retry_ms: int) -> int:\n"
             "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms\n"
         )
         arity_pos_viols = check_python.check_source(arity_pos_src, "arity_pos.py")
         self.assertEqual(
             [(v.line, v.rule, v.category, v.confidence) for v in arity_pos_viols],
-            [(1, "CANON-03", "arity", "review-candidate")],
+            [(1, "CANON-03", "arity", "structural")],
         )
         self.assertIn("project-owned", arity_pos_viols[0].message)
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_pos_viols[0].message)
@@ -1163,7 +1167,7 @@ class TestCheckPython(unittest.TestCase):
         arity_total_viols = check_python.check_source(arity_total_src, "arity_total.py")
         self.assertEqual(
             [(v.line, v.rule, v.category, v.confidence) for v in arity_total_viols],
-            [(1, "CANON-03", "arity", "review-candidate")],
+            [(1, "CANON-03", "arity", "structural")],
         )
         self.assertIn("project-owned", arity_total_viols[0].message)
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_total_viols[0].message)
@@ -1171,7 +1175,7 @@ class TestCheckPython(unittest.TestCase):
         type_src = (
             "def "
             "build_report(matrix: "
-            "dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n"
             "    return ('ok', len(matrix), True, 1.0)\n"
         )
         type_viols = check_python.check_source(type_src, "types_cat.py")
@@ -1243,7 +1247,8 @@ class TestCheckPython(unittest.TestCase):
 
         non_bleed_state = (
             '# topdown-ignore(CANON-03/state-candidate, reason="orthogonal facts")\n'
-            "def collect_facts(first: int, second: int, third: int, fourth: int) -> int:\n"
+            "def collect_facts(first: int, second: int, third: int, fourth: int, "
+            "fifth: int) -> int:\n"
             "    is_loading = True\n"
             "    has_error = False\n"
             "    return (first + second + third + fourth) if (is_loading or has_error) else 0\n"
@@ -1253,14 +1258,14 @@ class TestCheckPython(unittest.TestCase):
                 (v.line, v.rule, v.category, v.confidence)
                 for v in check_python.check_source(non_bleed_state, "nb_state.py")
             ],
-            [(2, "CANON-03", "arity", "review-candidate")],
+            [(2, "CANON-03", "arity", "structural")],
         )
 
         non_bleed_arity = (
             '# topdown-ignore(CANON-03/arity, reason="fixed external callback")\n'
             "def "
             "external_cb(first: "
-            "int, second: int, third: int, fourth: int) -> tuple[int, int, int, int]:\n"
+            "int, second: int, third: int, fourth: int, fifth: int) -> tuple[int, int, int, int]:\n"
             "    return (first, second, third, fourth)\n"
         )
         self.assertEqual(

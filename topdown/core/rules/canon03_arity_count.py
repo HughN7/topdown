@@ -1,0 +1,136 @@
+"""CANON-03/arity counting: free receiver and ambient params; Python keyword-only form."""
+
+from __future__ import annotations
+
+import re
+from typing import NamedTuple
+
+from topdown.core.lang_adapters import LanguageAdapter
+from topdown.core.models import FunctionEntry, ParsedBlock
+from topdown.core.rules.canon03_walk import text_of
+from topdown.core.ts_node import TreeSitterNode
+
+MAX_AMBIENT_FREE = 2
+PY_KEYWORD_STARTERS = frozenset({"keyword_separator", "list_splat_pattern"})
+RECEIVER_NAMES = frozenset({"self", "cls", "this"})
+NAME_PATTERN = re.compile(r"\s*(?:mut\s+|ref\s+)?([A-Za-z_]\w*)")
+
+
+class ArityCount(NamedTuple):
+    """Positional and total parameter counts of one function."""
+
+    positional: int
+    total: int
+
+
+# [L0] Counted Parameters: Receiver Free, Two Ambient Free, Then The Language Count
+def counted_params(
+    block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter
+) -> ArityCount:
+    params = _parameter_nodes(block, entry.node)
+    kept = _kept_params(block, params, adapter.ambient_params)
+    return _language_count(block, kept)
+
+
+# [L1] Direct Parameter Nodes Of A Function (comments excluded)
+def _parameter_nodes(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
+    single = fn_node.child_by_field_name("parameter")
+    if single is not None:
+        return [single]
+    container = fn_node.child_by_field_name("parameters")
+    parent = container if container is not None else fn_node
+    skip = block.spec.comment_nodes
+    wanted = [kid for kid in parent.named_children if kid.type not in skip]
+    if container is None:
+        return [kid for kid in wanted if kid.type == "parameter"]
+    return wanted
+
+
+# [L1] Drop The Receiver (Cost 0) And The First Two Ambient Parameters (Cost 0; Further Ones Count)
+def _kept_params(
+    block: ParsedBlock, params: list[TreeSitterNode], ambient: frozenset[str]
+) -> list[TreeSitterNode]:
+    names = [_param_name(block, param) for param in params]
+    receivers = {
+        index for index, param in enumerate(params) if _is_receiver(param.type, index, names[index])
+    }
+    ambient_indexes = [index for index, name in enumerate(names) if name in ambient]
+    free = receivers | set(ambient_indexes[:MAX_AMBIENT_FREE])
+    return [param for index, param in enumerate(params) if index not in free]
+
+
+# [L3] Whether A Parameter Is The Receiver: Rust self_parameter, or a leading self/cls/this
+def _is_receiver(param_type: str, index: int, name: str) -> bool:
+    if param_type == "self_parameter":
+        return True
+    return index == 0 and name in RECEIVER_NAMES
+
+
+# [L1] Positional/Total Counts For The Remaining Parameters, By Language Shape
+def _language_count(block: ParsedBlock, params: list[TreeSitterNode]) -> ArityCount:
+    if block.spec.name == "python":
+        return _count_python(params)
+    if block.spec.name == "swift":
+        unlabeled = sum(1 for param in params if _is_swift_unlabeled(block, param))
+        return ArityCount(unlabeled, len(params))
+    if block.spec.name == "go":
+        return _uniform(sum(_go_names(param) for param in params))
+    return _uniform(len(params))
+
+
+# [L3] Same Count For Positional And Total
+def _uniform(size: int) -> ArityCount:
+    return ArityCount(size, size)
+
+
+# [L2] Python Positional/Total Counts Honoring `*`, `*args`, `/`, and **kwargs
+def _count_python(params: list[TreeSitterNode]) -> ArityCount:
+    positional = 0
+    keyword_only = 0
+    keyword_mode = False
+    for param in params:
+        if _is_python_ignored(param):
+            continue
+        if _starts_keywords(param):
+            keyword_mode = True
+            continue
+        if keyword_mode:
+            keyword_only += 1
+        else:
+            positional += 1
+    return ArityCount(positional, positional + keyword_only)
+
+
+# [L3] Bare Name Of A Parameter (`mut cx: App` gives cx; `*args` and `/` give an empty name)
+def _param_name(block: ParsedBlock, param: TreeSitterNode) -> str:
+    match = NAME_PATTERN.match(text_of(block, param))
+    return match.group(1) if match else ""
+
+
+# [L3] Swift Parameter Whose External Argument Label Is `_` (`_ x: Int`)
+def _is_swift_unlabeled(block: ParsedBlock, param: TreeSitterNode) -> bool:
+    first = next((kid for kid in param.named_children if kid.type == "simple_identifier"), None)
+    return first is not None and text_of(block, first) == "_"
+
+
+# [L3] Parameters that never count: `/` marker and `**kwargs` captures
+def _is_python_ignored(param: TreeSitterNode) -> bool:
+    if param.type in {"positional_separator", "dictionary_splat_pattern"}:
+        return True
+    return param.type == "typed_parameter" and any(
+        kid.type == "dictionary_splat_pattern" for kid in param.named_children
+    )
+
+
+# [L3] Whether A Python parameter is a bare `*` or a `*args` capture (typed or not)
+def _starts_keywords(param: TreeSitterNode) -> bool:
+    if param.type in PY_KEYWORD_STARTERS:
+        return True
+    return param.type == "typed_parameter" and any(
+        kid.type == "list_splat_pattern" for kid in param.named_children
+    )
+
+
+# [L3] Number Of Names One Go parameter declaration binds (at least one)
+def _go_names(param: TreeSitterNode) -> int:
+    return max(1, len([kid for kid in param.named_children if kid.type == "identifier"]))

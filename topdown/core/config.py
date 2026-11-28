@@ -34,6 +34,7 @@ THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
 }
 BOUNDARY_LIST_KEYS = ("pure_dirs", "shell_dirs", "extra_io_imports")
 BOUNDARY_BOOL_KEYS = ("exhaustive_dirs", "use_default_io_imports")
+ARITY_LIST_KEYS = ("arity_exempt_decorators", "ambient_params")
 SETTING_SECTIONS: dict[str, str] = {
     **{key: "thresholds" for key in THRESHOLD_TYPES},
     **{key: "boundaries" for key in BOUNDARY_LIST_KEYS + BOUNDARY_BOOL_KEYS},
@@ -53,6 +54,9 @@ class ThresholdConfig:
     max_complexity: int = 10
     complexity_mode: str = "advisory"
     bands: BandConfig = field(default_factory=default_bands)
+    # None keeps the language adapter's list; a [thresholds] list replaces it.
+    arity_exempt_decorators: tuple[str, ...] | None = None
+    ambient_params: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -187,7 +191,17 @@ def _parse_thresholds(
     if err is not None:
         return ThresholdConfig(), (), err
     mirrors = _legacy_mirrors(bands)
-    return replace(ThresholdConfig(), **{**merged, **mirrors}, bands=bands), notices, None
+    lists = _arity_lists(raw)
+    return replace(ThresholdConfig(), **{**merged, **mirrors}, bands=bands, **lists), notices, None
+
+
+# [L2] Optional [thresholds] Arity Lists: Unset Keeps The Adapter Default, A List Replaces It
+def _arity_lists(raw: dict[str, object]) -> dict[str, tuple[str, ...] | None]:
+    lists: dict[str, tuple[str, ...] | None] = {}
+    for name in ARITY_LIST_KEYS:
+        found = _pick(raw, name, None)
+        lists[name] = None if found is None else tuple(_str_list(found))
+    return lists
 
 
 # [L2] Legacy Mirrors From Bands (function_lines max, nesting_depth target)
@@ -254,7 +268,13 @@ def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
 
 # [L2] Error For The First List-Valued Setting Given As Anything But A List Of Strings
 def _list_setting_error(raw: dict[str, object]) -> str | None:
-    for name in (*BOUNDARY_LIST_KEYS, "exclude_dirs", "test_globs", "not_test_globs"):
+    for name in (
+        *BOUNDARY_LIST_KEYS,
+        "exclude_dirs",
+        "test_globs",
+        "not_test_globs",
+        *ARITY_LIST_KEYS,
+    ):
         found = _pick(raw, name, None)
         if found is not None and not (
             isinstance(found, list) and all(isinstance(item, str) for item in found)

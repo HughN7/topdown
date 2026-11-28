@@ -114,8 +114,8 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Function has more positional or total parameters than the maximum.",
-        # Ruling A (Task 0.4): off until Task 0.14 leaves only Swift initializers review-candidate.
-        demote_review_candidates=False,
+        # Ruling A (Task 0.14): every finding is structural except Swift initializers.
+        demote_review_candidates=True,
     ),
     RuleRow(
         "CANON-03/state-candidate",
@@ -133,7 +133,7 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "CANON-03/generic-depth",
         "warn",
         "checked",
-        "Inline generic nested deeper than 2 levels.",
+        "Inline generic nested deeper than 3 levels.",
     ),
     RuleRow(
         "CANON-03/type-laundering",

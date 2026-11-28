@@ -988,7 +988,7 @@ test("CANON-03 flags deeply nested inline generics and wide anonymous tuples in 
   }
   const badCode = [
     "export function deepMatrix(",
-    "  matrix: Record<string, Map<string, Array<number>>>,",
+    "  matrix: Record<string, Map<string, Array<Set<number>>>>,",
     "): [string, number, boolean, string, number] {",
     "  const row: [number, number, number, number] = [1, 2, 3, 4];",
     '  return ["ok", row[0], true, "v", 5];',
@@ -1001,7 +1001,7 @@ test("CANON-03 flags deeply nested inline generics and wide anonymous tuples in 
   ].join("\n");
   const astViolations = mod.checkSourceAll(badCode, "types.ts", tsMod).filter((v) => v.rule === "CANON-03");
   assert.equal(astViolations.length, 3, JSON.stringify(astViolations));
-  assert.ok(astViolations.some((v) => v.message.includes("nesting depth 3")));
+  assert.ok(astViolations.some((v) => v.message.includes("nesting depth 4")));
   assert.ok(astViolations.some((v) => v.message.includes("5 elements")));
   assert.ok(astViolations.some((v) => v.message.includes("4 elements")));
 
@@ -1168,7 +1168,7 @@ test("field-report CANON-03/state-candidate, scope boundary, tagged union, and c
 
     const nonBleedStateAndArity = [
       '// topdown-ignore(CANON-03/state-candidate, reason="orthogonal dashboard facts")',
-      "export function collectFacts(firstArg: number, secondArg: number, thirdArg: number, fourthArg: number): [number, number, number, number] {",
+      "export function collectFacts(firstArg: number, secondArg: number, thirdArg: number, fourthArg: number, fifthArg: number): [number, number, number, number] {",
       "  const isLoading = true;",
       "  const hasError = false;",
       "  return isLoading && hasError ? [firstArg, secondArg, thirdArg, fourthArg] : [0, 0, 0, 0];",
@@ -1178,7 +1178,7 @@ test("field-report CANON-03/state-candidate, scope boundary, tagged union, and c
     assert.deepEqual(
       keptViols.map((entry) => [entry.line, entry.rule, entry.category, entry.confidence]),
       [
-        [2, "CANON-03", "arity", "review-candidate"],
+        [2, "CANON-03", "arity", "structural"],
         [2, "CANON-03", "tuple-width", "structural"],
       ],
     );
@@ -1193,7 +1193,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   }
 
   const internalArity = [
-    "export function submitOrder(accountId: string, amountCents: number, currencyCode: string, retryLimit: number): number {",
+    "export function submitOrder(accountId: string, amountCents: number, currencyCode: string, retryLimit: number, traceId: number): number {",
     "  return accountId.length + amountCents + currencyCode.length + retryLimit;",
     "}",
   ].join("\n");
@@ -1202,7 +1202,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   assert.equal(arityViols[0].line, 1);
   assert.equal(arityViols[0].rule, "CANON-03");
   assert.equal(arityViols[0].category, "arity");
-  assert.equal(arityViols[0].confidence, "review-candidate");
+  assert.equal(arityViols[0].confidence, "structural");
   assert.match(arityViols[0].message, /project-owned/);
   assert.match(arityViols[0].message, /topdown-ignore\(CANON-03\/arity/);
 
@@ -1211,8 +1211,8 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
     "export function onIpcMessage(",
     "  channelName: string,",
     "  senderId: number,",
-    "  payloadMap: Record<string, Map<string, Array<number>>>,",
-    "  ackFlags: number,",
+    "  payloadMap: Record<string, Map<string, Array<Set<number>>>>,",
+    "  ackFlags: number, traceId: number,",
     "): [string, number, number, number] {",
     "  return [channelName, senderId, payloadMap ? 1 : 0, ackFlags];",
     "}",

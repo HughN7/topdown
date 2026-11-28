@@ -53,7 +53,7 @@
    "description": "CANON-03/arity in TS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/arity.ts": "export function combine(first: number, second: number, third: number, fourth: number): number {\n  return first + second + third + fourth;\n}\n"
+    "src/arity.ts": "export function combine(first: number, second: number, third: number, fourth: number, fifth: number): number {\n  return first + second + third + fourth + fifth;\n}\n"
    },
    "steps": [
     {

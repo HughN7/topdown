@@ -396,7 +396,7 @@ class Llm07TestBranchingTests(unittest.TestCase):
 class Canon03ArityTests(unittest.TestCase):
     def test_python_positional_and_total_limits_with_keyword_only(self) -> None:
         rules = _rules_of("canon03_arity")
-        bad_pos = "def fn_bad(a: int, b: int, c: int, d: int) -> int:\n    return a + b + c + d\n"
+        bad_pos = "def fn_bad(a: int, b: int, c: int, d: int, e: int) -> int:\n    return a + b + c + d + e\n"
         good_kw = (
             "def fn_good(first: int, second: int, third: int, *, fourth: int, fifth: int) -> int:\n"
             "    return first + second + third + fourth + fifth\n"
@@ -410,7 +410,7 @@ class Canon03ArityTests(unittest.TestCase):
         got = _run(bad_total, "p3.py", rules)
         self.assertEqual(_keys(got), [(1, "CANON-03", "arity")])
         self.assertIn("7 total args (max 6)", got[0].message)
-        self.assertEqual(got[0].confidence, "review-candidate")
+        self.assertEqual(got[0].confidence, "structural")
         self.assertIn("project-owned", got[0].message)
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', got[0].message)
 
@@ -425,7 +425,9 @@ class Canon03ArityTests(unittest.TestCase):
             "        return first\n"
         )
         self.assertEqual(_run(method, "box.py", rules), ())
-        too_many = method.replace("third: int, **extras", "third: int, fourth: int, **extras")
+        too_many = method.replace(
+            "third: int, **extras", "third: int, fourth: int, fifth: int, **extras"
+        )
         self.assertEqual(_keys(_run(too_many, "box.py", rules)), [(2, "CANON-03", "arity")])
         splat = (
             "def run(first: int, second: int, *args: int, third: int, fourth: int) -> int:\n"
@@ -445,7 +447,6 @@ class Canon03ArityTests(unittest.TestCase):
             "@click.command()",
             "@click.group",
             '@click.option("--x")',
-            "@click.pass_context",
         ):
             source = f"{decorator}\ndef cmd({params}) -> int:\n    return p0\n"
             self.assertEqual(_run(source, "cli.py", rules), (), decorator)
@@ -456,6 +457,10 @@ class Canon03ArityTests(unittest.TestCase):
         )
         unrelated = f"@functools.cache\ndef cmd({params}) -> int:\n    return p0\n"
         self.assertEqual(len(_run(unrelated, "other.py", rules)), 2)
+        pass_context = f"@click.pass_context\ndef cmd({params}) -> int:\n    return p0\n"
+        self.assertEqual(len(_run(pass_context, "cli.py", rules)), 2)
+        pass_context = f"@click.pass_context\ndef cmd({params}) -> int:\n    return p0\n"
+        self.assertEqual(len(_run(pass_context, "cli.py", rules)), 2)
         stacked = f"@staticmethod\n@app.command()\ndef cmd({params}) -> int:\n    return p0\n"
         self.assertEqual(_run(stacked, "stack.py", rules), ())
 
@@ -463,7 +468,7 @@ class Canon03ArityTests(unittest.TestCase):
         rules = _rules_of("canon03_arity")
         waived = (
             '# topdown-ignore(CANON-03/arity, reason="fixed external callback")\n'
-            "def external_cb(first: int, second: int, third: int, fourth: int) -> int:\n"
+            "def external_cb(first: int, second: int, third: int, fourth: int, fifth: int) -> int:\n"
             "    return first\n"
         )
         self.assertEqual(_run(waived, "cb.py", rules), ())
@@ -473,7 +478,7 @@ class Canon03ArityTests(unittest.TestCase):
     def test_typescript_destructured_options_count_as_one(self) -> None:
         rules = _rules_of("canon03_arity")
         bad = (
-            "export function build(a: number, b: number, c: number, d: number): number {\n"
+            "export function build(a: number, b: number, c: number, d: number, e: number): number {\n"
             "  return a;\n}\n"
         )
         options = "export function build(a: number, b: number, { c, d }: Opts): number {\n  return a;\n}\n"
@@ -490,14 +495,16 @@ class Canon03ArityTests(unittest.TestCase):
         rust = (
             "impl A {\n"
             "    fn run(&self, a: i32, b: i32, c: i32) -> i32 { a }\n"
-            "    fn big(a: i32, b: i32, c: i32, d: i32) -> i32 { a }\n"
+            "    fn big(a: i32, b: i32, c: i32, d: i32, e: i32) -> i32 { a }\n"
             "}\n"
         )
         swift = (
-            "func build(a: Int, b: Int, c: Int, d: Int) -> Int { a }\n"
+            "func build(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) -> Int { a }\n"
             "func ok(a: Int, b: Int, c: Int) -> Int { a }\n"
         )
-        go = "package s\n\nfunc (r *R) Run(a, b int, c, d string) {}\nfunc Fine(a, b, c int) {}\n"
+        go = (
+            "package s\n\nfunc (r *R) Run(a, b int, c, d, e string) {}\nfunc Fine(a, b, c int) {}\n"
+        )
         self.assertEqual(_keys(_run(rust, "a.rs", rules)), [(3, "CANON-03", "arity")])
         self.assertEqual(_keys(_run(swift, "b.swift", rules)), [(1, "CANON-03", "arity")])
         self.assertEqual(_keys(_run(go, "c.go", rules)), [(3, "CANON-03", "arity")])
@@ -720,8 +727,8 @@ class Canon03TypesTests(unittest.TestCase):
         bad = (
             "from typing import Optional\n\n"
             "def deep_return(\n"
-            "    matrix: dict[str, dict[str, list[int]]],\n"
-            ") -> dict[tuple[tuple[str, int], tuple[str, int]], int]:\n"
+            "    matrix: dict[str, dict[str, list[set[int]]]],\n"
+            ") -> dict[tuple[tuple[str, list[int]], tuple[str, int]], int]:\n"
             "    state: tuple[int, int, int, int, bool, list[str]] = (1, 2, 3, 4, True, [])\n"
             "    return {}\n\n"
             "def wide_return() -> tuple[str, int, bool, float]:\n"
@@ -732,7 +739,7 @@ class Canon03TypesTests(unittest.TestCase):
         )
         got = _run(bad, "types.py", rules)
         self.assertEqual(len(got), 4, msg=str(got))
-        self.assertTrue(any("nesting depth 3" in entry.message for entry in got))
+        self.assertTrue(any("nesting depth 4" in entry.message for entry in got))
         self.assertTrue(any("6 elements" in entry.message for entry in got))
         self.assertTrue(any("4 elements" in entry.message for entry in got))
         self.assertTrue(all(entry.confidence == "structural" for entry in got))
@@ -756,7 +763,7 @@ class Canon03TypesTests(unittest.TestCase):
     def test_python_categories_lines_and_category_scoped_waivers(self) -> None:
         rules = _rules_of("canon03_types")
         source = (
-            "def build_report(matrix: dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "def build_report(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n"
             "    return ('ok', len(matrix), True, 1.0)\n"
         )
         self.assertEqual(
@@ -765,7 +772,7 @@ class Canon03TypesTests(unittest.TestCase):
         )
         waived = (
             '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
-            "def keep_deep(matrix: dict[str, dict[str, list[int]]]) -> tuple[int, int, int, int]:\n"
+            "def keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[int, int, int, int]:\n"
             "    return (1, 2, 3, 4)\n"
         )
         self.assertEqual(_keys(_run(waived, "w.py", rules)), [(2, "CANON-03", "generic-depth")])
@@ -781,7 +788,7 @@ class Canon03TypesTests(unittest.TestCase):
             (
                 "types.ts",
                 "type DeepAlias = Record<string, Map<string, Array<number>>>;\n\n"
-                "export function badFn(matrix: Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
+                "export function badFn(matrix: Record<string, Map<string, Array<Set<number>>>>): [number, number, number, number] {\n"
                 "  return [1, 2, 3, 4];\n"
                 "}\n\n"
                 "export async function cleanFn(items: Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n"
@@ -793,7 +800,7 @@ class Canon03TypesTests(unittest.TestCase):
             (
                 "types.rs",
                 "type WideAlias = (i32, i32, i32, i32);\n\n"
-                "pub fn bad_fn(matrix: HashMap<String, Vec<Vec<i32>>>) -> (i32, i32, i32, i32) {\n"
+                "pub fn bad_fn(matrix: HashMap<String, Vec<Vec<Vec<i32>>>>) -> (i32, i32, i32, i32) {\n"
                 "    (1, 2, 3, 4)\n"
                 "}\n\n"
                 "pub fn clean_fn(items: Result<Option<Vec<i32>>, String>) -> Option<Vec<i32>> {\n"
@@ -804,7 +811,7 @@ class Canon03TypesTests(unittest.TestCase):
             (
                 "types.swift",
                 "typealias WideAlias = (Int, Int, Int, Int)\n\n"
-                "func badFn(matrix: Dictionary<String, Array<Array<Int>>>) -> (Int, Int, Int, Int) {\n"
+                "func badFn(matrix: Dictionary<String, Array<Array<Array<Int>>>>) -> (Int, Int, Int, Int) {\n"
                 "    return (1, 2, 3, 4)\n"
                 "}\n\n"
                 "func cleanFn(items: [String: [Int]]?) -> Dictionary<String, Array<()>> {\n"
@@ -817,7 +824,7 @@ class Canon03TypesTests(unittest.TestCase):
                 "types.go",
                 "package sample\n\n"
                 "type DeepAlias = map[string]map[string][]int\n\n"
-                "func badFn(matrix map[string]map[string][]int) [][][]int {\n"
+                "func badFn(matrix map[string]map[string][][]int) [][][][]int {\n"
                 "    return nil\n"
                 "}\n\n"
                 "func cleanFn(items map[string][]int) []int {\n"

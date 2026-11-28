@@ -1478,7 +1478,7 @@ class TestUniversalEngine(unittest.TestCase):
                 "from typing import Optional\n\n"
                 "DeepAlias = dict[tuple[tuple[str, int], tuple[str, int]], int]\n\n"
                 "def bad_fn(\n"
-                "    matrix: dict[str, dict[str, list[int]]],\n"
+                "    matrix: dict[str, dict[str, list[set[int]]]],\n"
                 ") -> tuple[int, int, int, int]:\n"
                 "    local_wide: tuple[str, int, bool, float] = ('a', 1, True, 2.0)\n"
                 "    return (1, 2, 3, 4)\n\n"
@@ -1496,7 +1496,7 @@ class TestUniversalEngine(unittest.TestCase):
                 "function "
                 "badFn(matrix: "
                 "Record<string, "
-                "Map<string, Array<number>>>): [number, number, number, number] {\n"
+                "Map<string, Array<Set<number>>>>): [number, number, number, number] {\n"
                 "  return [1, 2, 3, 4];\n"
                 "}\n\n"
                 "export "
@@ -1513,7 +1513,8 @@ class TestUniversalEngine(unittest.TestCase):
             (
                 "types.rs",
                 "type WideAlias = (i32, i32, i32, i32);\n\n"
-                "pub fn bad_fn(matrix: HashMap<String, Vec<Vec<i32>>>) -> (i32, i32, i32, i32) {\n"
+                "pub fn bad_fn(matrix: HashMap<String, Vec<Vec<Vec<i32>>>>) "
+                "-> (i32, i32, i32, i32) {\n"
                 "    (1, 2, 3, 4)\n"
                 "}\n\n"
                 "pub fn clean_fn(items: Result<Option<Vec<i32>>, String>) -> Option<Vec<i32>> {\n"
@@ -1525,7 +1526,8 @@ class TestUniversalEngine(unittest.TestCase):
                 "types.swift",
                 "typealias WideAlias = (Int, Int, Int, Int)\n\n"
                 "func "
-                "badFn(matrix: Dictionary<String, Array<Array<Int>>>) -> (Int, Int, Int, Int) {\n"
+                "badFn(matrix: Dictionary<String, Array<Array<Array<Int>>>>) "
+                "-> (Int, Int, Int, Int) {\n"
                 "    return (1, 2, 3, 4)\n"
                 "}\n\n"
                 "func cleanFn(items: [String: [Int]]?) -> Dictionary<String, Array<()>> {\n"
@@ -1539,7 +1541,7 @@ class TestUniversalEngine(unittest.TestCase):
                 "types.go",
                 "package sample\n\n"
                 "type DeepAlias = map[string]map[string][]int\n\n"
-                "func badFn(matrix map[string]map[string][]int) [][][]int {\n"
+                "func badFn(matrix map[string]map[string][][]int) [][][][]int {\n"
                 "    return nil\n"
                 "}\n\n"
                 "func cleanFn(items map[string][]int) []int {\n"
@@ -2206,10 +2208,11 @@ class TestUniversalEngine(unittest.TestCase):
         py_types = (
             "def "
             "build_matrix(matrix: "
-            "dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n"
             "    return ('ok', len(matrix), True, 1.0)\n\n"
             '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
-            "def keep_deep(matrix: dict[str, dict[str, list[int]]]) -> tuple[int, int, int, int]:\n"
+            "def keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) "
+            "-> tuple[int, int, int, int]:\n"
             "    return (1, 2, 3, 4)\n"
         )
         py_viols = [v for v in analyze_source(py_types, "types_cat.py") if v.rule == "CANON-03"]
@@ -2223,7 +2226,7 @@ class TestUniversalEngine(unittest.TestCase):
         )
         self.assertIn(
             "Inline "
-            "generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            "generic type nesting depth 4 (max 3) -> extract a named type alias or domain type.",
             py_viols[0].message,
         )
         self.assertIn(
@@ -2234,7 +2237,7 @@ class TestUniversalEngine(unittest.TestCase):
         )
         self.assertIn(
             "Inline "
-            "generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            "generic type nesting depth 4 (max 3) -> extract a named type alias or domain type.",
             py_viols[2].message,
         )
 
@@ -2242,7 +2245,7 @@ class TestUniversalEngine(unittest.TestCase):
             "export "
             "function "
             "badFn(matrix: "
-            "Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
+            "Record<string, Map<string, Array<Set<number>>>>): [number, number, number, number] {\n"
             "  return [1, 2, 3, 4];\n"
             "}\n"
         )
@@ -2253,7 +2256,7 @@ class TestUniversalEngine(unittest.TestCase):
         )
         self.assertIn(
             "Inline "
-            "generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            "generic type nesting depth 4 (max 3) -> extract a named type alias or domain type.",
             ts_viols[0].message,
         )
         self.assertIn(

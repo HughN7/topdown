@@ -90,13 +90,13 @@ def _finding(
 
 
 class ApplyLevelsTests(unittest.TestCase):
-    def test_escape_bag_and_arity_stay_block_until_task_0_14(self) -> None:
-        # Ruling A (Task 0.4): both rows have demote_review_candidates=False, so they keep block.
+    def test_escape_bag_stays_block_and_arity_review_candidate_warns(self) -> None:
+        # Ruling A (Task 0.4) kept escape-bag at block; Task 0.14 demotes CANON-03/arity.
         escape = _finding("CANON-03", "escape-bag", "review-candidate")
         (kept,) = apply_levels([escape], {})
         self.assertEqual(kept.level, "block")
         (arity,) = apply_levels([_finding("CANON-03", "arity", "review-candidate")], {})
-        self.assertEqual(arity.level, "block")
+        self.assertEqual(arity.level, "warn")
         (empty,) = apply_levels([_finding("LLM-02", "empty-catch", "review-candidate")], {})
         self.assertEqual(empty.level, "block")
 

@@ -390,8 +390,9 @@ class TestHookCmd(unittest.TestCase):
 
             canon03_only = root / "canon03_only.py"
             canon03_only.write_text(
-                "def many_args(first: int, second: int, third: int, fourth: int) -> int:\n"
-                "    return first + second + third + fourth\n",
+                "def many_args(first: int, second: int, third: int, fourth: int, fifth: int) "
+                "-> int:\n"
+                "    return first + second + third + fourth + fifth\n",
                 encoding="utf-8",
             )
             py_proc = run_cli_hook_subprocess(

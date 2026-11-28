@@ -5,6 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+AMBIENT_PARAMS: frozenset[str] = frozenset({"cx", "window", "ctx", "context"})
+ARITY_EXEMPT_DECORATORS: tuple[str, ...] = (
+    "typer.command",
+    "app.command",
+    "click.command",
+    "click.group",
+    "click.option",
+    "command",
+    "callback",
+    "group",
+    "tauri::command",
+)
+
 
 @dataclass(frozen=True)
 class LanguageAdapter:
@@ -14,8 +27,8 @@ class LanguageAdapter:
     test_container_bases: tuple[str, ...] = ()
     io_calls: tuple[str, ...] = ()
     single_char_ok: frozenset[str] = frozenset()
-    ambient_params: frozenset[str] = frozenset()
-    arity_exempt_decorators: tuple[str, ...] = ()
+    ambient_params: frozenset[str] = AMBIENT_PARAMS
+    arity_exempt_decorators: tuple[str, ...] = ARITY_EXEMPT_DECORATORS
     max_arity: int = 4
     order_domains: Literal["free", "free+methods", "prototypes", "containers"] = "free+methods"
     entry_statement_nodes: frozenset[str] = frozenset()

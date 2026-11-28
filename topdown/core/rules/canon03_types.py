@@ -10,7 +10,7 @@ from topdown.core.rules.rule_types import BlockRule
 from topdown.core.ts_node import TreeSitterNode
 
 MAX_TUPLE_WIDTH = 3
-MAX_GENERIC_DEPTH = 2
+MAX_GENERIC_DEPTH = 3
 TUPLE_SPEC = RuleSpec("CANON-03", "tuple-width")
 DEPTH_SPEC = RuleSpec("CANON-03", "generic-depth")
 LAUNDER_SPEC = RuleSpec("CANON-03", "type-laundering")

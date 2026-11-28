@@ -380,10 +380,10 @@
   },
   {
    "id": "py-canon03-arity",
-   "description": "CANON-03/arity: more than 3 positional parameters.",
+   "description": "CANON-03/arity: more than 4 positional parameters.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/arity.py": "def combine(first: int, second: int, third: int, fourth: int) -> int:\n    return first + second + third + fourth\n"
+    "src/arity.py": "def combine(first: int, second: int, third: int, fourth: int, fifth: int) -> int:\n    return first + second + third + fourth + fifth\n"
    },
    "steps": [
     {

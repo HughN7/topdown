@@ -41,6 +41,7 @@ def process_payout_batch(
     tier: str,
     min_fee_cents: int,
     is_dry_run: bool,
+    audit_mode: bool = False,
     *,
     save_summary: Callable[[BatchSummary], None] | None = None,
 ) -> BatchSummary:
