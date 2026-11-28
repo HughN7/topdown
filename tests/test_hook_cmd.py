@@ -161,14 +161,16 @@ class TestHookCmd(unittest.TestCase):
             bad_ts = root / "bad.ts"
             bad_ts.write_text(
                 "function leafStep(value: number): number {\n  return value + 1;\n}\n"
-                "export function orchestrate(value: number): number {\n  return leafStep(value);\n}\n",
+                "export function orchestrate(value: number): number {\n"
+                "  return leafStep(value);\n}\n",
                 encoding="utf-8",
             )
             bad_svelte = root / "Bad.svelte"
             bad_svelte.write_text(
                 '<script lang="ts">\n'
                 "  function leafStep(value: number): number {\n    return value + 1;\n  }\n"
-                "  export function orchestrate(value: number): number {\n    return leafStep(value);\n  }\n"
+                "  export function orchestrate(value: number): number {\n"
+                "    return leafStep(value);\n  }\n"
                 "</script>\n",
                 encoding="utf-8",
             )
@@ -239,7 +241,8 @@ class TestHookCmd(unittest.TestCase):
             self.assertEqual(len(outline_lines), 26)
             self.assertEqual(outline_lines[-1], "... (truncated)")
 
-            # Verify all locked paths are blocked when TOPDOWN_LOCK_CONFIGS=1 and topdown.toml exists
+            # Verify all locked paths are blocked when TOPDOWN_LOCK_CONFIGS=1 and topdown.toml
+            # exists
             locked_env = {**os.environ, "TOPDOWN_LOCK_CONFIGS": "1"}
             claude_md = root / "CLAUDE.md"
             claude_md.write_text("# Claude\n", encoding="utf-8")

@@ -674,7 +674,9 @@ class TestCheckPython(unittest.TestCase):
             text_proc.stdout,
         )
         self.assertIn(
-            "[L1] settle_eligible_payouts (L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd",
+            "[L1] "
+            "settle_eligible_payouts "
+            "(L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd",
             text_proc.stdout,
         )
 
@@ -713,7 +715,9 @@ class TestCheckPython(unittest.TestCase):
             "def parse_value(val: int, p2: int, p3: int, x: int) -> int: ...\n"
             "@typing.overload\n"
             "def parse_value(val: str, p2: int, p3: int, x: int) -> str: ...\n"
-            "def parse_value(val: int | str, p2: int = 0, p3: int = 0, extra: int = 0) -> int | str:\n"
+            "def "
+            "parse_value(val: "
+            "int | str, p2: int = 0, p3: int = 0, extra: int = 0) -> int | str:\n"
             "    return val\n\n"
             "class Formatter:\n"
             '    # topdown-ignore(CANON-03, reason="legacy method overload")\n'
@@ -721,7 +725,12 @@ class TestCheckPython(unittest.TestCase):
             "    def format_cell(self, raw: int, p2: int, p3: int, p4: int) -> str: ...\n"
             "    @typing.overload\n"
             "    def format_cell(self, raw: str, p2: int, p3: int, p4: int) -> str: ...\n"
-            "    def format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0) -> str:\n"
+            " "
+            " "
+            " "
+            " "
+            "def "
+            "format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0) -> str:\n"
             "        return str(raw)\n"
         )
         self.assertEqual(check_python.check_source(overloaded, "ov.py"), [])
@@ -968,7 +977,12 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(viols[0].line, 11)
         self.assertEqual(
             viols[0].message,
-            "Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); reuse the existing helper instead of adding a duplicate.",
+            "Function "
+            "'normalize_beta' "
+            "duplicates "
+            "leaf "
+            "helper "
+            "'normalize_alpha' (line 1); reuse the existing helper instead of adding a duplicate.",
         )
 
         suppressed = renamed_dups.replace(
@@ -1058,50 +1072,72 @@ class TestCheckPython(unittest.TestCase):
             # = None vs missing default
             (
                 "def def_none(amount: int | None = None) -> int:\n"
-                "    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\n"
+                "    step_one = amount or 0\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n\n"
                 "def no_def(amount: int | None) -> int:\n"
-                "    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n"
+                "    step_one = amount or 0\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n"
             ),
             # pos vs kw-only
             (
                 "def pos_args(first: int, second: int) -> int:\n"
-                "    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\n"
+                "    step_one = first + second\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n\n"
                 "def kw_args(first: int, *, second: int) -> int:\n"
-                "    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n"
+                "    step_one = first + second\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n"
             ),
             # def vs async def
             (
                 "def sync_fn(amount: int) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "async def async_fn(amount: int) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n"
             ),
             # True vs 1 vs 1.0
             (
                 "def use_bool(amount: int) -> float:\n"
-                "    step_one = amount + True\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + True\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "def use_int(amount: int) -> float:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "def use_float(amount: int) -> float:\n"
-                "    step_one = amount + 1.0\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+                "    step_one = amount + 1.0\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n"
             ),
             # + vs -
             (
                 "def add_fn(amount: int) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "def sub_fn(amount: int) -> int:\n"
-                "    step_one = amount - 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+                "    step_one = amount - 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n"
             ),
         ]
         for idx, sample in enumerate(non_matching_cases):
@@ -1117,17 +1153,25 @@ class TestCheckPython(unittest.TestCase):
 
         diff_defaults_and_non_leaf = (
             "def default_one(amount: int = 1) -> int:\n"
-            "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-            "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+            "    step_one = amount + 1\n    step_two = step_one + 2\n"
+            "    step_three = step_two * 3\n"
+            "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+            "    return step_five\n\n"
             "def default_two(amount: int = 2) -> int:\n"
-            "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-            "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+            "    step_one = amount + 1\n    step_two = step_one + 2\n"
+            "    step_three = step_two * 3\n"
+            "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+            "    return step_five\n\n"
             "def non_leaf_a(amount: int) -> int:\n"
-            "    step_one = leaf_op(amount)\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-            "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+            "    step_one = leaf_op(amount)\n    step_two = step_one + 2\n"
+            "    step_three = step_two * 3\n"
+            "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+            "    return step_five\n\n"
             "def non_leaf_b(amount: int) -> int:\n"
-            "    step_one = leaf_op(amount)\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-            "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+            "    step_one = leaf_op(amount)\n    step_two = step_one + 2\n"
+            "    step_three = step_two * 3\n"
+            "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+            "    return step_five\n\n"
             "def leaf_op(amount: int) -> int:\n"
             "    return amount + 1\n"
         )
@@ -1327,7 +1371,9 @@ class TestCheckPython(unittest.TestCase):
         import check_python
 
         arity_pos_src = (
-            "def dispatch_event(channel: str, event_name: str, payload_json: str, timeout_ms: int) -> int:\n"
+            "def "
+            "dispatch_event(channel: "
+            "str, event_name: str, payload_json: str, timeout_ms: int) -> int:\n"
             "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms\n"
         )
         arity_pos_viols = check_python.check_source(arity_pos_src, "arity_pos.py")
@@ -1339,7 +1385,11 @@ class TestCheckPython(unittest.TestCase):
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_pos_viols[0].message)
 
         arity_total_src = (
-            "def dispatch_many(first: int, second: int, *, third: int, fourth: int, fifth: int, sixth: int, seventh: int) -> int:\n"
+            "def "
+            "dispatch_many(first: "
+            "int, "
+            "second: "
+            "int, *, third: int, fourth: int, fifth: int, sixth: int, seventh: int) -> int:\n"
             "    return first + second + third + fourth + fifth + sixth + seventh\n"
         )
         arity_total_viols = check_python.check_source(arity_total_src, "arity_total.py")
@@ -1351,7 +1401,9 @@ class TestCheckPython(unittest.TestCase):
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_total_viols[0].message)
 
         type_src = (
-            "def build_report(matrix: dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "def "
+            "build_report(matrix: "
+            "dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
             "    return ('ok', len(matrix), True, 1.0)\n"
         )
         type_viols = check_python.check_source(type_src, "types_cat.py")
@@ -1438,7 +1490,9 @@ class TestCheckPython(unittest.TestCase):
 
         non_bleed_arity = (
             '# topdown-ignore(CANON-03/arity, reason="fixed external callback")\n'
-            "def external_cb(first: int, second: int, third: int, fourth: int) -> tuple[int, int, int, int]:\n"
+            "def "
+            "external_cb(first: "
+            "int, second: int, third: int, fourth: int) -> tuple[int, int, int, int]:\n"
             "    return (first, second, third, fourth)\n"
         )
         self.assertEqual(

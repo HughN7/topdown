@@ -12,7 +12,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 HOOK_SCRIPT = ROOT_DIR / "enforcement" / "run_hook.py"
 sys.path.insert(0, str(ROOT_DIR / "enforcement"))
 
-import run_hook
+import run_hook  # noqa: E402 (legacy script import after sys.path setup)
 
 
 class TestRunHook(unittest.TestCase):
@@ -82,7 +82,9 @@ class TestRunHook(unittest.TestCase):
             bad_swift = Path(tmp_dir) / "sample.swift"
             bad_swift.write_text(
                 "func applyFee(amountCents: Int) -> Int { return amountCents - 50 }\n\n"
-                "func orchestrate(amountCents: Int) -> Int { return applyFee(amountCents: amountCents) }\n",
+                "func "
+                "orchestrate(amountCents: "
+                "Int) -> Int { return applyFee(amountCents: amountCents) }\n",
                 encoding="utf-8",
             )
             payload = json.dumps({"tool_input": {"file_path": str(bad_swift)}})

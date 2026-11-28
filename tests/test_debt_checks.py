@@ -325,7 +325,8 @@ class TestDebtChecks(unittest.TestCase):
             self.assertEqual(check_file_boundaries(clean_fn, rogue_py, default_cfg), [])
 
             (root / "topdown.toml").write_text(
-                '[boundaries]\nexhaustive_dirs = true\npure_dirs = ["src/domain"]\nshell_dirs = ["src/adapters"]\n',
+                '[boundaries]\nexhaustive_dirs = true\npure_dirs = ["src/domain"]\n'
+                'shell_dirs = ["src/adapters"]\n',
                 encoding="utf-8",
             )
             ex_cfg, ex_err = load_boundary_config(root, None)
@@ -424,7 +425,9 @@ class TestDebtChecks(unittest.TestCase):
             )
             self.assertEqual(
                 hotspot_lines[surf_idx + 1],
-                "| **Complexity Hotspots (`CC > 10`)** | Advisory | 1 functions across 1 files (max CC=13) |",
+                "| "
+                "**Complexity "
+                "Hotspots (`CC > 10`)** | Advisory | 1 functions across 1 files (max CC=13) |",
             )
 
 

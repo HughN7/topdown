@@ -107,7 +107,12 @@ class TestCheckRust(unittest.TestCase):
 
         scoped_waiver = (
             "fn load_items(first: Option<i64>, second: Option<i64>) -> i64 {\n"
-            '    // topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
+            " "
+            " "
+            " "
+            " "
+            "// "
+            'topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
             "    let a = first.unwrap_or_default();\n"
             "    let b = second.unwrap();\n"
             "    a + b\n"
@@ -121,7 +126,12 @@ class TestCheckRust(unittest.TestCase):
 
         same_line_scoped = (
             "fn combine_waived(first: Option<i64>, second: Option<i64>) -> i64 {\n"
-            '    // topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
+            " "
+            " "
+            " "
+            " "
+            "// "
+            'topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
             "    first.unwrap_or_default() + second.unwrap()\n"
             "}\n"
         )
@@ -1038,7 +1048,9 @@ class TestCheckRust(unittest.TestCase):
             (1, '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma")'),
             (
                 5,
-                '// topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/state-candidate))',
+                "// "
+                'topdown-ignore(reason="valid '
+                'space and paren", (CANON-03 CANON-03/state-candidate))',
             ),
         ]
         valid_directives, _ = check_rust.parse_ignore_directives(valid_comments, "valid.rs")

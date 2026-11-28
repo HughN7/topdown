@@ -101,7 +101,8 @@ class TestRefactorPlan(unittest.TestCase):
             go_leaf_test.write_text("package store\n", encoding="utf-8")
             go_cmd = go_dir / "cmd" / "main.go"
             go_cmd.write_text(
-                'package main\nimport "example.com/demo/internal/store"\nfunc main() { _ = store.Load() }\n',
+                'package main\nimport "example.com/demo/internal/store"\n'
+                "func main() { _ = store.Load() }\n",
                 encoding="utf-8",
             )
 
@@ -196,7 +197,13 @@ class TestRefactorPlan(unittest.TestCase):
                 "        await httpx.get(url)\n"
                 "    except RuntimeError:\n"
                 "        return 0\n"
-                "    return branchy(True, False, False, False, False, False, False, False, False, False, False)\n",
+                " "
+                " "
+                " "
+                " "
+                "return "
+                "branchy(True, "
+                "False, False, False, False, False, False, False, False, False, False)\n",
                 encoding="utf-8",
             )
 
@@ -220,7 +227,8 @@ class TestRefactorPlan(unittest.TestCase):
             self.assertEqual(payload["summary"]["cc_hotspots"], 1)
 
             queue = payload["queue"]
-            # Phase 0 heavy_leaf comes before clean_leaf (higher violations_count), both before Phase 1 runner
+            # Phase 0 heavy_leaf comes before clean_leaf (higher violations_count), both before
+            # Phase 1 runner
             self.assertEqual(
                 [entry["path"] for entry in queue],
                 ["pure/heavy_leaf.py", "pure/clean_leaf.py", "shell/runner.py"],
@@ -392,7 +400,8 @@ class TestRefactorPlan(unittest.TestCase):
             self.assertEqual(caller_json["queue"][0]["phase"], 1)
             self.assertEqual(caller_json["queue"][0]["local_deps"], ["leaf.py"])
 
-            # Case 2: restore entry.py, modify ONLY cyc_a.py -> cycle_id, phase, and summary.cycles preserved
+            # Case 2: restore entry.py, modify ONLY cyc_a.py -> cycle_id, phase, and
+            # summary.cycles preserved
             _git_run(root, "checkout", "--", "entry.py")
             cyc_a.write_text(
                 "import cyc_b\nimport leaf\n\ndef fn_a() -> int:\n    return 99\n", encoding="utf-8"

@@ -134,7 +134,8 @@ class TestGitDiffFiltering(unittest.TestCase):
                 capture_output=True,
             )
             (repo_root / "local_new.py").write_text(
-                "import httpx\n\n# [L0] Fetch\nasync def pull_feed() -> None:\n    await httpx.get('https://x')\n",
+                "import httpx\n\n# [L0] Fetch\nasync def pull_feed() -> None:\n"
+                "    await httpx.get('https://x')\n",
                 encoding="utf-8",
             )
 

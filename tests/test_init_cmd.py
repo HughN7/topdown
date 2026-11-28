@@ -139,7 +139,8 @@ class TestInitCmd(unittest.TestCase):
             root = Path(tmp_dir)
             (root / "src").mkdir()
             (root / "src" / "App.svelte").write_text(
-                "<script lang=\"ts\">\nexport function greet(): string { return 'hi'; }\n</script>\n<h1>Hello</h1>\n",
+                "<script lang=\"ts\">\nexport function greet(): string { return 'hi'; }\n"
+                "</script>\n<h1>Hello</h1>\n",
                 encoding="utf-8",
             )
 
@@ -263,7 +264,8 @@ class TestInitCmd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "pyproject.toml").write_text(
-                '[project]\nname = "demo"\n\n[tool.pytest]\nminversion = "8.0"\n\n[tool.ruff]\nline-length = 100\n',
+                '[project]\nname = "demo"\n\n[tool.pytest]\nminversion = "8.0"\n\n[tool.ruff]\n'
+                "line-length = 100\n",
                 encoding="utf-8",
             )
             (root / "package.json").write_text(

@@ -175,7 +175,10 @@ class TestSvelteExtractor(unittest.TestCase):
         with self.assertRaises(SvelteParseError):
             extract_svelte_scripts(dup_instance, "DupInstance.svelte")
 
-        dup_module = '<script module>export const a = 1;</script>\n<script context="module">export const b = 2;</script>\n'
+        dup_module = (
+            "<script module>export const a = 1;</script>\n"
+            '<script context="module">export const b = 2;</script>\n'
+        )
         with self.assertRaises(SvelteParseError):
             extract_svelte_scripts(dup_module, "DupModule.svelte")
 
@@ -374,7 +377,11 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
                 ],
                 [(1, "CANON-02")],
             )
-            inline_waived = '<script lang="ts">import fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'
+            inline_waived = (
+                "<script "
+                'lang="ts">import '
+                'fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'
+            )
             self.assertEqual(check_file_boundaries(inline_waived, inline_io_file, cfg), [])
             self.assertEqual(check_file_boundaries(markup_only, inline_io_file, cfg), [])
 

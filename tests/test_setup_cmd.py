@@ -461,7 +461,8 @@ class TestSetupCmd(unittest.TestCase):
             corrupted_agents = f"# Repo Guide\n\n{START_MARKER}\norphan start\n"
             agents_md.write_text(corrupted_agents, encoding="utf-8")
             claude_md.write_text(
-                f"# Claude Guide\n\n{START_MARKER}\n## Topdown Architecture Rules\n{END_MARKER}\n\nKeep me.\n",
+                f"# Claude Guide\n\n{START_MARKER}\n## Topdown Architecture Rules\n{END_MARKER}\n"
+                f"\nKeep me.\n",
                 encoding="utf-8",
             )
 
@@ -505,7 +506,8 @@ class TestSetupCmd(unittest.TestCase):
             self.assertTrue((repo_dir / ".cursor" / "rules" / "topdown.mdc").is_file())
 
             agents_md.write_text(
-                f"# Repo Guide\n\nKeep intro.\n\n{START_MARKER}\n## Topdown Architecture Rules\n{END_MARKER}\n",
+                f"# Repo Guide\n\nKeep intro.\n\n{START_MARKER}\n## Topdown Architecture Rules\n"
+                f"{END_MARKER}\n",
                 encoding="utf-8",
             )
 

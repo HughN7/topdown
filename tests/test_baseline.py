@@ -155,7 +155,8 @@ class TestBaselineRatchet(unittest.TestCase):
             src.mkdir()
             legacy = src / "legacy.py"
             legacy.write_text(
-                "# TODO: pre-existing\ndef f(a, b, c) -> int:\n    if a:\n        if b:\n            if c:\n                return 1\n    return 0\n",
+                "# TODO: pre-existing\ndef f(a, b, c) -> int:\n    if a:\n        if b:\n"
+                "            if c:\n                return 1\n    return 0\n",
                 encoding="utf-8",
             )
             baseline_file = root / ".topdown-baseline.json"
@@ -308,7 +309,8 @@ class TestBaselineRatchet(unittest.TestCase):
             src.mkdir()
             legacy = src / "legacy.py"
             legacy.write_text(
-                "# TODO: pre-existing\ndef f(a, b, c) -> int:\n    if a:\n        if b:\n            if c:\n                return 1\n    return 0\n",
+                "# TODO: pre-existing\ndef f(a, b, c) -> int:\n    if a:\n        if b:\n"
+                "            if c:\n                return 1\n    return 0\n",
                 encoding="utf-8",
             )
             baseline_file = root / ".topdown-baseline.json"
@@ -347,7 +349,8 @@ class TestBaselineRatchet(unittest.TestCase):
             self.assertGreater(json.loads(abs_no_toml.stdout)["baseline_suppressed"], 0)
             self.assertEqual(json.loads(abs_no_toml.stdout)["violations"], [])
 
-            # With topdown.toml at parent root: write relative "src/", check absolute str(src), check from subdir CWD
+            # With topdown.toml at parent root: write relative "src/", check absolute str(src),
+            # check from subdir CWD
             (root / "topdown.toml").write_text(
                 '[boundaries]\npure_dirs = ["src"]\n', encoding="utf-8"
             )

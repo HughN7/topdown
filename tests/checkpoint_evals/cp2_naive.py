@@ -1,4 +1,4 @@
-"""Checkpoint 2 (Naive): Currency conversion + tier override with CANON-03, CANON-05, LLM-08 erosion."""
+"""Checkpoint 2 (Naive): Currency conversion + tier override; CANON-03, CANON-05, LLM-08 erosion."""
 
 from __future__ import annotations
 

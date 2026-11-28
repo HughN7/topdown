@@ -371,7 +371,8 @@ class TestEngineXray(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "pure.py").write_text(
-                "# [L3] Clean helper\ndef add_cents(left_val: int, right_val: int) -> int:\n    return left_val + right_val\n",
+                "# [L3] Clean helper\ndef add_cents(left_val: int, right_val: int) -> int:\n"
+                "    return left_val + right_val\n",
                 encoding="utf-8",
             )
             (root / "App.svelte").write_text(

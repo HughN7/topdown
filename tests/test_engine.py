@@ -446,7 +446,12 @@ class TestUniversalEngine(unittest.TestCase):
             "def parse_value(val: int, flag_a: bool, flag_b: bool, flag_c: bool) -> int: ...\n"
             "@typing.overload\n"
             "def parse_value(val: str, flag_a: bool, flag_b: bool, flag_c: bool) -> str: ...\n"
-            "def parse_value(val: int | str, flag_a: bool = False, flag_b: bool = False, flag_c: bool = False) -> int | str:\n"
+            "def "
+            "parse_value(val: "
+            "int "
+            "| "
+            "str, "
+            "flag_a: bool = False, flag_b: bool = False, flag_c: bool = False) -> int | str:\n"
             "    if flag_a:\n"
             "        if flag_b:\n"
             "            if flag_c:\n"
@@ -458,7 +463,13 @@ class TestUniversalEngine(unittest.TestCase):
             "    def format_cell(self, raw: int, f1: bool, f2: bool, f3: bool) -> str: ...\n"
             "    @typing.overload\n"
             "    def format_cell(self, raw: str, f1: bool, f2: bool, f3: bool) -> str: ...\n"
-            "    def format_cell(self, raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False) -> str:\n"
+            " "
+            " "
+            " "
+            " "
+            "def "
+            "format_cell(self, "
+            "raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False) -> str:\n"
             "        if f1:\n"
             "            if f2:\n"
             "                if f3:\n"
@@ -543,7 +554,10 @@ class TestUniversalEngine(unittest.TestCase):
             '    path: "a)b}c]", // trailing ] ) }\n'
             "    items: [1, 2],\n"
             "  })\n"
-            "  public async handle(flagA: boolean, flagB: boolean, flagC: boolean): Promise<number> {\n"
+            " "
+            " "
+            "public "
+            "async handle(flagA: boolean, flagB: boolean, flagC: boolean): Promise<number> {\n"
             "    if (flagA) {\n"
             "      if (flagB) {\n"
             "        if (flagC) {\n"
@@ -833,7 +847,12 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(py_viols[0].line, 11)
         self.assertEqual(
             py_viols[0].message,
-            "Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); reuse the existing helper instead of adding a duplicate.",
+            "Function "
+            "'normalize_beta' "
+            "duplicates "
+            "leaf "
+            "helper "
+            "'normalize_alpha' (line 1); reuse the existing helper instead of adding a duplicate.",
         )
 
         py_suppressed = py_dups.replace(
@@ -867,11 +886,17 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(ts_viols[0].line, 10)
         self.assertEqual(
             ts_viols[0].message,
-            "Function 'normalizeBeta' duplicates leaf helper 'normalizeAlpha' (line 1); reuse the existing helper instead of adding a duplicate.",
+            "Function "
+            "'normalizeBeta' "
+            "duplicates "
+            "leaf "
+            "helper "
+            "'normalizeAlpha' (line 1); reuse the existing helper instead of adding a duplicate.",
         )
         ts_suppressed = ts_dups.replace(
             "export const normalizeBeta",
-            '// topdown-ignore(LLM-08, reason="distinct domain concept")\nexport const normalizeBeta',
+            '// topdown-ignore(LLM-08, reason="distinct domain concept")\n'
+            "export const normalizeBeta",
         )
         self.assertEqual(
             [v for v in analyze_source(ts_suppressed, "supp.ts") if v.rule == "LLM-08"], []
@@ -1017,31 +1042,39 @@ class TestUniversalEngine(unittest.TestCase):
             (
                 "ops.py",
                 "def add_fn(first: int, second: int) -> int:\n"
-                "    step_one = first + second\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = first + second\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "def sub_fn(first: int, second: int) -> int:\n"
-                "    step_one = first - second\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n",
+                "    step_one = first - second\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n",
             ),
             # arr[1:] vs arr[:1]
             (
                 "slices.py",
                 "def slice_tail(arr: list[int]) -> list[int]:\n"
                 "    part = arr[1:]\n    step_two = len(part)\n    step_three = step_two + 1\n"
-                "    step_four = step_three * 2\n    step_five = step_four - 1\n    return part + [step_five]\n\n"
+                "    step_four = step_three * 2\n    step_five = step_four - 1\n"
+                "    return part + [step_five]\n\n"
                 "def slice_head(arr: list[int]) -> list[int]:\n"
                 "    part = arr[:1]\n    step_two = len(part)\n    step_three = step_two + 1\n"
-                "    step_four = step_three * 2\n    step_five = step_four - 1\n    return part + [step_five]\n",
+                "    step_four = step_three * 2\n    step_five = step_four - 1\n"
+                "    return part + [step_five]\n",
             ),
             # CACHE[idx] = val vs OTHER[idx] = val
             (
                 "subscripts.py",
                 "def write_cache(idx: int, val: int) -> int:\n"
                 "    step_one = idx + 1\n    step_two = val * 2\n    CACHE[step_one] = step_two\n"
-                "    step_three = step_one + step_two\n    step_four = step_three * 3\n    return step_four\n\n"
+                "    step_three = step_one + step_two\n    step_four = step_three * 3\n"
+                "    return step_four\n\n"
                 "def write_other(idx: int, val: int) -> int:\n"
                 "    step_one = idx + 1\n    step_two = val * 2\n    OTHER[step_one] = step_two\n"
-                "    step_three = step_one + step_two\n    step_four = step_three * 3\n    return step_four\n",
+                "    step_three = step_one + step_two\n    step_four = step_three * 3\n"
+                "    return step_four\n",
             ),
             # Rust Some(val) vs Err(val)
             (
@@ -1223,50 +1256,72 @@ class TestUniversalEngine(unittest.TestCase):
             (
                 "defaults.py",
                 "def def_one(amount: int = 1) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "def def_two(amount: int = 2) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "def def_none(amount: int | None = None) -> int:\n"
-                "    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\n"
+                "    step_one = amount or 0\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n\n"
                 "def no_def(amount: int | None) -> int:\n"
-                "    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n",
+                "    step_one = amount or 0\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n",
             ),
             (
                 "defaults.ts",
                 "function defUndef(amount = undefined): number {\n"
-                "  const stepOne = amount ?? 0;\n  const stepTwo = stepOne + 1;\n  const stepThree = stepTwo * 2;\n"
-                "  const stepFour = stepThree - 3;\n  const stepFive = stepFour + 4;\n  return stepFive;\n"
+                "  const stepOne = amount ?? 0;\n  const stepTwo = stepOne + 1;\n"
+                "  const stepThree = stepTwo * 2;\n"
+                "  const stepFour = stepThree - 3;\n  const stepFive = stepFour + 4;\n"
+                "  return stepFive;\n"
                 "}\n"
                 "function noDef(amount?: number): number {\n"
-                "  const stepOne = amount ?? 0;\n  const stepTwo = stepOne + 1;\n  const stepThree = stepTwo * 2;\n"
-                "  const stepFour = stepThree - 3;\n  const stepFive = stepFour + 4;\n  return stepFive;\n"
+                "  const stepOne = amount ?? 0;\n  const stepTwo = stepOne + 1;\n"
+                "  const stepThree = stepTwo * 2;\n"
+                "  const stepFour = stepThree - 3;\n  const stepFive = stepFour + 4;\n"
+                "  return stepFive;\n"
                 "}\n",
             ),
             (
                 "boundaries.py",
                 "def pos_only(first: int, /, second: int) -> int:\n"
-                "    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\n"
+                "    step_one = first + second\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n\n"
                 "def normal_args(first: int, second: int) -> int:\n"
-                "    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\n"
+                "    step_one = first + second\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n\n"
                 "def kw_only(first: int, *, second: int) -> int:\n"
-                "    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n"
-                "    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n",
+                "    step_one = first + second\n    step_two = step_one + 1\n"
+                "    step_three = step_two * 2\n"
+                "    step_four = step_three - 3\n    step_five = step_four + 4\n"
+                "    return step_five\n",
             ),
             # async vs sync
             (
                 "async_vs_sync.py",
                 "def sync_fn(amount: int) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\n"
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n\n"
                 "async def async_fn(amount: int) -> int:\n"
-                "    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n"
-                "    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n",
+                "    step_one = amount + 1\n    step_two = step_one + 2\n"
+                "    step_three = step_two * 3\n"
+                "    step_four = step_three - 4\n    step_five = step_four + 5\n"
+                "    return step_five\n",
             ),
         ]
         for filename, src in negative_cases:
@@ -1333,7 +1388,16 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("| **Override Waivers (`CANON-08`)** | 0 waivers |", clean_proc.stdout)
             self.assertIn("| **Boundary Integrity (`CANON-02`)** | Opt-in |", clean_proc.stdout)
             self.assertIn(
-                "| **Not Statically Verified** | Advisory | Async freshness, resource teardown, runtime/framework scheduling, cross-file state ownership |",
+                "| "
+                "**Not "
+                "Statically "
+                "Verified** "
+                "| "
+                "Advisory "
+                "| "
+                "Async "
+                "freshness, "
+                "resource teardown, runtime/framework scheduling, cross-file state ownership |",
                 clean_proc.stdout,
             )
             self.assertNotIn("### Violations", clean_proc.stdout)
@@ -1411,7 +1475,9 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(bound_fail.returncode, 1, msg=bound_fail.stderr + bound_fail.stdout)
             self.assertIn(
-                "| **Boundary Integrity (`CANON-02`)** | FAIL | 1 CANON-02 violations across 1 pure_dirs |",
+                "| "
+                "**Boundary "
+                "Integrity (`CANON-02`)** | FAIL | 1 CANON-02 violations across 1 pure_dirs |",
                 bound_fail.stdout,
             )
 
@@ -1450,10 +1516,18 @@ class TestUniversalEngine(unittest.TestCase):
             (
                 "types.ts",
                 "type DeepAlias = Record<string, Map<string, Array<number>>>;\n\n"
-                "export function badFn(matrix: Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
+                "export "
+                "function "
+                "badFn(matrix: "
+                "Record<string, "
+                "Map<string, Array<number>>>): [number, number, number, number] {\n"
                 "  return [1, 2, 3, 4];\n"
                 "}\n\n"
-                "export async function cleanFn(items: Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n"
+                "export "
+                "async "
+                "function "
+                "cleanFn(items: "
+                "Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n"
                 "  type LocalRow = [number, number, number, number];\n"
                 "  const castVal = items as [number, number, number, number];\n"
                 "  return items;\n"
@@ -1474,7 +1548,8 @@ class TestUniversalEngine(unittest.TestCase):
             (
                 "types.swift",
                 "typealias WideAlias = (Int, Int, Int, Int)\n\n"
-                "func badFn(matrix: Dictionary<String, Array<Array<Int>>>) -> (Int, Int, Int, Int) {\n"
+                "func "
+                "badFn(matrix: Dictionary<String, Array<Array<Int>>>) -> (Int, Int, Int, Int) {\n"
                 "    return (1, 2, 3, 4)\n"
                 "}\n\n"
                 "func cleanFn(items: [String: [Int]]?) -> Dictionary<String, Array<()>> {\n"
@@ -1726,7 +1801,12 @@ class TestUniversalEngine(unittest.TestCase):
         )
 
         self.assertIn(
-            "1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 2 excluded, 1 unsupported (.md), 3 violations",
+            "1 "
+            "checked "
+            "(1 "
+            "partial: "
+            "svelte-script-only: "
+            "markup/CSS/runes not analyzed), 2 excluded, 1 unsupported (.md), 3 violations",
             format_coverage_summary(
                 CoverageStats(
                     files_checked=1,
@@ -1899,7 +1979,12 @@ class TestUniversalEngine(unittest.TestCase):
                 "| **Coverage & Scope** | tree-sitter |", receipt_lines[structural_idx + 1]
             )
             self.assertIn(
-                "2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
+                "2 "
+                "checked "
+                "(1 "
+                "partial: "
+                "svelte-script-only: "
+                "markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
                 receipt_lines[structural_idx + 1],
             )
             surface_idx = next(
@@ -1907,7 +1992,16 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(
                 receipt_lines[surface_idx],
-                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI); compile-only or mocked I/O is INCONCLUSIVE |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Executable "
+                "L0/UI/boundary "
+                "run "
+                "required (touched: 1 L0/I/O, 1 UI); compile-only or mocked I/O is INCONCLUSIVE |",
             )
             self.assertIn(
                 "| **Not Statically Verified** | Advisory |", receipt_lines[surface_idx + 1]
@@ -1923,7 +2017,14 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("[CANON-01]", text_proc.stdout)
             self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
             self.assertIn(
-                "topdown [tree-sitter]: 2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
+                "topdown "
+                "[tree-sitter]: "
+                "2 "
+                "checked "
+                "(1 "
+                "partial: "
+                "svelte-script-only: "
+                "markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
                 text_proc.stderr,
             )
             self.assertIn("structural-only", text_proc.stderr)
@@ -1939,7 +2040,13 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("[instance]", outline_proc.stdout)
             self.assertNotIn("topdown [tree-sitter]:", outline_proc.stdout)
             self.assertIn(
-                "topdown [tree-sitter]: 1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 0 excluded, 0 unsupported",
+                "topdown "
+                "[tree-sitter]: "
+                "1 "
+                "checked "
+                "(1 "
+                "partial: "
+                "svelte-script-only: markup/CSS/runes not analyzed), 0 excluded, 0 unsupported",
                 outline_proc.stderr,
             )
 
@@ -2161,7 +2268,9 @@ class TestUniversalEngine(unittest.TestCase):
         from engine.analyzer import analyze_source
 
         py_types = (
-            "def build_matrix(matrix: dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
+            "def "
+            "build_matrix(matrix: "
+            "dict[str, dict[str, list[int]]]) -> tuple[str, int, bool, float]:\n"
             "    return ('ok', len(matrix), True, 1.0)\n\n"
             '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
             "def keep_deep(matrix: dict[str, dict[str, list[int]]]) -> tuple[int, int, int, int]:\n"
@@ -2177,20 +2286,27 @@ class TestUniversalEngine(unittest.TestCase):
             ],
         )
         self.assertIn(
-            "Inline generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            "Inline "
+            "generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
             py_viols[0].message,
         )
         self.assertIn(
-            "Anonymous tuple type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
+            "Anonymous "
+            "tuple "
+            "type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
             py_viols[1].message,
         )
         self.assertIn(
-            "Inline generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            "Inline "
+            "generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
             py_viols[2].message,
         )
 
         ts_types = (
-            "export function badFn(matrix: Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
+            "export "
+            "function "
+            "badFn(matrix: "
+            "Record<string, Map<string, Array<number>>>): [number, number, number, number] {\n"
             "  return [1, 2, 3, 4];\n"
             "}\n"
         )
@@ -2200,11 +2316,14 @@ class TestUniversalEngine(unittest.TestCase):
             [(1, "generic-depth", "structural"), (1, "tuple-width", "structural")],
         )
         self.assertIn(
-            "Inline generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
+            "Inline "
+            "generic type nesting depth 3 (max 2) -> extract a named type alias or domain type.",
             ts_viols[0].message,
         )
         self.assertIn(
-            "Anonymous tuple type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
+            "Anonymous "
+            "tuple "
+            "type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct.",
             ts_viols[1].message,
         )
 
@@ -2443,7 +2562,9 @@ class TestUniversalEngine(unittest.TestCase):
             classify_verification_surface((pure_surface,)),
             (
                 "Advisory",
-                "Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)",
+                "Pure "
+                "L1-L3 "
+                "unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)",
             ),
         )
         self.assertTrue(
@@ -2470,7 +2591,15 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(
                 pure_lines[surf_idx],
-                "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Pure "
+                "L1-L3 "
+                "unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
             )
             self.assertIn("| **Not Statically Verified** | Advisory |", pure_lines[surf_idx + 1])
 
@@ -2484,7 +2613,15 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(chain_proc.returncode, 0, msg=chain_proc.stderr + chain_proc.stdout)
             self.assertIn(
-                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Executable "
+                "L0/UI/boundary "
+                "run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |",
                 chain_proc.stdout,
             )
 
@@ -2499,7 +2636,10 @@ class TestUniversalEngine(unittest.TestCase):
             cli.ReceiptStats(0, 0, False, 0, CoverageStats(0, 0, (), 0, 0, ())), []
         )
         self.assertIn(
-            "| **Verification Surface** | Advisory | 0 source files matched; no executable surface changes analyzed |",
+            "| "
+            "**Verification "
+            "Surface** "
+            "| Advisory | 0 source files matched; no executable surface changes analyzed |",
             default_receipt,
         )
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -2540,7 +2680,9 @@ class TestUniversalEngine(unittest.TestCase):
             classify_verification_surface((tsx_surface,)),
             (
                 "Advisory",
-                "Executable L0/UI/boundary run required (touched: 1 UI); compile-only or mocked I/O is INCONCLUSIVE",
+                "Executable "
+                "L0/UI/boundary "
+                "run required (touched: 1 UI); compile-only or mocked I/O is INCONCLUSIVE",
             ),
         )
 
@@ -2575,11 +2717,22 @@ class TestUniversalEngine(unittest.TestCase):
                 shell_only_proc.returncode, 0, msg=shell_only_proc.stderr + shell_only_proc.stdout
             )
             self.assertIn(
-                "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
+                "| "
+                "**Boundary "
+                "Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
                 shell_only_proc.stdout,
             )
             self.assertIn(
-                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Executable "
+                "L0/UI/boundary "
+                "run "
+                "required (touched: 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |",
                 shell_only_proc.stdout,
             )
 
@@ -2592,7 +2745,18 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(mixed_proc.returncode, 0, msg=mixed_proc.stderr + mixed_proc.stdout)
             self.assertNotIn("CANON-02 violations", mixed_proc.stdout)
             self.assertIn(
-                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI, 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Executable "
+                "L0/UI/boundary "
+                "run "
+                "required "
+                "(touched: "
+                "1 L0/I/O, 1 UI, 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |",
                 mixed_proc.stdout,
             )
 
@@ -2635,11 +2799,21 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertNotIn("CANON-02 violations", receipt_proc.stdout)
             self.assertIn(
-                "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
+                "| "
+                "**Boundary "
+                "Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
                 receipt_proc.stdout,
             )
             self.assertIn(
-                "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Executable "
+                "L0/UI/boundary "
+                "run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |",
                 receipt_proc.stdout,
             )
 
@@ -2680,7 +2854,15 @@ class TestUniversalEngine(unittest.TestCase):
                 no_def_receipt.returncode, 0, msg=no_def_receipt.stderr + no_def_receipt.stdout
             )
             self.assertIn(
-                "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
+                "| "
+                "**Verification "
+                "Surface** "
+                "| "
+                "Advisory "
+                "| "
+                "Pure "
+                "L1-L3 "
+                "unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
                 no_def_receipt.stdout,
             )
 

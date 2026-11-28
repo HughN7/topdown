@@ -1,4 +1,4 @@
-"""Checkpoint 3 (Naive): Idempotency + retry status with CANON-01 order and CANON-03 state erosion."""
+"""Checkpoint 3 (Naive): Idempotency + retry status; CANON-01 order and CANON-03 state erosion."""
 
 from __future__ import annotations
 
