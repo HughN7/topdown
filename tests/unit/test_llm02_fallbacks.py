@@ -1,4 +1,4 @@
-"""LLM-02 default-fallback: Result receivers flagged, Option receivers and cleanup not.
+"""LLM-02 default-fallback (Result vs Option) and empty-catch sleep-guard exemptions.
 
 Each exemption has an exempt case and a still-flagged case. Cases run through the real LLM-02 block
 rules on parsed sources, so the tree-sitter shapes the predicates depend on are exercised too.
@@ -12,6 +12,7 @@ import unittest
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import Violation
+from topdown.core.roles.fallbacks import SLEEP_GUARDS
 from topdown.core.rules import llm02_errors
 from topdown.core.rules.registry import evaluate_parsed_file
 
@@ -160,6 +161,104 @@ class SwiftTryOptionalTests(unittest.TestCase):
         self.assertEqual(
             _lines(test_file, "Tests/AppTests/SaveTests.swift", "default-fallback"), []
         )
+
+
+class SleepGuardTests(unittest.TestCase):
+    def test_swift_awaited_task_sleep_guard_is_exempt_but_other_awaits_are_flagged(self) -> None:
+        source = (
+            "func tick() async {\n"
+            "    do {\n"
+            "        try await Task.sleep(nanoseconds: 1)\n"
+            "    } catch {\n"
+            "    }\n"
+            "    do {\n"
+            "        try await work()\n"
+            "    } catch {\n"
+            "    }\n"
+            "    do {\n"
+            "        try Task.sleep(nanoseconds: 1)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/Tick.swift", "empty-catch"), [8, 12])
+
+    def test_typescript_awaited_sleep_guard_is_exempt_but_unawaited_sleep_is_flagged(self) -> None:
+        source = (
+            "async function tick() {\n"
+            "  try {\n"
+            "    await sleep(100);\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    await new Promise((r) => setTimeout(r, 100));\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    await fetchThing();\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    sleep(100);\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/tick.ts", "empty-catch"), [10, 13])
+
+    def test_python_sleep_guard_needs_an_explicit_cancellation_clause(self) -> None:
+        source = (
+            "import asyncio\n"
+            "\n"
+            "async def tick() -> None:\n"
+            "    try:\n"
+            "        await asyncio.sleep(1)\n"
+            "    except asyncio.CancelledError:\n"
+            "        raise\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "\n"
+            "async def tock() -> None:\n"
+            "    try:\n"
+            "        await asyncio.sleep(1)\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "\n"
+            "async def tuck() -> None:\n"
+            "    try:\n"
+            "        await asyncio.sleep(1)\n"
+            "    except BaseException:\n"
+            "        pass\n"
+            "\n"
+            "async def tack() -> None:\n"
+            "    try:\n"
+            "        await work()\n"
+            "    except asyncio.CancelledError:\n"
+            "        raise\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(source, "src/p.py", "empty-catch"), [14, 20, 28])
+
+    def test_python_tuple_cancellation_clause_also_counts(self) -> None:
+        source = (
+            "import asyncio\n"
+            "\n"
+            "async def tick() -> None:\n"
+            "    try:\n"
+            "        await asyncio.sleep(1)\n"
+            "    except (asyncio.CancelledError, KeyboardInterrupt):\n"
+            "        raise\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(source, "src/p.py", "empty-catch"), [])
+
+    def test_rust_sleep_mapping_is_data_only_because_rust_has_no_catch_handler(self) -> None:
+        source = (
+            "pub async fn tick() {\n"
+            "    let _ = tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "empty-catch"), [])
+        self.assertIn("tokio.time.sleep", SLEEP_GUARDS["rust"].sleep_calls)
+        self.assertEqual(SLEEP_GUARDS["rust"].body_nodes, frozenset())
 
 
 if __name__ == "__main__":

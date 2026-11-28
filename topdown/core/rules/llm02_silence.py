@@ -6,7 +6,8 @@ import re
 
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
-from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, text_of
+from topdown.core.roles.fallbacks import SLEEP_GUARDS, SleepGuardRoles
+from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, iter_nodes, text_of
 from topdown.core.ts_node import TreeSitterNode
 
 BROAD_PY_TYPES = frozenset({"Exception", "BaseException"})
@@ -39,6 +40,58 @@ def in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
     name = extract_node_name(current, block.source_bytes) or ""
     snake = CAMEL_BOUNDARY.sub("_", name).lower()
     return CLEANUP_NAME.match(snake) is not None
+
+
+# [L0] Whether A Handler Guards A Try/Do Body That Awaits A Cancellation-Tolerant Sleep
+def in_sleep_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
+    roles = SLEEP_GUARDS.get(block.spec.name)
+    owner = catch_node.parent
+    if roles is None or owner is None:
+        return False
+    body = next((kid for kid in owner.named_children if kid.type in roles.body_nodes), None)
+    if body is None or not _awaits_sleep(block, body, roles):
+        return False
+    return not roles.cancel_clauses or _names_cancellation(block, owner, roles.cancel_clauses)
+
+
+# [L1] Whether A Guarded Body Has A SLEEP_CALL Nested Under An AWAIT
+def _awaits_sleep(block: ParsedBlock, body: TreeSitterNode, roles: SleepGuardRoles) -> bool:
+    awaited = [node for node in iter_nodes(body) if node.type in roles.await_nodes]
+    return any(
+        _is_sleep_call(block, call, roles)
+        for node in awaited
+        for call in iter_nodes(node)
+        if call.type in roles.call_nodes
+    )
+
+
+# [L2] Whether A Call's Callee Text Is A SLEEP_CALL Name, Matched On A Dotted Segment Boundary
+def _is_sleep_call(block: ParsedBlock, call: TreeSitterNode, roles: SleepGuardRoles) -> bool:
+    callees = code_children(block, call)
+    if not callees:
+        return False
+    name = text_of(block, callees[0]).replace("::", ".")
+    return any(name == sleep or name.endswith("." + sleep) for sleep in roles.sleep_calls)
+
+
+# [L1] Whether An Explicit Clause On The Same Try Catches A Required Cancellation Type
+def _names_cancellation(
+    block: ParsedBlock, owner: TreeSitterNode, required: frozenset[str]
+) -> bool:
+    return any(
+        bool(_clause_names(block, kid) & required)
+        for kid in code_children(block, owner)
+        if kid.type.endswith("clause")
+    )
+
+
+# [L2] Exception Type Names In An except Clause Head, With Parens, Tuples And `as` Removed
+def _clause_names(block: ParsedBlock, clause: TreeSitterNode) -> frozenset[str]:
+    heads = [kid for kid in code_children(block, clause) if kid.type != "block"]
+    if not heads:
+        return frozenset()
+    raw = text_of(block, heads[0]).strip().strip("()")
+    return frozenset(part.split(" as ")[0].strip() for part in raw.split(","))
 
 
 # [L1] Python Broad Handler Whose Body Is `pass` Or An Empty Return

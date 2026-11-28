@@ -19,7 +19,7 @@ from topdown.core.rules.llm02_fallback import (
     rust_result_fn_names,
     swift_try_swallows,
 )
-from topdown.core.rules.llm02_silence import in_cleanup_scope, is_silent_handler
+from topdown.core.rules.llm02_silence import in_cleanup_scope, in_sleep_guard, is_silent_handler
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
@@ -60,7 +60,9 @@ def check_empty_catch(block: ParsedBlock) -> RuleOutcome:
             confidence="review-candidate",
         )
         for node in handlers
-        if is_silent_handler(block, node) and not in_cleanup_scope(block, node)
+        if is_silent_handler(block, node)
+        and not in_cleanup_scope(block, node)
+        and not in_sleep_guard(block, node)
     )
     return RuleOutcome(found, frozenset())
 
