@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from topdown.core.generated import is_generated_source
+from topdown.core.generated import HEADER_READ_LIMIT, is_generated_source
 from topdown.core.specs import SVELTE_PARTIAL_SCOPE, is_svelte_path, spec_for_path
 
 SKIP_DIRS = frozenset(
@@ -28,7 +28,6 @@ SKIP_DIRS = frozenset(
         ".codex",
     }
 )
-HEAD_READ_CHARS = 4096
 
 
 @dataclass(frozen=True)
@@ -127,8 +126,8 @@ def _walk_regular_files(target_dir: Path) -> list[Path]:
 # [L3] Whether A Supported File Carries A Generated-Code Marker Or Generated Name
 def _is_generated(path: Path) -> bool:
     try:
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            head = handle.read(HEAD_READ_CHARS)
+        with path.open("rb") as handle:
+            head = handle.read(HEADER_READ_LIMIT).decode("utf-8-sig", errors="replace")
     except OSError:
         head = ""
     return is_generated_source(head, path.name)
