@@ -279,5 +279,31 @@ class NestedFnTests(unittest.TestCase):
         self.assertEqual(lines_of(run(python_broken, "mod.py"), "nested-fn"), [])
 
 
+class NestedTernaryTests(unittest.TestCase):
+    def test_c_gnu_elvis_is_not_a_nested_ternary(self) -> None:
+        source = """
+            int pick(int primary, int fallback, int last) {
+                int chosen = primary ?: fallback;
+                int ranked = (primary ?: fallback) ?: last;
+                int guarded = (primary > 0 ? primary : fallback) ?: last;
+                int inside = primary > 0 ? (fallback ?: last) : last;
+                return chosen + ranked + guarded + inside;
+            }
+            """
+        self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [])
+
+    def test_c_real_nested_ternary_is_still_flagged(self) -> None:
+        source = """
+            int pick(int a, int b, int c) {
+                return a ? b : b > c ? b : c;
+            }
+            """
+        self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2])
+
+    def test_python_conditional_without_field_names_is_still_nested(self) -> None:
+        source = "value = 1 if a else (2 if b else 3)\n"
+        self.assertEqual(lines_of(run(source, "mod.py"), "nested-ternary"), [1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,14 @@ MEMBER_SCOPE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
+# Per-language exception (genuinely unique syntax): GNU C `a ?: b` is a conditional_expression
+# with no `consequence` field. It is a fallback operator, not a ternary, so it neither nests nor
+# is nested. The exception is keyed by language because Python's conditional_expression also
+# names no consequence field, and must keep counting as a ternary.
+GNU_ELVIS_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"c": frozenset({"conditional_expression"})}
+)
+
 
 # [L3] Role Test: A Named Function Declaration That Counts As A Nested Function In This Language
 def is_nested_fn_decl(node: TreeSitterNode, language: str) -> bool:
@@ -60,3 +68,10 @@ def is_nested_fn_decl(node: TreeSitterNode, language: str) -> bool:
 # [L3] Role Test: A Type Or Module Declaration Whose Functions Are Members, Not Nested Functions
 def is_member_scope(node: TreeSitterNode, language: str) -> bool:
     return node.type in MEMBER_SCOPE_NODES.get(language, frozenset())
+
+
+# [L3] Role Test: A GNU `a ?: b` Fallback (A Conditional With No Consequence Field), Not A Ternary
+def is_gnu_elvis(node: TreeSitterNode, language: str) -> bool:
+    if node.type not in GNU_ELVIS_NODES.get(language, frozenset()):
+        return False
+    return node.child_by_field_name("consequence") is None

@@ -2,6 +2,45 @@
   "suite": "canon05_nested",
   "cases": [
     {
+      "id": "c-canon05-gnu-elvis-not-nested-ternary",
+      "description": "GNU C `a ?: b` fallbacks, including one wrapped in parentheses, are not nested ternaries.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/elvis.c": "int pick(int primary, int fallback, int last) {\n    int chosen = primary ?: fallback;\n    int ranked = (primary ?: fallback) ?: last;\n    return chosen + ranked;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "c-canon05-real-nested-ternary-still-flagged",
+      "description": "The C GNU exception covers only `?:`; a real conditional alternative still nests.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/ternary.c": "int pick(int first, int second, int third) {\n    return first ? second : second > third ? second : third;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "src/ternary.c",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "nested-ternary"
+            }
+          ],
+          "rules_exact": ["CANON-05/nested-ternary"]
+        }
+      ]
+    },
+    {
       "id": "c-canon05-gnu-nested-function-flagged",
       "description": "CANON-05/nested-fn: a named C GNU nested function definition is still a nested function.",
       "files": {
@@ -10,10 +49,7 @@
       },
       "steps": [
         {
-          "argv": [
-            "--json",
-            "."
-          ],
+          "argv": ["--json", "."],
           "exit_code": 0,
           "violations": [
             {
@@ -23,9 +59,7 @@
               "category": "nested-fn"
             }
           ],
-          "rules_exact": [
-            "CANON-05/nested-fn"
-          ]
+          "rules_exact": ["CANON-05/nested-fn"]
         }
       ]
     },
@@ -38,10 +72,7 @@
       },
       "steps": [
         {
-          "argv": [
-            "--json",
-            "."
-          ],
+          "argv": ["--json", "."],
           "exit_code": 0,
           "violations": [],
           "rules_exact": []
@@ -57,10 +88,7 @@
       },
       "steps": [
         {
-          "argv": [
-            "--json",
-            "."
-          ],
+          "argv": ["--json", "."],
           "exit_code": 0,
           "violations": [],
           "rules_exact": []
@@ -76,10 +104,7 @@
       },
       "steps": [
         {
-          "argv": [
-            "--json",
-            "."
-          ],
+          "argv": ["--json", "."],
           "exit_code": 0,
           "violations": [],
           "rules_exact": []
@@ -95,10 +120,7 @@
       },
       "steps": [
         {
-          "argv": [
-            "--json",
-            "."
-          ],
+          "argv": ["--json", "."],
           "exit_code": 0,
           "violations": [],
           "rules_exact": []
@@ -114,15 +136,10 @@
       },
       "steps": [
         {
-          "argv": [
-            "--json",
-            "."
-          ],
+          "argv": ["--json", "."],
           "exit_code": 2,
           "json": {
-            "parse_errors": [
-              "~re:syntax error in python"
-            ]
+            "parse_errors": ["~re:syntax error in python"]
           },
           "rules_exact": []
         }

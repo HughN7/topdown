@@ -19,7 +19,7 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
-from topdown.core.roles.nesting import is_member_scope, is_nested_fn_decl
+from topdown.core.roles.nesting import is_gnu_elvis, is_member_scope, is_nested_fn_decl
 from topdown.core.rules.canon01_size import (
     MODULE_UNIT_NAME,
     module_entry_statements,
@@ -167,7 +167,7 @@ def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
 def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     found = [
         _flow(block, line, "nested-ternary", message=NESTED_TERNARY_MESSAGE)
-        for line in _nested_ternary_lines(block.root_node)
+        for line in _nested_ternary_lines(block.root_node, block.spec.name)
     ]
     return RuleOutcome(tuple(found), frozenset())
 
@@ -197,14 +197,14 @@ def _nested_fn_lines(roots: Sequence[TreeSitterNode], language: str) -> list[int
     return sorted(lines)
 
 
-# [L1] Line Of Every Conditional Expression That Contains Another Conditional
-def _nested_ternary_lines(root: TreeSitterNode) -> list[int]:
+# [L1] Line Of Every Ternary Conditional Expression That Contains Another Ternary
+def _nested_ternary_lines(root: TreeSitterNode, language: str) -> list[int]:
     lines: list[int] = []
     stack: list[TreeSitterNode] = [root]
     while stack:
         node = stack.pop()
         stack.extend(node.named_children)
-        if node.type in CONDITIONAL_NODES and _has_conditional_child(node):
+        if _is_ternary(node, language) and _has_conditional_child(node, language):
             lines.append(node.start_point[0] + 1)
     return sorted(lines)
 
@@ -226,9 +226,14 @@ def _depth_message(name: str, depth: int, bound: str, *, remedies: str) -> str:
     return f"'{name}' has nesting depth {depth} ({bound}). {remedies}"
 
 
-# [L2] True When Any Direct Operand (Parentheses Stripped) Is Itself A Conditional
-def _has_conditional_child(node: TreeSitterNode) -> bool:
-    return any(_unwrap_parens(child).type in CONDITIONAL_NODES for child in node.named_children)
+# [L2] True When Any Direct Operand (Parentheses Stripped) Is Itself A Ternary
+def _has_conditional_child(node: TreeSitterNode, language: str) -> bool:
+    return any(_is_ternary(_unwrap_parens(child), language) for child in node.named_children)
+
+
+# [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
+def _is_ternary(node: TreeSitterNode, language: str) -> bool:
+    return node.type in CONDITIONAL_NODES and not is_gnu_elvis(node, language)
 
 
 # [L2] Cyclomatic Complexity, Source Lines, And Mass (cc * sqrt(sloc)) For One Function Node
