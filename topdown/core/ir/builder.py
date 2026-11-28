@@ -1,0 +1,125 @@
+"""Builds the single-parse ParsedFile IR from source text (pure; callers read the file)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from topdown.core.ir.comments import collect_comment_lines, extract_ignore_directives
+from topdown.core.ir.imports import extract_imports
+from topdown.core.ir.parser_loader import get_language_parser
+from topdown.core.ir.svelte import SvelteParseError, find_first_error_line, parse_svelte_component
+from topdown.core.ir.symbols import (
+    collect_member_functions,
+    collect_top_functions,
+    rust_cfg_test_lines,
+    rust_declared_mods,
+)
+from topdown.core.ir.tiers import collect_module_tier_context
+from topdown.core.models import ParsedBlock, ParsedFile, TreeSitterNode
+from topdown.core.specs import LanguageSpec, is_svelte_path, spec_for_language, spec_for_path
+
+ScriptKind = Literal["instance", "module"]
+BlocksAndErrors = tuple[tuple[ParsedBlock, ...], tuple[str, ...]]
+
+
+# [L0] Build The ParsedFile For One Source Text (Never Raises)
+def build_parsed_file(source: str, rel_posix_path: str, abs_path: str) -> ParsedFile:
+    if is_svelte_path(rel_posix_path):
+        blocks, errors = _build_svelte_blocks(source, rel_posix_path)
+    else:
+        blocks, errors = _build_plain_blocks(source, rel_posix_path)
+    return ParsedFile(rel_posix_path, abs_path, source, blocks, errors)
+
+
+# [L1] Single Block For A Plain (Non-Svelte) Source File
+def _build_plain_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
+    spec = spec_for_path(rel_posix_path)
+    if spec is None:
+        return (), ()
+    block, error = _build_block(source, rel_posix_path, spec, None, "")
+    if block is None:
+        return (), (error or f"{rel_posix_path}: parse failed.",)
+    return (block,), ()
+
+
+# [L1] One Block Per Svelte Script, Each With Its Markup And Sibling Text
+def _build_svelte_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
+    try:
+        component = parse_svelte_component(source, rel_posix_path)
+    except SvelteParseError as exc:
+        return (), (str(exc),)
+    scripts = component.blocks
+    built: list[ParsedBlock] = []
+    for idx, script in enumerate(scripts):
+        spec = spec_for_language(script.lang)
+        if spec is None:
+            continue
+        siblings = [other.padded_source for pos, other in enumerate(scripts) if pos != idx]
+        external = f"{component.markup_text}\n{chr(10).join(siblings)}".strip()
+        block, error = _build_block(
+            script.padded_source, rel_posix_path, spec, script.kind, external
+        )
+        if block is None:
+            return (), (error or f"{rel_posix_path}: Svelte script could not be parsed.",)
+        built.append(block)
+    return tuple(built), ()
+
+
+# [L2] Parse One Source Text And Assemble Its ParsedBlock
+def _build_block(
+    source: str,
+    file_path: str,
+    spec: LanguageSpec,
+    script_kind: ScriptKind | None,
+    external_text: str,
+) -> tuple[ParsedBlock | None, str | None]:
+    parser, err = get_language_parser(spec.name)
+    if parser is None:
+        return None, f"{file_path}: {err}"
+    source_bytes = source.encode("utf-8")
+    root = parser.parse(source_bytes).root_node
+    if script_kind is not None and root.has_error:
+        line = find_first_error_line(root)
+        return None, f"{file_path}:{line}: Syntax error in Svelte {spec.name} script."
+    block = _assemble_block(source, source_bytes, root, file_path, spec, script_kind, external_text)
+    return block, None
+
+
+# [L3] Assemble Every Per-Block Fact From One Parsed Tree
+def _assemble_block(
+    source: str,
+    source_bytes: bytes,
+    root: TreeSitterNode,
+    file_path: str,
+    spec: LanguageSpec,
+    script_kind: ScriptKind | None,
+    external_text: str,
+) -> ParsedBlock:
+    line_comments, comments = collect_comment_lines(root, source_bytes, spec)
+    top = collect_top_functions(root, source_bytes, spec)
+    members = collect_member_functions(root, source_bytes, spec)
+    tiers = collect_module_tier_context(
+        top, members, source_bytes, file_path, spec=spec, comment_sets=(line_comments, comments)
+    )
+    is_rust = spec.name == "rust"
+    return ParsedBlock(
+        file_path=file_path,
+        script_kind=script_kind,
+        spec=spec,
+        source_bytes=source_bytes,
+        raw_lines=tuple(source.split("\n")),
+        root_node=root,
+        line_comment_lines=line_comments,
+        comment_lines=comments,
+        directives=extract_ignore_directives(root, source_bytes, spec),
+        top_functions=top,
+        member_functions=members,
+        call_graph=tiers.call_graph,
+        declared_tags=tiers.declared_tags,
+        multi_tag_violations=tiers.multi_tag_violations,
+        multi_tag_keys=tiers.multi_tag_keys,
+        imports=extract_imports(root, source_bytes, spec),
+        inline_mods=rust_declared_mods(root, source_bytes) if is_rust else (),
+        external_text=external_text,
+        cfg_test_lines=rust_cfg_test_lines(root, source_bytes) if is_rust else frozenset(),
+    )
