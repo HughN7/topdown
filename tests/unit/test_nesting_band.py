@@ -91,24 +91,29 @@ class NestingBandTests(unittest.TestCase):
         )
         self.assertEqual(nesting(found), [])
 
-    def test_swiftui_viewbuilder_if(self) -> None:
-        found = run(
-            """
-            struct Screen: View {
-                var body: some View {
-                    VStack {
-                        if a {
-                            if b {
-                                Text("x")
+    def test_swiftui_viewbuilder_func_depth4_exclusion(self) -> None:
+        builder = """
+            struct Screen {
+                @ViewBuilder
+                func content(a: Bool, b: Bool, c: Bool, d: Bool) -> some View {
+                    if a {
+                        if b {
+                            switch c {
+                            case true:
+                                if d {
+                                    Text("x")
+                                }
+                            default:
+                                EmptyView()
                             }
                         }
                     }
                 }
             }
-            """,
-            "Sources/Screen.swift",
-        )
-        self.assertEqual(nesting(found), [])
+            """
+        self.assertEqual(nesting(run(builder, "Sources/Screen.swift")), [])
+        plain = builder.replace("@ViewBuilder", "")
+        self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-max", "block")])
 
     def test_swiftui_viewbuilder_function_ifs_are_flat(self) -> None:
         builder = """
