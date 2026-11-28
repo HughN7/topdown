@@ -148,14 +148,20 @@ class CarryOverTests(unittest.TestCase):
 
 
 class ComplexityModeTests(unittest.TestCase):
-    def test_advisory_is_silent_error_is_violation_off_is_silent(self) -> None:
+    def test_advisory_warns_error_blocks_off_is_silent(self) -> None:
         base = "require_tier_tags = false\nmax_complexity = 5\n"
-        advisory = [key for key in _rules(BRANCHY, "a.py", base) if key[0] == "CANON-05"]
-        self.assertEqual(advisory, [])
-        errors = _rules(BRANCHY, "a.py", base + 'complexity_mode = "error"\n')
-        self.assertIn(("CANON-05", None), errors)
-        off = _rules(BRANCHY, "a.py", base + 'complexity_mode = "off"\n')
-        self.assertNotIn(("CANON-05", None), off)
+        self.assertEqual(_complexity_levels(base), ["warn"])
+        self.assertEqual(_complexity_levels(base + 'complexity_mode = "error"\n'), ["block"])
+        self.assertEqual(_complexity_levels(base + 'complexity_mode = "off"\n'), [])
+
+
+def _complexity_levels(config_text: str) -> list[str]:
+    parsed = build_parsed_file(BRANCHY, "a.py", "/proj/a.py")
+    return [
+        entry.level
+        for entry in evaluate_parsed_file(parsed, _config(config_text))
+        if (entry.rule, entry.category) == ("CANON-05", "complexity")
+    ]
 
 
 class CliModeTests(unittest.TestCase):
