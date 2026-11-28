@@ -6,7 +6,7 @@
    "description": "A violating edit blocks (exit 2) with a path:line report on stderr for the Claude (tool_input.file_path), Cursor (top-level file_path) and Antigravity (toolCall.args.TargetFile) payload shapes.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/v.py": "def f(amount): return amount if amount else (amount if amount else amount)\n",
+    "src/v.py": "def f(amount): return (amount if amount else amount) if amount else amount\n",
     "src/clean.py": "def total(count: int) -> int:\n    return count\n",
     "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
     "CLAUDE.md": "# agents\n",
@@ -184,7 +184,7 @@
    "id": "hook-without-config-is-silent-unless-always",
    "description": "Without any topdown.toml the hook skips silently (exit 0); --always runs the checks anyway (exit 2 on violations).",
    "files": {
-    "src/v.py": "def f(amount): return amount if amount else (amount if amount else amount)\n"
+    "src/v.py": "def f(amount): return (amount if amount else amount) if amount else amount\n"
    },
    "steps": [
     {
@@ -243,7 +243,7 @@
    "description": "With TOPDOWN_LOCK_CONFIGS=1 edits to topdown.toml, root CLAUDE.md and root core/languages/zones markdown are refused (exit 2); nested docs/core/*.md and ordinary source stay allowed; without the env var nothing is refused.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/v.py": "def f(amount): return amount if amount else (amount if amount else amount)\n",
+    "src/v.py": "def f(amount): return (amount if amount else amount) if amount else amount\n",
     "src/clean.py": "def total(count: int) -> int:\n    return count\n",
     "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
     "CLAUDE.md": "# agents\n",
@@ -363,7 +363,7 @@
    "description": "A mid-edit syntax error never silences the hook: the diagnostic is printed on stderr and rules still run on the partial tree (violations block, a syntax error alone does not).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/mixed.py": "def f(amount):\n    return amount if amount else (amount if amount else amount)\n\n\ndef broken(:\n",
+    "src/mixed.py": "def f(amount):\n    return (amount if amount else amount) if amount else amount\n\n\ndef broken(:\n",
     "src/only_broken.py": "def broken(:\n"
    },
    "steps": [
@@ -431,7 +431,7 @@
    "description": "One block finding plus four warn findings in an edited file exits 2; stderr lists the block finding first, then exactly three warn lines (the fourth warn is capped away).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/mix.py": "def g(amount): return amount if amount else (amount if amount else amount)\ndef f1(i): return i\ndef f2(j): return j\ndef f3(k): return k\ndef f4(m): return m\n"
+    "src/mix.py": "def g(amount): return (amount if amount else amount) if amount else amount\ndef f1(i): return i\ndef f2(j): return j\ndef f3(k): return k\ndef f4(m): return m\n"
    },
    "steps": [
     {

@@ -200,21 +200,23 @@ class Canon05FlowTests(unittest.TestCase):
         self.assertEqual(run(source, path="mod.ts"), [])
 
     def test_nested_ternary_python_typescript_and_swift(self) -> None:
-        py = run("value = 1 if a else (2 if b else 3)\n")
+        py = run("value = (1 if a else 2) if b else 3\n")
         self.assertEqual(keys(py), ["CANON-05/nested-ternary"])
-        ts = run("const v = a ? 1 : b ? 2 : 3;\n", path="mod.ts")
+        ts = run("const v = (a ? 1 : 2) ? 3 : 4;\n", path="mod.ts")
         self.assertEqual(keys(ts), ["CANON-05/nested-ternary"])
-        swift = run("let v = a ? 1 : b ? 2 : 3\n", path="Mod.swift")
+        swift = run("let v = a ? b ? 1 : 2 : 3\n", path="Mod.swift")
         self.assertEqual(keys(swift), ["CANON-05/nested-ternary"])
 
     def test_flat_ternaries_are_not_nested(self) -> None:
         self.assertEqual(run("value = 1 if a else 2\n"), [])
         self.assertEqual(run("const v = a ? 1 : 2;\nconst w = b ? 3 : 4;\n", path="mod.ts"), [])
+        self.assertEqual(run("value = 1 if a else 2 if b else 3\n"), [])
+        self.assertEqual(run("const v = a ? 1 : b ? 2 : 3;\n", path="mod.ts"), [])
 
     def test_nested_ternary_waiver_is_honored(self) -> None:
         source = (
             '# topdown-ignore(CANON-05/nested-ternary, reason="table lookup")\n'
-            "value = 1 if a else (2 if b else 3)\n"
+            "value = (1 if a else 2) if b else 3\n"
         )
         self.assertEqual(run(source), [])
 

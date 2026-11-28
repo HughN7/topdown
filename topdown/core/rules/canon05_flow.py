@@ -192,15 +192,24 @@ def _search_children(
     return [(child, in_member and not opens_body) for child in node.named_children]
 
 
-# [L1] Line Of Every Ternary Conditional Expression That Contains Another Ternary
+# [L1] Line Of Each Nested Ternary Tree's Outermost Ternary. A Ternary Nests When Another Sits In
+# Its Condition Or Consequence; in the else position it only continues a flat chain. Nothing below
+# a reported ternary is reported again; a call or other expression in between starts a new tree.
 def _nested_ternary_lines(root: TreeSitterNode, language: str) -> list[int]:
     lines: list[int] = []
-    stack: list[TreeSitterNode] = [root]
+    stack: list[tuple[TreeSitterNode, bool]] = [(root, False)]
     while stack:
-        node = stack.pop()
-        stack.extend(node.named_children)
-        if _is_ternary(node, language) and _has_conditional_child(node, language):
+        node, covered = stack.pop()
+        if not _is_ternary(node, language):
+            stack.extend((child, False) for child in node.named_children)
+            continue
+        reported = not covered and _has_nested_operand(node, language)
+        if reported:
             lines.append(node.start_point[0] + 1)
+        inside = covered or reported
+        for child in node.named_children:
+            operand = _unwrap_parens(child)
+            stack.append((operand, inside) if _is_ternary(operand, language) else (child, False))
     return sorted(lines)
 
 
@@ -221,9 +230,16 @@ def _depth_message(name: str, depth: int, bound: str, *, remedies: str) -> str:
     return f"'{name}' has nesting depth {depth} ({bound}). {remedies}"
 
 
-# [L2] True When Any Direct Operand (Parentheses Stripped) Is Itself A Ternary
-def _has_conditional_child(node: TreeSitterNode, language: str) -> bool:
-    return any(_is_ternary(_unwrap_parens(child), language) for child in node.named_children)
+# [L2] True When A Condition Or Consequence Operand (Parentheses Stripped) Is A Ternary. The last
+# operand is the alternative and never nests. A bare condition does not nest either: no grammar
+# here takes an unparenthesized ternary as a condition, so tree-sitter-swift's left-associated
+# reading of `a ? 1 : b ? 2 : 3` as `(a ? 1 : b) ? 2 : 3` is a flat chain.
+def _has_nested_operand(node: TreeSitterNode, language: str) -> bool:
+    for index, child in enumerate(node.named_children[:-1]):
+        bare_condition = index == 0 and child.type != "parenthesized_expression"
+        if _is_ternary(_unwrap_parens(child), language) and not bare_condition:
+            return True
+    return False
 
 
 # [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback

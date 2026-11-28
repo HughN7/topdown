@@ -53,7 +53,7 @@
    "description": "CANON-05/nested-ternary in JS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/tern.js": "export function pick(left, right) {\n  return left > 0 ? \"x\" : right > 0 ? \"y\" : \"z\";\n}\n"
+    "src/tern.js": "export function pick(left, right) {\n  return right > 0 ? (left > 0 ? \"x\" : \"y\") : \"z\";\n}\n"
    },
    "steps": [
     {
@@ -212,7 +212,7 @@
    "description": "CANON-05/nested-ternary inside a Svelte script.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Tern.svelte": "<script lang=\"ts\">\n  function pick(left: number, right: number): string {\n    return left > 0 ? \"x\" : right > 0 ? \"y\" : \"z\";\n  }\n</script>\n\n<p>{pick(1, 2)}</p>\n"
+    "src/Tern.svelte": "<script lang=\"ts\">\n  function pick(left: number, right: number): string {\n    return right > 0 ? (left > 0 ? \"x\" : \"y\") : \"z\";\n  }\n</script>\n\n<p>{pick(1, 2)}</p>\n"
    },
    "steps": [
     {

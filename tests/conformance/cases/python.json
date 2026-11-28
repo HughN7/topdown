@@ -654,7 +654,7 @@
    "description": "CANON-05/nested-ternary: conditional inside conditional.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/tern.py": "def pick(left: int, right: int) -> str:\n    return \"x\" if left > 0 else (\"y\" if right > 0 else \"z\")\n"
+    "src/tern.py": "def pick(left: int, right: int) -> str:\n    return (\"x\" if left > 0 else \"y\") if right > 0 else \"z\"\n"
    },
    "steps": [
     {
