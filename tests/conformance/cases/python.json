@@ -1305,6 +1305,55 @@
      "rules_exact": []
     }
    ]
+  },
+
+  {
+   "id": "py-llm05-inline-jump-guard-exempt",
+   "description": "LLM-05/line-packing: single-jump inline guards (if x: return / raise) are not packing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.py": "def clamp(value: int) -> int:\n    if value < 0: return 0\n    if value > 9: raise ValueError(value)\n    return value\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "py-llm05-inline-call-guard-flagged",
+   "description": "LLM-05/line-packing: an inline Python guard whose body is a call still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.py": "def clamp(value: int) -> None:\n    if value < 0: emit(value)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.py",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
   }
  ]
 }

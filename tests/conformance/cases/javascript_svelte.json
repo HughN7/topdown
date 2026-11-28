@@ -291,6 +291,55 @@
      ]
     }
    ]
+  },
+
+  {
+   "id": "js-llm05-inline-jump-guard-exempt",
+   "description": "LLM-05/line-packing: a single-jump inline guard (if (x) return ...;) is not packing in JavaScript.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.js": "export function clamp(value) {\n  if (value < 0) return 0;\n  return value;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "js-llm05-inline-call-guard-flagged",
+   "description": "LLM-05/line-packing: an inline JavaScript guard whose body is a call still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.js": "export function clamp(value) {\n  if (value < 0) emit(value);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.js",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
   }
  ]
 }

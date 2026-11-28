@@ -141,6 +141,104 @@
      ]
     }
    ]
+  },
+
+  {
+   "id": "c-llm05-inline-jump-guard-exempt",
+   "description": "LLM-05/line-packing: single-jump inline guards (if (x) return;) are not packing in C.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.c": "int clamp(int value) {\n  if (value < 0) return 0;\n  if (value > 9) return 9;\n  return value;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "c-llm05-inline-call-guard-flagged",
+   "description": "LLM-05/line-packing: an inline C guard whose body is a call still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.c": "void clamp(int value) {\n  if (value < 0) emit(value);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.c",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
+  },
+
+  {
+   "id": "zig-llm05-inline-jump-guard-exempt",
+   "description": "LLM-05/line-packing: single-jump inline guards (if (x) return ...;) are not packing in Zig.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn clamp(value: i64) i64 {\n    if (value < 0) return 0;\n    if (value > 9) return 9;\n    return value;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "zig-llm05-inline-call-guard-flagged",
+   "description": "LLM-05/line-packing: an inline Zig guard whose body is a call still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn clamp(value: i64) void {\n    if (value < 0) emit(value);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.zig",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
   }
  ]
 }

@@ -473,6 +473,55 @@
      "rules_exact": []
     }
    ]
+  },
+
+  {
+   "id": "ts-llm05-inline-jump-guard-exempt",
+   "description": "LLM-05/line-packing: single-jump inline guards (if (x) return / throw) are not packing in TypeScript.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.ts": "export function clamp(value: number): number {\n  if (value < 0) return 0;\n  if (value > 9) throw new RangeError(String(value));\n  return value;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "ts-llm05-inline-call-guard-flagged",
+   "description": "LLM-05/line-packing: an inline TypeScript guard whose body is a call still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.ts": "export function clamp(value: number): void {\n  if (value < 0) emit(value);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.ts",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
   }
  ]
 }
