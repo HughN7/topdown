@@ -89,15 +89,18 @@ def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
     return sum(1 for line in text.splitlines() if _is_code_line(line))
 
 
-# [L2] Body Source With Every Comment Node Blanked (Line Breaks Kept), Decoded
+# [L3] Body Source With Every Comment Node Blanked (Line Breaks Kept), Decoded
 def _code_text(block: ParsedBlock, root: TreeSitterNode) -> str:
     origin = root.start_byte
     source = bytearray(block.source_bytes[origin : root.end_byte])
-    for node in _named_nodes(root):
-        if node.type in block.spec.comment_nodes:
-            for index in range(node.start_byte - origin, node.end_byte - origin):
-                if source[index] not in b"\r\n":
-                    source[index] = ord(" ")
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        stack.extend(node.named_children)
+        if node.type not in block.spec.comment_nodes:
+            continue
+        span = slice(node.start_byte - origin, node.end_byte - origin)
+        source[span] = re.sub(rb"[^\r\n]", b" ", bytes(source[span]))
     return source.decode("utf-8", errors="replace")
 
 

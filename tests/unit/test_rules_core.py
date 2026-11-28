@@ -313,7 +313,8 @@ class Llm05GamingTests(unittest.TestCase):
         source = (
             "int run(int *p) {\n    return fee_part2(p);\n}\n\n"
             "int fee_part2(int *p) {\n    /* first\n     * second\n     * third\n     */\n"
-            "    *p = 1;\n    int a = 2;\n    int b = a + 1;\n    int c = b + 1;\n    return c;\n}\n"
+            "    *p = 1;\n    int a = 2;\n"
+            "    int b = a + 1;\n    int c = b + 1;\n    return c;\n}\n"
         )
         self.assertEqual(self.gaming_lines(source, "src/g.c"), [5])
 
