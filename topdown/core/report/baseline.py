@@ -8,10 +8,13 @@ from typing import NamedTuple
 
 from topdown.core.models import Violation
 
-BASELINE_VERSION = 1
+BASELINE_VERSION = 2
+READABLE_VERSIONS = (1, 2)
 PAREN_LINE_PATTERN = re.compile(r"\s*\(line \d+\)")
 BARE_LINE_PATTERN = re.compile(r"\bline \d+\b")
 
+SYMBOL_PREFIX = "symbol:"
+MESSAGE_PREFIX = "message:"
 BaselineKey = tuple[str, str, str, str]
 BaselineCounts = dict[BaselineKey, int]
 
@@ -33,11 +36,20 @@ class BaselineEntry(NamedTuple):
 # [L0] Aggregate Violations Into A Deterministic Schema-v1 Baseline Payload
 def build_baseline_payload(violations: Sequence[Violation]) -> dict[str, object]:
     counts: BaselineCounts = {}
+    messages: dict[BaselineKey, str] = {}
     for violation in violations:
         key = baseline_key(violation)
         counts[key] = counts.get(key, 0) + 1
+        messages.setdefault(key, normalize_baseline_message(violation.message))
     entries = [
-        {"path": key[0], "rule": key[1], "category": key[2], "message": key[3], "count": count}
+        {
+            "path": key[0],
+            "rule": key[1],
+            "category": key[2],
+            "symbol": _symbol_of_key(key),
+            "message": messages[key],
+            "count": count,
+        }
         for key, count in sorted(counts.items())
     ]
     return {"version": BASELINE_VERSION, "generated_by": "topdown", "entries": entries}
@@ -51,8 +63,8 @@ def filter_with_baseline(
     remaining: list[Violation] = []
     suppressed = 0
     for violation in violations:
-        key = baseline_key(violation)
-        if budget.get(key, 0) > 0:
+        key = next((cand for cand in _candidate_keys(violation) if budget.get(cand, 0) > 0), None)
+        if key is not None:
             budget[key] -= 1
             suppressed += 1
         else:
@@ -67,7 +79,7 @@ def parse_baseline_counts(
     if not isinstance(raw_payload, dict):
         return None, f"Invalid baseline {source_label}: expected a JSON object."
     version = raw_payload.get("version")
-    if isinstance(version, bool) or version != BASELINE_VERSION:
+    if isinstance(version, bool) or version not in READABLE_VERSIONS:
         return None, f"Unsupported baseline version in {source_label}: expected {BASELINE_VERSION}."
     raw_entries = raw_payload.get("entries")
     if not isinstance(raw_entries, list):
@@ -81,13 +93,31 @@ def parse_baseline_counts(
     return counts, None
 
 
-# [L1] Stable Multiset Key: Normalized Path, Rule, Category, Line-Free Message
+# [L1] Keys A Violation May Match: Its Symbol Key, Then Its Legacy Message Key
+def _candidate_keys(violation: Violation) -> tuple[BaselineKey, ...]:
+    legacy = _key_for(violation, by_symbol=False)
+    if not violation.symbol:
+        return (legacy,)
+    return (_key_for(violation, by_symbol=True), legacy)
+
+
+# [L1] Stable Multiset Key: Normalized Path, Rule, Category, Unit Symbol (Message If Unknown)
 def baseline_key(violation: Violation) -> BaselineKey:
+    return _key_for(violation, by_symbol=bool(violation.symbol))
+
+
+# [L2] Key Whose Last Slot Is Either `symbol:<name>` Or `message:<line-free text>`
+def _key_for(violation: Violation, *, by_symbol: bool) -> BaselineKey:
+    ident = (
+        f"{SYMBOL_PREFIX}{violation.symbol}"
+        if by_symbol
+        else f"{MESSAGE_PREFIX}{normalize_baseline_message(violation.message)}"
+    )
     return (
         normalize_baseline_path(violation.path),
         violation.rule,
         violation.category or "",
-        normalize_baseline_message(violation.message),
+        ident,
     )
 
 
@@ -107,13 +137,19 @@ def _parse_entry(raw_entry: object, source_label: str) -> tuple[BaselineEntry | 
         )
     if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
         return None, f"Invalid baseline entry in {source_label}: count must be a positive integer."
-    key = (
-        normalize_baseline_path(str(path)),
-        str(rule),
-        str(category),
-        normalize_baseline_message(str(message)),
+    symbol = raw_entry.get("symbol")
+    ident = (
+        f"{SYMBOL_PREFIX}{symbol}"
+        if isinstance(symbol, str) and symbol
+        else f"{MESSAGE_PREFIX}{normalize_baseline_message(str(message))}"
     )
+    key = (normalize_baseline_path(str(path)), str(rule), str(category), ident)
     return BaselineEntry(key, count), None
+
+
+# [L3] Unit Symbol Recorded In A Key, Empty For Message Keys
+def _symbol_of_key(key: BaselineKey) -> str:
+    return key[3].removeprefix(SYMBOL_PREFIX) if key[3].startswith(SYMBOL_PREFIX) else ""
 
 
 # [L3] Drop `(line N)` References And Collapse Bare `line N` So Unrelated Edits Do Not Resurface

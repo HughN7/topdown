@@ -68,7 +68,7 @@ class PayloadAndFilterTests(unittest.TestCase):
             ]
         )
         entries = payload["entries"]
-        self.assertEqual(payload["version"], 1)
+        self.assertEqual(payload["version"], 2)
         self.assertIsInstance(entries, list)
         assert isinstance(entries, list)
         self.assertEqual([e["path"] for e in entries], ["pkg/a.py", "pkg/b.py"])
@@ -90,6 +90,40 @@ class PayloadAndFilterTests(unittest.TestCase):
         counts, _ = baseline.parse_baseline_counts(baseline.build_baseline_payload([old]))
         assert counts is not None
         self.assertEqual(baseline.filter_with_baseline([new], counts).remaining, [])
+
+    def test_symbol_keyed_entries_survive_message_changes(self) -> None:
+        old = Violation("a.py", 4, "CANON-01", ORDER.format(n=3), "order", symbol="A.f")
+        new = Violation("a.py", 40, "CANON-01", ORDER.format(n=9) + " more", "order", symbol="A.f")
+        other = Violation("a.py", 4, "CANON-01", ORDER.format(n=3), "order", symbol="A.g")
+        payload = baseline.build_baseline_payload([old])
+        self.assertEqual(payload["entries"][0]["symbol"], "A.f")
+        counts, _ = baseline.parse_baseline_counts(payload)
+        assert counts is not None
+        result = baseline.filter_with_baseline([new, other], counts)
+        self.assertEqual((len(result.remaining), result.suppressed_count), (1, 1))
+        self.assertEqual(result.remaining[0].symbol, "A.g")
+
+    def test_v1_baseline_still_suppresses_symbolled_findings(self) -> None:
+        payload = {
+            "version": 1,
+            "entries": [
+                {
+                    "path": "pkg/a.py",
+                    "rule": "CANON-01",
+                    "category": "",
+                    "message": ORDER.format(n=3),
+                    "count": 1,
+                }
+            ],
+        }
+        counts, error = baseline.parse_baseline_counts(payload)
+        self.assertIsNone(error)
+        assert counts is not None
+        found = order_violation(10, 3)
+        symbolled = Violation(
+            found.path, found.line, found.rule, found.message, found.category, symbol="A.f"
+        )
+        self.assertEqual(baseline.filter_with_baseline([symbolled], counts).suppressed_count, 1)
 
     def test_multiset_budget_allows_only_recorded_count(self) -> None:
         payload = baseline.build_baseline_payload([order_violation(10, 3), order_violation(20, 3)])
@@ -145,7 +179,7 @@ class ParseBaselineCountsTests(unittest.TestCase):
 
     def test_rejects_malformed_payloads_with_labelled_errors(self) -> None:
         self.assertIn("expected a JSON object", self.parse([]) or "")
-        self.assertIn("Unsupported baseline version", self.parse({"version": 2}) or "")
+        self.assertIn("Unsupported baseline version", self.parse({"version": 3}) or "")
         self.assertIn("Unsupported baseline version", self.parse({"version": True}) or "")
         self.assertIn("'entries' must be a list", self.parse({"version": 1}) or "")
         self.assertIn("expected an object", self.parse({"version": 1, "entries": [1]}) or "")
