@@ -223,7 +223,7 @@
   },
   {
    "id": "cfg-threshold-max-module-functions",
-   "description": "[thresholds] max_module_functions raises the module function ceiling.",
+   "description": "[thresholds] max_module_functions still raises the function ceiling and prints the removal notice; exit stays 0.",
    "files": {
     "topdown.toml": "[thresholds]\nrequire_tier_tags = false\nmax_module_functions = 20\n",
     "src/many.py": {
@@ -242,6 +242,9 @@
       "."
      ],
      "exit_code": 0,
+     "stderr_contains": [
+      "max_module_functions is no longer used"
+     ],
      "rules_exact": []
     }
    ]

@@ -7,6 +7,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from topdown.core.bands import band_payload
 from topdown.core.config import TopdownConfig, mutate_rule_config
 from topdown.shell.hook import is_lock_enabled
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path, load_effective_config
@@ -79,11 +80,13 @@ def edit_config(action: str, key: str, value: str | None, *, config_path: Path |
 
 # [L3] JSON-Ready Snapshot Of The Effective Config
 def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, object]:
+    thresholds = asdict(config.thresholds)
+    thresholds.update(band_payload(config.thresholds.bands))
     return {
         "config_path": str(source) if source is not None else None,
         "root": config.root_posix,
         "rules": dict(config.rules.overrides),
-        "thresholds": asdict(config.thresholds),
+        "thresholds": thresholds,
         "boundaries": asdict(config.boundaries),
         "exclude_dirs": list(config.exclude_dirs),
     }

@@ -72,7 +72,7 @@ def scan_paths(
     if changed_error is not None:
         return None, changed_error
     parsed = tuple(_parse_file(path, config_root) for path in targets.files)
-    warnings = _root_warnings(raw_paths, config_root, config_path)
+    warnings = (*_root_warnings(raw_paths, config_root, config_path), *config.notices)
     return ScanSession(config, config_root, targets, parsed, changed_ref, warnings), None
 
 

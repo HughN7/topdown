@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
+from topdown.core.bands import BAND_SOURCE_KEYS, BandConfig, default_bands, parse_bands
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
 from topdown.core.rule_table import default_level
@@ -57,6 +58,7 @@ class ThresholdConfig:
     max_nesting_depth: int = 2
     max_complexity: int = 10
     complexity_mode: str = "advisory"
+    bands: BandConfig = field(default_factory=default_bands)
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,7 @@ class TopdownConfig:
     boundaries: BoundaryConfig = field(default_factory=BoundaryConfig)
     exclude_dirs: tuple[str, ...] = ()
     paths: PathsConfig = field(default_factory=PathsConfig)
+    notices: tuple[str, ...] = ()
 
 
 # [L0] Parse topdown.toml Text Into Effective Config
@@ -99,7 +102,7 @@ def load_config_from_toml(
     if list_error is not None:
         return base, f"Invalid topdown.toml: {list_error}"
     rules, err = _parse_rules(_with_complexity_mapping(raw))
-    thresholds, err = _parse_thresholds(raw) if err is None else (base.thresholds, err)
+    thresholds, notices, err = _parse_thresholds(raw) if err is None else (base.thresholds, (), err)
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
     if err is not None:
         return base, f"Invalid topdown.toml: {err}"
@@ -109,7 +112,13 @@ def load_config_from_toml(
         not_test_globs=tuple(_str_list(_pick(raw, "not_test_globs", ()))),
     )
     cfg = TopdownConfig(
-        root_posix, rules, thresholds, boundaries, tuple(map(_norm_dir, excludes)), paths
+        root_posix,
+        rules,
+        thresholds,
+        boundaries,
+        tuple(map(_norm_dir, excludes)),
+        paths,
+        notices,
     )
     return cfg, None
 
@@ -161,19 +170,41 @@ def _parse_rules(raw_rules: object) -> tuple[RuleConfig, str | None]:
     return (RuleConfig(overrides), None) if err is None else (RuleConfig(), err)
 
 
-# [L1] Merge Defaults With [thresholds] And Legacy Top-Level Keys
-def _parse_thresholds(raw: dict[str, object]) -> tuple[ThresholdConfig, str | None]:
+# [L1] Merge Defaults With [thresholds] And Legacy Top-Level Keys; Bands Set The Legacy Mirrors
+def _parse_thresholds(
+    raw: dict[str, object],
+) -> tuple[ThresholdConfig, tuple[str, ...], str | None]:
     merged: dict[str, bool | int | str] = dict(THRESHOLD_DEFAULTS)
     for name, expected in THRESHOLD_TYPES.items():
         found = _pick(raw, name, None)
         if found is None:
             continue
         if type(found) is not expected:
-            return ThresholdConfig(), f"{name} must be of type {expected.__name__}."
+            return ThresholdConfig(), (), f"{name} must be of type {expected.__name__}."
         merged[name] = found
     if merged["complexity_mode"] not in COMPLEXITY_MODES:
-        return ThresholdConfig(), f"complexity_mode must be one of {COMPLEXITY_MODES}."
-    return replace(ThresholdConfig(), **merged), None
+        return ThresholdConfig(), (), f"complexity_mode must be one of {COMPLEXITY_MODES}."
+    table = raw.get("thresholds")
+    source: dict[str, object] = {
+        key: value for key, value in raw.items() if key in BAND_SOURCE_KEYS
+    }
+    source |= table if isinstance(table, dict) else {}
+    bands, notices, err = parse_bands(source)
+    if err is not None:
+        return ThresholdConfig(), (), err
+    mirrors = _legacy_mirrors(bands, source)
+    return replace(ThresholdConfig(), **{**merged, **mirrors}, bands=bands), notices, None
+
+
+# [L2] Legacy Mirrors From Bands; Module Code Lines Mirror Only When Its Band Is Set (Ruling B)
+def _legacy_mirrors(bands: BandConfig, source: Mapping[str, object]) -> dict[str, int]:
+    mirrors = {
+        "max_function_lines": bands.base["function_lines"].max,
+        "max_nesting_depth": bands.base["nesting_depth"].target,
+    }
+    if "file_lines" in source or "max_module_code_lines" in source:
+        mirrors["max_module_code_lines"] = bands.base["file_lines"].target
+    return mirrors
 
 
 # [L1] Read [boundaries]; exhaustive_dirs defaults ON once dirs are declared

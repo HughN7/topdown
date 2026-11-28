@@ -21,7 +21,15 @@
        "max_module_functions": 15,
        "max_nesting_depth": 2,
        "max_complexity": 10,
-       "complexity_mode": "advisory"
+       "complexity_mode": "advisory",
+       "bands": {
+        "function_lines": {"target": 60, "max": 80},
+        "file_lines": {"target": 400, "max": 800}
+       },
+       "per_language": {
+        "c": {"file_lines": {"target": 500, "max": 1000}}
+       },
+       "max_arity": {"*": 4, "c": 5}
       },
       "boundaries": {
        "pure_dirs": [],
@@ -50,7 +58,8 @@
      "json": {
       "thresholds": {
        "max_function_lines": 120,
-       "max_nesting_depth": 2
+       "max_nesting_depth": 2,
+       "bands": {"function_lines": {"target": 90, "max": 120}}
       },
       "rules": {
        "LLM-03": false
@@ -72,7 +81,10 @@
      "exit_code": 0,
      "stdout_contains": [
       "max_function_lines",
-      "80"
+      "80",
+      "bands",
+      "per_language",
+      "max_arity"
      ]
     }
    ]
