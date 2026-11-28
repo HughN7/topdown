@@ -864,10 +864,10 @@
   },
   {
    "id": "py-llm03-single-char",
-   "description": "LLM-03/single-char: loop variable 'i'.",
+   "description": "LLM-03/single-char: loop variable 'q'.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/names.py": "def run(count: int) -> int:\n    total = 0\n    for i in range(count):\n        total += i\n    return total\n"
+    "src/names.py": "def run(count: int) -> int:\n    total = 0\n    for q in range(count):\n        total += q\n    return total\n"
    },
    "steps": [
     {

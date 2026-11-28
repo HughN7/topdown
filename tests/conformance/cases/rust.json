@@ -153,10 +153,10 @@
   },
   {
    "id": "rs-llm03-single-char",
-   "description": "LLM-03/single-char: loop variable 'i' in Rust.",
+   "description": "LLM-03/single-char: loop variable 'q' in Rust.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/names.rs": "pub fn total(count: i32) -> i32 {\n    let mut sum = 0;\n    for i in 0..count {\n        sum += i;\n    }\n    sum\n}\n"
+    "src/names.rs": "pub fn total(count: i32) -> i32 {\n    let mut sum = 0;\n    for q in 0..count {\n        sum += q;\n    }\n    sum\n}\n"
    },
    "steps": [
     {

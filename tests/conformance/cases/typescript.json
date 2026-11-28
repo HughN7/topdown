@@ -333,7 +333,7 @@
    "description": "LLM-03/single-char in TS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/names.ts": "export function run(count: number): number {\n  let total = 0;\n  for (let i = 0; i < count; i += 1) {\n    total += i;\n  }\n  return total;\n}\n"
+    "src/names.ts": "export function run(count: number): number {\n  let total = 0;\n  for (let q = 0; q < count; q += 1) {\n    total += q;\n  }\n  return total;\n}\n"
    },
    "steps": [
     {

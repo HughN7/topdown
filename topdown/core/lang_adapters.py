@@ -82,6 +82,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     ),
     "rust": LanguageAdapter(
         name="rust",
+        single_char_ok=frozenset({"f", "n", "c"}),
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
         test_item_attrs=("test", "bench"),
         ui_builder_calls=frozenset({"when", "when_some", "map"}),

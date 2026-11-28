@@ -1059,7 +1059,10 @@ test("AST LLM-03 checks callback and function parameters while exempting this an
 
   const badCallbackInline = [
     "export function findSearch(entries: Array<{ value: string }>) {",
-    '  return entries.filter((e) => e.value === "search");',
+    '  return entries.filter((q) => {',
+    '    const hit = q.value === "search";',
+    "    return hit;",
+    "  });",
     "}",
   ].join("\n");
   const badCbViols = mod.checkSourceAll(badCallbackInline, "cb_bad.ts", tsMod);
@@ -1067,7 +1070,8 @@ test("AST LLM-03 checks callback and function parameters while exempting this an
   assert.equal(badCbViols[0].rule, "LLM-03");
   assert.equal(badCbViols[0].line, 2);
 
-  const badTopLevelCallback = 'const matched = entries.filter((e) => e.value === "search");\n';
+  const badTopLevelCallback =
+    'const matched = entries.filter((q) => {\n  const hit = q.value === "search";\n  return hit;\n});\n';
   const topCbViols = mod.checkSourceAll(badTopLevelCallback, "cb_top.ts", tsMod);
   assert.equal(topCbViols.length, 1, JSON.stringify(topCbViols));
   assert.equal(topCbViols[0].rule, "LLM-03");
@@ -1101,8 +1105,8 @@ test("AST LLM-03 checks callback and function parameters while exempting this an
     "export type Mapper = (e: string) => number;",
     "export interface Lookup { (x: number): string; }",
     '// topdown-ignore(LLM-03, reason="external callback signature")',
-    "export function wrap(x: number): number {",
-    "  return x + 1;",
+    "export function wrap(q: number): number {",
+    "  return q + 1;",
     "}",
   ].join("\n");
   assert.deepEqual(mod.checkSourceAll(typeOnlyAndIgnored, "type_ok.ts", tsMod), []);
@@ -1226,7 +1230,7 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
     ],
   );
 
-  const boundDestructuredBad = "const renderBound = ({ e }) => e;\nconst renderArr = ([x]) => x;\nconst renderOmit = ([, z]) => z;\n";
+  const boundDestructuredBad = "function renderBound({ q }) { return q; }\nfunction renderArr([r]) { return r; }\nfunction renderOmit([, t]) { return t; }\n";
   const boundBadViols = checkSourceAll(boundDestructuredBad, "destruct_bad.ts", tsMod);
   assert.deepEqual(
     boundBadViols.map((entry) => [entry.rule, entry.line]),
@@ -1236,9 +1240,9 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
       ["LLM-03", 3],
     ],
   );
-  assert.match(boundBadViols[0].message, /'e'/);
-  assert.match(boundBadViols[1].message, /'x'/);
-  assert.match(boundBadViols[2].message, /'z'/);
+  assert.match(boundBadViols[0].message, /'q'/);
+  assert.match(boundBadViols[1].message, /'r'/);
+  assert.match(boundBadViols[2].message, /'t'/);
 
   const renamedKeyClean = [
     "export function fallback(flagKey: unknown): number {",
@@ -1252,13 +1256,13 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
     "export function fallback(flagKey: unknown): number {",
     "  return flagKey ? 1 : 0;",
     "}",
-    "export const readMixed = ({ e: entry, x = fallback(e) }: { e: number; x?: number }): number => entry + x;",
+    "export function readMixed({ e: entry, w = fallback(e) }: { e: number; w?: number }): number { return entry + w; }",
   ].join("\n");
   const mixedViols = checkSourceAll(renamedWithDefaultBadX, "destruct_mixed.ts", tsMod);
   assert.equal(mixedViols.length, 1, JSON.stringify(mixedViols));
   assert.equal(mixedViols[0].line, 4);
   assert.equal(mixedViols[0].rule, "LLM-03");
-  assert.match(mixedViols[0].message, /'x'/);
+  assert.match(mixedViols[0].message, /'w'/);
   assert.doesNotMatch(mixedViols[0].message, /'e'/);
 
   const abstractAccessorsClean = [

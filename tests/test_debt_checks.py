@@ -259,8 +259,8 @@ class TestDebtChecks(unittest.TestCase):
             '# topdown-ignore(LLM-07, reason="manual")\n'
             '# topdown-ignore(CANON-02/bogus, reason="manual")\n'
             '# topdown-ignore(reason="wildcard")\n'
-            "def clean_fn(x: int) -> int:\n"
-            "    return x + 1\n"
+            "def clean_fn(q: int) -> int:\n"
+            "    return q + 1\n"
         )
         # Wave 6: Tier-1 rules (CANON-03, LLM-02, LLM-07) now run in-engine, so their unused
         # waivers are reported stale like every other evaluated rule. Unknown categories and the

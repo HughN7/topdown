@@ -169,8 +169,8 @@ class Llm03NamesTests(unittest.TestCase):
         bad_loop = (
             "def list_names(names: list[str]) -> list[str]:\n"
             "    lines: list[str] = []\n"
-            "    for i, n in enumerate(names):\n"
-            '        lines.append(f"{i}: {n}")\n'
+            "    for q, n in enumerate(names):\n"
+            '        lines.append(f"{q}: {n}")\n'
             "    return lines\n"
         )
         self.assertEqual(
@@ -182,7 +182,7 @@ class Llm03NamesTests(unittest.TestCase):
             [(3, "LLM-03", "single-char"), (3, "LLM-03", "single-char")],
         )
         self.assertEqual(
-            _keys(_run("def square(x: int) -> int:\n    return x * x\n", "sc2.py", rules)),
+            _keys(_run("def square(q: int) -> int:\n    return q * q\n", "sc2.py", rules)),
             [(1, "LLM-03", "single-char")],
         )
 
@@ -237,21 +237,33 @@ class Llm03NamesTests(unittest.TestCase):
             (),
         )
         arrow = (
-            "export const double = (value: number) => {\n  return [value].map(x => x * 2);\n};\n"
+            "export const double = (value: number) => {\n"
+            "  return [value].map(q => {\n"
+            "    const doubled = q * 2;\n"
+            "    return doubled;\n"
+            "  });\n"
+            "};\n"
         )
         self.assertEqual(_keys(_run(arrow, "arrow.ts", rules)), [(2, "LLM-03", "single-char")])
 
     def test_typescript_module_scope_callbacks_and_type_only_signatures(self) -> None:
         rules = _rules_of("llm03_names")
-        top_callback = 'const matched = entries.filter((e) => e.value === "search");' + "\n"
+        top_callback = (
+            "const matched = entries.filter((q) => {\n"
+            '  const hit = q.value === "search";\n'
+            "  return hit;\n"
+            "});\n"
+        )
         self.assertEqual(
             _keys(_run(top_callback, "cb_top.ts", rules)), [(1, "LLM-03", "single-char")]
         )
         bare_param = (
             "const names = rows.map(row => row.name);"
             + "\n"
-            + "const firsts = rows.map(f => f);"
-            + "\n"
+            + "const firsts = rows.map(q => {\n"
+            + "  const hit = q;\n"
+            + "  return hit;\n"
+            + "});\n"
         )
         self.assertEqual(_keys(_run(bare_param, "bare.ts", rules)), [(2, "LLM-03", "single-char")])
         self.assertEqual(
@@ -268,8 +280,8 @@ class Llm03NamesTests(unittest.TestCase):
         rust = (
             "impl Worker {\n"
             "    fn run(&self, data: i32) -> i32 {\n"
-            "        let (left, x) = (data, 1);\n"
-            "        left + x\n"
+            "        let (left, q) = (data, 1);\n"
+            "        left + q\n"
             "    }\n"
             "}\n"
         )
@@ -311,7 +323,7 @@ class Llm03NamesTests(unittest.TestCase):
         )
         got = evaluate_parsed_file(parsed, cfg, block_rules=rules)
         self.assertEqual(_keys(got), [(1, "LLM-03", "vague-name")])
-        waived = '# topdown-ignore(LLM-03, reason="math notation")\ndef f(x: int) -> int:\n    return x\n'
+        waived = '# topdown-ignore(LLM-03, reason="math notation")\ndef f(q: int) -> int:\n    return q\n'
         self.assertEqual(_run(waived, "a.py", rules), ())
 
 

@@ -187,11 +187,11 @@ class TestCheckPython(unittest.TestCase):
         bad_loop = (
             "def list_names(names: list[str]) -> list[str]:\n"
             "    lines: list[str] = []\n"
-            "    for i, n in enumerate(names):\n"
-            '        lines.append(f"{i}: {n}")\n'
+            "    for q, n in enumerate(names):\n"
+            '        lines.append(f"{q}: {n}")\n'
             "    return lines\n"
         )
-        bad_param = "def square(x: int) -> int:\n    return x * x\n"
+        bad_param = "def square(q: int) -> int:\n    return q * q\n"
         good_loop = (
             "def list_names(names: list[str]) -> list[str]:\n"
             "    lines: list[str] = []\n"
