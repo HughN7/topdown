@@ -17,7 +17,7 @@ from topdown.core.rules.canon03_walk import (
     text_of,
     violation_at,
 )
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 SPEC = RuleSpec("CANON-03", "state-candidate")
 BOUNDARY_TYPES = FUNCTION_LIKE | frozenset(

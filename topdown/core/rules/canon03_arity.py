@@ -8,7 +8,7 @@ from typing import NamedTuple
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode
 from topdown.core.rules.canon03_walk import block_functions, text_of, violation_at
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 MAX_POSITIONAL = 3
 MAX_TOTAL = 6

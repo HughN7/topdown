@@ -13,7 +13,7 @@ from topdown.core.rules.canon03_walk import (
     violation_at,
 )
 from topdown.core.rules.llm07_markers import branching_message
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 SPEC = RuleSpec("LLM-07", "test-branching")
 

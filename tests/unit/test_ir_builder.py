@@ -197,7 +197,9 @@ class RegistryTests(unittest.TestCase):
         self.block_rules = (BlockRule(RuleSpec("LLM-03", "vague-name"), _flag_rule),)
 
     def test_empty_registry_runs_clean(self) -> None:
-        self.assertEqual(evaluate_parsed_file(self.parsed, _config()), ())
+        self.assertEqual(
+            evaluate_parsed_file(self.parsed, _config(), block_rules=(), file_rules=()), ()
+        )
 
     def test_waived_violation_dropped_and_unwaived_kept(self) -> None:
         result = evaluate_parsed_file(self.parsed, _config(), block_rules=self.block_rules)
@@ -227,7 +229,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_file_rule_runs_once_per_file(self) -> None:
         rules = (FileRule(RuleSpec("CANON-02"), _file_rule),)
-        result = evaluate_parsed_file(self.parsed, _config(), file_rules=rules)
+        result = evaluate_parsed_file(self.parsed, _config(), block_rules=(), file_rules=rules)
         self.assertEqual([(v.rule, v.line) for v in result], [("CANON-02", 1)])
 
     def test_decorated_function_header_waiver(self) -> None:

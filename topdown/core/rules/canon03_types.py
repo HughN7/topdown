@@ -13,7 +13,7 @@ from topdown.core.models import (
 )
 from topdown.core.rules.canon03_measure import collect_type_nodes, measure_type
 from topdown.core.rules.canon03_walk import block_functions, iter_nodes, line_of, violation_at
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 MAX_TUPLE_WIDTH = 3
 MAX_GENERIC_DEPTH = 2

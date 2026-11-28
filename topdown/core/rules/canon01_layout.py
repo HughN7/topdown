@@ -14,7 +14,7 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 
 # [L0] Every CANON-01 Check For One Block (Multi-Tag Findings Come From The IR Itself)

@@ -1,0 +1,205 @@
+"""Typer subcommand handlers (config, init, setup, uninstall, hook, doctor, rules).
+
+Each handler only translates CLI flags into the option records / arguments of the command module
+and raises `typer.Exit` with its exit code; `cli.py` registers them on the app.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import typer
+
+from topdown.shell.assets import run_rules_cli
+from topdown.shell.config_cmd import run_config
+from topdown.shell.doctor import run_doctor
+from topdown.shell.harness_configs import parse_agent_tokens
+from topdown.shell.hook import run_hook_payload
+from topdown.shell.init_cmd import InitOptions, run_init
+from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
+
+EXIT_ERROR = 2
+SCOPES = frozenset({"local", "global"})
+UNINSTALL_SCOPES = frozenset({"local", "global", "all"})
+CONFIG_HELP = "Path to topdown.toml."
+AGENT_HELP = "Harness(es); comma-separated or repeated."
+
+
+# [L0] `topdown config {show,enable,disable,set,reset} [key] [value]`
+def config_command(
+    action: str = typer.Argument(..., help="show | enable | disable | set | reset"),
+    key: str | None = typer.Argument(None, help="Rule id, rule/category, or setting key."),
+    value: str | None = typer.Argument(None, help="Value for `set`."),
+    config: Path | None = typer.Option(None, "--config", help=CONFIG_HELP),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable `show` output."),
+) -> None:
+    """Show or edit the effective topdown.toml (exit 2 on unknown keys or values)."""
+    raise typer.Exit(run_config(action, key, value, config_path=config, as_json=as_json))
+
+
+# [L0] `topdown init [dir]`
+def init_command(
+    target: Path = typer.Argument(Path("."), help="Directory to initialize."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing topdown.toml."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
+    interactive: bool = typer.Option(False, "--interactive", help="Prompt for choices."),
+    yes: bool = typer.Option(False, "--yes", help="Accept defaults (non-interactive)."),
+    write_agents: bool = typer.Option(False, "--write-agents", help="Write the AGENTS.md block."),
+    agents_file: str | None = typer.Option(None, "--agents-file", help="Agents doc file name."),
+    scope: str | None = typer.Option(None, "--scope", help="local | global"),
+    agent: list[str] = typer.Option([], "--agent", help=AGENT_HELP),
+    no_hooks: bool = typer.Option(False, "--no-hooks", help="Skip hook installation."),
+    no_skills: bool = typer.Option(False, "--no-skills", help="Skip skill installation."),
+    home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
+    pure_dirs: list[str] = typer.Option([], "--pure-dirs", help="Pure (no-I/O) dirs, repeatable."),
+    shell_dirs: list[str] = typer.Option([], "--shell-dirs", help="Shell (I/O) dirs, repeatable."),
+) -> None:
+    """Create topdown.toml and optionally wire agent harnesses."""
+    agents, error = _parse_agents(agent)
+    if error is None and scope is not None and scope not in SCOPES:
+        error = f"Invalid --scope value: {scope}"
+    if error is not None:
+        typer.echo(error, err=True)
+        raise typer.Exit(EXIT_ERROR)
+    options = InitOptions(
+        target_dir=target,
+        dry_run=dry_run,
+        force=force,
+        as_json=as_json,
+        interactive=interactive,
+        yes=yes,
+        write_agents=write_agents,
+        agents_file=agents_file,
+        scope=scope,
+        agents=agents,
+        install_hooks=not no_hooks,
+        install_skills=not no_skills,
+        home_dir=home,
+        pure_dirs=tuple(pure_dirs),
+        shell_dirs=tuple(shell_dirs),
+    )
+    raise typer.Exit(run_init(options))
+
+
+# [L0] `topdown setup [dir]`
+def setup_command(
+    target: Path = typer.Argument(Path("."), help="Repository directory."),
+    scope: str | None = typer.Option(None, "--scope", help="local | global"),
+    agent: list[str] = typer.Option([], "--agent", help=AGENT_HELP),
+    no_hooks: bool = typer.Option(False, "--no-hooks", help="Skip hook installation."),
+    no_skills: bool = typer.Option(False, "--no-skills", help="Skip skill installation."),
+    uninstall: bool = typer.Option(False, "--uninstall", help="Remove instead of install."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
+    yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
+    home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
+) -> None:
+    """Install (or with --uninstall remove) harness hooks and skills."""
+    allowed = UNINSTALL_SCOPES if uninstall else SCOPES
+    options, error = _setup_options(target, scope, agent, home, allowed=allowed)
+    if options is None:
+        typer.echo(error, err=True)
+        raise typer.Exit(EXIT_ERROR)
+    options = SetupOptions(
+        target_dir=options.target_dir,
+        home_dir=options.home_dir,
+        scope=options.scope,
+        agents=options.agents,
+        install_hooks=not no_hooks,
+        install_skills=not no_skills,
+        uninstall=uninstall,
+        dry_run=dry_run,
+        yes=yes,
+        as_json=as_json,
+    )
+    runner_fn = run_uninstall if uninstall else run_setup
+    raise typer.Exit(runner_fn(options))
+
+
+# [L0] `topdown uninstall [dir]`
+def uninstall_command(
+    target: Path = typer.Argument(Path("."), help="Repository directory."),
+    scope: str | None = typer.Option(None, "--scope", help="local | global | all"),
+    agent: list[str] = typer.Option([], "--agent", help=AGENT_HELP),
+    keep_agents_block: bool = typer.Option(False, "--keep-agents-block", help="Keep AGENTS block."),
+    remove_config: bool = typer.Option(False, "--remove-config", help="Also delete topdown.toml."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
+    yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
+    home: Path | None = typer.Option(None, "--home", help="Home directory for global scope."),
+) -> None:
+    """Remove Topdown hooks, skills, and managed docs."""
+    base, error = _setup_options(target, scope, agent, home, allowed=UNINSTALL_SCOPES)
+    if base is None:
+        typer.echo(error, err=True)
+        raise typer.Exit(EXIT_ERROR)
+    options = SetupOptions(
+        target_dir=base.target_dir,
+        home_dir=base.home_dir,
+        scope=base.scope,
+        agents=base.agents,
+        uninstall=True,
+        dry_run=dry_run,
+        yes=yes,
+        as_json=as_json,
+        keep_agents_block=keep_agents_block,
+        remove_config=remove_config,
+        full_uninstall=True,
+    )
+    raise typer.Exit(run_uninstall(options))
+
+
+# [L0] `topdown hook [--always]` (reads the harness payload from stdin)
+def hook_command(
+    always: bool = typer.Option(False, "--always", help="Run even without a topdown.toml."),
+) -> None:
+    """Post-edit hook: exit 2 blocks on violations, 0 is silent-safe."""
+    raise typer.Exit(run_hook_payload(always=always))
+
+
+# [L0] `topdown doctor`
+def doctor_command(
+    config: Path | None = typer.Option(None, "--config", help=CONFIG_HELP),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable checks."),
+) -> None:
+    """Check the Python version, tree-sitter grammars, PATH, and config."""
+    raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
+
+
+# [L0] `topdown rules [--list] [<pack> ...]`
+def rules_command(
+    packs: list[str] = typer.Argument(None, help="Rule pack names to print."),
+    list_packs: bool = typer.Option(False, "--list", help="List available rule packs."),
+) -> None:
+    """Print bundled rule packs (default: core/base.md)."""
+    raw_args = ["--list"] if list_packs else []
+    raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))
+
+
+# [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
+def _setup_options(
+    target: Path,
+    scope: str | None,
+    agent: list[str],
+    home: Path | None,
+    *,
+    allowed: frozenset[str] = SCOPES,
+) -> tuple[SetupOptions | None, str | None]:
+    agents, error = _parse_agents(agent)
+    if error is None and scope is not None and scope not in allowed:
+        error = f"Invalid --scope value: {scope}"
+    if error is not None:
+        return None, error
+    return SetupOptions(target, resolve_home_dir(home), scope, agents), None
+
+
+# [L3] Parse Repeated/Comma `--agent` Values (error message on an unsupported name)
+def _parse_agents(raw_agents: list[str]) -> tuple[tuple[str, ...], str | None]:
+    parsed: list[str] = []
+    for raw in raw_agents:
+        tokens = parse_agent_tokens(raw)
+        if tokens is None:
+            return (), f"Unsupported agent value: {raw}"
+        parsed.extend(tokens)
+    return tuple(dict.fromkeys(parsed)), None

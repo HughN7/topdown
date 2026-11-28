@@ -20,7 +20,7 @@ from topdown.core.rules.llm06_private import (
     is_in_decl_spans,
     is_private_function,
 )
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 TODO_MARKER_PATTERN = re.compile(r"\b(?:TODO|FIXME)\b")
 NON_TICKET_PREFIXES = "CANON|LLM|UTF|PEP|ISO|HTTP|RFC|CVE"

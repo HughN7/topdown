@@ -1,16 +1,9 @@
-"""Typer CLI spine: `topdown <paths...>` and `topdown check <paths...>` plus extension points.
-
-Extension points for later lanes:
-  * New check-mode flags (--outline, --xray, --receipt, --baseline, --refactor-plan, ...): add
-    options to `check` and dispatch inside `run_check` before the default violation report.
-  * New subcommands (config, init, setup, hook, doctor): define a function and register it with
-    `@app.command("name")`; the group routes any other first argument to `check`.
-"""
+"""Typer CLI: `topdown <paths...>` / `topdown check` plus the config, init, setup, hook, doctor,
+rules subcommands (handlers live in `cli_commands.py`, check orchestration in `check_run.py`)."""
 
 from __future__ import annotations
 
 import importlib.metadata
-import json
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -18,12 +11,12 @@ import typer
 from typer.core import TyperGroup
 
 import topdown
-from topdown.core.models import Violation, format_rule_label
-from topdown.shell import runner
+from topdown.shell import cli_commands
+from topdown.shell.check_options import EXIT_OK, EXIT_VIOLATIONS, CheckOptions
+from topdown.shell.check_run import run_check
 
 DIST_NAME = "topdown-arch"
 GROUP_FLAGS = frozenset({"--help", "--version"})
-EXIT_OK, EXIT_VIOLATIONS, EXIT_ERROR = 0, 1, 2
 
 
 class DefaultCheckGroup(TyperGroup):
@@ -42,6 +35,17 @@ app = typer.Typer(
     no_args_is_help=True,
     help="Topdown: tree-sitter architecture checker. `topdown <paths...>` equals `topdown check`.",
 )
+
+for _name, _handler in (
+    ("config", cli_commands.config_command),
+    ("init", cli_commands.init_command),
+    ("setup", cli_commands.setup_command),
+    ("uninstall", cli_commands.uninstall_command),
+    ("hook", cli_commands.hook_command),
+    ("doctor", cli_commands.doctor_command),
+    ("rules", cli_commands.rules_command),
+):
+    app.command(_name)(_handler)
 
 
 # [L0] Console-Script And `python -m topdown` Entry Point
@@ -78,38 +82,31 @@ def check(
         "--changed",
         help="Only files changed vs git. Bare --changed = HEAD; use --changed=REF for a ref.",
     ),
+    outline: bool = typer.Option(False, "--outline", help="Per-file function/tier outline."),
+    xray: bool = typer.Option(False, "--xray", help="Per-function async/error/IO signals."),
+    receipt: bool = typer.Option(False, "--receipt", help="Markdown verification receipt."),
+    refactor_plan: bool = typer.Option(False, "--refactor-plan", help="Phased refactor queue."),
+    churn: bool = typer.Option(False, "--churn", help="Rank --refactor-plan by git churn."),
+    baseline: Path | None = typer.Option(None, "--baseline", help="Suppress known violations."),
+    write_baseline: Path | None = typer.Option(
+        None, "--write-baseline", help="Write current violations as a baseline file."
+    ),
 ) -> None:
     """Check source files against Topdown rules (exit 0 clean, 1 violations, 2 errors)."""
-    raise typer.Exit(run_check(paths, as_json=as_json, config_path=config, changed_ref=changed))
-
-
-# [L1] Scan, Evaluate, And Report; Returns The Process Exit Code
-def run_check(
-    paths: Sequence[str], *, as_json: bool, config_path: Path | None, changed_ref: str | None
-) -> int:
-    session, error = runner.scan_paths(paths, config_path=config_path, changed_ref=changed_ref)
-    if session is None:
-        typer.echo(error or "Scan failed.", err=True)
-        return EXIT_ERROR
-    violations = runner.evaluate_session(session)
-    errors = session.parse_errors
-    _emit(violations, errors, as_json=as_json)
-    if errors:
-        return EXIT_ERROR
-    return EXIT_VIOLATIONS if violations else EXIT_OK
-
-
-# [L2] Print Violations (Text Or JSON) And Parse Errors
-def _emit(violations: Sequence[Violation], errors: Sequence[str], *, as_json: bool) -> None:
-    if as_json:
-        typer.echo(json.dumps(_json_payload(violations, errors), indent=2))
-        return
-    for entry in violations:
-        label = format_rule_label(entry.rule, entry.category)
-        typer.echo(f"{entry.path}:{entry.line}: {label} {entry.message}")
-    for message in errors:
-        typer.echo(message, err=True)
-    typer.echo(f"topdown: {len(violations)} violations", err=True)
+    options = CheckOptions(
+        paths=tuple(paths),
+        as_json=as_json,
+        config_path=config,
+        changed_ref=changed,
+        outline=outline,
+        xray=xray,
+        receipt=receipt,
+        refactor_plan=refactor_plan,
+        churn=churn,
+        baseline_path=baseline,
+        write_baseline=write_baseline,
+    )
+    raise typer.Exit(run_check(options))
 
 
 # [L1] Print The Version And Exit When --version Was Passed
@@ -125,22 +122,6 @@ def resolve_version() -> str:
         return importlib.metadata.version(DIST_NAME)
     except importlib.metadata.PackageNotFoundError:
         return topdown.__version__
-
-
-# [L3] JSON Envelope For Violations And Parse Errors
-def _json_payload(violations: Sequence[Violation], errors: Sequence[str]) -> dict[str, object]:
-    rows: list[dict[str, object]] = [
-        {
-            "path": entry.path,
-            "line": entry.line,
-            "rule": entry.rule,
-            "category": entry.category,
-            "message": entry.message,
-            "confidence": entry.confidence,
-        }
-        for entry in violations
-    ]
-    return {"violations": rows, "parse_errors": list(errors)}
 
 
 # [L3] Integer Exit Code Carried By A SystemExit

@@ -60,7 +60,7 @@ def _block_has_l0(block: ParsedBlock) -> bool:
     bounds = block_tier_bounds(block)
     return any(
         block.declared_tags.get(key) == 0
-        or (block.declared_tags.get(key) is None and bounds[key].valid_tiers == ("L0",))
+        or (block.declared_tags.get(key) is None and tuple(bounds[key].valid_tiers) == ("L0",))
         for key in bounds
     )
 

@@ -15,7 +15,7 @@ from topdown.core.models import (
     TreeSitterNode,
     Violation,
 )
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 from topdown.core.specs import LanguageSpec
 
 CC_BRANCH_NODES = frozenset(
@@ -104,14 +104,14 @@ def check_nested_ternary(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
 def collect_cc_hotspots(parsed: ParsedFile, config: TopdownConfig) -> tuple[CcHotspot, ...]:
     limit = config.thresholds.max_complexity
     rows = sorted(
-        (m for m in _measurements(parsed) if m.cc > limit), key=lambda m: (m.line, m.name)
+        (m for m in measure_file_functions(parsed) if m.cc > limit), key=lambda m: (m.line, m.name)
     )
     return tuple(CcHotspot(m.path, m.name, m.line, m.cc) for m in rows)
 
 
 # [L0] Total Complexity Mass (sum of cc * sqrt(sloc)) Of Every Function In The File
 def complexity_mass(parsed: ParsedFile) -> float:
-    return round(sum(m.mass for m in _measurements(parsed)), 2)
+    return round(sum(m.mass for m in measure_file_functions(parsed)), 2)
 
 
 # [L1] Line Of Every Conditional Expression That Contains Another Conditional
@@ -127,7 +127,7 @@ def _nested_ternary_lines(root: TreeSitterNode) -> list[int]:
 
 
 # [L1] Per-Function Complexity For Every Function Of Every Block
-def _measurements(parsed: ParsedFile) -> list[FunctionMeasure]:
+def measure_file_functions(parsed: ParsedFile) -> list[FunctionMeasure]:
     rows: list[FunctionMeasure] = []
     for block in parsed.blocks:
         for entry in (*block.top_functions, *block.member_functions):

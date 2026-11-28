@@ -22,7 +22,7 @@ from topdown.core.rules.canon03_walk import (
     text_of,
     violation_at,
 )
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 SPEC = RuleSpec("CANON-03", "escape-bag")
 SERDE_VALUE_IMPORT = re.compile(r"serde_json::(?:Value\b|\{[^}]*\bValue\b)")

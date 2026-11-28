@@ -11,7 +11,7 @@ from topdown.core.models import (
     TreeSitterNode,
     Violation,
 )
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 STATEMENT_CONTAINERS = frozenset(
     {

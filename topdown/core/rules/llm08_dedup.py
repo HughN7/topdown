@@ -13,7 +13,7 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 from topdown.core.specs import LanguageSpec
 
 MIN_LEAF_BODY_LINES = 6

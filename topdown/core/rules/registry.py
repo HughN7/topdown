@@ -2,42 +2,49 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 from topdown.core.config import TopdownConfig, is_rule_enabled
-from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, RuleSpec, Violation
+from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec, Violation
+from topdown.core.rules import (
+    canon01_layout,
+    canon02_boundaries,
+    canon03_arity,
+    canon03_escape,
+    canon03_state,
+    canon03_types,
+    canon05_complexity,
+    canon05_flow,
+    llm02_errors,
+    llm03_names,
+    llm05_gaming,
+    llm06_debt,
+    llm07_tests,
+    llm08_dedup,
+)
+from topdown.core.rules.rule_types import BlockRule, FileRule
 from topdown.core.rules.suppress import (
     filter_suppressed_with_hits,
     missing_reason_violations,
     stale_waiver_violations,
 )
 
-BlockChecker = Callable[[ParsedBlock, TopdownConfig], RuleOutcome]
-FileChecker = Callable[[ParsedFile, TopdownConfig], RuleOutcome]
-
-
-@dataclass(frozen=True)
-class BlockRule:
-    """A rule evaluated once per ParsedBlock (one per file, or one per Svelte <script>)."""
-
-    spec: RuleSpec
-    check: BlockChecker
-
-
-@dataclass(frozen=True)
-class FileRule:
-    """A rule evaluated once per ParsedFile (cross-block or path-level, e.g. CANON-02)."""
-
-    spec: RuleSpec
-    check: FileChecker
-
-
-# Pattern: each lane's rule module exports its checker functions (and optionally its own
-# BlockRule/FileRule tuples) without touching this file. Only Task 2.1 edits the two tuples
-# below, importing those exports, so parallel lanes never conflict here.
-BLOCK_RULES: tuple[BlockRule, ...] = ()
-FILE_RULES: tuple[FileRule, ...] = ()
+BLOCK_RULES: tuple[BlockRule, ...] = (
+    *canon01_layout.BLOCK_RULES,
+    *canon03_arity.BLOCK_RULES,
+    *canon03_escape.BLOCK_RULES,
+    *canon03_state.BLOCK_RULES,
+    *canon03_types.BLOCK_RULES,
+    *canon05_flow.BLOCK_RULES,
+    *canon05_complexity.BLOCK_RULES,
+    *llm02_errors.BLOCK_RULES,
+    *llm03_names.BLOCK_RULES,
+    *llm05_gaming.BLOCK_RULES,
+    *llm06_debt.BLOCK_RULES,
+    *llm07_tests.BLOCK_RULES,
+    *llm08_dedup.BLOCK_RULES,
+)
+FILE_RULES: tuple[FileRule, ...] = (*canon02_boundaries.FILE_RULES,)
 
 
 # [L0] Run Every Enabled Rule Once, Then Apply CANON-08 Suppression
@@ -50,7 +57,9 @@ def evaluate_parsed_file(
 ) -> tuple[Violation, ...]:
     active_block = _enabled(BLOCK_RULES if block_rules is None else block_rules, config)
     active_file = _enabled(FILE_RULES if file_rules is None else file_rules, config)
-    evaluated = _evaluated_rule_keys([rule.spec for rule in (*active_block, *active_file)])
+    evaluated = _evaluated_rule_keys(
+        [rule.spec for rule in (*active_block, *active_file) if rule.active(config)]
+    )
     kept: list[Violation] = []
     used: set[int] = set()
     for block in parsed.blocks:

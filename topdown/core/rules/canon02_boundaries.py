@@ -13,7 +13,7 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
-from topdown.core.rules.registry import FileRule
+from topdown.core.rules.rule_types import FileRule
 
 SEGMENT_SPLIT = re.compile(r"[/.:\\]+")
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
@@ -143,8 +143,24 @@ def _outside_root(rel_posix: str) -> bool:
     return escaped or DRIVE_PATTERN.match(rel_posix) is not None
 
 
+# [L3] io-import Can Fire Only When pure_dirs Is Declared
+def _io_active(config: TopdownConfig) -> bool:
+    return bool(config.boundaries.pure_dirs)
+
+
+# [L3] shell-import Needs Both pure_dirs And shell_dirs
+def _shell_active(config: TopdownConfig) -> bool:
+    return bool(config.boundaries.pure_dirs) and bool(config.boundaries.shell_dirs)
+
+
+# [L3] unmapped-dir Needs exhaustive_dirs With At Least One Mapped Directory
+def _unmapped_active(config: TopdownConfig) -> bool:
+    cfg = config.boundaries
+    return cfg.exhaustive_dirs and bool((*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs))
+
+
 FILE_RULES: tuple[FileRule, ...] = (
-    FileRule(RuleSpec("CANON-02", "io-import"), check_io_imports),
-    FileRule(RuleSpec("CANON-02", "shell-import"), check_shell_imports),
-    FileRule(RuleSpec("CANON-02", "unmapped-dir"), check_unmapped_dir),
+    FileRule(RuleSpec("CANON-02", "io-import"), check_io_imports, _io_active),
+    FileRule(RuleSpec("CANON-02", "shell-import"), check_shell_imports, _shell_active),
+    FileRule(RuleSpec("CANON-02", "unmapped-dir"), check_unmapped_dir, _unmapped_active),
 )

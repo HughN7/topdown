@@ -6,7 +6,7 @@ from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
 from topdown.core.rules.llm03_bindings import collect_bindings
-from topdown.core.rules.registry import BlockRule
+from topdown.core.rules.rule_types import BlockRule
 
 VAGUE_NOUNS = frozenset({"data", "info", "item", "temp", "result", "handler"})
 EXEMPT_NAMES = frozenset({"_", "self", "cls", "this"})
