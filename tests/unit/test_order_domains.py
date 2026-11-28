@@ -156,6 +156,13 @@ class LifecycleHeadTests(unittest.TestCase):
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
+    def test_typed_self_receiver_is_not_a_constructor(self) -> None:
+        source = (
+            "struct Widget;\nimpl Widget {\n    fn wrap(self: Box<Self>) -> Self {\n"
+            "        *self\n    }\n    fn run(&self) {\n        self.wrap();\n    }\n}\n"
+        )
+        self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
+
 
 class RecursionTests(unittest.TestCase):
     def test_mutual_recursion_ok(self) -> None:
@@ -180,13 +187,43 @@ class DomainExemptionTests(unittest.TestCase):
         )
         self.assertEqual(order_findings(source, "src/lib.rs"), [])
 
-    def test_swift_test_container_domain_exempt(self) -> None:
+    def test_swift_test_member_does_not_exempt_type(self) -> None:
         source = (
             "struct Widget {\n    func helper() {}\n"
             "    func run() {\n        helper()\n    }\n}\n"
             "extension Widget {\n    @Test func checks() {}\n}\n"
         )
+        self.assertEqual(len(order_findings(source, "Widget.swift")), 1)
+
+    def test_swift_xctest_class_exempt(self) -> None:
+        source = (
+            "class WidgetChecks: XCTestCase {\n    func helper() {}\n"
+            "    func run() {\n        helper()\n    }\n}\n"
+        )
         self.assertEqual(order_findings(source, "Widget.swift"), [])
+
+    def test_swift_suite_type_exempt(self) -> None:
+        source = (
+            "@Suite struct WidgetChecks {\n    func helper() {}\n"
+            "    func run() {\n        helper()\n    }\n}\n"
+        )
+        self.assertEqual(order_findings(source, "Widget.swift"), [])
+
+    def test_rust_cfg_test_member_does_not_exempt_type(self) -> None:
+        source = (
+            "struct Widget;\nimpl Widget {\n    fn helper(&self) {}\n"
+            "    fn run(&self) {\n        self.helper();\n    }\n"
+            "    #[cfg(test)]\n    fn fixture(&self) {}\n}\n"
+        )
+        self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
+
+    def test_rust_cfg_test_impl_does_not_exempt_type(self) -> None:
+        source = (
+            "struct Widget;\nimpl Widget {\n    fn helper(&self) {}\n"
+            "    fn run(&self) {\n        self.helper();\n    }\n}\n"
+            "#[cfg(test)]\nimpl Widget {\n    fn make_fixture(&self) {}\n}\n"
+        )
+        self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
     def test_swift_plain_domain_still_flagged(self) -> None:
         source = (

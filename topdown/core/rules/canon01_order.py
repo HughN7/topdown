@@ -3,9 +3,10 @@
 A domain is the free functions of a file, or one type's members: a Python/TS/JS class body, a
 Swift type plus its same-file extensions, or every inherent Rust `impl` block of one type.
 Trait/protocol-impl blocks, lifecycle heads (`lifecycle_names`, and Rust `-> Self` associated
-functions with no receiver), test domains (a type with any test member; every method domain of a
-test-path file) and edges inside a call cycle are exempt, and edges between domains are not
-enforced (spec 7.0.4). Top-level executable statements create no edges.
+functions with no receiver), test items (their members are left out of the domain, so a real test
+container such as an XCTestCase class, a `@Suite` type or a `#[cfg(test)]` mod is exempt whole),
+every method domain of a test-path file, and edges inside a call cycle are exempt, and edges
+between domains are not enforced (spec 7.0.4). Top-level executable statements create no edges.
 """
 
 from __future__ import annotations
@@ -74,19 +75,15 @@ def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violatio
     return found
 
 
-# [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Non-Test Type
+# [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Type
 def order_domains(block: ParsedBlock) -> tuple[OrderDomain, ...]:
     free = OrderDomain(FREE_DOMAIN, tuple(block.top_functions))
     grouped: dict[tuple[str, int], list[FunctionEntry]] = {}
     for entry in block.member_functions:
         key = _domain_key(block, entry)
-        if key is not None:
+        if key is not None and not is_test_item(block, entry):
             grouped.setdefault(key, []).append(entry)
-    typed = [
-        OrderDomain(key[0], tuple(members))
-        for key, members in grouped.items()
-        if not any(is_test_item(block, member) for member in members)
-    ]
+    typed = [OrderDomain(key[0], tuple(members)) for key, members in grouped.items()]
     return (free, *typed)
 
 
@@ -130,7 +127,11 @@ def _is_rust_constructor(block: ParsedBlock, entry: FunctionEntry) -> bool:
     parameters = entry.node.child_by_field_name("parameters")
     if return_type is None or parameters is None or return_type.text != b"Self":
         return False
-    return not any(child.type == "self_parameter" for child in parameters.named_children)
+    for child in parameters.named_children:
+        pattern = child.child_by_field_name("pattern")
+        if child.type == "self_parameter" or (pattern is not None and pattern.type == "self"):
+            return False
+    return True
 
 
 # [L1] Drop Edges Inside A Call Cycle: Recursion And Mutual Recursion Create No Order Findings
