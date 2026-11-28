@@ -12,7 +12,7 @@ This repository develops **Topdown** and strictly dogfoods every rule on its own
 ## Maintenance & Repository Invariants
 
 - **Unified Package (see [`CONTRIBUTING.md`](CONTRIBUTING.md)):** `topdown/` is the single home for all rules, checks, and CLI workflows (`check`, `config`, `init`, `setup`, `uninstall`, `hook`, `doctor`, `rules`). `topdown/core/` is pure (no I/O); `topdown/shell/` owns filesystem, git, and harness I/O. There are no standalone per-language scripts.
-- **Dogfooding:** `topdown/` holds zero `topdown-ignore` waivers, zero import cycles, and no `CC > 10` hotspots, and every module stays within `450` code lines or `15` functions (hard OR ceiling).
+- **Dogfooding:** `topdown/` holds zero `topdown-ignore` waivers, zero import cycles, and no cognitive-complexity hotspots above `15`, and every module stays within `450` code lines or `15` functions (hard OR ceiling).
 - **Zero External-Codebase Assumptions:** Keep cross-file `CANON-02` boundary checks strictly opt-in via `topdown.toml` (`pure_dirs`), and keep `L1–L3` exception guidance in docs rather than hard AST bans.
 - **Docs Line Budgets:** `core/base.md <= 50` lines; `core/base.md + any 1 language pack + any 1 zone <= 150` lines.
 - **Pre-Edit Layout:** Inspect existing module structure with `--outline` before adding helpers to avoid `LLM-08` duplicates.

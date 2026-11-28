@@ -31,7 +31,7 @@ All checkers live in the unified `topdown/` package, with one tree-sitter backen
 - **New language:** add a `LanguageSpec` entry in `topdown/core/specs.py` (function, call, and comment node types enable `[L0..L3]` tier verification and `--outline`) plus the grammar wheel in `pyproject.toml` and a test case.
 - **AST-only call graphs:** structural passes (`--outline`, `[L0..L3]` verification, `LLM-08`, nested generic types) must come from the parsed tree; never guess call graphs or duplicate skeletons from regex or brace heuristics. Topdown never rewrites source (`--fix` was removed).
 - **Contiguous header rule:** `topdown-ignore` and `[L0..L3]` signposts stack above a declaration across leading comments, doc comments, and attributes/decorators uniformly for every language.
-- **Self-check gates:** `topdown/` keeps zero violations, zero `topdown-ignore` waivers, zero import cycles, no `CC > 10` hotspots, and every module at `450` code lines or `15` functions at most.
+- **Self-check gates:** `topdown/` keeps zero violations, zero `topdown-ignore` waivers, zero import cycles, no cognitive-complexity hotspots above `15`, and every module at `450` code lines or `15` functions at most.
 - Add idiomatic zero-waiver cases in `tests/positive_witness/`.
 - **Dogfood everything before opening a PR** (using `python3`, or `.venv/bin/python` / `.venv\Scripts\python.exe` on Windows, after `pip install -e ".[dev]"`):
 
