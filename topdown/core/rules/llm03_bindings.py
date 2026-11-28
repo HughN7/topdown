@@ -10,6 +10,7 @@ from topdown.core.rules.canon03_walk import iter_nodes
 Binding = tuple[TreeSitterNode, bool]
 Collector = Callable[[TreeSitterNode], list[Binding]]
 LEAF_TYPES = frozenset({"identifier", "shorthand_property_identifier_pattern", "simple_identifier"})
+SPLATS = frozenset({"list_splat_pattern", "dictionary_splat_pattern"})
 PASS_THROUGH = frozenset(
     {
         "pattern_list",
@@ -109,6 +110,8 @@ def _go_bindings(node: TreeSitterNode) -> list[Binding]:
 
 # [L2] Identifier Naming One Python Parameter Child
 def _python_param(child: TreeSitterNode) -> list[TreeSitterNode]:
+    if child.type in SPLATS or any(kid.type in SPLATS for kid in child.named_children[:1]):
+        return []
     if child.type in {"default_parameter", "typed_default_parameter"}:
         return _pattern_idents(child.child_by_field_name("name"))
     if child.type == "typed_parameter":

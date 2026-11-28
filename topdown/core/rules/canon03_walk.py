@@ -19,6 +19,7 @@ from topdown.core.models import (
 
 Confidence = Literal["structural", "review-candidate"]
 NO_OUTCOME = RuleOutcome((), frozenset())
+ARROW_TYPES = frozenset({"arrow_function", "function_expression"})
 WRAPPER_TYPES = frozenset({"decorated_definition", "export_statement"})
 FUNCTION_LIKE = frozenset(
     {
@@ -78,10 +79,40 @@ def scope_waiver_line(
     return None
 
 
-# [L3] Top-Level And Member Function Entries In Source Order
+# [L2] Top-Level, Member, And Expression-Bodied Const-Arrow Entries In Source Order
 def block_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
-    merged = (*block.top_functions, *block.member_functions)
+    known = {entry.node.start_byte for entry in (*block.top_functions, *block.member_functions)}
+    extra = [entry for entry in _expression_arrows(block) if entry.node.start_byte not in known]
+    merged = (*block.top_functions, *block.member_functions, *extra)
     return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
+
+
+# [L3] Entries For `export? const name = (...) => expr` declarations the IR skips
+def _expression_arrows(block: ParsedBlock) -> list[FunctionEntry]:
+    if block.spec.name not in {"typescript", "tsx", "javascript"}:
+        return []
+    decls = [
+        inner
+        for top in block.root_node.named_children
+        for inner in ([*top.named_children, top] if top.type == "export_statement" else [top])
+        if inner.type == "lexical_declaration"
+    ]
+    declarators = [kid for decl in decls for kid in decl.named_children]
+    pairs = [
+        (item, item.child_by_field_name("name"), item.child_by_field_name("value"))
+        for item in declarators
+    ]
+    return [
+        FunctionEntry(
+            name=node_text(block.source_bytes, name),
+            node=value,
+            start_line=declarator.start_point[0] + 1,
+            end_line=value.end_point[0] + 1,
+            outer_start_line=(declarator.parent or declarator).start_point[0] + 1,
+        )
+        for declarator, name, value in pairs
+        if name is not None and value is not None and value.type in ARROW_TYPES
+    ]
 
 
 # [L3] Pre-Order Iteration Over A Node And Its Named Descendants

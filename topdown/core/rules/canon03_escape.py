@@ -118,7 +118,8 @@ def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if name == "Any":
         return True
     parent = node.parent
-    is_base = parent is not None and parent.type == "generic_type"
+    owner = parent.parent if parent is not None and parent.type == "attribute" else parent
+    is_base = owner is not None and owner.type in {"generic_type", "subscript"}
     return name in PY_BARE_MAPS and not is_base
 
 

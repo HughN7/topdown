@@ -1047,5 +1047,29 @@ class LegacyOracleExtrasTests(unittest.TestCase):
         self.assertEqual([entry.category for entry in got], ["stale-waiver"])
 
 
+class ExpressionArrowTests(unittest.TestCase):
+    def test_expression_bodied_const_arrow_is_scanned_without_duplicates(self) -> None:
+        escape = _rules_of("canon03_escape")
+        names = _rules_of("llm03_names")
+        expr = "export const f = (data: any) => data;\n"
+        self.assertEqual([entry.line for entry in _run(expr, "a.ts", escape)], [1])
+        self.assertEqual(_keys(_run(expr, "a.ts", names)), [(1, "LLM-03", "vague-name")])
+        clean = "export const f = (value: number): number => value;\n"
+        self.assertEqual(_run(clean, "a.ts", (*escape, *names)), ())
+        block_body = "export const f = (data: any) => {\n  return data;\n};\n"
+        self.assertEqual(len(_run(block_body, "a.ts", escape)), 1)
+        self.assertEqual(len(_run(block_body, "a.ts", names)), 1)
+
+    def test_typing_dict_and_splat_params(self) -> None:
+        escape = _rules_of("canon03_escape")
+        names = _rules_of("llm03_names")
+        ok = "import typing\n\ndef f(a_map: typing.Dict[str, int]) -> int:\n    return 1\n"
+        bad = "import typing\n\ndef f(a_map: typing.Dict[str, typing.Any]) -> int:\n    return 1\n"
+        self.assertEqual(_run(ok, "a.py", escape), ())
+        self.assertEqual(len(_run(bad, "a.py", escape)), 1)
+        splat = "def f(*a, **k) -> int:\n    return 1\n"
+        self.assertEqual(_run(splat, "a.py", names), ())
+
+
 if __name__ == "__main__":
     unittest.main()
