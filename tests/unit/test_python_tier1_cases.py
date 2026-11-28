@@ -1097,7 +1097,8 @@ class TestCheckPython(unittest.TestCase):
         llm05 = [
             v for v in check_python.check_source(packed, "src/packed.py") if v.rule == "LLM-05"
         ]
-        self.assertEqual(len(llm05), 2, msg=str(llm05))
+        # Only `first = 1; second = 2` is packed; the ternary pair is an expression.
+        self.assertEqual(len(llm05), 1, msg=str(llm05))
 
     def test_violation_metadata_rendering_and_category_waivers(self) -> None:
         default_v = Violation("app.py", 1, "CANON-01", "msg")

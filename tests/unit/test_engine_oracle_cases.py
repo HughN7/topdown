@@ -1601,8 +1601,9 @@ class TestUniversalEngine(unittest.TestCase):
             "    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n"
             "    return first + second + pair[0]\n"
         )
+        # The ternary pair on the third line is an expression, not packed statements: one hit.
         llm05 = [v for v in analyze_source(packed, "src/packed.py") if v.rule == "LLM-05"]
-        self.assertEqual(len(llm05), 2, msg=str(llm05))
+        self.assertEqual(len(llm05), 1, msg=str(llm05))
 
         rust_inline_attr = "#[inline] pub fn fast() -> i64 {\n    1\n}\n"
         self.assertEqual(

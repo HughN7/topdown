@@ -1045,7 +1045,8 @@ test("CANON-01 module size ceiling, preamble waiver, and LLM-05 horizontal packi
     "}",
   ].join("\n");
   if (tsMod) {
-    assert.equal(mod.checkSourceAll(packed, "src/packed.ts", tsMod).filter((v) => v.rule === "LLM-05").length, 2);
+    // Only `let total = 0; total += 1;` is packing; the ternary pair is an expression, not a statement.
+    assert.equal(mod.checkSourceAll(packed, "src/packed.ts", tsMod).filter((v) => v.rule === "LLM-05").length, 1);
   }
 });
 

@@ -255,9 +255,11 @@ class Llm05GamingTests(unittest.TestCase):
         packed = run("a = 1; b = 2\n")
         self.assertEqual(keys(packed), ["LLM-05/line-packing"])
         self.assertIn("Multiple statements packed", packed[0].message)
-        cond = run("x = (1 if a else 2) + (3 if b else 4)\n")
-        self.assertEqual(keys(cond), ["LLM-05/line-packing"])
-        self.assertIn("2 inline conditionals", cond[0].message)
+        # Ternary expressions are not statements, so two on one line are not packing.
+        self.assertEqual(run("x = (1 if a else 2) + (3 if b else 4)\n"), [])
+        inline = run("def f(a):\n    if a: return 1\n    return 0\n")
+        self.assertEqual(keys(inline), ["LLM-05/line-packing"])
+        self.assertIn("Inline conditional body", inline[0].message)
 
     def test_packing_toggle(self) -> None:
         config = TopdownConfig(rules=RuleConfig({"LLM-05": False}))
