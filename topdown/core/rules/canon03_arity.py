@@ -18,6 +18,8 @@ WAIVER_HINT = (
 )
 PY_KEYWORD_STARTERS = frozenset({"keyword_separator", "list_splat_pattern"})
 PY_IMPLICIT_FIRST = frozenset({"self", "cls"})
+CLI_DECORATOR_ATTRS = frozenset({"command", "callback", "group"})
+CLI_DECORATOR_PACKAGE = "click"
 PY_ADVICE = {
     "positional": "use keyword-only '*' or named inputs",
     "total": "group inputs into a frozen dataclass or named structure",
@@ -36,6 +38,8 @@ class ArityCount(NamedTuple):
 def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     found = []
     for entry in block_functions(block):
+        if _is_cli_command(block, entry):
+            continue
         count = _count_parameters(block, entry.node)
         for kind, size, limit in _exceeded(block, count):
             found.append(
@@ -48,6 +52,28 @@ def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
                 )
             )
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L2] Python Function Registered As A CLI Command (Framework-Mandated Parameter Surface)
+# Matches `@<obj>.command|callback|group[(...)]` on any object and any `@click.<attr>[(...)]`.
+def _is_cli_command(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    wrapper = entry.node.parent
+    if block.spec.name != "python" or wrapper is None or wrapper.type != "decorated_definition":
+        return False
+    return any(
+        _is_cli_decorator(text_of(block, deco.named_children[0]))
+        for deco in wrapper.named_children
+        if deco.type == "decorator" and deco.named_children
+    )
+
+
+# [L3] Decorator Expression Text Names A CLI Registration (`app.command()`, `click.option(..)`)
+def _is_cli_decorator(expression: str) -> bool:
+    head = expression.split("(", 1)[0].strip()
+    owner, _, attr = head.rpartition(".")
+    if not owner:
+        return False
+    return attr in CLI_DECORATOR_ATTRS or owner.split(".")[0] == CLI_DECORATOR_PACKAGE
 
 
 # [L2] Which Limits (kind, count, limit) A Parameter Count Exceeds

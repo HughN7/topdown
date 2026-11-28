@@ -410,6 +410,32 @@ class Canon03ArityTests(unittest.TestCase):
         )
         self.assertEqual(_run(splat, "splat.py", rules), ())
 
+    def test_cli_command_decorators_exempt_framework_surface(self) -> None:
+        rules = _rules_of("canon03_arity")
+        params = ", ".join(f"p{i}: int" for i in range(11))
+        for decorator in (
+            "@app.command()",
+            "@app.command",
+            '@app.command("run")',
+            "@app.callback()",
+            "@cli.group()",
+            "@click.command()",
+            "@click.group",
+            '@click.option("--x")',
+            "@click.pass_context",
+        ):
+            source = f"{decorator}\ndef cmd({params}) -> int:\n    return p0\n"
+            self.assertEqual(_run(source, "cli.py", rules), (), decorator)
+        bare = f"def cmd({params}) -> int:\n    return p0\n"
+        self.assertEqual(
+            [(v.rule, v.category) for v in _run(bare, "plain.py", rules)],
+            [("CANON-03", "arity"), ("CANON-03", "arity")],
+        )
+        unrelated = f"@functools.cache\ndef cmd({params}) -> int:\n    return p0\n"
+        self.assertEqual(len(_run(unrelated, "other.py", rules)), 2)
+        stacked = f"@staticmethod\n@app.command()\ndef cmd({params}) -> int:\n    return p0\n"
+        self.assertEqual(_run(stacked, "stack.py", rules), ())
+
     def test_waiver_is_category_scoped(self) -> None:
         rules = _rules_of("canon03_arity")
         waived = (
