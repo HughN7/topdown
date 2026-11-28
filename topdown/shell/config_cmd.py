@@ -1,0 +1,93 @@
+"""`topdown config show|enable|disable|set|reset`: deterministic topdown.toml editing."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from topdown.core.config import TopdownConfig, mutate_rule_config
+from topdown.shell.runner import CONFIG_FILENAME, find_config_path, load_effective_config
+
+ACTIONS = ("show", "enable", "disable", "set", "reset")
+USAGE = (
+    "Usage: topdown config show [--json] | enable <rule> | disable <rule> | "
+    "set <key> <value> | reset <rule>"
+)
+
+
+# [L0] Entry Point: Returns The Process Exit Code (0 ok, 2 usage/validation errors)
+def run_config(
+    action: str,
+    key: str | None = None,
+    value: str | None = None,
+    *,
+    config_path: Path | None = None,
+    as_json: bool = False,
+) -> int:
+    if action not in ACTIONS:
+        print(f"Unknown config action '{action}'. {USAGE}", file=sys.stderr)
+        return 2
+    if action == "show":
+        return show_config(config_path, as_json=as_json)
+    if key is None or (action == "set" and value is None):
+        print(USAGE, file=sys.stderr)
+        return 2
+    return edit_config(action, key, value, config_path)
+
+
+# [L1] Print The Effective Merged Config (Defaults + topdown.toml Overrides)
+def show_config(config_path: Path | None, *, as_json: bool) -> int:
+    config, error = load_effective_config(Path.cwd(), config_path)
+    if error is not None:
+        print(error, file=sys.stderr)
+        return 2
+    source = config_path or find_config_path(Path.cwd())
+    payload = config_payload(config, source)
+    print(json.dumps(payload, indent=2) if as_json else format_config_text(payload))
+    return 0
+
+
+# [L1] Apply One Mutation To topdown.toml (Unknown Rule/Key Exits 2 Without Writing)
+def edit_config(action: str, key: str, value: str | None, config_path: Path | None) -> int:
+    target = config_path or find_config_path(Path.cwd()) or Path.cwd() / CONFIG_FILENAME
+    try:
+        current = target.read_text(encoding="utf-8") if target.is_file() else ""
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"Cannot read {target}: {exc}", file=sys.stderr)
+        return 2
+    updated, error = mutate_rule_config(current, action=action, key=key, value=value)
+    if updated is None:
+        print(error or "Config update failed.", file=sys.stderr)
+        return 2
+    if updated != current:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(updated, encoding="utf-8")
+    print(f"topdown config {action} {key}{f' {value}' if value else ''}: {target}")
+    return 0
+
+
+# [L3] JSON-Ready Snapshot Of The Effective Config
+def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, object]:
+    return {
+        "config_path": str(source) if source is not None else None,
+        "root": config.root_posix,
+        "rules": dict(config.rules.overrides),
+        "thresholds": asdict(config.thresholds),
+        "boundaries": asdict(config.boundaries),
+        "exclude_dirs": list(config.exclude_dirs),
+    }
+
+
+# [L3] Human-Readable Rendering Of config_payload
+def format_config_text(payload: dict[str, object]) -> str:
+    lines = [f"Topdown config ({payload['config_path'] or 'defaults: no topdown.toml found'})"]
+    for section in ("rules", "thresholds", "boundaries"):
+        table = payload[section]
+        note = "  (none set: every rule is ON)" if section == "rules" and not table else ""
+        lines.append(f"[{section}]{note}")
+        if isinstance(table, dict):
+            lines.extend(f"  {name} = {json.dumps(setting)}" for name, setting in table.items())
+    lines.append(f"exclude_dirs = {json.dumps(payload['exclude_dirs'])}")
+    return "\n".join(lines)

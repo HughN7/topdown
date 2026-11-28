@@ -1,0 +1,75 @@
+"""Interactive TTY prompts for `topdown setup` and `topdown uninstall`."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+from topdown.shell.assets import SKILL_NAMES
+from topdown.shell.harness_configs import SUPPORTED_AGENTS, topdown_path_warning
+from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
+from topdown.shell.setup_support import SetupOptions, detect_harnesses
+
+AGENT_CHOICES: tuple[tuple[str, str], ...] = (
+    ("antigravity", "Antigravity"),
+    ("claude", "Claude Code"),
+    ("cursor", "Cursor"),
+    ("generic", "Generic AGENTS.md (skills only)"),
+)
+SKILLS_PROMPT = f"Install Topdown skills ({', '.join(SKILL_NAMES)})?"
+
+
+# [L3] Interactive Prompts For Harness, Scope, Hooks, And Skills
+def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOptions | None:
+    detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
+    agents = ask_checkbox("Select harnesses to configure:", AGENT_CHOICES, defaults=detected)
+    if not agents:
+        print("Setup cancelled; no changes made.")
+        return None
+    warning = topdown_path_warning()
+    if warning is not None:
+        print(warning)
+    print(
+        "Global hooks stay silent in repositories without topdown.toml; "
+        "you can re-run topdown setup anytime to add global or local targets."
+    )
+    scope_choices = (
+        ("local", f"Project local ({repo_root})"),
+        ("global", f"User global ({options.home_dir})"),
+    )
+    scope = ask_select("Select installation scope:", scope_choices, default="local")
+    hooks = ask_confirm("Install Topdown PostToolUse hooks?") if options.install_hooks else False
+    skills = ask_confirm(SKILLS_PROMPT) if options.install_skills else False
+    if scope is None or hooks is None or skills is None or not (hooks or skills):
+        print("Setup cancelled; no changes made.")
+        return None
+    return replace(
+        options,
+        target_dir=repo_root,
+        scope=scope,
+        agents=agents,
+        install_hooks=hooks,
+        install_skills=skills,
+    )
+
+
+# [L3] Interactive Prompts For Uninstall Scope, Harnesses, And Confirmation
+def prompt_interactive_uninstall(options: SetupOptions, repo_root: Path) -> SetupOptions | None:
+    scope_choices = (
+        ("all", "All (local + global)"),
+        ("local", f"Project local ({repo_root})"),
+        ("global", f"User global ({options.home_dir})"),
+    )
+    scope = ask_select("Select uninstall scope:", scope_choices, default="all")
+    agents = None
+    if scope is not None:
+        agents = ask_checkbox(
+            "Select harnesses to uninstall:", AGENT_CHOICES, defaults=SUPPORTED_AGENTS
+        )
+    confirmed = bool(agents) and ask_confirm(
+        f"Remove Topdown hooks/skills for {', '.join(agents or ())} ({scope})?", default=False
+    )
+    if not confirmed or agents is None or scope is None:
+        print("Uninstall cancelled; no changes made.")
+        return None
+    return replace(options, target_dir=repo_root, scope=scope, agents=agents)
