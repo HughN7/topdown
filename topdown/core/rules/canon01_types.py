@@ -6,8 +6,10 @@ same-file `extension <Name>`; a Rust struct/enum/union with every same-file `imp
 (warn, never promoted). Nested named types are separate units and their lines are subtracted from
 the parent; inline test blocks are excluded; decorator/attribute lines and Python docstrings are
 not counted, as in the function band. Qualified Swift extensions (`extension Outer.Inner`) aggregate
-into the nested `Outer.Inner`. Types with no non-test function members are exempt; this includes
-XCTest-style classes whose functions are all test items (deliberate ruling, fix round 1).
+into the nested `Outer.Inner`. Types with no non-test function members are exempt. Controller
+ruling (fix round 2): a test container (XCTestCase subclass, `@Suite` type, Rust `#[cfg(test)]`
+mod) is exempt entirely, helpers included. A waiver may sit above a type's attribute or decorator
+lines or between them and the keyword, as for functions.
 Pure: no I/O.
 """
 
@@ -124,7 +126,7 @@ def collect_type_units(block: ParsedBlock) -> tuple[TypeUnit, ...]:
     )
 
 
-# [L1] Declaration Span Of Each Type Unit (Line To End); Waiver Headers Attach Above It
+# [L1] Declaration Span Of Each Type Unit: Node Start (Outer), Keyword Line (Start), End Line
 def type_declaration_spans(block: ParsedBlock) -> tuple[OverloadSpan, ...]:
     if block.spec.name not in TYPE_LANGUAGES:
         return ()
@@ -132,8 +134,17 @@ def type_declaration_spans(block: ParsedBlock) -> tuple[OverloadSpan, ...]:
     for role, named in _type_nodes(block):
         line = named.node.start_point[0] + 1
         if role == "decl" and line not in block.cfg_test_lines:
-            spans.append(OverloadSpan(line, line, named.node.end_point[0] + 1))
+            keyword = _keyword_line(named.node)
+            spans.append(OverloadSpan(line, keyword, named.node.end_point[0] + 1))
     return tuple(spans)
+
+
+# [L3] 1-Based Line Of A Declaration's Keyword (Swift) Or Name, Past Attribute Lines In The Node
+def _keyword_line(node: TreeSitterNode) -> int:
+    anchor = node.child_by_field_name("declaration_kind")
+    if anchor is None:
+        anchor = node.child_by_field_name("name")
+    return node.start_point[0] + 1 if anchor is None else anchor.start_point[0] + 1
 
 
 # [L2] Declarations And Same-File Extensions/impls In Source Order (Nested Ones Included)

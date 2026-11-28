@@ -14,6 +14,7 @@ from ._oracle import check_source
 
 DEFAULT = TopdownConfig()
 WAIVER = '# topdown-ignore(CANON-01/type-lines, reason="generated table")\n'
+SLASH_WAIVER = '// topdown-ignore(CANON-01/type-lines, reason="generated table")\n'
 _TYPE_BAND_KEYS = frozenset(
     {"CANON-01/type-lines", "CANON-01/type-target", "CANON-08/stale-waiver"}
 )
@@ -37,13 +38,29 @@ def _rust_impl(name: str, consts: int, trait: str | None = None) -> str:
     return "\n".join([head, "    fn get(&self) -> u8 {", "        self.a", "    }", body, "}"])
 
 
-def _big_python_class(header: str) -> str:
+def _big_python_class(header: str, body_lines: int = 520) -> str:
     body = "class Big:\n    def run(self) -> int:\n        return 1\n"
-    return header + body + _lines("    y{i} = {i}", 520) + "\n"
+    return header + body + _lines("    y{i} = {i}", body_lines) + "\n"
 
 
 def _big_rust_struct(header: str) -> str:
     return header + "pub struct Big {\n    a: u8,\n}\n" + _rust_impl("Big", 800) + "\n"
+
+
+def _big_swift_class(prefix: str) -> str:
+    # prefix holds the attribute and waiver lines that sit above the `public struct` line
+    body = "public struct Big {\n    func get() -> Int {\n        1\n    }\n"
+    return prefix + body + _lines("    static let v{i} = {i}", 520) + "\n}\n"
+
+
+def _big_ts_class(prefix: str) -> str:
+    # prefix holds the decorator and waiver lines that sit above the `class` line
+    body = "class Big {\n  label() {\n    return 1;\n  }\n"
+    return prefix + body + _lines("  y{i} = {i};", 520) + "\n}\n"
+
+
+def _unit_code_lines(source: str, path: str) -> list[int]:
+    return [unit.code_lines for unit in collect_type_units(_block(source, path))]
 
 
 def _type_band_keys(source: str, path: str) -> list[str]:
@@ -138,6 +155,37 @@ class TypeBandTests(unittest.TestCase):
         found = _found(plain, "Sources/Big.swift")
         self.assertEqual([entry.category for entry in found], ["type-lines"])
 
+    def test_xctest_helper_keeps_class_exempt(self) -> None:
+        # Controller ruling (fix round 2): every function of an XCTestCase subclass is a test item,
+        # helpers included, so the class has no member functions and stays exempt
+        props = _lines("    let v{i} = {i}", 520)
+        source = (
+            f"final class Big: XCTestCase {{\n{props}\n"
+            "    func makeSut() -> Int {\n        1\n    }\n"
+            "    func testA() {\n        _ = 0\n    }\n}\n"
+        )
+        self.assertEqual(_type_band_keys(source, "Sources/Big.swift"), [])
+        units = collect_type_units(_block(source, "Sources/Big.swift"))
+        self.assertEqual([unit.has_functions for unit in units], [False])
+
+    def test_attribute_lines_are_not_counted_as_type_code(self) -> None:
+        # Rust #[derive], Swift @MainActor and a TS decorator are attribute lines, never code.
+        # Each count must equal the count of the same type without its attribute line.
+        rust = "pub struct Big {\n    a: u8,\n}\n" + _rust_impl("Big", 5) + "\n"
+        swift = "struct Big {\n    func get() -> Int {\n        1\n    }\n"
+        swift += _lines("    static let v{i} = {i}", 5) + "\n}\n"
+        ts = "class Big {\n  label() {\n    return 1;\n  }\n"
+        ts += _lines("  y{i} = {i};", 5) + "\n}\n"
+        cases = (
+            ("src/big.rs", "#[derive(Debug)]\n", rust, 13),
+            ("Sources/Big.swift", "@MainActor\n", swift, 10),
+            ("src/big.ts", "@Dec()\n", ts, 10),
+        )
+        for path, attribute, plain, expected in cases:
+            with self.subTest(path=path):
+                self.assertEqual(_unit_code_lines(plain, path), [expected])
+                self.assertEqual(_unit_code_lines(attribute + plain, path), [expected])
+
     def test_inline_test_block_excluded(self) -> None:
         source = (
             "#[cfg(test)]\nmod tests {\n    pub struct Big {\n        a: u8,\n    }\n"
@@ -195,6 +243,10 @@ class TypeBandWaiverPlacementTests(unittest.TestCase):
         self.assertEqual(
             _type_band_keys(_big_rust_struct(""), "src/big.rs"), ["CANON-01/type-lines"]
         )
+        self.assertEqual(
+            _type_band_keys(_big_swift_class(""), "Sources/Big.swift"), ["CANON-01/type-lines"]
+        )
+        self.assertEqual(_type_band_keys(_big_ts_class(""), "src/big.ts"), ["CANON-01/type-lines"])
 
     def test_waiver_directly_above_class_is_honored(self) -> None:
         self.assertEqual(_type_band_keys(_big_python_class(WAIVER), "pkg/big.py"), [])
@@ -212,6 +264,29 @@ class TypeBandWaiverPlacementTests(unittest.TestCase):
         header = '// topdown-ignore(CANON-01/type-lines, reason="generated table")\n'
         header += "#[derive(Debug)]\n"
         self.assertEqual(_type_band_keys(_big_rust_struct(header), "src/big.rs"), [])
+
+    def test_type_target_waiver_covers_350_line_class(self) -> None:
+        waiver = '# topdown-ignore(CANON-01/type-target, reason="generated table")\n'
+        self.assertEqual(
+            _type_band_keys(_big_python_class("", 350), "pkg/big.py"), ["CANON-01/type-target"]
+        )
+        self.assertEqual(_type_band_keys(_big_python_class(waiver, 350), "pkg/big.py"), [])
+
+    def test_swift_waiver_above_attribute_is_honored(self) -> None:
+        source = _big_swift_class(SLASH_WAIVER + "@frozen\n")
+        self.assertEqual(_type_band_keys(source, "Sources/Big.swift"), [])
+
+    def test_swift_waiver_between_attribute_and_keyword_is_honored(self) -> None:
+        source = _big_swift_class("@frozen\n" + SLASH_WAIVER)
+        self.assertEqual(_type_band_keys(source, "Sources/Big.swift"), [])
+
+    def test_ts_waiver_above_decorator_is_honored(self) -> None:
+        source = _big_ts_class(SLASH_WAIVER + "@Dec()\n")
+        self.assertEqual(_type_band_keys(source, "src/big.ts"), [])
+
+    def test_ts_waiver_between_decorator_and_class_is_honored(self) -> None:
+        source = _big_ts_class("@Dec()\n" + SLASH_WAIVER)
+        self.assertEqual(_type_band_keys(source, "src/big.ts"), [])
 
 
 if __name__ == "__main__":

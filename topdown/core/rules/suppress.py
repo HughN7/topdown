@@ -112,17 +112,16 @@ def _span_headers(
     ]
     ends = [span.end_line for span in spans] + [span.end_line for span in type_spans]
     for span in type_spans:
-        prev_end = max((end for end in ends if end < span.start_line), default=0)
+        prev_end = max((end for end in ends if end < span.outer_start_line), default=0)
         lines = collect_contiguous_header_lines(
             block.raw_lines,
-            span.start_line,
+            span.outer_start_line,
             prev_end_line=prev_end,
             comment_lines=block.comment_lines,
             lang_name=block.spec.name,
         )
-        spans.append(
-            SpanHeader(span.start_line, span.start_line, frozenset(lines | {span.start_line}))
-        )
+        header = lines | set(range(span.outer_start_line, span.start_line + 1))
+        spans.append(SpanHeader(span.outer_start_line, span.outer_start_line, frozenset(header)))
     return spans
 
 
