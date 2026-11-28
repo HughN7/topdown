@@ -10,7 +10,8 @@ language. TypeScript, TSX, JavaScript and Svelte scripts share one grammar famil
 - LOOP and CATCH: +1, plus nesting. JUMP: a goto always counts +1; LABELED_JUMP only when it names
   a label (see LABEL_NODES).
 - BOOL_OP: +1 per run of one short-circuit operator (BOOL_OPERATORS filters the node type).
-- NESTING_SCOPE: costs nothing but deepens nesting for its contents (closures, lambdas).
+- NESTING_SCOPE: costs nothing but deepens nesting for its contents (closures, lambdas). A trailing
+  closure in a result-builder scope is the exception: no nesting (see is_trailing_closure).
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import Enum
 from types import MappingProxyType
+
+from topdown.core.ts_node import TreeSitterNode
 
 
 class Role(Enum):
@@ -151,6 +154,13 @@ LABEL_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
+# Node types that hold a trailing closure: the closure follows a call's arguments (`VStack { ... }`,
+# `ForEach(xs) { x in ... }`). A labeled argument closure (`perform: { ... }`) sits under its
+# value_argument instead and is not a trailing closure.
+TRAILING_CLOSURE_HOLDERS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"swift": frozenset({"call_suffix"})}
+)
+
 _ROLE_BY_TYPE: Mapping[str, Mapping[str, Role]] = MappingProxyType(
     {
         language: {node_type: role for role, types in table.items() for node_type in types}
@@ -162,3 +172,9 @@ _ROLE_BY_TYPE: Mapping[str, Mapping[str, Role]] = MappingProxyType(
 # [L3] Role Of A Node Type In A Language, Or None When The Type Costs Nothing
 def role_of(language: str, node_type: str) -> Role | None:
     return _ROLE_BY_TYPE.get(language, {}).get(node_type)
+
+
+# [L3] Role Test: A Closure Passed As A Trailing Argument (Its Parent Holds The Call's Suffix)
+def is_trailing_closure(node: TreeSitterNode, language: str) -> bool:
+    parent = node.parent
+    return parent is not None and parent.type in TRAILING_CLOSURE_HOLDERS.get(language, frozenset())

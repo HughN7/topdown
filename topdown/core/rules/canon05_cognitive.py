@@ -4,14 +4,21 @@ Roles come from `topdown.core.roles.complexity`. Cost: +1 per break in linear fl
 else, ternary, a switch as a whole, loops, catch, goto and labeled jumps), plus the nesting level
 for the nested ones, plus 1 per run of one boolean operator. Recursion is not counted. Nested
 named functions are skipped (they are measured as functions of their own); closures and lambdas
-count inline and deepen nesting.
+count inline and deepen nesting, except a trailing closure inside a result-builder scope (a SwiftUI
+`body`, a @ViewBuilder unit): that closure adds no nesting, and its branches still cost +1.
 """
 
 from __future__ import annotations
 
 from typing import NamedTuple
 
-from topdown.core.roles.complexity import BOOL_OPERATORS, LABEL_NODES, Role, role_of
+from topdown.core.roles.complexity import (
+    BOOL_OPERATORS,
+    LABEL_NODES,
+    Role,
+    is_trailing_closure,
+    role_of,
+)
 from topdown.core.roles.nesting import is_gnu_elvis
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
@@ -40,26 +47,35 @@ class _Step(NamedTuple):
     onward: list[_Visit]
 
 
-# [L0] Cognitive Complexity Of One Function Node (Nested Named Functions Are Skipped)
-def cognitive_complexity(fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec) -> int:
+# [L0] Cognitive Complexity Of One Function Node (Nested Named Functions Are Skipped). In A
+# Result-Builder Scope (Its Caller Says So) A Trailing Closure Adds No Nesting.
+def cognitive_complexity(
+    fn_node: TreeSitterNode,
+    source_bytes: bytes,
+    spec: LanguageSpec,
+    *,
+    result_builder: bool = False,
+) -> int:
     total = 0
     stack = [_Visit(child, 0, False) for child in reversed(fn_node.named_children)]
     while stack:
         visit = stack.pop()
         if visit.node.type in spec.function_nodes:
             continue
-        step = _score(visit, source_bytes, spec.name)
+        step = _score(visit, source_bytes, spec.name, result_builder)
         total += step.cost
         stack.extend(reversed(step.onward))
     return total
 
 
 # [L1] Cost And Onward Visits For One Node, Chosen By Its Role
-def _score(visit: _Visit, source_bytes: bytes, language: str) -> _Step:
+def _score(visit: _Visit, source_bytes: bytes, language: str, result_builder: bool) -> _Step:
     node = visit.node
     role = _effective_role(node, language)
     if role in IF_ROLES:
         return _if_step(visit, language)
+    if role is Role.NESTING_SCOPE and result_builder and is_trailing_closure(node, language):
+        return _Step(0, _same_level(node, visit.nest))
     if role in NESTING_ROLES:
         cost = 0 if role is Role.NESTING_SCOPE else 1 + visit.nest
         return _Step(cost, _deeper(node, visit.nest))
