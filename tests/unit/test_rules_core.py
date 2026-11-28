@@ -183,7 +183,7 @@ class Canon05FlowTests(unittest.TestCase):
             keys(found),
             ["CANON-05/nesting-depth", "CANON-05/nested-fn"],
         )
-        self.assertIn("nesting depth 3 (max 2)", found[0].message)
+        self.assertIn("nesting depth 3 (target 2)", found[0].message)
 
     def test_category_toggle_disables_only_that_category(self) -> None:
         config = TopdownConfig(rules=RuleConfig({"CANON-05/nested-fn": False}))

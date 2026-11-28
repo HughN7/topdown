@@ -106,7 +106,7 @@
   },
   {
    "id": "go-canon05-nesting",
-   "description": "CANON-05/nesting-depth in Go.",
+   "description": "CANON-05/nesting-max in Go (depth 4 > cap 3).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/nest.go": "package nest\n\nfunc Nest(values []int) int {\n\ttotal := 0\n\tfor _, outer := range values {\n\t\tif outer > 0 {\n\t\t\tfor _, inner := range values {\n\t\t\t\tif inner > outer {\n\t\t\t\t\ttotal += inner\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\treturn total\n}\n"
@@ -117,17 +117,17 @@
       "--json",
       "."
      ],
-     "exit_code": 0,
+     "exit_code": 1,
      "violations": [
       {
        "path": "src/nest.go",
        "line": 3,
        "rule": "CANON-05",
-       "category": "nesting-depth"
+       "category": "nesting-max"
       }
      ],
      "rules_exact": [
-      "CANON-05/nesting-depth"
+      "CANON-05/nesting-max"
      ]
     }
    ]

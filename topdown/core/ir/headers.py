@@ -31,6 +31,7 @@ JS_FAMILY = frozenset({"typescript", "tsx", "javascript"})
 MAX_CATEGORY_OF_TARGET: dict[str, str] = {
     "CANON-01/fn-target": "CANON-01/fn-lines",
     "CANON-01/file-target": "CANON-01/file-lines",
+    "CANON-05/nesting-depth": "CANON-05/nesting-max",
 }
 AnchorHeader = tuple[frozenset[int], tuple[OverloadSpan, ...]]
 

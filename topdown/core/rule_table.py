@@ -145,7 +145,13 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "CANON-05/nesting-depth",
         "warn",
         "checked",
-        "Control-flow nesting deeper than max_nesting_depth.",
+        "Control-flow nesting above the nesting_depth target (up to its max).",
+    ),
+    RuleRow(
+        "CANON-05/nesting-max",
+        "block",
+        "checked",
+        "Control-flow nesting above the nesting_depth max.",
     ),
     RuleRow(
         "CANON-05/nested-fn",

@@ -496,7 +496,7 @@
   },
   {
    "id": "py-canon05-nesting",
-   "description": "CANON-05/nesting-depth: nesting depth 3 > 2.",
+   "description": "CANON-05/nesting-max: nested for/if/for/if reaches depth 4 (cap 3).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/nest.py": "def nest(elements: list[int]) -> int:\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                if peer > element:\n                    total += peer\n    return total\n"
@@ -507,17 +507,45 @@
       "--json",
       "."
      ],
-     "exit_code": 0,
+     "exit_code": 1,
      "violations": [
       {
        "path": "src/nest.py",
        "line": 1,
        "rule": "CANON-05",
-       "category": "nesting-depth"
+       "category": "nesting-max"
       }
      ],
      "rules_exact": [
-      "CANON-05/nesting-depth"
+      "CANON-05/nesting-max"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon05-nesting-max",
+   "description": "CANON-05/nesting-max: while, for, if, if reaches depth 4 (cap 3), blocks.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/deep.py": "def deep(items: list[int]) -> int:\n    total = 0\n    while total < 10:\n        for amount in items:\n            if amount > 0:\n                if amount > total:\n                    total += amount\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/deep.py",
+       "line": 1,
+       "rule": "CANON-05",
+       "category": "nesting-max"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/nesting-max"
      ]
     }
    ]

@@ -36,6 +36,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         name="rust",
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
         test_item_attrs=("test", "bench"),
+        ui_builder_calls=frozenset({"when", "when_some", "map"}),
         lifecycle_names=frozenset({"new", "default", "drop"}),
     ),
     "swift": LanguageAdapter(
@@ -48,6 +49,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         ),
         test_item_attrs=("Test", "Suite"),
         test_container_bases=("XCTestCase",),
+        ui_builder_attrs=frozenset({"ViewBuilder"}),
         lifecycle_names=frozenset({"init", "deinit"}),
     ),
     "go": LanguageAdapter(name="go"),
