@@ -26,10 +26,8 @@ class LanguageAdapter:
     test_item_attrs: tuple[str, ...] = ()
     test_container_bases: tuple[str, ...] = ()
     io_calls: tuple[str, ...] = ()
-    single_char_ok: frozenset[str] = frozenset()
     ambient_params: frozenset[str] = AMBIENT_PARAMS
     arity_exempt_decorators: tuple[str, ...] = ARITY_EXEMPT_DECORATORS
-    max_arity: int = 4
     order_domains: Literal["free", "free+methods", "prototypes", "containers"] = "free+methods"
     entry_statement_nodes: frozenset[str] = frozenset()
     ui_builder_calls: frozenset[str] = frozenset()
@@ -82,7 +80,6 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     ),
     "rust": LanguageAdapter(
         name="rust",
-        single_char_ok=frozenset(),
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
         test_item_attrs=("test", "bench"),
         ui_builder_calls=frozenset({"when", "when_some", "map"}),
@@ -104,7 +101,6 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     "go": LanguageAdapter(name="go"),
     "c": LanguageAdapter(
         name="c",
-        max_arity=5,
         order_domains="prototypes",
         test_path_globs=("**/test_*.c", "**/*_test.c", "**/*_kunit.c", "tools/testing/**"),
         io_calls=(
@@ -123,7 +119,6 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     ),
     "zig": LanguageAdapter(
         name="zig",
-        single_char_ok=frozenset({"T"}),
         ambient_params=frozenset({"alloc", "allocator"}),
         order_domains="containers",
         entry_statement_nodes=frozenset({"comptime_declaration"}),

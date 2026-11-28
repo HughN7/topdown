@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from topdown.core.bands import arity_limit, default_bands
 from topdown.core.lang_adapters import ADAPTERS, adapter_for
 from topdown.core.specs import LANGUAGE_SPECS
 
@@ -13,7 +14,7 @@ class LanguageAdapterTests(unittest.TestCase):
         for spec in LANGUAGE_SPECS:
             self.assertEqual(adapter_for(spec.name).name, spec.name)
         self.assertEqual(set(ADAPTERS), {spec.name for spec in LANGUAGE_SPECS})
-        self.assertEqual(adapter_for("cobol").max_arity, 4)
+        self.assertEqual(arity_limit(default_bands(), "cobol"), 4)
 
     def test_lifecycle_names_pinned(self) -> None:
         self.assertEqual(
