@@ -136,11 +136,16 @@ _RUST = LanguageSpec(
     member_key_fields=frozenset({"type", "field"}),
 )
 
+# Swift grammar: a computed property or subscript body is a computed_property node (explicit
+# get/set sit inside it), so it is the unit. property_declaration and subscript_declaration only
+# wrap it; wrapping subscripts avoids a false nested-fn on their body.
 _SWIFT = LanguageSpec(
     name="swift",
     extensions=(".swift",),
-    function_nodes=frozenset({"function_declaration"}),
-    wrapper_nodes=frozenset(),
+    function_nodes=frozenset(
+        {"function_declaration", "computed_property", "init_declaration", "deinit_declaration"}
+    ),
+    wrapper_nodes=frozenset({"property_declaration", "subscript_declaration"}),
     container_nodes=frozenset(
         {"class_declaration", "class_body", "protocol_declaration", "protocol_body"}
     ),

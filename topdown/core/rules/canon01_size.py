@@ -1,24 +1,27 @@
 """CANON-01 size bands: function body lines (function_lines) and module code lines (file_lines).
 
-Function: over the band max is fn-lines (block); else over the band target is fn-target (warn).
+Function/<module> units: over the max is fn-lines (block); else over the target is fn-target (warn).
 Module: over the file_lines max is file-lines (warn); else over the target is file-target (warn).
 Pure: no I/O.
 """
 
 from __future__ import annotations
 
-from topdown.core.bands import BandName, band_for
+from topdown.core.bands import Band, BandName, band_for
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.headers import directive_matches
+from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, Violation
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 _OPENER_CHARS = b"{: \t\r"
 _COMMENT_PREFIXES = ("//", "#", "/*")
+MODULE_UNIT_NAME = "<module>"
+MODULE_EXCLUDED_CHILDREN = frozenset({"assignment", "string"})
 
 
-# [L0] Band Findings For Every Function Unit: fn-lines Over The Max, Else fn-target Over The Target
+# [L0] Band Findings For Each Function Unit And The Module Unit: fn-lines Over Max, Else fn-target
 def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     in_test_file = is_test_path(block.file_path, config)
     found: list[Violation] = []
@@ -29,14 +32,26 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
             else "function_lines"
         )
         band = band_for(config.thresholds.bands, band_name, block.spec.name)
-        count = body_code_lines(block, entry)
-        if count > band.max:
-            message = _lines_message(entry.name, count, target=band.target, cap=band.max)
-            found.append(_finding(block, entry, message=message, category="fn-lines"))
-        elif count > band.target:
-            message = _target_message(entry.name, count, band.target)
-            found.append(_finding(block, entry, message=message, category="fn-target"))
+        verdict = _band_verdict(entry.name, body_code_lines(block, entry), band)
+        if verdict is not None:
+            category, message = verdict
+            found.append(_finding(block, entry, message=message, category=category))
+    found.extend(_module_findings(block, config, in_test_file=in_test_file))
     return found
+
+
+# [L1] The <module> Unit's Band Finding: Its Entry Statements Measured Against The Function Band
+def _module_findings(
+    block: ParsedBlock, config: TopdownConfig, *, in_test_file: bool
+) -> list[Violation]:
+    band_name: BandName = "test_function_lines" if in_test_file else "function_lines"
+    band = band_for(config.thresholds.bands, band_name, block.spec.name)
+    count, line = module_unit_lines(block, adapter_for(block.spec.name))
+    verdict = _band_verdict(MODULE_UNIT_NAME, count, band)
+    if verdict is None:
+        return []
+    category, message = verdict
+    return [Violation(block.file_path, line, "CANON-01", message, category)]
 
 
 # [L1] Body Code Lines Of One Unit: Non-Blank, Non-Comment Lines From The Body Start To The End
@@ -80,19 +95,25 @@ def _docstring_lines(block: ParsedBlock, body: TreeSitterNode) -> frozenset[int]
 
 # [L2] Count Non-Blank, Non-Comment Lines In An Inclusive Line Range, Skipping Given Lines
 def _code_line_count(block: ParsedBlock, *, first: int, last: int, skipped: frozenset[int]) -> int:
-    lines = block.raw_lines
     return sum(
         1
-        for line_no in range(first, min(last, len(lines)) + 1)
-        if line_no not in skipped
-        and line_no not in block.comment_lines
-        and lines[line_no - 1].strip()
+        for line_no in range(first, min(last, len(block.raw_lines)) + 1)
+        if line_no not in skipped and _is_code_line(block, line_no)
     )
 
 
 # [L2] One Band Finding Attached To The Unit's Start Line
 def _finding(block: ParsedBlock, entry: FunctionEntry, *, message: str, category: str) -> Violation:
     return Violation(block.file_path, entry.start_line, "CANON-01", message, category)
+
+
+# [L2] The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
+def _band_verdict(name: str, count: int, band: Band) -> tuple[str, str] | None:
+    if count > band.max:
+        return "fn-lines", _lines_message(name, count, target=band.target, cap=band.max)
+    if count > band.target:
+        return "fn-target", _target_message(name, count, band.target)
+    return None
 
 
 # [L3] fn-lines Copy (bands 1.6): Cap, Aim-For Target, Ordered Options, No Single-Use Splits
@@ -111,6 +132,37 @@ def _target_message(name: str, count: int, target: int) -> str:
         f"'{name}' is {count} body lines (target {target}). Fine if it reads straight through. "
         "No change needed for this alone."
     )
+
+
+# [L2] The Module Unit's Code Lines And First Line: Non-Blank, Non-Comment Lines Under It
+def module_unit_lines(block: ParsedBlock, adapter: LanguageAdapter) -> tuple[int, int]:
+    rows = sorted(
+        {
+            line_no
+            for node in module_entry_statements(block, adapter)
+            for line_no in range(node.start_point[0] + 1, node.end_point[0] + 2)
+        }
+    )
+    count = sum(1 for line_no in rows if _is_code_line(block, line_no))
+    return count, (rows[0] if rows else 1)
+
+
+# [L3] Top-Level Statements That Make Up The Module Unit (Defs, Imports, Assignments Left Out)
+def module_entry_statements(block: ParsedBlock, adapter: LanguageAdapter) -> list[TreeSitterNode]:
+    kept: list[TreeSitterNode] = []
+    for node in block.root_node.named_children:
+        if node.type not in adapter.entry_statement_nodes:
+            continue
+        first = node.named_children[0].type if node.named_children else None
+        if node.type == "expression_statement" and first in MODULE_EXCLUDED_CHILDREN:
+            continue
+        kept.append(node)
+    return kept
+
+
+# [L3] True When A Line Holds Code: Not Blank And Not A Comment Line
+def _is_code_line(block: ParsedBlock, line_no: int) -> bool:
+    return line_no not in block.comment_lines and bool(block.raw_lines[line_no - 1].strip())
 
 
 # [L0] File Band Findings For One Module: file-lines Over The Max, Else file-target Over The Target

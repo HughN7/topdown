@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -16,6 +17,11 @@ from topdown.core.models import (
     RuleOutcome,
     RuleSpec,
     Violation,
+)
+from topdown.core.rules.canon01_size import (
+    MODULE_UNIT_NAME,
+    module_entry_statements,
+    module_unit_lines,
 )
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.specs import LanguageSpec
@@ -53,6 +59,7 @@ SHORT_CIRCUIT_OPS = frozenset({b"&&", b"||"})
 CONDITIONAL_NODES = frozenset({"conditional_expression", "ternary_expression"})
 ELSE_PARENTS = frozenset({"else_clause", "elif_clause", "if_statement"})
 VIEW_BUILDER_BRANCH_NODES = frozenset({"if_statement", "switch_statement"})
+SOME_VIEW_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*View\s*")
 NESTED_TERNARY_MESSAGE = (
     "Nested ternary expression is banned -> replace with flat if/return guard clauses."
 )
@@ -77,44 +84,71 @@ class FunctionMeasure(NamedTuple):
     mass: float
 
 
+class _Unit(NamedTuple):
+    """One nesting unit: its finding name and line, the nodes its body holds, its builder flag."""
+
+    name: str
+    line: int
+    roots: Sequence[TreeSitterNode]
+    flat: bool
+
+
 # [L0] CANON-05/nesting-depth: Control Nesting Above The nesting_depth Target (Up To Its Max)
 def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
-    adapter = adapter_for(block.spec.name)
     found: list[Violation] = []
-    for entry in (*block.top_functions, *block.member_functions):
-        depth, _ = inspect_function_body(entry.node, block.spec, adapter)
+    for unit in _units(block):
+        depth, _ = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
         if band.target < depth <= band.max:
             message = _depth_message(
-                entry.name, depth, f"target {band.target}", remedies=NESTING_WARN_REMEDIES
+                unit.name, depth, f"target {band.target}", remedies=NESTING_WARN_REMEDIES
             )
-            found.append(_flow(block, entry.start_line, "nesting-depth", message=message))
+            found.append(_flow(block, unit.line, "nesting-depth", message=message))
     return RuleOutcome(tuple(found), frozenset())
 
 
 # [L0] CANON-05/nesting-max: Control Nesting Above The nesting_depth Max
 def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
-    adapter = adapter_for(block.spec.name)
     found: list[Violation] = []
-    for entry in (*block.top_functions, *block.member_functions):
-        depth, _ = inspect_function_body(entry.node, block.spec, adapter)
+    for unit in _units(block):
+        depth, _ = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
         if depth > band.max:
             message = _depth_message(
-                entry.name, depth, f"cap {band.max}", remedies=NESTING_BLOCK_REMEDIES
+                unit.name, depth, f"cap {band.max}", remedies=NESTING_BLOCK_REMEDIES
             )
-            found.append(_flow(block, entry.start_line, "nesting-max", message=message))
+            found.append(_flow(block, unit.line, "nesting-max", message=message))
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] Every Nesting Unit: Each Function (Body Roots, Builder Flag), Then The Module Unit
+def _units(block: ParsedBlock) -> list[_Unit]:
+    adapter = adapter_for(block.spec.name)
+    rows = [
+        _Unit(
+            entry.name,
+            entry.start_line,
+            entry.node.named_children,
+            _is_view_builder(entry.node, adapter),
+        )
+        for entry in (*block.top_functions, *block.member_functions)
+    ]
+    module = _Unit(
+        MODULE_UNIT_NAME,
+        module_unit_lines(block, adapter)[1],
+        module_entry_statements(block, adapter),
+        flat=False,
+    )
+    return [*rows, module]
 
 
 # [L0] CANON-05/nested-fn: Function Declared Inside A Function
 def check_nested_fn(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     message = "Nested function declaration inside a function is banned -> lift to module top level."
-    adapter = adapter_for(block.spec.name)
     found = [
         _flow(block, line, "nested-fn", message=message)
         for entry in (*block.top_functions, *block.member_functions)
-        for line in inspect_function_body(entry.node, block.spec, adapter)[1]
+        for line in _inspect_roots(entry.node.named_children, block.spec, flat_branches=False)[1]
     ]
     return RuleOutcome(tuple(found), frozenset())
 
@@ -190,14 +224,13 @@ def measure_function_complexity(
     return cc, sloc, round(cc * math.sqrt(sloc), 2)
 
 
-# [L1] Body Nesting Depth (else-if and UI-builder if/switch flat) And Nested Function Lines
-def inspect_function_body(
-    fn_node: TreeSitterNode, spec: LanguageSpec, adapter: LanguageAdapter
+# [L1] Nesting Depth And Nested Function Lines Under Root Nodes (Roots Sit At Depth 0)
+def _inspect_roots(
+    roots: Sequence[TreeSitterNode], spec: LanguageSpec, *, flat_branches: bool
 ) -> tuple[int, list[int]]:
     max_depth = 0
     nested_lines: list[int] = []
-    flat_branches = _is_view_builder(fn_node, adapter)
-    stack: list[tuple[TreeSitterNode, int]] = [(child, 0) for child in fn_node.named_children]
+    stack: list[tuple[TreeSitterNode, int]] = [(child, 0) for child in roots]
     while stack:
         node, depth = stack.pop()
         if node.type in spec.function_nodes:
@@ -209,16 +242,43 @@ def inspect_function_body(
     return max_depth, sorted(nested_lines)
 
 
-# [L2] True When A Function Has A UI-Builder Attribute (Swift @ViewBuilder): Its if/switch Are Flat
-def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
-    return any(_attr_name(node) in adapter.ui_builder_attrs for node in _attribute_nodes(fn_node))
-
-
 # [L2] True When A Node Opens A Nesting Level (control node, not an else-if or a flat UI branch)
 def _adds_depth(node: TreeSitterNode, spec: LanguageSpec, flat_branches: bool) -> bool:
     if node.type not in spec.control_nodes or _is_else_if(node):
         return False
     return not (flat_branches and node.type in VIEW_BUILDER_BRANCH_NODES)
+
+
+# [L2] True When A Unit Is A UI-Builder Scope: @ViewBuilder On It, Or SwiftUI `var body: some View`
+def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
+    decl = _declaration_of(fn_node)
+    if any(_attr_name(node) in adapter.ui_builder_attrs for node in _attribute_nodes(decl)):
+        return True
+    return _is_view_body(fn_node)
+
+
+# [L3] The Node Holding A Computed Property's Attributes: Its property_declaration Or Subscript
+def _declaration_of(fn_node: TreeSitterNode) -> TreeSitterNode:
+    parent = fn_node.parent
+    if fn_node.type == "computed_property" and parent is not None:
+        return parent
+    return fn_node
+
+
+# [L3] SwiftUI Body Scope: A Computed Property Named body Whose Type Is some View
+def _is_view_body(fn_node: TreeSitterNode) -> bool:
+    decl = fn_node.parent
+    if fn_node.type != "computed_property" or decl is None:
+        return False
+    name = decl.child_by_field_name("name")
+    annotation = next(
+        (child for child in decl.named_children if child.type == "type_annotation"), None
+    )
+    if name is None or annotation is None:
+        return False
+    name_text = (name.text or b"").decode("utf-8", errors="replace")
+    annotation_text = (annotation.text or b"").decode("utf-8", errors="replace")
+    return name_text == "body" and SOME_VIEW_TYPE.fullmatch(annotation_text) is not None
 
 
 # [L3] Attribute Nodes On A Declaration: Direct Children, Or Children Of Its modifiers Node

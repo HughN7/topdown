@@ -134,6 +134,99 @@ class NestingBandTests(unittest.TestCase):
         plain = builder.replace("@ViewBuilder", "")
         self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-depth", "warn")])
 
+    def test_swiftui_body_if_switch_flat(self) -> None:
+        body = """
+            struct Screen: View {
+                var body: some View {
+                    if a {
+                        if b {
+                            switch c {
+                            case true:
+                                if d {
+                                    Text("x")
+                                }
+                            default:
+                                EmptyView()
+                            }
+                        }
+                    }
+                }
+            }
+            """
+        self.assertEqual(nesting(run(body, "Sources/Screen.swift")), [])
+        plain = body.replace("var body: some View", "var body: Int")
+        self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-max", "block")])
+
+    def test_swiftui_viewbuilder_computed_property_flat(self) -> None:
+        builder = """
+            struct Screen {
+                @ViewBuilder
+                var content: some View {
+                    if a {
+                        if b {
+                            if c {
+                                if d { Text("x") }
+                            }
+                        }
+                    }
+                }
+            }
+            """
+        self.assertEqual(nesting(run(builder, "Sources/Screen.swift")), [])
+        plain = builder.replace("@ViewBuilder", "")
+        self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-max", "block")])
+
+    def test_plain_computed_property_depth4_blocks(self) -> None:
+        found = run(
+            """
+            struct Screen {
+                var total: Int {
+                    if a {
+                        if b {
+                            if c {
+                                if d { return 1 }
+                            }
+                        }
+                    }
+                    return 0
+                }
+            }
+            """,
+            "Sources/Screen.swift",
+        )
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertIn("'total' has nesting depth 4 (cap 3).", found[0].message)
+
+    def test_swift_subscript_has_no_nested_fn(self) -> None:
+        found = run(
+            """
+            struct Grid {
+                subscript(i: Int) -> Int {
+                    if i > 0 {
+                        return 1
+                    }
+                    return 0
+                }
+            }
+            """,
+            "Sources/Grid.swift",
+        )
+        self.assertEqual([entry for entry in found if entry.category == "nested-fn"], [])
+
+    def test_module_level_nesting_blocks(self) -> None:
+        found = run(
+            """
+            if a:
+                if b:
+                    if c:
+                        if d:
+                            print(1)
+            """,
+            "pkg/script.py",
+        )
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertIn("'<module>' has nesting depth 4 (cap 3).", found[0].message)
+
 
 if __name__ == "__main__":
     unittest.main()

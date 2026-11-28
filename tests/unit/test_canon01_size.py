@@ -179,5 +179,47 @@ class BandWaiverCoverageTests(unittest.TestCase):
         )
 
 
+class ModuleAndSwiftUnitTests(unittest.TestCase):
+    def test_module_unit_blocks_long_script(self) -> None:
+        source = "".join(f"print({index})\n" for index in range(90))
+        found = _fn_violations(source)
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(
+            found[0].message.startswith("'<module>' is 90 body lines"), found[0].message
+        )
+
+    def test_module_unit_ignores_defs_imports_assignments(self) -> None:
+        source = (
+            "import os\n"
+            "from pathlib import Path\n"
+            + "".join(f"VALUE_{index} = {index}\n" for index in range(90))
+            + "".join(f"def f{index}() -> int:\n    return {index}\n" for index in range(30))
+            + "class Holder:\n"
+            + "".join(f"    attr_{index} = {index}\n" for index in range(90))
+        )
+        self.assertEqual(_fn_violations(source), [])
+
+    def test_module_docstring_not_counted(self) -> None:
+        doc = '"""' + "\n".join(f"Line {index}." for index in range(90)) + '"""\n'
+        self.assertEqual(_fn_violations(doc + "print(1)\n"), [])
+
+    def test_swift_computed_body_banded(self) -> None:
+        body = "".join(f"            total += {index}\n" for index in range(85))
+        source = (
+            "struct Screen: View {\n"
+            "    var body: some View {\n" + body + "            return 0\n" + "    }\n" + "}\n"
+        )
+        found = _fn_violations(source, "Sources/Screen.swift")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'body' is 87 body lines"), found[0].message)
+
+    def test_swift_init_banded(self) -> None:
+        body = "".join(f"        total += {index}\n" for index in range(85))
+        source = "struct Screen {\n    init() {\n" + body + "    }\n}\n"
+        found = _fn_violations(source, "Sources/Screen.swift")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'init' is 86 body lines"), found[0].message)
+
+
 if __name__ == "__main__":
     unittest.main()

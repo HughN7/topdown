@@ -24,14 +24,48 @@ class LanguageAdapter:
     lifecycle_names: frozenset[str] = frozenset()
 
 
+_JS_ENTRY_STATEMENTS = frozenset(
+    {
+        "expression_statement",
+        "if_statement",
+        "for_statement",
+        "for_in_statement",
+        "while_statement",
+        "try_statement",
+    }
+)
+
 ADAPTERS: dict[str, LanguageAdapter] = {
     "python": LanguageAdapter(
         name="python",
+        entry_statement_nodes=frozenset(
+            {
+                "expression_statement",
+                "if_statement",
+                "for_statement",
+                "while_statement",
+                "with_statement",
+                "try_statement",
+                "match_statement",
+            }
+        ),
         lifecycle_names=frozenset({"__init__", "__new__", "__del__", "__post_init__"}),
     ),
-    "typescript": LanguageAdapter(name="typescript", lifecycle_names=frozenset({"constructor"})),
-    "tsx": LanguageAdapter(name="tsx", lifecycle_names=frozenset({"constructor"})),
-    "javascript": LanguageAdapter(name="javascript", lifecycle_names=frozenset({"constructor"})),
+    "typescript": LanguageAdapter(
+        name="typescript",
+        entry_statement_nodes=_JS_ENTRY_STATEMENTS,
+        lifecycle_names=frozenset({"constructor"}),
+    ),
+    "tsx": LanguageAdapter(
+        name="tsx",
+        entry_statement_nodes=_JS_ENTRY_STATEMENTS,
+        lifecycle_names=frozenset({"constructor"}),
+    ),
+    "javascript": LanguageAdapter(
+        name="javascript",
+        entry_statement_nodes=_JS_ENTRY_STATEMENTS,
+        lifecycle_names=frozenset({"constructor"}),
+    ),
     "rust": LanguageAdapter(
         name="rust",
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),

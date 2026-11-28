@@ -13,6 +13,11 @@ from topdown.core.ts_node import TreeSitterNode
 IDENT_NODE_TYPES = frozenset({"identifier", "simple_identifier", "property_identifier"})
 RUST_COMMENT_TYPES = frozenset({"line_comment", "block_comment"})
 CFG_TEST_PATTERN = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+SWIFT_KEYWORD_NAMES: dict[str, str] = {
+    "init_declaration": "init",
+    "deinit_declaration": "deinit",
+    "subscript_declaration": "subscript",
+}
 
 
 # [L0] Collect Top-Level Function Entries
@@ -145,14 +150,29 @@ def unwrap_function_node(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitter
     return next((child for child in node.named_children if child.type in spec.function_nodes), None)
 
 
-# [L3] Extract A Function's Name
+# [L2] Extract A Function's Name (Swift Members With No Identifier: Keyword Or Property)
 def extract_node_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | None:
     name_node = fn_node.child_by_field_name("name")
     if name_node is None:
         name_node = next(
             (child for child in fn_node.named_children if child.type in IDENT_NODE_TYPES), None
         )
-    return node_text(source_bytes, name_node) if name_node is not None else None
+    if name_node is None:
+        return _unnamed_member_name(fn_node, source_bytes)
+    return node_text(source_bytes, name_node)
+
+
+# [L3] Swift Members Without An Identifier: init/deinit/subscript Keyword, Or Property Name
+def _unnamed_member_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | None:
+    if fn_node.type in SWIFT_KEYWORD_NAMES:
+        return SWIFT_KEYWORD_NAMES[fn_node.type]
+    owner = fn_node.parent if fn_node.type == "computed_property" else None
+    if owner is None:
+        return None
+    if owner.type in SWIFT_KEYWORD_NAMES:
+        return SWIFT_KEYWORD_NAMES[owner.type]
+    pattern = owner.child_by_field_name("name")
+    return node_text(source_bytes, pattern) if pattern is not None else None
 
 
 # [L3] Rust: Names Of Body-Less `mod name;` Declarations At Module Level
