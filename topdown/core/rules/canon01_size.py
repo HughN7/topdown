@@ -23,9 +23,12 @@ MODULE_DEFINITION_NODES = frozenset(
     {
         "function_declaration",
         "function_expression",
+        "generator_function",
         "generator_function_declaration",
         "class",
         "class_declaration",
+        "abstract_class_declaration",
+        "interface_declaration",
     }
 )
 

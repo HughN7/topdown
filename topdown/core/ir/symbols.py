@@ -147,7 +147,8 @@ def unwrap_function_node(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitter
         return node
     if node.type not in spec.wrapper_nodes:
         return None
-    return next((child for child in node.named_children if child.type in spec.function_nodes), None)
+    wrapped_units = spec.function_nodes | spec.default_export_nodes
+    return next((child for child in node.named_children if child.type in wrapped_units), None)
 
 
 # [L2] Extract A Function's Name (Swift Members With No Identifier: Keyword Or Property)
@@ -162,10 +163,12 @@ def extract_node_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | Non
     return node_text(source_bytes, name_node)
 
 
-# [L3] Swift Members Without An Identifier: init/deinit/subscript Keyword, Or Property Name
+# [L3] Unnamed Functions: Swift init/deinit/subscript Keyword Or Property Name, And `default`
 def _unnamed_member_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | None:
     if fn_node.type in SWIFT_KEYWORD_NAMES:
         return SWIFT_KEYWORD_NAMES[fn_node.type]
+    if fn_node.parent is not None and fn_node.parent.type == "export_statement":
+        return "default"
     owner = fn_node.parent if fn_node.type == "computed_property" else None
     if owner is None:
         return None

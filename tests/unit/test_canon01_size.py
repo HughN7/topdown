@@ -264,6 +264,43 @@ class ModuleAndSwiftUnitTests(unittest.TestCase):
             found[0].message.startswith("'<module>' is 87 body lines"), found[0].message
         )
 
+    def test_ts_anonymous_default_function_banded_as_default(self) -> None:
+        body = "".join(f"  total += {index};\n" for index in range(85))
+        source = "export default function () {\n" + body + "  return total;\n}\n"
+        found = _fn_violations(source, "src/mod.ts")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'default' is 87 body lines"), found[0].message)
+
+    def test_ts_abstract_class_method_banded_module_stays_small(self) -> None:
+        body = "".join(f"    total += {index};\n" for index in range(85))
+        source = (
+            "export default abstract class Screen {\n  run(): number {\n"
+            + body
+            + "    return 0;\n  }\n}\n"
+        )
+        found = _fn_violations(source, "src/screen.ts")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'run' is 87 body lines"), found[0].message)
+
+    def test_ts_anonymous_default_class_methods_banded(self) -> None:
+        body = "".join(f"    total += {index};\n" for index in range(85))
+        source = "export default class {\n  run(): number {\n" + body + "    return 0;\n  }\n}\n"
+        found = _fn_violations(source, "src/screen.ts")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'run' is 87 body lines"), found[0].message)
+
+    def test_ts_export_default_interface_does_not_inflate_module(self) -> None:
+        members = "".join(f"  field{index}: number;\n" for index in range(85))
+        source = "export default interface Settings {\n" + members + "}\n"
+        self.assertEqual(_fn_violations(source, "src/settings.ts"), [])
+
+    def test_js_generator_function_banded(self) -> None:
+        body = "".join(f"  total += {index};\n" for index in range(85))
+        source = "function* gen() {\n" + body + "  return total;\n}\n"
+        found = _fn_violations(source, "src/gen.js")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'gen' is 87 body lines"), found[0].message)
+
     def test_ts_export_declarations_not_counted(self) -> None:
         source = "".join(f"export const v{index} = {index};\n" for index in range(90))
         self.assertEqual(_fn_violations(source + "export { v0 };\n", "src/mod.ts"), [])

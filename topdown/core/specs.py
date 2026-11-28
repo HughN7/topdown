@@ -51,12 +51,24 @@ class LanguageSpec:
     param_nodes: frozenset[str] = frozenset()
     shorthand_nodes: frozenset[str] = frozenset()
     member_key_fields: frozenset[str] = frozenset()
+    # Anonymous `export default function () {}` forms: units named `default`, only in that slot.
+    default_export_nodes: frozenset[str] = frozenset()
 
 
 _JS_COMMON: dict[str, object] = {
-    "function_nodes": frozenset({"function_declaration", "method_definition"}),
+    "function_nodes": frozenset(
+        {
+            "function_declaration",
+            "generator_function_declaration",
+            "generator_function",
+            "method_definition",
+        }
+    ),
     "wrapper_nodes": frozenset({"export_statement"}),
-    "container_nodes": frozenset({"class_declaration", "class_body"}),
+    "container_nodes": frozenset(
+        {"class_declaration", "abstract_class_declaration", "class", "class_body"}
+    ),
+    "default_export_nodes": frozenset({"function_expression"}),
     "call_nodes": frozenset({"call_expression"}),
     "control_nodes": _JS_CONTROL,
     "import_nodes": frozenset({"import_statement", "export_statement"}),
