@@ -41,25 +41,18 @@
       ]
     },
     {
-      "id": "c-canon05-gnu-nested-function-flagged",
-      "description": "CANON-05/nested-fn: a named C GNU nested function definition is still a nested function.",
+      "id": "c-canon05-gnu-nested-function-not-flagged",
+      "description": "CANON-05/nested-fn is off for C: a GNU nested function definition and a macro loop header (`for_each_possible_cpu(cpu) {`) are not nested functions.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "src/gnu_nested.c": "int outer(int count) {\n    int inner(int step) {\n        return step + 1;\n    }\n    return inner(count);\n}\n"
+        "src/gnu_nested.c": "int outer(int count) {\n    int inner(int step) {\n        return step + 1;\n    }\n    for_each_possible_cpu(cpu) {\n        run(cpu);\n    }\n    return inner(count);\n}\n"
       },
       "steps": [
         {
           "argv": ["--json", "."],
           "exit_code": 0,
-          "violations": [
-            {
-              "path": "src/gnu_nested.c",
-              "line": 2,
-              "rule": "CANON-05",
-              "category": "nested-fn"
-            }
-          ],
-          "rules_exact": ["CANON-05/nested-fn"]
+          "violations": [],
+          "rules_exact": []
         }
       ]
     },
