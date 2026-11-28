@@ -66,14 +66,20 @@ class TestEngineXray(unittest.TestCase):
         self.assertTrue(extra_xray["imports"][1]["is_io_default"])
 
         functions = default_xray["functions"]
-        self.assertEqual([fn_entry["name"] for fn_entry in functions], ["fetch_data", "pure_helper"])
+        self.assertEqual(
+            [fn_entry["name"] for fn_entry in functions], ["fetch_data", "pure_helper"]
+        )
         fetch_fn, pure_fn = functions[0], functions[1]
         self.assertEqual(fetch_fn["declared_tier"], "L0")
         self.assertTrue(fetch_fn["is_async"])
         self.assertEqual(fetch_fn["await_lines"], [8])
         self.assertEqual(
             fetch_fn["error_sites"],
-            [{"line": 7, "kind": "try"}, {"line": 12, "kind": "except"}, {"line": 14, "kind": "finally"}],
+            [
+                {"line": 7, "kind": "try"},
+                {"line": 12, "kind": "except"},
+                {"line": 14, "kind": "finally"},
+            ],
         )
         self.assertEqual(
             fetch_fn["unknown_edges"],
@@ -128,7 +134,10 @@ class TestEngineXray(unittest.TestCase):
         ts_xray = xray_source(ts_source, "flow.ts")
         self.assertEqual(
             ts_xray["imports"],
-            [{"line": 1, "target": "node:fs", "is_io_default": True}, {"line": 2, "target": "./local", "is_io_default": False}],
+            [
+                {"line": 1, "target": "node:fs", "is_io_default": True},
+                {"line": 2, "target": "./local", "is_io_default": False},
+            ],
         )
         ts_funcs = ts_xray["functions"]
         self.assertEqual([fn_entry["name"] for fn_entry in ts_funcs], ["runFlow", "runArrow"])
@@ -137,7 +146,11 @@ class TestEngineXray(unittest.TestCase):
         self.assertEqual(flow_fn["await_lines"], [7, 8])
         self.assertEqual(
             flow_fn["error_sites"],
-            [{"line": 6, "kind": "try"}, {"line": 15, "kind": "catch"}, {"line": 17, "kind": "finally"}],
+            [
+                {"line": 6, "kind": "try"},
+                {"line": 15, "kind": "catch"},
+                {"line": 17, "kind": "finally"},
+            ],
         )
         self.assertEqual(
             flow_fn["unknown_edges"],
@@ -194,7 +207,10 @@ class TestEngineXray(unittest.TestCase):
         svelte_xray = xray_source(svelte_source, "Widget.svelte")
         self.assertEqual(
             svelte_xray["imports"],
-            [{"line": 2, "target": "axios", "is_io_default": True}, {"line": 9, "target": "svelte", "is_io_default": False}],
+            [
+                {"line": 2, "target": "axios", "is_io_default": True},
+                {"line": 9, "target": "svelte", "is_io_default": False},
+            ],
         )
         sv_funcs = svelte_xray["functions"]
         self.assertEqual([fn_entry["name"] for fn_entry in sv_funcs], ["loadMeta", "handleResize"])
@@ -212,12 +228,19 @@ class TestEngineXray(unittest.TestCase):
                 {"line": 10, "kind": "framework-or-timer-edge", "detail": "$effect"},
                 {"line": 13, "kind": "framework-or-timer-edge", "detail": "$effect.pre"},
                 {"line": 16, "kind": "framework-or-timer-edge", "detail": "onMount"},
-                {"line": 17, "kind": "framework-or-timer-edge", "detail": "window.addEventListener"},
+                {
+                    "line": 17,
+                    "kind": "framework-or-timer-edge",
+                    "detail": "window.addEventListener",
+                },
                 {"line": 19, "kind": "framework-or-timer-edge", "detail": "onDestroy"},
             ],
         )
         markup_only = xray_source("<div>static</div>\n", "Static.svelte")
-        self.assertEqual(markup_only, {"path": "Static.svelte", "imports": [], "functions": [], "module_unknown_edges": []})
+        self.assertEqual(
+            markup_only,
+            {"path": "Static.svelte", "imports": [], "functions": [], "module_unknown_edges": []},
+        )
 
     def test_rust_and_go_xray_signals(self) -> None:
         from engine.xray import xray_source
@@ -239,13 +262,19 @@ class TestEngineXray(unittest.TestCase):
         rust_xray = xray_source(rust_source, "sync.rs")
         self.assertEqual(
             rust_xray["imports"],
-            [{"line": 1, "target": "tokio::fs", "is_io_default": True}, {"line": 2, "target": "std::collections::HashMap", "is_io_default": False}],
+            [
+                {"line": 1, "target": "tokio::fs", "is_io_default": True},
+                {"line": 2, "target": "std::collections::HashMap", "is_io_default": False},
+            ],
         )
         rust_sync = rust_xray["functions"][0]
         self.assertTrue(rust_sync["is_async"])
         self.assertEqual(rust_sync["await_lines"], [6])
         self.assertEqual(rust_sync["error_sites"], [{"line": 6, "kind": "?"}])
-        self.assertEqual(rust_sync["unknown_edges"], [{"line": 7, "kind": "framework-or-timer-edge", "detail": "tokio::spawn"}])
+        self.assertEqual(
+            rust_sync["unknown_edges"],
+            [{"line": 7, "kind": "framework-or-timer-edge", "detail": "tokio::spawn"}],
+        )
         self.assertFalse(rust_xray["functions"][1]["is_async"])
 
         go_source = (
@@ -260,13 +289,21 @@ class TestEngineXray(unittest.TestCase):
         go_xray = xray_source(go_source, "worker.go")
         self.assertEqual(
             go_xray["imports"],
-            [{"line": 4, "target": "net/http", "is_io_default": True}, {"line": 5, "target": "strings", "is_io_default": False}],
+            [
+                {"line": 4, "target": "net/http", "is_io_default": True},
+                {"line": 5, "target": "strings", "is_io_default": False},
+            ],
         )
         go_fn = go_xray["functions"][0]
         self.assertFalse(go_fn["is_async"])
         self.assertEqual(go_fn["await_lines"], [])
-        self.assertEqual(go_fn["error_sites"], [{"line": 10, "kind": "defer"}, {"line": 10, "kind": "recover"}])
-        self.assertEqual(go_fn["unknown_edges"], [{"line": 11, "kind": "concurrent-spawn", "detail": "go routine"}])
+        self.assertEqual(
+            go_fn["error_sites"], [{"line": 10, "kind": "defer"}, {"line": 10, "kind": "recover"}]
+        )
+        self.assertEqual(
+            go_fn["unknown_edges"],
+            [{"line": 11, "kind": "concurrent-spawn", "detail": "go routine"}],
+        )
 
     def test_swift_xray_signals(self) -> None:
         from engine.xray import xray_source
@@ -290,7 +327,10 @@ class TestEngineXray(unittest.TestCase):
         swift_xray = xray_source(swift_source, "Loader.swift")
         self.assertEqual(
             swift_xray["imports"],
-            [{"line": 1, "target": "Network", "is_io_default": True}, {"line": 2, "target": "Foundation", "is_io_default": False}],
+            [
+                {"line": 1, "target": "Network", "is_io_default": True},
+                {"line": 2, "target": "Foundation", "is_io_default": False},
+            ],
         )
         swift_fn = swift_xray["functions"][0]
         self.assertTrue(swift_fn["is_async"])
@@ -321,7 +361,9 @@ class TestEngineXray(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "ignored").mkdir()
-            (root / "ignored" / "skip.py").write_text("def skip() -> int:\n    return 1\n", encoding="utf-8")
+            (root / "ignored" / "skip.py").write_text(
+                "def skip() -> int:\n    return 1\n", encoding="utf-8"
+            )
             (root / "README.md").write_text("# Docs\n", encoding="utf-8")
             (root / "app.py").write_text(
                 "import stripe\n\n# [L0] Entry\nasync def run_job() -> None:\n"

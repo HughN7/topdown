@@ -25,11 +25,7 @@ async def open_audit_scope(scope_name: str) -> AsyncIterator[str]:
 
 
 def summarize_credits(entries: tuple[LedgerEntry, ...]) -> list[str]:
-    amounts = [
-        entry.amount_cents
-        for entry in entries
-        if entry.status == "credit"
-    ]
+    amounts = [entry.amount_cents for entry in entries if entry.status == "credit"]
     return [format_usd(amount_cents) for amount_cents in amounts]
 
 

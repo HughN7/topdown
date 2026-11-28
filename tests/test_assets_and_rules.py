@@ -56,7 +56,9 @@ class TestAssetsAndRules(unittest.TestCase):
 
             resource_root = res_parent / "wheel_resources"
             (resource_root / "_assets" / "core").mkdir(parents=True)
-            (resource_root / "_assets" / "core" / "base.md").write_text("# Resource Base\n", encoding="utf-8")
+            (resource_root / "_assets" / "core" / "base.md").write_text(
+                "# Resource Base\n", encoding="utf-8"
+            )
 
             with mock.patch.object(assets, "__file__", str(fake_module_file)):
                 with mock.patch("importlib.resources.files", return_value=resource_root):
@@ -117,7 +119,11 @@ class TestAssetsAndRules(unittest.TestCase):
             text=True,
             encoding="utf-8",
         )
-        self.assertEqual(full_refactor_proc.returncode, 0, msg=full_refactor_proc.stderr + full_refactor_proc.stdout)
+        self.assertEqual(
+            full_refactor_proc.returncode,
+            0,
+            msg=full_refactor_proc.stderr + full_refactor_proc.stdout,
+        )
         self.assertIn("--refactor-plan", full_refactor_proc.stdout)
 
         combo_proc = subprocess.run(
@@ -139,7 +145,9 @@ class TestAssetsAndRules(unittest.TestCase):
             text=True,
             encoding="utf-8",
         )
-        self.assertEqual(full_path_proc.returncode, 0, msg=full_path_proc.stderr + full_path_proc.stdout)
+        self.assertEqual(
+            full_path_proc.returncode, 0, msg=full_path_proc.stderr + full_path_proc.stdout
+        )
         self.assertIn("Rust", full_path_proc.stdout)
 
         for bad_args in (["../LICENSE"], ["..\\pyproject.toml"], ["unknown-pack"], ["--bogus"]):
@@ -150,7 +158,9 @@ class TestAssetsAndRules(unittest.TestCase):
                 text=True,
                 encoding="utf-8",
             )
-            self.assertEqual(bad_proc.returncode, 2, msg=f"args={bad_args!r} stdout={bad_proc.stdout!r}")
+            self.assertEqual(
+                bad_proc.returncode, 2, msg=f"args={bad_args!r} stdout={bad_proc.stdout!r}"
+            )
             self.assertTrue(bad_proc.stderr.strip(), msg=f"Expected stderr for {bad_args!r}")
 
     def test_copy_skill_bundle_and_frontmatter(self) -> None:
@@ -161,8 +171,12 @@ class TestAssetsAndRules(unittest.TestCase):
         for skill_name in assets.SKILL_NAMES:
             skill_text = assets.read_asset_text(f"skills/{skill_name}/SKILL.md")
             fm = parse_yaml_frontmatter(skill_text)
-            self.assertEqual(fm.get("name"), skill_name, msg=f"Invalid frontmatter name for {skill_name}")
-            self.assertTrue(fm.get("description"), msg=f"Missing frontmatter description for {skill_name}")
+            self.assertEqual(
+                fm.get("name"), skill_name, msg=f"Invalid frontmatter name for {skill_name}"
+            )
+            self.assertTrue(
+                fm.get("description"), msg=f"Missing frontmatter description for {skill_name}"
+            )
 
         refactor_skill_text = assets.read_asset_text("skills/topdown-refactor/SKILL.md")
         self.assertIn("topdown rules full-refactor", refactor_skill_text)
@@ -171,21 +185,35 @@ class TestAssetsAndRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             skills_parent = Path(tmp_dir) / "skills"
 
-            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent, dry_run=True), "would_install")
+            self.assertEqual(
+                assets.copy_skill_bundle("topdown", skills_parent, dry_run=True), "would_install"
+            )
             self.assertFalse((skills_parent / "topdown").exists())
 
             self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent), "installed")
             self.assertTrue((skills_parent / "topdown" / "SKILL.md").is_file())
-            self.assertTrue((skills_parent / "topdown" / "references" / "core" / "base.md").is_file())
-            self.assertTrue((skills_parent / "topdown" / "references" / "languages" / "python.md").is_file())
-            self.assertTrue((skills_parent / "topdown" / "references" / "zones" / "prototype.md").is_file())
-            self.assertTrue((skills_parent / "topdown" / "references" / "guides" / "refactor-preflight.md").is_file())
+            self.assertTrue(
+                (skills_parent / "topdown" / "references" / "core" / "base.md").is_file()
+            )
+            self.assertTrue(
+                (skills_parent / "topdown" / "references" / "languages" / "python.md").is_file()
+            )
+            self.assertTrue(
+                (skills_parent / "topdown" / "references" / "zones" / "prototype.md").is_file()
+            )
+            self.assertTrue(
+                (
+                    skills_parent / "topdown" / "references" / "guides" / "refactor-preflight.md"
+                ).is_file()
+            )
 
             self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent), "unchanged")
 
             skill_md = skills_parent / "topdown" / "SKILL.md"
             skill_md.write_text("stale content\n", encoding="utf-8")
-            self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent, dry_run=True), "would_update")
+            self.assertEqual(
+                assets.copy_skill_bundle("topdown", skills_parent, dry_run=True), "would_update"
+            )
             self.assertEqual(assets.copy_skill_bundle("topdown", skills_parent), "updated")
             self.assertEqual(
                 skill_md.read_text(encoding="utf-8"),
@@ -197,10 +225,14 @@ class TestAssetsAndRules(unittest.TestCase):
             self.assertFalse((skills_parent / "topdown-review" / "references").exists())
             self.assertEqual(assets.copy_skill_bundle("topdown-review", skills_parent), "unchanged")
 
-            self.assertEqual(assets.copy_skill_bundle("topdown-refactor", skills_parent), "installed")
+            self.assertEqual(
+                assets.copy_skill_bundle("topdown-refactor", skills_parent), "installed"
+            )
             self.assertTrue((skills_parent / "topdown-refactor" / "SKILL.md").is_file())
             self.assertFalse((skills_parent / "topdown-refactor" / "references").exists())
-            self.assertEqual(assets.copy_skill_bundle("topdown-refactor", skills_parent), "unchanged")
+            self.assertEqual(
+                assets.copy_skill_bundle("topdown-refactor", skills_parent), "unchanged"
+            )
 
             with self.assertRaises(ValueError):
                 assets.copy_skill_bundle("unknown-skill", skills_parent)
@@ -236,7 +268,9 @@ class TestAssetsAndRules(unittest.TestCase):
         proto_text = (ROOT_DIR / "zones" / "prototype.md").read_text(encoding="utf-8")
         self.assertIn("load-calibrated", proto_text.lower())
 
-        review_skill_text = (ROOT_DIR / "skills" / "topdown-review" / "SKILL.md").read_text(encoding="utf-8")
+        review_skill_text = (ROOT_DIR / "skills" / "topdown-review" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("Review-Loop Circuit Breaker", review_skill_text)
         self.assertIn("LLM-06", review_skill_text)
         self.assertIn("no one-way doors", review_skill_text.lower())

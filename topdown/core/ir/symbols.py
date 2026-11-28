@@ -118,7 +118,9 @@ def is_python_overload(wrapper_node: TreeSitterNode) -> bool:
     if wrapper_node.type != "decorated_definition":
         return False
     decorators = [
-        c for c in wrapper_node.named_children if c.type == "decorator" and c.named_children
+        child
+        for child in wrapper_node.named_children
+        if child.type == "decorator" and child.named_children
     ]
     return any(_is_overload_expr(deco.named_children[0]) for deco in decorators)
 
@@ -146,7 +148,9 @@ def unwrap_function_node(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitter
 def extract_node_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | None:
     name_node = fn_node.child_by_field_name("name")
     if name_node is None:
-        name_node = next((c for c in fn_node.named_children if c.type in IDENT_NODE_TYPES), None)
+        name_node = next(
+            (child for child in fn_node.named_children if child.type in IDENT_NODE_TYPES), None
+        )
     return node_text(source_bytes, name_node) if name_node is not None else None
 
 

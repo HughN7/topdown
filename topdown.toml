@@ -10,6 +10,6 @@ max_module_functions = 15
 max_complexity = 10
 
 [boundaries]
-pure_dirs = ["topdown/core"]
-shell_dirs = ["topdown/shell"]
+pure_dirs = ["topdown/core", "topdown/__init__.py"]
+shell_dirs = ["topdown/shell", "topdown/__main__.py", "examples"]
 exhaustive_dirs = true

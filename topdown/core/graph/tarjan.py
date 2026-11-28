@@ -37,7 +37,10 @@ class _State:
 def compute_tarjan_sccs(nodes: tuple[str, ...], deps: Deps) -> TarjanResult:
     node_set = frozenset(nodes)
     ordered = tuple(sorted(nodes))
-    filtered = {n: tuple(d for d in deps.get(n, ()) if d in node_set and d != n) for n in ordered}
+    filtered = {
+        node: tuple(dep for dep in deps.get(node, ()) if dep in node_set and dep != node)
+        for node in ordered
+    }
     state = _State()
     for start in ordered:
         if start in state.indices:
@@ -117,7 +120,9 @@ def _assign_phases(sccs: list[tuple[str, ...]], deps: Deps) -> dict[str, int]:
         cur = ready.pop()
         for parent in rev_deps[cur]:
             remaining[parent].discard(cur)
-        newly = [p for p in rev_deps[cur] if not remaining[p] and p not in phase]
+        newly = [
+            parent for parent in rev_deps[cur] if not remaining[parent] and parent not in phase
+        ]
         for parent in newly:
             phase[parent] = 1 + max(phase[dep] for dep in scc_deps[parent])
         ready.extend(newly)

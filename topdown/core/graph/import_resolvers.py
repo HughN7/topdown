@@ -121,7 +121,11 @@ def resolve_go_import(token: str, file_path: str, ctx: ResolverContext) -> tuple
 # [L2] Resolve Conservative Swift Local Target Directory Imports
 def resolve_swift_import(token: str, file_path: str, ctx: ResolverContext) -> tuple[str, ...]:
     own_dir = posixpath.dirname(file_path)
-    return tuple(t for t in ctx.swift_dirs.get(token, ()) if posixpath.dirname(t) != own_dir)
+    return tuple(
+        target_file
+        for target_file in ctx.swift_dirs.get(token, ())
+        if posixpath.dirname(target_file) != own_dir
+    )
 
 
 # [L3] Rust Search Roots For One Import Token
@@ -130,13 +134,13 @@ def _rust_roots(token: str, mod_base: str, ctx: ResolverContext) -> list[RustSea
     if token.startswith("mod:"):
         return [RustSearchRoot(mod_base, (token[4:],))]
     if token.startswith("crate::"):
-        segs = tuple(s for s in token[len("crate::") :].split("::") if s and s not in skip)
+        segs = tuple(seg for seg in token[len("crate::") :].split("::") if seg and seg not in skip)
         return [RustSearchRoot(crate_dir, segs) for crate_dir in ctx.rust_crates]
     if token.startswith("self::"):
         return [
             RustSearchRoot(
                 mod_base,
-                tuple(s for s in token[len("self::") :].split("::") if s and s not in skip),
+                tuple(seg for seg in token[len("self::") :].split("::") if seg and seg not in skip),
             )
         ]
     if token.startswith("super::"):
@@ -145,7 +149,9 @@ def _rust_roots(token: str, mod_base: str, ctx: ResolverContext) -> list[RustSea
             parent_dir = posixpath.dirname(parent_dir)
             rest = rest[len("super::") :]
         return [
-            RustSearchRoot(parent_dir, tuple(s for s in rest.split("::") if s and s not in skip))
+            RustSearchRoot(
+                parent_dir, tuple(seg for seg in rest.split("::") if seg and seg not in skip)
+            )
         ]
     return []
 

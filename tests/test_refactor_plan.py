@@ -46,17 +46,26 @@ class TestRefactorPlan(unittest.TestCase):
             py_leaf = pkg / "leaf.py"
             py_leaf.write_text("# [L3]\ndef base() -> int:\n    return 1\n", encoding="utf-8")
             py_cyc_a = pkg / "cyc_a.py"
-            py_cyc_a.write_text("from . import cyc_b, leaf\n\ndef a() -> int:\n    return 1\n", encoding="utf-8")
+            py_cyc_a.write_text(
+                "from . import cyc_b, leaf\n\ndef a() -> int:\n    return 1\n", encoding="utf-8"
+            )
             py_cyc_b = pkg / "cyc_b.py"
-            py_cyc_b.write_text("from pypkg.cyc_a import a\n\ndef b() -> int:\n    return 2\n", encoding="utf-8")
+            py_cyc_b.write_text(
+                "from pypkg.cyc_a import a\n\ndef b() -> int:\n    return 2\n", encoding="utf-8"
+            )
             py_entry = pkg / "entry.py"
-            py_entry.write_text("import pypkg.cyc_a\n\ndef run() -> int:\n    return 3\n", encoding="utf-8")
+            py_entry.write_text(
+                "import pypkg.cyc_a\n\ndef run() -> int:\n    return 3\n", encoding="utf-8"
+            )
 
             # TS + Svelte ($lib + relative)
             web_lib = root / "src" / "lib"
             web_lib.mkdir(parents=True)
             ts_leaf = web_lib / "util.ts"
-            ts_leaf.write_text("export function clean(val: string): string { return val.trim(); }\n", encoding="utf-8")
+            ts_leaf.write_text(
+                "export function clean(val: string): string { return val.trim(); }\n",
+                encoding="utf-8",
+            )
             svelte_cmp = root / "src" / "App.svelte"
             svelte_cmp.write_text(
                 '<script lang="ts">\n  import { clean } from "$lib/util";\n'
@@ -67,13 +76,19 @@ class TestRefactorPlan(unittest.TestCase):
             # Rust crate (src/lib.rs, mod, use crate::, use super::)
             rs_src = root / "rs_app" / "src"
             rs_src.mkdir(parents=True)
-            (root / "rs_app" / "Cargo.toml").write_text('[package]\nname = "rs_app"\nversion = "0.1.0"\n', encoding="utf-8")
+            (root / "rs_app" / "Cargo.toml").write_text(
+                '[package]\nname = "rs_app"\nversion = "0.1.0"\n', encoding="utf-8"
+            )
             rs_leaf = rs_src / "leaf.rs"
             rs_leaf.write_text("pub fn val() -> i32 { 1 }\n", encoding="utf-8")
             rs_mid = rs_src / "mid.rs"
-            rs_mid.write_text("use crate::leaf::val;\npub fn mid_val() -> i32 { val() }\n", encoding="utf-8")
+            rs_mid.write_text(
+                "use crate::leaf::val;\npub fn mid_val() -> i32 { val() }\n", encoding="utf-8"
+            )
             rs_lib = rs_src / "lib.rs"
-            rs_lib.write_text("mod leaf;\nmod mid;\nmod inline_ok { fn hidden() {} }\n", encoding="utf-8")
+            rs_lib.write_text(
+                "mod leaf;\nmod mid;\nmod inline_ok { fn hidden() {} }\n", encoding="utf-8"
+            )
 
             # Go module (go.mod + non-test package files)
             go_dir = root / "go_app"
@@ -85,7 +100,10 @@ class TestRefactorPlan(unittest.TestCase):
             go_leaf_test = go_dir / "internal" / "store" / "repo_test.go"
             go_leaf_test.write_text("package store\n", encoding="utf-8")
             go_cmd = go_dir / "cmd" / "main.go"
-            go_cmd.write_text('package main\nimport "example.com/demo/internal/store"\nfunc main() { _ = store.Load() }\n', encoding="utf-8")
+            go_cmd.write_text(
+                'package main\nimport "example.com/demo/internal/store"\nfunc main() { _ = store.Load() }\n',
+                encoding="utf-8",
+            )
 
             scanned = (
                 pkg / "__init__.py",
@@ -137,7 +155,9 @@ class TestRefactorPlan(unittest.TestCase):
     def test_refactor_plan_json_schema_annotations_sorting_and_text_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir).resolve()
-            (root / "pyproject.toml").write_text("[tool.vulture]\nmin_confidence = 80\n", encoding="utf-8")
+            (root / "pyproject.toml").write_text(
+                "[tool.vulture]\nmin_confidence = 80\n", encoding="utf-8"
+            )
             (root / "topdown.toml").write_text(
                 '[boundaries]\npure_dirs = ["pure"]\nshell_dirs = ["shell"]\n',
                 encoding="utf-8",
@@ -161,7 +181,9 @@ class TestRefactorPlan(unittest.TestCase):
 
             # Clean leaf in pure/
             clean_leaf = root / "pure" / "clean_leaf.py"
-            clean_leaf.write_text("# [L3]\ndef add_one(val: int) -> int:\n    return val + 1\n", encoding="utf-8")
+            clean_leaf.write_text(
+                "# [L3]\ndef add_one(val: int) -> int:\n    return val + 1\n", encoding="utf-8"
+            )
 
             # Async shell caller importing pure.heavy_leaf + httpx
             shell_app = root / "shell" / "runner.py"
@@ -257,11 +279,20 @@ class TestRefactorPlan(unittest.TestCase):
             src = root / "src"
             src.mkdir()
             legacy = src / "legacy.py"
-            legacy.write_text("# TODO: pre-existing debt\ndef ok() -> int:\n    return 1\n", encoding="utf-8")
+            legacy.write_text(
+                "# TODO: pre-existing debt\ndef ok() -> int:\n    return 1\n", encoding="utf-8"
+            )
             baseline_file = root / ".topdown-baseline.json"
 
             write_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--write-baseline", str(baseline_file), str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--write-baseline",
+                    str(baseline_file),
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -269,20 +300,41 @@ class TestRefactorPlan(unittest.TestCase):
             self.assertEqual(write_proc.returncode, 0, msg=write_proc.stderr)
 
             suppressed_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--refactor-plan", "--baseline", str(baseline_file), "--json", str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--refactor-plan",
+                    "--baseline",
+                    str(baseline_file),
+                    "--json",
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(suppressed_proc.returncode, 0, msg=suppressed_proc.stderr + suppressed_proc.stdout)
+            self.assertEqual(
+                suppressed_proc.returncode, 0, msg=suppressed_proc.stderr + suppressed_proc.stdout
+            )
             suppressed_json = json.loads(suppressed_proc.stdout)
             self.assertEqual(suppressed_json["baseline_suppressed"], 1)
             self.assertEqual(suppressed_json["summary"]["total_violations"], 0)
             self.assertEqual(suppressed_json["queue"][0]["violations_count"], 0)
 
-            legacy.write_text(legacy.read_text(encoding="utf-8") + "\n# FIXME: new issue\n", encoding="utf-8")
+            legacy.write_text(
+                legacy.read_text(encoding="utf-8") + "\n# FIXME: new issue\n", encoding="utf-8"
+            )
             new_debt_text = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--refactor-plan", "--baseline", str(baseline_file), str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--refactor-plan",
+                    "--baseline",
+                    str(baseline_file),
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -301,19 +353,33 @@ class TestRefactorPlan(unittest.TestCase):
             leaf = root / "leaf.py"
             leaf.write_text("# [L3]\ndef base_val() -> int:\n    return 1\n", encoding="utf-8")
             cyc_a = root / "cyc_a.py"
-            cyc_a.write_text("import cyc_b\nimport leaf\n\ndef fn_a() -> int:\n    return 1\n", encoding="utf-8")
+            cyc_a.write_text(
+                "import cyc_b\nimport leaf\n\ndef fn_a() -> int:\n    return 1\n", encoding="utf-8"
+            )
             cyc_b = root / "cyc_b.py"
             cyc_b.write_text("import cyc_a\n\ndef fn_b() -> int:\n    return 2\n", encoding="utf-8")
             entry = root / "entry.py"
-            entry.write_text("import leaf\n\n# [L0]\ndef main_entry() -> int:\n    return 0\n", encoding="utf-8")
+            entry.write_text(
+                "import leaf\n\n# [L0]\ndef main_entry() -> int:\n    return 0\n", encoding="utf-8"
+            )
 
             _git_run(root, "add", ".")
             _git_run(root, "commit", "-m", "initial commit")
 
             # Case 1: modify ONLY L0 entry.py while leaf.py is unchanged -> phase must stay 1
-            entry.write_text("import leaf\n\n# [L0]\ndef main_entry() -> int:\n    return 42\n", encoding="utf-8")
+            entry.write_text(
+                "import leaf\n\n# [L0]\ndef main_entry() -> int:\n    return 42\n", encoding="utf-8"
+            )
             proc_caller = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--refactor-plan", "--changed", "--json", str(root)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--refactor-plan",
+                    "--changed",
+                    "--json",
+                    str(root),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -328,9 +394,19 @@ class TestRefactorPlan(unittest.TestCase):
 
             # Case 2: restore entry.py, modify ONLY cyc_a.py -> cycle_id, phase, and summary.cycles preserved
             _git_run(root, "checkout", "--", "entry.py")
-            cyc_a.write_text("import cyc_b\nimport leaf\n\ndef fn_a() -> int:\n    return 99\n", encoding="utf-8")
+            cyc_a.write_text(
+                "import cyc_b\nimport leaf\n\ndef fn_a() -> int:\n    return 99\n", encoding="utf-8"
+            )
             proc_cycle = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--refactor-plan", "--changed", "--json", str(root)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--refactor-plan",
+                    "--changed",
+                    "--json",
+                    str(root),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -339,7 +415,9 @@ class TestRefactorPlan(unittest.TestCase):
             cycle_json = json.loads(proc_cycle.stdout)
             self.assertEqual([item["path"] for item in cycle_json["queue"]], ["cyc_a.py"])
             self.assertEqual(cycle_json["summary"]["cycles"], 1)
-            self.assertEqual(cycle_json["cycles"], [{"id": "cycle-1", "files": ["cyc_a.py", "cyc_b.py"]}])
+            self.assertEqual(
+                cycle_json["cycles"], [{"id": "cycle-1", "files": ["cyc_a.py", "cyc_b.py"]}]
+            )
             node = cycle_json["queue"][0]
             self.assertTrue(node["in_cycle"])
             self.assertEqual(node["cycle_id"], "cycle-1")
@@ -357,7 +435,14 @@ class TestRefactorPlan(unittest.TestCase):
 
             for conflict_flag in ("--outline", "--receipt", "--xray"):
                 proc = subprocess.run(
-                    [sys.executable, "-m", "engine.cli", "--refactor-plan", conflict_flag, str(py_file)],
+                    [
+                        sys.executable,
+                        "-m",
+                        "engine.cli",
+                        "--refactor-plan",
+                        conflict_flag,
+                        str(py_file),
+                    ],
                     cwd=str(ROOT_DIR),
                     capture_output=True,
                     text=True,

@@ -51,7 +51,13 @@ class TestVerifyDiscovery(unittest.TestCase):
 
             self.assertEqual(
                 discover_dead_code_commands(root),
-                ("vulture .", "npx knip", "cargo clippy --all-targets", "periphery scan", "golangci-lint run"),
+                (
+                    "vulture .",
+                    "npx knip",
+                    "cargo clippy --all-targets",
+                    "periphery scan",
+                    "golangci-lint run",
+                ),
             )
 
     def test_node_knip_script_dedup_and_malformed_manifests(self) -> None:
@@ -86,7 +92,9 @@ class TestVerifyDiscovery(unittest.TestCase):
         for config_name in ("knip.json", "knip.ts", "knip.config.ts"):
             with tempfile.TemporaryDirectory() as tmp_dir:
                 root = Path(tmp_dir)
-                (root / "package.json").write_text('{"scripts":{"custom":"knip"}}', encoding="utf-8")
+                (root / "package.json").write_text(
+                    '{"scripts":{"custom":"knip"}}', encoding="utf-8"
+                )
                 (root / config_name).write_text("", encoding="utf-8")
                 self.assertEqual(discover_verify_commands(root), ("npx knip",), msg=config_name)
                 self.assertEqual(discover_dead_code_commands(root), ("npx knip",), msg=config_name)
@@ -101,7 +109,9 @@ class TestVerifyDiscovery(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            (root / ".golangci.yml").write_text("linters:\n  enable:\n    - unused\n", encoding="utf-8")
+            (root / ".golangci.yml").write_text(
+                "linters:\n  enable:\n    - unused\n", encoding="utf-8"
+            )
             self.assertEqual(discover_verify_commands(root), ("golangci-lint run",))
             self.assertEqual(discover_dead_code_commands(root), ("golangci-lint run",))
 

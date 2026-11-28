@@ -68,7 +68,9 @@ def settle_eligible_payouts(
     for request in requests:
         if request.is_active and request.is_cleared:
             if request.gross_cents > 0:
-                settled.append(build_settled_payout(request, tier=tier, min_fee_cents=min_fee_cents))
+                settled.append(
+                    build_settled_payout(request, tier=tier, min_fee_cents=min_fee_cents)
+                )
     return tuple(settled)
 
 

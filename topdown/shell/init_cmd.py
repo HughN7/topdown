@@ -201,7 +201,9 @@ def propose_settings(plan: InitPlan) -> StarterSettings | None:
         shell = ask_checkbox(
             "Select shell_dirs (I/O adapters, CLIs, entry points):",
             shell_choices,
-            defaults=tuple(d for d in scan.candidate_shell_dirs if d not in pure),
+            defaults=tuple(
+                shell_dir for shell_dir in scan.candidate_shell_dirs if shell_dir not in pure
+            ),
         )
     if pure is None or shell is None:
         return None

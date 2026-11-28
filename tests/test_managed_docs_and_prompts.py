@@ -61,7 +61,9 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             agents_path = Path(tmp_dir) / "AGENTS.md"
 
-            self.assertEqual(upsert_managed_agents_block(agents_path, block, dry_run=True), "would_create")
+            self.assertEqual(
+                upsert_managed_agents_block(agents_path, block, dry_run=True), "would_create"
+            )
             self.assertFalse(agents_path.exists())
 
             self.assertEqual(upsert_managed_agents_block(agents_path, block), "created")
@@ -69,8 +71,12 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             self.assertEqual(upsert_managed_agents_block(agents_path, block), "unchanged")
 
             agents_path.write_text("# Team Guide\n\nKeep commits small.\n", encoding="utf-8")
-            self.assertEqual(upsert_managed_agents_block(agents_path, block, dry_run=True), "would_update")
-            self.assertEqual(agents_path.read_text(encoding="utf-8"), "# Team Guide\n\nKeep commits small.\n")
+            self.assertEqual(
+                upsert_managed_agents_block(agents_path, block, dry_run=True), "would_update"
+            )
+            self.assertEqual(
+                agents_path.read_text(encoding="utf-8"), "# Team Guide\n\nKeep commits small.\n"
+            )
 
             self.assertEqual(upsert_managed_agents_block(agents_path, block), "updated")
             appended = agents_path.read_text(encoding="utf-8")
@@ -85,7 +91,10 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
                 packs=("core/base.md", "languages/python.md", "languages/rust.md"),
                 verify_commands=("cargo test",),
             )
-            self.assertEqual(upsert_managed_agents_block(agents_path, updated_block, dry_run=True), "would_update")
+            self.assertEqual(
+                upsert_managed_agents_block(agents_path, updated_block, dry_run=True),
+                "would_update",
+            )
             self.assertEqual(agents_path.read_text(encoding="utf-8"), surrounded)
 
             self.assertEqual(upsert_managed_agents_block(agents_path, updated_block), "updated")
@@ -161,7 +170,9 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             self.assertEqual(remove_managed_agents_block(mixed, dry_run=True), "would_remove")
             self.assertEqual(mixed.read_text(encoding="utf-8"), mixed_text)
             self.assertEqual(remove_managed_agents_block(mixed), "removed")
-            self.assertEqual(mixed.read_text(encoding="utf-8"), "# Header\n\nBefore.\n\n## Footer\n\nAfter.\n")
+            self.assertEqual(
+                mixed.read_text(encoding="utf-8"), "# Header\n\nBefore.\n\n## Footer\n\nAfter.\n"
+            )
 
             only_block = Path(tmp_dir) / "ONLY.md"
             only_block.write_text(block + "\n", encoding="utf-8")
@@ -184,12 +195,14 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
 
         self.assertNotIn("questionary", sys.modules)
 
-        with mock.patch.object(sys.stdin, "isatty", return_value=True), mock.patch.object(
-            sys.stdout, "isatty", return_value=False
+        with (
+            mock.patch.object(sys.stdin, "isatty", return_value=True),
+            mock.patch.object(sys.stdout, "isatty", return_value=False),
         ):
             self.assertFalse(prompts.is_interactive_tty())
-        with mock.patch.object(sys.stdin, "isatty", return_value=True), mock.patch.object(
-            sys.stdout, "isatty", return_value=True
+        with (
+            mock.patch.object(sys.stdin, "isatty", return_value=True),
+            mock.patch.object(sys.stdout, "isatty", return_value=True),
         ):
             self.assertTrue(prompts.is_interactive_tty())
 
@@ -203,9 +216,15 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             choices = (("local", "Project local"), ("global", "User global"))
             with mock.patch.object(builtins, "input", side_effect=["", "2", "9", "²", "1"]):
                 with mock.patch("sys.stdout", new_callable=io.StringIO):
-                    self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "local")
-                    self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "global")
-                    self.assertEqual(prompts.ask_select("Scope?", choices, default="local"), "local")
+                    self.assertEqual(
+                        prompts.ask_select("Scope?", choices, default="local"), "local"
+                    )
+                    self.assertEqual(
+                        prompts.ask_select("Scope?", choices, default="local"), "global"
+                    )
+                    self.assertEqual(
+                        prompts.ask_select("Scope?", choices, default="local"), "local"
+                    )
 
             agents = (
                 ("antigravity", "Antigravity"),
@@ -240,7 +259,9 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
         fake_questionary = types.SimpleNamespace(
             Choice=lambda title, value, checked=False: (title, value, checked),
             confirm=lambda message, default=True: types.SimpleNamespace(ask=lambda: False),
-            select=lambda message, choices, default=None: types.SimpleNamespace(ask=lambda: "global"),
+            select=lambda message, choices, default=None: types.SimpleNamespace(
+                ask=lambda: "global"
+            ),
             checkbox=lambda message, choices: types.SimpleNamespace(ask=lambda: None),
         )
         with mock.patch.dict(sys.modules, {"questionary": fake_questionary}):

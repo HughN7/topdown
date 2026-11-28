@@ -37,9 +37,12 @@ def classify_verification_surface(surfaces: tuple[FileSurface, ...]) -> tuple[st
     if not surfaces:
         return ("Advisory", "0 source files matched; no executable surface changes analyzed")
     categories = (
-        (sum(1 for s in surfaces if s.has_l0_tag_or_entry or s.has_io_import), "L0/I/O"),
-        (sum(1 for s in surfaces if s.is_ui_file), "UI"),
-        (sum(1 for s in surfaces if s.in_shell_dir), "shell_dir"),
+        (
+            sum(1 for surface in surfaces if surface.has_l0_tag_or_entry or surface.has_io_import),
+            "L0/I/O",
+        ),
+        (sum(1 for surface in surfaces if surface.is_ui_file), "UI"),
+        (sum(1 for surface in surfaces if surface.in_shell_dir), "shell_dir"),
     )
     parts = [f"{count} {label}" for count, label in categories if count > 0]
     if not parts:

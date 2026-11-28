@@ -71,7 +71,8 @@ def _block_xray(block: ParsedBlock, extra_io_imports: tuple[str, ...]) -> BlockX
     stop_types = block.spec.function_nodes | NAMED_DEF_SCOPES
     functions = [_function_row(block, entry, stop_types) for entry in block.top_functions]
     top_keys = frozenset(
-        (e.node.start_byte, e.node.end_byte, e.node.type) for e in block.top_functions
+        (entry.node.start_byte, entry.node.end_byte, entry.node.type)
+        for entry in block.top_functions
     )
     module_unknown = collect_scope_signals(
         block.root_node, block.source_bytes, spec=block.spec, skip_keys=top_keys
@@ -157,9 +158,12 @@ def _format_function(fn_row: dict[str, object]) -> tuple[str, bool]:
 # [L3] `awaits=[..] errors=[..] unknown=[..]` Clauses That Have Content
 def _signal_clauses(fn_row: dict[str, object]) -> list[str]:
     awaits = ", ".join(str(ln) for ln in items(fn_row.get("await_lines")))
-    errors = ", ".join(f"{s['kind']}@{s['line']}" for s in dict_rows(fn_row.get("error_sites")))
+    errors = ", ".join(
+        f"{site['kind']}@{site['line']}" for site in dict_rows(fn_row.get("error_sites"))
+    )
     unknown = ", ".join(
-        f"{e['kind']}@{e['line']}({e['detail']})" for e in dict_rows(fn_row.get("unknown_edges"))
+        f"{edge['kind']}@{edge['line']}({edge['detail']})"
+        for edge in dict_rows(fn_row.get("unknown_edges"))
     )
     labelled = (("awaits", awaits), ("errors", errors), ("unknown", unknown))
     return [f"{label}=[{text}]" for label, text in labelled if text]

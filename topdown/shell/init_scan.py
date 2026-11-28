@@ -87,8 +87,14 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
         languages=tuple(sorted(langs)),
         frameworks=tuple(sorted(frameworks)),
         recommended_zones=tuple(zones),
-        existing_agent_files=tuple(m for m in AGENT_MARKER_PATHS if (root_dir / m).exists()),
-        suggested_excludes=tuple(n for n in OPTIONAL_EXCLUDE_CANDIDATES if (root_dir / n).is_dir()),
+        existing_agent_files=tuple(
+            marker for marker in AGENT_MARKER_PATHS if (root_dir / marker).exists()
+        ),
+        suggested_excludes=tuple(
+            candidate
+            for candidate in OPTIONAL_EXCLUDE_CANDIDATES
+            if (root_dir / candidate).is_dir()
+        ),
         suggested_verify_commands=discover_verify_commands(root_dir),
         source_dirs=dirs,
         candidate_pure_dirs=tuple(name for name in dirs if hint_of(name) == "pure"),

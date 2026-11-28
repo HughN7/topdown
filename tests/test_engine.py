@@ -146,9 +146,7 @@ class TestUniversalEngine(unittest.TestCase):
             core_file = root / "src" / "core" / "db.py"
             core_file.parent.mkdir(parents=True)
             core_file.write_text(
-                "import httpx\n\n"
-                "def fetch_rate(currency: str) -> str:\n"
-                "    return currency\n",
+                "import httpx\n\ndef fetch_rate(currency: str) -> str:\n    return currency\n",
                 encoding="utf-8",
             )
             proc = subprocess.run(
@@ -261,15 +259,15 @@ class TestUniversalEngine(unittest.TestCase):
 
         swift_flat = (
             "func classify(value: Int, active: Bool) -> String {\n"
-            "    guard active else { return \"off\" }\n"
+            '    guard active else { return "off" }\n'
             "    if value > 100 {\n"
-            "        return \"high\"\n"
+            '        return "high"\n'
             "    } else if value > 50 {\n"
-            "        return \"mid\"\n"
+            '        return "mid"\n'
             "    } else if value > 10 {\n"
-            "        return \"low\"\n"
+            '        return "low"\n'
             "    }\n"
-            "    return \"zero\"\n"
+            '    return "zero"\n'
             "}\n"
         )
         self.assertEqual(analyze_source(swift_flat, "classify.swift"), [])
@@ -279,9 +277,7 @@ class TestUniversalEngine(unittest.TestCase):
             rust_file = root / "src" / "domain" / "calc.rs"
             rust_file.parent.mkdir(parents=True)
             rust_source = (
-                "use std::{fs, net::TcpStream};\n"
-                "use crate::adapters::db;\n"
-                "use capital::metrics;\n"
+                "use std::{fs, net::TcpStream};\nuse crate::adapters::db;\nuse capital::metrics;\n"
             )
             rust_file.write_text(rust_source, encoding="utf-8")
             cfg = BoundaryConfig(
@@ -332,23 +328,35 @@ class TestUniversalEngine(unittest.TestCase):
 
         ts_after = (ROOT_DIR / "examples" / "fixtures" / "ts_after.ts").read_text(encoding="utf-8")
         outline_entries = outline_source(ts_after, "ts_after.ts")
-        self.assertEqual([e["name"] for e in outline_entries], [
-            "processPayoutBatch",
-            "settleEligiblePayouts",
-            "calculateFeeCents",
-            "formatCentsUsd",
-        ])
+        self.assertEqual(
+            [e["name"] for e in outline_entries],
+            [
+                "processPayoutBatch",
+                "settleEligiblePayouts",
+                "calculateFeeCents",
+                "formatCentsUsd",
+            ],
+        )
         self.assertEqual(outline_entries[0]["declared_tier"], "L0")
         self.assertEqual(outline_entries[0]["valid_tiers"], ["L0"])
 
         proc = subprocess.run(
-            [sys.executable, "-m", "engine.cli", "--outline", str(ROOT_DIR / "examples" / "fixtures" / "python_after.py")],
+            [
+                sys.executable,
+                "-m",
+                "engine.cli",
+                "--outline",
+                str(ROOT_DIR / "examples" / "fixtures" / "python_after.py"),
+            ],
             cwd=str(ROOT_DIR),
             capture_output=True,
             text=True,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn("[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts", proc.stdout)
+        self.assertIn(
+            "[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts",
+            proc.stdout,
+        )
 
     def test_block_comment_topdown_ignore_does_not_trigger_canon08(self) -> None:
         from engine.analyzer import analyze_source
@@ -419,7 +427,9 @@ class TestUniversalEngine(unittest.TestCase):
             "};\n"
         )
         self.assertEqual(analyze_source(js_arrow_clean, "clean.mjs"), [])
-        self.assertEqual([row["name"] for row in outline_source(js_arrow_clean, "clean.mjs")], ["runTask"])
+        self.assertEqual(
+            [row["name"] for row in outline_source(js_arrow_clean, "clean.mjs")], ["runTask"]
+        )
 
     def test_python_overload_excluded_and_headers_absorbed(self) -> None:
         from engine.analyzer import analyze_source, outline_source
@@ -517,7 +527,9 @@ class TestUniversalEngine(unittest.TestCase):
         dec_outline = outline_source(decorator_calls_excluded, "dec_calls.py")
         handler_row = next(row for row in dec_outline if row["name"] == "run_handler")
         finish_row = next(row for row in dec_outline if row["name"] == "finish_task")
-        self.assertEqual(handler_row["callees"], ["default_prefix", "default_suffix", "finish_task"])
+        self.assertEqual(
+            handler_row["callees"], ["default_prefix", "default_suffix", "finish_task"]
+        )
         self.assertEqual(finish_row["callees"], [])
 
     def test_multiline_attribute_and_same_line_close_guard(self) -> None:
@@ -573,8 +585,7 @@ class TestUniversalEngine(unittest.TestCase):
             "}\n"
         )
         single_line_suppressed = (
-            '# topdown-ignore(LLM-05, reason="ok")\n'
-            "def foo_part1() -> int: return 1\n"
+            '# topdown-ignore(LLM-05, reason="ok")\ndef foo_part1() -> int: return 1\n'
         )
         single_line_preceded = (
             "def alpha() -> int: return 0\n"
@@ -586,7 +597,11 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(analyze_source(rust_post_prev_end, "post_prev.rs"), [])
         self.assertEqual(
             collect_contiguous_header_lines(
-                rust_post_prev_end.splitlines(), 8, prev_end_line=3, comment_lines=set(), lang_name="rust"
+                rust_post_prev_end.splitlines(),
+                8,
+                prev_end_line=3,
+                comment_lines=set(),
+                lang_name="rust",
             ),
             {4, 5, 6, 7},
         )
@@ -766,7 +781,9 @@ class TestUniversalEngine(unittest.TestCase):
             "    return count + 1\n"
             "}\n"
         )
-        bad_msgs = [v.message for v in analyze_source(dup_bad_anc, "dup_anc.go") if v.rule == "CANON-01"]
+        bad_msgs = [
+            v.message for v in analyze_source(dup_bad_anc, "dup_anc.go") if v.rule == "CANON-01"
+        ]
         self.assertTrue(any("below 'dupStep' ([L2])" in msg for msg in bad_msgs), msg=bad_msgs)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -822,7 +839,9 @@ class TestUniversalEngine(unittest.TestCase):
             "def normalize_beta",
             '# topdown-ignore(LLM-08, reason="distinct domain concept")\ndef normalize_beta',
         )
-        self.assertEqual([v for v in analyze_source(py_suppressed, "supp.py") if v.rule == "LLM-08"], [])
+        self.assertEqual(
+            [v for v in analyze_source(py_suppressed, "supp.py") if v.rule == "LLM-08"], []
+        )
 
         ts_dups = (
             "export function normalizeAlpha(rawText: string, rows: string[]): string[] {\n"
@@ -853,7 +872,9 @@ class TestUniversalEngine(unittest.TestCase):
             "export const normalizeBeta",
             '// topdown-ignore(LLM-08, reason="distinct domain concept")\nexport const normalizeBeta',
         )
-        self.assertEqual([v for v in analyze_source(ts_suppressed, "supp.ts") if v.rule == "LLM-08"], [])
+        self.assertEqual(
+            [v for v in analyze_source(ts_suppressed, "supp.ts") if v.rule == "LLM-08"], []
+        )
 
         rust_dups = (
             "pub fn format_alpha(amount: i64) -> i64 {\n"
@@ -880,7 +901,9 @@ class TestUniversalEngine(unittest.TestCase):
             "pub fn format_beta",
             '// topdown-ignore(LLM-08, reason="separate domain")\npub fn format_beta',
         )
-        self.assertEqual([v for v in analyze_source(rust_suppressed, "supp.rs") if v.rule == "LLM-08"], [])
+        self.assertEqual(
+            [v for v in analyze_source(rust_suppressed, "supp.rs") if v.rule == "LLM-08"], []
+        )
 
         js_single_param_arrow_dups = (
             "const singleAlpha = rawText => {\n"
@@ -900,7 +923,16 @@ class TestUniversalEngine(unittest.TestCase):
             "  return partFive;\n"
             "};\n"
         )
-        self.assertEqual(len([v for v in analyze_source(js_single_param_arrow_dups, "arrow.js") if v.rule == "LLM-08"]), 1)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in analyze_source(js_single_param_arrow_dups, "arrow.js")
+                    if v.rule == "LLM-08"
+                ]
+            ),
+            1,
+        )
 
         untagged_two_tier = (
             "# [L0] Entry\n"
@@ -921,7 +953,12 @@ class TestUniversalEngine(unittest.TestCase):
             "    step_five = step_four.removesuffix('_post')\n"
             "    return step_five\n"
         )
-        self.assertEqual(len([v for v in analyze_source(untagged_two_tier, "two_tier.py") if v.rule == "LLM-08"]), 1)
+        self.assertEqual(
+            len(
+                [v for v in analyze_source(untagged_two_tier, "two_tier.py") if v.rule == "LLM-08"]
+            ),
+            1,
+        )
 
         comp_shadow_dups = (
             "def map_alpha(part: str, raw_items: list[str]) -> list[str]:\n"
@@ -939,7 +976,16 @@ class TestUniversalEngine(unittest.TestCase):
             "    last_part = ranked[-1:]\n"
             "    return ranked + last_part\n"
         )
-        self.assertEqual(len([v for v in analyze_source(comp_shadow_dups, "comp_shadow.py") if v.rule == "LLM-08"]), 1)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in analyze_source(comp_shadow_dups, "comp_shadow.py")
+                    if v.rule == "LLM-08"
+                ]
+            ),
+            1,
+        )
 
         swift_loop_dups = (
             "func loopAlpha(entry: Int, entries: [Int]) -> Int {\n"
@@ -961,7 +1007,9 @@ class TestUniversalEngine(unittest.TestCase):
             "    return partTwo\n"
             "}\n"
         )
-        self.assertEqual(len([v for v in analyze_source(swift_loop_dups, "loop.swift") if v.rule == "LLM-08"]), 1)
+        self.assertEqual(
+            len([v for v in analyze_source(swift_loop_dups, "loop.swift") if v.rule == "LLM-08"]), 1
+        )
 
         negative_cases = [
             # a + b vs a - b
@@ -1237,7 +1285,10 @@ class TestUniversalEngine(unittest.TestCase):
             source_bytes,
             "direct.py",
             spec=spec,
-            tier_state=({(fn.name, fn.start_line): set() for fn in top_fns}, {(fn.name, fn.start_line): None for fn in top_fns}),
+            tier_state=(
+                {(fn.name, fn.start_line): set() for fn in top_fns},
+                {(fn.name, fn.start_line): None for fn in top_fns},
+            ),
             comment_lines=set(),
         )
         self.assertEqual(len(direct_viols), 1)
@@ -1274,7 +1325,10 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr + clean_proc.stdout)
             self.assertIn("## Topdown Verification Receipt", clean_proc.stdout)
-            self.assertIn("| **Structural Compliance** | PASS | 1 files checked, 0 violations |", clean_proc.stdout)
+            self.assertIn(
+                "| **Structural Compliance** | PASS | 1 files checked, 0 violations |",
+                clean_proc.stdout,
+            )
             self.assertIn("| **Override Waivers (`CANON-08`)** | 0 waivers |", clean_proc.stdout)
             self.assertIn("| **Boundary Integrity (`CANON-02`)** | Opt-in |", clean_proc.stdout)
             self.assertIn(
@@ -1309,7 +1363,10 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(fail_proc.returncode, 1, msg=fail_proc.stderr + fail_proc.stdout)
             self.assertIn("## Topdown Verification Receipt", fail_proc.stdout)
-            self.assertIn("| **Structural Compliance** | FAIL | 1 files checked, 1 violations |", fail_proc.stdout)
+            self.assertIn(
+                "| **Structural Compliance** | FAIL | 1 files checked, 1 violations |",
+                fail_proc.stdout,
+            )
             self.assertIn("1 waivers", fail_proc.stdout)
             self.assertIn("### Violations", fail_proc.stdout)
             self.assertIn("[CANON-01]", fail_proc.stdout)
@@ -1317,16 +1374,13 @@ class TestUniversalEngine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as bound_dir:
             bound_root = Path(bound_dir)
             (bound_root / "topdown.toml").write_text(
-                "[boundaries]\n"
-                'pure_dirs = ["src/domain"]\n'
-                'shell_dirs = ["src/adapters"]\n',
+                '[boundaries]\npure_dirs = ["src/domain"]\nshell_dirs = ["src/adapters"]\n',
                 encoding="utf-8",
             )
             domain_file = bound_root / "src" / "domain" / "pricing.py"
             domain_file.parent.mkdir(parents=True)
             domain_file.write_text(
-                "def compute_price(amount_cents: int) -> int:\n"
-                "    return amount_cents - 50\n",
+                "def compute_price(amount_cents: int) -> int:\n    return amount_cents - 50\n",
                 encoding="utf-8",
             )
             bound_proc = subprocess.run(
@@ -1336,7 +1390,10 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(bound_proc.returncode, 0, msg=bound_proc.stderr + bound_proc.stdout)
-            self.assertIn("| **Structural Compliance** | PASS | 1 files checked, 0 violations |", bound_proc.stdout)
+            self.assertIn(
+                "| **Structural Compliance** | PASS | 1 files checked, 0 violations |",
+                bound_proc.stdout,
+            )
             self.assertIn("| **Boundary Integrity (`CANON-02`)** | PASS |", bound_proc.stdout)
 
             domain_file.write_text(
@@ -1352,7 +1409,10 @@ class TestUniversalEngine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(bound_fail.returncode, 1, msg=bound_fail.stderr + bound_fail.stdout)
-            self.assertIn("| **Boundary Integrity (`CANON-02`)** | FAIL | 1 CANON-02 violations across 1 pure_dirs |", bound_fail.stdout)
+            self.assertIn(
+                "| **Boundary Integrity (`CANON-02`)** | FAIL | 1 CANON-02 violations across 1 pure_dirs |",
+                bound_fail.stdout,
+            )
 
             for bad_flags in (["--outline", "--receipt"], ["--json", "--receipt"]):
                 conflict_proc = subprocess.run(
@@ -1361,7 +1421,9 @@ class TestUniversalEngine(unittest.TestCase):
                     capture_output=True,
                     text=True,
                 )
-                self.assertEqual(conflict_proc.returncode, 2, msg=f"Expected exit 2 for {bad_flags}")
+                self.assertEqual(
+                    conflict_proc.returncode, 2, msg=f"Expected exit 2 for {bad_flags}"
+                )
                 self.assertIn("Usage:", conflict_proc.stderr)
 
     def test_canon03_nested_generic_types_and_wide_tuples_across_languages(self) -> None:
@@ -1443,13 +1505,42 @@ class TestUniversalEngine(unittest.TestCase):
         from engine.analyzer import analyze_source
 
         monolith = "\n".join(
-            f"def fn_{idx}(value: int) -> int:\n" + "".join(f"    step_{step} = value + {step}\n" for step in range(28)) + "    return value\n"
+            f"def fn_{idx}(value: int) -> int:\n"
+            + "".join(f"    step_{step} = value + {step}\n" for step in range(28))
+            + "    return value\n"
             for idx in range(16)
         )
-        self.assertEqual(len([v for v in analyze_source(monolith, "src/big.py") if v.rule == "CANON-01" and v.line == 1]), 1)
-        self.assertEqual(len([v for v in analyze_source(monolith, "tests/test_big.py") if v.rule == "CANON-01" and v.line == 1]), 0)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in analyze_source(monolith, "src/big.py")
+                    if v.rule == "CANON-01" and v.line == 1
+                ]
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in analyze_source(monolith, "tests/test_big.py")
+                    if v.rule == "CANON-01" and v.line == 1
+                ]
+            ),
+            0,
+        )
         waived = '# topdown-ignore(CANON-01, reason="standalone CLI")\n' + monolith
-        self.assertEqual(len([v for v in analyze_source(waived, "src/big.py") if v.rule == "CANON-01" and v.line == 1]), 0)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in analyze_source(waived, "src/big.py")
+                    if v.rule == "CANON-01" and v.line == 1
+                ]
+            ),
+            0,
+        )
 
         packed = (
             "def cramped(flag_a: bool, flag_b: bool) -> int:\n"
@@ -1461,10 +1552,16 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(len(llm05), 2, msg=str(llm05))
 
         rust_inline_attr = "#[inline] pub fn fast() -> i64 {\n    1\n}\n"
-        self.assertEqual([v for v in analyze_source(rust_inline_attr, "src/fast.rs") if v.rule == "LLM-05"], [])
+        self.assertEqual(
+            [v for v in analyze_source(rust_inline_attr, "src/fast.rs") if v.rule == "LLM-05"], []
+        )
 
-        go_packed = "package sample\n\nfunc packed() int {\n    a := 1; b := 2\n    return a + b\n}\n"
-        self.assertEqual(len([v for v in analyze_source(go_packed, "src/packed.go") if v.rule == "LLM-05"]), 1)
+        go_packed = (
+            "package sample\n\nfunc packed() int {\n    a := 1; b := 2\n    return a + b\n}\n"
+        )
+        self.assertEqual(
+            len([v for v in analyze_source(go_packed, "src/packed.go") if v.rule == "LLM-05"]), 1
+        )
 
     def test_default_tier_signposts_and_topdown_toml_opt_out(self) -> None:
         from engine.analyzer import analyze_source
@@ -1478,7 +1575,10 @@ class TestUniversalEngine(unittest.TestCase):
             "    return amount_cents + 1\n"
         )
         py_viols = analyze_source(py_missing, "src/pipeline.py")
-        self.assertEqual([(viol.line, viol.rule) for viol in py_viols], [(1, "CANON-01"), (4, "CANON-01"), (7, "CANON-01")])
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in py_viols],
+            [(1, "CANON-01"), (4, "CANON-01"), (7, "CANON-01")],
+        )
         self.assertIn("# [L0]", py_viols[0].message)
         self.assertIn("[L0]", py_viols[0].message)
         self.assertIn("# [L1]", py_viols[1].message)
@@ -1495,9 +1595,13 @@ class TestUniversalEngine(unittest.TestCase):
             "}\n"
         )
         ts_viols = analyze_source(ts_missing, "src/job.ts")
-        self.assertEqual([(viol.line, viol.rule) for viol in ts_viols], [(1, "CANON-01"), (4, "CANON-01")])
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in ts_viols], [(1, "CANON-01"), (4, "CANON-01")]
+        )
         self.assertTrue(all("// [L" in viol.message for viol in ts_viols))
-        self.assertTrue(all("require_tier_tags = false in topdown.toml" in viol.message for viol in ts_viols))
+        self.assertTrue(
+            all("require_tier_tags = false in topdown.toml" in viol.message for viol in ts_viols)
+        )
 
         partial_adapter = (
             "# [L0] Entrypoint\n"
@@ -1561,7 +1665,9 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(analyze_source(zero_local_calls, "src/utils.py"), [])
 
         self.assertEqual(analyze_source(py_missing, "tests/test_sample.py"), [])
-        self.assertEqual(analyze_source(py_missing.replace("def ", "function "), "src/job.test.ts"), [])
+        self.assertEqual(
+            analyze_source(py_missing.replace("def ", "function "), "src/job.test.ts"), []
+        )
 
         ignored_py = (
             '# topdown-ignore(CANON-01, reason="legacy pipeline")\n'
@@ -1583,7 +1689,12 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertFalse(cfg.require_tier_tags)
             self.assertEqual(cfg.pure_dirs, ())
             self.assertEqual(cfg.exclude_dirs, ())
-            self.assertEqual(analyze_source(py_missing, "src/pipeline.py", require_tier_tags=cfg.require_tier_tags), [])
+            self.assertEqual(
+                analyze_source(
+                    py_missing, "src/pipeline.py", require_tier_tags=cfg.require_tier_tags
+                ),
+                [],
+            )
 
             out_of_order = (
                 "def leaf_step(amount_cents: int) -> int:\n"
@@ -1591,7 +1702,9 @@ class TestUniversalEngine(unittest.TestCase):
                 "def caller_step(amount_cents: int) -> int:\n"
                 "    return leaf_step(amount_cents)\n"
             )
-            ooo_viols = analyze_source(out_of_order, "src/bad.py", require_tier_tags=cfg.require_tier_tags)
+            ooo_viols = analyze_source(
+                out_of_order, "src/bad.py", require_tier_tags=cfg.require_tier_tags
+            )
             self.assertEqual(len(ooo_viols), 1)
             self.assertIn("defined above it", ooo_viols[0].message)
 
@@ -1604,7 +1717,12 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("boolean", bad_err)
 
     def test_cli_coverage_contract_and_svelte_exit_codes(self) -> None:
-        from engine.cli import CoverageStats, ScanTargets, collect_supported_files, format_coverage_summary
+        from engine.cli import (
+            CoverageStats,
+            ScanTargets,
+            collect_supported_files,
+            format_coverage_summary,
+        )
 
         self.assertIn(
             "1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 2 excluded, 1 unsupported (.md), 3 violations",
@@ -1630,16 +1748,24 @@ class TestUniversalEngine(unittest.TestCase):
             no_ext_file = root / "Makefile"
             no_ext_file.write_text("all:\n\techo ok\n", encoding="utf-8")
             svelte_only = root / "Solo.svelte"
-            svelte_only.write_text("<script lang=\"ts\">const count = 1;</script>\n", encoding="utf-8")
+            svelte_only.write_text(
+                '<script lang="ts">const count = 1;</script>\n', encoding="utf-8"
+            )
 
-            disabled_targets, disabled_err = collect_supported_files((str(svelte_only),), svelte_supported=False)
+            disabled_targets, disabled_err = collect_supported_files(
+                (str(svelte_only),), svelte_supported=False
+            )
             self.assertIsInstance(disabled_targets, ScanTargets)
             self.assertEqual(disabled_targets.files, ())
             self.assertIsNotNone(disabled_err)
             assert disabled_err is not None
             self.assertIn(".svelte", disabled_err)
 
-            for unsupported_file, expected_ext in ((readme, ".md"), (dts_file, ".d.ts"), (no_ext_file, "(no ext)")):
+            for unsupported_file, expected_ext in (
+                (readme, ".md"),
+                (dts_file, ".d.ts"),
+                (no_ext_file, "(no ext)"),
+            ):
                 for flags in ([], ["--json"], ["--outline"], ["--receipt"]):
                     proc = subprocess.run(
                         [sys.executable, "-m", "engine.cli", *flags, str(unsupported_file)],
@@ -1647,7 +1773,9 @@ class TestUniversalEngine(unittest.TestCase):
                         capture_output=True,
                         text=True,
                     )
-                    self.assertEqual(proc.returncode, 2, msg=f"flags={flags} file={unsupported_file}")
+                    self.assertEqual(
+                        proc.returncode, 2, msg=f"flags={flags} file={unsupported_file}"
+                    )
                     self.assertEqual(proc.stdout.strip(), "")
                     self.assertIn(unsupported_file.name, proc.stderr)
                     self.assertIn(expected_ext, proc.stderr)
@@ -1660,7 +1788,9 @@ class TestUniversalEngine(unittest.TestCase):
 
             all_excluded_root = root / "all_excluded"
             all_excluded_root.mkdir()
-            (all_excluded_root / "topdown.toml").write_text('exclude_dirs = ["generated"]\n', encoding="utf-8")
+            (all_excluded_root / "topdown.toml").write_text(
+                'exclude_dirs = ["generated"]\n', encoding="utf-8"
+            )
             excluded_py = all_excluded_root / "generated" / "schema.py"
             excluded_py.parent.mkdir(parents=True)
             excluded_py.write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
@@ -1685,9 +1815,13 @@ class TestUniversalEngine(unittest.TestCase):
             mixed_parent = root / "mixed_repo"
             mixed_dir = mixed_parent / "app"
             (mixed_dir / "excluded").mkdir(parents=True)
-            (mixed_parent / "topdown.toml").write_text('exclude_dirs = ["app/excluded"]\n', encoding="utf-8")
+            (mixed_parent / "topdown.toml").write_text(
+                'exclude_dirs = ["app/excluded"]\n', encoding="utf-8"
+            )
             (mixed_dir / "README.md").write_text("# Mixed\n", encoding="utf-8")
-            (mixed_dir / "excluded" / "gen.py").write_text("def gen() -> int:\n    return 1\n", encoding="utf-8")
+            (mixed_dir / "excluded" / "gen.py").write_text(
+                "def gen() -> int:\n    return 1\n", encoding="utf-8"
+            )
             (mixed_dir / "good.py").write_text(
                 "def leaf(amount_cents: int) -> int:\n    return amount_cents\n\n"
                 "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents)\n",
@@ -1743,7 +1877,9 @@ class TestUniversalEngine(unittest.TestCase):
                     ],
                 },
             )
-            self.assertTrue(any(entry["rule"] == "CANON-01" for entry in json_payload["violations"]))
+            self.assertTrue(
+                any(entry["rule"] == "CANON-01" for entry in json_payload["violations"])
+            )
 
             receipt_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", "--receipt", str(mixed_dir)],
@@ -1751,17 +1887,30 @@ class TestUniversalEngine(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(receipt_proc.returncode, 1, msg=receipt_proc.stderr + receipt_proc.stdout)
+            self.assertEqual(
+                receipt_proc.returncode, 1, msg=receipt_proc.stderr + receipt_proc.stdout
+            )
             receipt_lines = receipt_proc.stdout.splitlines()
-            structural_idx = next(idx for idx, line in enumerate(receipt_lines) if "**Structural Compliance**" in line)
-            self.assertIn("| **Coverage & Scope** | tree-sitter |", receipt_lines[structural_idx + 1])
-            self.assertIn("2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)", receipt_lines[structural_idx + 1])
-            surface_idx = next(idx for idx, line in enumerate(receipt_lines) if "**Verification Surface**" in line)
+            structural_idx = next(
+                idx for idx, line in enumerate(receipt_lines) if "**Structural Compliance**" in line
+            )
+            self.assertIn(
+                "| **Coverage & Scope** | tree-sitter |", receipt_lines[structural_idx + 1]
+            )
+            self.assertIn(
+                "2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
+                receipt_lines[structural_idx + 1],
+            )
+            surface_idx = next(
+                idx for idx, line in enumerate(receipt_lines) if "**Verification Surface**" in line
+            )
             self.assertEqual(
                 receipt_lines[surface_idx],
                 "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI); compile-only or mocked I/O is INCONCLUSIVE |",
             )
-            self.assertIn("| **Not Statically Verified** | Advisory |", receipt_lines[surface_idx + 1])
+            self.assertIn(
+                "| **Not Statically Verified** | Advisory |", receipt_lines[surface_idx + 1]
+            )
 
             text_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", str(mixed_dir)],
@@ -1772,7 +1921,10 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(text_proc.returncode, 1, msg=text_proc.stderr)
             self.assertIn("[CANON-01]", text_proc.stdout)
             self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
-            self.assertIn("topdown [tree-sitter]: 2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)", text_proc.stderr)
+            self.assertIn(
+                "topdown [tree-sitter]: 2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
+                text_proc.stderr,
+            )
             self.assertIn("structural-only", text_proc.stderr)
 
             outline_proc = subprocess.run(
@@ -1785,13 +1937,19 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("[module]", outline_proc.stdout)
             self.assertIn("[instance]", outline_proc.stdout)
             self.assertNotIn("topdown [tree-sitter]:", outline_proc.stdout)
-            self.assertIn("topdown [tree-sitter]: 1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 0 excluded, 0 unsupported", outline_proc.stderr)
+            self.assertIn(
+                "topdown [tree-sitter]: 1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 0 excluded, 0 unsupported",
+                outline_proc.stderr,
+            )
 
             malformed_svelte = root / "Malformed.svelte"
             malformed_svelte.write_text('<script lang="ts">\nconst broken = 1;\n', encoding="utf-8")
             coffee_svelte = root / "Coffee.svelte"
             coffee_svelte.write_text('<script lang="coffee">\nx = 1\n</script>\n', encoding="utf-8")
-            for bad_svelte, expected_text in ((malformed_svelte, "Malformed.svelte"), (coffee_svelte, "coffee")):
+            for bad_svelte, expected_text in (
+                (malformed_svelte, "Malformed.svelte"),
+                (coffee_svelte, "coffee"),
+            ):
                 for flags in ([], ["--outline"]):
                     bad_proc = subprocess.run(
                         [sys.executable, "-m", "engine.cli", *flags, str(bad_svelte)],
@@ -1805,7 +1963,14 @@ class TestUniversalEngine(unittest.TestCase):
             bad_cfg_path = root / "invalid_tier.toml"
             bad_cfg_path.write_text('require_tier_tags = "false"\n', encoding="utf-8")
             bad_cfg_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--config", str(bad_cfg_path), str(mixed_dir / "Widget.svelte")],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--config",
+                    str(bad_cfg_path),
+                    str(mixed_dir / "Widget.svelte"),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -1822,12 +1987,22 @@ class TestUniversalEngine(unittest.TestCase):
             opt_out_cfg_path = root / "opt_out_tier.toml"
             opt_out_cfg_path.write_text("require_tier_tags = false\n", encoding="utf-8")
             opt_out_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--config", str(opt_out_cfg_path), "--json", str(untagged_ordered)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--config",
+                    str(opt_out_cfg_path),
+                    "--json",
+                    str(untagged_ordered),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(opt_out_proc.returncode, 0, msg=opt_out_proc.stderr + opt_out_proc.stdout)
+            self.assertEqual(
+                opt_out_proc.returncode, 0, msg=opt_out_proc.stderr + opt_out_proc.stdout
+            )
             opt_out_payload = json.loads(opt_out_proc.stdout)
             self.assertEqual(opt_out_payload["violations"], [])
 
@@ -1836,7 +2011,12 @@ class TestUniversalEngine(unittest.TestCase):
         from unittest import mock
 
         from engine.boundaries import BoundaryConfig, check_file_boundaries
-        from engine.cli import CoverageStats, ReceiptStats, emit_violations, format_verification_receipt
+        from engine.cli import (
+            CoverageStats,
+            ReceiptStats,
+            emit_violations,
+            format_verification_receipt,
+        )
         from engine.models import Violation, format_rule_label
         from engine.specs import spec_for_language
         from engine.suppress import (
@@ -1849,8 +2029,12 @@ class TestUniversalEngine(unittest.TestCase):
 
         default_v = Violation("app.py", 1, "CANON-01", "msg")
         self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
-        categorized_v = Violation("app.py", 4, "CANON-03", "arity msg", category="arity", confidence="review-candidate")
-        self.assertEqual((categorized_v.category, categorized_v.confidence), ("arity", "review-candidate"))
+        categorized_v = Violation(
+            "app.py", 4, "CANON-03", "arity msg", category="arity", confidence="review-candidate"
+        )
+        self.assertEqual(
+            (categorized_v.category, categorized_v.confidence), ("arity", "review-candidate")
+        )
         self.assertEqual(format_rule_label("CANON-01"), "[CANON-01]")
         self.assertEqual(format_rule_label("CANON-01", None), "[CANON-01]")
         self.assertEqual(format_rule_label("CANON-03", "tuple-width"), "[CANON-03/tuple-width]")
@@ -1886,8 +2070,12 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertFalse(directives[5].is_wildcard)
         self.assertTrue(directives[13].is_wildcard)
 
-        arity_v = Violation("app.py", 2, "CANON-03", "arity", category="arity", confidence="review-candidate")
-        tuple_v = Violation("app.py", 2, "CANON-03", "tuple", category="tuple-width", confidence="structural")
+        arity_v = Violation(
+            "app.py", 2, "CANON-03", "arity", category="arity", confidence="review-candidate"
+        )
+        tuple_v = Violation(
+            "app.py", 2, "CANON-03", "tuple", category="tuple-width", confidence="structural"
+        )
         plain_canon03 = Violation("app.py", 2, "CANON-03", "plain")
         self.assertTrue(matches_ignore_rule(arity_v, directives[1]))
         self.assertFalse(matches_ignore_rule(tuple_v, directives[1]))
@@ -1911,7 +2099,12 @@ class TestUniversalEngine(unittest.TestCase):
             Violation("app.py", 14, "CANON-03", "tuple on wild", category="tuple-width"),
         ]
         kept = filter_suppressed(
-            candidate_viols, [], directives, raw_lines=raw_lines, comment_lines=comment_lines, lang_name="python"
+            candidate_viols,
+            [],
+            directives,
+            raw_lines=raw_lines,
+            comment_lines=comment_lines,
+            lang_name="python",
         )
         self.assertEqual(
             [(v.line, v.category) for v in kept],
@@ -1922,7 +2115,10 @@ class TestUniversalEngine(unittest.TestCase):
         stderr_buf = io.StringIO()
         sample_viols = [default_v, tuple_v]
         coverage = CoverageStats(1, 0, (), 0, 0, ())
-        with mock.patch.object(sys, "stdout", stdout_buf), mock.patch.object(sys, "stderr", stderr_buf):
+        with (
+            mock.patch.object(sys, "stdout", stdout_buf),
+            mock.patch.object(sys, "stderr", stderr_buf),
+        ):
             emit_violations(sample_viols, coverage, as_json=False)
         text_out = stdout_buf.getvalue()
         self.assertIn("app.py:1: [CANON-01] msg", text_out)
@@ -1937,7 +2133,9 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(json_data["violations"][1]["category"], "tuple-width")
         self.assertEqual(json_data["violations"][1]["confidence"], "structural")
 
-        receipt_text = format_verification_receipt(ReceiptStats(1, 0, False, 0, coverage), [tuple_v])
+        receipt_text = format_verification_receipt(
+            ReceiptStats(1, 0, False, 0, coverage), [tuple_v]
+        )
         self.assertIn("- app.py:2: [CANON-03/tuple-width] tuple", receipt_text)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -2031,7 +2229,10 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(json_proc.returncode, 1)
             payload = json.loads(json_proc.stdout)
             self.assertEqual(
-                [(entry["line"], entry["category"], entry["confidence"]) for entry in payload["violations"]],
+                [
+                    (entry["line"], entry["category"], entry["confidence"])
+                    for entry in payload["violations"]
+                ],
                 [
                     (1, "generic-depth", "structural"),
                     (1, "tuple-width", "structural"),
@@ -2175,7 +2376,11 @@ class TestUniversalEngine(unittest.TestCase):
             probe_tuple = Violation("malformed.py", 2, "CANON-03", "tuple", category="tuple-width")
             self.assertFalse(matches_ignore_rule(probe_tuple, directives[1]), msg=token)
             viols = [v for v in analyze_source(src, "malformed.py") if v.rule == "CANON-03"]
-            self.assertEqual([(v.line, v.category, v.confidence) for v in viols], [(2, "tuple-width", "structural")], msg=token)
+            self.assertEqual(
+                [(v.line, v.category, v.confidence) for v in viols],
+                [(2, "tuple-width", "structural")],
+                msg=token,
+            )
 
         valid_src = (
             '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma")\n'
@@ -2187,13 +2392,18 @@ class TestUniversalEngine(unittest.TestCase):
         )
         valid_bytes = valid_src.encode("utf-8")
         valid_directives, _ = extract_ignore_directives(
-            get_parser("python").parse(valid_bytes).root_node, valid_bytes, spec=py_spec, file_path="valid.py"
+            get_parser("python").parse(valid_bytes).root_node,
+            valid_bytes,
+            spec=py_spec,
+            file_path="valid.py",
         )
         self.assertEqual(valid_directives[1].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
         self.assertFalse(valid_directives[1].is_wildcard)
         self.assertEqual(valid_directives[5].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
         self.assertFalse(valid_directives[5].is_wildcard)
-        self.assertEqual([v for v in analyze_source(valid_src, "valid.py") if v.rule == "CANON-03"], [])
+        self.assertEqual(
+            [v for v in analyze_source(valid_src, "valid.py") if v.rule == "CANON-03"], []
+        )
 
     def test_surface_classifier_and_pure_vs_l0_receipt_surfaces(self) -> None:
         from engine.surface import FileSurface, classify_verification_surface, collect_file_surface
@@ -2222,13 +2432,22 @@ class TestUniversalEngine(unittest.TestCase):
             "def step_l3(val: int) -> int:\n    return val + 1\n"
         )
         pure_surface = collect_file_surface(pure_l1_l2_py, Path("domain/rules.py"), None)
-        self.assertEqual(pure_surface, FileSurface(Path("domain/rules.py"), False, False, False, False))
+        self.assertEqual(
+            pure_surface, FileSurface(Path("domain/rules.py"), False, False, False, False)
+        )
         self.assertEqual(
             classify_verification_surface((pure_surface,)),
-            ("Advisory", "Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)"),
+            (
+                "Advisory",
+                "Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)",
+            ),
         )
-        self.assertTrue(collect_file_surface(explicit_l0_py, Path("cli.py"), None).has_l0_tag_or_entry)
-        self.assertTrue(collect_file_surface(four_tier_untagged_py, Path("chain.py"), None).has_l0_tag_or_entry)
+        self.assertTrue(
+            collect_file_surface(explicit_l0_py, Path("cli.py"), None).has_l0_tag_or_entry
+        )
+        self.assertTrue(
+            collect_file_surface(four_tier_untagged_py, Path("chain.py"), None).has_l0_tag_or_entry
+        )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -2242,7 +2461,9 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(pure_proc.returncode, 0, msg=pure_proc.stderr + pure_proc.stdout)
             pure_lines = pure_proc.stdout.splitlines()
-            surf_idx = next(idx for idx, line in enumerate(pure_lines) if "**Verification Surface**" in line)
+            surf_idx = next(
+                idx for idx, line in enumerate(pure_lines) if "**Verification Surface**" in line
+            )
             self.assertEqual(
                 pure_lines[surf_idx],
                 "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
@@ -2279,7 +2500,9 @@ class TestUniversalEngine(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp_dir:
             sample = Path(tmp_dir) / "pure.py"
-            sample.write_text("def add_one(amount: int) -> int:\n    return amount + 1\n", encoding="utf-8")
+            sample.write_text(
+                "def add_one(amount: int) -> int:\n    return amount + 1\n", encoding="utf-8"
+            )
             with (
                 mock.patch.dict(sys.modules),
                 mock.patch.object(sys, "argv", ["topdown", "--json", str(sample)]),
@@ -2290,7 +2513,12 @@ class TestUniversalEngine(unittest.TestCase):
                 self.assertNotIn("engine.surface", sys.modules)
 
     def test_surface_ui_io_and_standalone_shell_dirs_receipt(self) -> None:
-        from engine.surface import UI_SURFACE_EXTENSIONS, FileSurface, classify_verification_surface, collect_file_surface
+        from engine.surface import (
+            UI_SURFACE_EXTENSIONS,
+            FileSurface,
+            classify_verification_surface,
+            collect_file_surface,
+        )
 
         self.assertEqual(UI_SURFACE_EXTENSIONS, frozenset({".svelte", ".tsx", ".jsx"}))
         io_only_py = (
@@ -2300,11 +2528,16 @@ class TestUniversalEngine(unittest.TestCase):
             "    return code\n"
         )
         self.assertTrue(collect_file_surface(io_only_py, Path("client.py"), None).has_io_import)
-        tsx_surface = collect_file_surface("export function Badge() { return null; }\n", Path("Badge.tsx"), None)
+        tsx_surface = collect_file_surface(
+            "export function Badge() { return null; }\n", Path("Badge.tsx"), None
+        )
         self.assertEqual(tsx_surface, FileSurface(Path("Badge.tsx"), False, False, True, False))
         self.assertEqual(
             classify_verification_surface((tsx_surface,)),
-            ("Advisory", "Executable L0/UI/boundary run required (touched: 1 UI); compile-only or mocked I/O is INCONCLUSIVE"),
+            (
+                "Advisory",
+                "Executable L0/UI/boundary run required (touched: 1 UI); compile-only or mocked I/O is INCONCLUSIVE",
+            ),
         )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -2334,7 +2567,9 @@ class TestUniversalEngine(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(shell_only_proc.returncode, 0, msg=shell_only_proc.stderr + shell_only_proc.stdout)
+            self.assertEqual(
+                shell_only_proc.returncode, 0, msg=shell_only_proc.stderr + shell_only_proc.stdout
+            )
             self.assertIn(
                 "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
                 shell_only_proc.stdout,
@@ -2391,7 +2626,9 @@ class TestUniversalEngine(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(receipt_proc.returncode, 0, msg=receipt_proc.stderr + receipt_proc.stdout)
+            self.assertEqual(
+                receipt_proc.returncode, 0, msg=receipt_proc.stderr + receipt_proc.stdout
+            )
             self.assertNotIn("CANON-02 violations", receipt_proc.stdout)
             self.assertIn(
                 "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
@@ -2435,14 +2672,18 @@ class TestUniversalEngine(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(no_def_receipt.returncode, 0, msg=no_def_receipt.stderr + no_def_receipt.stdout)
+            self.assertEqual(
+                no_def_receipt.returncode, 0, msg=no_def_receipt.stderr + no_def_receipt.stdout
+            )
             self.assertIn(
                 "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |",
                 no_def_receipt.stdout,
             )
 
             bad_toml = no_def_root / "bad_use_defaults.toml"
-            bad_toml.write_text('[boundaries]\nuse_default_io_imports = "false"\n', encoding="utf-8")
+            bad_toml.write_text(
+                '[boundaries]\nuse_default_io_imports = "false"\n', encoding="utf-8"
+            )
             bad_cfg, bad_err = load_boundary_config(no_def_root, bad_toml)
             self.assertIsNone(bad_cfg)
             self.assertIsNotNone(bad_err)

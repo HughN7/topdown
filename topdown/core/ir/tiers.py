@@ -68,7 +68,9 @@ def collect_module_tier_context(
 def _build_call_graph(
     top_functions: Sequence[FunctionEntry], source_bytes: bytes, spec: LanguageSpec
 ) -> CallGraph:
-    fn_lines: dict[FnKey, int] = {(e.name, e.start_line): e.start_line for e in top_functions}
+    fn_lines: dict[FnKey, int] = {
+        (fn_entry.name, fn_entry.start_line): fn_entry.start_line for fn_entry in top_functions
+    }
     return {
         (entry.name, entry.start_line): collect_local_calls(
             entry.node, source_bytes, spec=spec, fn_lines=fn_lines

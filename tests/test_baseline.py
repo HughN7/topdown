@@ -14,13 +14,19 @@ class TestBaselineRatchet(unittest.TestCase):
         from engine.models import Violation
 
         root = ROOT_DIR
-        self.assertEqual(normalize_baseline_path(str(root / "src" / "legacy.py"), root), "src/legacy.py")
+        self.assertEqual(
+            normalize_baseline_path(str(root / "src" / "legacy.py"), root), "src/legacy.py"
+        )
         self.assertEqual(normalize_baseline_path("src\\legacy.py", root), "src/legacy.py")
 
         counts = {("src/legacy.py", "LLM-06", "unlinked-todo", "msg"): 1}
         shifted = [
-            Violation(str(root / "src" / "legacy.py"), 42, "LLM-06", "msg", category="unlinked-todo"),
-            Violation(str(root / "src" / "legacy.py"), 99, "LLM-06", "msg", category="unlinked-todo"),
+            Violation(
+                str(root / "src" / "legacy.py"), 42, "LLM-06", "msg", category="unlinked-todo"
+            ),
+            Violation(
+                str(root / "src" / "legacy.py"), 99, "LLM-06", "msg", category="unlinked-todo"
+            ),
         ]
         res = filter_with_baseline(shifted, counts, root)
         self.assertEqual(res.suppressed_count, 1)
@@ -99,9 +105,42 @@ class TestBaselineRatchet(unittest.TestCase):
                 json.dumps({"version": 2, "entries": []}),
                 json.dumps({"version": True, "entries": []}),
                 json.dumps({"version": 1, "entries": "nope"}),
-                json.dumps({"version": 1, "entries": [{"path": "a.py", "rule": "R", "category": "", "message": "m", "count": True}]}),
-                json.dumps({"version": 1, "entries": [{"path": "a.py", "rule": "R", "category": "", "message": "m", "count": 0}]}),
-                json.dumps({"version": 1, "entries": [{"path": "a.py", "rule": "R", "category": 1, "message": "m", "count": 1}]}),
+                json.dumps(
+                    {
+                        "version": 1,
+                        "entries": [
+                            {
+                                "path": "a.py",
+                                "rule": "R",
+                                "category": "",
+                                "message": "m",
+                                "count": True,
+                            }
+                        ],
+                    }
+                ),
+                json.dumps(
+                    {
+                        "version": 1,
+                        "entries": [
+                            {
+                                "path": "a.py",
+                                "rule": "R",
+                                "category": "",
+                                "message": "m",
+                                "count": 0,
+                            }
+                        ],
+                    }
+                ),
+                json.dumps(
+                    {
+                        "version": 1,
+                        "entries": [
+                            {"path": "a.py", "rule": "R", "category": 1, "message": "m", "count": 1}
+                        ],
+                    }
+                ),
             ):
                 bad_file = root / "bad.json"
                 bad_file.write_text(bad_content, encoding="utf-8")
@@ -122,7 +161,14 @@ class TestBaselineRatchet(unittest.TestCase):
             baseline_file = root / ".topdown-baseline.json"
 
             write_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--write-baseline", str(baseline_file), str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--write-baseline",
+                    str(baseline_file),
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -134,7 +180,15 @@ class TestBaselineRatchet(unittest.TestCase):
             # Insert blank lines above -> violations shift lines but stay suppressed (exit 0)
             legacy.write_text("\n\n" + legacy.read_text(encoding="utf-8"), encoding="utf-8")
             ok_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--baseline", str(baseline_file), "--json", str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--baseline",
+                    str(baseline_file),
+                    "--json",
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -151,7 +205,9 @@ class TestBaselineRatchet(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(ok_text_proc.returncode, 0, msg=ok_text_proc.stderr + ok_text_proc.stdout)
+            self.assertEqual(
+                ok_text_proc.returncode, 0, msg=ok_text_proc.stderr + ok_text_proc.stdout
+            )
             self.assertEqual(ok_text_proc.stdout, "")
             self.assertIn("baseline-suppressed", ok_text_proc.stderr)
 
@@ -166,9 +222,19 @@ class TestBaselineRatchet(unittest.TestCase):
             self.assertNotIn("baseline_suppressed", json.loads(no_base_proc.stdout))
 
             # Add new violation -> exit 1
-            legacy.write_text(legacy.read_text(encoding="utf-8") + "\n# TODO: brand new\n", encoding="utf-8")
+            legacy.write_text(
+                legacy.read_text(encoding="utf-8") + "\n# TODO: brand new\n", encoding="utf-8"
+            )
             fail_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--baseline", str(baseline_file), "--receipt", str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--baseline",
+                    str(baseline_file),
+                    "--receipt",
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -178,7 +244,14 @@ class TestBaselineRatchet(unittest.TestCase):
 
             # Malformed / missing baseline -> exit 2 BEFORE printing violations
             bad_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--baseline", str(root / "missing.json"), str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--baseline",
+                    str(root / "missing.json"),
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -225,7 +298,10 @@ class TestBaselineRatchet(unittest.TestCase):
     def test_baseline_relative_vs_absolute_paths_and_subdirectory_cwd(self) -> None:
         import os
 
-        env = {**os.environ, "PYTHONPATH": f"{ROOT_DIR}{os.pathsep}{os.environ.get('PYTHONPATH', '')}"}
+        env = {
+            **os.environ,
+            "PYTHONPATH": f"{ROOT_DIR}{os.pathsep}{os.environ.get('PYTHONPATH', '')}",
+        }
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir).resolve()
             src = root / "src"
@@ -239,7 +315,14 @@ class TestBaselineRatchet(unittest.TestCase):
 
             # Without topdown.toml: relative target "src/" vs absolute target str(src)
             write_no_toml = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--write-baseline", ".topdown-baseline.json", "src/"],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--write-baseline",
+                    ".topdown-baseline.json",
+                    "src/",
+                ],
                 cwd=str(root),
                 env=env,
                 capture_output=True,
@@ -247,7 +330,15 @@ class TestBaselineRatchet(unittest.TestCase):
             )
             self.assertEqual(write_no_toml.returncode, 0, msg=write_no_toml.stderr)
             abs_no_toml = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--baseline", str(baseline_file), "--json", str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--baseline",
+                    str(baseline_file),
+                    "--json",
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -257,9 +348,18 @@ class TestBaselineRatchet(unittest.TestCase):
             self.assertEqual(json.loads(abs_no_toml.stdout)["violations"], [])
 
             # With topdown.toml at parent root: write relative "src/", check absolute str(src), check from subdir CWD
-            (root / "topdown.toml").write_text('[boundaries]\npure_dirs = ["src"]\n', encoding="utf-8")
+            (root / "topdown.toml").write_text(
+                '[boundaries]\npure_dirs = ["src"]\n', encoding="utf-8"
+            )
             write_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--write-baseline", ".topdown-baseline.json", "src/"],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--write-baseline",
+                    ".topdown-baseline.json",
+                    "src/",
+                ],
                 cwd=str(root),
                 env=env,
                 capture_output=True,
@@ -270,7 +370,15 @@ class TestBaselineRatchet(unittest.TestCase):
             self.assertTrue(all(entry["path"] == "src/legacy.py" for entry in payload["entries"]))
 
             abs_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--baseline", str(baseline_file), "--json", str(src)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--baseline",
+                    str(baseline_file),
+                    "--json",
+                    str(src),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -281,7 +389,15 @@ class TestBaselineRatchet(unittest.TestCase):
             self.assertEqual(abs_json["violations"], [])
 
             sub_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "--baseline", "../.topdown-baseline.json", "--json", "."],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "--baseline",
+                    "../.topdown-baseline.json",
+                    "--json",
+                    ".",
+                ],
                 cwd=str(src),
                 env=env,
                 capture_output=True,

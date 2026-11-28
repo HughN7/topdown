@@ -108,13 +108,19 @@ class TestSvelteExtractor(unittest.TestCase):
     def test_attribute_variants_single_quoted_unquoted_and_case_insensitive(self) -> None:
         from engine.svelte import extract_svelte_scripts
 
-        single_quoted = extract_svelte_scripts("<script lang='typescript'>const a = 1;</script>", "Single.svelte")
+        single_quoted = extract_svelte_scripts(
+            "<script lang='typescript'>const a = 1;</script>", "Single.svelte"
+        )
         self.assertEqual(single_quoted[0].lang, "typescript")
 
-        unquoted = extract_svelte_scripts("<script lang=TS>const b = 1;</script>", "Unquoted.svelte")
+        unquoted = extract_svelte_scripts(
+            "<script lang=TS>const b = 1;</script>", "Unquoted.svelte"
+        )
         self.assertEqual(unquoted[0].lang, "typescript")
 
-        js_explicit = extract_svelte_scripts('<script lang="JavaScript">const c = 1;</script>', "ExplicitJs.svelte")
+        js_explicit = extract_svelte_scripts(
+            '<script lang="JavaScript">const c = 1;</script>', "ExplicitJs.svelte"
+        )
         self.assertEqual(js_explicit[0].lang, "javascript")
 
     def test_markup_only_returns_empty_list(self) -> None:
@@ -139,7 +145,7 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertIn("coffee", str(ctx.exception))
         self.assertIn("Coffee.svelte", str(ctx.exception))
 
-        valueless = '<script lang>\nconst x = 1;\n</script>\n'
+        valueless = "<script lang>\nconst x = 1;\n</script>\n"
         with self.assertRaises(SvelteParseError) as valueless_ctx:
             extract_svelte_scripts(valueless, "Valueless.svelte")
         self.assertIn("Valueless.svelte", str(valueless_ctx.exception))
@@ -246,8 +252,13 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         svelte_path = "src/domain/Widget.svelte"
 
         outline = outline_source(svelte_source, svelte_path)
-        self.assertEqual([row["name"] for row in outline], ["loadSummary", "formatLabel", "helperLeaf", "submitForm"])
-        self.assertEqual([row["script_kind"] for row in outline], ["module", "module", "instance", "instance"])
+        self.assertEqual(
+            [row["name"] for row in outline],
+            ["loadSummary", "formatLabel", "helperLeaf", "submitForm"],
+        )
+        self.assertEqual(
+            [row["script_kind"] for row in outline], ["module", "module", "instance", "instance"]
+        )
         self.assertEqual([row["start_line"] for row in outline], [5, 9, 37, 40])
         self.assertEqual(outline[0]["declared_tier"], "L0")
         self.assertEqual(outline[1]["declared_tier"], "L3")
@@ -299,7 +310,10 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
                 use_default_io_imports=True,
             )
             boundary_viols = check_file_boundaries(svelte_source, pure_file, cfg)
-            self.assertEqual([(viol.line, viol.rule) for viol in boundary_viols], [(35, "CANON-02"), (36, "CANON-02")])
+            self.assertEqual(
+                [(viol.line, viol.rule) for viol in boundary_viols],
+                [(35, "CANON-02"), (36, "CANON-02")],
+            )
             self.assertIn("axios", boundary_viols[0].message)
             self.assertIn("store", boundary_viols[1].message)
 
@@ -314,7 +328,10 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
 
         inline_packed = '<script lang="ts">const firstVal = 1; const secondVal = 2;</script>'
         packed_viols = analyze_source(inline_packed, "Inline.svelte")
-        self.assertEqual([(viol.path, viol.line, viol.rule) for viol in packed_viols], [("Inline.svelte", 1, "LLM-05")])
+        self.assertEqual(
+            [(viol.path, viol.line, viol.rule) for viol in packed_viols],
+            [("Inline.svelte", 1, "LLM-05")],
+        )
 
         plain_js = (
             "<script>\n"
@@ -328,7 +345,9 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             "<p>{runMain(1)}</p>\n"
         )
         js_viols = analyze_source(plain_js, "Plain.svelte")
-        self.assertEqual([(viol.line, viol.rule) for viol in js_viols], [(2, "CANON-01"), (5, "CANON-01")])
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in js_viols], [(2, "CANON-01"), (5, "CANON-01")]
+        )
         js_outline = outline_source(plain_js, "Plain.svelte")
         self.assertEqual([row["script_kind"] for row in js_outline], ["instance", "instance"])
 
@@ -349,7 +368,10 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             )
             inline_io = '<script lang="ts">import fs from "node:fs";</script>'
             self.assertEqual(
-                [(viol.line, viol.rule) for viol in check_file_boundaries(inline_io, inline_io_file, cfg)],
+                [
+                    (viol.line, viol.rule)
+                    for viol in check_file_boundaries(inline_io, inline_io_file, cfg)
+                ],
                 [(1, "CANON-02")],
             )
             inline_waived = '<script lang="ts">import fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'

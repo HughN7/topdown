@@ -77,7 +77,11 @@ def collect_supported_files(
 # [L3] Keep Only Targets Present In The Changed-Path Set
 def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Path]) -> ScanTargets:
     normalized = frozenset(entry.resolve() for entry in changed_paths)
-    kept = tuple(p for p in targets.files if p in changed_paths or p.resolve() in normalized)
+    kept = tuple(
+        file_path
+        for file_path in targets.files
+        if file_path in changed_paths or file_path.resolve() in normalized
+    )
     partial = sum(1 for file_path in kept if is_svelte_path(file_path.as_posix()))
     return ScanTargets(
         files=kept,

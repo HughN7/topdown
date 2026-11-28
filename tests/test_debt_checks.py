@@ -65,7 +65,11 @@ class TestDebtChecks(unittest.TestCase):
         )
         viols = analyze_source(ts_src, "src/decode.ts")
         self.assertEqual(
-            [(v.line, v.rule, v.category) for v in viols if v.category in {"unlinked-todo", "type-laundering"}],
+            [
+                (v.line, v.rule, v.category)
+                for v in viols
+                if v.category in {"unlinked-todo", "type-laundering"}
+            ],
             [
                 (1, "LLM-06", "unlinked-todo"),
                 (5, "CANON-03", "type-laundering"),
@@ -86,7 +90,11 @@ class TestDebtChecks(unittest.TestCase):
         )
         sv_viols = analyze_source(svelte_ts, "src/Item.svelte")
         self.assertEqual(
-            [(v.line, v.rule, v.category) for v in sv_viols if v.category in {"unlinked-todo", "type-laundering"}],
+            [
+                (v.line, v.rule, v.category)
+                for v in sv_viols
+                if v.category in {"unlinked-todo", "type-laundering"}
+            ],
             [
                 (2, "LLM-06", "unlinked-todo"),
                 (4, "CANON-03", "type-laundering"),
@@ -124,7 +132,9 @@ class TestDebtChecks(unittest.TestCase):
             "</script>\n"
             "<button onclick={handleClick}>Go</button>\n"
         )
-        sv_dead = [v for v in analyze_source(svelte_src, "src/Btn.svelte") if v.category == "dead-private"]
+        sv_dead = [
+            v for v in analyze_source(svelte_src, "src/Btn.svelte") if v.category == "dead-private"
+        ]
         self.assertEqual([v.message.split("'")[1] for v in sv_dead], ["deadLocal"])
 
         svelte_cross_script = (
@@ -137,7 +147,11 @@ class TestDebtChecks(unittest.TestCase):
             "</script>\n"
             "<button onclick={handleTap}>Tap</button>\n"
         )
-        sv_cross_dead = [v for v in analyze_source(svelte_cross_script, "src/Cross.svelte") if v.category == "dead-private"]
+        sv_cross_dead = [
+            v
+            for v in analyze_source(svelte_cross_script, "src/Cross.svelte")
+            if v.category == "dead-private"
+        ]
         self.assertEqual([v.message.split("'")[1] for v in sv_cross_dead], ["unusedModuleHelper"])
 
         rust_src = (
@@ -148,7 +162,9 @@ class TestDebtChecks(unittest.TestCase):
             "// [L3] Dead\n"
             "fn unused_rust() -> i32 { 1 }\n"
         )
-        rs_dead = [v for v in analyze_source(rust_src, "src/lib.rs") if v.category == "dead-private"]
+        rs_dead = [
+            v for v in analyze_source(rust_src, "src/lib.rs") if v.category == "dead-private"
+        ]
         self.assertEqual([v.message.split("'")[1] for v in rs_dead], ["unused_rust"])
 
         swift_src = (
@@ -157,11 +173,17 @@ class TestDebtChecks(unittest.TestCase):
             "// [L3] Dead\n"
             "private func unusedSwift() -> Int { 2 }\n"
         )
-        sw_dead = [v for v in analyze_source(swift_src, "Sources/App.swift") if v.category == "dead-private"]
+        sw_dead = [
+            v
+            for v in analyze_source(swift_src, "Sources/App.swift")
+            if v.category == "dead-private"
+        ]
         self.assertEqual([v.message.split("'")[1] for v in sw_dead], ["unusedSwift"])
 
         go_src = "package demo\n// [L3] Package local\nfunc pkgHelper() int { return 1 }\n"
-        self.assertEqual([v for v in analyze_source(go_src, "pkg/util.go") if v.category == "dead-private"], [])
+        self.assertEqual(
+            [v for v in analyze_source(go_src, "pkg/util.go") if v.category == "dead-private"], []
+        )
 
         ts_src = (
             "// [L0] Mapper\n"
@@ -173,7 +195,9 @@ class TestDebtChecks(unittest.TestCase):
             "// [L3] Dead\n"
             "function _deadTs(): number { return 0; }\n"
         )
-        ts_dead = [v for v in analyze_source(ts_src, "src/mapper.ts") if v.category == "dead-private"]
+        ts_dead = [
+            v for v in analyze_source(ts_src, "src/mapper.ts") if v.category == "dead-private"
+        ]
         self.assertEqual([v.message.split("'")[1] for v in ts_dead], ["_deadTs"])
 
     def test_stale_waiver_strict_scoping_and_boundary_order(self) -> None:
@@ -264,7 +288,16 @@ class TestDebtChecks(unittest.TestCase):
             waived_py = root / "src" / "rogue" / "waived.py"
             waived_rule_py = root / "src" / "rogue" / "waived_rule.py"
             stale_mapped_py = root / "src" / "domain" / "stale_unmapped.py"
-            for path in (setup_py, test_py, domain_py, adapter_py, rogue_py, waived_py, waived_rule_py, stale_mapped_py):
+            for path in (
+                setup_py,
+                test_py,
+                domain_py,
+                adapter_py,
+                rogue_py,
+                waived_py,
+                waived_rule_py,
+                stale_mapped_py,
+            ):
                 path.parent.mkdir(parents=True, exist_ok=True)
 
             clean_fn = "def add_one(x: int) -> int:\n    return x + 1\n"
@@ -273,10 +306,16 @@ class TestDebtChecks(unittest.TestCase):
             domain_py.write_text(clean_fn, encoding="utf-8")
             adapter_py.write_text(clean_fn, encoding="utf-8")
             rogue_py.write_text(clean_fn, encoding="utf-8")
-            waived_py.write_text('# topdown-ignore(CANON-02/unmapped-dir, reason="legacy")\n' + clean_fn, encoding="utf-8")
-            waived_rule_py.write_text('# topdown-ignore(CANON-02, reason="legacy")\n' + clean_fn, encoding="utf-8")
+            waived_py.write_text(
+                '# topdown-ignore(CANON-02/unmapped-dir, reason="legacy")\n' + clean_fn,
+                encoding="utf-8",
+            )
+            waived_rule_py.write_text(
+                '# topdown-ignore(CANON-02, reason="legacy")\n' + clean_fn, encoding="utf-8"
+            )
             stale_mapped_py.write_text(
-                '# topdown-ignore(CANON-02/unmapped-dir, reason="stale")\n' + clean_fn, encoding="utf-8"
+                '# topdown-ignore(CANON-02/unmapped-dir, reason="stale")\n' + clean_fn,
+                encoding="utf-8",
             )
 
             default_cfg, err = load_boundary_config(root, None)
@@ -298,7 +337,10 @@ class TestDebtChecks(unittest.TestCase):
             self.assertEqual(check_file_boundaries(clean_fn, domain_py, ex_cfg), [])
             self.assertEqual(check_file_boundaries(clean_fn, adapter_py, ex_cfg), [])
             self.assertEqual(
-                [(v.line, v.rule, v.category) for v in check_file_boundaries(clean_fn, rogue_py, ex_cfg)],
+                [
+                    (v.line, v.rule, v.category)
+                    for v in check_file_boundaries(clean_fn, rogue_py, ex_cfg)
+                ],
                 [(1, "CANON-02", "unmapped-dir")],
             )
             self.assertEqual(
@@ -306,13 +348,17 @@ class TestDebtChecks(unittest.TestCase):
                 [],
             )
             self.assertEqual(
-                check_file_boundaries(waived_rule_py.read_text(encoding="utf-8"), waived_rule_py, ex_cfg),
+                check_file_boundaries(
+                    waived_rule_py.read_text(encoding="utf-8"), waived_rule_py, ex_cfg
+                ),
                 [],
             )
             self.assertEqual(
                 [
                     (v.line, v.rule, v.category)
-                    for v in check_file_boundaries(stale_mapped_py.read_text(encoding="utf-8"), stale_mapped_py, ex_cfg)
+                    for v in check_file_boundaries(
+                        stale_mapped_py.read_text(encoding="utf-8"), stale_mapped_py, ex_cfg
+                    )
                 ],
                 [(1, "CANON-08", "stale-waiver")],
             )
@@ -332,7 +378,9 @@ class TestDebtChecks(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(clean_receipt.returncode, 0, msg=clean_receipt.stderr + clean_receipt.stdout)
+            self.assertEqual(
+                clean_receipt.returncode, 0, msg=clean_receipt.stderr + clean_receipt.stdout
+            )
             self.assertNotIn("Complexity Hotspots", clean_receipt.stdout)
 
             (root / "topdown.toml").write_text(
@@ -345,13 +393,17 @@ class TestDebtChecks(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(ex_only_receipt.returncode, 0, msg=ex_only_receipt.stderr + ex_only_receipt.stdout)
+            self.assertEqual(
+                ex_only_receipt.returncode, 0, msg=ex_only_receipt.stderr + ex_only_receipt.stdout
+            )
             self.assertIn(
                 "| **Boundary Integrity (`CANON-02`)** | PASS | 0 CANON-02 violations |",
                 ex_only_receipt.stdout,
             )
 
-            branches = "\n".join(f"    if x == {i} and y > {i}:\n        return {i}" for i in range(6))
+            branches = "\n".join(
+                f"    if x == {i} and y > {i}:\n        return {i}" for i in range(6)
+            )
             branchy_py = root / "src" / "adapters" / "branchy.py"
             branchy_py.write_text(
                 f"# [L2] Branchy\ndef branchy(x: int, y: int) -> int:\n{branches}\n    return 0\n",
@@ -363,9 +415,13 @@ class TestDebtChecks(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(hotspot_receipt.returncode, 0, msg=hotspot_receipt.stderr + hotspot_receipt.stdout)
+            self.assertEqual(
+                hotspot_receipt.returncode, 0, msg=hotspot_receipt.stderr + hotspot_receipt.stdout
+            )
             hotspot_lines = hotspot_receipt.stdout.splitlines()
-            surf_idx = next(idx for idx, line in enumerate(hotspot_lines) if "**Verification Surface**" in line)
+            surf_idx = next(
+                idx for idx, line in enumerate(hotspot_lines) if "**Verification Surface**" in line
+            )
             self.assertEqual(
                 hotspot_lines[surf_idx + 1],
                 "| **Complexity Hotspots (`CC > 10`)** | Advisory | 1 functions across 1 files (max CC=13) |",

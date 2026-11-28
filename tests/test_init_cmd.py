@@ -15,8 +15,12 @@ class TestInitCmd(unittest.TestCase):
             root = Path(tmp_dir)
             (root / "src").mkdir()
             (root / "dist").mkdir()
-            (root / "src" / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
-            (root / "src" / "view.tsx").write_text("export function view() { return null; }\n", encoding="utf-8")
+            (root / "src" / "app.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            (root / "src" / "view.tsx").write_text(
+                "export function view() { return null; }\n", encoding="utf-8"
+            )
             (root / "AGENTS.md").write_text("# Existing\n", encoding="utf-8")
 
             dry_proc = subprocess.run(
@@ -33,7 +37,12 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(manifest["recommended_zones"], ["zones/frontend-ui.md"])
             self.assertEqual(
                 manifest["recommended_packs"],
-                ["core/base.md", "languages/python.md", "languages/typescript.md", "zones/frontend-ui.md"],
+                [
+                    "core/base.md",
+                    "languages/python.md",
+                    "languages/typescript.md",
+                    "zones/frontend-ui.md",
+                ],
             )
             self.assertEqual(manifest["topdown_toml_status"], "would_create")
             self.assertEqual(manifest["existing_agent_files"], ["AGENTS.md"])
@@ -54,7 +63,9 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("topdown.toml:         created", create_proc.stdout)
             self.assertTrue((root / "topdown.toml").is_file())
             self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
-            self.assertIn("# require_tier_tags = true", (root / "topdown.toml").read_text(encoding="utf-8"))
+            self.assertIn(
+                "# require_tier_tags = true", (root / "topdown.toml").read_text(encoding="utf-8")
+            )
 
             from engine.boundaries import load_boundary_config
 
@@ -143,7 +154,9 @@ class TestInitCmd(unittest.TestCase):
             manifest = json.loads(json_proc.stdout)
             self.assertEqual(manifest["detected_languages"], ["typescript"])
             self.assertEqual(manifest["detected_frameworks"], ["svelte"])
-            self.assertEqual(manifest["recommended_zones"], ["zones/svelte-state.md", "zones/frontend-ui.md"])
+            self.assertEqual(
+                manifest["recommended_zones"], ["zones/svelte-state.md", "zones/frontend-ui.md"]
+            )
             self.assertEqual(
                 manifest["recommended_packs"],
                 [
@@ -169,7 +182,10 @@ class TestInitCmd(unittest.TestCase):
             )
             self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr + text_proc.stdout)
             self.assertIn("Detected frameworks:  svelte", text_proc.stdout)
-            self.assertIn("Recommended zones:    zones/svelte-state.md, zones/frontend-ui.md", text_proc.stdout)
+            self.assertIn(
+                "Recommended zones:    zones/svelte-state.md, zones/frontend-ui.md",
+                text_proc.stdout,
+            )
 
             from engine.boundaries import load_boundary_config
 
@@ -207,7 +223,9 @@ class TestInitCmd(unittest.TestCase):
             manifest = json.loads(proc.stdout)
             self.assertEqual(manifest["detected_languages"], ["typescript"])
             self.assertEqual(manifest["detected_frameworks"], ["svelte"])
-            self.assertEqual(manifest["recommended_zones"], ["zones/svelte-state.md", "zones/frontend-ui.md"])
+            self.assertEqual(
+                manifest["recommended_zones"], ["zones/svelte-state.md", "zones/frontend-ui.md"]
+            )
 
     def test_init_and_load_boundary_config_work_without_tree_sitter(self) -> None:
         from unittest import mock
@@ -219,7 +237,7 @@ class TestInitCmd(unittest.TestCase):
             root = Path(tmp_dir)
             (root / "app.py").write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
             (root / "App.svelte").write_text(
-                "<script lang=\"ts\">\nexport function ok(): number { return 1; }\n</script>\n",
+                '<script lang="ts">\nexport function ok(): number { return 1; }\n</script>\n',
                 encoding="utf-8",
             )
             with mock.patch.dict(
@@ -232,7 +250,9 @@ class TestInitCmd(unittest.TestCase):
                 self.assertIsNone(cfg_error)
                 self.assertIsNone(boundary_cfg)
                 section_toml = root / "section_tier.toml"
-                section_toml.write_text("[boundaries]\nrequire_tier_tags = false\n", encoding="utf-8")
+                section_toml.write_text(
+                    "[boundaries]\nrequire_tier_tags = false\n", encoding="utf-8"
+                )
                 section_cfg, section_err = load_boundary_config(root, section_toml)
                 self.assertIsNone(section_err)
                 self.assertIsNotNone(section_cfg)
@@ -247,17 +267,21 @@ class TestInitCmd(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "package.json").write_text(
-                json.dumps({
-                    "name": "demo",
-                    "scripts": {
-                        "check": "svelte-check",
-                        "test": "vitest",
-                        "build": "vite build",
-                    },
-                }),
+                json.dumps(
+                    {
+                        "name": "demo",
+                        "scripts": {
+                            "check": "svelte-check",
+                            "test": "vitest",
+                            "build": "vite build",
+                        },
+                    }
+                ),
                 encoding="utf-8",
             )
-            (root / "Cargo.toml").write_text('[package]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8")
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8"
+            )
 
             dry_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", "init", str(root), "--dry-run", "--json"],
@@ -290,7 +314,9 @@ class TestInitCmd(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr + text_proc.stdout)
-            self.assertIn(f"  Suggested verify:     {'; '.join(expected_commands)}", text_proc.stdout)
+            self.assertIn(
+                f"  Suggested verify:     {'; '.join(expected_commands)}", text_proc.stdout
+            )
             self.assertFalse((root / ".topdown").exists())
 
     def test_init_handles_malformed_manifests_gracefully(self) -> None:
@@ -342,7 +368,9 @@ class TestInitCmd(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            (root / "pyproject.toml").write_text('[tool.pytest.ini_options]\ntestpaths = ["tests"]\n', encoding="utf-8")
+            (root / "pyproject.toml").write_text(
+                '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n', encoding="utf-8"
+            )
             (root / "package.json").write_text(
                 json.dumps({"scripts": {"test": "vitest --watch=false"}}),
                 encoding="utf-8",
@@ -405,13 +433,23 @@ class TestInitCmd(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(lint_proc.returncode, 0, msg=lint_proc.stderr + lint_proc.stdout)
-            self.assertEqual(json.loads(lint_proc.stdout)["suggested_verify_commands"], ["npm run lint"])
+            self.assertEqual(
+                json.loads(lint_proc.stdout)["suggested_verify_commands"], ["npm run lint"]
+            )
 
         with tempfile.TemporaryDirectory() as array_dir:
             array_root = Path(array_dir)
             (array_root / "package.json").write_text("[]", encoding="utf-8")
             array_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(array_root), "--dry-run", "--json"],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(array_root),
+                    "--dry-run",
+                    "--json",
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -425,7 +463,9 @@ class TestInitCmd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "src").mkdir()
-            (root / "src" / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            (root / "src" / "app.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
             (root / "AGENTS.md").write_text("# Existing\n\nCustom notes.\n", encoding="utf-8")
             (root / "topdown.toml").write_text(
                 '[boundaries]\npure_dirs = ["src/domain"]\nshell_dirs = ["src/adapters"]\n',
@@ -433,7 +473,16 @@ class TestInitCmd(unittest.TestCase):
             )
 
             dry_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents", "--dry-run", "--json"],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(root),
+                    "--write-agents",
+                    "--dry-run",
+                    "--json",
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -443,7 +492,9 @@ class TestInitCmd(unittest.TestCase):
             dry_manifest = json.loads(dry_proc.stdout)
             self.assertEqual(dry_manifest["agents_md_status"], "would_update")
             self.assertIsNone(dry_manifest["setup"])
-            self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n\nCustom notes.\n")
+            self.assertEqual(
+                (root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n\nCustom notes.\n"
+            )
 
             apply_proc = subprocess.run(
                 [sys.executable, "-m", "engine.cli", "init", str(root), "--write-agents"],
@@ -478,11 +529,25 @@ class TestInitCmd(unittest.TestCase):
             home_dir = Path(home_tmp)
             (root / "src").mkdir()
             (root / "tests").mkdir()
-            (root / "src" / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
-            (root / "pyproject.toml").write_text('[tool.pytest]\nminversion = "8.0"\n', encoding="utf-8")
+            (root / "src" / "app.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            (root / "pyproject.toml").write_text(
+                '[tool.pytest]\nminversion = "8.0"\n', encoding="utf-8"
+            )
 
             proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--yes", "--home", str(home_dir), "--json"],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(root),
+                    "--yes",
+                    "--home",
+                    str(home_dir),
+                    "--json",
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -495,14 +560,25 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(manifest["setup"]["scope"], "local")
             self.assertEqual(manifest["setup"]["agents"], ["antigravity"])
             self.assertTrue((root / "topdown.toml").is_file())
-            self.assertIn("<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertIn(
+                "<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8")
+            )
             self.assertTrue((root / ".agents" / "hooks.json").is_file())
             self.assertTrue((root / ".agents" / "skills" / "topdown" / "SKILL.md").is_file())
             self.assertTrue((root / ".agents" / "skills" / "topdown-review" / "SKILL.md").is_file())
             self.assertEqual(list(home_dir.iterdir()), [])
 
             invalid_combo = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(root), "--yes", "--no-hooks", "--no-skills"],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(root),
+                    "--yes",
+                    "--no-hooks",
+                    "--no-skills",
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -524,11 +600,22 @@ class TestInitCmd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as claude_tmp, tempfile.TemporaryDirectory() as home_tmp:
             claude_root = Path(claude_tmp)
             home_dir = Path(home_tmp)
-            (claude_root / "app.py").write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
+            (claude_root / "app.py").write_text(
+                "def ok() -> int:\n    return 1\n", encoding="utf-8"
+            )
             (claude_root / "CLAUDE.md").write_text("# Claude Rules\n", encoding="utf-8")
 
             claude_proc = subprocess.run(
-                [sys.executable, "-m", "engine.cli", "init", str(claude_root), "--yes", "--home", str(home_dir)],
+                [
+                    sys.executable,
+                    "-m",
+                    "engine.cli",
+                    "init",
+                    str(claude_root),
+                    "--yes",
+                    "--home",
+                    str(home_dir),
+                ],
                 cwd=str(ROOT_DIR),
                 capture_output=True,
                 text=True,
@@ -549,18 +636,26 @@ class TestInitCmd(unittest.TestCase):
             root = Path(tmp_dir)
             (root / "main.go").write_text("package main\nfunc main() {}\n", encoding="utf-8")
             (root / ".claude").mkdir()
-            (root / ".claude" / "hook.py").write_text("def hook() -> int:\n    return 1\n", encoding="utf-8")
+            (root / ".claude" / "hook.py").write_text(
+                "def hook() -> int:\n    return 1\n", encoding="utf-8"
+            )
             (root / ".cursor" / "rules").mkdir(parents=True)
-            (root / ".cursor" / "rules" / "helper.ts").write_text("export const x = 1;\n", encoding="utf-8")
+            (root / ".cursor" / "rules" / "helper.ts").write_text(
+                "export const x = 1;\n", encoding="utf-8"
+            )
             (root / ".codex").mkdir()
-            (root / ".codex" / "script.py").write_text("def codex() -> int:\n    return 2\n", encoding="utf-8")
+            (root / ".codex" / "script.py").write_text(
+                "def codex() -> int:\n    return 2\n", encoding="utf-8"
+            )
 
             targets, err = collect_supported_files((str(root),))
             self.assertIsNone(err)
             self.assertEqual(targets.files, (root / "main.go",))
             self.assertEqual(targets.unsupported_files, 0)
 
-            explicit_targets, explicit_err = collect_supported_files((str(root / ".claude" / "hook.py"),))
+            explicit_targets, explicit_err = collect_supported_files(
+                (str(root / ".claude" / "hook.py"),)
+            )
             self.assertIsNone(explicit_err)
             self.assertEqual(explicit_targets.files, (root / ".claude" / "hook.py",))
 
@@ -574,7 +669,9 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertEqual(json.loads(proc.stdout)["detected_languages"], ["go"])
 
-    def test_init_explicit_agent_or_scope_skips_prompts_and_honors_write_agents_only_when_requested(self) -> None:
+    def test_init_explicit_agent_or_scope_skips_prompts_and_honors_write_agents_only_when_requested(
+        self,
+    ) -> None:
         from unittest import mock
 
         from engine import cli
@@ -586,11 +683,23 @@ class TestInitCmd(unittest.TestCase):
 
             with (
                 mock.patch("engine.prompts.is_interactive_tty", return_value=True),
-                mock.patch("engine.prompts.ask_confirm", side_effect=AssertionError("Should not prompt")),
+                mock.patch(
+                    "engine.prompts.ask_confirm", side_effect=AssertionError("Should not prompt")
+                ),
                 mock.patch.object(
                     sys,
                     "argv",
-                    ["topdown", "init", str(root), "--agent", "claude", "--scope", "local", "--home", str(home_dir)],
+                    [
+                        "topdown",
+                        "init",
+                        str(root),
+                        "--agent",
+                        "claude",
+                        "--scope",
+                        "local",
+                        "--home",
+                        str(home_dir),
+                    ],
                 ),
             ):
                 self.assertEqual(cli.main(), 0)
@@ -630,7 +739,9 @@ class TestInitCmd(unittest.TestCase):
             self.assertTrue(all(entry["kind"] == "hooks" for entry in manifest["setup"]["actions"]))
             self.assertFalse((root / "AGENTS.md").exists())
 
-    def test_init_interactive_walkthrough_via_mocked_prompts_including_cancel_and_corrupted_marker(self) -> None:
+    def test_init_interactive_walkthrough_via_mocked_prompts_including_cancel_and_corrupted_marker(
+        self,
+    ) -> None:
         import io
         from contextlib import redirect_stderr, redirect_stdout
         from unittest import mock
@@ -646,7 +757,11 @@ class TestInitCmd(unittest.TestCase):
             cancel_out = io.StringIO()
             with (
                 mock.patch("engine.prompts.ask_confirm", return_value=None),
-                mock.patch.object(sys, "argv", ["topdown", "init", str(root), "--interactive", "--home", str(home_dir)]),
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["topdown", "init", str(root), "--interactive", "--home", str(home_dir)],
+                ),
                 redirect_stdout(cancel_out),
             ):
                 self.assertEqual(cli.main(), 0)
@@ -670,11 +785,17 @@ class TestInitCmd(unittest.TestCase):
             with (
                 mock.patch("engine.prompts.ask_confirm", side_effect=[True, True]),
                 mock.patch("engine.setup_cmd.prompt_interactive_setup", return_value=chosen_setup),
-                mock.patch.object(sys, "argv", ["topdown", "init", str(root), "--interactive", "--home", str(home_dir)]),
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["topdown", "init", str(root), "--interactive", "--home", str(home_dir)],
+                ),
                 redirect_stdout(happy_out),
             ):
                 self.assertEqual(cli.main(), 0)
-            self.assertIn("<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertIn(
+                "<!-- TOPDOWN_START -->", (root / "AGENTS.md").read_text(encoding="utf-8")
+            )
             self.assertTrue((root / ".agents" / "hooks.json").is_file())
             self.assertIn("topdown setup", happy_out.getvalue())
 
@@ -682,11 +803,17 @@ class TestInitCmd(unittest.TestCase):
             bad_root = Path(bad_tmp)
             home_dir = Path(home_tmp)
             (bad_root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
-            (bad_root / "AGENTS.md").write_text("<!-- TOPDOWN_START -->\nbroken\n", encoding="utf-8")
+            (bad_root / "AGENTS.md").write_text(
+                "<!-- TOPDOWN_START -->\nbroken\n", encoding="utf-8"
+            )
 
             bad_err = io.StringIO()
             with (
-                mock.patch.object(sys, "argv", ["topdown", "init", str(bad_root), "--yes", "--home", str(home_dir)]),
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["topdown", "init", str(bad_root), "--yes", "--home", str(home_dir)],
+                ),
                 redirect_stderr(bad_err),
             ):
                 self.assertEqual(cli.main(), 2)
@@ -697,15 +824,24 @@ class TestInitCmd(unittest.TestCase):
             interactive_err = io.StringIO()
             with (
                 mock.patch("engine.prompts.ask_confirm", return_value=True),
-                mock.patch("engine.setup_cmd.prompt_interactive_setup", side_effect=AssertionError("Should abort before setup")),
-                mock.patch.object(sys, "argv", ["topdown", "init", str(bad_root), "--interactive", "--home", str(home_dir)]),
+                mock.patch(
+                    "engine.setup_cmd.prompt_interactive_setup",
+                    side_effect=AssertionError("Should abort before setup"),
+                ),
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["topdown", "init", str(bad_root), "--interactive", "--home", str(home_dir)],
+                ),
                 redirect_stderr(interactive_err),
             ):
                 self.assertEqual(cli.main(), 2)
             self.assertIn("Corrupted Topdown managed block markers", interactive_err.getvalue())
             self.assertFalse((bad_root / ".agents").exists())
 
-    def test_init_interactive_no_hooks_no_skills_fails_fast_and_preserves_nested_agents_file(self) -> None:
+    def test_init_interactive_no_hooks_no_skills_fails_fast_and_preserves_nested_agents_file(
+        self,
+    ) -> None:
         import io
         from contextlib import redirect_stderr
         from unittest import mock
@@ -719,16 +855,31 @@ class TestInitCmd(unittest.TestCase):
 
             err_buf = io.StringIO()
             with (
-                mock.patch("engine.prompts.ask_confirm", side_effect=AssertionError("Should fail before prompting")),
+                mock.patch(
+                    "engine.prompts.ask_confirm",
+                    side_effect=AssertionError("Should fail before prompting"),
+                ),
                 mock.patch.object(
                     sys,
                     "argv",
-                    ["topdown", "init", str(root), "--interactive", "--no-hooks", "--no-skills", "--home", str(home_dir)],
+                    [
+                        "topdown",
+                        "init",
+                        str(root),
+                        "--interactive",
+                        "--no-hooks",
+                        "--no-skills",
+                        "--home",
+                        str(home_dir),
+                    ],
                 ),
                 redirect_stderr(err_buf),
             ):
                 self.assertEqual(cli.main(), 2)
-            self.assertIn("Cannot combine --no-hooks and --no-skills when configuring harness setup.", err_buf.getvalue())
+            self.assertIn(
+                "Cannot combine --no-hooks and --no-skills when configuring harness setup.",
+                err_buf.getvalue(),
+            )
             self.assertFalse((root / "topdown.toml").exists())
             self.assertFalse((root / "AGENTS.md").exists())
 

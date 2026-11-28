@@ -21,7 +21,9 @@ def run_cli_hook_subprocess(
 ) -> subprocess.CompletedProcess[str]:
     merged_env = dict(os.environ if env is None else env)
     existing_pp = merged_env.get("PYTHONPATH", "")
-    merged_env["PYTHONPATH"] = f"{ROOT_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(ROOT_DIR)
+    merged_env["PYTHONPATH"] = (
+        f"{ROOT_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(ROOT_DIR)
+    )
     cmd = [sys.executable, "-m", "engine.cli", "hook", *(args or [])]
     return subprocess.run(
         cmd,
@@ -55,7 +57,9 @@ class TestHookCmd(unittest.TestCase):
                     }
                 )
                 proc = run_cli_hook_subprocess(payload, env=locked_env, cwd=root)
-                self.assertEqual(proc.returncode, 0, msg=f"Unexpected failure for {target}: {proc.stderr}")
+                self.assertEqual(
+                    proc.returncode, 0, msg=f"Unexpected failure for {target}: {proc.stderr}"
+                )
                 self.assertEqual(proc.stdout, "{}\n")
                 self.assertEqual(proc.stderr, "")
 
@@ -101,7 +105,12 @@ class TestHookCmd(unittest.TestCase):
         self.assertIn("Usage: topdown hook [--always]", fake_stderr.getvalue())
 
     def test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml(self) -> None:
-        from engine.hook_cmd import MAX_OUTLINE_LINES, MAX_VIOLATION_LINES, is_locked_config_path, run_hook_cli
+        from engine.hook_cmd import (
+            MAX_OUTLINE_LINES,
+            MAX_VIOLATION_LINES,
+            is_locked_config_path,
+            run_hook_cli,
+        )
 
         self.assertEqual(MAX_VIOLATION_LINES, 15)
         self.assertEqual(MAX_OUTLINE_LINES, 25)
@@ -120,9 +129,7 @@ class TestHookCmd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "topdown.toml").write_text(
-                'exclude_dirs = ["ignored_dir"]\n'
-                "[boundaries]\n"
-                'pure_dirs = ["pure_core"]\n',
+                'exclude_dirs = ["ignored_dir"]\n[boundaries]\npure_dirs = ["pure_core"]\n',
                 encoding="utf-8",
             )
 
@@ -137,7 +144,9 @@ class TestHookCmd(unittest.TestCase):
                 encoding="utf-8",
             )
             clean_proc = run_cli_hook_subprocess(
-                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(clean_py)}}),
+                json.dumps(
+                    {"hookEventName": "PostToolUse", "tool_input": {"file_path": str(clean_py)}}
+                ),
                 cwd=root,
             )
             self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
@@ -193,10 +202,7 @@ class TestHookCmd(unittest.TestCase):
             pure_dir.mkdir()
             pure_py = pure_dir / "logic.py"
             pure_py.write_text(
-                "import requests\n\n"
-                "# [L3]\n"
-                "def fetch_data(url: str) -> str:\n"
-                "    return url\n",
+                "import requests\n\n# [L3]\ndef fetch_data(url: str) -> str:\n    return url\n",
                 encoding="utf-8",
             )
             pure_proc = run_cli_hook_subprocess(
@@ -226,7 +232,9 @@ class TestHookCmd(unittest.TestCase):
             before_outline, outline_part = many_proc.stderr.split("\nModule outline:\n", 1)
             before_lines = before_outline.splitlines()
             self.assertEqual(len(before_lines), 17)
-            self.assertIn("more violations omitted; run checker directly for full output)", before_lines[-1])
+            self.assertIn(
+                "more violations omitted; run checker directly for full output)", before_lines[-1]
+            )
             outline_lines = outline_part.rstrip("\r\n").splitlines()
             self.assertEqual(len(outline_lines), 26)
             self.assertEqual(outline_lines[-1], "... (truncated)")
@@ -244,7 +252,9 @@ class TestHookCmd(unittest.TestCase):
             agents_md = root / "AGENTS.md"
             agents_md.write_text("# Agents\n", encoding="utf-8")
             for locked_file in (root / "topdown.toml", agents_md, claude_md, cursor_rule, core_md):
-                payload = json.dumps({"tool_input": {"file_path": str(locked_file)}}).encode("utf-8")
+                payload = json.dumps({"tool_input": {"file_path": str(locked_file)}}).encode(
+                    "utf-8"
+                )
                 fake_stdin = mock.MagicMock()
                 fake_stdin.buffer = io.BytesIO(payload)
                 fake_stderr = io.StringIO()
@@ -255,7 +265,9 @@ class TestHookCmd(unittest.TestCase):
                 ):
                     code = run_hook_cli([])
                 self.assertEqual(code, 2, msg=f"Expected lock block for {locked_file}")
-                self.assertIn("Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", fake_stderr.getvalue())
+                self.assertIn(
+                    "Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", fake_stderr.getvalue()
+                )
 
     def test_hook_graceful_on_malformed_svelte_json_or_missing_tree_sitter(self) -> None:
         from engine.hook_cmd import run_hook_cli
@@ -269,7 +281,9 @@ class TestHookCmd(unittest.TestCase):
 
             missing_file = root / "missing.py"
             missing_proc = run_cli_hook_subprocess(
-                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(missing_file)}}),
+                json.dumps(
+                    {"hookEventName": "PostToolUse", "tool_input": {"file_path": str(missing_file)}}
+                ),
                 cwd=root,
             )
             self.assertEqual(missing_proc.returncode, 0)
@@ -294,7 +308,12 @@ class TestHookCmd(unittest.TestCase):
             malformed_svelte = root / "Malformed.svelte"
             malformed_svelte.write_text('<script lang="ts">\nconst broken = 1;\n', encoding="utf-8")
             svelte_proc = run_cli_hook_subprocess(
-                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(malformed_svelte)}}),
+                json.dumps(
+                    {
+                        "hookEventName": "PostToolUse",
+                        "tool_input": {"file_path": str(malformed_svelte)},
+                    }
+                ),
                 cwd=root,
             )
             self.assertEqual(svelte_proc.returncode, 0)
@@ -305,13 +324,17 @@ class TestHookCmd(unittest.TestCase):
             sample_py.write_text("# [L0]\ndef ok() -> int:\n    return 1\n", encoding="utf-8")
 
             # Simulate missing tree_sitter_language_pack / engine.analyzer via ImportError
-            payload = json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}).encode("utf-8")
+            payload = json.dumps(
+                {"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}
+            ).encode("utf-8")
             fake_stdin = mock.MagicMock()
             fake_stdin.buffer = io.BytesIO(payload)
             fake_stdout = io.StringIO()
             fake_stderr = io.StringIO()
             with (
-                mock.patch.dict(sys.modules, {"engine.analyzer": None, "tree_sitter_language_pack": None}),
+                mock.patch.dict(
+                    sys.modules, {"engine.analyzer": None, "tree_sitter_language_pack": None}
+                ),
                 mock.patch.object(sys, "stdin", fake_stdin),
                 mock.patch.object(sys, "stdout", fake_stdout),
                 mock.patch.object(sys, "stderr", fake_stderr),
@@ -324,7 +347,9 @@ class TestHookCmd(unittest.TestCase):
             # Broken topdown.toml
             (root / "topdown.toml").write_text("not = [valid toml\n", encoding="utf-8")
             broken_toml_proc = run_cli_hook_subprocess(
-                json.dumps({"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}),
+                json.dumps(
+                    {"hookEventName": "PostToolUse", "tool_input": {"file_path": str(sample_py)}}
+                ),
                 cwd=root,
             )
             self.assertEqual(broken_toml_proc.returncode, 0)
@@ -341,7 +366,9 @@ class TestHookCmd(unittest.TestCase):
             unmapped_dir = root / "misc"
             unmapped_dir.mkdir()
             unmapped_py = unmapped_dir / "helper.py"
-            unmapped_py.write_text("# [L3]\ndef add_one(value: int) -> int:\n    return value + 1\n", encoding="utf-8")
+            unmapped_py.write_text(
+                "# [L3]\ndef add_one(value: int) -> int:\n    return value + 1\n", encoding="utf-8"
+            )
 
             proc = run_cli_hook_subprocess(
                 json.dumps({"tool_input": {"file_path": str(unmapped_py)}}),

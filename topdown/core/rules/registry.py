@@ -128,7 +128,9 @@ def _waiver_violations(
 def _enabled[RuleT: (BlockRule, FileRule)](
     rules: Sequence[RuleT], config: TopdownConfig
 ) -> tuple[RuleT, ...]:
-    return tuple(r for r in rules if is_rule_enabled(r.spec.rule, r.spec.category, config))
+    return tuple(
+        rule for rule in rules if is_rule_enabled(rule.spec.rule, rule.spec.category, config)
+    )
 
 
 # [L3] Rule IDs And Scoped Keys That Waivers May Legitimately Name

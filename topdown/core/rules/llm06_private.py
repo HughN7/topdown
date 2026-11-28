@@ -66,7 +66,9 @@ def build_decl_spans(top_functions: Sequence[FunctionEntry], names: set[str]) ->
             continue
         node = _declaration_node(entry.node)
         byte_spans.setdefault(entry.name, []).append(SpanRange(node.start_byte, node.end_byte))
-        anchors = [SpanRange(a.outer_start_line, a.end_line) for a in entry.overload_anchors]
+        anchors = [
+            SpanRange(anchor.outer_start_line, anchor.end_line) for anchor in entry.overload_anchors
+        ]
         overload_spans.setdefault(entry.name, []).extend(anchors)
     return DeclSpans(byte_spans, {name: spans for name, spans in overload_spans.items() if spans})
 

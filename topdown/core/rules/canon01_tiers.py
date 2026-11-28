@@ -114,10 +114,12 @@ def compute_tier_bounds(
     fn_keys: list[FnKey], dist: dict[FnPair, int], *, declared_tags: DeclaredTags
 ) -> dict[FnKey, TierBounds]:
     d_max = {
-        key: max((n for (_, dst), n in dist.items() if dst == key), default=0) for key in fn_keys
+        key: max((distance for (_, dst), distance in dist.items() if dst == key), default=0)
+        for key in fn_keys
     }
     height = {
-        key: max((n for (src, _), n in dist.items() if src == key), default=0) for key in fn_keys
+        key: max((distance for (src, _), distance in dist.items() if src == key), default=0)
+        for key in fn_keys
     }
     adapters = {
         key
@@ -126,8 +128,8 @@ def compute_tier_bounds(
         and d_max[key] == 1
         and all(
             d_max[caller] == 0 and declared_tags.get(caller) in {0, None}
-            for (caller, dst), n in dist.items()
-            if dst == key and n == 1
+            for (caller, dst), distance in dist.items()
+            if dst == key and distance == 1
         )
     }
     bounds: dict[FnKey, TierBounds] = {}
@@ -247,11 +249,11 @@ def _ancestor_lower_bounds(
     key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, is_adapter: bool
 ) -> list[int]:
     return [
-        (declared[anc] or 0) + n
-        for (anc, dst), n in dist.items()
+        (declared[anc] or 0) + distance
+        for (anc, dst), distance in dist.items()
         if dst == key
         and declared.get(anc) is not None
-        and not (n == 1 and declared[anc] == 0 and is_adapter)
+        and not (distance == 1 and declared[anc] == 0 and is_adapter)
     ]
 
 
@@ -260,7 +262,9 @@ def _descendant_upper_bounds(
     key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, adapters: set[FnKey]
 ) -> list[int]:
     return [
-        0 if (n == 1 and declared[desc] == 0 and desc in adapters) else (declared[desc] or 0) - n
-        for (src, desc), n in dist.items()
+        0
+        if (distance == 1 and declared[desc] == 0 and desc in adapters)
+        else (declared[desc] or 0) - distance
+        for (src, desc), distance in dist.items()
         if src == key and declared.get(desc) is not None
     ]

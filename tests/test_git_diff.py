@@ -40,8 +40,12 @@ CLEAN_PY = (
 class TestGitDiffFiltering(unittest.TestCase):
     def _init_git_repo(self, repo_root: Path) -> None:
         subprocess.run(["git", "init"], cwd=str(repo_root), check=True, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo_root), check=True)
-        subprocess.run(["git", "config", "user.name", "Topdown Test"], cwd=str(repo_root), check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "test@example.com"], cwd=str(repo_root), check=True
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "Topdown Test"], cwd=str(repo_root), check=True
+        )
 
     def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -60,7 +64,12 @@ class TestGitDiffFiltering(unittest.TestCase):
             touched_file = repo_root / "touched.py"
             touched_file.write_text(CLEAN_PY, encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "initial"], cwd=str(repo_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "commit", "-m", "initial"],
+                cwd=str(repo_root),
+                check=True,
+                capture_output=True,
+            )
 
             full_proc = self._run_cli("--json", str(repo_root))
             self.assertEqual(full_proc.returncode, 1, msg=full_proc.stderr + full_proc.stdout)
@@ -76,13 +85,17 @@ class TestGitDiffFiltering(unittest.TestCase):
 
             touched_file.write_text(CLEAN_PY.replace("+ 10", "+ 20"), encoding="utf-8")
             changed_proc = self._run_cli("--changed", str(repo_root))
-            self.assertEqual(changed_proc.returncode, 0, msg=changed_proc.stderr + changed_proc.stdout)
+            self.assertEqual(
+                changed_proc.returncode, 0, msg=changed_proc.stderr + changed_proc.stdout
+            )
             self.assertEqual(changed_proc.stdout, "")
             self.assertIn("1 checked", changed_proc.stderr)
             self.assertIn("(changed filter: HEAD)", changed_proc.stderr)
 
             changed_json = self._run_cli("--changed", "--json", str(repo_root))
-            self.assertEqual(changed_json.returncode, 0, msg=changed_json.stderr + changed_json.stdout)
+            self.assertEqual(
+                changed_json.returncode, 0, msg=changed_json.stderr + changed_json.stdout
+            )
             changed_payload = json.loads(changed_json.stdout)
             self.assertEqual(changed_payload["changed_filter"], "HEAD")
             self.assertEqual(changed_payload["violations"], [])
@@ -94,21 +107,41 @@ class TestGitDiffFiltering(unittest.TestCase):
             repo_root = Path(tmp_dir)
             self._init_git_repo(repo_root)
             (repo_root / "legacy.py").write_text(VIOLATING_PY, encoding="utf-8")
-            subprocess.run(["git", "add", "legacy.py"], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "base"], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "branch", "-M", "base"], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "checkout", "-b", "feature"], cwd=str(repo_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "add", "legacy.py"], cwd=str(repo_root), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "commit", "-m", "base"], cwd=str(repo_root), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "branch", "-M", "base"], cwd=str(repo_root), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "checkout", "-b", "feature"],
+                cwd=str(repo_root),
+                check=True,
+                capture_output=True,
+            )
 
             (repo_root / "committed.py").write_text(CLEAN_PY, encoding="utf-8")
-            subprocess.run(["git", "add", "committed.py"], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "feature commit"], cwd=str(repo_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "add", "committed.py"], cwd=str(repo_root), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "commit", "-m", "feature commit"],
+                cwd=str(repo_root),
+                check=True,
+                capture_output=True,
+            )
             (repo_root / "local_new.py").write_text(
                 "import httpx\n\n# [L0] Fetch\nasync def pull_feed() -> None:\n    await httpx.get('https://x')\n",
                 encoding="utf-8",
             )
 
             default_proc = self._run_cli("--changed=base", str(repo_root))
-            self.assertEqual(default_proc.returncode, 0, msg=default_proc.stderr + default_proc.stdout)
+            self.assertEqual(
+                default_proc.returncode, 0, msg=default_proc.stderr + default_proc.stdout
+            )
             self.assertIn("2 checked", default_proc.stderr)
             self.assertIn("(changed filter: base)", default_proc.stderr)
 
@@ -127,7 +160,9 @@ class TestGitDiffFiltering(unittest.TestCase):
 
             receipt_proc = self._run_cli("--changed=base", "--receipt", str(repo_root))
             self.assertEqual(receipt_proc.returncode, 0, msg=receipt_proc.stderr)
-            self.assertIn("PASS | 2 files checked (changed filter: base), 0 violations", receipt_proc.stdout)
+            self.assertIn(
+                "PASS | 2 files checked (changed filter: base), 0 violations", receipt_proc.stdout
+            )
 
             xray_proc = self._run_cli("--changed=base", "--xray", "--json", str(repo_root))
             self.assertEqual(xray_proc.returncode, 0, msg=xray_proc.stderr)
@@ -163,7 +198,12 @@ class TestGitDiffFiltering(unittest.TestCase):
             nested_file = unborn_root / "nested" / "untracked file.py"
             nested_file.parent.mkdir()
             nested_file.write_text(CLEAN_PY, encoding="utf-8")
-            subprocess.run(["git", "add", "staged space.py"], cwd=str(unborn_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "add", "staged space.py"],
+                cwd=str(unborn_root),
+                check=True,
+                capture_output=True,
+            )
 
             unborn_proc = self._run_cli("--changed", "--json", str(unborn_root))
             self.assertEqual(unborn_proc.returncode, 0, msg=unborn_proc.stderr + unborn_proc.stdout)
@@ -177,8 +217,15 @@ class TestGitDiffFiltering(unittest.TestCase):
             (rename_root / "legacy.py").write_text(VIOLATING_PY, encoding="utf-8")
             (rename_root / "old space.py").write_text(CLEAN_PY, encoding="utf-8")
             (rename_root / "café orig.py").write_text(CLEAN_PY, encoding="utf-8")
-            subprocess.run(["git", "add", "."], cwd=str(rename_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "init"], cwd=str(rename_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "add", "."], cwd=str(rename_root), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "commit", "-m", "init"],
+                cwd=str(rename_root),
+                check=True,
+                capture_output=True,
+            )
 
             subprocess.run(
                 ["git", "mv", "old space.py", "new space.py"],
@@ -205,10 +252,14 @@ class TestGitDiffFiltering(unittest.TestCase):
             widget_sv = repo_root / "Widget.svelte"
             readme_md = repo_root / "README.md"
             legacy_py.write_text(VIOLATING_PY, encoding="utf-8")
-            widget_sv.write_text('<script lang="ts">\nconst count = 1;\n</script>\n', encoding="utf-8")
+            widget_sv.write_text(
+                '<script lang="ts">\nconst count = 1;\n</script>\n', encoding="utf-8"
+            )
             readme_md.write_text("# Initial\n", encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "init"], cwd=str(repo_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "commit", "-m", "init"], cwd=str(repo_root), check=True, capture_output=True
+            )
 
             raw_targets = ScanTargets(
                 files=(legacy_py, widget_sv),
@@ -226,14 +277,24 @@ class TestGitDiffFiltering(unittest.TestCase):
             self.assertEqual(filtered_empty.unsupported_files, 1)
 
             readme_md.write_text("# Docs update\n", encoding="utf-8")
-            for flags in ([], ["--json"], ["--outline"], ["--outline", "--json"], ["--receipt"], ["--xray"], ["--xray", "--json"]):
+            for flags in (
+                [],
+                ["--json"],
+                ["--outline"],
+                ["--outline", "--json"],
+                ["--receipt"],
+                ["--xray"],
+                ["--xray", "--json"],
+            ):
                 self._assert_docs_only_mode_output(repo_root, flags)
 
     def _assert_docs_only_mode_output(self, repo_root: Path, flags: list[str]) -> None:
         proc = self._run_cli("--changed", *flags, str(repo_root))
         self.assertEqual(proc.returncode, 0, msg=f"flags={flags} stderr={proc.stderr}")
         if "--receipt" in flags:
-            self.assertIn("PASS | 0 files checked (changed filter: HEAD), 0 violations", proc.stdout)
+            self.assertIn(
+                "PASS | 0 files checked (changed filter: HEAD), 0 violations", proc.stdout
+            )
             return
         if "--json" not in flags:
             self.assertEqual(proc.stdout, "")
@@ -279,7 +340,9 @@ class TestGitDiffFiltering(unittest.TestCase):
             (git_root / "clean.py").write_text(CLEAN_PY, encoding="utf-8")
             (git_root / "README.md").write_text("# Docs\n", encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=str(git_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "init"], cwd=str(git_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "commit", "-m", "init"], cwd=str(git_root), check=True, capture_output=True
+            )
 
             bad_ref = self._run_cli("--changed=does-not-exist", str(git_root))
             self.assertEqual(bad_ref.returncode, 2)
@@ -319,7 +382,12 @@ class TestGitDiffFiltering(unittest.TestCase):
             modified_file = repo_root / "modified.py"
             modified_file.write_text(CLEAN_PY, encoding="utf-8")
             subprocess.run(["git", "add", "."], cwd=str(repo_root), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-m", "initial"], cwd=str(repo_root), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "commit", "-m", "initial"],
+                cwd=str(repo_root),
+                check=True,
+                capture_output=True,
+            )
 
             modified_file.write_text(VIOLATING_PY, encoding="utf-8")
 

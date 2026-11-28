@@ -97,10 +97,13 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         same_line_viols = check_rust.check_source(same_line, "same_line.rs")
-        self.assertEqual([(v.line, v.rule, v.category) for v in same_line_viols], [
-            (2, "LLM-02", "default-fallback"),
-            (2, "LLM-02", "panic-unwrap"),
-        ])
+        self.assertEqual(
+            [(v.line, v.rule, v.category) for v in same_line_viols],
+            [
+                (2, "LLM-02", "default-fallback"),
+                (2, "LLM-02", "panic-unwrap"),
+            ],
+        )
 
         scoped_waiver = (
             "fn load_items(first: Option<i64>, second: Option<i64>) -> i64 {\n"
@@ -176,13 +179,12 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         missing_reason = (
-            "// topdown-ignore(LLM-02)\n"
-            "fn load(opt: Option<i64>) -> i64 {\n"
-            "    opt.unwrap()\n"
-            "}\n"
+            "// topdown-ignore(LLM-02)\nfn load(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n"
         )
         self.assertEqual(check_rust.check_source(suppressed, "ig1.rs"), [])
-        self.assertIn("CANON-08", [v.rule for v in check_rust.check_source(missing_reason, "ig2.rs")])
+        self.assertIn(
+            "CANON-08", [v.rule for v in check_rust.check_source(missing_reason, "ig2.rs")]
+        )
 
     def test_cli_missing_file_exits_2(self) -> None:
         checker = ROOT_DIR / "enforcement" / "check_rust.py"
@@ -225,7 +227,9 @@ class TestCheckRust(unittest.TestCase):
             "    0\n"
             "}\n"
         )
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(multiline_deep, "ml.rs")])
+        self.assertIn(
+            "CANON-05", [v.rule for v in check_rust.check_source(multiline_deep, "ml.rs")]
+        )
         self.assertEqual(check_rust.check_source(depth2_else, "ok.rs"), [])
 
     def test_raw_strings_char_literals_and_single_line_cfg_test(self) -> None:
@@ -240,13 +244,12 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         single_line_cfg = (
-            "#[cfg(test)] mod tests;\n"
-            "pub fn prod(opt: Option<i64>) -> i64 {\n"
-            "    opt.unwrap()\n"
-            "}\n"
+            "#[cfg(test)] mod tests;\npub fn prod(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n"
         )
         self.assertIn("LLM-02", [v.rule for v in check_rust.check_source(raw_and_char, "rc.rs")])
-        self.assertIn("LLM-02", [v.rule for v in check_rust.check_source(single_line_cfg, "cfg.rs")])
+        self.assertIn(
+            "LLM-02", [v.rule for v in check_rust.check_source(single_line_cfg, "cfg.rs")]
+        )
 
     def test_bare_topdown_ignore_parens_in_reason_and_string_literal(self) -> None:
         import check_rust
@@ -273,7 +276,9 @@ class TestCheckRust(unittest.TestCase):
             "    address.to_string()\n"
             "}\n"
         )
-        self.assertIn("LLM-07", [v.rule for v in check_rust.check_source(inline_cfg, "src/mailer.rs")])
+        self.assertIn(
+            "LLM-07", [v.rule for v in check_rust.check_source(inline_cfg, "src/mailer.rs")]
+        )
         self.assertEqual(check_rust.check_source(inline_cfg, "tests/mailer_test.rs"), [])
 
     def test_byte_raw_strings_nested_comments_and_let_else_handled(self) -> None:
@@ -319,10 +324,7 @@ class TestCheckRust(unittest.TestCase):
         import check_rust
 
         bad_struct = (
-            "pub struct SyncView {\n"
-            "    pub is_loading: bool,\n"
-            "    pub is_error: bool,\n"
-            "}\n"
+            "pub struct SyncView {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n"
         )
         suppressed = (
             '// topdown-ignore(CANON-03, reason="FFI struct layout")\n'
@@ -391,7 +393,9 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(check_rust.check_source(stacked_fn, "stacked.rs"), [])
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(no_adjacent_leak, "leak.rs")])
+        self.assertIn(
+            "CANON-05", [v.rule for v in check_rust.check_source(no_adjacent_leak, "leak.rs")]
+        )
 
     def test_same_line_close_and_open_fn_no_false_canon03_or_canon05(self) -> None:
         import check_rust
@@ -482,7 +486,9 @@ class TestCheckRust(unittest.TestCase):
             "    }\n"
             "}\n"
         )
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(multiline_let, "mlet.rs")])
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_rust.check_source(multiline_let, "mlet.rs")]
+        )
         self.assertEqual(check_rust.check_source(multiline_impl_params, "impl.rs"), [])
 
     def test_tail_expression_resets_pending_start(self) -> None:
@@ -507,7 +513,9 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(tail_leak, "tail.rs")])
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(top_stmt_leak, "topstmt.rs")])
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_rust.check_source(top_stmt_leak, "topstmt.rs")]
+        )
 
     def test_multiline_control_header_canon03_and_canon05(self) -> None:
         import check_rust
@@ -644,14 +652,30 @@ class TestCheckRust(unittest.TestCase):
             "    0\n"
             "}\n"
         )
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(multiline_if_deep, "mif05.rs")])
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(multiline_if_state, "mif03.rs")])
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(multiline_if_let_struct_deep, "mlet05.rs")])
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(multiline_if_let_struct_state, "mlet03.rs")])
+        self.assertIn(
+            "CANON-05", [v.rule for v in check_rust.check_source(multiline_if_deep, "mif05.rs")]
+        )
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_rust.check_source(multiline_if_state, "mif03.rs")]
+        )
+        self.assertIn(
+            "CANON-05",
+            [v.rule for v in check_rust.check_source(multiline_if_let_struct_deep, "mlet05.rs")],
+        )
+        self.assertIn(
+            "CANON-03",
+            [v.rule for v in check_rust.check_source(multiline_if_let_struct_state, "mlet03.rs")],
+        )
         self.assertEqual(check_rust.check_source(multiline_let_else_flat, "let_else.rs"), [])
         self.assertEqual(check_rust.check_source(non_rust_keywords, "nonrust.rs"), [])
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(other_multiline_controls, "other_ctrl.rs")])
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(else_if_and_loop_state, "else_loop.rs")])
+        self.assertIn(
+            "CANON-05",
+            [v.rule for v in check_rust.check_source(other_multiline_controls, "other_ctrl.rs")],
+        )
+        self.assertIn(
+            "CANON-03",
+            [v.rule for v in check_rust.check_source(else_if_and_loop_state, "else_loop.rs")],
+        )
         self.assertEqual(check_rust.check_source(nested_if_let_struct_depth2, "seq_depth2.rs"), [])
 
     def test_multiline_rust_attribute_header_walk(self) -> None:
@@ -735,7 +759,10 @@ class TestCheckRust(unittest.TestCase):
         )
         self.assertEqual(check_rust.check_source(suppressed_fn, "attr_fn.rs"), [])
         self.assertEqual(check_rust.check_source(suppressed_struct, "attr_struct.rs"), [])
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(inner_attr_blocks, "inner_attr.rs")])
+        self.assertIn(
+            "CANON-05",
+            [v.rule for v in check_rust.check_source(inner_attr_blocks, "inner_attr.rs")],
+        )
         lines = suppressed_fn.splitlines()
         collected = check_rust.collect_contiguous_header_lines(
             lines, 6, prev_end_line=0, comment_lines={1}
@@ -759,10 +786,37 @@ class TestCheckRust(unittest.TestCase):
             + "    value\n}\n"
             for idx in range(16)
         )
-        self.assertEqual(len([v for v in check_rust.check_source(monolith, "src/big.rs") if v.rule == "CANON-01" and v.line == 1]), 1)
-        self.assertEqual(len([v for v in check_rust.check_source(monolith, "test/big.rs") if v.rule == "CANON-01" and v.line == 1]), 0)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in check_rust.check_source(monolith, "src/big.rs")
+                    if v.rule == "CANON-01" and v.line == 1
+                ]
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in check_rust.check_source(monolith, "test/big.rs")
+                    if v.rule == "CANON-01" and v.line == 1
+                ]
+            ),
+            0,
+        )
         waived = '// topdown-ignore(CANON-01, reason="standalone CLI")\n' + monolith
-        self.assertEqual(len([v for v in check_rust.check_source(waived, "src/big.rs") if v.rule == "CANON-01" and v.line == 1]), 0)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in check_rust.check_source(waived, "src/big.rs")
+                    if v.rule == "CANON-01" and v.line == 1
+                ]
+            ),
+            0,
+        )
 
         packed = (
             "pub fn make_buf() -> [u8; 32] {\n"
@@ -772,7 +826,12 @@ class TestCheckRust(unittest.TestCase):
             "    buf\n"
             "}\n"
         )
-        self.assertEqual(len([v for v in check_rust.check_source(packed, "src/packed.rs") if v.rule == "LLM-05"]), 1)
+        self.assertEqual(
+            len(
+                [v for v in check_rust.check_source(packed, "src/packed.rs") if v.rule == "LLM-05"]
+            ),
+            1,
+        )
 
     def test_violation_metadata_rendering_and_category_waivers(self) -> None:
         import io
@@ -786,7 +845,12 @@ class TestCheckRust(unittest.TestCase):
         self.assertEqual(check_rust.format_rule_label(default_v), "[CANON-01]")
 
         panic_v = check_rust.Violation(
-            "lib.rs", 12, "LLM-02", "Avoid .unwrap()", category="panic-unwrap", confidence="structural"
+            "lib.rs",
+            12,
+            "LLM-02",
+            "Avoid .unwrap()",
+            category="panic-unwrap",
+            confidence="structural",
         )
         self.assertEqual(check_rust.format_rule_label(panic_v), "[LLM-02/panic-unwrap]")
 
@@ -806,7 +870,10 @@ class TestCheckRust(unittest.TestCase):
         self.assertEqual(parsed[1]["confidence"], "structural")
 
         comments = [
-            (1, '// topdown-ignore(LLM-02/default-fallback, reason="preserve LLM-02/panic-unwrap")'),
+            (
+                1,
+                '// topdown-ignore(LLM-02/default-fallback, reason="preserve LLM-02/panic-unwrap")',
+            ),
             (5, '// topdown-ignore(CANON-03/bogus, reason="unknown category")'),
         ]
         directives, ignore_viols = check_rust.parse_ignore_directives(comments, "lib.rs")
@@ -817,9 +884,16 @@ class TestCheckRust(unittest.TestCase):
         self.assertFalse(directives[5].is_wildcard)
 
         default_fallback_v = check_rust.Violation(
-            "lib.rs", 2, "LLM-02", "fallback", category="default-fallback", confidence="review-candidate"
+            "lib.rs",
+            2,
+            "LLM-02",
+            "fallback",
+            category="default-fallback",
+            confidence="review-candidate",
         )
-        panic_line2_v = check_rust.Violation("lib.rs", 2, "LLM-02", "panic", category="panic-unwrap")
+        panic_line2_v = check_rust.Violation(
+            "lib.rs", 2, "LLM-02", "panic", category="panic-unwrap"
+        )
         self.assertTrue(check_rust.matches_ignore_rule(default_fallback_v, directives[1]))
         self.assertFalse(check_rust.matches_ignore_rule(panic_line2_v, directives[1]))
         self.assertFalse(
@@ -851,8 +925,12 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(check_rust.check_source(waived_struct, "ffi.rs"), [])
-        self.assertEqual([v.rule for v in check_rust.check_source(wrong_cat_struct, "bad.rs")], ["CANON-03"])
-        self.assertEqual([v.rule for v in check_rust.check_source(bogus_cat_struct, "bogus.rs")], ["CANON-03"])
+        self.assertEqual(
+            [v.rule for v in check_rust.check_source(wrong_cat_struct, "bad.rs")], ["CANON-03"]
+        )
+        self.assertEqual(
+            [v.rule for v in check_rust.check_source(bogus_cat_struct, "bogus.rs")], ["CANON-03"]
+        )
 
     def test_canon03_state_candidate_category_scope_and_guidance(self) -> None:
         import tempfile
@@ -873,7 +951,10 @@ class TestCheckRust(unittest.TestCase):
         viols = check_rust.check_source(struct_and_fn, "facts.rs")
         self.assertEqual([v.line for v in viols], [1, 6], msg=str(viols))
         for viol in viols:
-            self.assertEqual((viol.rule, viol.category, viol.confidence), ("CANON-03", "state-candidate", "review-candidate"))
+            self.assertEqual(
+                (viol.rule, viol.category, viol.confidence),
+                ("CANON-03", "state-candidate", "review-candidate"),
+            )
             self.assertIn("[scope: struct/block]", viol.message)
             self.assertIn("Implicit state-machine candidate", viol.message)
             self.assertIn("mutually exclusive", viol.message)
@@ -899,7 +980,9 @@ class TestCheckRust(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             sample = Path(tmp_dir) / "state.rs"
             sample.write_text(struct_and_fn, encoding="utf-8")
-            proc = subprocess.run([sys.executable, str(checker), str(sample)], capture_output=True, text=True)
+            proc = subprocess.run(
+                [sys.executable, str(checker), str(sample)], capture_output=True, text=True
+            )
             self.assertEqual(proc.returncode, 1)
             self.assertIn("state.rs:1: [CANON-03/state-candidate]", proc.stdout)
             self.assertIn("state.rs:6: [CANON-03/state-candidate]", proc.stdout)
@@ -953,12 +1036,19 @@ class TestCheckRust(unittest.TestCase):
 
         valid_comments = [
             (1, '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma")'),
-            (5, '// topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/state-candidate))'),
+            (
+                5,
+                '// topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/state-candidate))',
+            ),
         ]
         valid_directives, _ = check_rust.parse_ignore_directives(valid_comments, "valid.rs")
-        self.assertEqual(valid_directives[1].rules, frozenset({"CANON-03", "CANON-03/state-candidate"}))
+        self.assertEqual(
+            valid_directives[1].rules, frozenset({"CANON-03", "CANON-03/state-candidate"})
+        )
         self.assertFalse(valid_directives[1].is_wildcard)
-        self.assertEqual(valid_directives[5].rules, frozenset({"CANON-03", "CANON-03/state-candidate"}))
+        self.assertEqual(
+            valid_directives[5].rules, frozenset({"CANON-03", "CANON-03/state-candidate"})
+        )
         self.assertFalse(valid_directives[5].is_wildcard)
 
 

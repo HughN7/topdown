@@ -216,7 +216,9 @@ class TestCheckPython(unittest.TestCase):
 
         bad_part = "def process_part2(amount_cents: int) -> int:\n    return amount_cents + 1\n"
         bad_helper = "def fee_helper(amount_cents: int) -> int:\n    return amount_cents + 1\n"
-        good_name = "def calculate_fee_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+        good_name = (
+            "def calculate_fee_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+        )
         part_violations = check_python.check_source(bad_part, "ag1.py")
         helper_violations = check_python.check_source(bad_helper, "ag2.py")
         self.assertIn("LLM-05", [v.rule for v in part_violations])
@@ -241,8 +243,12 @@ class TestCheckPython(unittest.TestCase):
             '        return "stub"\n'
             "    return address\n"
         )
-        self.assertIn("LLM-07", [v.rule for v in check_python.check_source(prod_pytest, "src/mailer.py")])
-        self.assertIn("LLM-07", [v.rule for v in check_python.check_source(prod_unittest, "src/mailer.py")])
+        self.assertIn(
+            "LLM-07", [v.rule for v in check_python.check_source(prod_pytest, "src/mailer.py")]
+        )
+        self.assertIn(
+            "LLM-07", [v.rule for v in check_python.check_source(prod_unittest, "src/mailer.py")]
+        )
         self.assertEqual(check_python.check_source(prod_pytest, "tests/test_mailer.py"), [])
 
     def test_fix_reorders_undecorated_functions_and_preserves_comments(self) -> None:
@@ -259,7 +265,9 @@ class TestCheckPython(unittest.TestCase):
         )
         fixed_source, refusal = check_python.fix_source(out_of_order)
         self.assertIsNone(refusal)
-        self.assertLess(fixed_source.index("def render_total"), fixed_source.index("def format_usd"))
+        self.assertLess(
+            fixed_source.index("def render_total"), fixed_source.index("def format_usd")
+        )
         self.assertIn("# L3 Leaf\ndef format_usd", fixed_source)
         self.assertEqual(check_python.check_source(fixed_source, "fixed.py"), [])
 
@@ -282,7 +290,9 @@ class TestCheckPython(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(fix_proc.returncode, 0)
-            self.assertEqual(check_python.check_source(target.read_text(encoding="utf-8"), str(target)), [])
+            self.assertEqual(
+                check_python.check_source(target.read_text(encoding="utf-8"), str(target)), []
+            )
 
     def test_fix_refuses_decorated_interleaved_and_cyclic_files(self) -> None:
         import check_python
@@ -354,7 +364,9 @@ class TestCheckPython(unittest.TestCase):
             '    return "a" if flag_a else ("b" if flag_b else "c")\n'
         )
         self.assertEqual(check_python.check_source(suppressed, "ig1.py"), [])
-        self.assertIn("CANON-08", [v.rule for v in check_python.check_source(missing_reason, "ig2.py")])
+        self.assertIn(
+            "CANON-08", [v.rule for v in check_python.check_source(missing_reason, "ig2.py")]
+        )
 
     def test_syntax_error_and_missing_file_exit_2_and_json_output(self) -> None:
         checker = ROOT_DIR / "enforcement" / "check_python.py"
@@ -397,9 +409,7 @@ class TestCheckPython(unittest.TestCase):
             "def pick(flag_a: bool, flag_b: bool) -> str:\n"
             '    return "a" if flag_a else ("b" if flag_b else "c")\n'
         )
-        in_string = (
-            'def describe() -> str:\n    return "# topdown-ignore(CANON-05)"\n'
-        )
+        in_string = 'def describe() -> str:\n    return "# topdown-ignore(CANON-05)"\n'
         self.assertIn("CANON-08", [v.rule for v in check_python.check_source(bare, "b.py")])
         self.assertEqual(check_python.check_source(parens_reason, "p.py"), [])
         self.assertEqual(check_python.check_source(in_string, "s.py"), [])
@@ -407,11 +417,7 @@ class TestCheckPython(unittest.TestCase):
     def test_class_methods_are_checked_and_multiline_comprehension_handled(self) -> None:
         import check_python
 
-        cls_bad = (
-            "class Worker:\n"
-            "    def run(self, data: int) -> int:\n"
-            "        return data\n"
-        )
+        cls_bad = "class Worker:\n    def run(self, data: int) -> int:\n        return data\n"
         multiline_comp = (
             "def double_all(amounts: list[int]) -> list[int]:\n"
             "    return [\n"
@@ -426,7 +432,9 @@ class TestCheckPython(unittest.TestCase):
         )
         self.assertIn("LLM-03", [v.rule for v in check_python.check_source(cls_bad, "c.py")])
         self.assertEqual(check_python.check_source(multiline_comp, "mc.py"), [])
-        self.assertIn("LLM-03", [v.rule for v in check_python.check_source(same_line_vague, "sl.py")])
+        self.assertIn(
+            "LLM-03", [v.rule for v in check_python.check_source(same_line_vague, "sl.py")]
+        )
 
     def test_invalid_utf8_and_nul_bytes_exit_2(self) -> None:
         checker = ROOT_DIR / "enforcement" / "check_python.py"
@@ -528,16 +536,38 @@ class TestCheckPython(unittest.TestCase):
             "    def compute(self, a1: int, a2: int, a3: int, a4: int) -> int:\n"
             "        return a1 + a2 + a3 + a4\n"
         )
-        self.assertIn("CANON-03", [v.rule for v in check_python.check_source(bad_dataclass, "state.py")])
-        self.assertIn("CANON-03", [v.rule for v in check_python.check_source(bad_params, "view.py")])
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_python.check_source(bad_dataclass, "state.py")]
+        )
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_python.check_source(bad_params, "view.py")]
+        )
         self.assertEqual(check_python.check_source(suppressed, "wire.py"), [])
         self.assertEqual(check_python.check_source(orthogonal, "acct.py"), [])
         self.assertEqual(check_python.check_source(non_bool_counts, "counts.py"), [])
-        self.assertEqual(len([v for v in check_python.check_source(init_and_locals, "init.py") if v.rule == "CANON-03"]), 2)
+        self.assertEqual(
+            len(
+                [
+                    v
+                    for v in check_python.check_source(init_and_locals, "init.py")
+                    if v.rule == "CANON-03"
+                ]
+            ),
+            2,
+        )
         self.assertEqual(check_python.check_source(stacked_decorator_ignore, "dec.py"), [])
-        self.assertIn("CANON-03", [v.rule for v in check_python.check_source(branch_locals_and_defaults, "br.py")])
+        self.assertIn(
+            "CANON-03",
+            [v.rule for v in check_python.check_source(branch_locals_and_defaults, "br.py")],
+        )
         self.assertEqual(check_python.check_source(nested_classes_separate, "nested.py"), [])
-        self.assertEqual([v.line for v in check_python.check_source(class_ignore_does_not_hide_method, "cls.py")], [5])
+        self.assertEqual(
+            [
+                v.line
+                for v in check_python.check_source(class_ignore_does_not_hide_method, "cls.py")
+            ],
+            [5],
+        )
 
     def test_tier_signposts_verified_and_stacked_ignore_supported(self) -> None:
         import check_python
@@ -575,10 +605,7 @@ class TestCheckPython(unittest.TestCase):
             "    return count + 1\n"
         )
         duplicate_tags = (
-            "# [L0] First\n"
-            "# [L1] Second\n"
-            "def solo(count: int) -> int:\n"
-            "    return count\n"
+            "# [L0] First\n# [L1] Second\ndef solo(count: int) -> int:\n    return count\n"
         )
         stacked_ignore = (
             '# topdown-ignore(CANON-05, reason="migrating from [L1] state machine")\n'
@@ -588,8 +615,12 @@ class TestCheckPython(unittest.TestCase):
         )
         self.assertEqual(check_python.check_source(valid_with_l0_adapter, "ok.py"), [])
         self.assertIn("CANON-01", [v.rule for v in check_python.check_source(non_leaf_l3, "l3.py")])
-        self.assertIn("CANON-01", [v.rule for v in check_python.check_source(gap_compressed, "gap.py")])
-        self.assertIn("CANON-01", [v.rule for v in check_python.check_source(duplicate_tags, "dup.py")])
+        self.assertIn(
+            "CANON-01", [v.rule for v in check_python.check_source(gap_compressed, "gap.py")]
+        )
+        self.assertIn(
+            "CANON-01", [v.rule for v in check_python.check_source(duplicate_tags, "dup.py")]
+        )
         self.assertEqual(check_python.check_source(stacked_ignore, "stack.py"), [])
         l1_calling_l0 = (
             "# [L1] Pure Workflow\n"
@@ -599,7 +630,9 @@ class TestCheckPython(unittest.TestCase):
             "def leaf(count: int) -> int:\n"
             "    return count + 1\n"
         )
-        self.assertIn("CANON-01", [v.rule for v in check_python.check_source(l1_calling_l0, "l1_l0.py")])
+        self.assertIn(
+            "CANON-01", [v.rule for v in check_python.check_source(l1_calling_l0, "l1_l0.py")]
+        )
         no_adjacent_start_leak = (
             'def first() -> int: return 1  # topdown-ignore(CANON-05, reason="only first")\n'
             "def second(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n"
@@ -609,7 +642,10 @@ class TestCheckPython(unittest.TestCase):
             "                return 1\n"
             "    return 0\n"
         )
-        self.assertIn("CANON-05", [v.rule for v in check_python.check_source(no_adjacent_start_leak, "leak.py")])
+        self.assertIn(
+            "CANON-05",
+            [v.rule for v in check_python.check_source(no_adjacent_start_leak, "leak.py")],
+        )
         deep_outline = (
             "def f0(v: int) -> int:\n    return f1(v)\n"
             "def f1(v: int) -> int:\n    return f2(v)\n"
@@ -619,7 +655,10 @@ class TestCheckPython(unittest.TestCase):
         )
         outline_rows = check_python.build_file_outline(deep_outline, "deep.py")
         self.assertEqual(outline_rows[2]["valid_tiers"], [])
-        self.assertIn("[invalid] f2", check_python.format_outline_text([{"path": "deep.py", "functions": outline_rows}]))
+        self.assertIn(
+            "[invalid] f2",
+            check_python.format_outline_text([{"path": "deep.py", "functions": outline_rows}]),
+        )
 
     def test_outline_cli_text_and_json_and_flag_conflicts(self) -> None:
         checker = ROOT_DIR / "enforcement" / "check_python.py"
@@ -630,8 +669,14 @@ class TestCheckPython(unittest.TestCase):
             text=True,
         )
         self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr)
-        self.assertIn("[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts", text_proc.stdout)
-        self.assertIn("[L1] settle_eligible_payouts (L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd", text_proc.stdout)
+        self.assertIn(
+            "[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts",
+            text_proc.stdout,
+        )
+        self.assertIn(
+            "[L1] settle_eligible_payouts (L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd",
+            text_proc.stdout,
+        )
 
         json_proc = subprocess.run(
             [sys.executable, str(checker), "--outline", "--json", str(after_fixture)],
@@ -693,7 +738,9 @@ class TestCheckPython(unittest.TestCase):
             "def parse_value(val: int | str) -> int | str:\n"
             "    return val\n"
         )
-        self.assertIn("CANON-01", [v.rule for v in check_python.check_source(conflicting_tags, "ov_dup.py")])
+        self.assertIn(
+            "CANON-01", [v.rule for v in check_python.check_source(conflicting_tags, "ov_dup.py")]
+        )
 
         non_contiguous = (
             "from typing import overload\n\n"
@@ -760,7 +807,11 @@ class TestCheckPython(unittest.TestCase):
             "def bad_leaf(count: int) -> int:\n"
             "    return count + 1\n"
         )
-        bad_msgs = [v.message for v in check_python.check_source(dup_bad_ancestor, "dup_anc.py") if v.rule == "CANON-01"]
+        bad_msgs = [
+            v.message
+            for v in check_python.check_source(dup_bad_ancestor, "dup_anc.py")
+            if v.rule == "CANON-01"
+        ]
         self.assertTrue(any("below 'dup_step' ([L2])" in msg for msg in bad_msgs), msg=bad_msgs)
 
         dup_fix_source = (
@@ -807,7 +858,9 @@ class TestCheckPython(unittest.TestCase):
         outline = check_python.build_file_outline(source, "dec_calls.py")
         handler_row = next(row for row in outline if row["name"] == "run_handler")
         finish_row = next(row for row in outline if row["name"] == "finish_task")
-        self.assertEqual(handler_row["callees"], ["default_prefix", "default_suffix", "finish_task"])
+        self.assertEqual(
+            handler_row["callees"], ["default_prefix", "default_suffix", "finish_task"]
+        )
         self.assertEqual(finish_row["callees"], [])
 
     def test_tier_tag_no_double_diagnostic_and_no_l4_suggestion(self) -> None:
@@ -821,7 +874,9 @@ class TestCheckPython(unittest.TestCase):
             "def leaf(count: int) -> int:\n"
             "    return count + 1\n"
         )
-        l1_l0_viols = [v for v in check_python.check_source(l1_calling_l0, "l1_l0.py") if v.rule == "CANON-01"]
+        l1_l0_viols = [
+            v for v in check_python.check_source(l1_calling_l0, "l1_l0.py") if v.rule == "CANON-01"
+        ]
         self.assertEqual(len(l1_l0_viols), 1)
         self.assertEqual(l1_l0_viols[0].line, 6)
 
@@ -836,7 +891,9 @@ class TestCheckPython(unittest.TestCase):
             "def inner_leaf(count: int) -> int:\n"
             "    return count + 1\n"
         )
-        chain_viols = [v for v in check_python.check_source(l2_to_l2_chain, "no_l4.py") if v.rule == "CANON-01"]
+        chain_viols = [
+            v for v in check_python.check_source(l2_to_l2_chain, "no_l4.py") if v.rule == "CANON-01"
+        ]
         self.assertTrue(chain_viols)
         for viol in chain_viols:
             self.assertNotIn("L4", viol.message)
@@ -872,8 +929,12 @@ class TestCheckPython(unittest.TestCase):
             "        self.loading = count\n"
             "        self.pending = len(items)\n"
         )
-        self.assertIn("CANON-03", [v.rule for v in check_python.check_source(non_literal_bad, "nl1.py")])
-        self.assertIn("CANON-03", [v.rule for v in check_python.check_source(was_prefix_bad, "nl2.py")])
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_python.check_source(non_literal_bad, "nl1.py")]
+        )
+        self.assertIn(
+            "CANON-03", [v.rule for v in check_python.check_source(was_prefix_bad, "nl2.py")]
+        )
         self.assertEqual(check_python.check_source(int_literal_ok, "nl3.py"), [])
         self.assertEqual(check_python.check_source(bare_non_literal_ok, "nl4.py"), [])
 
@@ -900,7 +961,9 @@ class TestCheckPython(unittest.TestCase):
             "        return [str(exc)]\n"
             "    return [f'{word}:{factor}' for word in ranked]\n"
         )
-        viols = [v for v in check_python.check_source(renamed_dups, "dups.py") if v.rule == "LLM-08"]
+        viols = [
+            v for v in check_python.check_source(renamed_dups, "dups.py") if v.rule == "LLM-08"
+        ]
         self.assertEqual(len(viols), 1)
         self.assertEqual(viols[0].line, 11)
         self.assertEqual(
@@ -912,7 +975,9 @@ class TestCheckPython(unittest.TestCase):
             "def normalize_beta",
             '# topdown-ignore(LLM-08, reason="distinct domain concept")\ndef normalize_beta',
         )
-        self.assertEqual([v for v in check_python.check_source(suppressed, "supp.py") if v.rule == "LLM-08"], [])
+        self.assertEqual(
+            [v for v in check_python.check_source(suppressed, "supp.py") if v.rule == "LLM-08"], []
+        )
 
         short_with_doc = (
             "def short_one(raw_text: str) -> str:\n"
@@ -973,7 +1038,11 @@ class TestCheckPython(unittest.TestCase):
             "    step_five = step_four.removesuffix('_post')\n"
             "    return step_five\n"
         )
-        two_tier_viols = [v for v in check_python.check_source(untagged_two_tier, "two_tier.py") if v.rule == "LLM-08"]
+        two_tier_viols = [
+            v
+            for v in check_python.check_source(untagged_two_tier, "two_tier.py")
+            if v.rule == "LLM-08"
+        ]
         self.assertEqual(len(two_tier_viols), 1)
 
         non_matching_cases = [
@@ -1037,7 +1106,11 @@ class TestCheckPython(unittest.TestCase):
         ]
         for idx, sample in enumerate(non_matching_cases):
             self.assertEqual(
-                [v for v in check_python.check_source(sample, f"nm_{idx}.py") if v.rule == "LLM-08"],
+                [
+                    v
+                    for v in check_python.check_source(sample, f"nm_{idx}.py")
+                    if v.rule == "LLM-08"
+                ],
                 [],
                 msg=f"Unexpected LLM-08 on case {idx}",
             )
@@ -1059,11 +1132,16 @@ class TestCheckPython(unittest.TestCase):
             "    return amount + 1\n"
         )
         self.assertEqual(
-            [v for v in check_python.check_source(diff_defaults_and_non_leaf, "dd.py") if v.rule == "LLM-08"],
+            [
+                v
+                for v in check_python.check_source(diff_defaults_and_non_leaf, "dd.py")
+                if v.rule == "LLM-08"
+            ],
             [],
         )
 
         import ast
+
         tree = ast.parse(renamed_dups)
         top_fns = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
         direct_viols = check_python.check_duplicate_leaves(
@@ -1093,7 +1171,9 @@ class TestCheckPython(unittest.TestCase):
             "def suppressed_wide() -> tuple[str, int, bool, float]:\n"
             "    return ('a', 1, True, 2.0)\n"
         )
-        violations = [v for v in check_python.check_source(bad_code, "types.py") if v.rule == "CANON-03"]
+        violations = [
+            v for v in check_python.check_source(bad_code, "types.py") if v.rule == "CANON-03"
+        ]
         self.assertEqual(len(violations), 4, msg=str(violations))
         self.assertTrue(any("nesting depth 3" in v.message for v in violations))
         self.assertTrue(any("6 elements" in v.message for v in violations))
@@ -1114,28 +1194,49 @@ class TestCheckPython(unittest.TestCase):
             "    triple: tuple[str, int, bool] = ('a', 1, True)\n"
             "    return maybe\n"
         )
-        good_violations = [v for v in check_python.check_source(good_code, "clean_types.py") if v.rule == "CANON-03"]
+        good_violations = [
+            v
+            for v in check_python.check_source(good_code, "clean_types.py")
+            if v.rule == "CANON-03"
+        ]
         self.assertEqual(good_violations, [], msg=str(good_violations))
 
     def test_module_size_ceiling_preamble_waiver_and_llm05_packing(self) -> None:
         import check_python
 
         monolith = "\n".join(
-            f"def fn_{idx}(value: int) -> int:\n" + "".join(f"    step_{step} = value + {step}\n" for step in range(28)) + "    return value\n"
+            f"def fn_{idx}(value: int) -> int:\n"
+            + "".join(f"    step_{step} = value + {step}\n" for step in range(28))
+            + "    return value\n"
             for idx in range(16)
         )
-        size_viols = [v for v in check_python.check_source(monolith, "src/big.py") if v.rule == "CANON-01" and v.line == 1]
+        size_viols = [
+            v
+            for v in check_python.check_source(monolith, "src/big.py")
+            if v.rule == "CANON-01" and v.line == 1
+        ]
         self.assertEqual(len(size_viols), 1)
         self.assertEqual(
-            [v for v in check_python.check_source(monolith, "tests/test_big.py") if v.rule == "CANON-01" and v.line == 1],
+            [
+                v
+                for v in check_python.check_source(monolith, "tests/test_big.py")
+                if v.rule == "CANON-01" and v.line == 1
+            ],
             [],
         )
         waived = '# topdown-ignore(CANON-01, reason="standalone CLI")\n' + monolith
         self.assertEqual(
-            [v for v in check_python.check_source(waived, "src/big.py") if v.rule == "CANON-01" and v.line == 1],
+            [
+                v
+                for v in check_python.check_source(waived, "src/big.py")
+                if v.rule == "CANON-01" and v.line == 1
+            ],
             [],
         )
-        table_only = "\n".join(f"ENTRY_{idx} = {idx}" for idx in range(470)) + "\ndef lookup(key: int) -> int:\n    return key\n"
+        table_only = (
+            "\n".join(f"ENTRY_{idx} = {idx}" for idx in range(470))
+            + "\ndef lookup(key: int) -> int:\n    return key\n"
+        )
         self.assertEqual(check_python.check_source(table_only, "src/table.py"), [])
 
         packed = (
@@ -1144,7 +1245,9 @@ class TestCheckPython(unittest.TestCase):
             "    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n"
             "    return first + second + pair[0]\n"
         )
-        llm05 = [v for v in check_python.check_source(packed, "src/packed.py") if v.rule == "LLM-05"]
+        llm05 = [
+            v for v in check_python.check_source(packed, "src/packed.py") if v.rule == "LLM-05"
+        ]
         self.assertEqual(len(llm05), 2, msg=str(llm05))
 
     def test_violation_metadata_rendering_and_category_waivers(self) -> None:
@@ -1157,8 +1260,12 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
         self.assertEqual(check_python.format_rule_label(default_v), "[CANON-01]")
 
-        arity_v = check_python.Violation("app.py", 2, "CANON-03", "arity", category="arity", confidence="review-candidate")
-        tuple_v = check_python.Violation("app.py", 2, "CANON-03", "tuple", category="tuple-width", confidence="structural")
+        arity_v = check_python.Violation(
+            "app.py", 2, "CANON-03", "arity", category="arity", confidence="review-candidate"
+        )
+        tuple_v = check_python.Violation(
+            "app.py", 2, "CANON-03", "tuple", category="tuple-width", confidence="structural"
+        )
         self.assertEqual(check_python.format_rule_label(arity_v), "[CANON-03/arity]")
         self.assertEqual(check_python.format_rule_label(tuple_v), "[CANON-03/tuple-width]")
 
@@ -1190,7 +1297,9 @@ class TestCheckPython(unittest.TestCase):
                 arity_v,
                 tuple_v,
                 check_python.Violation("app.py", 6, "CANON-03", "arity on bogus", category="arity"),
-                check_python.Violation("app.py", 10, "CANON-03", "tuple on rule", category="tuple-width"),
+                check_python.Violation(
+                    "app.py", 10, "CANON-03", "tuple on rule", category="tuple-width"
+                ),
             ],
             [],
             ctx.directives,
@@ -1266,7 +1375,10 @@ class TestCheckPython(unittest.TestCase):
         state_viols = check_python.check_source(state_src, "state_cat.py")
         self.assertEqual([v.line for v in state_viols], [1, 5], msg=str(state_viols))
         for viol in state_viols:
-            self.assertEqual((viol.rule, viol.category, viol.confidence), ("CANON-03", "state-candidate", "review-candidate"))
+            self.assertEqual(
+                (viol.rule, viol.category, viol.confidence),
+                ("CANON-03", "state-candidate", "review-candidate"),
+            )
             self.assertIn("Implicit state-machine candidate", viol.message)
             self.assertIn("mutually exclusive", viol.message)
             self.assertIn("orthogonal", viol.message)
@@ -1289,7 +1401,10 @@ class TestCheckPython(unittest.TestCase):
         catch_viols = check_python.check_source(empty_catch_src, "catch_cat.py")
         self.assertEqual([v.line for v in catch_viols], [4, 11], msg=str(catch_viols))
         for viol in catch_viols:
-            self.assertEqual((viol.rule, viol.category, viol.confidence), ("LLM-02", "empty-catch", "review-candidate"))
+            self.assertEqual(
+                (viol.rule, viol.category, viol.confidence),
+                ("LLM-02", "empty-catch", "review-candidate"),
+            )
             self.assertIn("L0", viol.message)
             self.assertIn("cleanup", viol.message)
             self.assertIn("log", viol.message)
@@ -1314,7 +1429,10 @@ class TestCheckPython(unittest.TestCase):
             "    return (first + second + third + fourth) if (is_loading or has_error) else 0\n"
         )
         self.assertEqual(
-            [(v.line, v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_state, "nb_state.py")],
+            [
+                (v.line, v.rule, v.category, v.confidence)
+                for v in check_python.check_source(non_bleed_state, "nb_state.py")
+            ],
             [(2, "CANON-03", "arity", "review-candidate")],
         )
 
@@ -1324,15 +1442,23 @@ class TestCheckPython(unittest.TestCase):
             "    return (first, second, third, fourth)\n"
         )
         self.assertEqual(
-            [(v.line, v.rule, v.category, v.confidence) for v in check_python.check_source(non_bleed_arity, "nb_arity.py")],
+            [
+                (v.line, v.rule, v.category, v.confidence)
+                for v in check_python.check_source(non_bleed_arity, "nb_arity.py")
+            ],
             [(2, "CANON-03", "tuple-width", "structural")],
         )
 
         checker = ROOT_DIR / "enforcement" / "check_python.py"
         with tempfile.TemporaryDirectory() as tmp_dir:
             sample = Path(tmp_dir) / "labels.py"
-            sample.write_text(state_src + "\n" + empty_catch_src + "\n" + type_src + "\n" + arity_pos_src, encoding="utf-8")
-            proc = subprocess.run([sys.executable, str(checker), str(sample)], capture_output=True, text=True)
+            sample.write_text(
+                state_src + "\n" + empty_catch_src + "\n" + type_src + "\n" + arity_pos_src,
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [sys.executable, str(checker), str(sample)], capture_output=True, text=True
+            )
             self.assertEqual(proc.returncode, 1)
             self.assertIn("labels.py:1: [CANON-03/state-candidate]", proc.stdout)
             self.assertIn("labels.py:5: [CANON-03/state-candidate]", proc.stdout)
@@ -1378,9 +1504,13 @@ class TestCheckPython(unittest.TestCase):
             "    return (1, 2, 3, 4)\n"
         )
         valid_ctx = check_python.parse_ignore_directives(valid_src, "valid.py")
-        self.assertEqual(valid_ctx.directives[1].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
+        self.assertEqual(
+            valid_ctx.directives[1].rules, frozenset({"CANON-03", "CANON-03/tuple-width"})
+        )
         self.assertFalse(valid_ctx.directives[1].is_wildcard)
-        self.assertEqual(valid_ctx.directives[5].rules, frozenset({"CANON-03", "CANON-03/tuple-width"}))
+        self.assertEqual(
+            valid_ctx.directives[5].rules, frozenset({"CANON-03", "CANON-03/tuple-width"})
+        )
         self.assertFalse(valid_ctx.directives[5].is_wildcard)
         self.assertEqual(check_python.check_source(valid_src, "valid.py"), [])
 

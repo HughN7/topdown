@@ -109,7 +109,10 @@ def node_lint_fallback(root_dir: Path, scripts: dict[str, object]) -> list[str]:
         return []
     if (root_dir / ".oxlintrc.json").is_file():
         return ["npx oxlint ."]
-    has_eslint = any((root_dir / n).is_file() for n in ("eslint.config.js", "eslint.config.mjs"))
+    has_eslint = any(
+        (root_dir / config_name).is_file()
+        for config_name in ("eslint.config.js", "eslint.config.mjs")
+    )
     return ["npx eslint ."] if has_eslint else []
 
 

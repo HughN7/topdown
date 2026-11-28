@@ -93,7 +93,9 @@ class TestRunHook(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            if proc.returncode == 0 and ("DownloadError" in proc.stderr or "skipped" in proc.stderr):
+            if proc.returncode == 0 and (
+                "DownloadError" in proc.stderr or "skipped" in proc.stderr
+            ):
                 self.skipTest("Swift tree-sitter grammar unavailable offline")
             self.assertEqual(proc.returncode, 2)
             self.assertIn("CANON-01", proc.stderr)
@@ -158,7 +160,9 @@ class TestRunHook(unittest.TestCase):
             "    return first + second + third + fourth\n"
         )
         long_rust_body = "\n".join(f"    total += {idx};" for idx in range(82))
-        long_rust_source = f"pub fn long_worker(mut total: i64) -> i64 {{\n{long_rust_body}\n    total\n}}\n"
+        long_rust_source = (
+            f"pub fn long_worker(mut total: i64) -> i64 {{\n{long_rust_body}\n    total\n}}\n"
+        )
         with tempfile.TemporaryDirectory() as tmp_dir:
             py_file = Path(tmp_dir) / "canon03_only.py"
             py_file.write_text(canon03_source, encoding="utf-8")
@@ -232,18 +236,30 @@ class TestRunHook(unittest.TestCase):
             ],
         ):
             exact_25 = run_hook.fetch_module_outline(("python", "check_python.py", "sample.py"), {})
-            capped_30 = run_hook.fetch_module_outline(("python", "check_python.py", "sample.py"), {})
+            capped_30 = run_hook.fetch_module_outline(
+                ("python", "check_python.py", "sample.py"), {}
+            )
         self.assertEqual(len(exact_25.splitlines()), 25)
         self.assertNotIn("... (truncated)", exact_25)
         self.assertEqual(len(capped_30.splitlines()), 26)
         self.assertEqual(capped_30.splitlines()[-1], "... (truncated)")
 
     def test_supports_outline_targets(self) -> None:
-        self.assertTrue(run_hook.supports_outline((sys.executable, "enforcement/check_python.py", "app.py")))
+        self.assertTrue(
+            run_hook.supports_outline((sys.executable, "enforcement/check_python.py", "app.py"))
+        )
         self.assertTrue(run_hook.supports_outline(("node", "enforcement/check_ts.mjs", "app.ts")))
-        self.assertTrue(run_hook.supports_outline((sys.executable, "-m", "engine.cli", "app.swift")))
-        self.assertFalse(run_hook.supports_outline((sys.executable, "enforcement/check_rust.py", "lib.rs")))
-        self.assertFalse(run_hook.supports_outline((sys.executable, "enforcement/check_rust.py", "check_python.py")))
+        self.assertTrue(
+            run_hook.supports_outline((sys.executable, "-m", "engine.cli", "app.swift"))
+        )
+        self.assertFalse(
+            run_hook.supports_outline((sys.executable, "enforcement/check_rust.py", "lib.rs"))
+        )
+        self.assertFalse(
+            run_hook.supports_outline(
+                (sys.executable, "enforcement/check_rust.py", "check_python.py")
+            )
+        )
         self.assertFalse(run_hook.supports_outline(("ruff", "app.py")))
         self.assertFalse(run_hook.supports_outline(()))
 
@@ -253,11 +269,17 @@ class TestRunHook(unittest.TestCase):
             "run",
             side_effect=subprocess.TimeoutExpired(cmd=["cmd"], timeout=5),
         ) as mock_run:
-            self.assertEqual(run_hook.fetch_module_outline(("python", "check_python.py", "target.py"), {}), "")
-        self.assertEqual(list(mock_run.call_args[0][0]), ["python", "check_python.py", "--outline", "target.py"])
+            self.assertEqual(
+                run_hook.fetch_module_outline(("python", "check_python.py", "target.py"), {}), ""
+            )
+        self.assertEqual(
+            list(mock_run.call_args[0][0]), ["python", "check_python.py", "--outline", "target.py"]
+        )
 
         with mock.patch.object(run_hook.subprocess, "run", side_effect=OSError("missing binary")):
-            self.assertEqual(run_hook.fetch_module_outline(("python", "-m", "engine.cli", "target.go"), {}), "")
+            self.assertEqual(
+                run_hook.fetch_module_outline(("python", "-m", "engine.cli", "target.go"), {}), ""
+            )
 
         with mock.patch.object(
             run_hook.subprocess,
@@ -267,8 +289,12 @@ class TestRunHook(unittest.TestCase):
                 subprocess.CompletedProcess(["cmd"], 0, stdout="   \n  ", stderr=""),
             ],
         ):
-            self.assertEqual(run_hook.fetch_module_outline(("python", "check_python.py", "target.py"), {}), "")
-            self.assertEqual(run_hook.fetch_module_outline(("python", "check_python.py", "target.py"), {}), "")
+            self.assertEqual(
+                run_hook.fetch_module_outline(("python", "check_python.py", "target.py"), {}), ""
+            )
+            self.assertEqual(
+                run_hook.fetch_module_outline(("python", "check_python.py", "target.py"), {}), ""
+            )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             target_file = Path(tmp_dir) / "sample.py"
@@ -497,7 +523,9 @@ class TestRunHook(unittest.TestCase):
             root = Path(tmp_dir)
             target_file = root / "sample.py"
             target_file.write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
-            violation_lines = [f"sample.py:{idx}: [LLM-03] vague name {idx}" for idx in range(1, 18)]
+            violation_lines = [
+                f"sample.py:{idx}: [LLM-03] vague name {idx}" for idx in range(1, 18)
+            ]
             violation_lines.append("sample.py:18: [CANON-01] order violation")
             raw_checker_stdout = "\n".join(
                 [
@@ -519,7 +547,9 @@ class TestRunHook(unittest.TestCase):
                     run_hook.subprocess,
                     "run",
                     side_effect=[
-                        subprocess.CompletedProcess(["cmd"], 1, stdout=raw_checker_stdout, stderr=""),
+                        subprocess.CompletedProcess(
+                            ["cmd"], 1, stdout=raw_checker_stdout, stderr=""
+                        ),
                         subprocess.CompletedProcess(
                             ["cmd", "--outline"],
                             0,
@@ -565,7 +595,9 @@ class TestRunHook(unittest.TestCase):
             side_effect=lambda name: "/usr/bin/bun" if name == "bun" else None,
         ):
             bun_cmd = run_hook.build_checker_command(ts_path)
-        self.assertEqual(bun_cmd, ("/usr/bin/bun", str(run_hook.ENFORCEMENT_DIR / "check_ts.mjs"), "sample.ts"))
+        self.assertEqual(
+            bun_cmd, ("/usr/bin/bun", str(run_hook.ENFORCEMENT_DIR / "check_ts.mjs"), "sample.ts")
+        )
         self.assertTrue(run_hook.supports_outline(bun_cmd))
 
         with mock.patch.object(run_hook.shutil, "which", return_value=None):
