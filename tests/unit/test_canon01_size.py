@@ -7,7 +7,9 @@ import unittest
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedBlock, Violation
-from topdown.core.rules.canon01_size import function_band_violations
+from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
+
+from ._oracle import check_source
 
 
 def _block(source: str, path: str) -> ParsedBlock:
@@ -108,6 +110,46 @@ class FunctionBandTests(unittest.TestCase):
             found[0].message.startswith("'f' is 90 body lines (cap 80). Aim for about 60, not 79."),
             found[0].message,
         )
+
+
+def _module(count: int) -> str:
+    return "".join(f"value_{index} = {index}\n" for index in range(count))
+
+
+def _rust(count: int) -> str:
+    return "".join(f"pub fn r{index}() {{}}\n" for index in range(count))
+
+
+def _file_categories(source: str, path: str = "src/mod.py") -> list[str | None]:
+    found, _ = file_band_violations(_block(source, path), TopdownConfig())
+    return _categories(found)
+
+
+class FileBandTests(unittest.TestCase):
+    def test_function_count_no_longer_flags(self) -> None:
+        source = "".join(f"def f{index}() -> int: return {index}\n" for index in range(20))
+        self.assertEqual(_file_categories(source), [])
+
+    def test_file_target_python_400(self) -> None:
+        self.assertEqual(_file_categories(_module(410)), ["file-target"])
+
+    def test_file_lines_rust_1000(self) -> None:
+        self.assertEqual(_file_categories(_rust(1001), "src/lib.rs"), ["file-lines"])
+        self.assertEqual(_file_categories(_rust(600), "src/lib.rs"), ["file-target"])
+
+    def test_cfg_test_excluded(self) -> None:
+        tests = "#[cfg(test)]\nmod tests {\n" + "".join(
+            f"    fn t{index}() {{}}\n" for index in range(300)
+        )
+        self.assertEqual(_file_categories(_rust(450) + tests + "}\n", "src/lib.rs"), [])
+
+    def test_test_paths_are_exempt(self) -> None:
+        self.assertEqual(_file_categories(_module(1200), "tests/test_big.py"), [])
+
+    def test_file_bands_are_warn_level(self) -> None:
+        found = check_source(_module(801), "src/mod.py", None)
+        levels = {entry.category: entry.level for entry in found if entry.rule == "CANON-01"}
+        self.assertEqual(levels, {"file-lines": "warn"})
 
 
 if __name__ == "__main__":

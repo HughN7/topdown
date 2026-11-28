@@ -76,32 +76,33 @@ class BandConfigTests(unittest.TestCase):
 
 
 class LegacyMirrorTests(unittest.TestCase):
-    """Controller ruling B: legacy effective values change only when a band is set explicitly."""
+    """Task 0.10: the default file band applies; the legacy module keys no longer set a ceiling."""
 
-    def test_no_explicit_file_band_keeps_legacy_450(self) -> None:
+    def test_default_file_band_applies(self) -> None:
         cfg, error = load_config_from_toml(None, ".")
         self.assertIsNone(error)
-        self.assertEqual(cfg.thresholds.max_module_code_lines, 450)
         self.assertEqual(cfg.thresholds.bands.base["file_lines"], Band(400, 800))
 
-    def test_explicit_file_lines_band_sets_legacy_mirror(self) -> None:
+    def test_explicit_file_lines_band_applies(self) -> None:
         cfg, error = load_config_from_toml(
             "[thresholds]\nfile_lines = { target = 420, max = 900 }\n", "."
         )
         self.assertIsNone(error)
-        self.assertEqual(cfg.thresholds.max_module_code_lines, 420)
+        self.assertEqual(cfg.thresholds.bands.base["file_lines"], Band(420, 900))
 
-    def test_language_file_band_does_not_move_legacy_mirror(self) -> None:
+    def test_language_file_band_does_not_move_the_base(self) -> None:
         cfg, error = load_config_from_toml(
             "[thresholds.rust]\nfile_lines = { target = 600, max = 900 }\n", "."
         )
         self.assertIsNone(error)
-        self.assertEqual(cfg.thresholds.max_module_code_lines, 450)
+        self.assertEqual(cfg.thresholds.bands.base["file_lines"], Band(400, 800))
+        self.assertEqual(band_for(cfg.thresholds.bands, "file_lines", "rust"), Band(600, 900))
 
-    def test_legacy_max_module_functions_still_honored_until_task_0_10(self) -> None:
+    def test_legacy_max_module_functions_is_ignored_with_notice(self) -> None:
         cfg, error = load_config_from_toml("[thresholds]\nmax_module_functions = 20\n", ".")
         self.assertIsNone(error)
-        self.assertEqual(cfg.thresholds.max_module_functions, 20)
+        self.assertEqual(cfg.notices, (MODULE_FUNCTIONS_NOTICE,))
+        self.assertFalse(hasattr(cfg.thresholds, "max_module_functions"))
 
 
 if __name__ == "__main__":

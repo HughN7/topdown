@@ -65,10 +65,17 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         promotable=False,
     ),
     RuleRow(
+        "CANON-01/file-target",
+        "warn",
+        "checked",
+        "Module code lines over the file_lines target; warn only, never promoted.",
+        promotable=False,
+    ),
+    RuleRow(
         "CANON-01/file-lines",
         "warn",
         "checked",
-        "Module over max_module_code_lines or max_module_functions.",
+        "Module code lines over the file_lines max; split by responsibility.",
     ),
     RuleRow(
         "CANON-02/io-import",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from topdown.core.bands import Band
 from topdown.core.config import is_rule_enabled, load_config_from_toml, mutate_rule_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.specs import is_svelte_path, spec_for_language, spec_for_path
@@ -21,8 +22,7 @@ class DefaultConfigTests(unittest.TestCase):
             self.assertTrue(is_rule_enabled(rule, category, cfg), entry)
         thr = cfg.thresholds
         self.assertTrue(thr.require_tier_tags)
-        self.assertEqual(thr.max_module_code_lines, 450)
-        self.assertEqual(thr.max_module_functions, 15)
+        self.assertEqual(thr.bands.base["file_lines"], Band(400, 800))
         self.assertEqual(thr.max_complexity, 10)
         self.assertEqual(thr.complexity_mode, "advisory")
         self.assertFalse(cfg.boundaries.exhaustive_dirs)

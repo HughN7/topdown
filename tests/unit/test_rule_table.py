@@ -43,6 +43,7 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-01/call-depth",
         "CANON-01/fn-lines",
         "CANON-01/fn-target",
+        "CANON-01/file-target",
         "CANON-01/file-lines",
         "CANON-05/complexity",
     }
@@ -89,6 +90,7 @@ BLOCK_KEYS = frozenset(
 WARN_KEYS = frozenset(
     {
         "CANON-01/fn-target",
+        "CANON-01/file-target",
         "CANON-01/file-lines",
         "CANON-03/state-candidate",
         "CANON-03/generic-depth",

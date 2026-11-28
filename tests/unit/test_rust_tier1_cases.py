@@ -757,7 +757,7 @@ class TestCheckRust(unittest.TestCase):
             f"pub fn fn_{idx}(value: i32) -> i32 {{\n"
             + "".join(f"    let step_{step} = value + {step};\n" for step in range(28))
             + "    value\n}\n"
-            for idx in range(16)
+            for idx in range(40)
         )
         self.assertEqual(
             len(

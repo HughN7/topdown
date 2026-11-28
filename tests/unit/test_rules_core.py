@@ -125,27 +125,23 @@ class ModuleCeilingTests(unittest.TestCase):
     def functions(count: int) -> str:
         return "".join(f"def f{i}():\n    return {i}\n\n" for i in range(count))
 
-    def test_code_line_ceiling_is_strictly_greater_than_450(self) -> None:
-        self.assertEqual(run(self.lines(450)), [])
-        found = run(self.lines(451))
+    def test_code_line_ceiling_is_strictly_greater_than_800(self) -> None:
+        self.assertEqual(keys(run(self.lines(800))), ["CANON-01/file-target"])
+        found = run(self.lines(801))
         self.assertEqual(keys(found), ["CANON-01/file-lines"])
-        self.assertIn("451 code lines and 0 functions", found[0].message)
+        self.assertIn("Module has 801 code lines (over 800)", found[0].message)
 
-    def test_function_count_ceiling_is_strictly_greater_than_15(self) -> None:
-        self.assertEqual(run(self.functions(15)), [])
-        found = run(self.functions(16))
-        self.assertEqual(keys(found), ["CANON-01/file-lines"])
-        self.assertIn("and 16 functions", found[0].message)
+    def test_function_count_no_longer_flags(self) -> None:
+        self.assertEqual(run(self.functions(40)), [])
 
-    def test_either_limit_alone_fails_and_thresholds_are_configurable(self) -> None:
-        config = TopdownConfig(thresholds=ThresholdConfig(max_module_functions=3))
-        self.assertEqual(keys(run(self.functions(4), config=config)), ["CANON-01/file-lines"])
-        self.assertEqual(run(self.functions(3), config=config), [])
+    def test_legacy_max_module_functions_key_is_ignored(self) -> None:
+        config, error = load_config_from_toml("[thresholds]\nmax_module_functions = 3\n", "")
+        self.assertIsNone(error)
+        self.assertEqual(run(self.functions(4), config=config), [])
 
-    def test_member_functions_count_toward_the_function_ceiling(self) -> None:
+    def test_member_functions_do_not_count_toward_a_ceiling(self) -> None:
         methods = "".join(f"    def m{i}(self):\n        return {i}\n" for i in range(16))
-        found = run(f"class Box:\n{methods}")
-        self.assertEqual(keys(found), ["CANON-01/file-lines"])
+        self.assertEqual(run(f"class Box:\n{methods}"), [])
 
     def test_test_paths_and_comment_lines_are_exempt(self) -> None:
         self.assertEqual(run(self.lines(600), path="tests/test_big.py"), [])
@@ -159,10 +155,11 @@ class ModuleCeilingTests(unittest.TestCase):
         self.assertTrue(run(bare + self.lines(460)))
 
     def test_rust_cfg_test_module_is_excluded_from_the_ceiling(self) -> None:
-        fns = "".join(f"    fn t{i}() {{}}\n" for i in range(16))
-        masked = f"pub fn real() {{}}\n\n#[cfg(test)]\nmod tests {{\n{fns}}}\n"
+        fns = "".join(f"    fn t{i}() {{}}\n" for i in range(600))
+        real = "".join(f"pub fn r{i}() {{}}\n" for i in range(450))
+        masked = f"{real}\n#[cfg(test)]\nmod tests {{\n{fns}}}\n"
         self.assertEqual(run(masked, path="src/lib.rs"), [])
-        plain = "".join(f"pub fn t{i}() {{}}\n" for i in range(16))
+        plain = "".join(f"pub fn t{i}() {{}}\n" for i in range(1001))
         self.assertEqual(keys(run(plain, path="src/lib.rs")), ["CANON-01/file-lines"])
 
 

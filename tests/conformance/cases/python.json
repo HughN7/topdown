@@ -30,8 +30,8 @@
    ]
   },
   {
-   "id": "py-canon01-fn-ceiling",
-   "description": "Wave 6 hard OR ceiling: 16 functions (> 15) fails CANON-01 even with tiny code_lines.",
+   "id": "py-canon01-many-functions-allowed",
+   "description": "Wave 7: the 15-function module arm is deleted; 16 one-line functions raise no CANON-01 file finding.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/many.py": {
@@ -50,17 +50,8 @@
       "."
      ],
      "exit_code": 0,
-     "violations": [
-      {
-       "path": "src/many.py",
-       "line": null,
-       "rule": "CANON-01",
-       "category": "file-lines"
-      }
-     ],
-     "rules_exact": [
-      "CANON-01/file-lines"
-     ]
+     "violations": [],
+     "rules_exact": []
     }
    ]
   },
@@ -92,14 +83,14 @@
   },
   {
    "id": "py-canon01-line-ceiling",
-   "description": "Wave 6 hard OR ceiling: 460 code lines (> 450) fails CANON-01 with zero functions.",
+   "description": "Wave 7 file band: 801 code lines (> 800 max) is CANON-01/file-lines (warn, exit 0).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/big.py": {
      "generate": {
       "header": "",
       "line": "VALUE_{i} = {i}\n",
-      "count": 460,
+      "count": 801,
       "footer": ""
      }
     }
@@ -127,14 +118,14 @@
   },
   {
    "id": "py-canon01-line-at-limit",
-   "description": "Exactly 450 code lines is within the module ceiling.",
+   "description": "Exactly 800 code lines is at the file max: no file-lines, only the file-target warn (exit 0).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/big.py": {
      "generate": {
       "header": "",
       "line": "VALUE_{i} = {i}\n",
-      "count": 450,
+      "count": 800,
       "footer": ""
      }
     }
@@ -146,8 +137,17 @@
       "."
      ],
      "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "violations": [
+      {
+       "path": "src/big.py",
+       "line": null,
+       "rule": "CANON-01",
+       "category": "file-target"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/file-target"
+     ]
     }
    ]
   },

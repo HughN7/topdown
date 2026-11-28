@@ -21,8 +21,6 @@ COMPLEXITY_MODE_LEVELS: dict[str, str] = {"error": "block", "advisory": "warn", 
 THRESHOLD_TYPES: dict[str, type] = {
     "require_tier_tags": bool,
     "max_function_lines": int,
-    "max_module_code_lines": int,
-    "max_module_functions": int,
     "max_nesting_depth": int,
     "max_complexity": int,
     "complexity_mode": str,
@@ -30,8 +28,6 @@ THRESHOLD_TYPES: dict[str, type] = {
 THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
     "require_tier_tags": True,
     "max_function_lines": 80,
-    "max_module_code_lines": 450,
-    "max_module_functions": 15,
     "max_nesting_depth": 2,
     "max_complexity": 10,
     "complexity_mode": "advisory",
@@ -53,8 +49,6 @@ class RuleConfig:
 class ThresholdConfig:
     require_tier_tags: bool = True
     max_function_lines: int = 80
-    max_module_code_lines: int = 450
-    max_module_functions: int = 15
     max_nesting_depth: int = 2
     max_complexity: int = 10
     complexity_mode: str = "advisory"
@@ -192,19 +186,16 @@ def _parse_thresholds(
     bands, notices, err = parse_bands(source)
     if err is not None:
         return ThresholdConfig(), (), err
-    mirrors = _legacy_mirrors(bands, source)
+    mirrors = _legacy_mirrors(bands)
     return replace(ThresholdConfig(), **{**merged, **mirrors}, bands=bands), notices, None
 
 
-# [L2] Legacy Mirrors From Bands; Module Code Lines Mirror Only When Its Band Is Set (Ruling B)
-def _legacy_mirrors(bands: BandConfig, source: Mapping[str, object]) -> dict[str, int]:
-    mirrors = {
+# [L2] Legacy Mirrors From Bands (function_lines max, nesting_depth target)
+def _legacy_mirrors(bands: BandConfig) -> dict[str, int]:
+    return {
         "max_function_lines": bands.base["function_lines"].max,
         "max_nesting_depth": bands.base["nesting_depth"].target,
     }
-    if "file_lines" in source or "max_module_code_lines" in source:
-        mirrors["max_module_code_lines"] = bands.base["file_lines"].target
-    return mirrors
 
 
 # [L1] Read [boundaries]; exhaustive_dirs defaults ON once dirs are declared

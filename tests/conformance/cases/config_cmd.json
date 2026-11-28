@@ -17,8 +17,6 @@
       "thresholds": {
        "require_tier_tags": true,
        "max_function_lines": 80,
-       "max_module_code_lines": 450,
-       "max_module_functions": 15,
        "max_nesting_depth": 2,
        "max_complexity": 10,
        "complexity_mode": "advisory",

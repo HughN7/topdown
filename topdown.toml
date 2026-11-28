@@ -5,8 +5,7 @@ exclude_dirs = [".superpowers", "docs"]
 
 [thresholds]
 require_tier_tags = true
-max_module_code_lines = 450
-max_module_functions = 15
+file_lines = { target = 400, max = 450 }
 max_complexity = 10
 
 [boundaries]

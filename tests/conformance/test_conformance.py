@@ -63,6 +63,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "LLM-02", "LLM-03", "LLM-05", "LLM-06", "LLM-07", "LLM-08",
         "CANON-01/order", "CANON-01/tier-tag", "CANON-01/call-depth",
         "CANON-01/fn-lines", "CANON-01/fn-target", "CANON-01/file-lines",
+        "CANON-01/file-target",
         "CANON-02/io-import", "CANON-02/shell-import", "CANON-02/unmapped-dir",
         "CANON-03/arity", "CANON-03/state-candidate", "CANON-03/tuple-width",
         "CANON-03/generic-depth", "CANON-03/type-laundering", "CANON-03/escape-bag",

@@ -12,10 +12,9 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
-from topdown.core.rules.canon01_size import function_band_violations
+from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
 from topdown.core.rules.rule_types import BlockRule
-from topdown.core.testing_scope import is_test_path
 
 
 # [L0] CANON-01/order: Callee Defined Above Its Caller
@@ -52,10 +51,20 @@ def _band_findings(
     )
 
 
-# [L0] CANON-01/file-lines: Module Over The Code-Line Or Function-Count Ceiling
+# [L0] CANON-01/file-lines: Module Code Lines Over The file_lines Max (Warn)
 def check_file_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    found, used = module_ceiling(block, config)
-    return RuleOutcome(tuple(found), used)
+    return _file_band_outcome(block, config, "file-lines")
+
+
+# [L0] CANON-01/file-target: Module Code Lines Over The file_lines Target (Warn, Never Promoted)
+def check_file_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return _file_band_outcome(block, config, "file-target")
+
+
+# [L1] One Category Of The File Band Outcome; Its Waivers Ride Along With The Finding
+def _file_band_outcome(block: ParsedBlock, config: TopdownConfig, category: str) -> RuleOutcome:
+    found, used = file_band_violations(block, config)
+    return RuleOutcome(tuple(entry for entry in found if entry.category == category), used)
 
 
 # [L1] Callees Defined Above Their Caller
@@ -84,50 +93,6 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
                 Violation(block.file_path, entry.start_line, "CANON-01", message, "call-depth")
             )
     return found
-
-
-# [L1] Hard Module Ceiling: Too Many Code Lines OR Too Many Functions
-def module_ceiling(
-    block: ParsedBlock, config: TopdownConfig
-) -> tuple[list[Violation], frozenset[int]]:
-    if is_test_path(block.file_path, config):
-        return [], frozenset()
-    skipped = block.cfg_test_lines
-    code = [
-        line_no
-        for line_no, text in enumerate(block.raw_lines, start=1)
-        if text.strip() and line_no not in block.comment_lines
-    ]
-    code_lines = sum(1 for line_no in code if line_no not in skipped)
-    functions = (*block.top_functions, *block.member_functions)
-    fn_count = sum(1 for entry in functions if entry.start_line not in skipped)
-    limits = config.thresholds
-    if code_lines <= limits.max_module_code_lines and fn_count <= limits.max_module_functions:
-        return [], frozenset()
-    preamble = _preamble_waivers(block, code[0] if code else len(block.raw_lines) + 1)
-    if preamble:
-        return [], preamble
-    message = (
-        f"Module has {code_lines} code lines and {fn_count} functions "
-        f"(max {limits.max_module_code_lines} lines / {limits.max_module_functions} functions) "
-        "-> split by domain responsibility into cohesive modules."
-    )
-    return [Violation(block.file_path, 1, "CANON-01", message, "file-lines")], frozenset()
-
-
-# [L3] Reasoned CANON-01 Waiver Lines Above The First Code Line (Bare, Wildcard Or file-lines)
-def _preamble_waivers(block: ParsedBlock, first_code_line: int) -> frozenset[int]:
-    return frozenset(
-        line_no
-        for line_no, directive in block.directives.items()
-        if line_no < first_code_line
-        and directive.has_reason
-        and (
-            directive.is_wildcard
-            or "CANON-01" in directive.rules
-            or "CANON-01/file-lines" in directive.rules
-        )
-    )
 
 
 # [L2] One Function's Callees That Sit Above It In The File
@@ -159,5 +124,6 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
     BlockRule(RuleSpec("CANON-01", "fn-lines"), check_fn_lines),
     BlockRule(RuleSpec("CANON-01", "fn-target"), check_fn_target),
+    BlockRule(RuleSpec("CANON-01", "file-target"), check_file_target),
     BlockRule(RuleSpec("CANON-01", "file-lines"), check_file_lines),
 )

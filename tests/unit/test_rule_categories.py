@@ -11,7 +11,7 @@ from ._oracle import NO_TIER_TAGS_TOML, check_source
 ORDER_SOURCE = "def helper(): pass\n\n\ndef main():\n    helper()\n"
 BIG_FUNCTION = "def big():\n" + "    amount = 1\n" * 90
 UNTAGGED_PAIR = "def helper() -> int:\n    return 1\n\n\ndef main() -> int:\n    return helper()\n"
-BIG_MODULE = "".join(f"value_{index} = {index}\n" for index in range(460))
+BIG_MODULE = "".join(f"value_{index} = {index}\n" for index in range(801))
 BRANCHY = (
     "def branchy(amount: int) -> int:\n    total = 0\n"
     + "".join(f"    if amount == {index}:\n        total = {index}\n" for index in range(11))

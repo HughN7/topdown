@@ -1,7 +1,8 @@
-"""CANON-01 function size band: body code lines against function_lines (or test_function_lines).
+"""CANON-01 size bands: function body lines (function_lines) and module code lines (file_lines).
 
-One finding per unit: over the band max is fn-lines (block); else over the band target is
-fn-target (warn). Pure: no I/O.
+Function: over the band max is fn-lines (block); else over the band target is fn-target (warn).
+Module: over the file_lines max is file-lines (warn); else over the target is file-target (warn).
+Pure: no I/O.
 """
 
 from __future__ import annotations
@@ -108,4 +109,63 @@ def _target_message(name: str, count: int, target: int) -> str:
     return (
         f"'{name}' is {count} body lines (target {target}). Fine if it reads straight through. "
         "No change needed for this alone."
+    )
+
+
+# [L0] File Band Findings For One Module: file-lines Over The Max, Else file-target Over The Target
+def file_band_violations(
+    block: ParsedBlock, config: TopdownConfig
+) -> tuple[list[Violation], frozenset[int]]:
+    if is_test_path(block.file_path, config):
+        return [], frozenset()
+    code = _code_line_numbers(block)
+    count = sum(1 for line_no in code if line_no not in block.cfg_test_lines)
+    band = band_for(config.thresholds.bands, "file_lines", block.spec.name)
+    if count > band.max:
+        category, message = "file-lines", _file_lines_message(count, band.max)
+    elif count > band.target:
+        category, message = "file-target", _file_target_message(count, band.target)
+    else:
+        return [], frozenset()
+    first_code_line = code[0] if code else len(block.raw_lines) + 1
+    waived = _preamble_waivers(block, category, first_code_line)
+    if waived:
+        return [], waived
+    return [Violation(block.file_path, 1, "CANON-01", message, category)], frozenset()
+
+
+# [L1] Line Numbers Of Non-Blank, Non-Comment Lines In The Whole Module
+def _code_line_numbers(block: ParsedBlock) -> list[int]:
+    return [
+        line_no
+        for line_no, text in enumerate(block.raw_lines, start=1)
+        if text.strip() and line_no not in block.comment_lines
+    ]
+
+
+# [L1] Reasoned Waiver Lines Above The First Code Line (CANON-01, Its Category Or A Wildcard)
+def _preamble_waivers(block: ParsedBlock, category: str, first_code_line: int) -> frozenset[int]:
+    key = f"CANON-01/{category}"
+    return frozenset(
+        line_no
+        for line_no, directive in block.directives.items()
+        if line_no < first_code_line
+        and directive.has_reason
+        and (directive.is_wildcard or "CANON-01" in directive.rules or key in directive.rules)
+    )
+
+
+# [L3] file-lines Copy: Over The Max, Split By Responsibility
+def _file_lines_message(count: int, cap: int) -> str:
+    return (
+        f"Module has {count} code lines (over {cap}) -> split by responsibility: "
+        'each module is one thing you can name without "and".'
+    )
+
+
+# [L3] file-target Copy: Warn Only, Never Says Extract, Never Shows Headroom
+def _file_target_message(count: int, target: int) -> str:
+    return (
+        f"Module has {count} code lines (target {target}). "
+        "Consider whether it holds more than one responsibility."
     )

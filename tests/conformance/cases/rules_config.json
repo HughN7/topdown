@@ -253,7 +253,7 @@
   },
   {
    "id": "cfg-threshold-max-module-code-lines",
-   "description": "[thresholds] max_module_code_lines tightens the code-line ceiling.",
+   "description": "Legacy max_module_code_lines sets file_lines.target: 20 code lines is a file-target warn (exit 0).",
    "files": {
     "topdown.toml": "[thresholds]\nrequire_tier_tags = false\nmax_module_code_lines = 10\n",
     "src/big.py": "VALUE_0 = 0\nVALUE_1 = 1\nVALUE_2 = 2\nVALUE_3 = 3\nVALUE_4 = 4\nVALUE_5 = 5\nVALUE_6 = 6\nVALUE_7 = 7\nVALUE_8 = 8\nVALUE_9 = 9\nVALUE_10 = 10\nVALUE_11 = 11\nVALUE_12 = 12\nVALUE_13 = 13\nVALUE_14 = 14\nVALUE_15 = 15\nVALUE_16 = 16\nVALUE_17 = 17\nVALUE_18 = 18\nVALUE_19 = 19\n"
@@ -270,11 +270,11 @@
        "path": "src/big.py",
        "line": null,
        "rule": "CANON-01",
-       "category": "file-lines"
+       "category": "file-target"
       }
      ],
      "rules_exact": [
-      "CANON-01/file-lines"
+      "CANON-01/file-target"
      ]
     }
    ]

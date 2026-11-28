@@ -13,8 +13,6 @@ from topdown.core.ts_node import TreeSitterNode
 MAX_FUNCTION_LINES = 80
 MAX_NESTING_DEPTH = 2
 MAX_BUSINESS_DEPTH = 2
-MAX_MODULE_CODE_LINES = 450
-MAX_MODULE_FUNCTIONS = 15
 GAMING_NAME_PATTERN = re.compile(r"(?:_part\d+|_helper\d*|Part\d+|Helper\d*)$")
 TEST_PATH_PATTERN = re.compile(
     r"(?:^|[/\\])(?:tests?|__tests__|specs?)(?:[/\\]|$)"
