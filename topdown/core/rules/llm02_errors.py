@@ -15,6 +15,7 @@ from topdown.core.rules.canon03_walk import (
     violation_at,
 )
 from topdown.core.rules.llm02_fallback import (
+    rust_non_result_fn_names,
     rust_receiver_is_result,
     rust_result_fn_names,
     swift_try_swallows,
@@ -25,7 +26,7 @@ from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 HANDLER_TYPES = frozenset({"except_clause", "except_group_clause", "catch_clause", "catch_block"})
-DEFAULT_METHODS = frozenset({"unwrap_or_default", "unwrap_or"})
+DEFAULT_METHODS = frozenset({"unwrap_or_default", "unwrap_or", "unwrap_or_else"})
 SWALLOW_MESSAGE = (
     "Empty or silent error handler swallows errors -> catch a specific exception or propagate "
     "to L0; if isolating multi-resource cleanup/recovery, log or report failure so later "
@@ -36,8 +37,9 @@ UNWRAP_MESSAGE = (
     '.expect("invariant: ...") when a static invariant is proven.'
 )
 DEFAULT_MESSAGE = (
-    "Result error swallowed by a default fallback (.unwrap_or_default() / .unwrap_or(..)) in "
-    "non-test code -> handle the Err or propagate with ? instead of masking the failure."
+    "Result error swallowed by a default fallback (.unwrap_or_default() / .unwrap_or(..) / "
+    ".unwrap_or_else(..)) in non-test code -> handle the Err or propagate with ? instead of "
+    "masking the failure."
 )
 SWIFT_TRY_MESSAGE = (
     "Swift try? swallows the error (value discarded or defaulted with ??) in non-test code -> "
@@ -94,6 +96,7 @@ def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOut
     if not fields:
         return NO_OUTCOME
     result_fns = rust_result_fn_names(block)
+    vetoed_fns = rust_non_result_fn_names(block)
     test_lines = _test_lines(block)
     found = tuple(
         violation_at(
@@ -104,7 +107,7 @@ def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOut
             confidence="review-candidate",
         )
         for field in fields
-        if rust_receiver_is_result(block, _receiver_of(field), result_fns)
+        if rust_receiver_is_result(block, _receiver_of(field), result_fns, vetoed_fns)
         and line_of(field) not in test_lines
     )
     return RuleOutcome(found, frozenset())

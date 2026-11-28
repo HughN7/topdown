@@ -124,6 +124,77 @@ class RustResultFallbackTests(unittest.TestCase):
         self.assertEqual(_lines(result_in_lib, "tests/parse_test.rs", "default-fallback"), [])
         self.assertEqual(_lines(result_in_lib, "src/lib.rs", "default-fallback"), [2])
 
+    def test_adapter_await_and_let_bound_results_are_flagged(self) -> None:
+        source = (
+            "use std::fs;\n"
+            "pub async fn run(p: &str) -> usize {\n"
+            "    let a = fs::read(p).map_err(|e| e.to_string()).unwrap_or_default();\n"
+            "    let b = tokio::fs::File::open(p).await.map(|f| 1).unwrap_or_default();\n"
+            "    let r = File::open(p);\n"
+            "    let c = r.unwrap_or_else(|_| 0);\n"
+            '    let w = fs::write(p, b"x");\n'
+            "    let d = w.and_then(|n| Ok(n)).unwrap_or(0);\n"
+            "    a.len() + b + c + d\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/fetch.rs", "default-fallback"), [3, 4, 6, 8])
+
+    def test_option_through_adapters_and_let_bindings_stays_unflagged(self) -> None:
+        source = (
+            "use std::collections::HashMap;\n"
+            "fn lookup(key: &str) -> Option<i64> {\n"
+            "    None\n"
+            "}\n"
+            "pub fn run(key: &str, table: &HashMap<String, i64>) -> i64 {\n"
+            "    let found = lookup(key);\n"
+            "    let a = found.unwrap_or(0);\n"
+            "    let b = table.get(key).map(|v| *v).unwrap_or_default();\n"
+            "    let c = lookup(key).map(|v| v + 1).unwrap_or_else(|| 0);\n"
+            "    a + b + c\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lookup.rs", "default-fallback"), [])
+
+    def test_in_file_option_method_vetoes_the_result_name_list(self) -> None:
+        source = (
+            "struct Config;\n"
+            "impl Config {\n"
+            "    fn parse(&self) -> Option<i32> {\n"
+            "        None\n"
+            "    }\n"
+            "}\n"
+            "pub fn run(config: &Config) -> i32 {\n"
+            "    config.parse().unwrap_or_default() + config.parse().unwrap_or(0)\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/config.rs", "default-fallback"), [])
+
+    def test_in_file_result_method_does_not_veto_std_parse(self) -> None:
+        source = (
+            "struct Config;\n"
+            "impl Config {\n"
+            "    fn parse(&self) -> Result<i32, String> {\n"
+            "        Ok(1)\n"
+            "    }\n"
+            "}\n"
+            "pub fn run(config: &Config, text: &str) -> i64 {\n"
+            "    let a = config.parse().unwrap_or_default();\n"
+            "    let b = text.parse::<i64>().unwrap_or(0);\n"
+            "    a as i64 + b\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/config.rs", "default-fallback"), [8, 9])
+
+    def test_unwrap_or_else_is_covered_like_unwrap_or(self) -> None:
+        source = (
+            "pub fn run(text: &str, opt: Option<i64>) -> i64 {\n"
+            "    let a = text.parse::<i64>().unwrap_or_else(|_| 0);\n"
+            "    let b = opt.unwrap_or_else(|| 0);\n"
+            "    a + b\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/else.rs", "default-fallback"), [2])
+
 
 class SwiftTryOptionalTests(unittest.TestCase):
     def test_discarded_and_defaulted_try_optional_are_flagged(self) -> None:
@@ -161,6 +232,40 @@ class SwiftTryOptionalTests(unittest.TestCase):
         self.assertEqual(
             _lines(test_file, "Tests/AppTests/SaveTests.swift", "default-fallback"), []
         )
+
+    def test_implicit_return_try_optional_is_not_discarded(self) -> None:
+        source = (
+            "func first() -> Int? {\n"
+            "    try? g()\n"
+            "}\n"
+            "var cached: Int? {\n"
+            "    try? g()\n"
+            "}\n"
+            "struct Store {\n"
+            "    var total: Int? {\n"
+            "        get { try? g() }\n"
+            "    }\n"
+            "}\n"
+            "func collect() -> [Int] {\n"
+            "    [1].compactMap { try? g() }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Tail.swift", "default-fallback"), [])
+
+    def test_void_function_and_non_tail_try_optional_are_still_discarded(self) -> None:
+        source = (
+            "func save(url: URL) {\n"
+            "    try? remove(url)\n"
+            "}\n"
+            "func tidy(url: URL) {\n"
+            "    log()\n"
+            "    try? remove(url)\n"
+            "}\n"
+            "func store(url: URL) -> Int? {\n"
+            "    return try? remove(url)\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Tail.swift", "default-fallback"), [2, 6])
 
 
 class SleepGuardTests(unittest.TestCase):
@@ -200,7 +305,9 @@ class SleepGuardTests(unittest.TestCase):
             "  } catch {}\n"
             "}\n"
         )
-        self.assertEqual(_lines(source, "src/tick.ts", "empty-catch"), [10, 13])
+        # Line 7 is a sleep nested in the Promise constructor's arguments, not an awaited sleep
+        # call, so under the sleep-only guard rule it is flagged.
+        self.assertEqual(_lines(source, "src/tick.ts", "empty-catch"), [7, 10, 13])
 
     def test_python_sleep_guard_needs_an_explicit_cancellation_clause(self) -> None:
         source = (
@@ -259,6 +366,89 @@ class SleepGuardTests(unittest.TestCase):
         self.assertEqual(_lines(source, "src/lib.rs", "empty-catch"), [])
         self.assertIn("tokio.time.sleep", SLEEP_GUARDS["rust"].sleep_calls)
         self.assertEqual(SLEEP_GUARDS["rust"].body_nodes, frozenset())
+
+    def test_sleep_only_guard_with_trivial_loop_control_is_exempt(self) -> None:
+        typescript = (
+            "async function poll() {\n"
+            "  for (;;) {\n"
+            "    try {\n"
+            "      await sleep(100);\n"
+            "      continue;\n"
+            "    } catch {}\n"
+            "  }\n"
+            "}\n"
+        )
+        python = (
+            "import asyncio\n"
+            "\n"
+            "async def poll() -> None:\n"
+            "    while True:\n"
+            "        try:\n"
+            "            await asyncio.sleep(1)\n"
+            "            continue\n"
+            "        except asyncio.CancelledError:\n"
+            "            raise\n"
+            "        except Exception:\n"
+            "            pass\n"
+        )
+        swift = (
+            "func poll() async {\n"
+            "    while true {\n"
+            "        do {\n"
+            "            try await Task.sleep(nanoseconds: 1)\n"
+            "            continue\n"
+            "        } catch {\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(typescript, "src/poll.ts", "empty-catch"), [])
+        self.assertEqual(_lines(python, "src/poll.py", "empty-catch"), [])
+        self.assertEqual(_lines(swift, "Sources/App/Poll.swift", "empty-catch"), [])
+
+    def test_sleep_guard_with_other_work_or_nested_sleep_is_flagged(self) -> None:
+        typescript = (
+            "async function tick() {\n"
+            "  try {\n"
+            "    await fetchIt();\n"
+            "    await sleep(10);\n"
+            "  } catch (e) {}\n"
+            "  try {\n"
+            "    await Promise.all([doWork(), sleep(10)]);\n"
+            "  } catch (e) {}\n"
+            "  try {\n"
+            "    await doWork(sleep(1));\n"
+            "  } catch (e) {}\n"
+            "  try {\n"
+            "    await sleep(10);\n"
+            "    return work();\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        python = (
+            "import asyncio\n"
+            "\n"
+            "async def tick() -> None:\n"
+            "    try:\n"
+            "        await work()\n"
+            "        await asyncio.sleep(1)\n"
+            "    except asyncio.CancelledError:\n"
+            "        raise\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        swift = (
+            "func tick() async {\n"
+            "    do {\n"
+            "        try await work()\n"
+            "        try await Task.sleep(nanoseconds: 1)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(typescript, "src/tick.ts", "empty-catch"), [5, 8, 11, 15])
+        self.assertEqual(_lines(python, "src/tick.py", "empty-catch"), [9])
+        self.assertEqual(_lines(swift, "Sources/App/Tick.swift", "empty-catch"), [5])
 
 
 if __name__ == "__main__":

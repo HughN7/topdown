@@ -6,8 +6,8 @@ import re
 
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
-from topdown.core.roles.fallbacks import SLEEP_GUARDS, SleepGuardRoles
-from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, iter_nodes, text_of
+from topdown.core.roles.fallbacks import LOOP_CONTROL_WORDS, SLEEP_GUARDS, SleepGuardRoles
+from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, text_of
 from topdown.core.ts_node import TreeSitterNode
 
 BROAD_PY_TYPES = frozenset({"Exception", "BaseException"})
@@ -42,30 +42,63 @@ def in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return CLEANUP_NAME.match(snake) is not None
 
 
-# [L0] Whether A Handler Guards A Try/Do Body That Awaits A Cancellation-Tolerant Sleep
+# [L0] Whether A Handler Guards A Try/Do Body That Is Only A Cancellation-Tolerant Sleep
 def in_sleep_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     roles = SLEEP_GUARDS.get(block.spec.name)
     owner = catch_node.parent
     if roles is None or owner is None:
         return False
     body = next((kid for kid in owner.named_children if kid.type in roles.body_nodes), None)
-    if body is None or not _awaits_sleep(block, body, roles):
+    if body is None or not _is_sleep_only_body(block, body, roles):
         return False
     return not roles.cancel_clauses or _names_cancellation(block, owner, roles.cancel_clauses)
 
 
-# [L1] Whether A Guarded Body Has A SLEEP_CALL Nested Under An AWAIT
-def _awaits_sleep(block: ParsedBlock, body: TreeSitterNode, roles: SleepGuardRoles) -> bool:
-    awaited = [node for node in iter_nodes(body) if node.type in roles.await_nodes]
-    return any(
-        _is_sleep_call(block, call, roles)
-        for node in awaited
-        for call in iter_nodes(node)
-        if call.type in roles.call_nodes
+# [L1] Whether A Guarded Body Is Sleep-Only: Each Statement Is An Awaited SLEEP_CALL Or Trivial
+# Loop Control, And At Least One Statement Is The Sleep
+def _is_sleep_only_body(block: ParsedBlock, body: TreeSitterNode, roles: SleepGuardRoles) -> bool:
+    kinds = {_statement_kind(block, statement, roles) for statement in code_children(block, body)}
+    return "sleep" in kinds and kinds <= {"sleep", "control"}
+
+
+# [L2] Classify One Guarded Statement As A Sleep, Trivial Loop Control, Or Anything Else
+def _statement_kind(block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles) -> str:
+    if _is_trivial_control(block, statement, roles):
+        return "control"
+    expression = _unwrap_statement(block, statement, roles)
+    if expression.type not in roles.await_nodes:
+        return "other"
+    operands = code_children(block, expression)
+    is_sleep = (
+        len(operands) == 1
+        and operands[0].type in roles.call_nodes
+        and _is_sleep_call(block, operands[0], roles)
     )
+    return "sleep" if is_sleep else "other"
 
 
-# [L2] Whether A Call's Callee Text Is A SLEEP_CALL Name, Matched On A Dotted Segment Boundary
+# [L3] The Expression Inside A Statement Wrapper (expression statement, Swift `try`), Else The Node
+def _unwrap_statement(
+    block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles
+) -> TreeSitterNode:
+    if statement.type not in roles.statement_wrappers:
+        return statement
+    parts = code_children(block, statement)
+    return parts[-1] if parts else statement
+
+
+# [L3] Whether A Statement Is Trivial Loop Control: `break`/`continue` (optional label), or a bare
+# `return` with no value
+def _is_trivial_control(
+    block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles
+) -> bool:
+    if statement.type not in roles.loop_control_nodes:
+        return False
+    words = text_of(block, statement).rstrip(";").split()
+    return bool(words) and (words[0] in LOOP_CONTROL_WORDS or words == ["return"])
+
+
+# [L3] Whether A Call's Callee Text Is A SLEEP_CALL Name, Matched On A Dotted Segment Boundary
 def _is_sleep_call(block: ParsedBlock, call: TreeSitterNode, roles: SleepGuardRoles) -> bool:
     callees = code_children(block, call)
     if not callees:
