@@ -82,6 +82,27 @@ class MutateTests(unittest.TestCase):
         self.assertIsNotNone(mutate_rule_config("", action="nope", key="LLM-03")[1])
 
 
+class MultilineValueTests(unittest.TestCase):
+    def test_set_replaces_whole_multiline_array(self) -> None:
+        start = '[boundaries]\npure_dirs = [\n    "a",\n    "b",\n]\nshell_dirs = ["s"]\n'
+        text, err = mutate_rule_config(start, action="set", key="pure_dirs", value="x,y")
+        self.assertIsNone(err)
+        cfg, cfg_err = load_config_from_toml(text, "/repo")
+        self.assertIsNone(cfg_err)
+        self.assertEqual(cfg.boundaries.pure_dirs, ("x", "y"))
+        self.assertEqual(cfg.boundaries.shell_dirs, ("s",))
+
+    def test_reset_removes_whole_multiline_value_and_output_is_valid(self) -> None:
+        start = '[rules]\n"LLM-03/vague-name" = false\n"LLM-03/single-char" = false\n'
+        text, err = mutate_rule_config(start, action="reset", key="LLM-03")
+        self.assertIsNone(err)
+        self.assertNotIn("LLM-03", text or "")
+        nested = '[boundaries]\nextra_io_imports = [\n  "a",\n  "b"\n]\n'
+        text, err = mutate_rule_config(nested, action="set", key="extra_io_imports", value="z")
+        cfg, _ = load_config_from_toml(text, "/repo")
+        self.assertEqual(cfg.boundaries.extra_io_imports, ("z",))
+
+
 class SpecTests(unittest.TestCase):
     def test_spec_lookup(self) -> None:
         spec = spec_for_path("a/b.py")
