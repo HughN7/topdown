@@ -6,7 +6,7 @@ import ast
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from topdown.core.models import FunctionEntry
+from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -42,6 +42,11 @@ def is_private_function(
     if spec.name == "swift":
         return _is_private_swift(entry)
     return False
+
+
+# [L0] Rust: Whether The File Declares Body-Less `mod x;` Children Whose Items Live Elsewhere
+def declares_child_module_files(block: ParsedBlock) -> bool:
+    return block.spec.name == "rust" and bool(block.inline_mods)
 
 
 # [L0] String Entries Of A Module-Level `__all__ = [...]` (Python)

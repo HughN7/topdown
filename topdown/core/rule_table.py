@@ -244,7 +244,7 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "partial",
         "Private top-level function that nothing in its module references.",
-        scope="unused private functions in one file",
+        scope="unused private functions in one file; Rust files with `mod x;` skipped",
     ),
     RuleRow(
         "LLM-07/test-branching",

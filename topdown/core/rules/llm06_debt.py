@@ -9,6 +9,7 @@ from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.llm06_private import (
     DeclSpans,
     build_decl_spans,
+    declares_child_module_files,
     extract_python_all_exports,
     is_in_decl_spans,
     is_private_function,
@@ -53,7 +54,12 @@ def check_unlinked_todos(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
 # [L0] LLM-06/dead-private: Private Top-Level Function Nothing In The Module References
 def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     spec = block.spec
-    if not block.top_functions or spec.name == "go" or is_test_path(block.file_path, config):
+    if (
+        not block.top_functions
+        or spec.name == "go"
+        or is_test_path(block.file_path, config)
+        or declares_child_module_files(block)
+    ):
         return RuleOutcome((), frozenset())
     exported = (
         extract_python_all_exports(block.root_node, block.source_bytes)

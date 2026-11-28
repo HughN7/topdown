@@ -170,7 +170,9 @@ class RuleTableLevelTests(unittest.TestCase):
             partial,
             {
                 "LLM-08/duplicate-leaf": "same file, leaf functions, exact shape",
-                "LLM-06/dead-private": "unused private functions in one file",
+                "LLM-06/dead-private": (
+                    "unused private functions in one file; Rust files with `mod x;` skipped"
+                ),
                 "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
             },
         )
