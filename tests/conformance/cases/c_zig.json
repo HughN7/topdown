@@ -66,6 +66,53 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "zig-canon01-container-order",
+   "description": "CANON-01 order in Zig: a struct body is its own domain; helper above its caller is flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.zig": "const Store = struct {\n    fn helper() void {}\n\n    pub fn run() void {\n        helper();\n    }\n};\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/sample.zig",
+       "line": 4,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "zig-test-block-exempt",
+   "description": "CANON-01 order in Zig: a test block above the function it calls creates no edge.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.zig": "const std = @import(\"std\");\n\ntest \"helper runs\" {\n    helper();\n}\n\nfn helper() void {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
   }
  ]
 }
