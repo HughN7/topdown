@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from topdown.core.config import TopdownConfig, is_rule_enabled
 from topdown.core.ir.unit_symbols import attach_symbols
-from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec, Violation
+from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, RuleSpec, Violation
 from topdown.core.rule_levels import apply_levels
 from topdown.core.rules import (
     canon01_layout,
@@ -24,14 +24,14 @@ from topdown.core.rules import (
     llm07_tests,
     llm08_dedup,
 )
-from topdown.core.rules.rule_types import BlockRule, FileRule
+from topdown.core.rules.rule_types import BlockRule, FileRule, PlainBlockRule
 from topdown.core.rules.suppress import (
     filter_suppressed_with_hits,
     missing_reason_violations,
     stale_waiver_violations,
 )
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
+BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     *canon01_layout.BLOCK_RULES,
     *canon03_arity.BLOCK_RULES,
     *canon03_escape.BLOCK_RULES,
@@ -60,7 +60,7 @@ def evaluate_parsed_file(
     active_block = _enabled(BLOCK_RULES if block_rules is None else block_rules, config)
     active_file = _enabled(FILE_RULES if file_rules is None else file_rules, config)
     evaluated = _evaluated_rule_keys(
-        [rule.spec for rule in (*active_block, *active_file) if rule.active(config)]
+        [rule.spec for rule in (*active_block, *active_file) if _rule_active(rule, config)]
     )
     kept: list[Violation] = []
     used: set[int] = set()
@@ -76,20 +76,29 @@ def evaluate_parsed_file(
     return tuple(sorted(leveled, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
 
 
-# [L3] Run Block Rules Against One Block And Filter Its Waivers
+# [L2] Run Block Rules Against One Block And Filter Its Waivers
 def _evaluate_block(
-    block: ParsedBlock, rules: Sequence[BlockRule], config: TopdownConfig
+    block: ParsedBlock, rules: Sequence[BlockRule | PlainBlockRule], config: TopdownConfig
 ) -> tuple[list[Violation], frozenset[int]]:
     raw: list[Violation] = []
     consumed: set[int] = set()
     if is_rule_enabled("CANON-01", "tier-tag", config):
         raw.extend(block.multi_tag_violations)
     for rule in rules:
-        outcome = rule.check(block, config)
+        outcome = _check_block(rule, block, config)
         raw.extend(outcome.violations)
         consumed |= outcome.used_directive_lines
     kept, hit_lines = filter_suppressed_with_hits(raw, block)
     return kept, frozenset(consumed) | hit_lines
+
+
+# [L3] Run One Block Checker: Plain Rules Take The Block Only, Configured Rules Also Take config
+def _check_block(
+    rule: BlockRule | PlainBlockRule, block: ParsedBlock, config: TopdownConfig
+) -> RuleOutcome:
+    if isinstance(rule, PlainBlockRule):
+        return rule.check(block)
+    return rule.check(block, config)
 
 
 # [L3] Run File Rules Once; Filter Against Every Block's Waivers In Turn
@@ -128,12 +137,19 @@ def _waiver_violations(
 
 
 # [L3] Rules Whose Parent/Category Toggle Is On
-def _enabled[RuleT: (BlockRule, FileRule)](
+def _enabled[RuleT: BlockRule | PlainBlockRule | FileRule](
     rules: Sequence[RuleT], config: TopdownConfig
 ) -> tuple[RuleT, ...]:
     return tuple(
         rule for rule in rules if is_rule_enabled(rule.spec.rule, rule.spec.category, config)
     )
+
+
+# [L3] Whether A Rule Can Fire Under config; A Plain Block Rule Reads No Config, So It Always Can
+def _rule_active(rule: BlockRule | PlainBlockRule | FileRule, config: TopdownConfig) -> bool:
+    if isinstance(rule, PlainBlockRule):
+        return True
+    return rule.active(config)
 
 
 # [L3] Rule IDs And Scoped Keys That Waivers May Legitimately Name

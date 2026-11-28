@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_state_decls import declared_flags
 from topdown.core.rules.canon03_state_py import class_flags, function_flags
@@ -17,7 +16,7 @@ from topdown.core.rules.canon03_walk import (
     text_of,
     violation_at,
 )
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "state-candidate")
@@ -61,7 +60,7 @@ class Scope(NamedTuple):
 
 
 # [L0] CANON-03/state-candidate Across Functions, Classes, Interfaces, Structs, And Svelte Scripts
-def check_state_candidates(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_state_candidates(block: ParsedBlock) -> RuleOutcome:
     per_function = [(entry, _function_flags(block, entry.node)) for entry in block_functions(block)]
     direct = [
         _violation(block, entry.start_line, scope=f"function {entry.name}", flags=flags)
@@ -162,4 +161,4 @@ def _violation(block: ParsedBlock, line: int, *, scope: str, flags: list[str]) -
     return violation_at(block, line, SPEC, message=message, confidence="review-candidate")
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(SPEC, check_state_candidates),)
+BLOCK_RULES: tuple[PlainBlockRule, ...] = (PlainBlockRule(SPEC, check_state_candidates),)

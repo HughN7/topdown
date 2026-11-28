@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from topdown.core.config import TopdownConfig
 from topdown.core.models import GAMING_NAME_PATTERN, ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
 STATEMENT_CONTAINERS = frozenset(
@@ -26,7 +25,7 @@ PACKED_STATEMENTS = (
 
 
 # [L0] LLM-05/gaming-name: Functions Named Like A Mechanical Split (_part2, _helper)
-def check_gaming_names(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
     found = [
         Violation(
             block.file_path,
@@ -43,7 +42,7 @@ def check_gaming_names(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
 
 
 # [L0] LLM-05/line-packing: Several Statements Or Inline Conditionals On One Line
-def check_line_packing(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_line_packing(block: ParsedBlock) -> RuleOutcome:
     packed = _packed_statement_lines(block.root_node)
     found = [_packing(block, line, PACKED_STATEMENTS) for line in sorted(packed)]
     for line, count in sorted(_inline_conditional_counts(block.root_node).items()):
@@ -98,7 +97,7 @@ def _packing(block: ParsedBlock, line: int, message: str) -> Violation:
     return Violation(block.file_path, line, "LLM-05", message, category="line-packing")
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
-    BlockRule(RuleSpec("LLM-05", "gaming-name"), check_gaming_names),
-    BlockRule(RuleSpec("LLM-05", "line-packing"), check_line_packing),
+BLOCK_RULES: tuple[PlainBlockRule, ...] = (
+    PlainBlockRule(RuleSpec("LLM-05", "gaming-name"), check_gaming_names),
+    PlainBlockRule(RuleSpec("LLM-05", "line-packing"), check_line_packing),
 )

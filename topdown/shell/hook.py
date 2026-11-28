@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig
-from topdown.core.rules.registry import BlockRule, FileRule
+from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.hook_report import analyze_and_report
 from topdown.shell.runner import find_config_path, load_effective_config
@@ -28,13 +28,15 @@ def run_hook_payload(
     raw_input: str | None = None,
     *,
     always: bool = False,
-    block_rules: Sequence[BlockRule] | None = None,
+    block_rules: Sequence[BlockRule | PlainBlockRule] | None = None,
     file_rules: Sequence[FileRule] | None = None,
 ) -> int:
     if raw_input is None:
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     target, has_event = extract_hook_payload(raw_input)
-    code = evaluate_hook_target(target, always=always, rule_sets=(block_rules, file_rules))
+    code = evaluate_hook_target(
+        target, always=always, block_rules=block_rules, file_rules=file_rules
+    )
     return finish_clean_hook(has_event) if code == 0 else code
 
 
@@ -43,7 +45,8 @@ def evaluate_hook_target(
     target: Path | None,
     *,
     always: bool,
-    rule_sets: tuple[Sequence[BlockRule] | None, Sequence[FileRule] | None],
+    block_rules: Sequence[BlockRule | PlainBlockRule] | None,
+    file_rules: Sequence[FileRule] | None,
 ) -> int:
     if target is None or not is_hookable_file(target):
         return 0
@@ -59,7 +62,9 @@ def evaluate_hook_target(
     rel_posix = relative_posix(target, config)
     if is_excluded(rel_posix, config) or not is_supported_source(target):
         return 0
-    return analyze_and_report(target, config, rel_posix, rule_sets=rule_sets)
+    return analyze_and_report(
+        target, config, rel_posix, block_rules=block_rules, file_rules=file_rules
+    )
 
 
 # [L2] Print The Config-Lock Refusal And Return True When The Edit Targets Locked Config

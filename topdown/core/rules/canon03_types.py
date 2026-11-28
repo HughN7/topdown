@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TypeComplexity, Violation
 from topdown.core.rules.canon03_measure import collect_type_nodes, measure_type
 from topdown.core.rules.canon03_walk import block_functions, iter_nodes, line_of, violation_at
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
 MAX_TUPLE_WIDTH = 3
@@ -24,7 +23,7 @@ LAUNDER_MESSAGE = (
 
 
 # [L0] CANON-03/tuple-width For Anonymous Tuples Wider Than 3 Elements
-def check_tuple_width(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_tuple_width(block: ParsedBlock) -> RuleOutcome:
     found = tuple(
         violation_at(
             block,
@@ -40,7 +39,7 @@ def check_tuple_width(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 
 
 # [L0] CANON-03/generic-depth For Inline Generics Nested Deeper Than 2 Levels
-def check_generic_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_generic_depth(block: ParsedBlock) -> RuleOutcome:
     found = tuple(
         violation_at(
             block,
@@ -56,7 +55,7 @@ def check_generic_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
 
 
 # [L0] CANON-03/type-laundering For `x as unknown as T` And `<T><any>x` Chains (TS/TSX)
-def check_type_laundering(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_type_laundering(block: ParsedBlock) -> RuleOutcome:
     if block.spec.name not in {"typescript", "tsx"}:
         return RuleOutcome((), frozenset())
     hidden: set[tuple[int, int]] = set()
@@ -118,8 +117,8 @@ def _cast_target(cast: TreeSitterNode) -> TreeSitterNode | None:
     return args.named_children[0]
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
-    BlockRule(TUPLE_SPEC, check_tuple_width),
-    BlockRule(DEPTH_SPEC, check_generic_depth),
-    BlockRule(LAUNDER_SPEC, check_type_laundering),
+BLOCK_RULES: tuple[PlainBlockRule, ...] = (
+    PlainBlockRule(TUPLE_SPEC, check_tuple_width),
+    PlainBlockRule(DEPTH_SPEC, check_generic_depth),
+    PlainBlockRule(LAUNDER_SPEC, check_type_laundering),
 )

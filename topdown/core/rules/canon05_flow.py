@@ -25,7 +25,7 @@ from topdown.core.rules.canon01_size import (
     module_unit_lines,
     zig_test_entries,
 )
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -149,7 +149,7 @@ def _units(block: ParsedBlock) -> list[_Unit]:
 
 
 # [L0] CANON-05/nested-fn: Function Declared Inside A Function
-def check_nested_fn(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
     message = "Nested function declaration inside a function is banned -> lift to module top level."
     found = [
         _flow(block, line, "nested-fn", message=message)
@@ -160,7 +160,7 @@ def check_nested_fn(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 
 
 # [L0] CANON-05/nested-ternary: Conditional Expression Directly Containing Another
-def check_nested_ternary(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     found = [
         _flow(block, line, "nested-ternary", message=NESTED_TERNARY_MESSAGE)
         for line in _nested_ternary_lines(block.root_node)
@@ -335,11 +335,11 @@ def _flow(block: ParsedBlock, line: int, category: str, *, message: str) -> Viol
     return Violation(block.file_path, line, "CANON-05", message, category=category)
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
+BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     BlockRule(RuleSpec("CANON-05", "nesting-depth"), check_nesting_depth),
     BlockRule(RuleSpec("CANON-05", "nesting-max"), check_nesting_max),
-    BlockRule(RuleSpec("CANON-05", "nested-fn"), check_nested_fn),
-    BlockRule(RuleSpec("CANON-05", "nested-ternary"), check_nested_ternary),
+    PlainBlockRule(RuleSpec("CANON-05", "nested-fn"), check_nested_fn),
+    PlainBlockRule(RuleSpec("CANON-05", "nested-ternary"), check_nested_ternary),
 )
 
 

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import io
 import json
 import os
+import re
 import tempfile
 import unittest
 from collections.abc import Iterator
@@ -18,6 +20,7 @@ from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.report import tier_bounds
 from topdown.core.rules import canon01_tiers
 from topdown.core.rules.registry import BLOCK_RULES, FILE_RULES, evaluate_parsed_file
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.shell import hook
 from topdown.shell.cli import main_entry
 
@@ -87,6 +90,16 @@ class RegistryWiringTests(unittest.TestCase):
             key for key in VALID_RULE_CATEGORIES if key.startswith("CANON-08")
         }
         self.assertEqual((VALID_RULE_IDS | VALID_RULE_CATEGORIES) - registered, implicit)
+
+    def test_no_unused_config_params(self) -> None:
+        offenders: list[str] = []
+        for rule in BLOCK_RULES:
+            if isinstance(rule, PlainBlockRule):
+                if len(inspect.signature(rule.check).parameters) != 1:
+                    offenders.append(f"{rule.spec.key}: plain checker takes config")
+            elif len(re.findall(r"\bconfig\b", inspect.getsource(rule.check))) < 2:
+                offenders.append(f"{rule.spec.key}: config parameter unused")
+        self.assertEqual(offenders, [])
 
     def test_report_tier_bounds_share_the_canon01_math(self) -> None:
         self.assertIs(tier_bounds.TierBounds, canon01_tiers.TierBounds)

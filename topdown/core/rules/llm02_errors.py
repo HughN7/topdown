@@ -14,7 +14,7 @@ from topdown.core.rules.canon03_walk import (
     violation_at,
 )
 from topdown.core.rules.llm02_silence import in_cleanup_scope, is_silent_handler
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -38,7 +38,7 @@ DEFAULT_SPEC = RuleSpec("LLM-02", "default-fallback")
 
 
 # [L0] LLM-02/empty-catch Over Python, TS/JS, And Swift Handlers
-def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_empty_catch(block: ParsedBlock) -> RuleOutcome:
     handlers = [node for node in iter_nodes(block.root_node) if node.type in HANDLER_TYPES]
     found = tuple(
         violation_at(
@@ -123,8 +123,8 @@ def _called_method(node: TreeSitterNode) -> TreeSitterNode | None:
     return target.child_by_field_name("field")
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
-    BlockRule(CATCH_SPEC, check_empty_catch),
+BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
+    PlainBlockRule(CATCH_SPEC, check_empty_catch),
     BlockRule(UNWRAP_SPEC, check_panic_unwrap),
     BlockRule(DEFAULT_SPEC, check_default_fallback),
 )

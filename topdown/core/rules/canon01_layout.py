@@ -14,7 +14,7 @@ from topdown.core.rules.canon01_order import order_violations
 from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
 from topdown.core.rules.canon01_types import type_band_violations
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 
 
 # [L0] CANON-01/order: Callee Defined Above Its Caller
@@ -23,7 +23,7 @@ def check_order(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 
 
 # [L0] CANON-01/call-depth: Call Chain Deeper Than L0->L1->L2 Plus One Leaf
-def check_call_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_call_depth(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(depth_violations(block)), frozenset())
 
 
@@ -105,9 +105,9 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
     return found
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
+BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     BlockRule(RuleSpec("CANON-01", "order"), check_order),
-    BlockRule(RuleSpec("CANON-01", "call-depth"), check_call_depth),
+    PlainBlockRule(RuleSpec("CANON-01", "call-depth"), check_call_depth),
     BlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
     BlockRule(RuleSpec("CANON-01", "fn-lines"), check_fn_lines),
     BlockRule(RuleSpec("CANON-01", "fn-target"), check_fn_target),

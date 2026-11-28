@@ -10,7 +10,7 @@ from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.rule_levels import has_blocking
-from topdown.core.rules.registry import BlockRule, FileRule, evaluate_parsed_file
+from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.grammar_probe import probe_grammar_facts
 
 MAX_VIOLATION_LINES = 15
@@ -27,7 +27,8 @@ def analyze_and_report(
     config: TopdownConfig,
     rel_posix: str,
     *,
-    rule_sets: tuple[Sequence[BlockRule] | None, Sequence[FileRule] | None],
+    block_rules: Sequence[BlockRule | PlainBlockRule] | None,
+    file_rules: Sequence[FileRule] | None,
 ) -> int:
     try:
         source = target.read_text(encoding="utf-8")
@@ -37,9 +38,7 @@ def analyze_and_report(
             return 0
         for note in parsed.parse_errors:
             print(f"Topdown hook: {note}", file=sys.stderr)
-        found = evaluate_parsed_file(
-            parsed, config, block_rules=rule_sets[0], file_rules=rule_sets[1]
-        )
+        found = evaluate_parsed_file(parsed, config, block_rules=block_rules, file_rules=file_rules)
         shown = hook_findings(gate_violations(found, config))
         needs_outline = any(entry.rule in OUTLINE_RULES for entry in shown)
         outline_text = render_outline_block(parsed) if needs_outline else ""

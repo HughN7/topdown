@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
 from topdown.core.rules.llm03_bindings import (
@@ -12,7 +11,7 @@ from topdown.core.rules.llm03_bindings import (
     collect_callback_bindings,
     collect_module_bindings,
 )
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
 
@@ -24,12 +23,12 @@ SINGLE_SPEC = RuleSpec("LLM-03", "single-char")
 
 
 # [L0] LLM-03/vague-name For data/info/item/temp/result/handler Bindings
-def check_vague_names(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_vague_names(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(_scan(block, "vague-name"), frozenset())
 
 
 # [L0] LLM-03/single-char For One-Letter Parameter And Local Names
-def check_single_char_names(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_single_char_names(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(_scan(block, "single-char"), frozenset())
 
 
@@ -105,7 +104,7 @@ def _type_word(text: str | None) -> str | None:
     return None if match is None else match.group(1).lower()
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
-    BlockRule(VAGUE_SPEC, check_vague_names),
-    BlockRule(SINGLE_SPEC, check_single_char_names),
+BLOCK_RULES: tuple[PlainBlockRule, ...] = (
+    PlainBlockRule(VAGUE_SPEC, check_vague_names),
+    PlainBlockRule(SINGLE_SPEC, check_single_char_names),
 )

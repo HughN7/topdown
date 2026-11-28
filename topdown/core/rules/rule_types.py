@@ -13,6 +13,7 @@ from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, RuleSpec
 
 BlockChecker = Callable[[ParsedBlock, TopdownConfig], RuleOutcome]
+PlainBlockChecker = Callable[[ParsedBlock], RuleOutcome]
 FileChecker = Callable[[ParsedFile, TopdownConfig], RuleOutcome]
 ActivePredicate = Callable[[TopdownConfig], bool]
 
@@ -29,6 +30,14 @@ class BlockRule:
     spec: RuleSpec
     check: BlockChecker
     active: ActivePredicate = always_active
+
+
+@dataclass(frozen=True)
+class PlainBlockRule:
+    """A block rule whose checker reads nothing from config, so it is always active."""
+
+    spec: RuleSpec
+    check: PlainBlockChecker
 
 
 @dataclass(frozen=True)

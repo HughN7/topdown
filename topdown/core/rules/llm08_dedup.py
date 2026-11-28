@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from topdown.core.config import TopdownConfig
 from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
-from topdown.core.rules.rule_types import BlockRule
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -16,7 +15,7 @@ SEPARATOR_SHAPES = {"positional_separator": "/", "keyword_separator": "*"}
 
 
 # [L0] LLM-08/duplicate-leaf: A 6+ Line Non-Entry Leaf Whose Skeleton Matches An Earlier One
-def check_duplicate_leaves(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
     seen: dict[tuple[object, ...], FnKey] = {}
     found: list[Violation] = []
     for entry in block.top_functions:
@@ -208,6 +207,6 @@ def _go_names(param: TreeSitterNode) -> list[TreeSitterNode]:
     ]
 
 
-BLOCK_RULES: tuple[BlockRule, ...] = (
-    BlockRule(RuleSpec("LLM-08", "duplicate-leaf"), check_duplicate_leaves),
+BLOCK_RULES: tuple[PlainBlockRule, ...] = (
+    PlainBlockRule(RuleSpec("LLM-08", "duplicate-leaf"), check_duplicate_leaves),
 )
