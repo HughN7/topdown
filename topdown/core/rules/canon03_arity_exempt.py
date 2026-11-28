@@ -93,10 +93,11 @@ def _dotted(text: str) -> str:
     return text.strip().replace("::", ".").replace(" ", "")
 
 
-# [L1] Zig `extern fn`: A Function Declaration Carrying The `extern` Keyword, Defined Elsewhere
+# [L1] Zig `extern fn` Declaration: The `extern` Keyword And No Body Block (Defined Elsewhere)
 def _is_foreign_declaration(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return (
         block.spec.name == "zig"
         and fn_node.type == "function_declaration"
         and any(kid.type == "extern" for kid in fn_node.children)
+        and not any(kid.type == "block" for kid in fn_node.children)
     )

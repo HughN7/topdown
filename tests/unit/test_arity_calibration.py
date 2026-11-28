@@ -70,6 +70,49 @@ TS_EXTENDS_ONLY = (
 )
 
 
+TS_DECLARED_IN_FILE = (
+    "interface Drawable {\n"
+    "  draw(a: number, b: number, c: number, d: number, e: number): void;\n"
+    "}\n"
+    "class Canvas implements Drawable {\n"
+    "  draw(a: number, b: number, c: number, d: number, e: number): void {}\n"
+    "  paint(a: number, b: number, c: number, d: number, e: number): void {}\n"
+    "}\n"
+)
+TS_OVERRIDE_EXTENDS = (
+    "class Both extends Base {\n"
+    "  override draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
+)
+SWIFT_DECLARED_PROTOCOL = (
+    "protocol Drawable {\n"
+    "    func draw(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int)\n"
+    "}\n"
+    "extension Shape: Drawable {\n"
+    "    func draw(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) {}\n"
+    "    func paint(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) {}\n"
+    "}\n"
+)
+ZIG_EXTERN_WITH_BODY = (
+    "extern fn withBody(a: u8, b: u8, c: u8, d: u8, e: u8) void {\n    _ = a;\n}\n"
+)
+SWIFT_STATIC_STORE = (
+    "struct P {\n"
+    "    static var a: Int\n"
+    "    var b: Int\n"
+    "    var c: Int\n"
+    "    var d: Int\n"
+    "    var e: Int\n"
+    "    init(_ a: Int, _ b: Int, _ c: Int, _ d: Int, _ e: Int) {\n"
+    "        self.a = a\n"
+    "        self.b = b\n"
+    "        self.c = c\n"
+    "        self.d = d\n"
+    "        self.e = e\n"
+    "    }\n"
+    "}\n"
+)
+
+
 # [L0] Arity Findings (CANON-03/arity) For One Source, Under The Given topdown.toml
 def arity_of(source: str, path: str, toml: str = NO_TIER_TAGS_TOML) -> list[Violation]:
     found = check_source(source, path, toml)
@@ -214,6 +257,25 @@ class ArityCalibrationTests(unittest.TestCase):
         self.assertEqual(arity_of(TS_ABSTRACT_IMPLEMENTS, "abstract.ts"), [])
         self.assertEqual([entry.line for entry in arity_of(TS_PLAIN, "plain.ts")], [2])
         self.assertEqual([entry.line for entry in arity_of(TS_EXTENDS_ONLY, "canvas.ts")], [2])
+
+    def test_ts_interface_declared_members_exempt_and_undeclared_member_counts(self) -> None:
+        self.assertEqual([entry.line for entry in arity_of(TS_DECLARED_IN_FILE, "canvas.ts")], [6])
+
+    def test_ts_override_member_exempt(self) -> None:
+        self.assertEqual(arity_of(TS_OVERRIDE_EXTENDS, "both.ts"), [])
+
+    def test_swift_protocol_declared_in_file_exempts_only_its_members(self) -> None:
+        found = arity_of(SWIFT_DECLARED_PROTOCOL, "Shape.swift")
+        self.assertEqual([entry.line for entry in found], [6])
+
+    def test_zig_extern_with_body_is_not_exempt(self) -> None:
+        found = arity_of(ZIG_EXTERN_WITH_BODY, "body.zig")
+        self.assertEqual([entry.line for entry in found], [1])
+
+    def test_swift_static_property_is_not_a_stored_field(self) -> None:
+        self.assertEqual([entry.line for entry in arity_of(SWIFT_STATIC_STORE, "P.swift")], [7])
+        instance = SWIFT_STATIC_STORE.replace("static var a", "var a")
+        self.assertEqual(arity_of(instance, "P.swift"), [])
 
     def test_generic_depth_3_ok(self) -> None:
         self.assertEqual(depth_of(RUST_TUPLE_GENERIC, "tuple.rs"), [])

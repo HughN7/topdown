@@ -13,6 +13,7 @@ from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_INIT = "init_declaration"
 SWIFT_TYPE = frozenset({"class_declaration"})
+SWIFT_TYPE_MEMBER_MODIFIERS = frozenset({"static", "class"})
 
 
 # [L0] Whether A Swift Initializer Only Stores Each Parameter In Its Same-Named Stored Property
@@ -64,7 +65,7 @@ def _self_assignment(block: ParsedBlock, stmt: TreeSitterNode) -> str | None:
     return field if text_of(block, value).strip() == field else None
 
 
-# [L1] Names Of The Stored Properties (No Computed Body) Declared Directly In The Enclosing Type
+# [L1] Names Of The Instance Stored Properties (No Computed Body, Not `static`/`class`) In The Type
 def _stored_property_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[str]:
     container = nearest_ancestor(fn_node, SWIFT_TYPE)
     body = None if container is None else container.child_by_field_name("body")
@@ -74,6 +75,18 @@ def _stored_property_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[s
     for prop in body.named_children:
         name = prop.child_by_field_name("name")
         is_stored = prop.child_by_field_name("computed_value") is None
-        if prop.type == "property_declaration" and name is not None and is_stored:
+        is_instance = prop.type == "property_declaration" and not _is_type_member(block, prop)
+        if is_instance and name is not None and is_stored:
             names.add(text_of(block, name))
     return names
+
+
+# [L2] Whether A Swift Property Is Declared `static` Or `class` (A Type Member, Not Instance State)
+def _is_type_member(block: ParsedBlock, prop: TreeSitterNode) -> bool:
+    return any(
+        text_of(block, modifier) in SWIFT_TYPE_MEMBER_MODIFIERS
+        for modifiers in prop.named_children
+        if modifiers.type == "modifiers"
+        for modifier in modifiers.named_children
+        if modifier.type == "property_modifier"
+    )

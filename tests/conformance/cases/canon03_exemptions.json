@@ -136,17 +136,30 @@
   },
   {
    "id": "canon03-ts-implements-member-exempt",
-   "description": "CANON-03 imposed-signature role: TypeScript class members of a class that implements an interface are exempt from arity and escape-bag.",
+   "description": "CANON-03 imposed-signature role: a TypeScript class member is exempt from arity and escape-bag only when the interface it implements declares that member name; an undeclared member of the same class still counts.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/store.ts": "export interface Store {\n  load(key: string): any;\n}\nexport class Canvas implements Store {\n  draw(first: number, second: number, third: number, fourth: number, fifth: number): any {\n    return first;\n  }\n}\n"
+    "src/store.ts": "export interface Store {\n  load(key: string): any;\n}\nexport class Canvas implements Store {\n  load(key: string): any {\n    return key;\n  }\n  draw(first: number, second: number, third: number, fourth: number, fifth: number): any {\n    return first;\n  }\n}\n"
    },
    "steps": [
     {
      "argv": ["--json", "."],
-     "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/store.ts",
+       "line": 8,
+       "rule": "CANON-03",
+       "category": "arity"
+      },
+      {
+       "path": "src/store.ts",
+       "line": 8,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": ["CANON-03/arity", "CANON-03/escape-bag"]
     }
    ]
   },

@@ -46,6 +46,81 @@ PY_SUBCLASS = (
     "    def load(self, key: Any) -> int:\n"
     "        return 1\n"
 )
+TS_UNDECLARED_MEMBER = (
+    "export interface Store {\n"
+    "  load(key: string): any;\n"
+    "}\n"
+    "export class Canvas implements Store {\n"
+    "  load(key: any): any {\n"
+    "    return key;\n"
+    "  }\n"
+    "  draw(x: any): void {}\n"
+    "}\n"
+)
+TS_UNRESOLVED_SUPERTYPE = (
+    "export interface Store {\n"
+    "  load(key: string): any;\n"
+    "}\n"
+    "export class Canvas implements Store, Remote {\n"
+    "  draw(x: any): void {}\n"
+    "}\n"
+)
+TS_INHERITED_INTERFACE = (
+    "interface Base {\n"
+    "  load(key: string): void;\n"
+    "}\n"
+    "interface Store extends Base {\n"
+    "  save(key: string): void;\n"
+    "}\n"
+    "class Canvas implements Store {\n"
+    "  load(key: any): void {}\n"
+    "  save(key: any): void {}\n"
+    "  draw(x: any): void {}\n"
+    "}\n"
+)
+TS_OVERRIDE = (
+    "class Both extends Base {\n  override load(key: any): any {\n    return key;\n  }\n}\n"
+)
+TS_EXTENDS_PLAIN = "class Both extends Base {\n  load(key: any): any {\n    return key;\n  }\n}\n"
+SWIFT_DECLARED_PROTOCOL = (
+    "protocol Drawable {\n"
+    "    func draw(payload: [String: Any])\n"
+    "}\n"
+    "extension Shape: Drawable {\n"
+    "    func draw(payload: [String: Any]) {}\n"
+    "    func extra(payload: [String: Any]) {}\n"
+    "}\n"
+)
+SWIFT_INHERITED_PROTOCOL = (
+    "protocol Base {\n"
+    "    func load(payload: [String: Any])\n"
+    "}\n"
+    "protocol Drawable: Base {\n"
+    "    func draw(payload: [String: Any])\n"
+    "}\n"
+    "extension Shape: Drawable {\n"
+    "    func load(payload: [String: Any]) {}\n"
+    "    func draw(payload: [String: Any]) {}\n"
+    "    func extra(payload: [String: Any]) {}\n"
+    "}\n"
+)
+SWIFT_UNRESOLVED_PARENT = (
+    "protocol Drawable: Remote {\n"
+    "    func draw(payload: [String: Any])\n"
+    "}\n"
+    "extension Shape: Drawable {\n"
+    "    func extra(payload: [String: Any]) {}\n"
+    "}\n"
+)
+SWIFT_INIT_REQUIREMENT = (
+    "protocol Factory {\n"
+    "    init(payload: Int)\n"
+    "}\n"
+    "extension Shape: Factory {\n"
+    "    init(payload: [String: Any]) {}\n"
+    "    func extra(payload: [String: Any]) {}\n"
+    "}\n"
+)
 
 
 # [L0] Escape-Bag Findings (CANON-03/escape-bag) For One Source
@@ -88,6 +163,34 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
 
     def test_python_subclass_is_not_an_imposing_container(self) -> None:
         self.assertEqual(lines_of(escape_of(PY_SUBCLASS, "impl.py")), [3])
+
+    def test_typescript_implements_exempts_only_declared_members(self) -> None:
+        # `draw` is not declared by Store, so it is checked like any other member.
+        self.assertEqual(lines_of(escape_of(TS_UNDECLARED_MEMBER, "canvas.ts")), [8])
+
+    def test_typescript_unresolved_supertype_keeps_container_exempt(self) -> None:
+        # Remote is not declared in this file, so its members cannot be known: keep exempting.
+        self.assertEqual(escape_of(TS_UNRESOLVED_SUPERTYPE, "canvas.ts"), [])
+
+    def test_typescript_interface_extends_contributes_declared_names(self) -> None:
+        # load comes from Base through Store; only draw is outside the imposed names.
+        self.assertEqual(lines_of(escape_of(TS_INHERITED_INTERFACE, "canvas.ts")), [10])
+
+    def test_typescript_override_member_is_exempt_and_plain_member_is_not(self) -> None:
+        self.assertEqual(escape_of(TS_OVERRIDE, "both.ts"), [])
+        self.assertEqual(lines_of(escape_of(TS_EXTENDS_PLAIN, "both.ts")), [2, 2])
+
+    def test_swift_protocol_declared_in_file_exempts_only_its_members(self) -> None:
+        self.assertEqual(lines_of(escape_of(SWIFT_DECLARED_PROTOCOL, "Shape.swift")), [6])
+
+    def test_swift_inherited_protocol_contributes_declared_names(self) -> None:
+        self.assertEqual(lines_of(escape_of(SWIFT_INHERITED_PROTOCOL, "Shape.swift")), [10])
+
+    def test_swift_unresolved_parent_protocol_keeps_extension_exempt(self) -> None:
+        self.assertEqual(escape_of(SWIFT_UNRESOLVED_PARENT, "Shape.swift"), [])
+
+    def test_swift_init_requirement_matches_by_keyword_name(self) -> None:
+        self.assertEqual(lines_of(escape_of(SWIFT_INIT_REQUIREMENT, "Shape.swift")), [6])
 
 
 if __name__ == "__main__":
