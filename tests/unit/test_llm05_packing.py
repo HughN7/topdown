@@ -26,9 +26,14 @@ class PythonPackingTests(unittest.TestCase):
         source = "def f(x):\n    a = 1; b = 2\n    return a + b + x\n"
         self.assertEqual(packed_lines(source, "src/p.py"), [2])
 
-    def test_inline_if_body_is_flagged_once_even_with_a_packed_pair(self) -> None:
+    def test_single_jump_inline_guard_is_not_packed(self) -> None:
+        guards = "def f(x):\n    if x: return 1\n    if y: raise E\n    return 0\n"
+        self.assertEqual(packed_lines(guards, "src/p.py"), [])
+
+    def test_inline_call_or_assignment_body_is_flagged(self) -> None:
+        self.assertEqual(packed_lines("def f(x):\n    if x: a()\n    return 0\n", "src/p.py"), [2])
         self.assertEqual(
-            packed_lines("def f(x):\n    if x: return 1\n    return 0\n", "src/p.py"), [2]
+            packed_lines("def f(x):\n    if x: a = 1\n    return 0\n", "src/p.py"), [2]
         )
         self.assertEqual(packed_lines("def f(x):\n    if x: a = 1; b = 2\n", "src/p.py"), [2])
 
@@ -51,8 +56,18 @@ class TypeScriptPackingTests(unittest.TestCase):
         )
         self.assertEqual(packed_lines(source, "src/t.ts"), [2])
 
-    def test_inline_if_without_braces_is_flagged(self) -> None:
-        source = "function f(x: number): number {\n  if (x) return 1;\n  return 0;\n}\n"
+    def test_single_jump_inline_guard_is_not_packed(self) -> None:
+        guards = (
+            "function f(x: number): number {\n"
+            "  if (x) return 1;\n"
+            "  if (x) throw e;\n"
+            "  return 0;\n"
+            "}\n"
+        )
+        self.assertEqual(packed_lines(guards, "src/t.ts"), [])
+
+    def test_inline_call_body_without_braces_is_flagged(self) -> None:
+        source = "function f(x: number): number {\n  if (x) g();\n  return 0;\n}\n"
         self.assertEqual(packed_lines(source, "src/t.ts"), [2])
 
     def test_braced_one_liner_and_single_statement_arrow_are_not_flagged(self) -> None:
@@ -71,6 +86,11 @@ class JavaScriptPackingTests(unittest.TestCase):
         inline_else = "function f(x) {\n  if (x) a(); else return 2;\n  return 0;\n}\n"
         self.assertEqual(packed_lines(inline_else, "src/j.js"), [2])
 
+    def test_single_jump_inline_guard_is_not_flagged(self) -> None:
+        guard = "function f(x) {\n  if (x) return 1;\n  return 0;\n}\n"
+        self.assertEqual(packed_lines(guard, "src/j.js"), [])
+        self.assertEqual(packed_lines("function f(x) {\n  if (x) a();\n}\n", "src/j.js"), [2])
+
 
 class RustPackingTests(unittest.TestCase):
     def test_two_statements_on_one_line_are_packed(self) -> None:
@@ -79,6 +99,14 @@ class RustPackingTests(unittest.TestCase):
 
     def test_unsafe_one_liner_with_trailing_semicolon_is_not_packed(self) -> None:
         self.assertEqual(packed_lines("fn f() {\n    unsafe { g() };\n}\n", "src/r.rs"), [])
+
+    def test_braced_single_jump_guard_is_not_packed(self) -> None:
+        guard = "fn f(x: i64) -> i64 {\n    if x > 0 { return 1; }\n    0\n}\n"
+        self.assertEqual(packed_lines(guard, "src/r.rs"), [])
+
+    def test_braced_call_then_jump_on_one_line_is_packed(self) -> None:
+        source = "fn f(x: i64) -> i64 {\n    if x > 0 { a(); return 1; }\n    0\n}\n"
+        self.assertEqual(packed_lines(source, "src/r.rs"), [2])
 
     def test_single_declaration_closure_and_attributed_item_are_not_packed(self) -> None:
         self.assertEqual(packed_lines("static LIMIT: u32 = 1 << 16;\n", "src/r.rs"), [])
@@ -103,6 +131,14 @@ class SwiftPackingTests(unittest.TestCase):
     def test_single_expression_closure_is_not_packed(self) -> None:
         self.assertEqual(packed_lines("let add = { (y: Int) in y + 1 }\n", "src/s.swift"), [])
 
+    def test_braced_single_jump_guard_is_not_packed(self) -> None:
+        guard = "func f(x: Int) -> Int {\n    if x > 0 { return 1 }\n    return 0\n}\n"
+        self.assertEqual(packed_lines(guard, "src/s.swift"), [])
+
+    def test_braced_call_then_jump_on_one_line_is_packed(self) -> None:
+        source = "func f(x: Int) -> Int {\n    if x > 0 { a(); return 1 }\n    return 0\n}\n"
+        self.assertEqual(packed_lines(source, "src/s.swift"), [2])
+
 
 class GoPackingTests(unittest.TestCase):
     def test_two_short_declarations_on_one_line_are_packed(self) -> None:
@@ -115,20 +151,42 @@ class GoPackingTests(unittest.TestCase):
         self.assertEqual(packed_lines(braced, "src/g.go"), [])
         self.assertEqual(packed_lines("package p\n\nvar limit = 1 << 16\n", "src/g.go"), [])
 
+    def test_braced_call_then_jump_on_one_line_is_packed(self) -> None:
+        source = "package p\n\nfunc f(x int) int {\n\tif x > 0 { a(); return 1 }\n\treturn 0\n}\n"
+        self.assertEqual(packed_lines(source, "src/g.go"), [4])
+
 
 class CPackingTests(unittest.TestCase):
     def test_two_declarations_on_one_line_are_packed(self) -> None:
         source = "int f(int x) {\n  int a = 1; int b = 2;\n  return a + b + x;\n}\n"
         self.assertEqual(packed_lines(source, "src/c.c"), [2])
 
-    def test_inline_if_without_braces_is_flagged(self) -> None:
-        source = "int f(int x) {\n  if (x) return 1;\n  return 0;\n}\n"
+    def test_single_jump_inline_guard_is_not_flagged(self) -> None:
+        guards = "int f(int x) {\n  if (x) return 1;\n  if (x) goto out;\n  return 0;\n}\n"
+        self.assertEqual(packed_lines(guards, "src/c.c"), [])
+
+    def test_inline_call_body_without_braces_is_flagged(self) -> None:
+        source = "void f(int x) {\n  if (x) g();\n}\n"
         self.assertEqual(packed_lines(source, "src/c.c"), [2])
 
     def test_braced_one_liner_is_not_flagged(self) -> None:
         braced = "int f(int x) {\n  if (x) { return 1; }\n  return 0;\n}\n"
         self.assertEqual(packed_lines(braced, "src/c.c"), [])
         self.assertEqual(packed_lines("void f(int x) {\n  if (x) { g(); }\n}\n", "src/c.c"), [])
+
+    def test_macro_invocation_block_is_not_packed(self) -> None:
+        # tree-sitter-c reads `scoped_guard (...) {` as an unterminated call plus a block (it also
+        # records a parse error for that form, which this helper does not surface).
+        source = "void f(int x) {\n  scoped_guard (raw, &x) {\n    g(x);\n    h(x);\n  }\n}\n"
+        self.assertEqual(packed_lines(source, "src/c.c"), [])
+
+    def test_packed_statements_inside_macro_block_and_terminated_call_block_are_flagged(
+        self,
+    ) -> None:
+        inside = "void f(int x) {\n  scoped_guard (raw, &x) { g(x); h(x); }\n}\n"
+        self.assertEqual(packed_lines(inside, "src/c.c"), [2])
+        terminated = "void f(int x) {\n  g(x); { h(x); }\n}\n"
+        self.assertEqual(packed_lines(terminated, "src/c.c"), [2])
 
 
 class ZigPackingTests(unittest.TestCase):
@@ -141,8 +199,18 @@ class ZigPackingTests(unittest.TestCase):
         )
         self.assertEqual(packed_lines(source, "src/z.zig"), [2])
 
-    def test_inline_if_return_is_flagged(self) -> None:
-        source = "pub fn f(x: i64) i64 {\n    if (x > 0) return 2;\n    return x;\n}\n"
+    def test_single_jump_inline_guard_is_not_flagged(self) -> None:
+        guards = (
+            "pub fn f(x: i64) i64 {\n"
+            "    if (x > 0) return 2;\n"
+            "    if (x > 0) return;\n"
+            "    return x;\n"
+            "}\n"
+        )
+        self.assertEqual(packed_lines(guards, "src/z.zig"), [])
+
+    def test_inline_call_body_is_flagged(self) -> None:
+        source = "pub fn f(x: i64) i64 {\n    if (x > 0) g();\n    return x;\n}\n"
         self.assertEqual(packed_lines(source, "src/z.zig"), [2])
 
     def test_braced_if_and_single_statement_test_block_are_not_flagged(self) -> None:
