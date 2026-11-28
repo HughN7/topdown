@@ -1,0 +1,43 @@
+"""Per-language adapter records: frozen data later tasks fill in (pure, stdlib only)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class LanguageAdapter:
+    name: str
+    test_path_globs: tuple[str, ...] = ()
+    test_item_attrs: tuple[str, ...] = ()
+    test_container_bases: tuple[str, ...] = ()
+    io_calls: tuple[str, ...] = ()
+    single_char_ok: frozenset[str] = frozenset()
+    ambient_params: frozenset[str] = frozenset()
+    arity_exempt_decorators: tuple[str, ...] = ()
+    max_arity: int = 4
+    order_domains: Literal["free", "free+methods", "prototypes", "containers"] = "free+methods"
+    entry_statement_nodes: frozenset[str] = frozenset()
+    ui_builder_calls: frozenset[str] = frozenset()
+    ui_builder_attrs: frozenset[str] = frozenset()
+    lifecycle_names: frozenset[str] = frozenset()
+
+
+ADAPTERS: dict[str, LanguageAdapter] = {
+    "python": LanguageAdapter(
+        name="python",
+        lifecycle_names=frozenset({"__init__", "__new__", "__del__", "__post_init__"}),
+    ),
+    "typescript": LanguageAdapter(name="typescript", lifecycle_names=frozenset({"constructor"})),
+    "tsx": LanguageAdapter(name="tsx", lifecycle_names=frozenset({"constructor"})),
+    "javascript": LanguageAdapter(name="javascript", lifecycle_names=frozenset({"constructor"})),
+    "rust": LanguageAdapter(name="rust", lifecycle_names=frozenset({"new", "default", "drop"})),
+    "swift": LanguageAdapter(name="swift", lifecycle_names=frozenset({"init", "deinit"})),
+    "go": LanguageAdapter(name="go"),
+}
+
+
+# [L0] Resolve A Language's Adapter By Name, Defaulting To Bare Record
+def adapter_for(language: str) -> LanguageAdapter:
+    return ADAPTERS.get(language, LanguageAdapter(name=language))
