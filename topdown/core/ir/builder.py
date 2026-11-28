@@ -15,8 +15,9 @@ from topdown.core.ir.symbols import (
     rust_declared_mods,
 )
 from topdown.core.ir.tiers import collect_module_tier_context
-from topdown.core.models import ParsedBlock, ParsedFile, TreeSitterNode
+from topdown.core.models import ParsedBlock, ParsedFile
 from topdown.core.specs import LanguageSpec, is_svelte_path, spec_for_language, spec_for_path
+from topdown.core.ts_node import TreeSitterNode
 
 ScriptKind = Literal["instance", "module"]
 BlocksAndErrors = tuple[tuple[ParsedBlock, ...], tuple[str, ...]]

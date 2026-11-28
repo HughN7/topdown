@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode, Violation
+from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_state_decls import declared_flags
 from topdown.core.rules.canon03_state_py import class_flags, function_flags
 from topdown.core.rules.canon03_walk import (
@@ -18,6 +18,7 @@ from topdown.core.rules.canon03_walk import (
     violation_at,
 )
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "state-candidate")
 BOUNDARY_TYPES = FUNCTION_LIKE | frozenset(

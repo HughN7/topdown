@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode
+from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -14,6 +14,7 @@ from topdown.core.rules.canon03_walk import (
 )
 from topdown.core.rules.llm07_markers import branching_message
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("LLM-07", "test-branching")
 

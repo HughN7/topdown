@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import posixpath
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 
 _JS_IO = ("node:fs", "fs", "node:http", "node:https", "axios", "pg", "mysql2")
 _JS_CONTROL = frozenset(
@@ -223,4 +223,4 @@ def is_svelte_path(file_path: str) -> bool:
 
 # [L3] Lowercased Suffix Of A Path String
 def _suffix_of(file_path: str) -> str:
-    return PurePosixPath(file_path.replace("\\", "/")).suffix.lower()
+    return posixpath.splitext(posixpath.basename(file_path.replace("\\", "/")))[1].lower()

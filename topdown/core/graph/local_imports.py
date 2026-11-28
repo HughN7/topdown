@@ -7,7 +7,8 @@ import posixpath
 from topdown.core.graph.import_resolvers import ResolverContext, resolver_for
 from topdown.core.graph.paths import ancestors
 from topdown.core.ir.nodes import node_text
-from topdown.core.models import ParsedBlock, ParsedFile, TreeSitterNode
+from topdown.core.models import ParsedBlock, ParsedFile
+from topdown.core.ts_node import TreeSitterNode
 
 
 # [L0] Build The Intra-Repo Local Import Graph (rel-posix path -> sorted dependency paths)

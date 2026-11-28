@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from topdown.core.models import TreeSitterNode
+from topdown.core.ts_node import TreeSitterNode
 
 
 # [L3] Slice A Node's Text From Source Bytes

@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from topdown.core.models import TreeSitterNode
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 IDENT_BIND_TYPES = frozenset({"identifier", "simple_identifier"})
 SKIP_DELIMS = frozenset({"(", ")", "[", "]", "{", "}", ",", ";"})

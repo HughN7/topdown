@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 
-from topdown.core.models import ParsedBlock, TreeSitterNode
+from topdown.core.models import ParsedBlock
 from topdown.core.rules.canon03_walk import text_of
+from topdown.core.ts_node import TreeSitterNode
 
 ENV_MARKERS = frozenset({"PYTEST_CURRENT_TEST", "UNITTEST_RUNNING"})
 MODULE_MARKERS = frozenset({"pytest", "unittest"})

@@ -6,9 +6,10 @@ import re
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode
+from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec
 from topdown.core.rules.canon03_walk import block_functions, text_of, violation_at
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 MAX_POSITIONAL = 3
 MAX_TOTAL = 6

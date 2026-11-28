@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from pathlib import PurePosixPath
 from typing import NamedTuple
 
 from topdown.core.models import Violation
@@ -124,4 +123,9 @@ def normalize_baseline_message(message: str) -> str:
 
 # [L3] Forward-Slash Relative Path (Pure String Normalization; No Filesystem Access)
 def normalize_baseline_path(raw_path: str) -> str:
-    return PurePosixPath(raw_path.replace("\\", "/")).as_posix()
+    slashed = raw_path.replace("\\", "/")
+    parts = [part for part in slashed.split("/") if part and part != "."]
+    joined = "/".join(parts)
+    if slashed.startswith("/"):
+        return "/" + joined
+    return joined or "."

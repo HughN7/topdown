@@ -13,9 +13,9 @@ from topdown.core.models import (
     ParsedBlock,
     RuleOutcome,
     RuleSpec,
-    TreeSitterNode,
     Violation,
 )
+from topdown.core.ts_node import TreeSitterNode
 
 Confidence = Literal["structural", "review-candidate"]
 NO_OUTCOME = RuleOutcome((), frozenset())

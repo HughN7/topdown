@@ -6,17 +6,10 @@ import math
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import (
-    CcHotspot,
-    ParsedBlock,
-    ParsedFile,
-    RuleOutcome,
-    RuleSpec,
-    TreeSitterNode,
-    Violation,
-)
+from topdown.core.models import CcHotspot, ParsedBlock, ParsedFile, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 CC_BRANCH_NODES = frozenset(
     {

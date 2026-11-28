@@ -6,8 +6,9 @@ import re
 from collections.abc import Sequence
 
 from topdown.core.ir.nodes import node_text
-from topdown.core.models import FunctionEntry, OverloadSpan, TreeSitterNode
+from topdown.core.models import FunctionEntry, OverloadSpan
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 IDENT_NODE_TYPES = frozenset({"identifier", "simple_identifier", "property_identifier"})
 RUST_COMMENT_TYPES = frozenset({"line_comment", "block_comment"})

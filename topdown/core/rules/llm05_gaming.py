@@ -3,15 +3,9 @@
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import (
-    GAMING_NAME_PATTERN,
-    ParsedBlock,
-    RuleOutcome,
-    RuleSpec,
-    TreeSitterNode,
-    Violation,
-)
+from topdown.core.models import GAMING_NAME_PATTERN, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 STATEMENT_CONTAINERS = frozenset(
     {

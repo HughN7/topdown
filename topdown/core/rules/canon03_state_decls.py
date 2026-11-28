@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from topdown.core.models import ParsedBlock, TreeSitterNode
+from topdown.core.models import ParsedBlock
 from topdown.core.rules.canon03_state_py import LIFECYCLE_NAME
 from topdown.core.rules.canon03_walk import text_of
+from topdown.core.ts_node import TreeSitterNode
 
 DeclFinder = Callable[[ParsedBlock, TreeSitterNode], list[str]]
 CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")

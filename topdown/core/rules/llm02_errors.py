@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode, Violation
+from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     Confidence,
@@ -15,6 +15,7 @@ from topdown.core.rules.canon03_walk import (
 )
 from topdown.core.rules.llm02_silence import in_cleanup_scope, is_silent_handler
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 HANDLER_TYPES = frozenset({"except_clause", "except_group_clause", "catch_clause", "catch_block"})
 SWALLOW_MESSAGE = (

@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 from topdown.core.ir.nodes import node_text
-from topdown.core.models import IgnoreDirective, TreeSitterNode
+from topdown.core.models import IgnoreDirective
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 IGNORE_PATTERN = re.compile(r"topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")

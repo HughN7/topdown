@@ -3,18 +3,11 @@
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import (
-    FnKey,
-    FunctionEntry,
-    ParsedBlock,
-    RuleOutcome,
-    RuleSpec,
-    TreeSitterNode,
-    Violation,
-)
+from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 MIN_LEAF_BODY_LINES = 6
 BRACE_ONLY = frozenset({"{", "}", "};"})

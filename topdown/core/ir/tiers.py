@@ -13,10 +13,10 @@ from topdown.core.models import (
     FnKey,
     FunctionEntry,
     OverloadSpan,
-    TreeSitterNode,
     Violation,
 )
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 
 class ModuleTierContext(NamedTuple):

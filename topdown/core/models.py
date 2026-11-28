@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, NamedTuple, Protocol
+from typing import Literal, NamedTuple
 
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 MAX_FUNCTION_LINES = 80
 MAX_NESTING_DEPTH = 2
@@ -72,42 +72,6 @@ FnKey = tuple[str, int]
 FnPair = tuple[FnKey, FnKey]
 CallGraph = dict[FnKey, set[FnKey]]
 DeclaredTags = dict[FnKey, int | None]
-Point = tuple[int, int]
-
-
-class TreeSitterNode(Protocol):
-    """Structural type for tree-sitter CST nodes so core code stays fully typed."""
-
-    @property
-    def type(self) -> str: ...
-    @property
-    def start_byte(self) -> int: ...
-    @property
-    def end_byte(self) -> int: ...
-    @property
-    def start_point(self) -> Point: ...
-    @property
-    def end_point(self) -> Point: ...
-    @property
-    def children(self) -> Sequence[TreeSitterNode]: ...
-    @property
-    def named_children(self) -> Sequence[TreeSitterNode]: ...
-    @property
-    def text(self) -> bytes | None: ...
-    @property
-    def is_named(self) -> bool: ...
-    @property
-    def is_error(self) -> bool: ...
-    @property
-    def is_missing(self) -> bool: ...
-    @property
-    def has_error(self) -> bool: ...
-    @property
-    def parent(self) -> TreeSitterNode | None: ...
-
-    def child_by_field_name(self, name: str) -> TreeSitterNode | None: ...
-
-    def field_name_for_child(self, child_index: int) -> str | None: ...
 
 
 class OverloadSpan(NamedTuple):

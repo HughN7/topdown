@@ -7,7 +7,7 @@ from typing import Literal
 
 from topdown.core.ir.nodes import decode_text, first_child, node_text
 from topdown.core.ir.parser_loader import get_language_parser
-from topdown.core.models import TreeSitterNode
+from topdown.core.ts_node import TreeSitterNode
 
 ScriptKind = Literal["instance", "module"]
 ScriptLang = Literal["javascript", "typescript"]

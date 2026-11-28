@@ -3,17 +3,11 @@
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import (
-    ParsedBlock,
-    RuleOutcome,
-    RuleSpec,
-    TreeSitterNode,
-    TypeComplexity,
-    Violation,
-)
+from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TypeComplexity, Violation
 from topdown.core.rules.canon03_measure import collect_type_nodes, measure_type
 from topdown.core.rules.canon03_walk import block_functions, iter_nodes, line_of, violation_at
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 MAX_TUPLE_WIDTH = 3
 MAX_GENERIC_DEPTH = 2

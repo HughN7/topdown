@@ -55,7 +55,7 @@ def check_python() -> Check:
     return Check("python", "fail", f"{found} (Topdown needs >= {need})")
 
 
-# [L3] tree-sitter Core Binding (Required By Every Grammar Wheel)
+# [L2] tree-sitter Core Binding (Required By Every Grammar Wheel)
 def check_tree_sitter() -> Check:
     if module_available(CORE_MODULE):
         return Check("tree-sitter", "ok", f"core module {CORE_MODULE} installed")

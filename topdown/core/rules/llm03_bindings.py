@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from topdown.core.models import ParsedBlock, TreeSitterNode
+from topdown.core.models import ParsedBlock
 from topdown.core.rules.canon03_walk import iter_nodes
+from topdown.core.ts_node import TreeSitterNode
 
 Binding = tuple[TreeSitterNode, bool]
 Collector = Callable[[TreeSitterNode], list[Binding]]

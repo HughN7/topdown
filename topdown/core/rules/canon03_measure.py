@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from topdown.core.ir.nodes import node_text
-from topdown.core.models import TreeSitterNode, TypeComplexity
+from topdown.core.models import TypeComplexity
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 TRANSPARENT_WRAPPERS = frozenset(
     {

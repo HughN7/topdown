@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode, Violation
+from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -23,6 +23,7 @@ from topdown.core.rules.canon03_walk import (
     violation_at,
 )
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "escape-bag")
 SERDE_VALUE_IMPORT = re.compile(r"serde_json::(?:Value\b|\{[^}]*\bValue\b)")

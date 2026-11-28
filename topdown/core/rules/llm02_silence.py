@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 from topdown.core.ir.symbols import extract_node_name
-from topdown.core.models import ParsedBlock, TreeSitterNode
+from topdown.core.models import ParsedBlock
 from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, text_of
+from topdown.core.ts_node import TreeSitterNode
 
 BROAD_PY_TYPES = frozenset({"Exception", "BaseException"})
 EMPTY_LITERALS = frozenset({'""', "''", "[]", "{}", "()"})

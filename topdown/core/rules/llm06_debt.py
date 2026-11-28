@@ -5,14 +5,7 @@ from __future__ import annotations
 import re
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import (
-    TEST_PATH_PATTERN,
-    ParsedBlock,
-    RuleOutcome,
-    RuleSpec,
-    TreeSitterNode,
-    Violation,
-)
+from topdown.core.models import TEST_PATH_PATTERN, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.llm06_private import (
     DeclSpans,
     build_decl_spans,
@@ -21,6 +14,7 @@ from topdown.core.rules.llm06_private import (
     is_private_function,
 )
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.ts_node import TreeSitterNode
 
 TODO_MARKER_PATTERN = re.compile(r"\b(?:TODO|FIXME)\b")
 NON_TICKET_PREFIXES = "CANON|LLM|UTF|PEP|ISO|HTTP|RFC|CVE"

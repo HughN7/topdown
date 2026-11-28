@@ -803,9 +803,10 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(payload[0]["functions"][1]["valid_tiers"], ["L0", "L1", "L2", "L3"])
 
     def test_engine_llm08_duplicate_leaves_and_operator_shorthand_preservation(self) -> None:
+        from tree_sitter_language_pack import get_parser
+
         from engine.analyzer import analyze_source, check_duplicate_leaves, collect_top_functions
         from engine.specs import spec_for_path
-        from tree_sitter_language_pack import get_parser
 
         py_dups = (
             "def normalize_alpha(raw_text: str, *, scale: int = 2) -> list[str]:\n"
@@ -2010,6 +2011,8 @@ class TestUniversalEngine(unittest.TestCase):
         import io
         from unittest import mock
 
+        from tree_sitter_language_pack import get_parser
+
         from engine.boundaries import BoundaryConfig, check_file_boundaries
         from engine.cli import (
             CoverageStats,
@@ -2025,7 +2028,6 @@ class TestUniversalEngine(unittest.TestCase):
             filter_suppressed,
             matches_ignore_rule,
         )
-        from tree_sitter_language_pack import get_parser
 
         default_v = Violation("app.py", 1, "CANON-01", "msg")
         self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
@@ -2241,13 +2243,14 @@ class TestUniversalEngine(unittest.TestCase):
             )
 
     def test_wave1_deferred_tier_and_boundary_minors(self) -> None:
+        from tree_sitter_language_pack import get_parser
+
         from engine.analyzer import analyze_source
         from engine.ast_collect import collect_top_functions
         from engine.boundaries import BoundaryConfig, load_boundary_config
         from engine.specs import spec_for_language
         from engine.suppress import collect_tree_comment_lines
         from engine.tier_graph import check_tier_tags, collect_module_tier_context
-        from tree_sitter_language_pack import get_parser
 
         deep_chain_ts = (
             "export function f0(val: number): number { return f1(val); }\n"
@@ -2344,11 +2347,12 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("boolean", bad_err)
 
     def test_malformed_category_tokens_do_not_promote_to_rule_waivers(self) -> None:
+        from tree_sitter_language_pack import get_parser
+
         from engine.analyzer import analyze_source
         from engine.models import Violation
         from engine.specs import spec_for_language
         from engine.suppress import extract_ignore_directives, matches_ignore_rule
-        from tree_sitter_language_pack import get_parser
 
         py_spec = spec_for_language("python")
         assert py_spec is not None

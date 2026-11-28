@@ -6,8 +6,9 @@ import ast
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from topdown.core.models import FunctionEntry, TreeSitterNode
+from topdown.core.models import FunctionEntry
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 JS_FAMILY = frozenset({"typescript", "tsx", "javascript"})
 ASSIGNMENT_NODES = frozenset({"assignment", "augmented_assignment"})

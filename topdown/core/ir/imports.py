@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 
 from topdown.core.ir.nodes import node_text
-from topdown.core.models import TreeSitterNode
 from topdown.core.specs import LanguageSpec
+from topdown.core.ts_node import TreeSitterNode
 
 QUOTED_IMPORT_PATTERN = re.compile(r"""["']([^"']+)["']""")
 PY_FROM_PATTERN = re.compile(r"\bfrom\s+([A-Za-z0-9_.]+)\s+import\b")
