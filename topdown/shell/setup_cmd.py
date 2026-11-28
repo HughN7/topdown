@@ -77,20 +77,14 @@ def run_resolved_options(options: SetupOptions) -> int:
 def resolve_execution_options(options: SetupOptions) -> tuple[SetupOptions | None, str | None]:
     repo_root = options.target_dir.resolve()
     explicit = bool(options.agents) or options.scope is not None
-    skips_prompt = options.yes or options.dry_run or explicit or options.as_json
-    if not skips_prompt and is_interactive_tty():
+    if _may_prompt(options) and is_interactive_tty():
         prompt = prompt_interactive_uninstall if options.uninstall else prompt_interactive_setup
         return prompt(options, repo_root), None
     guard_err = non_interactive_guard(options, explicit=explicit)
     if guard_err is not None:
         return None, guard_err
-    detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
-    return replace(
-        options,
-        target_dir=repo_root,
-        scope=options.scope or ("all" if options.full_uninstall else "local"),
-        agents=options.agents or (SUPPORTED_AGENTS if options.full_uninstall else detected),
-    ), None
+    scope, agents = _scope_and_agents(options, repo_root, full=options.full_uninstall)
+    return replace(options, target_dir=repo_root, scope=scope, agents=agents), None
 
 
 # [L2] Pre-Validate Every Target, Then Apply Or Preview Setup/Uninstall
@@ -99,10 +93,8 @@ def execute_setup(
 ) -> tuple[JsonMap | None, str | None]:
     repo_root = options.target_dir.resolve()
     full = options.uninstall and options.full_uninstall
-    scope = options.scope or ("all" if full else "local")
+    scope, agents = _scope_and_agents(options, repo_root, full=full)
     scopes = ("local", "global") if scope == "all" else (scope,)
-    detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
-    agents = options.agents or (SUPPORTED_AGENTS if full else detected)
     include_extras = full and scope in {"local", "all"} and set(agents) == set(SUPPORTED_AGENTS)
     targets = [
         resolve_harness_targets(agent, name, repo_root=repo_root, home_dir=options.home_dir)
@@ -194,3 +186,18 @@ def apply_full_uninstall_extras(options: SetupOptions, repo_root: Path) -> list[
         status = "would_remove" if options.dry_run else "removed"
         actions.append(topdown_row("config", toml_path, status))
     return actions
+
+
+# [L3] True When No Flag Already Answers The Interactive Questions
+def _may_prompt(options: SetupOptions) -> bool:
+    answered = options.yes or options.dry_run or options.as_json or bool(options.agents)
+    return not (answered or options.scope is not None)
+
+
+# [L3] Effective Scope And Agents (Explicit Flags, Else Full-Uninstall Or Detected Defaults)
+def _scope_and_agents(
+    options: SetupOptions, repo_root: Path, *, full: bool
+) -> tuple[str, tuple[str, ...]]:
+    scope = options.scope or ("all" if full else "local")
+    detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
+    return scope, options.agents or (SUPPORTED_AGENTS if full else detected)

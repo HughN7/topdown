@@ -23,6 +23,7 @@ from topdown.shell import (
     doctor,
     hook,
     init_cmd,
+    init_propose,
     managed_docs,
     prompts,
     setup_cmd,
@@ -316,9 +317,11 @@ class InitTests(unittest.TestCase):
             self._seed_repo(root)
             plan_options = InitOptions(target_dir=root, interactive=True, install_skills=False)
             picks = [("src/core",), ("src/adapters",), ("LLM-03",)]
+            confirm = mock.Mock(side_effect=[True, True, None])
             with (
-                mock.patch.object(init_cmd, "ask_checkbox", side_effect=picks) as checkbox,
-                mock.patch.object(init_cmd, "ask_confirm", side_effect=[True, True, None]),
+                mock.patch.object(init_propose, "ask_checkbox", side_effect=picks) as checkbox,
+                mock.patch.object(init_propose, "ask_confirm", confirm),
+                mock.patch.object(init_cmd, "ask_confirm", confirm),
             ):
                 code, out, _ = call(run_init, plan_options)
             self.assertEqual(code, 0)

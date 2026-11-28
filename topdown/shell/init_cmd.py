@@ -6,9 +6,11 @@ import json
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import NamedTuple
 
-from topdown.core.config import KNOWN_RULE_KEYS, load_config_from_toml
-from topdown.shell.harness_configs import SUPPORTED_AGENTS
+from topdown.core.config import load_config_from_toml
+from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
+from topdown.shell.init_propose import propose_settings
 from topdown.shell.init_scan import LANG_PACK_PATHS, RepoScan, normalize_dirs, scan_repo_layout
 from topdown.shell.init_toml import (
     StarterSettings,
@@ -18,12 +20,11 @@ from topdown.shell.init_toml import (
     format_init_text,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
-from topdown.shell.prompts import ask_checkbox, ask_confirm, is_interactive_tty
+from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
 
-RULE_FAMILIES = tuple(sorted(key for key in KNOWN_RULE_KEYS if "/" not in key))
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
 
 
@@ -54,6 +55,14 @@ class InitPlan:
     scan: RepoScan
     agents_path: Path
     settings: StarterSettings
+
+
+class ApplyOutcome(NamedTuple):
+    """Statuses reported by one non-interactive apply run."""
+
+    toml_status: str
+    agents_status: str
+    setup_manifest: JsonMap | None
 
 
 # [L0] Entry Point: Returns The Process Exit Code
@@ -87,7 +96,7 @@ def run_init(options: InitOptions) -> int:
 def run_init_apply_mode(plan: InitPlan) -> int:
     options = plan.options
     has_setup_target = options.yes or bool(options.agents) or options.scope is not None
-    if has_setup_target and not (options.install_hooks or options.install_skills):
+    if has_setup_target and not _installs_anything(options):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
         return 2
     block, packs = build_repo_managed_block(plan)
@@ -99,33 +108,55 @@ def run_init_apply_mode(plan: InitPlan) -> int:
     if precheck_err is not None:
         print(precheck_err, file=sys.stderr)
         return 2
-    toml_path = plan.scan.root_dir / "topdown.toml"
-    content = build_starter_toml(plan.settings)
-    toml_status = apply_starter_toml(
-        toml_path, content, dry_run=options.dry_run, force=options.force
-    )
-    agents_status = "skipped"
-    if write_agents:
-        agents_status = upsert_managed_agents_block(
-            plan.agents_path, block, dry_run=options.dry_run
-        )
-    setup_manifest, setup_err = (None, None)
-    if setup_opts is not None:
-        setup_manifest, setup_err = execute_setup(setup_opts, recommended_packs=packs)
+    toml_status, agents_status = _write_apply_files(plan, block, write_agents=write_agents)
+    setup_manifest, setup_err = _run_apply_setup(setup_opts, packs)
     if setup_err is not None:
         print(setup_err, file=sys.stderr)
         return 2
-    manifest = build_init_manifest(plan.scan, toml_status, plan.settings)
-    manifest.update(
-        agents_md_status=agents_status,
-        agents_md_file=options.agents_file or plan.agents_path.name,
-        setup=setup_manifest,
-    )
-    text = format_init_text(manifest)
-    if setup_manifest is not None:
-        text = f"{text}\n\n{format_setup_text(setup_manifest)}"
-    print(json.dumps(manifest, indent=2) if options.as_json else text)
+    outcome = ApplyOutcome(toml_status, agents_status, setup_manifest)
+    print(_format_apply_output(plan, outcome))
     return 0
+
+
+# [L2] Write topdown.toml And (Optionally) The Managed Agents Block; Returns Their Statuses
+def _write_apply_files(plan: InitPlan, block: str, *, write_agents: bool) -> tuple[str, str]:
+    options = plan.options
+    toml_status = apply_starter_toml(
+        plan.scan.root_dir / "topdown.toml",
+        build_starter_toml(plan.settings),
+        dry_run=options.dry_run,
+        force=options.force,
+    )
+    if not write_agents:
+        return toml_status, "skipped"
+    agents_status = upsert_managed_agents_block(plan.agents_path, block, dry_run=options.dry_run)
+    return toml_status, agents_status
+
+
+# [L2] Harness Setup Step Of Apply Mode (No Options Means The Step Is Skipped)
+def _run_apply_setup(
+    setup_opts: SetupOptions | None, packs: tuple[str, ...]
+) -> tuple[JsonMap | None, str | None]:
+    if setup_opts is None:
+        return None, None
+    return execute_setup(setup_opts, recommended_packs=packs)
+
+
+# [L2] JSON Or Text Report Of One Apply-Mode Run
+def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
+    options = plan.options
+    manifest = build_init_manifest(plan.scan, outcome.toml_status, plan.settings)
+    manifest.update(
+        agents_md_status=outcome.agents_status,
+        agents_md_file=options.agents_file or plan.agents_path.name,
+        setup=outcome.setup_manifest,
+    )
+    if options.as_json:
+        return json.dumps(manifest, indent=2)
+    text = format_init_text(manifest)
+    if outcome.setup_manifest is None:
+        return text
+    return f"{text}\n\n{format_setup_text(outcome.setup_manifest)}"
 
 
 # [L1] TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
@@ -134,7 +165,7 @@ def run_init_interactive_mode(plan: InitPlan) -> int:
     if not (options.install_hooks or options.install_skills):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
         return 2
-    settings = propose_settings(plan)
+    settings = propose_settings(plan.scan, plan.settings, force=options.force)
     if settings is None:
         print("Setup cancelled; no further changes made.")
         return 0
@@ -184,48 +215,6 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
     print(format_setup_text(manifest))
     print("Run 'topdown setup' anytime to add or switch local/global harnesses.")
     return 0
-
-
-# [L2] Interactive Boundary/Threshold/Rule Proposals (Detected Dirs Are Defaults, Never Silent)
-def propose_settings(plan: InitPlan) -> StarterSettings | None:
-    options, scan, settings = plan.options, plan.scan, plan.settings
-    if (scan.root_dir / "topdown.toml").exists() and not options.force:
-        return settings
-    choices = tuple((name, name) for name in scan.source_dirs)
-    pure = settings.pure_dirs
-    if not pure and choices:
-        pure = ask_checkbox(
-            "Select pure_dirs (no I/O imports allowed):", choices, defaults=scan.candidate_pure_dirs
-        )
-    shell_choices = tuple(choice for choice in choices if choice[0] not in (pure or ()))
-    shell = settings.shell_dirs
-    if pure is not None and not shell and shell_choices:
-        shell = ask_checkbox(
-            "Select shell_dirs (I/O adapters, CLIs, entry points):",
-            shell_choices,
-            defaults=tuple(
-                shell_dir for shell_dir in scan.candidate_shell_dirs if shell_dir not in pure
-            ),
-        )
-    if pure is None or shell is None:
-        return None
-    exhaustive = (
-        ask_confirm("Require every source dir to be mapped (exhaustive_dirs)?")
-        if (pure or shell)
-        else True
-    )
-    tiers = ask_confirm("Require [L0]-[L3] tier tags on every function?")
-    disabled = ask_checkbox("Opt out of any rule families? (default: none)", rule_choices())
-    if exhaustive is None or tiers is None or disabled is None:
-        return None
-    return replace(
-        settings,
-        pure_dirs=pure,
-        shell_dirs=shell,
-        exhaustive_dirs=exhaustive,
-        require_tier_tags=tiers,
-        disabled_rules=disabled,
-    )
 
 
 # [L3] Pre-Validate Agents Block And Harness Targets Before Any Write
@@ -321,6 +310,6 @@ def setup_options_for(plan: InitPlan) -> SetupOptions:
     )
 
 
-# [L3] Checkbox Choices For Opting Out Of Rule Families
-def rule_choices() -> tuple[tuple[str, str], ...]:
-    return tuple((rule, rule) for rule in RULE_FAMILIES)
+# [L3] True When At Least One Of Hooks Or Skills Will Be Installed
+def _installs_anything(options: InitOptions) -> bool:
+    return options.install_hooks or options.install_skills
