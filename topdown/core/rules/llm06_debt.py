@@ -6,6 +6,7 @@ import re
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.lane4 import PACKAGE_PRIVATE_BY_CONVENTION
 from topdown.core.rules.llm06_private import (
     DeclSpans,
     build_decl_spans,
@@ -54,9 +55,13 @@ def check_unlinked_todos(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
 # [L0] LLM-06/dead-private: Private Top-Level Function Nothing In The Module References
 def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     spec = block.spec
+    # A Python module-level `_name` is package-private by convention and sibling modules may import
+    # it, which one file cannot prove unused. Exempt until the Phase 3 workspace pass restores this.
+    # Class-private methods are not candidates here (top_functions only), so they stay unchecked.
     if (
         not block.top_functions
         or spec.name == "go"
+        or spec.name in PACKAGE_PRIVATE_BY_CONVENTION
         or is_test_path(block.file_path, config)
         or declares_child_module_files(block)
     ):
