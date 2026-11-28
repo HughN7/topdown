@@ -1,0 +1,266 @@
+"""CANON-01 tier-signpost math: longest call paths, valid tier bounds, and tag violations."""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from topdown.core.config import TopdownConfig
+from topdown.core.models import (
+    TEST_PATH_PATTERN,
+    CallGraph,
+    DeclaredTags,
+    FnKey,
+    FnPair,
+    FunctionEntry,
+    ParsedBlock,
+    Violation,
+)
+
+
+class ChainFrame(NamedTuple):
+    """One DFS frame while measuring the deepest local call chain."""
+
+    fn_key: FnKey
+    depth: int
+    visited: frozenset[FnKey]
+
+
+class PathFrame(NamedTuple):
+    """One DFS frame while measuring longest simple call paths."""
+
+    src: FnKey
+    current: FnKey
+    length: int
+    visited: frozenset[FnKey]
+
+
+class TierBounds(NamedTuple):
+    """Call-depth bounds and the tiers a function may legally declare."""
+
+    d_max: int
+    height: int
+    lb_0: int
+    ub_0: int
+    is_adapter: bool
+    valid_tiers: list[str]
+
+
+class TierContext(NamedTuple):
+    """Everything the per-function tag check needs, computed once per block."""
+
+    file_path: str
+    call_graph: CallGraph
+    declared_tags: DeclaredTags
+    dist_map: dict[FnPair, int]
+    bounds_map: dict[FnKey, TierBounds]
+    comment_prefix: str
+
+
+# [L0] Tier-Tag Violations (Missing, Out Of Range, Or Too Close To A Tagged Ancestor)
+def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
+    functions = block.top_functions
+    keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
+    dist_map = compute_all_pairs_longest_paths(keys, block.call_graph)
+    bounds_map = compute_tier_bounds(keys, dist_map, declared_tags=block.declared_tags)
+    prefix = "#" if block.spec.name == "python" else "//"
+    ctx = TierContext(
+        block.file_path, block.call_graph, block.declared_tags, dist_map, bounds_map, prefix
+    )
+    needs_tags = (
+        config.thresholds.require_tier_tags
+        and not TEST_PATH_PATTERN.search(block.file_path)
+        and len(functions) >= 2
+        and any(block.call_graph.values())
+    )
+    found = (_entry_violation(entry, ctx, needs_tags, block.multi_tag_keys) for entry in functions)
+    return [violation for violation in found if violation is not None]
+
+
+# [L1] One Function's Tier-Tag Verdict
+def _entry_violation(
+    entry: FunctionEntry, ctx: TierContext, needs_tags: bool, skip_keys: frozenset[FnKey]
+) -> Violation | None:
+    key: FnKey = (entry.name, entry.start_line)
+    tag = ctx.declared_tags.get(key)
+    if tag is None:
+        if not needs_tags or key in skip_keys:
+            return None
+        message = missing_tier_message(
+            entry.name, ctx.bounds_map[key].valid_tiers, ctx.comment_prefix
+        )
+        return Violation(ctx.file_path, entry.start_line, "CANON-01", message)
+    message = _tag_problem(entry, key, tag, ctx)
+    if message is None:
+        return None
+    return Violation(ctx.file_path, entry.start_line, "CANON-01", message)
+
+
+# [L2] Message For A Declared Tag That Contradicts Its Position In The Call Graph
+def _tag_problem(entry: FunctionEntry, key: FnKey, tag: int, ctx: TierContext) -> str | None:
+    bounds = ctx.bounds_map[key]
+    if tag == 3 and bounds.height > 0:
+        return (
+            f"'{entry.name}' is tagged [L3] (leaf) but calls local functions "
+            "-> update tag or move local calls to L1/L2."
+        )
+    if tag < bounds.lb_0 or tag > bounds.ub_0:
+        return _range_message(entry.name, tag, bounds)
+    ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx)
+    return None if ancestor is None else _ancestor_message(entry.name, tag, ancestor)
+
+
+# [L2] Valid Tier Ranges For Every Function Given Declared Tags Elsewhere
+def compute_tier_bounds(
+    fn_keys: list[FnKey], dist: dict[FnPair, int], *, declared_tags: DeclaredTags
+) -> dict[FnKey, TierBounds]:
+    d_max = {
+        key: max((n for (_, dst), n in dist.items() if dst == key), default=0) for key in fn_keys
+    }
+    height = {
+        key: max((n for (src, _), n in dist.items() if src == key), default=0) for key in fn_keys
+    }
+    adapters = {
+        key
+        for key in fn_keys
+        if height[key] == 0
+        and d_max[key] == 1
+        and all(
+            d_max[caller] == 0 and declared_tags.get(caller) in {0, None}
+            for (caller, dst), n in dist.items()
+            if dst == key and n == 1
+        )
+    }
+    bounds: dict[FnKey, TierBounds] = {}
+    for key in fn_keys:
+        is_adapter = key in adapters
+        lb_0 = 0 if is_adapter else d_max[key]
+        ub_0 = 3 - height[key]
+        lower = _ancestor_lower_bounds(key, dist, declared_tags, is_adapter)
+        upper = _descendant_upper_bounds(key, dist, declared_tags, adapters)
+        lb, ub = max([lb_0, *lower]), min([ub_0, *upper])
+        valid = [f"L{tier}" for tier in range(4) if lb <= tier <= ub]
+        bounds[key] = TierBounds(d_max[key], height[key], lb_0, ub_0, is_adapter, valid)
+    return bounds
+
+
+# [L3] Message For A Tag Outside The Valid Tier Range
+def _range_message(name: str, tag: int, bounds: TierBounds) -> str:
+    valid = [f"[L{tier}]" for tier in range(4) if bounds.lb_0 <= tier <= bounds.ub_0]
+    if valid:
+        return (
+            f"'{name}' is tagged [L{tag}] outside valid tier range ({', '.join(valid)}) "
+            f"for depth {bounds.d_max} and height {bounds.height} -> update tier tag."
+        )
+    return (
+        f"'{name}' is tagged [L{tag}] in a call chain exceeding L0->L3 ceiling "
+        f"(depth {bounds.d_max}, height {bounds.height}) -> flatten call depth."
+    )
+
+
+# [L3] First Tagged Ancestor As (key, tag, distance) That Sits Too Close To A Tag
+def _shallow_ancestor(
+    key: FnKey, tag: int, is_adapter: bool, ctx: TierContext
+) -> tuple[FnKey, int, int] | None:
+    for anc_key, anc_tag in ctx.declared_tags.items():
+        dist = ctx.dist_map.get((anc_key, key))
+        if anc_key == key or anc_tag is None or dist is None:
+            continue
+        if tag - anc_tag < dist and not (is_adapter and (dist, anc_tag, tag) == (1, 0, 0)):
+            return anc_key, anc_tag, dist
+    return None
+
+
+# [L3] Message For A Tag Too Shallow Relative To A Tagged Ancestor
+def _ancestor_message(name: str, tag: int, ancestor: tuple[FnKey, int, int]) -> str:
+    anc_key, anc_tag, dist = ancestor
+    required = anc_tag + dist
+    head = f"'{name}' is tagged [L{tag}] at call distance {dist} below '{anc_key[0]}'"
+    if required <= 3:
+        return f"{head} ([L{anc_tag}]) -> callee tier must be at least [L{required}]."
+    return (
+        f"{head} ([L{anc_tag}]), which exceeds L0->L3 depth "
+        f"-> update '{anc_key[0]}' tier tag or flatten call depth."
+    )
+
+
+# [L3] Missing Tier Signpost Message
+def missing_tier_message(name: str, valid_tiers: list[str], comment_prefix: str) -> str:
+    if not valid_tiers:
+        return (
+            f"'{name}' is missing a tier signpost comment in a call chain exceeding L0..L3 depth "
+            "(valid: none) -> flatten the call chain to fit within L0..L3 depth and add a tier "
+            "signpost."
+        )
+    first, last = valid_tiers[0], valid_tiers[-1]
+    label = f"[{first}]" if len(valid_tiers) == 1 else f"[{first}]..[{last}]"
+    return (
+        f"'{name}' is missing a tier signpost comment in a multi-tier module -> "
+        f"add '{comment_prefix} [{first}]' (valid: {label}) above the function "
+        "or set require_tier_tags = false in topdown.toml."
+    )
+
+
+# [L3] Longest Simple Call Path Between Every Caller/Callee Pair
+def compute_all_pairs_longest_paths(
+    fn_keys: list[FnKey], call_graph: CallGraph
+) -> dict[FnPair, int]:
+    dist: dict[FnPair, int] = {}
+    stack: list[PathFrame] = [
+        PathFrame(src, dst, 1, frozenset({src, dst}))
+        for src in fn_keys
+        for dst in call_graph.get(src, set())
+        if dst != src
+    ]
+    while stack:
+        src, current, length, visited = stack.pop()
+        dist[(src, current)] = max(length, dist.get((src, current), 0))
+        stack.extend(
+            PathFrame(src, nxt, length + 1, visited | {nxt})
+            for nxt in call_graph.get(current, set())
+            if nxt not in visited and length + 1 > dist.get((src, nxt), 0)
+        )
+    return dist
+
+
+# [L3] Deepest Local Call Chain From One Function (And Whether Its End Calls Locally)
+def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, bool]:
+    max_depth = 0
+    deepest_has_local_call = False
+    stack: list[ChainFrame] = [ChainFrame(start_key, 0, frozenset({start_key}))]
+    while stack:
+        current, depth, visited = stack.pop()
+        callees = call_graph.get(current, set())
+        if depth > max_depth:
+            max_depth, deepest_has_local_call = depth, bool(callees)
+        elif depth == max_depth and callees:
+            deepest_has_local_call = True
+        stack.extend(
+            ChainFrame(callee, depth + 1, visited | {callee})
+            for callee in callees
+            if callee not in visited
+        )
+    return max_depth, deepest_has_local_call
+
+
+# [L3] Minimum Tier Implied By Tagged Ancestors
+def _ancestor_lower_bounds(
+    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, is_adapter: bool
+) -> list[int]:
+    return [
+        (declared[anc] or 0) + n
+        for (anc, dst), n in dist.items()
+        if dst == key
+        and declared.get(anc) is not None
+        and not (n == 1 and declared[anc] == 0 and is_adapter)
+    ]
+
+
+# [L3] Maximum Tier Implied By Tagged Descendants
+def _descendant_upper_bounds(
+    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, adapters: set[FnKey]
+) -> list[int]:
+    return [
+        0 if (n == 1 and declared[desc] == 0 and desc in adapters) else (declared[desc] or 0) - n
+        for (src, desc), n in dist.items()
+        if src == key and declared.get(desc) is not None
+    ]

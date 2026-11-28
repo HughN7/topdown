@@ -1,0 +1,180 @@
+"""Pins for the pure, line-number-normalized baseline ratchet (Task 1A, Review Focus #3)."""
+
+from __future__ import annotations
+
+import ast
+import json
+import unittest
+from pathlib import Path
+
+from topdown.core.models import Violation
+from topdown.core.report import baseline
+
+ORDER = (
+    "'run' calls 'load' defined above it (line {n}) -> move 'load' below 'run' for top-down order."
+)
+DUP = "Function 'b' duplicates leaf helper 'a' (line {n}); reuse the existing helper."
+
+
+def order_violation(line: int, callee_line: int, path: str = "pkg/a.py") -> Violation:
+    return Violation(path, line, "CANON-01", ORDER.format(n=callee_line))
+
+
+class MessageNormalizationTests(unittest.TestCase):
+    def test_paren_line_references_are_stripped(self) -> None:
+        self.assertEqual(
+            baseline.normalize_baseline_message(ORDER.format(n=42)),
+            "'run' calls 'load' defined above it -> move 'load' below 'run' for top-down order.",
+        )
+
+    def test_bare_line_references_become_placeholders(self) -> None:
+        self.assertEqual(
+            baseline.normalize_baseline_message("declared at line 19 and line 20"),
+            "declared at line <N> and line <N>",
+        )
+        self.assertEqual(baseline.normalize_baseline_message("pipeline 7 ok"), "pipeline 7 ok")
+
+    def test_path_normalization_is_pure_posix(self) -> None:
+        self.assertEqual(baseline.normalize_baseline_path("src\\pkg\\a.py"), "src/pkg/a.py")
+        self.assertEqual(baseline.normalize_baseline_path("./src//a.py"), "src/a.py")
+
+    def test_module_has_no_filesystem_or_os_access(self) -> None:
+        source = Path(baseline.__file__).read_text(encoding="utf-8")
+        imported = {
+            alias.name.split(".")[0]
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        }
+        from_imported = {
+            node.module or ""
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ImportFrom)
+        }
+        self.assertFalse(imported & {"os", "io", "shutil", "tempfile", "json"})
+        self.assertNotIn("pathlib", from_imported - {"pathlib"})
+        self.assertNotIn(".read_text(", source)
+        self.assertNotIn("open(", source)
+        self.assertNotIn(".resolve(", source)
+
+
+class PayloadAndFilterTests(unittest.TestCase):
+    def test_payload_is_sorted_versioned_and_aggregated(self) -> None:
+        payload = baseline.build_baseline_payload(
+            [
+                order_violation(10, 3, "pkg\\b.py"),
+                order_violation(12, 3, "pkg/a.py"),
+                order_violation(30, 20, "pkg/a.py"),
+            ]
+        )
+        entries = payload["entries"]
+        self.assertEqual(payload["version"], 1)
+        self.assertIsInstance(entries, list)
+        assert isinstance(entries, list)
+        self.assertEqual([e["path"] for e in entries], ["pkg/a.py", "pkg/b.py"])
+        self.assertEqual([e["count"] for e in entries], [2, 1])
+        self.assertNotIn("line 3", json.dumps(payload))
+
+    def test_shifted_line_numbers_stay_suppressed(self) -> None:
+        recorded = baseline.build_baseline_payload([order_violation(10, 3)])
+        counts, error = baseline.parse_baseline_counts(recorded)
+        self.assertIsNone(error)
+        assert counts is not None
+        shifted = order_violation(25, 18)
+        result = baseline.filter_with_baseline([shifted], counts)
+        self.assertEqual((result.remaining, result.suppressed_count), ([], 1))
+
+    def test_duplicate_leaf_messages_survive_unrelated_shifts(self) -> None:
+        old = Violation("a.py", 40, "LLM-08", DUP.format(n=19), "duplicate-leaf")
+        new = Violation("a.py", 61, "LLM-08", DUP.format(n=33), "duplicate-leaf")
+        counts, _ = baseline.parse_baseline_counts(baseline.build_baseline_payload([old]))
+        assert counts is not None
+        self.assertEqual(baseline.filter_with_baseline([new], counts).remaining, [])
+
+    def test_multiset_budget_allows_only_recorded_count(self) -> None:
+        payload = baseline.build_baseline_payload([order_violation(10, 3), order_violation(20, 3)])
+        counts, _ = baseline.parse_baseline_counts(payload)
+        assert counts is not None
+        extra = [order_violation(n, 3) for n in (11, 21, 31)]
+        result = baseline.filter_with_baseline(extra, counts)
+        self.assertEqual(result.suppressed_count, 2)
+        self.assertEqual([v.line for v in result.remaining], [31])
+
+    def test_different_path_rule_or_category_is_not_suppressed(self) -> None:
+        counts, _ = baseline.parse_baseline_counts(
+            baseline.build_baseline_payload([order_violation(10, 3)])
+        )
+        assert counts is not None
+        other_path = order_violation(10, 3, "pkg/other.py")
+        other_cat = Violation("pkg/a.py", 10, "CANON-01", ORDER.format(n=3), "x")
+        result = baseline.filter_with_baseline([other_path, other_cat], counts)
+        self.assertEqual(len(result.remaining), 2)
+
+    def test_windows_separators_match_posix_entries(self) -> None:
+        counts, _ = baseline.parse_baseline_counts(
+            baseline.build_baseline_payload([order_violation(10, 3, "pkg/a.py")])
+        )
+        assert counts is not None
+        result = baseline.filter_with_baseline([order_violation(10, 3, "pkg\\a.py")], counts)
+        self.assertEqual(result.suppressed_count, 1)
+
+    def test_filtering_does_not_mutate_the_recorded_counts(self) -> None:
+        counts, _ = baseline.parse_baseline_counts(
+            baseline.build_baseline_payload([order_violation(10, 3)])
+        )
+        assert counts is not None
+        before = dict(counts)
+        baseline.filter_with_baseline([order_violation(10, 3)], counts)
+        self.assertEqual(counts, before)
+
+
+class ParseBaselineCountsTests(unittest.TestCase):
+    @staticmethod
+    def entry(**changes: object) -> dict[str, object]:
+        base: dict[str, object] = {
+            "path": "a.py",
+            "rule": "CANON-01",
+            "category": "",
+            "message": "m",
+            "count": 1,
+        }
+        return {**base, **changes}
+
+    def parse(self, payload: object) -> str | None:
+        return baseline.parse_baseline_counts(payload, "baseline.json")[1]
+
+    def test_rejects_malformed_payloads_with_labelled_errors(self) -> None:
+        self.assertIn("expected a JSON object", self.parse([]) or "")
+        self.assertIn("Unsupported baseline version", self.parse({"version": 2}) or "")
+        self.assertIn("Unsupported baseline version", self.parse({"version": True}) or "")
+        self.assertIn("'entries' must be a list", self.parse({"version": 1}) or "")
+        self.assertIn("expected an object", self.parse({"version": 1, "entries": [1]}) or "")
+
+    def test_rejects_bad_entry_fields(self) -> None:
+        for change in ({"count": 0}, {"count": True}, {"count": "1"}, {"path": 3}):
+            payload = {"version": 1, "entries": [self.entry(**change)]}
+            self.assertIsNotNone(self.parse(payload), change)
+
+    def test_legacy_line_numbers_in_old_baselines_are_normalized_and_merged(self) -> None:
+        payload = {
+            "version": 1,
+            "entries": [
+                self.entry(message=ORDER.format(n=3), path="pkg\\a.py", count=1),
+                self.entry(message=ORDER.format(n=9), path="pkg/a.py", count=2),
+            ],
+        }
+        counts, error = baseline.parse_baseline_counts(payload)
+        self.assertIsNone(error)
+        assert counts is not None
+        self.assertEqual(sum(counts.values()), 3)
+        self.assertEqual(len(counts), 1)
+
+    def test_roundtrip_through_json(self) -> None:
+        payload = baseline.build_baseline_payload([order_violation(10, 3)])
+        counts, error = baseline.parse_baseline_counts(json.loads(json.dumps(payload)))
+        self.assertIsNone(error)
+        self.assertEqual(sum((counts or {}).values()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

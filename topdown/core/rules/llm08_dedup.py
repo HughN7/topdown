@@ -1,0 +1,220 @@
+"""LLM-08: duplicate leaf primitives (same alpha-renamed skeleton as an earlier leaf helper)."""
+
+from __future__ import annotations
+
+from topdown.core.config import TopdownConfig
+from topdown.core.models import (
+    FnKey,
+    FunctionEntry,
+    ParsedBlock,
+    RuleOutcome,
+    RuleSpec,
+    TreeSitterNode,
+    Violation,
+)
+from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
+from topdown.core.rules.registry import BlockRule
+from topdown.core.specs import LanguageSpec
+
+MIN_LEAF_BODY_LINES = 6
+BRACE_ONLY = frozenset({"{", "}", "};"})
+STATEMENT_WRAPPERS = frozenset({"statements", "statement_list"})
+SEPARATOR_SHAPES = {"positional_separator": "/", "keyword_separator": "*"}
+
+
+# [L0] LLM-08/duplicate-leaf: A 6+ Line Non-Entry Leaf Whose Skeleton Matches An Earlier One
+def check_duplicate_leaves(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    seen: dict[tuple[object, ...], FnKey] = {}
+    found: list[Violation] = []
+    for entry in block.top_functions:
+        key: FnKey = (entry.name, entry.start_line)
+        if block.call_graph.get(key, set()) - {key} or block.declared_tags.get(key) == 0:
+            continue
+        if count_leaf_body_lines(entry.node, block) < MIN_LEAF_BODY_LINES:
+            continue
+        sig = extract_signature(entry.node, block.source_bytes, block.spec)
+        skeleton = normalize_leaf_skeleton(entry.node, block.source_bytes, block.spec, sig)
+        if not skeleton:
+            continue
+        first = seen.get(skeleton)
+        if first is None:
+            seen[skeleton] = key
+        else:
+            found.append(_duplicate(block.file_path, entry, first))
+    return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] Count Substantive Body Lines (No Blanks, Comments, Braces, Docstring)
+def count_leaf_body_lines(fn_node: TreeSitterNode, block: ParsedBlock) -> int:
+    stmts = _body_statements(fn_node, block.spec)
+    if not stmts:
+        return 0
+    first_line = stmts[0].start_point[0] + 1
+    last_line = stmts[-1].end_point[0] + 1
+    return sum(
+        1
+        for line_no in range(first_line, last_line + 1)
+        if 1 <= line_no <= len(block.raw_lines)
+        and (trimmed := block.raw_lines[line_no - 1].strip())
+        and line_no not in block.comment_lines
+        and trimmed not in BRACE_ONLY
+    )
+
+
+# [L1] Async Flag, Parameter Shapes, (Target, Default) Pairs, And Docstring-Free Body Statements
+def extract_signature(
+    fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
+) -> Signature:
+    shape: list[str] = []
+    ops: list[tuple[TreeSitterNode, TreeSitterNode | None]] = []
+    for param, external_default in _raw_params(fn_node, spec):
+        if param.type in SEPARATOR_SHAPES:
+            shape.append(SEPARATOR_SHAPES[param.type])
+            continue
+        tag = _shape_tag(param, source_bytes)
+        default = (
+            external_default
+            or param.child_by_field_name("value")
+            or param.child_by_field_name("right")
+        )
+        targets = _param_targets(param, spec)
+        shape.extend([tag] * len(targets))
+        ops.extend((target, default) for target in targets)
+    body = fn_node.child_by_field_name("body")
+    stmts = _strip_docstring(_non_comment_children(body, spec), spec)
+    return Signature(_is_async(fn_node), tuple(shape), tuple(ops), tuple(stmts))
+
+
+# [L2] Statement Nodes Of A Function Body Without Comments Or Python Docstring
+def _body_statements(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
+    body = fn_node.child_by_field_name("body")
+    stmts = _non_comment_children(body, spec)
+    if len(stmts) == 1 and stmts[0].type in STATEMENT_WRAPPERS:
+        stmts = _non_comment_children(stmts[0], spec)
+    return _strip_docstring(stmts, spec)
+
+
+# [L2] Parameter Nodes (With Swift External Defaults) In Declaration Order
+def _raw_params(
+    fn_node: TreeSitterNode, spec: LanguageSpec
+) -> list[tuple[TreeSitterNode, TreeSitterNode | None]]:
+    if spec.name == "swift":
+        return _swift_params(fn_node)
+    single = fn_node.child_by_field_name("parameter")
+    if single is not None:
+        return [(single, None)]
+    box = fn_node.child_by_field_name("parameters")
+    if box is None:
+        return []
+    return [(child, None) for child in box.children if child.type in spec.param_nodes]
+
+
+# [L2] Variable Names Bound By One Parameter (Go Groups Several Names Per Declaration)
+def _param_targets(param: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
+    names = _go_names(param) if spec.name == "go" else []
+    if len(names) > 1:
+        return names
+    fallback = (
+        param.named_children[0]
+        if param.type == "typed_parameter" and param.named_children
+        else param
+    )
+    target = (
+        param.child_by_field_name("pattern")
+        or param.child_by_field_name("left")
+        or param.child_by_field_name("name")
+        or fallback
+    )
+    return [target]
+
+
+# [L3] Duplicate-Leaf Violation Pointing At The First Occurrence
+def _duplicate(path: str, entry: FunctionEntry, first: FnKey) -> Violation:
+    message = (
+        f"Function '{entry.name}' duplicates leaf helper '{first[0]}' (line {first[1]}); "
+        "reuse the existing helper instead of adding a duplicate."
+    )
+    return Violation(path, entry.start_line, "LLM-08", message, category="duplicate-leaf")
+
+
+# [L3] Non-Comment Named Children Of An Optional Node
+def _non_comment_children(node: TreeSitterNode | None, spec: LanguageSpec) -> list[TreeSitterNode]:
+    if node is None:
+        return []
+    return [child for child in node.named_children if child.type not in spec.comment_nodes]
+
+
+# [L3] Drop A Leading Python Docstring Statement
+def _strip_docstring(stmts: list[TreeSitterNode], spec: LanguageSpec) -> list[TreeSitterNode]:
+    if spec.name != "python" or not stmts:
+        return stmts
+    first = stmts[0]
+    is_expr_doc = (
+        first.type == "expression_statement"
+        and len(first.named_children) == 1
+        and first.named_children[0].type == "string"
+    )
+    return stmts[1:] if first.type == "string" or is_expr_doc else stmts
+
+
+# [L3] Whether The Function Is Declared async
+def _is_async(fn_node: TreeSitterNode) -> bool:
+    return any(
+        child.type == "async"
+        or (
+            child.type == "function_modifiers"
+            and any(mod.type == "async" for mod in child.children)
+        )
+        for child in fn_node.children
+    )
+
+
+# [L3] Swift Parameters Paired With The default_value Child That Follows Each
+def _swift_params(fn_node: TreeSitterNode) -> list[tuple[TreeSitterNode, TreeSitterNode | None]]:
+    items = [
+        (fn_node.field_name_for_child(idx), child)
+        for idx, child in enumerate(fn_node.children)
+        if child.type == "parameter" or fn_node.field_name_for_child(idx) == "default_value"
+    ]
+    params: list[tuple[TreeSitterNode, TreeSitterNode | None]] = []
+    for pos, (_, child) in enumerate(items):
+        if child.type != "parameter":
+            continue
+        follows = pos + 1 < len(items) and items[pos + 1][0] == "default_value"
+        params.append((child, items[pos + 1][1] if follows else None))
+    return params
+
+
+# [L3] Splat / Rest / Self / Optional / External-Name Marker For A Parameter
+def _shape_tag(param: TreeSitterNode, source_bytes: bytes) -> str:
+    kinds = {child.type for child in param.children} | {param.type}
+    tag = ""
+    if "dictionary_splat_pattern" in kinds:
+        tag = "**"
+    elif "list_splat_pattern" in kinds:
+        tag = "*"
+    elif kinds & {"rest_pattern", "variadic_parameter_declaration", "..."}:
+        tag = "..."
+    elif param.type == "self_parameter":
+        tag = "self"
+    elif param.type == "optional_parameter":
+        tag = "?"
+    external = param.child_by_field_name("external_name")
+    if external is None:
+        return tag
+    name = source_bytes[external.start_byte : external.end_byte].decode("utf-8", errors="replace")
+    return f"{name}:{tag}"
+
+
+# [L3] Name Children Of A Go Parameter Declaration
+def _go_names(param: TreeSitterNode) -> list[TreeSitterNode]:
+    return [
+        child
+        for idx, child in enumerate(param.children)
+        if param.field_name_for_child(idx) == "name"
+    ]
+
+
+BLOCK_RULES: tuple[BlockRule, ...] = (
+    BlockRule(RuleSpec("LLM-08", "duplicate-leaf"), check_duplicate_leaves),
+)
