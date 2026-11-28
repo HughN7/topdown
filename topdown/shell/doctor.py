@@ -15,6 +15,7 @@ from topdown.shell.runner import find_config_path
 
 MIN_PYTHON = (3, 12)
 PACK_MODULE = "tree_sitter_language_pack"
+CORE_MODULE = "tree_sitter"
 FAIL_EXIT = 2
 
 
@@ -28,6 +29,7 @@ class Check(NamedTuple):
 def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int:
     checks = [
         check_python(),
+        check_tree_sitter(),
         *check_grammars(),
         check_path(),
         check_config(config_path or find_config_path(Path.cwd())),
@@ -51,6 +53,13 @@ def check_python() -> Check:
         return Check("python", "ok", found)
     need = ".".join(str(part) for part in MIN_PYTHON)
     return Check("python", "fail", f"{found} (Topdown needs >= {need})")
+
+
+# [L3] tree-sitter Core Binding (Required By Every Grammar Wheel)
+def check_tree_sitter() -> Check:
+    if module_available(CORE_MODULE):
+        return Check("tree-sitter", "ok", f"core module {CORE_MODULE} installed")
+    return Check("tree-sitter", "fail", f"missing {CORE_MODULE}; run: pip install tree-sitter")
 
 
 # [L2] One Check Per Language: Wheel Installed, Else Language-Pack Fallback, Else Fail

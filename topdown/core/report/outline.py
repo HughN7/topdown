@@ -7,15 +7,15 @@ from topdown.core.report.narrow import items
 from topdown.core.report.tier_bounds import block_tier_bounds
 
 
-# [L0] Outline JSON Payload For One File (legacy --outline --json element)
-def outline_payload(parsed: ParsedFile) -> dict[str, object]:
+# [L0] Outline JSON Payload For One File (legacy --outline --json element; label overrides path)
+def outline_payload(parsed: ParsedFile, label: str | None = None) -> dict[str, object]:
     functions = [row for block in parsed.blocks for row in _block_rows(block)]
-    return {"path": parsed.rel_posix_path, "functions": functions}
+    return {"path": label or parsed.rel_posix_path, "functions": functions}
 
 
-# [L0] Outline Text For One File (legacy --outline block)
-def render_outline_text(parsed: ParsedFile) -> str:
-    lines = [parsed.rel_posix_path]
+# [L0] Outline Text For One File (legacy --outline block; label overrides the heading path)
+def render_outline_text(parsed: ParsedFile, label: str | None = None) -> str:
+    lines = [label or parsed.rel_posix_path]
     functions = [row for block in parsed.blocks for row in _block_rows(block)]
     if not functions:
         lines.append("  (no top-level functions)")

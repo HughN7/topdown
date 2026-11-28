@@ -13,8 +13,7 @@
      "argv": [
       "init",
       "--yes",
-      "--no-hooks",
-      "--no-skills"
+      "--no-hooks"
      ],
      "exit_code": 0,
      "stdout_contains": [
@@ -57,7 +56,6 @@
       "init",
       "--yes",
       "--no-hooks",
-      "--no-skills",
       "--pure-dirs",
       "src/domain",
       "--shell-dirs",
@@ -87,8 +85,7 @@
      "argv": [
       "init",
       "--yes",
-      "--no-hooks",
-      "--no-skills"
+      "--no-hooks"
      ],
      "exit_code": 0
     },
@@ -128,7 +125,6 @@
       "init",
       "--yes",
       "--no-hooks",
-      "--no-skills",
       "--pure-dirs",
       "src/domain",
       "--shell-dirs",
@@ -166,8 +162,7 @@
      "argv": [
       "init",
       "--yes",
-      "--no-hooks",
-      "--no-skills"
+      "--no-hooks"
      ],
      "exit_code": 0,
      "file_contains": {

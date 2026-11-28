@@ -294,6 +294,52 @@
      }
     }
    ]
+  },
+  {
+   "id": "outline-path-is-scan-target-as-given",
+   "description": "--outline paths are the scan targets as given on the command line, not config-root-relative (legacy str(file_path)); a nested topdown.toml does not strip the prefix.",
+   "files": {
+    "sub/topdown.toml": "require_tier_tags = false\n",
+    "sub/src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "sub/src/clean.py"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "path": "sub/src/clean.py"
+      }
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "./sub/src"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "path": "sub/src/clean.py"
+      }
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "sub/src"
+     ],
+     "exit_code": 0,
+     "stdout_regex": [
+      "(?m)^sub/src/clean\\.py$"
+     ]
+    }
+   ]
   }
  ]
 }

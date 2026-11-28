@@ -44,15 +44,18 @@ def emit_violations(
 # [L0] Print `--outline` Output (JSON array or text blocks) Plus The Coverage Summary
 def emit_outline(
     parsed_files: Sequence[ParsedFile],
+    labels: Sequence[str],
     coverage: CoverageStats,
     *,
     as_json: bool,
     changed_filter: str | None,
 ) -> None:
+    pairs = tuple(zip(parsed_files, labels, strict=True))
     if as_json:
-        typer.echo(json.dumps([outline_payload(parsed) for parsed in parsed_files], indent=2))
-    elif parsed_files:
-        typer.echo("\n".join(render_outline_text(parsed) for parsed in parsed_files))
+        rows = [outline_payload(parsed, label) for parsed, label in pairs]
+        typer.echo(json.dumps(rows, indent=2))
+    elif pairs:
+        typer.echo("\n".join(render_outline_text(parsed, label) for parsed, label in pairs))
     typer.echo(format_coverage_summary(coverage, changed_filter=changed_filter), err=True)
 
 

@@ -861,7 +861,7 @@
   },
   {
    "id": "py-llm06-rule-id-not-link",
-   "description": "Tightened TODO_LINK_PATTERN: rule IDs like CANON-03 are NOT tracker links, and rule-ID-only TODO text is not flagged as unlinked noise.",
+   "description": "Tightened TODO_LINK_PATTERN: rule IDs like CANON-03 are NOT tracker links, so a TODO citing only a rule ID is still an unlinked TODO (plan Review Focus #4).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/todo.py": "# TODO CANON-03: fix this later\ndef todo() -> int:\n    return 1\n"
@@ -872,9 +872,18 @@
       "--json",
       "."
      ],
-     "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/todo.py",
+       "line": 1,
+       "rule": "LLM-06",
+       "category": "unlinked-todo"
+      }
+     ],
+     "rules_exact": [
+      "LLM-06/unlinked-todo"
+     ]
     }
    ]
   },

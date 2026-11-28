@@ -13,7 +13,10 @@ EVALS_DIR = ROOT_DIR / "tests" / "checkpoint_evals"
 # Rule labels ("RULE" or "RULE/category") that `topdown` must report for each checkpoint fixture.
 CHECKPOINT_EXPECTATIONS: tuple[tuple[str, frozenset[str]], ...] = (
     ("cp1_base.py", frozenset()),
-    ("cp2_naive.py", frozenset({"CANON-03/arity", "LLM-08", "CANON-05/nesting-depth"})),
+    (
+        "cp2_naive.py",
+        frozenset({"CANON-03/arity", "LLM-08/duplicate-leaf", "CANON-05/nesting-depth"}),
+    ),
     ("cp2_clean.py", frozenset()),
     ("cp3_naive.py", frozenset({"CANON-01", "CANON-03/state-candidate"})),
     ("cp3_clean.py", frozenset()),

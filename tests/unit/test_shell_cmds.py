@@ -555,12 +555,21 @@ class DoctorTests(unittest.TestCase):
 
     def test_language_pack_counts_as_grammar_source(self) -> None:
         def only_pack(name: str) -> bool:
-            return name == doctor.PACK_MODULE
+            return name in (doctor.PACK_MODULE, doctor.CORE_MODULE)
 
         with temp_repo(), mock.patch.object(doctor, "module_available", side_effect=only_pack):
             code, out, _ = call(doctor.run_doctor)
         self.assertEqual(code, 0)
         self.assertIn("fallback", out)
+
+    def test_missing_tree_sitter_core_fails_doctor(self) -> None:
+        def no_core(name: str) -> bool:
+            return name != doctor.CORE_MODULE
+
+        with temp_repo(), mock.patch.object(doctor, "module_available", side_effect=no_core):
+            code, out, _ = call(doctor.run_doctor)
+        self.assertEqual(code, 2)
+        self.assertIn("[FAIL] tree-sitter", out)
 
 
 if __name__ == "__main__":

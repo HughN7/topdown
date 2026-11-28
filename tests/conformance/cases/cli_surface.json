@@ -266,6 +266,208 @@
      ]
     }
    ]
+  },
+  {
+   "id": "cli-mode-conflicts-exit-2",
+   "description": "Mutually exclusive mode flags are usage errors (exit 2, nothing on stdout), as in the legacy CLI.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "--xray",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "Choose only one"
+     ]
+    },
+    {
+     "argv": [
+      "--receipt",
+      "--refactor-plan",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "Choose only one"
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "--refactor-plan",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "Choose only one"
+     ]
+    },
+    {
+     "argv": [
+      "--write-baseline",
+      "b.json",
+      "--outline",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "Choose only one"
+     ]
+    },
+    {
+     "argv": [
+      "--receipt",
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "--json"
+     ]
+    },
+    {
+     "argv": [
+      "--baseline",
+      "b.json",
+      "--write-baseline",
+      "c.json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "--write-baseline"
+     ]
+    },
+    {
+     "argv": [
+      "--baseline",
+      "b.json",
+      "--outline",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "--baseline"
+     ]
+    },
+    {
+     "argv": [
+      "--baseline",
+      "b.json",
+      "--xray",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend"
+     ],
+     "stderr_contains": [
+      "--baseline"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-svelte-parse-error-aborts-run",
+   "description": "A malformed Svelte file aborts every mode with exit 2 and a path:line message; no violations from other files are printed (legacy parity).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bad.svelte": "<script>\nlet x = 1;\n</script>\n<div>{#if}</div>\n",
+    "src/v.py": "def g(data: int) -> int:\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "LLM-03",
+      "v.py"
+     ],
+     "stderr_contains": [
+      "bad.svelte:4"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "backend",
+      "violations"
+     ],
+     "stderr_contains": [
+      "Malformed Svelte"
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_not_contains": [
+      "v.py"
+     ],
+     "stderr_contains": [
+      "bad.svelte:4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-python-syntax-error-keeps-other-violations",
+   "description": "A tree-sitter syntax error in one file is not fatal: violations from other files are still reported with exit 1 (legacy parity).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bad.py": "def broken(:\n",
+    "src/v.py": "def g(data: int) -> int:\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/v.py",
+       "rule": "LLM-03"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

@@ -109,7 +109,7 @@
    "description": "CANON-05/nesting-depth in Go.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/nest.go": "package nest\n\nfunc Nest(items []int) int {\n\ttotal := 0\n\tfor _, item := range items {\n\t\tif item > 0 {\n\t\t\tfor _, other := range items {\n\t\t\t\tif other > item {\n\t\t\t\t\ttotal += other\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\treturn total\n}\n"
+    "src/nest.go": "package nest\n\nfunc Nest(values []int) int {\n\ttotal := 0\n\tfor _, outer := range values {\n\t\tif outer > 0 {\n\t\t\tfor _, inner := range values {\n\t\t\t\tif inner > outer {\n\t\t\t\t\ttotal += inner\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\treturn total\n}\n"
    },
    "steps": [
     {

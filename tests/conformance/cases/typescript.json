@@ -249,7 +249,7 @@
    "description": "CANON-05/nesting-depth in TS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/nest.ts": "export function nest(items: number[]): number {\n  let total = 0;\n  for (const item of items) {\n    if (item > 0) {\n      for (const other of items) {\n        if (other > item) {\n          total += other;\n        }\n      }\n    }\n  }\n  return total;\n}\n"
+    "src/nest.ts": "export function nest(values: number[]): number {\n  let total = 0;\n  for (const outer of values) {\n    if (outer > 0) {\n      for (const inner of values) {\n        if (inner > outer) {\n          total += inner;\n        }\n      }\n    }\n  }\n  return total;\n}\n"
    },
    "steps": [
     {

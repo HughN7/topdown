@@ -58,8 +58,14 @@ def _run_mode(
 ) -> int:
     coverage = check_output.coverage_of(session.targets)
     if options.outline:
+        # Legacy parity: outline paths are the scan targets as given (not config-root-relative)
+        labels = tuple(path.as_posix() for path in session.targets.files)
         check_output.emit_outline(
-            session.parsed, coverage, as_json=options.as_json, changed_filter=options.changed_ref
+            session.parsed,
+            labels,
+            coverage,
+            as_json=options.as_json,
+            changed_filter=options.changed_ref,
         )
         return EXIT_OK
     if options.xray:

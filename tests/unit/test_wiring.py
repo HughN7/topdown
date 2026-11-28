@@ -221,7 +221,8 @@ class CliModeTests(unittest.TestCase):
     def test_outline_xray_and_default_envelope(self) -> None:
         with _temp_project(self.FILES) as root:
             outline = json.loads(_run("--outline", "--json", str(root))[1])
-            self.assertEqual(outline[0]["path"], "a.py")
+            # legacy parity: outline labels are the scan targets as given, xray stays root-relative
+            self.assertEqual(outline[0]["path"], f"{Path(root).as_posix()}/a.py")
             xray = json.loads(_run("--xray", "--json", str(root))[1])
             self.assertEqual(xray["files"][0]["path"], "a.py")
             envelope = json.loads(_run("--json", str(root))[1])
