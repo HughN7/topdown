@@ -899,7 +899,7 @@
    "description": "A warn-only finding exits 0; --strict promotes the vague-name warn to block and exits 1.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "a.py": "def f(data):\n    return data\n"
+    "a.py": {"generate": {"header": "def f(data):\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return data\n"}}
    },
    "steps": [
     {

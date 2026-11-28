@@ -11,6 +11,7 @@ from topdown.core.rules.llm03_bindings import (
     collect_callback_bindings,
     collect_module_bindings,
 )
+from topdown.core.rules.llm03_scope import code_line_prefix, vague_scope_exempt
 from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
@@ -42,10 +43,14 @@ def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
             *collect_callback_bindings(block),
         )
     }
+    prefix = code_line_prefix(block)
     hits: list[Violation] = []
     for node, exempt_vague in unique.values():
         name = text_of(block, node)
-        exempt = exempt_vague or (name in VAGUE_NOUNS and _named_after_type(node, name))
+        exempt = exempt_vague or (
+            name in VAGUE_NOUNS
+            and (_named_after_type(node, name) or vague_scope_exempt(block, prefix, node))
+        )
         if _category_of(name, exempt) == category:
             hits.append(_violation(block, line_of(node), name=name, category=category))
     return tuple(hits)

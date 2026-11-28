@@ -175,7 +175,11 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(check_python.check_source(clean_reraise, "s3.py"), [])
 
     def test_vague_nouns_flag_llm03(self) -> None:
-        bad_param = "def process(data: int) -> int:\n    temp = data + 1\n    return temp\n"
+        bad_param = (
+            "def process(data: int) -> int:\n    temp = data + 1\n"
+            + "    _ = 0\n" * 16
+            + "    return temp\n"
+        )
         ok_comp = (
             "def double_values(amounts: list[int]) -> list[int]:\n"
             "    return [item * 2 for item in amounts]\n"
@@ -274,8 +278,7 @@ class TestCheckPython(unittest.TestCase):
     def test_unknown_ignore_rule_id_does_not_act_as_wildcard(self) -> None:
         typo_ignore = (
             '# topdown-ignore(CANON-9, reason="typo rule id")\n'
-            "def process(data: int) -> int:\n"
-            "    return data\n"
+            "def process(data: int) -> int:\n" + "    _ = 0\n" * 16 + "    return data\n"
         )
         self.assertIn("LLM-03", [v.rule for v in check_python.check_source(typo_ignore, "t.py")])
 
@@ -305,7 +308,10 @@ class TestCheckPython(unittest.TestCase):
                 "[thresholds]\nrequire_tier_tags = false\n", encoding="utf-8"
             )
             viol_file = Path(tmp_dir) / "viol.py"
-            viol_file.write_text("def fn(data: int) -> int:\n    return data\n", encoding="utf-8")
+            viol_file.write_text(
+                "def fn(data: int) -> int:\n" + "    _ = 0\n" * 16 + "    return data\n",
+                encoding="utf-8",
+            )
             json_proc = run_cli("--json", str(viol_file), cwd=Path(tmp_dir))
             # Ruling C (Task 0.4): LLM-03 vague-name is warn-level, so warn-only exits 0
             self.assertEqual(json_proc.returncode, 0)
@@ -325,7 +331,11 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(check_python.check_source(in_string, "s.py"), [])
 
     def test_class_methods_are_checked_and_multiline_comprehension_handled(self) -> None:
-        cls_bad = "class Worker:\n    def run(self, data: int) -> int:\n        return data\n"
+        cls_bad = (
+            "class Worker:\n    def run(self, data: int) -> int:\n"
+            + "        _ = 0\n" * 16
+            + "        return data\n"
+        )
         multiline_comp = (
             "def double_all(amounts: list[int]) -> list[int]:\n"
             "    return [\n"
@@ -335,8 +345,7 @@ class TestCheckPython(unittest.TestCase):
         )
         same_line_vague = (
             "def double_all(amounts: list[int]) -> list[int]:\n"
-            "    data = [item * 2 for item in amounts]\n"
-            "    return data\n"
+            "    data = [item * 2 for item in amounts]\n" + "    _ = 0\n" * 16 + "    return data\n"
         )
         self.assertIn("LLM-03", [v.rule for v in check_python.check_source(cls_bad, "c.py")])
         self.assertEqual(check_python.check_source(multiline_comp, "mc.py"), [])

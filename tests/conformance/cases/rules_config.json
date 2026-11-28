@@ -5,7 +5,7 @@
    "id": "cfg-zero-config-default-on",
    "description": "No topdown.toml: every AST rule is ON by default (LLM-03 fires).",
    "files": {
-    "src/names.py": "def run(data: int) -> int:\n    return data\n"
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return data\n"}}
    },
    "steps": [
     {
@@ -88,7 +88,7 @@
    "description": "[rules] \"LLM-03\" = false disables the whole rule family.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n"
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}}
    },
    "steps": [
     {
@@ -106,7 +106,7 @@
    "description": "Disabling LLM-03/single-char keeps LLM-03/vague-name active.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03/single-char\" = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n    return total\n"
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for i in range(data):\n        total += i\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}}
    },
    "steps": [
     {
@@ -284,7 +284,7 @@
    "description": "--config <file> selects an alternate config.",
    "files": {
     "alt.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    return data\n"
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return data\n"}}
    },
    "steps": [
     {

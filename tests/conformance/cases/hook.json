@@ -399,7 +399,7 @@
    "description": "A file whose only findings are warn-level (LLM-03/vague-name) is reported by check with exit 0, while the hook stays silent: exit 0 and no Topdown line on stderr, because warn findings never block an edit.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/w.py": "def f(data): return data\n"
+    "src/w.py": {"generate": {"header": "def f(data):\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return data\n"}}
    },
    "steps": [
     {

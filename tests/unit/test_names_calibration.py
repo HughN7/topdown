@@ -19,7 +19,9 @@ TS_HANDLER = 'const matched = entries.filter((e) => e.value === "search");\n'
 RUST_UPPER_LET = "fn f() {\n    let C = 3;\n    let _ = C;\n}\n"
 RUST_FMT = "impl X {\n    fn fmt(&self, f: &mut Formatter) -> Result {\n        Ok(())\n    }\n}\n"
 SWIFT_DATA_PARAM = "class Sender {\n    func send(data: Data) {}\n}\n"
-SWIFT_OTHER_TYPE = "class Sender {\n    func send(data: Payload) {}\n}\n"
+SWIFT_OTHER_TYPE = (
+    "class Sender {\n    func send(data: Payload) {\n" + "        _ = 0\n" * 16 + "    }\n}\n"
+)
 SWIFT_FOR_TUPLE = (
     "class Table {\n"
     "    func total(rows: [String: Int]) -> Int {\n"
@@ -198,10 +200,14 @@ PY_FOR_ITEM = (
 )
 PY_COMPREHENSION_ITEM = "def run(items):\n    return [item * 2 for item in items]\n"
 PY_MAP_LAMBDA = "def run(items):\n    return list(map(lambda item: item * 2, items))\n"
-PY_SORT_LAMBDA = "def run(items):\n    return sorted(items, key=lambda item: item)\n"
+PY_SORT_LAMBDA = (
+    "def run(items):\n    return sorted(items, key=lambda item: sum([\n"
+    + "        1,\n" * 16
+    + "        item,\n    ]))\n"
+)
 PY_FUNCTION_RESULT = (
     "def run(items):\n    for item in items:\n        print(item)\n"
-    "    result = len(items)\n    return result\n"
+    "    result = len(items)\n" + "    _ = 0\n" * 16 + "    return result\n"
 )
 TS_FOR_OF = (
     "export function run(items: number[]): number {\n"
@@ -224,21 +230,20 @@ TS_FOREACH_FUNCTION = (
 )
 TS_FUNCTION_RESULT = (
     "export function run(items: number[]): number {\n"
-    "  const result = items.length;\n"
-    "  return result;\n"
+    "  const result = items.length;\n" + "  void 0;\n" * 16 + "  return result;\n"
     "}\n"
 )
 TS_MAP_BODY_LOCAL = (
     "export function run(items: number[]): number[] {\n"
     "  return items.map((item) => {\n"
-    "    const result = item * 2;\n"
-    "    return result;\n"
+    "    const result = item * 2;\n" + "    void 0;\n" * 16 + "    return result;\n"
     "  });\n"
     "}\n"
 )
 TS_CALL_ARROW = (
     "export function run(items: number[]): number[] {\n"
-    "  return items.map(wrap((item) => item));\n"
+    "  return items.map(wrap((item) => {\n" + "    void 0;\n" * 16 + "    return item;\n"
+    "  }));\n"
     "}\n"
     "function wrap(fn: (value: number) => number) {\n"
     "  return fn;\n"
@@ -257,7 +262,9 @@ RUST_ITEM_CLOSURE = (
     "fn run(xs: Vec<i32>) -> Vec<i32> {\n    xs.iter().map(|item| item + 1).collect()\n}\n"
 )
 RUST_FUNCTION_RESULT = (
-    "fn run(xs: Vec<i32>) -> i32 {\n    let result = xs.len() as i32;\n    result\n}\n"
+    "fn run(xs: Vec<i32>) -> i32 {\n    let result = xs.len() as i32;\n"
+    + "    let _ = 0;\n" * 16
+    + "    result\n}\n"
 )
 SWIFT_FOR_ITEM = (
     "class Table {\n"
@@ -298,8 +305,7 @@ SWIFT_REDUCE_CLOSURE = (
 SWIFT_FUNCTION_RESULT = (
     "class Doubler {\n"
     "    func run(values: [Int]) -> Int {\n"
-    "        let result = values.count\n"
-    "        return result\n"
+    "        let result = values.count\n" + "        _ = 0\n" * 16 + "        return result\n"
     "    }\n"
     "}\n"
 )
@@ -337,8 +343,7 @@ ZIG_IF_CAPTURE = (
 )
 ZIG_FUNCTION_RESULT = (
     "fn run(items: []const u32) u32 {\n"
-    "    const result: u32 = @intCast(items.len);\n"
-    "    return result;\n"
+    "    const result: u32 = @intCast(items.len);\n" + "    _ = 0;\n" * 16 + "    return result;\n"
     "}\n"
 )
 
@@ -365,8 +370,7 @@ RUST_IF_LET_RESULT = (
     "fn run(stack: Vec<i32>) -> i32 {\n"
     "    let mut total = 0;\n"
     "    if let Some(result) = stack.first() {\n"
-    "        total += *result;\n"
-    "    }\n"
+    "        total += *result;\n" + "        let _ = 0;\n" * 16 + "    }\n"
     "    total\n"
     "}\n"
 )
@@ -402,7 +406,9 @@ GO_RANGE_SINGLE = (
     "}\n"
 )
 GO_FUNCTION_RESULT = (
-    "package main\n\nfunc run(items []int) int {\n\tresult := len(items)\n\treturn result\n}\n"
+    "package main\n\nfunc run(items []int) int {\n\tresult := len(items)\n"
+    + "\t_ = 0\n" * 16
+    + "\treturn result\n}\n"
 )
 
 
