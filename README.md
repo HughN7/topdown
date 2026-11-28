@@ -78,7 +78,7 @@ topdown --receipt src/                              # Deterministic Markdown PR 
 topdown --config topdown.toml src/                  # Adds opt-in cross-file CANON-02 I/O boundary checks
 ```
 
-Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files or zero-supported-file scans . Directory walks automatically skip harness/build directories such as `.claude`, `.cursor`, and `.codex` (alongside `.git`, `node_modules`, `.venv`), while explicit file arguments still scan directly. Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture).
+Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files or zero-supported-file scans. Directory walks automatically skip harness/build directories such as `.claude`, `.cursor`, and `.codex` (alongside `.git`, `node_modules`, `.venv`), while explicit file arguments still scan directly. Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture).
 
 - **Incremental adoption (`--changed` / `--changed=<ref>`):** Scope checks, `--outline`, `--xray`, `--refactor-plan`, or `--receipt` to files changed in git (committed since `<ref>` plus uncommitted/untracked changes; bare `--changed` defaults to `HEAD`) so legacy files stay untouched until edited.
 - **Full-repo refactor planner (`--refactor-plan` / `--refactor-plan --json`):** Builds the intra-repo local-import DAG, flags import cycles via Tarjan SCC (`Cycles:`), sequences files into a leaf-first `[Phase N]` queue, highlights `CC > 10` complexity hotspots (`cc_hotspots`), summarizes X-Ray & `Verification Surface` status, and emits `Phase 3 Dead-Code Verify` commands. See [`guides/full-refactor.md`](guides/full-refactor.md) and [`skills/topdown-refactor/SKILL.md`](skills/topdown-refactor/SKILL.md).
@@ -118,11 +118,11 @@ Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into A
 }
 ```
 
-By default, `topdown hook` checks ancestor directories for `topdown.toml` so globally installed hooks stay silent in repositories without Topdown enabled; pass `topdown hook --always` to enforce everywhere. The hook exits `2` with refactor guidance on violations, append a capped `--outline` summary on `CANON-01` or `LLM-08` failures, and supports `TOPDOWN_LOCK_CONFIGS=1` (off by default) to guard `topdown.toml`, `AGENTS.md`, and `core/`, `languages/`, or `zones/` rule filesand `CLAUDE.md` / `.cursor/rules/topdown.mdc` (`.github/workflows/topdown-escape-hatch.yml` gates rule overrides in PRs via `topdown-override-approved`). Note that `.claude`, `.cursor`, and `.codex` harness directories are excluded during directory walks while explicit file arguments (and single-file hook targets) still scan.
+By default, `topdown hook` checks ancestor directories for `topdown.toml` so globally installed hooks stay silent in repositories without Topdown enabled; pass `topdown hook --always` to enforce everywhere. The hook exits `2` with refactor guidance on violations and appends a capped `--outline` summary on `CANON-01` or `LLM-08` failures. It supports `TOPDOWN_LOCK_CONFIGS=1` (off by default) to guard `topdown.toml`, `AGENTS.md`, `core/`, `languages/`, and `zones/` rule files, plus `CLAUDE.md` and `.cursor/rules/topdown.mdc`; `.github/workflows/topdown-escape-hatch.yml` gates rule overrides in PRs via `topdown-override-approved`. Note that `.claude`, `.cursor`, and `.codex` harness directories are excluded during directory walks while explicit file arguments (and single-file hook targets) still scan.
 
 ## Before vs. After
 
-### Before — Unconstrained Agent Output ([`python_before.py`](examples/fixtures/python_before.py) · 9 violations)
+### Before — Unconstrained Agent Output ([`python_before.py`](examples/fixtures/python_before.py) · 13 violations)
 
 ```python
 def _fmt(val: int) -> str:
@@ -210,8 +210,8 @@ Runs `topdown` against the example pairs in [`examples/fixtures/`](examples/fixt
 
 | Language | Before Violations | After Violations | Delta | Status |
 |---|---:|---:|---:|---|
-| Python | 9 | 0 | -9 | PASS |
-| TypeScript | 4 | 0 | -4 | PASS |
+| Python | 13 | 0 | -13 | PASS |
+| TypeScript | 5 | 0 | -5 | PASS |
 | Rust | 4 | 0 | -4 | PASS |
 
 ## Legacy Codebase Audit, Full Refactor & PR Review
