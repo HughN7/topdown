@@ -1,0 +1,177 @@
+"""CANON-03/escape-bag: untyped map/wildcard types in function parameter and return annotations.
+
+Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any|unknown>`/
+`{ [k: string]: any }`, Rust `serde_json::Value`, Go `any`/`interface{}`/`map[string]any`, Swift
+`[String: Any]`. Allowed: `dict[str, object]`, `TreeSitterNode`-style protocols, `unknown`.
+Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
+boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
+"""
+
+from __future__ import annotations
+
+import re
+
+from topdown.core.config import TopdownConfig
+from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TreeSitterNode, Violation
+from topdown.core.rules.canon03_walk import (
+    NO_OUTCOME,
+    block_functions,
+    is_test_path,
+    iter_nodes,
+    line_of,
+    text_of,
+    violation_at,
+)
+from topdown.core.rules.registry import BlockRule
+
+SPEC = RuleSpec("CANON-03", "escape-bag")
+SERDE_VALUE_IMPORT = re.compile(r"serde_json::(?:Value\b|\{[^}]*\bValue\b)")
+WILDCARD_VALUES = frozenset({"any", "unknown"})
+PY_BARE_MAPS = frozenset({"dict", "Dict"})
+ADVICE = (
+    "-> use a dataclass/TypedDict/interface/struct, or dict[str, object] with explicit narrowing; "
+    'waive boundary decoders with topdown-ignore(CANON-03/escape-bag, reason="...").'
+)
+
+
+# [L0] CANON-03/escape-bag In Non-Test Function Parameter And Return Annotations
+def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    if is_test_path(block):
+        return NO_OUTCOME
+    typed = [
+        (entry.name, type_node)
+        for entry in block_functions(block)
+        for type_node in _signature_types(block, entry.node)
+    ]
+    snippets = [(name, node, _escape_snippet(block, node)) for name, node in typed]
+    found = tuple(
+        _violation(block, node, name=name, snippet=snippet)
+        for name, node, snippet in snippets
+        if snippet
+    )
+    return RuleOutcome(found, frozenset())
+
+
+# [L3] Violation For One Offending Signature Type
+def _violation(
+    block: ParsedBlock, type_node: TreeSitterNode, *, name: str, snippet: str
+) -> Violation:
+    message = f"Untyped escape bag '{snippet}' in the signature of '{name}' {ADVICE}"
+    return violation_at(
+        block, line_of(type_node), SPEC, message=message, confidence="review-candidate"
+    )
+
+
+# [L1] Parameter And Return Type Roots Of One Function Node
+def _signature_types(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
+    roots: list[TreeSitterNode] = []
+    params = fn_node.child_by_field_name("parameters")
+    holders = list(fn_node.named_children) if block.spec.name == "swift" else []
+    holders = holders or ([] if params is None else list(params.named_children))
+    roots.extend(root for holder in holders for root in _param_types(block, holder))
+    ret = _return_type(block, fn_node)
+    return [*roots, *([ret] if ret is not None else [])]
+
+
+# [L2] Declared Type Nodes Of One parameter child
+def _param_types(block: ParsedBlock, param: TreeSitterNode) -> list[TreeSitterNode]:
+    if block.spec.name == "swift":
+        return _swift_param_types(param)
+    declared = param.child_by_field_name("type")
+    return [] if declared is None else [declared]
+
+
+# [L3] Swift parameter: the named child that is not an identifier
+def _swift_param_types(param: TreeSitterNode) -> list[TreeSitterNode]:
+    if param.type != "parameter":
+        return []
+    return [kid for kid in param.named_children if kid.type != "simple_identifier"][-1:]
+
+
+# [L3] Return type node (Swift: the named child right after `->`)
+def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode | None:
+    if block.spec.name != "swift":
+        return fn_node.child_by_field_name("return_type") or fn_node.child_by_field_name("result")
+    kids = list(fn_node.children)
+    for index, kid in enumerate(kids[:-1]):
+        if kid.type == "->" and kids[index + 1].is_named:
+            return kids[index + 1]
+    return None
+
+
+# [L1] Source text of the first escape-bag construct inside a type root, else None
+def _escape_snippet(block: ParsedBlock, type_node: TreeSitterNode) -> str | None:
+    detector = _DETECTORS.get(block.spec.name)
+    if detector is None:
+        return None
+    for node in iter_nodes(type_node):
+        if detector(block, node):
+            return text_of(block, node)
+    return None
+
+
+# [L2] Python: Any, typing.Any, or a bare dict/Dict (not the base of a subscript)
+def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if node.type != "identifier":
+        return False
+    name = text_of(block, node)
+    if name == "Any":
+        return True
+    parent = node.parent
+    owner = parent.parent if parent is not None and parent.type == "attribute" else parent
+    is_base = owner is not None and owner.type in {"generic_type", "subscript"}
+    return name in PY_BARE_MAPS and not is_base
+
+
+# [L2] TS: any, Record<string, any|unknown>, or an index signature valued any/unknown
+def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if node.type == "predefined_type":
+        return text_of(block, node) == "any"
+    if node.type == "index_signature":
+        value = node.child_by_field_name("type")
+        return value is not None and text_of(block, value).lstrip(": ") in WILDCARD_VALUES
+    if node.type != "generic_type":
+        return False
+    name = node.child_by_field_name("name")
+    args = node.child_by_field_name("type_arguments")
+    if name is None or args is None or text_of(block, name) != "Record":
+        return False
+    parts = args.named_children
+    return len(parts) == 2 and text_of(block, parts[1]) in WILDCARD_VALUES
+
+
+# [L2] Rust: serde_json::Value (qualified, or bare `Value` when imported from serde_json)
+def _is_rust_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if node.type == "scoped_type_identifier":
+        return text_of(block, node).replace(" ", "") == "serde_json::Value"
+    if node.type != "type_identifier" or text_of(block, node) != "Value":
+        return False
+    if node.parent is not None and node.parent.type == "scoped_type_identifier":
+        return False
+    return any(SERDE_VALUE_IMPORT.search(text) for _, text in block.imports)
+
+
+# [L2] Go: any, interface{}
+def _is_go_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if node.type == "type_identifier":
+        return text_of(block, node) == "any"
+    return node.type == "interface_type" and "".join(text_of(block, node).split()) == "interface{}"
+
+
+# [L2] Swift: [String: Any] dictionary types
+def _is_swift_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if node.type != "dictionary_type" or not node.named_children:
+        return False
+    return text_of(block, node.named_children[-1]) in {"Any", "AnyObject"}
+
+
+_DETECTORS = {
+    "python": _is_python_escape,
+    "typescript": _is_ts_escape,
+    "tsx": _is_ts_escape,
+    "rust": _is_rust_escape,
+    "go": _is_go_escape,
+    "swift": _is_swift_escape,
+}
+
+BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(SPEC, check_escape_bag),)
