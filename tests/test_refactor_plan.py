@@ -267,7 +267,7 @@ class TestRefactorPlan(unittest.TestCase):
                     "--json",
                     str(root),
                 ],
-                cwd=str(ROOT_DIR),
+                cwd=str(root),
                 capture_output=True,
                 text=True,
             )
@@ -295,7 +295,7 @@ class TestRefactorPlan(unittest.TestCase):
                     "--json",
                     str(root),
                 ],
-                cwd=str(ROOT_DIR),
+                cwd=str(root),
                 capture_output=True,
                 text=True,
             )

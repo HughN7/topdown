@@ -1,0 +1,362 @@
+{
+ "suite": "hook",
+ "cases": [
+  {
+   "id": "hook-payload-shapes-block-on-violation",
+   "description": "A violating edit blocks (exit 2) with a path:line report on stderr for the Claude (tool_input.file_path), Cursor (top-level file_path) and Antigravity (toolCall.args.TargetFile) payload shapes.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n",
+    "src/clean.py": "def total(count: int) -> int:\n    return count\n",
+    "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
+    "CLAUDE.md": "# agents\n",
+    "core/base.md": "# rules\n",
+    "docs/core/base.md": "# docs\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/v.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "Topdown violations in",
+      "src/v.py:1",
+      "LLM-03/single-char"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"file_path\": \"{root}/src/v.py\"}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "Topdown violations in",
+      "src/v.py:1",
+      "LLM-03/single-char"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"toolCall\": {\"name\": \"edit\", \"args\": {\"TargetFile\": \"{root}/src/v.py\"}}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "Topdown violations in",
+      "src/v.py:1",
+      "LLM-03/single-char"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-clean-edit-and-hook-event-reply",
+   "description": "A clean edit exits 0; payloads carrying hookEventName get the `{}` reply on stdout, others stay silent.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n",
+    "src/clean.py": "def total(count: int) -> int:\n    return count\n",
+    "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
+    "CLAUDE.md": "# agents\n",
+    "core/base.md": "# rules\n",
+    "docs/core/base.md": "# docs\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"hookEventName\": \"PostToolUse\", \"tool_input\": {\"file_path\": \"{root}/src/clean.py\"}}",
+     "exit_code": 0,
+     "stdout_regex": [
+      "^\\{\\}$"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/clean.py\"}}",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{}"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"hookEventName\": \"PostToolUse\", \"tool_input\": {\"file_path\": \"{root}/docs/core/base.md\"}}",
+     "exit_code": 0,
+     "stdout_regex": [
+      "^\\{\\}$"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-malformed-or-pathless-payload-is-silent",
+   "description": "Garbage, empty, non-object and path-less stdin payloads never block and print nothing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n",
+    "src/clean.py": "def total(count: int) -> int:\n    return count\n",
+    "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
+    "CLAUDE.md": "# agents\n",
+    "core/base.md": "# rules\n",
+    "docs/core/base.md": "# docs\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "not json",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "[1, 2]",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {}}",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/missing.py\"}}",
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "{"
+     ],
+     "stderr_not_contains": [
+      "Topdown"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-without-config-is-silent-unless-always",
+   "description": "Without any topdown.toml the hook skips silently (exit 0); --always runs the checks anyway (exit 2 on violations).",
+   "files": {
+    "src/v.py": "def f(i):\n    return i\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/v.py\"}}",
+     "exit_code": 0,
+     "stderr_not_contains": [
+      "Topdown violations"
+     ]
+    },
+    {
+     "argv": [
+      "hook",
+      "--always"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/v.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "Topdown violations in",
+      "src/v.py:1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-llm08-and-canon01-reports-include-module-outline",
+   "description": "LLM-08 duplicate-leaf violations print the capped violation list followed by a 'Module outline:' block.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n",
+    "src/clean.py": "def total(count: int) -> int:\n    return count\n",
+    "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
+    "CLAUDE.md": "# agents\n",
+    "core/base.md": "# rules\n",
+    "docs/core/base.md": "# docs\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/dup.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "LLM-08/duplicate-leaf",
+      "Module outline:",
+      "format_cents"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-config-lock-blocks-config-and-docs-edits",
+   "description": "With TOPDOWN_LOCK_CONFIGS=1 edits to topdown.toml, root CLAUDE.md and root core/languages/zones markdown are refused (exit 2); nested docs/core/*.md and ordinary source stay allowed; without the env var nothing is refused.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n",
+    "src/clean.py": "def total(count: int) -> int:\n    return count\n",
+    "src/dup.py": "def format_cents(amount: int) -> str:\n    sign = \"-\" if amount < 0 else \"\"\n    magnitude = abs(amount)\n    whole = magnitude // 100\n    frac = magnitude % 100\n    text = f\"{whole:,}.{frac:02d}\"\n    return f\"{sign}${text}\"\n\n\ndef format_money(value: int) -> str:\n    marker = \"-\" if value < 0 else \"\"\n    size = abs(value)\n    major = size // 100\n    minor = size % 100\n    label = f\"{major:,}.{minor:02d}\"\n    return f\"{marker}${label}\"\n",
+    "CLAUDE.md": "# agents\n",
+    "core/base.md": "# rules\n",
+    "docs/core/base.md": "# docs\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/topdown.toml\"}}",
+     "exit_code": 2,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "stderr_contains": [
+      "config lock",
+      "topdown.toml"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/CLAUDE.md\"}}",
+     "exit_code": 2,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "stderr_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/core/base.md\"}}",
+     "exit_code": 2,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "stderr_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/docs/core/base.md\"}}",
+     "exit_code": 0,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "stderr_not_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/clean.py\"}}",
+     "exit_code": 0,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "stderr_not_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/v.py\"}}",
+     "exit_code": 2,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "stderr_contains": [
+      "LLM-03"
+     ],
+     "stderr_not_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/topdown.toml\"}}",
+     "exit_code": 0,
+     "stderr_not_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/topdown.toml\"}}",
+     "exit_code": 0,
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "0"
+     },
+     "stderr_not_contains": [
+      "config lock"
+     ]
+    }
+   ]
+  }
+ ]
+}

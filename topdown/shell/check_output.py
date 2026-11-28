@@ -12,7 +12,10 @@ from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.coverage import CoverageStats, format_coverage_summary
 from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.xray import format_xray_text, xray_payload
+from topdown.core.specs import is_svelte_path
 from topdown.shell.discovery import ScanTargets
+
+SYNTAX_ERROR_SCOPE = "syntax-error"
 
 
 # [L0] Print Violations As Text (stdout) With A Coverage Summary (stderr) Or As A JSON Envelope
@@ -23,10 +26,12 @@ def emit_violations(
     as_json: bool,
     changed_filter: str | None = None,
     baseline_suppressed: int | None = None,
+    parse_errors: Sequence[str] = (),
 ) -> None:
     if as_json:
         envelope = _envelope(coverage, changed_filter, baseline_suppressed)
         envelope["violations"] = violation_rows(violations)
+        envelope["parse_errors"] = list(parse_errors)
         typer.echo(json.dumps(envelope, indent=2))
         return
     for entry in violations:
@@ -79,12 +84,17 @@ def emit_xray(
     typer.echo(format_coverage_summary(coverage, changed_filter=changed_filter), err=True)
 
 
-# [L3] Coverage Counts From The Discovered Scan Targets
-def coverage_of(targets: ScanTargets) -> CoverageStats:
+# [L3] Coverage Counts From The Scan Targets; Files With Parse Errors Count As Partial
+def coverage_of(targets: ScanTargets, parsed: Sequence[ParsedFile] = ()) -> CoverageStats:
+    resolved = {str(path.resolve()) for path in targets.files}
+    failed = [item for item in parsed if item.parse_errors and item.abs_path_str in resolved]
+    scopes = (*targets.partial_scopes, SYNTAX_ERROR_SCOPE) if failed else targets.partial_scopes
+    # Svelte files are already counted as partial (script-only); count each file once
+    extra = sum(1 for entry in failed if not is_svelte_path(entry.rel_posix_path))
     return CoverageStats(
         files_checked=len(targets.files),
-        files_partial=targets.partial_files,
-        partial_scopes=targets.partial_scopes,
+        files_partial=targets.partial_files + extra,
+        partial_scopes=scopes,
         files_excluded=targets.excluded_count,
         files_unsupported=targets.unsupported_files,
         unsupported_extensions=targets.unsupported_extensions,

@@ -231,6 +231,28 @@
      ]
     }
    ]
+  },
+  {
+   "id": "init-no-hooks-and-no-skills-conflict-exit-2",
+   "description": "`init --yes --no-hooks --no-skills` has nothing to do: exit 2 with a clear stderr message.",
+   "files": {
+    "src/a.py": "def total(count: int) -> int:\n    return count\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-skills"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "--no-hooks",
+      "--no-skills"
+     ]
+    }
+   ]
   }
  ]
 }

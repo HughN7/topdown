@@ -290,6 +290,54 @@
      ]
     }
    ]
+  },
+  {
+   "id": "go-waiver-header-suppresses-and-unwaived-reports",
+   "description": "A `// topdown-ignore(RULE, reason=...)` line comment above a Go function suppresses that rule; the identical unwaived function is reported.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waived.go": "package a\n\n// topdown-ignore(LLM-03, reason=\"legacy\")\nfunc Waived(i int) int {\n\treturn i\n}\n",
+    "src/plain.go": "package a\n\nfunc Plain(i int) int {\n\treturn i\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 1,
+     "paths_exact": [
+      "src/plain.go"
+     ],
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-waiver-header-suppresses-and-unwaived-reports",
+   "description": "A `// topdown-ignore(RULE, reason=...)` line comment above a Swift function suppresses that rule; the identical unwaived function is reported.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waived.swift": "// topdown-ignore(LLM-03, reason=\"legacy\")\nfunc waived(i: Int) -> Int {\n    return i\n}\n",
+    "src/plain.swift": "func plain(i: Int) -> Int {\n    return i\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 1,
+     "paths_exact": [
+      "src/plain.swift"
+     ],
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
   }
  ]
 }

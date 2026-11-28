@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import tempfile
 import unittest
@@ -107,7 +108,8 @@ class ChangedFlagAndGitTests(unittest.TestCase):
             self._git(tmp, "add", ".")
             self._git(tmp, "commit", "-q", "-m", "init")
             (root / "new.py").write_text(SIMPLE, encoding="utf-8")
-            session, err = runner.scan_paths((tmp,), changed_ref="HEAD")
+            with contextlib.chdir(tmp):  # zero-config path base is the CWD
+                session, err = runner.scan_paths((tmp,), changed_ref="HEAD")
             self.assertIsNone(err)
             assert session is not None
             self.assertEqual([p.rel_posix_path for p in session.parsed], ["new.py"])

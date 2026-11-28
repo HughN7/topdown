@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -172,9 +173,11 @@ class BuilderTests(unittest.TestCase):
 
     def test_svelte_malformed_reports_parse_error_without_raising(self) -> None:
         parsed = _build("<script>\n  function (\n</script>\n", "Bad.svelte")
-        self.assertEqual(parsed.blocks, ())
+        # Unified: a script syntax error keeps the partial block and reports the diagnostic
+        self.assertEqual(len(parsed.blocks), 1)
         self.assertEqual(len(parsed.parse_errors), 1)
-        self.assertIn("Bad.svelte", parsed.parse_errors[0])
+        self.assertIn("Bad.svelte:2", parsed.parse_errors[0])
+        self.assertIn("syntax error", parsed.parse_errors[0])
 
     def test_unsupported_extension_has_no_blocks(self) -> None:
         parsed = _build("hello", "notes.txt")
@@ -283,7 +286,8 @@ class RunnerAndCliTests(unittest.TestCase):
             (root / "node_modules").mkdir()
             (root / "node_modules" / "x.js").write_text("function a() {}\n", encoding="utf-8")
             (root / "a.py").write_text("def a() -> int:\n    return 1\n", encoding="utf-8")
-            session, err = runner.scan_paths((str(root),))
+            with contextlib.chdir(root):  # zero-config path base is the CWD
+                session, err = runner.scan_paths((str(root),))
             self.assertIsNone(err)
             assert session is not None
             self.assertEqual([p.rel_posix_path for p in session.parsed], ["a.py"])

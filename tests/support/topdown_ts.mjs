@@ -37,7 +37,9 @@ function check(source, filePath, disabled) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, source, "utf8");
     const proc = runTopdown(["--json", relPath], dir);
-    if (proc.status !== 0 && proc.status !== 1) {
+    // exit 2 with only syntax-error diagnostics still yields a report (partial tree was scanned)
+    const syntaxOnly = proc.status === 2 && /syntax error in/.test(proc.stderr);
+    if (proc.status !== 0 && proc.status !== 1 && !syntaxOnly) {
       throw new Error(`topdown exited ${proc.status}: ${proc.stderr}`);
     }
     return JSON.parse(proc.stdout).violations;

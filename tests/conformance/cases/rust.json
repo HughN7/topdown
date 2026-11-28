@@ -262,6 +262,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "rs-llm02-default-fallback",
+   "description": "LLM-02/default-fallback: unwrap_or_default() in non-test Rust is a review candidate.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lib.rs": "pub fn run(name: Option<String>) -> String {\n    name.unwrap_or_default()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/lib.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/default-fallback"
+     ]
+    }
+   ]
   }
  ]
 }

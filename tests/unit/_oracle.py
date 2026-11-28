@@ -20,7 +20,8 @@ NO_TIER_TAGS_TOML = "[thresholds]\nrequire_tier_tags = false\n"
 
 def parse(source: str, path: str) -> ParsedFile:
     parsed = build_parsed_file(source, path, "/repo/" + path)
-    assert not parsed.parse_errors, parsed.parse_errors
+    fatal = [msg for msg in parsed.parse_errors if "syntax error" not in msg]
+    assert not fatal, fatal  # syntax-error diagnostics keep a partial tree the rules still scan
     return parsed
 
 

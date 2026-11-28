@@ -411,6 +411,30 @@
      ]
     }
    ]
+  },
+  {
+   "id": "ts-waiver-header-suppresses-and-unwaived-reports",
+   "description": "A `// topdown-ignore(RULE, reason=...)` line comment above a TypeScript function suppresses that rule; the identical unwaived function is reported.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waived.ts": "// topdown-ignore(LLM-03, reason=\"legacy\")\nexport function waived(i: number): number {\n  return i;\n}\n",
+    "src/plain.ts": "export function plain(i: number): number {\n  return i;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 1,
+     "paths_exact": [
+      "src/plain.ts"
+     ],
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
   }
  ]
 }

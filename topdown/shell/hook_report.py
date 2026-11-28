@@ -28,9 +28,11 @@ def analyze_and_report(
     try:
         source = target.read_text(encoding="utf-8")
         parsed = build_parsed_file(source, rel_posix, str(target))
-        if parsed.parse_errors:
+        if parsed.parse_errors and not parsed.blocks:
             print(f"Topdown hook skipped ({target}): {parsed.parse_errors[0]}", file=sys.stderr)
             return 0
+        for note in parsed.parse_errors:
+            print(f"Topdown hook: {note}", file=sys.stderr)
         found = evaluate_parsed_file(
             parsed, config, block_rules=rule_sets[0], file_rules=rule_sets[1]
         )

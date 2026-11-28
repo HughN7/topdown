@@ -50,7 +50,7 @@ def _build_plain_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
     block, error = _build_block(BlockInput(source, rel_posix_path, spec, None, ""))
     if block is None:
         return (), (error or f"{rel_posix_path}: parse failed.",)
-    return (block,), ()
+    return (block,), (error,) if error else ()
 
 
 # [L1] One Block Per Svelte Script, Each With Its Markup And Sibling Text
@@ -61,6 +61,7 @@ def _build_svelte_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
         return (), (str(exc),)
     scripts = component.blocks
     built: list[ParsedBlock] = []
+    notes: list[str] = []
     for idx, script in enumerate(scripts):
         spec = spec_for_language(script.lang)
         if spec is None:
@@ -72,10 +73,11 @@ def _build_svelte_blocks(source: str, rel_posix_path: str) -> BlocksAndErrors:
         if block is None:
             return (), (error or f"{rel_posix_path}: Svelte script could not be parsed.",)
         built.append(block)
-    return tuple(built), ()
+        notes.extend((error,) if error else ())
+    return tuple(built), tuple(notes)
 
 
-# [L2] Parse One Source Text And Assemble Its ParsedBlock
+# [L2] Parse One Source Text; A Syntax Error Keeps The Partial Block And Adds A Diagnostic
 def _build_block(request: BlockInput) -> tuple[ParsedBlock | None, str | None]:
     file_path, spec = request.file_path, request.spec
     parser, err = get_language_parser(spec.name)
@@ -83,11 +85,14 @@ def _build_block(request: BlockInput) -> tuple[ParsedBlock | None, str | None]:
         return None, f"{file_path}: {err}"
     source_bytes = request.source.encode("utf-8")
     root = parser.parse(source_bytes).root_node
-    if request.script_kind is not None and root.has_error:
-        line = find_first_error_line(root)
-        return None, f"{file_path}:{line}: Syntax error in Svelte {spec.name} script."
     block = _assemble_block(request, source_bytes, root)
-    return block, None
+    if not root.has_error:
+        return block, None
+    line = find_first_error_line(root)
+    return (
+        block,
+        f"{file_path}:{line}: syntax error in {spec.name} source; rules ran on partial tree",
+    )
 
 
 # [L3] Assemble Every Per-Block Fact From One Parsed Tree

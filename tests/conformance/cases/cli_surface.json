@@ -395,12 +395,12 @@
    ]
   },
   {
-   "id": "cli-svelte-parse-error-aborts-run",
-   "description": "A malformed Svelte file aborts every mode with exit 2 and a path:line message; no violations from other files are printed (legacy parity).",
+   "id": "cli-svelte-malformed-markup-exit-2-scans-rest",
+   "description": "A malformed Svelte file never yields a green run: it is reported as path:line on stderr (exit 2) while every other file is still scanned and its violations printed (unified with other languages; reverses the earlier abort-everything behavior).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.svelte": "<script>\nlet x = 1;\n</script>\n<div>{#if}</div>\n",
-    "src/v.py": "def g(data: int) -> int:\n    return data\n"
+    "src/v.py": "def g(i):\n    return i\n"
    },
    "steps": [
     {
@@ -408,12 +408,12 @@
       "src"
      ],
      "exit_code": 2,
-     "stdout_not_contains": [
-      "LLM-03",
-      "v.py"
+     "stdout_contains": [
+      "src/v.py:1",
+      "LLM-03"
      ],
      "stderr_contains": [
-      "bad.svelte:4"
+      "src/bad.svelte:4"
      ]
     },
     {
@@ -422,13 +422,27 @@
       "src"
      ],
      "exit_code": 2,
-     "stdout_not_contains": [
-      "backend",
-      "violations"
-     ],
      "stderr_contains": [
       "Malformed Svelte"
-     ]
+     ],
+     "violations": [
+      {
+       "path": "src/v.py",
+       "line": 1,
+       "rule": "LLM-03"
+      }
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.svelte:4:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
     },
     {
      "argv": [
@@ -436,22 +450,278 @@
       "src"
      ],
      "exit_code": 2,
-     "stdout_not_contains": [
-      "v.py"
+     "stdout_contains": [
+      "src/v.py"
      ],
      "stderr_contains": [
-      "bad.svelte:4"
+      "src/bad.svelte:4"
      ]
     }
    ]
   },
   {
-   "id": "cli-python-syntax-error-keeps-other-violations",
-   "description": "A tree-sitter syntax error in one file is not fatal: violations from other files are still reported with exit 1 (legacy parity).",
+   "id": "cli-python-syntax-error-exit-2-keeps-other-violations",
+   "description": "A tree-sitter syntax error in one file is reported (path:line, syntax-error partial scope) and forces exit 2, while violations from other files are still printed; exit 2 outranks exit 1 in every mode.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bad.py": "def broken(:\n",
-    "src/v.py": "def g(data: int) -> int:\n    return data\n"
+    "src/v.py": "def g(i):\n    return i\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.py:1",
+      "syntax error"
+     ],
+     "violations": [
+      {
+       "path": "src/v.py",
+       "rule": "LLM-03"
+      }
+     ],
+     "paths_exact": [
+      "src/v.py"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.py:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_contains": [
+      "src/v.py:1"
+     ],
+     "stderr_contains": [
+      "1 partial: syntax-error"
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.py:1"
+     ]
+    },
+    {
+     "argv": [
+      "--xray",
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.py:1"
+     ]
+    },
+    {
+     "argv": [
+      "--refactor-plan",
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.py:1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-syntax-error-is-never-green-every-language",
+   "description": "Every language family (Python, TS, JS, Rust, Go, Swift, Svelte script) reports a syntax error as a parse-error diagnostic with path:line, counts the file as partial under the syntax-error scope and exits 2 (never 0 with '0 violations').",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bad.py": "def f(:\n",
+    "src/bad.ts": "function f( {\n",
+    "src/bad.js": "function f( {\n",
+    "src/bad.rs": "fn f( {\n",
+    "src/bad.go": "func f( {\n",
+    "src/bad.swift": "func f( {\n",
+    "src/bad_script.svelte": "<script lang=\"ts\">\nlet x = ;(\n</script>\n<p>hi</p>\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src/bad.py"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.py:1",
+      "syntax error in python"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.py:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/bad.ts"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.ts:1",
+      "syntax error in typescript"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.ts:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/bad.js"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.js:1",
+      "syntax error in javascript"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.js:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/bad.rs"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.rs:1",
+      "syntax error in rust"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.rs:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/bad.go"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.go:1",
+      "syntax error in go"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.go:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/bad.swift"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad.swift:1",
+      "syntax error in swift"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad\\.swift:1:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src/bad_script.svelte"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/bad_script.svelte:2",
+      "syntax error"
+     ],
+     "json": {
+      "parse_errors": [
+       "~re:src/bad_script\\.svelte:2:"
+      ],
+      "coverage": {
+       "files_partial": 1,
+       "partial_scopes": [
+        "syntax-error"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "cli-zero-config-paths-are-cwd-relative",
+   "description": "With no topdown.toml the path base is the current directory in every mode: violation, outline and receipt paths read src/a.py regardless of which argument comes first.",
+   "files": {
+    "src/a.py": "def f(i):\n    return i\n",
+    "other/o.py": "def f(i):\n    return i\n"
    },
    "steps": [
     {
@@ -462,9 +732,161 @@
      "exit_code": 1,
      "violations": [
       {
-       "path": "src/v.py",
+       "path": "src/a.py",
+       "line": 1,
        "rule": "LLM-03"
       }
+     ],
+     "paths_exact": [
+      "src/a.py"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "src",
+      "other"
+     ],
+     "exit_code": 1,
+     "paths_exact": [
+      "src/a.py",
+      "other/o.py"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "other",
+      "src"
+     ],
+     "exit_code": 1,
+     "paths_exact": [
+      "src/a.py",
+      "other/o.py"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "./src/a.py"
+     ],
+     "exit_code": 1,
+     "paths_exact": [
+      "src/a.py"
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "json": [
+      {
+       "path": "src/a.py"
+      }
+     ]
+    },
+    {
+     "argv": [
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 1,
+     "stdout_contains": [
+      "- src/a.py:1:"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cli-zero-config-baseline-independent-of-arguments",
+   "description": "A baseline written from one argument set suppresses the same findings when read with a different argument set (keys use the single CWD-relative path base).",
+   "files": {
+    "src/a.py": "def f(i):\n    return i\n",
+    "other/o.py": "def f(i):\n    return i\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "b.json",
+      "."
+     ],
+     "exit_code": 0,
+     "file_contains": {
+      "b.json": [
+       "src/a.py",
+       "other/o.py"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--baseline",
+      "b.json",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "violation_count": 0,
+     "json": {
+      "baseline_suppressed": 1
+     }
+    },
+    {
+     "argv": [
+      "--baseline",
+      "b.json",
+      "--json",
+      "other",
+      "src"
+     ],
+     "exit_code": 0,
+     "violation_count": 0,
+     "json": {
+      "baseline_suppressed": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "cli-multiple-config-roots-warns",
+   "description": "Targets that resolve to different topdown.toml roots produce a stderr warning; the first path's root governs every path label (paths outside it use ../).",
+   "files": {
+    "a/topdown.toml": "require_tier_tags = false\n",
+    "a/x.py": "def f(i):\n    return i\n",
+    "b/topdown.toml": "require_tier_tags = false\n",
+    "b/y.py": "def f(i):\n    return i\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "a",
+      "b"
+     ],
+     "exit_code": 1,
+     "stderr_contains": [
+      "different topdown.toml roots"
+     ],
+     "paths_exact": [
+      "x.py",
+      "../b/y.py"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "a"
+     ],
+     "exit_code": 1,
+     "stderr_not_contains": [
+      "different topdown.toml roots"
+     ],
+     "paths_exact": [
+      "x.py"
      ]
     }
    ]

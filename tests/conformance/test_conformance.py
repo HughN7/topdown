@@ -13,13 +13,19 @@ Case schema (all keys optional unless stated):
   id, description, files{relpath: str | {"generate": {header, line, count, footer}}}, steps[]
 Step keys:
   argv[]                       CLI arguments after the program name
+  stdin                        text piped to the process (e.g. a hook payload; "{root}" expands to
+                               the project directory)
+  env{}                        extra environment variables for this step (e.g. TOPDOWN_LOCK_CONFIGS)
+  stderr_not_contains[]        substrings stderr must not contain
   git[] / write_files{}        non-CLI steps (run git in the project / write or overwrite files)
   exit_code, exit_code_in[]    exact / allowed process exit codes
   stdout_contains[], stdout_not_contains[], stderr_contains[]
   stdout_regex[], output_regex[]   regexes searched in stdout / stdout+stderr
   json                         subset-matched against parsed stdout (dict keys, list elements as an
                                ordered subsequence, "~re:<pattern>" string = regex search)
-  violations[]                 each {path, line?, rule, category?, message_contains?} present
+  violations[]                 each {path, line?, rule, category?, message_contains?} present;
+                               paths match EXACTLY after POSIX normalization (no suffix leniency;
+                               add "path_suffix": true to a single entry to opt in)
   rules_exact[]                exact set of "RULE" / "RULE/category" labels reported
   paths_exact[], violation_count, violations_sorted, violation_keys[], repeat_identical
   file_json{path: subset}, file_contains{path: [str]}, file_regex{path: [re]},
@@ -68,7 +74,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
     }
 )  # fmt: skip
 # Labels no fixture can reach with a plain default-config scan (documented, not silently skipped).
-UNREACHED_LABELS_ALLOWED: frozenset[str] = frozenset({"LLM-02/default-fallback"})
+UNREACHED_LABELS_ALLOWED: frozenset[str] = frozenset()
 LANGUAGE_EXTENSIONS: dict[str, str] = {
     "python": ".py", "typescript": ".ts", "javascript": ".js",
     "svelte": ".svelte", "rust": ".rs", "go": ".go", "swift": ".swift",
@@ -77,7 +83,7 @@ REQUIRED_FLAGS: tuple[str, ...] = (
     "--outline", "--xray", "--receipt", "--baseline", "--write-baseline",
     "--refactor-plan", "--changed", "--json", "--config",
 )  # fmt: skip
-REQUIRED_SUBCOMMANDS: tuple[str, ...] = ("config", "init", "doctor")
+REQUIRED_SUBCOMMANDS: tuple[str, ...] = ("config", "init", "doctor", "hook")
 
 
 # ---------------------------------------------------------------- command + project plumbing
@@ -104,8 +110,10 @@ def write_files(project: Path, files: dict[str, object]) -> None:
             handle.write(materialize(content))
 
 
-def subprocess_env() -> dict[str, str]:
+def subprocess_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ)
+    env.pop("TOPDOWN_LOCK_CONFIGS", None)
+    env.update(extra or {})
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{ROOT_DIR}{os.pathsep}{existing}" if existing else str(ROOT_DIR)
     env["PYTHONIOENCODING"] = "utf-8"
@@ -126,11 +134,13 @@ class RunResult:
         )
 
 
-def run_process(argv: list[str], project: Path) -> RunResult:
+def run_process(argv: list[str], project: Path, step: dict[str, object] | None = None) -> RunResult:
+    step = step or {}
+    stdin_text = str(step["stdin"]).replace("{root}", project.as_posix()) if "stdin" in step else ""
     try:
         proc = subprocess.run(
-            argv, cwd=project, env=subprocess_env(), capture_output=True,
-            timeout=STEP_TIMEOUT_SECONDS, check=False,
+            argv, cwd=project, env=subprocess_env(step.get("env")), capture_output=True,
+            input=stdin_text.encode("utf-8"), timeout=STEP_TIMEOUT_SECONDS, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
         return RunResult(None, "", "", f"TIMEOUT after {STEP_TIMEOUT_SECONDS}s")
@@ -146,13 +156,10 @@ def norm_path(raw: object) -> str:
     return text[2:] if text.startswith("./") else text
 
 
-def path_matches(actual: object, expected: str) -> bool:
+def path_matches(actual: object, expected: str, *, suffix: bool = False) -> bool:
+    """Exact match after POSIX normalization; `suffix=True` (opt-in) allows an `endswith` tail."""
     actual_norm, expected_norm = norm_path(actual), norm_path(expected)
-    return (
-        actual_norm == expected_norm
-        or actual_norm.endswith("/" + expected_norm)
-        or expected_norm.endswith("/" + actual_norm)
-    )
+    return actual_norm == expected_norm or (suffix and actual_norm.endswith("/" + expected_norm))
 
 
 def json_subset(expected: object, actual: object, where: str = "$") -> list[str]:
@@ -225,7 +232,9 @@ def label_of(row: dict[str, object]) -> str:
 
 # ---------------------------------------------------------------- violation assertions
 def violation_matches(row: dict[str, object], want: dict[str, object]) -> bool:
-    if not path_matches(row.get("path", ""), str(want["path"])):
+    if not path_matches(
+        row.get("path", ""), str(want["path"]), suffix=bool(want.get("path_suffix"))
+    ):
         return False
     if want.get("line") is not None and row.get("line") != want["line"]:
         return False
@@ -308,6 +317,9 @@ def check_substrings(step: dict[str, object], result: RunResult) -> list[str]:
     for needle in step.get("stderr_contains", []):
         if needle.lower() not in result.stderr.lower():
             problems.append(f"stderr lacks {needle!r} (case-insensitive)")
+    for needle in step.get("stderr_not_contains", []):
+        if needle.lower() in result.stderr.lower():
+            problems.append(f"stderr unexpectedly contains {needle!r}")
     return problems
 
 
@@ -398,7 +410,7 @@ def check_cli_step(step: dict[str, object], project: Path, result: RunResult) ->
             )
     problems.extend(check_files(step, project))
     if step.get("repeat_identical") and result.returncode is not None:
-        again = run_process([*command_prefix(), *step["argv"]], project)
+        again = run_process([*command_prefix(), *step["argv"]], project, step)
         if (again.returncode, again.stdout) != (result.returncode, result.stdout):
             problems.append("output is not deterministic across two identical runs")
     return problems
@@ -415,7 +427,7 @@ def execute_step(step: dict[str, object], project: Path) -> tuple[list[str], str
         return (
             [f"git {' '.join(step['git'])} failed: {result.transcript()}"] if failed else []
         ), f"git {' '.join(step['git'])}"
-    result = run_process([*command_prefix(), *step["argv"]], project)
+    result = run_process([*command_prefix(), *step["argv"]], project, step)
     problems = check_cli_step(step, project, result)
     label = f"topdown {' '.join(step['argv'])}"
     return ([*problems, "  actual run -> " + result.transcript()] if problems else []), label

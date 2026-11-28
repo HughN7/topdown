@@ -269,7 +269,7 @@ class TestBaselineRatchet(unittest.TestCase):
                     "--json",
                     str(src),
                 ],
-                cwd=str(ROOT_DIR),
+                cwd=str(root),  # zero-config keys are CWD-relative, so read from the same CWD
                 capture_output=True,
                 text=True,
             )

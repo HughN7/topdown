@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ __all__ = [
     "evaluate_session",
     "find_config_path",
     "load_effective_config",
+    "relative_posix",
     "scan_paths",
 ]
 
@@ -40,6 +42,7 @@ class ScanSession:
     targets: ScanTargets
     parsed: tuple[ParsedFile, ...]
     changed_ref: str | None = None
+    warnings: tuple[str, ...] = ()
 
     @property
     def parse_errors(self) -> tuple[str, ...]:
@@ -69,7 +72,8 @@ def scan_paths(
     if changed_error is not None:
         return None, changed_error
     parsed = tuple(_parse_file(path, config_root) for path in targets.files)
-    return ScanSession(config, config_root, targets, parsed, changed_ref), None
+    warnings = _root_warnings(raw_paths, config_root, config_path)
+    return ScanSession(config, config_root, targets, parsed, changed_ref, warnings), None
 
 
 # [L3] Run The Rule Registry Over Every Cached ParsedFile
@@ -91,13 +95,31 @@ def load_effective_config(
         ), f"Config file not found: {explicit_config}"
     config_path = explicit_config if explicit_config is not None else find_config_path(start)
     if config_path is None:
-        return load_config_from_toml(None, start.as_posix())
+        return load_config_from_toml(None, Path.cwd().resolve().as_posix())
     root_posix = config_path.resolve().parent.as_posix()
     try:
         text = config_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return TopdownConfig(root_posix=root_posix), f"Invalid config {config_path}: {exc}"
     return load_config_from_toml(text, root_posix)
+
+
+# [L2] Warn When Targets Resolve To Different topdown.toml Roots (Only The First Path Governs)
+def _root_warnings(
+    raw_paths: Sequence[str], config_root: Path, explicit_config: Path | None
+) -> tuple[str, ...]:
+    if explicit_config is not None:
+        return ()
+    roots: set[str] = set()
+    for raw in raw_paths:
+        found = find_config_path(_start_dir_for(Path(raw))) if Path(raw).exists() else None
+        roots.add(found.parent.as_posix() if found is not None else "")
+    if len(roots) < 2:
+        return ()
+    return (
+        "topdown: warning: targets resolve to different topdown.toml roots; "
+        f"using the first path's root ({config_root.as_posix()}) for every target.",
+    )
 
 
 # [L3] Nearest topdown.toml At Or Above A Directory
@@ -130,19 +152,25 @@ def _apply_changed_filter(
 
 # [L1] Read One File Once And Build Its ParsedFile
 def _parse_file(path: Path, config_root: Path) -> ParsedFile:
-    rel_posix = _relative_posix(path, config_root)
+    rel_posix = relative_posix(path, config_root)
     source = _read_source(path)
     if source is None:
-        return ParsedFile(rel_posix, str(path), "", (), (f"{rel_posix}: unreadable source file.",))
+        abs_path = str(path.resolve())
+        return ParsedFile(rel_posix, abs_path, "", (), (f"{rel_posix}: unreadable source file.",))
     return build_parsed_file(source, rel_posix, str(path.resolve()))
 
 
-# [L3] Config-Root-Relative POSIX Path (Falls Back To The Given Path)
-def _relative_posix(path: Path, config_root: Path) -> str:
+# [L3] Root-Relative POSIX Path; Outside The Root It Is Relative With `..` (Absolute Off-Drive)
+def relative_posix(path: Path, config_root: Path) -> str:
+    resolved = path.resolve()
     try:
-        return path.resolve().relative_to(config_root).as_posix()
+        return resolved.relative_to(config_root).as_posix()
     except ValueError:
-        return path.as_posix()
+        pass
+    try:
+        return Path(os.path.relpath(resolved, config_root)).as_posix()
+    except ValueError:
+        return resolved.as_posix()
 
 
 # [L3] UTF-8 Text Of A File Or None When It Cannot Be Read

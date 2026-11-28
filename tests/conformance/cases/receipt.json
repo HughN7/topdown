@@ -126,6 +126,33 @@
      ]
     }
    ]
+  },
+  {
+   "id": "receipt-partial-on-syntax-error",
+   "description": "A file that fails to parse turns the Structural Compliance row into PARTIAL (never PASS), lists the parse error, and exits 2.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/bad.py": "def f(:\n",
+    "src/ok.py": "def ok(count: int) -> int:\n    return count\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--receipt",
+      "src"
+     ],
+     "exit_code": 2,
+     "stdout_contains": [
+      "| **Structural Compliance** | PARTIAL |",
+      "### Parse Errors",
+      "src/bad.py:1",
+      "1 partial: syntax-error"
+     ],
+     "stdout_not_contains": [
+      "| **Structural Compliance** | PASS |"
+     ]
+    }
+   ]
   }
  ]
 }

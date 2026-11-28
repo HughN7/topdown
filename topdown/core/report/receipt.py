@@ -21,6 +21,7 @@ class ReceiptStats:
     surfaces: tuple[FileSurface, ...] = ()
     cc_hotspots: tuple[CcHotspot, ...] = ()
     baseline_suppressed: int | None = None
+    parse_errors: tuple[str, ...] = ()
 
 
 # [L0] Count Waivers From AST-Extracted Ignore Directives
@@ -42,8 +43,9 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
         "",
         "| Check | Status | Details |",
         "|---|---|---|",
-        f"| **Structural Compliance** | {'FAIL' if violations else 'PASS'} | "
-        f"{stats.files_checked} files checked{scope_suffix}, {len(violations)} violations |",
+        f"| **Structural Compliance** | {_structural_status(stats, violations)} | "
+        f"{stats.files_checked} files checked{scope_suffix}, {len(violations)} violations"
+        f"{_parse_note(stats)} |",
         f"| **Coverage & Scope** | tree-sitter | {format_coverage_details(stats.coverage)} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | "
         "Explicit `topdown-ignore` annotations across checked files |",
@@ -59,6 +61,9 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
             f"{stats.baseline_suppressed} preexisting suppressed, {len(violations)} new |"
         )
     lines.append(f"| **Not Statically Verified** | Advisory | {not_proven} |")
+    if stats.parse_errors:
+        lines.extend(["", "### Parse Errors", ""])
+        lines.extend(f"- {message}" for message in stats.parse_errors)
     if violations:
         lines.extend(["", "### Violations", ""])
         lines.extend(
@@ -67,6 +72,18 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
             for entry in violations
         )
     return "\n".join(lines)
+
+
+# [L1] FAIL On Violations, PARTIAL When Any File Failed To Parse, Else PASS
+def _structural_status(stats: ReceiptStats, violations: Sequence[Violation]) -> str:
+    if violations:
+        return "FAIL"
+    return "PARTIAL" if stats.parse_errors else "PASS"
+
+
+# [L1] Detail Suffix Naming The Files That Could Not Be Fully Parsed
+def _parse_note(stats: ReceiptStats) -> str:
+    return f", {len(stats.parse_errors)} parse errors (partial)" if stats.parse_errors else ""
 
 
 # [L1] Boundary Integrity Status And Detail

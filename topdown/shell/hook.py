@@ -13,6 +13,7 @@ from topdown.core.rules.registry import BlockRule, FileRule
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.hook_report import analyze_and_report
 from topdown.shell.runner import find_config_path, load_effective_config
+from topdown.shell.runner import relative_posix as runner_relative_posix
 
 LOCKED_ROOT_FILES = frozenset({"agents.md", "claude.md"})
 LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
@@ -152,10 +153,7 @@ def is_locked_config_path(target_path: Path, root: Path) -> bool:
 
 # [L3] POSIX Path Relative To The Governing Config Root (Absolute When Outside It)
 def relative_posix(target: Path, config: TopdownConfig) -> str:
-    try:
-        return target.resolve().relative_to(Path(config.root_posix)).as_posix()
-    except ValueError:
-        return target.as_posix()
+    return runner_relative_posix(target, Path(config.root_posix))
 
 
 # [L3] True When A Path Sits Under One Of The Config's exclude_dirs

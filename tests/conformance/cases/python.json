@@ -989,6 +989,54 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "py-recursive-leaf-at-depth-3-is-clean",
+   "description": "A self-recursive L3 leaf is not 'a leaf that calls a local function' (self edges are ignored): pins the Wave 6 call-graph semantics.",
+   "files": {
+    "topdown.toml": "",
+    "src/rec.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return walk(count)\n\n\n# [L3] Walk\ndef walk(count: int) -> int:\n    if count <= 0:\n        return 0\n    return walk(count - 1)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "py-crlf-source-lines-and-waivers",
+   "description": "CRLF line endings keep exact line numbers and CANON-08 waivers still bind (no stray \\r in names or comments).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/crlf.py": "def f(i):\r\n    return i\r\n\r\n\r\ndef g(j):  # topdown-ignore(LLM-03, reason=\"legacy\")\r\n    return j\r\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/crlf.py",
+       "line": 1,
+       "rule": "LLM-03",
+       "category": "single-char"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "LLM-03/single-char"
+     ]
+    }
+   ]
   }
  ]
 }

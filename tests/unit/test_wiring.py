@@ -219,10 +219,10 @@ class CliModeTests(unittest.TestCase):
             self.assertEqual(_run("--refactor-plan", "--json", str(root))[0], 0)
 
     def test_outline_xray_and_default_envelope(self) -> None:
-        with _temp_project(self.FILES) as root:
+        with _temp_project(self.FILES) as root, contextlib.chdir(root):
             outline = json.loads(_run("--outline", "--json", str(root))[1])
-            # legacy parity: outline labels are the scan targets as given, xray stays root-relative
-            self.assertEqual(outline[0]["path"], f"{Path(root).as_posix()}/a.py")
+            # one path base for every mode: outline and xray both use the CWD-relative label
+            self.assertEqual(outline[0]["path"], "a.py")
             xray = json.loads(_run("--xray", "--json", str(root))[1])
             self.assertEqual(xray["files"][0]["path"], "a.py")
             envelope = json.loads(_run("--json", str(root))[1])

@@ -39,7 +39,7 @@ def run_plan(
     if error is not None:
         typer.echo(error, err=True)
         return EXIT_ERROR
-    coverage = coverage_of(targets)
+    coverage = coverage_of(targets, session.parsed)
     request = PlanRequest(
         parsed_files=session.parsed,
         facts=_build_facts(session, baseline),

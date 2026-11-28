@@ -26,7 +26,8 @@ def _config() -> TopdownConfig:
 
 def _run(source: str, path: str, rules: Sequence[BlockRule]) -> tuple[Violation, ...]:
     parsed = build_parsed_file(source, path, f"/abs/{path}")
-    assert not parsed.parse_errors, parsed.parse_errors
+    fatal = [msg for msg in parsed.parse_errors if "syntax error" not in msg]
+    assert not fatal, fatal
     return evaluate_parsed_file(parsed, _config(), block_rules=rules)
 
 

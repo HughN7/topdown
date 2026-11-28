@@ -45,21 +45,24 @@ def run_check(options: CheckOptions) -> int:
     baseline, baseline_error = _load_optional_baseline(options)
     if baseline_error is not None:
         return _fail(baseline_error)
-    if session.parse_errors:
-        return _fail("\n".join(session.parse_errors))
-    if options.refactor_plan:
-        return plan_run.run_plan(options, session, baseline)
-    return _run_mode(options, session, baseline)
+    for message in (*session.warnings, *session.parse_errors):
+        typer.echo(message, err=True)
+    code = (
+        plan_run.run_plan(options, session, baseline)
+        if options.refactor_plan
+        else _run_mode(options, session, baseline)
+    )
+    # A file that could not be fully parsed means the run is never green: exit 2 over 1 and 0
+    return EXIT_ERROR if session.parse_errors else code
 
 
 # [L1] Outline, X-Ray, Or The Violation Report (Default / Receipt / Baseline Writer)
 def _run_mode(
     options: CheckOptions, session: runner.ScanSession, baseline: BaselineCounts | None
 ) -> int:
-    coverage = check_output.coverage_of(session.targets)
+    coverage = check_output.coverage_of(session.targets, session.parsed)
     if options.outline:
-        # Legacy parity: outline paths are the scan targets as given (not config-root-relative)
-        labels = tuple(path.as_posix() for path in session.targets.files)
+        labels = tuple(parsed.rel_posix_path for parsed in session.parsed)
         check_output.emit_outline(
             session.parsed,
             labels,
@@ -92,10 +95,11 @@ def _report(options: CheckOptions, session: runner.ScanSession, findings: Findin
     else:
         check_output.emit_violations(
             sorted(violations, key=lambda entry: (entry.path, entry.line)),
-            check_output.coverage_of(session.targets),
+            check_output.coverage_of(session.targets, session.parsed),
             as_json=options.as_json,
             changed_filter=options.changed_ref,
             baseline_suppressed=findings.suppressed,
+            parse_errors=session.parse_errors,
         )
     return EXIT_VIOLATIONS if violations else EXIT_OK
 
@@ -117,11 +121,12 @@ def _receipt_stats(
         waivers=count_waivers(session.parsed),
         boundaries_enabled=bool(boundaries.pure_dirs) or boundaries.exhaustive_dirs,
         pure_dirs_count=len(boundaries.pure_dirs),
-        coverage=check_output.coverage_of(session.targets),
+        coverage=check_output.coverage_of(session.targets, session.parsed),
         changed_filter=options.changed_ref,
         surfaces=tuple(collect_file_surface(parsed, config) for parsed in session.parsed),
         cc_hotspots=hotspots,
         baseline_suppressed=suppressed,
+        parse_errors=session.parse_errors,
     )
 
 

@@ -296,8 +296,8 @@
    ]
   },
   {
-   "id": "outline-path-is-scan-target-as-given",
-   "description": "--outline paths are the scan targets as given on the command line, not config-root-relative (legacy str(file_path)); a nested topdown.toml does not strip the prefix.",
+   "id": "outline-path-is-config-root-relative",
+   "description": "--outline labels use the same single path base as check output: relative to the governing topdown.toml directory (here sub/), however the target was spelled.",
    "files": {
     "sub/topdown.toml": "require_tier_tags = false\n",
     "sub/src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
@@ -312,7 +312,7 @@
      "exit_code": 0,
      "json": [
       {
-       "path": "sub/src/clean.py"
+       "path": "src/clean.py"
       }
      ]
     },
@@ -325,7 +325,7 @@
      "exit_code": 0,
      "json": [
       {
-       "path": "sub/src/clean.py"
+       "path": "src/clean.py"
       }
      ]
     },
@@ -336,7 +336,7 @@
      ],
      "exit_code": 0,
      "stdout_regex": [
-      "(?m)^sub/src/clean\\.py$"
+      "(?m)^src/clean\\.py$"
      ]
     }
    ]
