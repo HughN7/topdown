@@ -5,13 +5,12 @@ from __future__ import annotations
 from topdown.core.config import TopdownConfig
 from topdown.core.models import (
     MAX_BUSINESS_DEPTH,
-    FnKey,
-    FunctionEntry,
     ParsedBlock,
     RuleOutcome,
     RuleSpec,
     Violation,
 )
+from topdown.core.rules.canon01_order import order_violations
 from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
 from topdown.core.rules.canon01_types import type_band_violations
@@ -20,7 +19,7 @@ from topdown.core.rules.rule_types import BlockRule
 
 # [L0] CANON-01/order: Callee Defined Above Its Caller
 def check_order(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    return RuleOutcome(tuple(order_violations(block)), frozenset())
+    return RuleOutcome(tuple(order_violations(block, config)), frozenset())
 
 
 # [L0] CANON-01/call-depth: Call Chain Deeper Than L0->L1->L2 Plus One Leaf
@@ -87,15 +86,6 @@ def _type_findings(
     )
 
 
-# [L1] Callees Defined Above Their Caller
-def order_violations(block: ParsedBlock) -> list[Violation]:
-    lines = {(entry.name, entry.start_line): entry.start_line for entry in block.top_functions}
-    found: list[Violation] = []
-    for entry in block.top_functions:
-        found.extend(_late_callees(block, entry, lines))
-    return found
-
-
 # [L1] Call Chains Deeper Than L0->L1->L2 Plus One Leaf
 def depth_violations(block: ParsedBlock) -> list[Violation]:
     found: list[Violation] = []
@@ -113,29 +103,6 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
                 Violation(block.file_path, entry.start_line, "CANON-01", message, "call-depth")
             )
     return found
-
-
-# [L2] One Function's Callees That Sit Above It In The File
-def _late_callees(
-    block: ParsedBlock, entry: FunctionEntry, lines: dict[FnKey, int]
-) -> list[Violation]:
-    key: FnKey = (entry.name, entry.start_line)
-    return [
-        _order_violation(block.file_path, entry.name, entry.start_line, callee=callee, lines=lines)
-        for callee in sorted(block.call_graph.get(key, set()))
-        if callee != key and lines[callee] < entry.start_line
-    ]
-
-
-# [L3] Message For A Callee Defined Above Its Caller
-def _order_violation(
-    path: str, name: str, line: int, *, callee: FnKey, lines: dict[FnKey, int]
-) -> Violation:
-    message = (
-        f"'{name}' calls '{callee[0]}' defined above it (line {lines[callee]}) "
-        f"-> move '{callee[0]}' below '{name}' for top-down order."
-    )
-    return Violation(path, line, "CANON-01", message, "order")
 
 
 BLOCK_RULES: tuple[BlockRule, ...] = (

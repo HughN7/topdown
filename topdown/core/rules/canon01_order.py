@@ -1,0 +1,227 @@
+"""CANON-01/order: newspaper order (callers above callees) within each ordering domain.
+
+A domain is the free functions of a file, or one type's members: a Python/TS/JS class body, a
+Swift type plus its same-file extensions, or every inherent Rust `impl` block of one type.
+Trait/protocol-impl blocks, test items and lifecycle members are exempt, and edges between
+domains are not enforced (spec 7.0.4). Top-level executable statements create no edges.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from topdown.core.config import TopdownConfig
+from topdown.core.lang_adapters import adapter_for
+from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
+from topdown.core.testing_scope import is_test_item
+from topdown.core.ts_node import TreeSitterNode
+
+FREE_DOMAIN = "<module>"
+SELF_RECEIVERS = frozenset({b"self", b"cls", b"this", b"Self"})
+CALL_TYPES = frozenset({"call", "call_expression"})
+RECEIVER_MEMBER_FIELDS = (
+    ("object", "attribute"),
+    ("object", "property"),
+    ("value", "field"),
+    ("path", "name"),
+    ("target", "suffix"),
+)
+OWNER_TYPES = frozenset(
+    {
+        "class_definition",
+        "class_declaration",
+        "abstract_class_declaration",
+        "class",
+        "impl_item",
+        "trait_item",
+        "mod_item",
+        "protocol_declaration",
+    }
+)
+EXEMPT_OWNER_TYPES = frozenset({"trait_item", "mod_item", "protocol_declaration"})
+SWIFT_NON_READ_PARENTS = frozenset(
+    {
+        "value_argument_label",
+        "navigation_suffix",
+        "pattern",
+        "function_declaration",
+        "property_declaration",
+        "parameter",
+    }
+)
+
+
+class OrderDomain(NamedTuple):
+    """One ordering domain: a name and its members in file order."""
+
+    name: str
+    members: tuple[FunctionEntry, ...]
+
+
+# [L0] CANON-01/order violations across every domain, message unchanged from the flat rule
+def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
+    found: list[Violation] = []
+    for domain in order_domains(block):
+        edges = member_call_edges(block, domain)
+        lines = {(entry.name, entry.start_line): entry.start_line for entry in domain.members}
+        for entry in domain.members:
+            found.extend(_late_callees(block, entry, edges, lines))
+    return found
+
+
+# [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Type
+def order_domains(block: ParsedBlock) -> tuple[OrderDomain, ...]:
+    free = OrderDomain(FREE_DOMAIN, tuple(block.top_functions))
+    grouped: dict[tuple[str, int], list[FunctionEntry]] = {}
+    for entry in block.member_functions:
+        key = _domain_key(block, entry)
+        if key is not None:
+            grouped.setdefault(key, []).append(entry)
+    typed = [OrderDomain(key[0], tuple(members)) for key, members in grouped.items()]
+    return (free, *typed)
+
+
+# [L1] Edges From Each Member Body To Other Members Of The Same Domain
+def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
+    if domain.name == FREE_DOMAIN:
+        return block.call_graph
+    keys_by_name: dict[str, list[FnKey]] = {}
+    for member in domain.members:
+        keys_by_name.setdefault(member.name, []).append((member.name, member.start_line))
+    computed = {member.name for member in domain.members if member.node.type == "computed_property"}
+    edges: CallGraph = {}
+    for member in domain.members:
+        called, read = _reference_names(member.node, block.spec.name)
+        own: FnKey = (member.name, member.start_line)
+        edges[own] = _resolve_keys(called | (read & computed), keys_by_name, own)
+    return edges
+
+
+# [L2] Domain Key (Type Name, Identity) Of A Member, Or None When Its Order Is Exempt
+def _domain_key(block: ParsedBlock, entry: FunctionEntry) -> tuple[str, int] | None:
+    adapter = adapter_for(block.spec.name)
+    if entry.name in adapter.lifecycle_names or is_test_item(block, entry):
+        return None
+    owner = _owner_node(entry.node)
+    if owner is None or _owner_is_exempt(owner):
+        return None
+    name = _owner_name(block.source_bytes, owner)
+    if name is None:
+        return None
+    if block.spec.name in {"rust", "swift"}:
+        return (name, 0)
+    return (name, owner.start_byte)
+
+
+# [L2] Names A Member Body Calls, And Names It Reads (Swift Computed-Property Candidates)
+def _reference_names(node: TreeSitterNode, language: str) -> tuple[set[str], set[str]]:
+    called: set[str] = set()
+    read: set[str] = set()
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        stack.extend(current.named_children)
+        callee = _callee_node(current, language)
+        if callee is not None:
+            called.update(filter(None, [_callee_member_name(callee)]))
+        if language == "swift":
+            read.update(filter(None, [_bare_read_name(current), _self_suffix_name(current)]))
+    return called, read
+
+
+# [L2] One Function's Callees That Sit Above It In The File
+def _late_callees(
+    block: ParsedBlock, entry: FunctionEntry, edges: CallGraph, lines: dict[FnKey, int]
+) -> list[Violation]:
+    key: FnKey = (entry.name, entry.start_line)
+    return [
+        _order_violation(block.file_path, entry.name, entry.start_line, callee=callee, lines=lines)
+        for callee in sorted(edges.get(key, set()))
+        if callee != key and lines[callee] < entry.start_line
+    ]
+
+
+# [L3] Nearest Enclosing Type-Like Node Of A Member
+def _owner_node(node: TreeSitterNode) -> TreeSitterNode | None:
+    current = node.parent
+    while current is not None and current.type not in OWNER_TYPES:
+        current = current.parent
+    return current
+
+
+# [L3] Owners Whose Member Order Is Exempt: Trait/Protocol Impls, Trait Defs, Inline Modules
+def _owner_is_exempt(owner: TreeSitterNode) -> bool:
+    if owner.type in EXEMPT_OWNER_TYPES:
+        return True
+    if owner.type == "impl_item":
+        return owner.child_by_field_name("trait") is not None
+    kind = owner.child_by_field_name("declaration_kind")
+    if owner.type == "class_declaration" and kind is not None and kind.type == "extension":
+        return any(child.type == "inheritance_specifier" for child in owner.named_children)
+    return False
+
+
+# [L3] Type Name Of An Owner Node, Generics Stripped (None When Anonymous)
+def _owner_name(source_bytes: bytes, owner: TreeSitterNode) -> str | None:
+    name_node = owner.child_by_field_name("type" if owner.type == "impl_item" else "name")
+    if name_node is None:
+        return None
+    text = source_bytes[name_node.start_byte : name_node.end_byte].decode("utf-8", "replace")
+    return text.split("<", 1)[0].strip()
+
+
+# [L3] Message For A Callee Defined Above Its Caller
+def _order_violation(
+    path: str, name: str, line: int, *, callee: FnKey, lines: dict[FnKey, int]
+) -> Violation:
+    message = (
+        f"'{name}' calls '{callee[0]}' defined above it (line {lines[callee]}) "
+        f"-> move '{callee[0]}' below '{name}' for top-down order."
+    )
+    return Violation(path, line, "CANON-01", message, "order")
+
+
+# [L3] Keys Of The Domain Members Named By A Name Set, Never The Member Itself
+def _resolve_keys(names: set[str], keys_by_name: dict[str, list[FnKey]], own: FnKey) -> set[FnKey]:
+    return {key for name in names for key in keys_by_name.get(name, ()) if key != own}
+
+
+# [L3] Callee Node Of A Call Node (Swift: First Named Child), Else None
+def _callee_node(node: TreeSitterNode, language: str) -> TreeSitterNode | None:
+    if node.type not in CALL_TYPES:
+        return None
+    if language == "swift":
+        return node.named_children[0] if node.named_children else None
+    return node.child_by_field_name("function")
+
+
+# [L3] Own-Type Member Name A Callee Expression Names (Bare Swift Identifier, Or On A Self Receiver)
+def _callee_member_name(callee: TreeSitterNode) -> str | None:
+    if callee.type == "simple_identifier":
+        return (callee.text or b"").decode("utf-8", "replace")
+    for receiver_field, member_field in RECEIVER_MEMBER_FIELDS:
+        receiver = callee.child_by_field_name(receiver_field)
+        member = callee.child_by_field_name(member_field)
+        if receiver is not None and member is not None and receiver.text in SELF_RECEIVERS:
+            inner = member.child_by_field_name("suffix") or member
+            return (inner.text or b"").decode("utf-8", "replace")
+    return None
+
+
+# [L3] Text Of A Swift Identifier Used As A Bare Value Read (Not Label, Suffix, Pattern Or Decl)
+def _bare_read_name(node: TreeSitterNode) -> str | None:
+    if node.type != "simple_identifier" or node.parent is None:
+        return None
+    if node.parent.type in SWIFT_NON_READ_PARENTS:
+        return None
+    return (node.text or b"").decode("utf-8", "replace")
+
+
+# [L3] Name After `self.` In A Swift navigation_expression, Else None
+def _self_suffix_name(node: TreeSitterNode) -> str | None:
+    target = node.child_by_field_name("target")
+    suffix = node.child_by_field_name("suffix")
+    if node.type != "navigation_expression" or target is None or suffix is None:
+        return None
+    inner = suffix.child_by_field_name("suffix") or suffix
+    return (inner.text or b"").decode("utf-8", "replace") if target.text in SELF_RECEIVERS else None
