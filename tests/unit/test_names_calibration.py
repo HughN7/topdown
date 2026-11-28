@@ -187,5 +187,331 @@ class BindingPositionTests(unittest.TestCase):
         self.assertEqual(flagged_names(PY_MODULE_TYPEVAR, "generic.py"), [])
 
 
+# [L0] Vague-Name Names Flagged For One Source (the quoted name in each message), in line order
+def vague_names(source: str, path: str) -> list[str]:
+    return [entry.message.split("'")[1] for entry in vague_of(source, path)]
+
+
+PY_FOR_ITEM = (
+    "def run(items):\n    total = 0\n    for item in items:\n"
+    "        total += item\n    return total\n"
+)
+PY_COMPREHENSION_ITEM = "def run(items):\n    return [item * 2 for item in items]\n"
+PY_MAP_LAMBDA = "def run(items):\n    return list(map(lambda item: item * 2, items))\n"
+PY_SORT_LAMBDA = "def run(items):\n    return sorted(items, key=lambda item: item)\n"
+PY_FUNCTION_RESULT = (
+    "def run(items):\n    for item in items:\n        print(item)\n"
+    "    result = len(items)\n    return result\n"
+)
+TS_FOR_OF = (
+    "export function run(items: number[]): number {\n"
+    "  let total = 0;\n"
+    "  for (const item of items) {\n"
+    "    total += item;\n"
+    "  }\n"
+    "  return total;\n"
+    "}\n"
+)
+TS_MAP_ARROW = (
+    "export function run(items: number[]): number[] {\n  return items.map((item) => item * 2);\n}\n"
+)
+TS_FOREACH_FUNCTION = (
+    "export function run(items: number[]): void {\n"
+    "  items.forEach(function (item) {\n"
+    "    console.log(item);\n"
+    "  });\n"
+    "}\n"
+)
+TS_FUNCTION_RESULT = (
+    "export function run(items: number[]): number {\n"
+    "  const result = items.length;\n"
+    "  return result;\n"
+    "}\n"
+)
+TS_MAP_BODY_LOCAL = (
+    "export function run(items: number[]): number[] {\n"
+    "  return items.map((item) => {\n"
+    "    const result = item * 2;\n"
+    "    return result;\n"
+    "  });\n"
+    "}\n"
+)
+TS_CALL_ARROW = (
+    "export function run(items: number[]): number[] {\n"
+    "  return items.map(wrap((item) => item));\n"
+    "}\n"
+    "function wrap(fn: (value: number) => number) {\n"
+    "  return fn;\n"
+    "}\n"
+)
+RUST_FOR_ITEM = (
+    "fn run(xs: Vec<i32>) -> i32 {\n"
+    "    let mut total = 0;\n"
+    "    for item in xs.iter() {\n"
+    "        total += item;\n"
+    "    }\n"
+    "    total\n"
+    "}\n"
+)
+RUST_ITEM_CLOSURE = (
+    "fn run(xs: Vec<i32>) -> Vec<i32> {\n    xs.iter().map(|item| item + 1).collect()\n}\n"
+)
+RUST_FUNCTION_RESULT = (
+    "fn run(xs: Vec<i32>) -> i32 {\n    let result = xs.len() as i32;\n    result\n}\n"
+)
+SWIFT_FOR_ITEM = (
+    "class Table {\n"
+    "    func total(values: [Int]) -> Int {\n"
+    "        var sum = 0\n"
+    "        for item in values {\n"
+    "            sum += item\n"
+    "        }\n"
+    "        return sum\n"
+    "    }\n"
+    "}\n"
+)
+SWIFT_SINGLE_FOR = (
+    "class Table {\n"
+    "    func total(values: [Int]) -> Int {\n"
+    "        var sum = 0\n"
+    "        for q in values {\n"
+    "            sum += q\n"
+    "        }\n"
+    "        return sum\n"
+    "    }\n"
+    "}\n"
+)
+SWIFT_MAP_CLOSURE = (
+    "class Doubler {\n"
+    "    func run(values: [Int]) -> [Int] {\n"
+    "        return values.map { item in item + 1 }\n"
+    "    }\n"
+    "}\n"
+)
+SWIFT_REDUCE_CLOSURE = (
+    "class Summer {\n"
+    "    func run(values: [Int]) -> Int {\n"
+    "        return values.reduce(0) { acc, item in acc + item }\n"
+    "    }\n"
+    "}\n"
+)
+SWIFT_FUNCTION_RESULT = (
+    "class Doubler {\n"
+    "    func run(values: [Int]) -> Int {\n"
+    "        let result = values.count\n"
+    "        return result\n"
+    "    }\n"
+    "}\n"
+)
+ZIG_FOR_CAPTURE = (
+    "fn run(items: []const u32) u32 {\n"
+    "    var total: u32 = 0;\n"
+    "    for (items) |item| {\n"
+    "        total += item;\n"
+    "    }\n"
+    "    return total;\n"
+    "}\n"
+)
+ZIG_SINGLE_CAPTURE = (
+    "fn run(items: []const u32) u32 {\n"
+    "    var total: u32 = 0;\n"
+    "    for (items) |x| {\n"
+    "        total += x;\n"
+    "    }\n"
+    "    return total;\n"
+    "}\n"
+)
+ZIG_WHILE_CAPTURE = (
+    "fn run(maybe: ?u32) u32 {\n"
+    "    var total: u32 = 0;\n"
+    "    while (maybe) |item| {\n"
+    "        total += item;\n"
+    "        break;\n"
+    "    }\n"
+    "    return total;\n"
+    "}\n"
+)
+ZIG_IF_CAPTURE = (
+    "fn run(maybe: ?u32) u32 {\n    if (maybe) |result| {\n        return result;\n    }\n"
+    "    return 0;\n}\n"
+)
+ZIG_FUNCTION_RESULT = (
+    "fn run(items: []const u32) u32 {\n"
+    "    const result: u32 = @intCast(items.len);\n"
+    "    return result;\n"
+    "}\n"
+)
+
+
+ZIG_SWITCH_CAPTURE = (
+    "const Tag = union(enum) { a: u32, b: u32 };\n"
+    "fn run(tag: Tag) u32 {\n"
+    "    return switch (tag) {\n"
+    "        .a => |result| result,\n"
+    "        .b => 0,\n"
+    "    };\n"
+    "}\n"
+)
+RUST_WHILE_LET_ITEM = (
+    "fn run(stack: Vec<i32>) -> i32 {\n"
+    "    let mut total = 0;\n"
+    "    while let Some(item) = stack.clone().pop() {\n"
+    "        total += item;\n"
+    "    }\n"
+    "    total\n"
+    "}\n"
+)
+RUST_IF_LET_RESULT = (
+    "fn run(stack: Vec<i32>) -> i32 {\n"
+    "    let mut total = 0;\n"
+    "    if let Some(result) = stack.first() {\n"
+    "        total += *result;\n"
+    "    }\n"
+    "    total\n"
+    "}\n"
+)
+GO_RANGE_ITEM = (
+    "package main\n\n"
+    "func run(items []int) int {\n"
+    "\ttotal := 0\n"
+    "\tfor _, item := range items {\n"
+    "\t\ttotal += item\n"
+    "\t}\n"
+    "\treturn total\n"
+    "}\n"
+)
+GO_RANGE_KEY = (
+    "package main\n\n"
+    "func run(entries map[string]int) int {\n"
+    "\ttotal := 0\n"
+    "\tfor key, item := range entries {\n"
+    "\t\ttotal += item\n"
+    "\t\t_ = key\n"
+    "\t}\n"
+    "\treturn total\n"
+    "}\n"
+)
+GO_RANGE_SINGLE = (
+    "package main\n\n"
+    "func run(items []int) int {\n"
+    "\ttotal := 0\n"
+    "\tfor i, v := range items {\n"
+    "\t\ttotal += v + i\n"
+    "\t}\n"
+    "\treturn total\n"
+    "}\n"
+)
+GO_FUNCTION_RESULT = (
+    "package main\n\nfunc run(items []int) int {\n\tresult := len(items)\n\treturn result\n}\n"
+)
+
+
+class LoopBindingExemptTests(unittest.TestCase):
+    """A for, for-in/of, comprehension, range, or while-let binding is loop-scoped: never vague."""
+
+    def test_python_for_target_exempt(self) -> None:
+        self.assertEqual(vague_names(PY_FOR_ITEM, "loop.py"), [])
+
+    def test_python_comprehension_target_exempt(self) -> None:
+        self.assertEqual(vague_names(PY_COMPREHENSION_ITEM, "comp.py"), [])
+
+    def test_python_map_lambda_param_exempt(self) -> None:
+        self.assertEqual(vague_names(PY_MAP_LAMBDA, "map.py"), [])
+
+    def test_typescript_for_of_target_exempt(self) -> None:
+        self.assertEqual(vague_names(TS_FOR_OF, "total.ts"), [])
+
+    def test_typescript_map_arrow_param_exempt(self) -> None:
+        self.assertEqual(vague_names(TS_MAP_ARROW, "double.ts"), [])
+
+    def test_typescript_foreach_function_expression_param_exempt(self) -> None:
+        self.assertEqual(vague_names(TS_FOREACH_FUNCTION, "print.ts"), [])
+
+    def test_rust_for_pattern_exempt(self) -> None:
+        self.assertEqual(vague_names(RUST_FOR_ITEM, "total.rs"), [])
+
+    def test_rust_iter_map_closure_param_exempt(self) -> None:
+        self.assertEqual(vague_names(RUST_ITEM_CLOSURE, "closure.rs"), [])
+
+    def test_swift_for_item_exempt(self) -> None:
+        self.assertEqual(vague_names(SWIFT_FOR_ITEM, "Table.swift"), [])
+
+    def test_swift_map_and_reduce_closure_params_exempt(self) -> None:
+        self.assertEqual(vague_names(SWIFT_MAP_CLOSURE, "Doubler.swift"), [])
+        self.assertEqual(vague_names(SWIFT_REDUCE_CLOSURE, "Summer.swift"), [])
+
+    def test_zig_for_capture_exempt(self) -> None:
+        self.assertEqual(vague_names(ZIG_FOR_CAPTURE, "total.zig"), [])
+
+    def test_zig_while_capture_exempt(self) -> None:
+        self.assertEqual(vague_names(ZIG_WHILE_CAPTURE, "total.zig"), [])
+
+    def test_rust_while_let_pattern_exempt(self) -> None:
+        self.assertEqual(vague_names(RUST_WHILE_LET_ITEM, "pop.rs"), [])
+
+    def test_go_range_value_exempt(self) -> None:
+        self.assertEqual(vague_names(GO_RANGE_ITEM, "sum.go"), [])
+
+    def test_go_range_key_and_value_exempt(self) -> None:
+        self.assertEqual(vague_names(GO_RANGE_KEY, "entries.go"), [])
+
+
+class ZigPayloadCaptureExemptTests(unittest.TestCase):
+    """Zig payload captures stay exempt from vague-name on if and switch, as before LOOP_BINDING."""
+
+    def test_zig_if_capture_exempt(self) -> None:
+        self.assertEqual(vague_names(ZIG_IF_CAPTURE, "maybe.zig"), [])
+
+    def test_zig_switch_capture_exempt(self) -> None:
+        self.assertEqual(vague_names(ZIG_SWITCH_CAPTURE, "tag.zig"), [])
+
+
+class FunctionLevelStillFlaggedTests(unittest.TestCase):
+    """Function-level locals and returns stay flagged, even beside an exempt loop binding."""
+
+    def test_python_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(PY_FUNCTION_RESULT, "run.py"), ["result"])
+
+    def test_python_non_iterator_lambda_param_flagged(self) -> None:
+        self.assertEqual(vague_names(PY_SORT_LAMBDA, "sort.py"), ["item"])
+
+    def test_typescript_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(TS_FUNCTION_RESULT, "run.ts"), ["result"])
+
+    def test_typescript_closure_body_local_flagged_param_exempt(self) -> None:
+        self.assertEqual(vague_names(TS_MAP_BODY_LOCAL, "body.ts"), ["result"])
+
+    def test_typescript_closure_through_other_call_flagged(self) -> None:
+        self.assertEqual(vague_names(TS_CALL_ARROW, "wrap.ts"), ["item"])
+
+    def test_rust_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(RUST_FUNCTION_RESULT, "run.rs"), ["result"])
+
+    def test_swift_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(SWIFT_FUNCTION_RESULT, "Doubler.swift"), ["result"])
+
+    def test_zig_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(ZIG_FUNCTION_RESULT, "run.zig"), ["result"])
+
+    def test_rust_if_let_binding_flagged(self) -> None:
+        self.assertEqual(vague_names(RUST_IF_LET_RESULT, "if_let.rs"), ["result"])
+
+    def test_go_function_result_flagged(self) -> None:
+        self.assertEqual(vague_names(GO_FUNCTION_RESULT, "run.go"), ["result"])
+
+
+class LoopSingleCharUnchangedTests(unittest.TestCase):
+    """The single-char rule still flags every one-letter name, loop targets included."""
+
+    def test_swift_for_single_char_still_flagged(self) -> None:
+        self.assertEqual(flagged_names(SWIFT_SINGLE_FOR, "Table.swift"), ["q"])
+
+    def test_zig_capture_single_char_still_flagged(self) -> None:
+        self.assertEqual(flagged_names(ZIG_SINGLE_CAPTURE, "single.zig"), ["x"])
+
+    def test_go_range_single_char_still_flagged(self) -> None:
+        self.assertEqual(flagged_names(GO_RANGE_SINGLE, "single.go"), ["i", "v"])
+
+
 if __name__ == "__main__":
     unittest.main()

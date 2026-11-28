@@ -863,6 +863,35 @@
    ]
   },
   {
+   "id": "py-llm03-loop-binding-exempt",
+   "description": "LLM-03/vague-name: for-loop target 'item' is loop-scoped (exempt); function-level 'result' is still flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/loops.py": "def run(items: list[int]) -> int:\n    total = 0\n    for item in items:\n        total += item\n    result = total\n    return result\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/loops.py",
+       "line": 5,
+       "rule": "LLM-03",
+       "category": "vague-name"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "LLM-03/vague-name"
+     ]
+    }
+   ]
+  },
+  {
    "id": "py-llm03-single-char",
    "description": "LLM-03/single-char: loop variable 'q'.",
    "files": {
