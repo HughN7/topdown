@@ -32,6 +32,7 @@ _JS_ENTRY_STATEMENTS = frozenset(
         "for_in_statement",
         "while_statement",
         "try_statement",
+        "export_statement",
     }
 )
 

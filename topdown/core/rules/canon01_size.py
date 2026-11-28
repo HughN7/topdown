@@ -19,6 +19,15 @@ _OPENER_CHARS = b"{: \t\r"
 _COMMENT_PREFIXES = ("//", "#", "/*")
 MODULE_UNIT_NAME = "<module>"
 MODULE_EXCLUDED_CHILDREN = frozenset({"assignment", "string"})
+MODULE_DEFINITION_NODES = frozenset(
+    {
+        "function_declaration",
+        "function_expression",
+        "generator_function_declaration",
+        "class",
+        "class_declaration",
+    }
+)
 
 
 # [L0] Band Findings For Each Function Unit And The Module Unit: fn-lines Over Max, Else fn-target
@@ -155,6 +164,11 @@ def module_entry_statements(block: ParsedBlock, adapter: LanguageAdapter) -> lis
             continue
         first = node.named_children[0].type if node.named_children else None
         if node.type == "expression_statement" and first in MODULE_EXCLUDED_CHILDREN:
+            continue
+        exported_default = any(kid.type == "default" for kid in node.children)
+        if node.type == "export_statement" and (
+            not exported_default or first in MODULE_DEFINITION_NODES
+        ):
             continue
         kept.append(node)
     return kept

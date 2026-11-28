@@ -157,6 +157,29 @@ class NestingBandTests(unittest.TestCase):
         plain = body.replace("var body: some View", "var body: Int")
         self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-max", "block")])
 
+    def test_swiftui_scene_body_if_switch_flat(self) -> None:
+        body = """
+            struct App: App {
+                var body: some Scene {
+                    if a {
+                        if b {
+                            switch c {
+                            case true:
+                                if d {
+                                    WindowGroup {}
+                                }
+                            default:
+                                EmptyView()
+                            }
+                        }
+                    }
+                }
+            }
+            """
+        self.assertEqual(nesting(run(body, "Sources/App.swift")), [])
+        plain = body.replace("var body: some Scene", "var body: Int")
+        self.assertEqual(nesting(run(plain, "Sources/App.swift")), [("nesting-max", "block")])
+
     def test_swiftui_viewbuilder_computed_property_flat(self) -> None:
         builder = """
             struct Screen {

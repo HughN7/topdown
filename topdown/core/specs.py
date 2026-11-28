@@ -147,7 +147,13 @@ _SWIFT = LanguageSpec(
     ),
     wrapper_nodes=frozenset({"property_declaration", "subscript_declaration"}),
     container_nodes=frozenset(
-        {"class_declaration", "class_body", "protocol_declaration", "protocol_body"}
+        {
+            "class_declaration",
+            "class_body",
+            "enum_class_body",
+            "protocol_declaration",
+            "protocol_body",
+        }
     ),
     call_nodes=frozenset({"call_expression"}),
     control_nodes=frozenset(

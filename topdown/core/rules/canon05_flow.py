@@ -59,7 +59,7 @@ SHORT_CIRCUIT_OPS = frozenset({b"&&", b"||"})
 CONDITIONAL_NODES = frozenset({"conditional_expression", "ternary_expression"})
 ELSE_PARENTS = frozenset({"else_clause", "elif_clause", "if_statement"})
 VIEW_BUILDER_BRANCH_NODES = frozenset({"if_statement", "switch_statement"})
-SOME_VIEW_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*View\s*")
+SOME_BUILDER_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*(?:View|Scene)\s*")
 NESTED_TERNARY_MESSAGE = (
     "Nested ternary expression is banned -> replace with flat if/return guard clauses."
 )
@@ -265,7 +265,7 @@ def _declaration_of(fn_node: TreeSitterNode) -> TreeSitterNode:
     return fn_node
 
 
-# [L3] SwiftUI Body Scope: A Computed Property Named body Whose Type Is some View
+# [L3] SwiftUI Body Scope: A Computed Property Named body Whose Type Is some View Or some Scene
 def _is_view_body(fn_node: TreeSitterNode) -> bool:
     decl = fn_node.parent
     if fn_node.type != "computed_property" or decl is None:
@@ -278,7 +278,7 @@ def _is_view_body(fn_node: TreeSitterNode) -> bool:
         return False
     name_text = (name.text or b"").decode("utf-8", errors="replace")
     annotation_text = (annotation.text or b"").decode("utf-8", errors="replace")
-    return name_text == "body" and SOME_VIEW_TYPE.fullmatch(annotation_text) is not None
+    return name_text == "body" and SOME_BUILDER_TYPE.fullmatch(annotation_text) is not None
 
 
 # [L3] Attribute Nodes On A Declaration: Direct Children, Or Children Of Its modifiers Node

@@ -220,6 +220,69 @@ class ModuleAndSwiftUnitTests(unittest.TestCase):
         self.assertEqual(_categories(found), ["fn-lines"])
         self.assertTrue(found[0].message.startswith("'init' is 86 body lines"), found[0].message)
 
+    def test_swift_enum_computed_property_banded(self) -> None:
+        body = "".join(f"        total += {index}\n" for index in range(85))
+        source = (
+            "enum Kind {\n    case a\n    var total: Int {\n"
+            + body
+            + "        return 0\n    }\n}\n"
+        )
+        found = _fn_violations(source, "Sources/Kind.swift")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'total' is 87 body lines"), found[0].message)
+
+    def test_swift_deinit_banded(self) -> None:
+        body = "".join(f"        total += {index}\n" for index in range(85))
+        source = "final class Screen {\n    deinit {\n" + body + "    }\n}\n"
+        found = _fn_violations(source, "Sources/Screen.swift")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'deinit' is 86 body lines"), found[0].message)
+
+    def test_swift_explicit_get_set_measured_once(self) -> None:
+        getter = "".join(f"            total += {index}\n" for index in range(40))
+        setter = "".join(f"            total += {index}\n" for index in range(40))
+        source = (
+            "struct Screen {\n    var value: Int {\n        get {\n"
+            + getter
+            + "            return total\n        }\n        set {\n"
+            + setter
+            + "        }\n    }\n}\n"
+        )
+        found = _fn_violations(source, "Sources/Screen.swift")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(found[0].message.startswith("'value' is 86 body lines"), found[0].message)
+
+    def test_ts_export_default_expression_counts_toward_module(self) -> None:
+        source = (
+            "export default {\n"
+            + "".join(f"  a{index}: {index},\n" for index in range(85))
+            + "};\n"
+        )
+        found = _fn_violations(source, "src/config.ts")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(
+            found[0].message.startswith("'<module>' is 87 body lines"), found[0].message
+        )
+
+    def test_ts_export_declarations_not_counted(self) -> None:
+        source = "".join(f"export const v{index} = {index};\n" for index in range(90))
+        self.assertEqual(_fn_violations(source + "export { v0 };\n", "src/mod.ts"), [])
+
+    def test_svelte_script_top_level_forms_module_unit(self) -> None:
+        script = "".join(f"  console.log({index});\n" for index in range(90))
+        source = '<script lang="ts">\n  let count = 0;\n' + script + "</script>\n<h1>{count}</h1>\n"
+        found = _fn_violations(source, "src/App.svelte")
+        self.assertEqual(_categories(found), ["fn-lines"])
+        self.assertTrue(
+            found[0].message.startswith("'<module>' is 90 body lines"), found[0].message
+        )
+
+    def test_module_fn_lines_waiver_covers_module(self) -> None:
+        waiver = '# topdown-ignore(CANON-01/fn-lines, reason="generated script")\n'
+        script = "".join(f"print({index})\n" for index in range(90))
+        self.assertEqual(_band_keys(waiver + script, "pkg/gen.py"), [])
+        self.assertEqual(_band_keys(script, "pkg/gen.py"), ["CANON-01/fn-lines"])
+
 
 if __name__ == "__main__":
     unittest.main()
