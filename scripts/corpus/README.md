@@ -1,0 +1,19 @@
+# Corpus regression harness
+
+Measures Topdown on pinned real-world slices (see `docs/superpowers/reviews/corpus-taste-study.md`, section 1) and gates non-taste rule rates against `ceilings.json`.
+
+Corpus code is data, never code. Clones are shallow, checked out at pinned SHAs, parsed by Topdown, and never built or run. No corpus source, excerpt or fixture is committed. Clones live outside this repository, in `$TOPDOWN_CORPUS_DIR` (default `~/Documents/GitHub/topdown-corpus`).
+
+## Usage (from the repository root)
+
+    .venv/Scripts/python.exe scripts/corpus/corpus.py fetch
+    .venv/Scripts/python.exe scripts/corpus/corpus.py measure [--json]
+    .venv/Scripts/python.exe scripts/corpus/corpus.py sample --rule CANON-03/arity --n 20
+    .venv/Scripts/python.exe scripts/corpus/corpus.py compare
+
+- `fetch`: shallow-fetches each pin at its full SHA. Skipped when the checkout is already there.
+- `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords).
+- `sample`: writes `samples/<rule>.jsonl` with `pin`, `path`, `line`, `rule`, `snippet`, `verdict`. The `samples/` directory is git-ignored; fill in `verdict` by hand.
+- `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`. A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines` and `CANON-01/type-lines` are never gated.
+
+The harness runs Topdown with a generated config that sets `require_tier_tags = false`. Only `pins.toml` (metadata), this README, the scripts and aggregate numbers in `ceilings.json` are committed.

@@ -1,0 +1,404 @@
+"""Pinned corpus regression harness for Topdown (scripts only; topdown/ never imports this).
+
+Subcommands:
+  fetch              shallow-fetch every pinned repo at its SHA under the corpus root
+  measure [--json]   findings per kloc by rule key and language (taste rules included)
+  sample --rule KEY  random findings for one rule, written to samples/<rule>.jsonl
+  compare            exit 1 when a non-taste rate exceeds its ceiling in ceilings.json
+
+Corpus repos are analysed as data: Topdown parses them, nothing from them is built or run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import subprocess
+import sys
+import tempfile
+import tomllib
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NamedTuple
+
+HARNESS_DIR = Path(__file__).resolve().parent
+TOPDOWN_ROOT = HARNESS_DIR.parents[1]
+PINS_PATH = HARNESS_DIR / "pins.toml"
+CEILINGS_PATH = HARNESS_DIR / "ceilings.json"
+SAMPLES_DIR = HARNESS_DIR / "samples"
+CORPUS_ENV = "TOPDOWN_CORPUS_DIR"
+DEFAULT_CORPUS_DIR = Path.home() / "Documents" / "GitHub" / "topdown-corpus"
+TASTE_RULES = frozenset({"CANON-01/order", "CANON-01/fn-lines", "CANON-01/type-lines"})
+LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
+    "rust": (".rs",),
+    "swift": (".swift",),
+    "zig": (".zig",),
+    "c": (".c", ".h"),
+}
+NEUTRAL_CONFIG = "require_tier_tags = false\n"
+DEFAULT_SEED = 11
+SNIPPET_LIMIT = 200
+
+
+@dataclass(frozen=True)
+class Pin:
+    name: str
+    url: str
+    sha: str
+    paths: tuple[str, ...]
+    language: str
+
+    # [L3] Checkout Directory Name Taken From The Repository URL (zed, ghostty, linux...)
+    @property
+    def repo_dir(self) -> str:
+        return self.url.rstrip("/").rsplit("/", 1)[-1]
+
+
+class PinScan(NamedTuple):
+    pin_name: str
+    language: str
+    rows: list[dict[str, object]]
+    kloc: float
+
+
+class Measure(NamedTuple):
+    counts: Counter[str]
+    kloc: float
+
+
+# [L0] Entry Point: Run The Chosen Subcommand; Usage, Corpus And Topdown Errors Exit 2
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = build_parser().parse_args(argv)
+    try:
+        return arguments.handler(arguments)
+    except (KeyError, OSError, RuntimeError, ValueError) as error:
+        print(f"corpus: {error}", file=sys.stderr)
+        return 2
+
+
+# [L2] Subcommand Parser; Each Subcommand Stores Its Handler In `handler`
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="corpus", description="Topdown corpus harness.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("fetch", help="shallow-fetch pinned repos").set_defaults(handler=cmd_fetch)
+    measure = commands.add_parser("measure", help="findings per kloc by rule and language")
+    measure.add_argument("--json", dest="as_json", action="store_true", help="JSON output")
+    measure.set_defaults(handler=cmd_measure)
+    sample = commands.add_parser("sample", help="random findings for one rule")
+    sample.add_argument("--rule", required=True, help="rule key, e.g. CANON-03/arity")
+    sample.add_argument("--n", dest="count", type=int, default=20, help="findings to draw")
+    sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="sampling seed")
+    sample.set_defaults(handler=cmd_sample)
+    compare = commands.add_parser("compare", help="fail when a rate exceeds its ceiling")
+    compare.set_defaults(handler=cmd_compare)
+    return parser
+
+
+# [L1] `fetch`: Make Every Pinned Repo Available At Its SHA Under The Corpus Root
+def cmd_fetch(arguments: argparse.Namespace) -> int:
+    root = corpus_root()
+    for pin in load_pins(PINS_PATH):
+        print(fetch_pin(pin, root))
+    return 0
+
+
+# [L0] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
+def cmd_measure(arguments: argparse.Namespace) -> int:
+    totals = totals_by_language(scan_all(load_pins(PINS_PATH), corpus_root()))
+    rates = language_rates(totals)
+    if arguments.as_json:
+        print(json.dumps(report_payload(totals, rates), indent=2, sort_keys=True))
+    else:
+        print(format_table(totals, rates))
+    return 0
+
+
+# [L0] `sample --rule KEY --n N`: Random Findings For One Rule, Written To samples/<rule>.jsonl
+def cmd_sample(arguments: argparse.Namespace) -> int:
+    scans = scan_all(load_pins(PINS_PATH), corpus_root())
+    picked = pick_sample(scans, arguments.rule, arguments.count, arguments.seed)
+    records = [sample_record(row) for row in attach_snippets(picked)]
+    target = SAMPLES_DIR / f"{arguments.rule.replace('/', '_')}.jsonl"
+    write_jsonl(target, records)
+    print(f"wrote {len(records)} finding(s) to {target}")
+    return 0
+
+
+# [L0] `compare`: Exit 1 When Any Non-Taste Rate Exceeds Its Ceiling In ceilings.json
+def cmd_compare(arguments: argparse.Namespace) -> int:
+    totals = totals_by_language(scan_all(load_pins(PINS_PATH), corpus_root()))
+    breaches = over_ceiling(language_rates(totals), load_ceilings(CEILINGS_PATH), TASTE_RULES)
+    for breach in breaches:
+        print(breach)
+    if breaches:
+        print(f"{len(breaches)} rate(s) over ceiling", file=sys.stderr)
+        return 1
+    print("all non-taste rates within ceilings")
+    return 0
+
+
+# [L2] Make One Pin's Checkout Sit At Its SHA (Shallow Fetch By SHA; Skipped When Already There)
+def fetch_pin(pin: Pin, root: Path) -> str:
+    target = root / pin.repo_dir
+    has_git = (target / ".git").exists()
+    head = git(["rev-parse", "--verify", "-q", "HEAD"], target, check=False) if has_git else ""
+    if head == pin.sha:
+        return f"{pin.name}: already at {pin.sha[:12]}"
+    target.mkdir(parents=True, exist_ok=True)
+    git(["init", "--quiet"], target)
+    if not git(["remote"], target):
+        git(["remote", "add", "origin", pin.url], target)
+    git(["fetch", "--quiet", "--depth", "1", "origin", pin.sha], target)
+    git(
+        ["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", "FETCH_HEAD"], target
+    )
+    return f"{pin.name}: fetched {pin.sha[:12]} into {target}"
+
+
+# [L1] Verify Every Pin's Checkout, Then Scan Each Pin In Turn
+def scan_all(pins: Sequence[Pin], root: Path) -> list[PinScan]:
+    scans: list[PinScan] = []
+    for pin in pins:
+        verify_checkout(pin, root)
+        scans.append(scan_pin(pin, root))
+    return scans
+
+
+# [L2] Topdown Findings (Repo-Relative Path, Pin Name) Plus Non-Blank Kloc For One Pin
+def scan_pin(pin: Pin, root: Path) -> PinScan:
+    checkout = (root / pin.repo_dir).resolve()
+    paths = [checkout / sub for sub in pin.paths]
+    rows = [
+        {**row, "pin": pin.name, "path": Path(str(row["file"])).relative_to(checkout).as_posix()}
+        for row in run_topdown(paths)
+    ]
+    kloc = count_kloc(paths, LANGUAGE_EXTENSIONS[pin.language])
+    if kloc <= 0:
+        raise RuntimeError(f"{pin.name}: no {pin.language} files under {list(pin.paths)}")
+    return PinScan(pin.name, pin.language, rows, kloc)
+
+
+# [L2] Sum Findings And Kloc Across Pins That Share A Language (Swift = ghostty, IceCubes, isowords)
+def totals_by_language(scans: Sequence[PinScan]) -> dict[str, Measure]:
+    totals: dict[str, Measure] = {}
+    for scan in scans:
+        previous = totals.get(scan.language, Measure(Counter(), 0.0))
+        counts = Counter(rule_key_of(row) for row in scan.rows)
+        totals[scan.language] = Measure(previous.counts + counts, previous.kloc + scan.kloc)
+    return totals
+
+
+# [L2] Add The Stripped Source Line Of Each Picked Finding (Length-Capped)
+def attach_snippets(rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
+    return [
+        {**row, "snippet": read_snippet(Path(str(row["file"])), int(str(row["line"])))}
+        for row in rows
+    ]
+
+
+# [L2] Rules Whose Measured Rate Exceeds Their Ceiling; Taste Rules And Unlisted Rules Never Count
+def over_ceiling(
+    measured: dict[str, dict[str, float]],
+    ceilings: dict[str, dict[str, float]],
+    taste: frozenset[str],
+) -> list[str]:
+    breaches: list[str] = []
+    for language in sorted(measured):
+        limits = ceilings.get(language, {})
+        breaches.extend(_language_breaches(language, measured[language], limits, taste))
+    return breaches
+
+
+# [L3] Breach Lines For One Language: Rate Strictly Above A Listed, Non-Taste Ceiling
+def _language_breaches(
+    language: str,
+    rates: dict[str, float],
+    limits: dict[str, float],
+    taste: frozenset[str],
+) -> list[str]:
+    return [
+        f"{language} {rule_key}: {rate:.2f} > ceiling {limits[rule_key]:.2f}"
+        for rule_key, rate in sorted(rates.items())
+        if rule_key not in taste and rule_key in limits and rate > limits[rule_key]
+    ]
+
+
+# [L2] Up To `count` Findings For One Rule Across All Pins, Chosen Reproducibly By Seed
+def pick_sample(
+    scans: Sequence[PinScan], rule_key: str, count: int, seed: int
+) -> list[dict[str, object]]:
+    candidates = [row for scan in scans for row in scan.rows if rule_key_of(row) == rule_key]
+    if len(candidates) <= count:
+        return candidates
+    return random.Random(seed).sample(candidates, count)
+
+
+# [L2] One samples/<rule>.jsonl Record; `verdict` Is Filled In By Hand Afterwards
+def sample_record(row: Mapping[str, object]) -> dict[str, object]:
+    return {
+        "pin": row["pin"],
+        "path": row["path"],
+        "line": row["line"],
+        "rule": rule_key_of(row),
+        "snippet": row["snippet"],
+        "verdict": "",
+    }
+
+
+# [L3] The Stripped Text Of One 1-Based Line (Empty When Out Of Range)
+def read_snippet(source: Path, line_number: int) -> str:
+    lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+    if 1 <= line_number <= len(lines):
+        return lines[line_number - 1].strip()[:SNIPPET_LIMIT]
+    return ""
+
+
+# [L3] Write Records As JSON Lines, Creating The Parent Directory And Replacing The File
+def write_jsonl(target: Path, records: Iterable[Mapping[str, object]]) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records)
+    target.write_text(text, encoding="utf-8")
+
+
+# [L3] Run Topdown's JSON Check On Paths With A Neutral Config; Return Rows With Absolute `file`
+def run_topdown(paths: Sequence[Path]) -> list[dict[str, object]]:
+    with tempfile.TemporaryDirectory() as scratch:
+        # Topdown reports paths relative to the config's directory, so resolve them in here.
+        config_dir = Path(scratch)
+        (config_dir / "topdown.toml").write_text(NEUTRAL_CONFIG, encoding="utf-8")
+        command = [
+            sys.executable,
+            "-m",
+            "topdown",
+            "check",
+            "--json",
+            "--config",
+            str(config_dir / "topdown.toml"),
+            *map(str, paths),
+        ]
+        env = {**os.environ, "PYTHONPATH": str(TOPDOWN_ROOT)}
+        done = subprocess.run(
+            command,
+            cwd=TOPDOWN_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if not done.stdout.strip():
+            raise RuntimeError(f"topdown printed no JSON (exit {done.returncode}): {done.stderr}")
+        rows = json.loads(done.stdout)["violations"]
+        return [{**row, "file": str((config_dir / str(row["path"])).resolve())} for row in rows]
+
+
+# [L3] Non-Blank Lines, In Thousands, Of Every File With One Of The Extensions Under The Paths
+def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
+    sources = [
+        source
+        for base in paths
+        for source in base.rglob("*")
+        if source.suffix in extensions and source.is_file()
+    ]
+    text_lines = (
+        line
+        for source in sources
+        for line in source.read_text(encoding="utf-8", errors="replace").splitlines()
+    )
+    return sum(1 for line in text_lines if line.strip()) / 1000
+
+
+# [L2] Refuse To Measure Unless The Checkout Is At The Pinned SHA And Has Every Analysed Path
+def verify_checkout(pin: Pin, root: Path) -> None:
+    checkout = root / pin.repo_dir
+    has_git = (checkout / ".git").exists()
+    head = git(["rev-parse", "--verify", "-q", "HEAD"], checkout, check=False) if has_git else ""
+    if head != pin.sha:
+        found = head[:12] or "nothing"
+        raise RuntimeError(f"{pin.name}: checkout at {found}, pin is {pin.sha[:12]}; run fetch")
+    missing = [sub for sub in pin.paths if not (checkout / sub).is_dir()]
+    if missing:
+        raise RuntimeError(f"{pin.name}: missing {missing} under {checkout}; run fetch")
+
+
+# [L3] Run git And Return Its Stripped stdout; A Failed Call Raises Unless `check` Is False
+def git(args: Sequence[str], cwd: Path, *, check: bool = True) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+    if check and done.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+# [L3] Corpus Checkout Root: $TOPDOWN_CORPUS_DIR When Set, Else ~/Documents/GitHub/topdown-corpus
+def corpus_root() -> Path:
+    return Path(os.environ.get(CORPUS_ENV) or DEFAULT_CORPUS_DIR)
+
+
+# [L3] Parse pins.toml Into Pins And Reject A Language Without Adapter Extensions
+def load_pins(path: Path) -> list[Pin]:
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    pins = [
+        Pin(row["name"], row["url"], row["sha"], tuple(row["paths"]), row["language"])
+        for row in raw["repo"]
+    ]
+    unknown = sorted({pin.language for pin in pins} - set(LANGUAGE_EXTENSIONS))
+    if unknown:
+        raise ValueError(f"pins.toml: no adapter extensions for {unknown}")
+    return pins
+
+
+# [L3] Per-Language Ceilings From ceilings.json; A Missing Entry Means The Rule Is Not Gated
+def load_ceilings(path: Path) -> dict[str, dict[str, float]]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+# [L2] Findings Per Kloc For Every Language, As Language -> Rule Key -> Rate
+def language_rates(totals: Mapping[str, Measure]) -> dict[str, dict[str, float]]:
+    return {
+        language: per_kloc(measure.counts, measure.kloc) for language, measure in totals.items()
+    }
+
+
+# [L3] Findings Per Kloc For Each Rule Key: count divided by kloc
+def per_kloc(counts: dict[str, int], kloc: float) -> dict[str, float]:
+    if kloc <= 0:
+        raise ValueError(f"kloc must be positive, got {kloc}")
+    return {rule_key: count / kloc for rule_key, count in counts.items()}
+
+
+# [L3] Rule Key Of A Violation Row: `RULE/category`, Or The Bare Rule Id Without A Category
+def rule_key_of(row: Mapping[str, object]) -> str:
+    category = row.get("category")
+    return f"{row['rule']}/{category}" if category else str(row["rule"])
+
+
+# [L3] JSON Payload For `measure --json`: Kloc, Raw Counts And Rates Per Language
+def report_payload(totals: Mapping[str, Measure], rates: Mapping[str, object]) -> dict[str, object]:
+    return {
+        language: {
+            "kloc": round(totals[language].kloc, 3),
+            "findings": dict(totals[language].counts),
+            "per_kloc": rates[language],
+        }
+        for language in sorted(totals)
+    }
+
+
+# [L3] Human-Readable `measure` Table: A Header Per Language, Then One Row Per Rule
+def format_table(totals: Mapping[str, Measure], rates: Mapping[str, dict[str, float]]) -> str:
+    lines: list[str] = []
+    for language in sorted(totals):
+        lines.append(f"{language}: {totals[language].kloc:.1f} kloc")
+        for rule_key in sorted(rates[language]):
+            count = totals[language].counts[rule_key]
+            rate = rates[language][rule_key]
+            lines.append(f"  {rule_key:<34} {count:>7}  {rate:>8.2f} per kloc")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

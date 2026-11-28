@@ -1,0 +1,47 @@
+# Pinned corpus slices for the Topdown harness (scripts/corpus/corpus.py).
+# Metadata only: no corpus code is stored in this repository.
+# One [[repo]] per study slice (docs/superpowers/reviews/corpus-taste-study.md, section 1).
+# `sha` is the full commit, `paths` are repo-relative directories to analyse, `language`
+# is a Topdown language name (rust, swift, zig, c).
+
+[[repo]]
+name = "zed-gpui-editor-project-panel"
+url = "https://github.com/zed-industries/zed"
+sha = "11e4141daab052916566e2f617f128b15b5b7d1c"
+paths = ["crates/gpui/src", "crates/editor/src", "crates/project_panel/src"]
+language = "rust"
+
+[[repo]]
+name = "ghostty-macos"
+url = "https://github.com/ghostty-org/ghostty"
+sha = "c4b980bff796ec248a395241593779c5bfa08a29"
+paths = ["macos"]
+language = "swift"
+
+[[repo]]
+name = "icecubesapp"
+url = "https://github.com/Dimillian/IceCubesApp"
+sha = "98098b9c4b5928f89f338203193c2bf40ab7f38c"
+paths = ["."]
+language = "swift"
+
+[[repo]]
+name = "isowords"
+url = "https://github.com/pointfreeco/isowords"
+sha = "c727d3a7c49cf0c98f2fa4f24c562f81e30165f7"
+paths = ["."]
+language = "swift"
+
+[[repo]]
+name = "ghostty-zig"
+url = "https://github.com/ghostty-org/ghostty"
+sha = "c4b980bff796ec248a395241593779c5bfa08a29"
+paths = ["src"]
+language = "zig"
+
+[[repo]]
+name = "linux-sched-lib"
+url = "https://github.com/torvalds/linux"
+sha = "7cd8495c0f16275c4f9abe1cef09a7b5fcd6d046"
+paths = ["kernel/sched", "lib"]
+language = "c"

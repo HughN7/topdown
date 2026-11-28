@@ -12,3 +12,5 @@ __pycache__/
 dist/
 build/
 .DS_Store
+# Corpus snippets: derived from third-party repos, never committed
+scripts/corpus/samples/
