@@ -1257,6 +1257,25 @@
      ]
     }
    ]
+  },
+  {
+   "id": "py-canon01-script-entry-no-edge",
+   "description": "CANON-01/order: a script entry guard calling a helper below main creates no edge; main above helper is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/script.py": "def main() -> int:\n    return helper()\n\n\ndef helper() -> int:\n    return 1\n\n\nif __name__ == \"__main__\":\n    main()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
   }
  ]
 }

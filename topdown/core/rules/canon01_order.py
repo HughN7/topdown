@@ -2,8 +2,10 @@
 
 A domain is the free functions of a file, or one type's members: a Python/TS/JS class body, a
 Swift type plus its same-file extensions, or every inherent Rust `impl` block of one type.
-Trait/protocol-impl blocks, test items and lifecycle members are exempt, and edges between
-domains are not enforced (spec 7.0.4). Top-level executable statements create no edges.
+Trait/protocol-impl blocks, lifecycle heads (`lifecycle_names`, and Rust `-> Self` associated
+functions with no receiver), test domains (a type with any test member; every method domain of a
+test-path file) and edges inside a call cycle are exempt, and edges between domains are not
+enforced (spec 7.0.4). Top-level executable statements create no edges.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from typing import NamedTuple
 from topdown.core.config import TopdownConfig
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
-from topdown.core.testing_scope import is_test_item
+from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 FREE_DOMAIN = "<module>"
@@ -61,15 +63,18 @@ class OrderDomain(NamedTuple):
 # [L0] CANON-01/order violations across every domain, message unchanged from the flat rule
 def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     found: list[Violation] = []
+    test_file = is_test_path(block.file_path, config)
     for domain in order_domains(block):
-        edges = member_call_edges(block, domain)
+        if test_file and domain.name != FREE_DOMAIN:
+            continue
+        edges = _drop_cycle_edges(member_call_edges(block, domain))
         lines = {(entry.name, entry.start_line): entry.start_line for entry in domain.members}
         for entry in domain.members:
             found.extend(_late_callees(block, entry, edges, lines))
     return found
 
 
-# [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Type
+# [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Non-Test Type
 def order_domains(block: ParsedBlock) -> tuple[OrderDomain, ...]:
     free = OrderDomain(FREE_DOMAIN, tuple(block.top_functions))
     grouped: dict[tuple[str, int], list[FunctionEntry]] = {}
@@ -77,7 +82,11 @@ def order_domains(block: ParsedBlock) -> tuple[OrderDomain, ...]:
         key = _domain_key(block, entry)
         if key is not None:
             grouped.setdefault(key, []).append(entry)
-    typed = [OrderDomain(key[0], tuple(members)) for key, members in grouped.items()]
+    typed = [
+        OrderDomain(key[0], tuple(members))
+        for key, members in grouped.items()
+        if not any(is_test_item(block, member) for member in members)
+    ]
     return (free, *typed)
 
 
@@ -100,7 +109,7 @@ def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
 # [L2] Domain Key (Type Name, Identity) Of A Member, Or None When Its Order Is Exempt
 def _domain_key(block: ParsedBlock, entry: FunctionEntry) -> tuple[str, int] | None:
     adapter = adapter_for(block.spec.name)
-    if entry.name in adapter.lifecycle_names or is_test_item(block, entry):
+    if entry.name in adapter.lifecycle_names or _is_rust_constructor(block, entry):
         return None
     owner = _owner_node(entry.node)
     if owner is None or _owner_is_exempt(owner):
@@ -111,6 +120,37 @@ def _domain_key(block: ParsedBlock, entry: FunctionEntry) -> tuple[str, int] | N
     if block.spec.name in {"rust", "swift"}:
         return (name, 0)
     return (name, owner.start_byte)
+
+
+# [L3] Rust Associated Function Returning `Self` With No Receiver (A Constructor Head)
+def _is_rust_constructor(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    if block.spec.name != "rust":
+        return False
+    return_type = entry.node.child_by_field_name("return_type")
+    parameters = entry.node.child_by_field_name("parameters")
+    if return_type is None or parameters is None or return_type.text != b"Self":
+        return False
+    return not any(child.type == "self_parameter" for child in parameters.named_children)
+
+
+# [L1] Drop Edges Inside A Call Cycle: Recursion And Mutual Recursion Create No Order Findings
+def _drop_cycle_edges(edges: CallGraph) -> CallGraph:
+    reach = {key: _reachable(key, edges) for key in edges}
+    return {
+        caller: {callee for callee in callees if caller not in reach.get(callee, set())}
+        for caller, callees in edges.items()
+    }
+
+
+# [L2] Every Key Reachable From A Start Key Over One Or More Call Edges
+def _reachable(start: FnKey, edges: CallGraph) -> set[FnKey]:
+    seen: set[FnKey] = set()
+    frontier = [start]
+    while frontier:
+        fresh = edges.get(frontier.pop(), set()) - seen
+        seen |= fresh
+        frontier.extend(fresh)
+    return seen
 
 
 # [L2] Names A Member Body Calls, And Names It Reads (Swift Computed-Property Candidates)

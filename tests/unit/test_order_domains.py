@@ -117,6 +117,96 @@ class ScriptEntryTests(unittest.TestCase):
         source = "function helper() { return 1; }\nhelper();\n"
         self.assertEqual(order_findings(source, "script.ts"), [])
 
+    def test_script_entry_no_edge(self) -> None:
+        source = (
+            "def main():\n    helper()\n\n\n"
+            "def helper():\n    return 1\n\n\n"
+            'if __name__ == "__main__":\n    main()\n'
+        )
+        self.assertEqual(order_findings(source, "script.py"), [])
+
+    def test_helper_above_main_still_flagged(self) -> None:
+        source = (
+            "def helper():\n    return 1\n\n\n"
+            "def main():\n    helper()\n\n\n"
+            'if __name__ == "__main__":\n    main()\n'
+        )
+        self.assertEqual(len(order_findings(source, "script.py")), 1)
+
+
+class LifecycleHeadTests(unittest.TestCase):
+    def test_new_not_target(self) -> None:
+        source = (
+            "struct Widget;\nimpl Widget {\n    fn new() -> Self {\n        Widget\n    }\n"
+            "    fn run(&self) {\n        Self::new();\n    }\n}\n"
+        )
+        self.assertEqual(order_findings(source, "src/lib.rs"), [])
+
+    def test_constructor_head_not_target(self) -> None:
+        source = (
+            "struct Widget;\nimpl Widget {\n    fn build() -> Self {\n        Widget\n    }\n"
+            "    fn run(&self) {\n        Self::build();\n    }\n}\n"
+        )
+        self.assertEqual(order_findings(source, "src/lib.rs"), [])
+
+    def test_self_returning_method_with_receiver_not_exempt(self) -> None:
+        source = (
+            "struct Widget;\nimpl Widget {\n    fn helper(&self) -> Self {\n        Widget\n    }\n"
+            "    fn run(&self) {\n        self.helper();\n    }\n}\n"
+        )
+        self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
+
+
+class RecursionTests(unittest.TestCase):
+    def test_mutual_recursion_ok(self) -> None:
+        source = (
+            "class Runner:\n"
+            "    def pong(self):\n        return self.ping()\n\n"
+            "    def ping(self):\n        return self.pong()\n"
+        )
+        self.assertEqual(order_findings(source, "run.py"), [])
+
+    def test_mutual_recursion_free_functions_ok(self) -> None:
+        source = "def pong():\n    return ping()\n\n\ndef ping():\n    return pong()\n"
+        self.assertEqual(order_findings(source, "run.py"), [])
+
+
+class DomainExemptionTests(unittest.TestCase):
+    def test_cfg_test_mod_exempt(self) -> None:
+        source = (
+            "#[cfg(test)]\nmod tests {\n    struct Fixture;\n    impl Fixture {\n"
+            "        fn helper(&self) {}\n        fn run(&self) {\n"
+            "            self.helper();\n        }\n    }\n}\n"
+        )
+        self.assertEqual(order_findings(source, "src/lib.rs"), [])
+
+    def test_swift_test_container_domain_exempt(self) -> None:
+        source = (
+            "struct Widget {\n    func helper() {}\n"
+            "    func run() {\n        helper()\n    }\n}\n"
+            "extension Widget {\n    @Test func checks() {}\n}\n"
+        )
+        self.assertEqual(order_findings(source, "Widget.swift"), [])
+
+    def test_swift_plain_domain_still_flagged(self) -> None:
+        source = (
+            "struct Widget {\n    func helper() {}\n"
+            "    func run() {\n        helper()\n    }\n}\n"
+            "extension Widget {\n    func checks() {}\n}\n"
+        )
+        self.assertEqual(len(order_findings(source, "Widget.swift")), 1)
+
+    def test_test_path_method_domain_exempt(self) -> None:
+        source = (
+            "class Runner:\n    def helper(self):\n        return 1\n\n"
+            "    def run(self):\n        return self.helper()\n"
+        )
+        self.assertEqual(order_findings(source, "tests/test_runner.py"), [])
+
+    def test_test_path_free_functions_still_flagged(self) -> None:
+        source = "def helper():\n    return 1\n\n\ndef run():\n    return helper()\n"
+        self.assertEqual(len(order_findings(source, "tests/test_runner.py")), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -435,6 +435,25 @@
      ]
     }
    ]
+  },
+  {
+   "id": "ts-canon01-script-entry-no-edge",
+   "description": "CANON-01/order in TS: a top-level script call creates no edge; caller above callee is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/script.ts": "export function main(): number {\n  return helper();\n}\n\nfunction helper(): number {\n  return 1;\n}\n\nmain();\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
   }
  ]
 }
