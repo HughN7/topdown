@@ -229,6 +229,50 @@ class TestBaselineRatchet(unittest.TestCase):
                 )
                 self.assertEqual(mode_conflict_proc.returncode, 2, msg=unsupported_mode)
 
+    def test_cli_reads_real_v1_baseline_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            legacy = root / "legacy.py"
+            legacy.write_text(
+                "def f(a, b, c) -> int:\n    if a:\n        if b:\n"
+                "            if c:\n                return 1\n    return 0\n",
+                encoding="utf-8",
+            )
+            command = [sys.executable, "-m", "topdown"]
+            found = subprocess.run(
+                [*command, "--json", str(legacy)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            rows = json.loads(found.stdout)["violations"]
+            self.assertTrue(rows)
+            v1_entries = [
+                {
+                    "path": row["path"],
+                    "rule": row["rule"],
+                    "category": row.get("category") or "",
+                    "message": row["message"],
+                    "count": 1,
+                }
+                for row in rows
+            ]
+            v1_file = root / "v1-baseline.json"
+            v1_file.write_text(
+                json.dumps({"version": 1, "generated_by": "topdown", "entries": v1_entries}),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [*command, "--baseline", str(v1_file), "--json", str(legacy)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, msg=result.stderr + result.stdout)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["violations"], [])
+            self.assertEqual(report["baseline_suppressed"], len(rows))
+
     def test_baseline_relative_vs_absolute_paths_and_subdirectory_cwd(self) -> None:
         import os
 
