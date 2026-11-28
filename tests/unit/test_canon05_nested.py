@@ -1,0 +1,309 @@
+"""CANON-05 nested-fn and nested-ternary: named nested declarations only, never from parse-error
+regions, and the C GNU `?:` fallback operator is not a ternary."""
+
+from __future__ import annotations
+
+import textwrap
+import unittest
+
+from topdown.core.config import TopdownConfig
+from topdown.core.ir.builder import build_parsed_file
+from topdown.core.models import Violation
+from topdown.core.rules import canon05_flow
+from topdown.core.rules.registry import evaluate_parsed_file
+from topdown.core.ts_node import TreeSitterNode
+
+DEFAULT = TopdownConfig()
+
+
+def run(source: str, path: str) -> list[Violation]:
+    parsed = build_parsed_file(textwrap.dedent(source).lstrip("\n"), path, path)
+    return list(
+        evaluate_parsed_file(parsed, DEFAULT, block_rules=canon05_flow.BLOCK_RULES, file_rules=())
+    )
+
+
+def lines_of(found: list[Violation], category: str) -> list[int]:
+    return sorted(
+        entry.line for entry in found if entry.rule == "CANON-05" and entry.category == category
+    )
+
+
+def types_under_errors(root: TreeSitterNode) -> list[str]:
+    """Node types that sit beneath an ERROR node (fixture sanity check, not rule logic)."""
+    found: list[str] = []
+    stack: list[tuple[TreeSitterNode, bool]] = [(root, False)]
+    while stack:
+        node, in_error = stack.pop()
+        if in_error:
+            found.append(node.type)
+        stack.extend((child, in_error or node.type == "ERROR") for child in node.named_children)
+    return found
+
+
+class NestedFnTests(unittest.TestCase):
+    def test_named_nested_declarations_are_flagged(self) -> None:
+        cases = [
+            (
+                "mod.py",
+                """
+                def outer(count):
+                    def inner(step):
+                        return step + 1
+                    return inner(count)
+                """,
+                [2],
+            ),
+            (
+                "mod.rs",
+                """
+                fn outer(count: i64) -> i64 {
+                    fn inner(step: i64) -> i64 {
+                        step + 1
+                    }
+                    inner(count)
+                }
+                """,
+                [2],
+            ),
+            (
+                "Mod.swift",
+                """
+                func outer(count: Int) -> Int {
+                    func inner(step: Int) -> Int {
+                        return step + 1
+                    }
+                    return inner(count)
+                }
+                """,
+                [2],
+            ),
+            (
+                "mod.js",
+                """
+                function outer(count) {
+                  function inner(step) {
+                    return step + 1;
+                  }
+                  return inner(count);
+                }
+                """,
+                [2],
+            ),
+            (
+                "mod.c",
+                """
+                int outer(int count) {
+                    int inner(int step) {
+                        return step + 1;
+                    }
+                    return inner(count);
+                }
+                """,
+                [2],
+            ),
+        ]
+        for path, source, expected in cases:
+            with self.subTest(path=path):
+                self.assertEqual(lines_of(run(source, path), "nested-fn"), expected)
+
+    def test_closures_and_lambdas_are_not_nested_functions(self) -> None:
+        cases = [
+            (
+                "mod.rs",
+                """
+                fn outer(count: i64) -> i64 {
+                    let add_one = |value: i64| value + 1;
+                    add_one(count)
+                }
+                """,
+            ),
+            (
+                "Mod.swift",
+                """
+                func outer(count: Int) -> Int {
+                    let addOne = { value in value + 1 }
+                    return addOne(count)
+                }
+                """,
+            ),
+            (
+                "mod.js",
+                """
+                function outer(count) {
+                  const addOne = (value) => value + 1;
+                  return addOne(count);
+                }
+                """,
+            ),
+            (
+                "mod.py",
+                """
+                def outer(count):
+                    add_one = lambda value: value + 1
+                    return add_one(count)
+                """,
+            ),
+            (
+                "mod.js",
+                """
+                function outer(count) {
+                  const counter = function* () { yield count; };
+                  return counter();
+                }
+                """,
+            ),
+        ]
+        for index, (path, source) in enumerate(cases):
+            with self.subTest(case=index, path=path):
+                self.assertEqual(lines_of(run(source, path), "nested-fn"), [])
+
+    def test_named_declaration_inside_a_closure_still_counts(self) -> None:
+        source = """
+            fn outer(count: i64) -> i64 {
+                let run = || {
+                    fn inner(step: i64) -> i64 {
+                        step + 1
+                    }
+                    inner(count)
+                };
+                run()
+            }
+            """
+        self.assertEqual(lines_of(run(source, "mod.rs"), "nested-fn"), [3])
+
+    def test_methods_of_types_declared_inside_a_function_are_not_nested_functions(self) -> None:
+        cases = [
+            (
+                "mod.rs",
+                """
+                fn outer() -> i64 {
+                    struct Tally;
+                    impl Tally {
+                        fn total(&self) -> i64 {
+                            1
+                        }
+                    }
+                    Tally.total()
+                }
+                """,
+            ),
+            (
+                "Mod.swift",
+                """
+                func outer() -> Int {
+                    class Listener {
+                        init() {}
+                        func poll() -> Int {
+                            return 1
+                        }
+                        var ready: Int {
+                            return 2
+                        }
+                    }
+                    return Listener().poll()
+                }
+                """,
+            ),
+            (
+                "mod.py",
+                """
+                def outer():
+                    class Box:
+                        def total(self):
+                            return 1
+                    return Box().total()
+                """,
+            ),
+            (
+                "mod.js",
+                """
+                function outer() {
+                  class Box {
+                    total() { return 1; }
+                  }
+                  return new Box().total();
+                }
+                """,
+            ),
+            (
+                "mod.zig",
+                """
+                fn outer() i32 {
+                    const Helper = struct {
+                        fn value() i32 {
+                            return 1;
+                        }
+                    };
+                    return Helper.value();
+                }
+                """,
+            ),
+        ]
+        for index, (path, source) in enumerate(cases):
+            with self.subTest(case=index, path=path):
+                self.assertEqual(lines_of(run(source, path), "nested-fn"), [])
+
+    def test_local_computed_property_is_not_a_nested_function(self) -> None:
+        source = """
+            func outer() -> Int {
+                var total: Int {
+                    return 3
+                }
+                return total
+            }
+            """
+        self.assertEqual(lines_of(run(source, "Mod.swift"), "nested-fn"), [])
+
+    def test_parse_error_regions_never_produce_nested_fn(self) -> None:
+        swift_fake = """
+            func outer(v: Int) -> Int {
+                class Box { func fake() -> Int { 1 } var w: Int { 2 } init() {} }
+                return v
+            }
+            """
+        parsed = build_parsed_file(
+            textwrap.dedent(swift_fake).lstrip("\n"), "Mod.swift", "Mod.swift"
+        )
+        self.assertIn("function_declaration", types_under_errors(parsed.blocks[0].root_node))
+        self.assertEqual(lines_of(run(swift_fake, "Mod.swift"), "nested-fn"), [])
+
+        python_broken = """
+            def outer(v):
+                def broken(:
+                    return v
+                def inner(q):
+                    return q
+                return inner(v)
+            """
+        self.assertEqual(lines_of(run(python_broken, "mod.py"), "nested-fn"), [])
+
+
+class NestedTernaryTests(unittest.TestCase):
+    def test_c_gnu_elvis_is_not_a_nested_ternary(self) -> None:
+        source = """
+            int pick(int primary, int fallback, int last) {
+                int chosen = primary ?: fallback;
+                int ranked = (primary ?: fallback) ?: last;
+                int guarded = (primary > 0 ? primary : fallback) ?: last;
+                int inside = primary > 0 ? (fallback ?: last) : last;
+                return chosen + ranked + guarded + inside;
+            }
+            """
+        self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [])
+
+    def test_c_real_nested_ternary_is_still_flagged(self) -> None:
+        source = """
+            int pick(int a, int b, int c) {
+                return a ? b : b > c ? b : c;
+            }
+            """
+        self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [2])
+
+    def test_python_conditional_without_field_names_is_still_nested(self) -> None:
+        source = "value = 1 if a else (2 if b else 3)\n"
+        self.assertEqual(lines_of(run(source, "mod.py"), "nested-ternary"), [1])
+
+
+if __name__ == "__main__":
+    unittest.main()

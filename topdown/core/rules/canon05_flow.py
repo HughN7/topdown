@@ -19,6 +19,7 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.roles.nesting import is_gnu_elvis, is_member_scope, is_nested_fn_decl
 from topdown.core.rules.canon01_size import (
     MODULE_UNIT_NAME,
     module_entry_statements,
@@ -100,7 +101,7 @@ def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
     found: list[Violation] = []
     for unit in _units(block):
-        depth, _ = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
+        depth = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
         if band.target < depth <= band.max:
             message = _depth_message(
                 unit.name, depth, f"target {band.target}", remedies=NESTING_WARN_REMEDIES
@@ -114,7 +115,7 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
     found: list[Violation] = []
     for unit in _units(block):
-        depth, _ = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
+        depth = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
         if depth > band.max:
             message = _depth_message(
                 unit.name, depth, f"cap {band.max}", remedies=NESTING_BLOCK_REMEDIES
@@ -148,13 +149,16 @@ def _units(block: ParsedBlock) -> list[_Unit]:
     return [*rows, *tests, module]
 
 
-# [L0] CANON-05/nested-fn: Function Declared Inside A Function
+# [L0] CANON-05/nested-fn: Named Function Declared Inside A Function
 def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
     message = "Nested function declaration inside a function is banned -> lift to module top level."
+    # A has_error entry is a partial tree. Tree-sitter recovery can wrap clean-looking declarations
+    # around an ERROR node, so nothing nested inside such an entry is trustworthy.
     found = [
         _flow(block, line, "nested-fn", message=message)
         for entry in (*block.top_functions, *block.member_functions)
-        for line in _inspect_roots(entry.node.named_children, block.spec, flat_branches=False)[1]
+        if not entry.node.has_error
+        for line in _nested_fn_lines(entry.node.named_children, block.spec.name)
     ]
     return RuleOutcome(tuple(found), frozenset())
 
@@ -163,7 +167,7 @@ def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
 def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     found = [
         _flow(block, line, "nested-ternary", message=NESTED_TERNARY_MESSAGE)
-        for line in _nested_ternary_lines(block.root_node)
+        for line in _nested_ternary_lines(block.root_node, block.spec.name)
     ]
     return RuleOutcome(tuple(found), frozenset())
 
@@ -180,14 +184,27 @@ def complexity_mass(parsed: ParsedFile) -> float:
     return round(sum(row.mass for row in measure_file_functions(parsed)), 2)
 
 
-# [L1] Line Of Every Conditional Expression That Contains Another Conditional
-def _nested_ternary_lines(root: TreeSitterNode) -> list[int]:
+# [L1] Lines Of Named Function Declarations Under A Function Body, Never Entering Member Scopes
+def _nested_fn_lines(roots: Sequence[TreeSitterNode], language: str) -> list[int]:
+    lines: list[int] = []
+    stack: list[TreeSitterNode] = list(roots)
+    while stack:
+        node = stack.pop()
+        if is_nested_fn_decl(node, language):
+            lines.append(node.start_point[0] + 1)
+        elif not is_member_scope(node, language):
+            stack.extend(node.named_children)
+    return sorted(lines)
+
+
+# [L1] Line Of Every Ternary Conditional Expression That Contains Another Ternary
+def _nested_ternary_lines(root: TreeSitterNode, language: str) -> list[int]:
     lines: list[int] = []
     stack: list[TreeSitterNode] = [root]
     while stack:
         node = stack.pop()
         stack.extend(node.named_children)
-        if node.type in CONDITIONAL_NODES and _has_conditional_child(node):
+        if _is_ternary(node, language) and _has_conditional_child(node, language):
             lines.append(node.start_point[0] + 1)
     return sorted(lines)
 
@@ -209,9 +226,14 @@ def _depth_message(name: str, depth: int, bound: str, *, remedies: str) -> str:
     return f"'{name}' has nesting depth {depth} ({bound}). {remedies}"
 
 
-# [L2] True When Any Direct Operand (Parentheses Stripped) Is Itself A Conditional
-def _has_conditional_child(node: TreeSitterNode) -> bool:
-    return any(_unwrap_parens(child).type in CONDITIONAL_NODES for child in node.named_children)
+# [L2] True When Any Direct Operand (Parentheses Stripped) Is Itself A Ternary
+def _has_conditional_child(node: TreeSitterNode, language: str) -> bool:
+    return any(_is_ternary(_unwrap_parens(child), language) for child in node.named_children)
+
+
+# [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
+def _is_ternary(node: TreeSitterNode, language: str) -> bool:
+    return node.type in CONDITIONAL_NODES and not is_gnu_elvis(node, language)
 
 
 # [L2] Cyclomatic Complexity, Source Lines, And Mass (cc * sqrt(sloc)) For One Function Node
@@ -230,24 +252,22 @@ def measure_function_complexity(
     return cc, sloc, round(cc * math.sqrt(sloc), 2)
 
 
-# [L1] Nesting Depth And Nested Function Lines Under Root Nodes (Roots Sit At Depth 0)
+# [L1] Maximum Nesting Depth Under Root Nodes (Roots Sit At Depth 0, Nested Functions Are Skipped)
 def _inspect_roots(
     roots: Sequence[TreeSitterNode], spec: LanguageSpec, *, flat_branches: bool
-) -> tuple[int, list[int]]:
+) -> int:
     max_depth = 0
-    nested_lines: list[int] = []
     stack: list[tuple[TreeSitterNode, int]] = [(child, 0) for child in roots]
     while stack:
         node, depth = stack.pop()
         if node.type in spec.function_nodes:
-            nested_lines.append(node.start_point[0] + 1)
             continue
         if zig_generic_function(node) is not None:
             continue
         next_depth = depth + 1 if _adds_depth(node, spec, flat_branches) else depth
         max_depth = max(max_depth, next_depth)
         stack.extend((child, next_depth) for child in node.named_children)
-    return max_depth, sorted(nested_lines)
+    return max_depth
 
 
 # [L2] True When A Node Opens A Nesting Level (control node, not an else-if or a flat UI branch)
