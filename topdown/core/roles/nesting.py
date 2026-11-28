@@ -51,10 +51,29 @@ MEMBER_SCOPE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
+# Role FUNCTION_VALUE: an anonymous function expression (closure, arrow, lambda, function
+# expression). Its body is a function scope even when the expression is held directly by a type
+# (a class field or property initializer), so a named declaration in it is not a method.
+_JS_FUNCTION_VALUES = frozenset({"arrow_function", "function_expression"})
+FUNCTION_VALUE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": frozenset({"lambda"}),
+        "typescript": _JS_FUNCTION_VALUES,
+        "tsx": _JS_FUNCTION_VALUES,
+        "javascript": _JS_FUNCTION_VALUES,
+        "rust": frozenset({"closure_expression"}),
+        "swift": frozenset({"lambda_literal"}),
+        "go": frozenset(),
+        "c": frozenset(),
+        "zig": frozenset(),
+    }
+)
+
 # Per-language exception (genuinely unique syntax): GNU C `a ?: b` is a conditional_expression
 # with no `consequence` field. It is a fallback operator, not a ternary, so it neither nests nor
 # is nested. The exception is keyed by language because Python's conditional_expression also
-# names no consequence field, and must keep counting as a ternary.
+# names no consequence field, and must keep counting as a ternary. It also needs an error-free
+# node: under a parse error the consequence may have been dropped from a real ternary.
 GNU_ELVIS_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     {"c": frozenset({"conditional_expression"})}
 )
@@ -70,8 +89,16 @@ def is_member_scope(node: TreeSitterNode, language: str) -> bool:
     return node.type in MEMBER_SCOPE_NODES.get(language, frozenset())
 
 
-# [L3] Role Test: A GNU `a ?: b` Fallback (A Conditional With No Consequence Field), Not A Ternary
+# [L3] Role Test: An Anonymous Function Expression (Closure, Arrow, Lambda) That Opens A Body
+def is_function_value(node: TreeSitterNode, language: str) -> bool:
+    return node.type in FUNCTION_VALUE_NODES.get(language, frozenset())
+
+
+# [L3] Role Test: A GNU `a ?: b` Fallback (Error-Free, No Consequence Field), Not A Ternary
+# Decision: the error gate lives here, not in the ternary rule. An error-recovered node with no
+# consequence is counted as a ternary, which may over-flag an elvis inside a parse error but never
+# hides a real ternary. The gate is per node, so clean elvis nodes elsewhere stay exempt.
 def is_gnu_elvis(node: TreeSitterNode, language: str) -> bool:
     if node.type not in GNU_ELVIS_NODES.get(language, frozenset()):
         return False
-    return node.child_by_field_name("consequence") is None
+    return not node.has_error and node.child_by_field_name("consequence") is None
