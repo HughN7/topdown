@@ -222,6 +222,77 @@
    ]
   },
   {
+   "id": "py-canon01-type-lines",
+   "description": "CANON-01/type-lines: a class of 523 code lines (one method) is over the 500 type max; block, exit 1.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/big.py": {
+     "generate": {
+      "header": "class Big:\n    def run(self) -> int:\n        return 1\n",
+      "line": "    field_{i} = {i}\n",
+      "count": 520,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/big.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "type-lines"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/file-target",
+      "CANON-01/type-lines"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-canon01-type-target",
+   "description": "CANON-01/type-target: a class of 313 code lines (one method) is over the 300 type target but under the 500 max; warn only, exit 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/mid.py": {
+     "generate": {
+      "header": "class Mid:\n    def run(self) -> int:\n        return 1\n",
+      "line": "    field_{i} = {i}\n",
+      "count": 310,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/mid.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "type-target"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/type-target"
+     ]
+    }
+   ]
+  },
+  {
    "id": "py-canon02-io-import",
    "description": "CANON-02/io-import: default I/O import inside pure_dirs.",
    "files": {

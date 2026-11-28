@@ -49,6 +49,7 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-05/complexity",
     }
 )
+WAVE7_CATEGORIES = frozenset({"CANON-01/type-lines", "CANON-01/type-target"})
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -71,6 +72,7 @@ BLOCK_KEYS = frozenset(
         "CANON-01/tier-tag",
         "CANON-01/call-depth",
         "CANON-01/fn-lines",
+        "CANON-01/type-lines",
         "CANON-02/io-import",
         "CANON-02/shell-import",
         "CANON-02/unmapped-dir",
@@ -94,6 +96,7 @@ WARN_KEYS = frozenset(
         "CANON-01/fn-target",
         "CANON-01/file-target",
         "CANON-01/file-lines",
+        "CANON-01/type-target",
         "CANON-03/state-candidate",
         "CANON-03/generic-depth",
         "CANON-05/complexity",
@@ -110,9 +113,10 @@ WARN_KEYS = frozenset(
 
 
 class RuleTableKeyTests(unittest.TestCase):
-    def test_table_keys_equal_wave6_plus_task_0_3_split(self) -> None:
-        self.assertEqual(RULE_CATEGORIES, WAVE6_CATEGORIES | SPLIT_CATEGORIES)
-        self.assertEqual(len(RULE_TABLE), len(WAVE6_CATEGORIES | SPLIT_CATEGORIES))
+    def test_table_keys_equal_wave6_split_and_type_band(self) -> None:
+        expected = WAVE6_CATEGORIES | SPLIT_CATEGORIES | WAVE7_CATEGORIES
+        self.assertEqual(RULE_CATEGORIES, expected)
+        self.assertEqual(len(RULE_TABLE), len(expected))
         self.assertEqual(len(ROWS_BY_KEY), len(RULE_TABLE))
 
     def test_rule_ids_are_row_rules_plus_bare_ids(self) -> None:
@@ -167,6 +171,7 @@ class RuleTableLevelTests(unittest.TestCase):
             {
                 "LLM-08/duplicate-leaf": "same file, leaf functions, exact shape",
                 "LLM-06/dead-private": "unused private functions in one file",
+                "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
             },
         )
         for row in RULE_TABLE:

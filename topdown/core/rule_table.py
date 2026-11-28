@@ -78,6 +78,20 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "Module code lines over the file_lines max; split by responsibility.",
     ),
     RuleRow(
+        "CANON-01/type-lines",
+        "block",
+        "checked",
+        "Type code lines (declaration plus same-file extensions/impls) over the type_lines max.",
+    ),
+    RuleRow(
+        "CANON-01/type-target",
+        "warn",
+        "partial",
+        "Type code lines over the type_lines target; warn only, never promoted.",
+        scope="provisional numbers; Python/TS/Swift/Rust",
+        promotable=False,
+    ),
+    RuleRow(
         "CANON-02/io-import",
         "block",
         "checked",

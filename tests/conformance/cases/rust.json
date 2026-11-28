@@ -290,6 +290,42 @@
      ]
     }
    ]
+  },
+  {
+   "id": "rs-canon01-type-lines",
+   "description": "CANON-01/type-lines: a struct with its same-file impl totals 708 code lines, over the Rust type max of 700; block, exit 1.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/big.rs": {
+     "generate": {
+      "header": "pub struct Big {\n    a: u8,\n}\n\nimpl Big {\n    fn get(&self) -> u8 {\n        self.a\n    }\n",
+      "line": "    const C{i}: u32 = {i};\n",
+      "count": 700,
+      "footer": "}\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/big.rs",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "type-lines"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/file-target",
+      "CANON-01/type-lines"
+     ]
+    }
+   ]
   }
  ]
 }

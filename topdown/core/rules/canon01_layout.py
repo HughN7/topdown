@@ -14,6 +14,7 @@ from topdown.core.models import (
 )
 from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
+from topdown.core.rules.canon01_types import type_band_violations
 from topdown.core.rules.rule_types import BlockRule
 
 
@@ -65,6 +66,25 @@ def check_file_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 def _file_band_outcome(block: ParsedBlock, config: TopdownConfig, category: str) -> RuleOutcome:
     found, used = file_band_violations(block, config)
     return RuleOutcome(tuple(entry for entry in found if entry.category == category), used)
+
+
+# [L0] CANON-01/type-lines: Type Code Lines Over The type_lines Max (Block)
+def check_type_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(_type_findings(block, config, "type-lines"), frozenset())
+
+
+# [L0] CANON-01/type-target: Type Code Lines Over The type_lines Target (Warn, Never Promoted)
+def check_type_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(_type_findings(block, config, "type-target"), frozenset())
+
+
+# [L1] One Category Of The Type Band Findings (each key toggles and waives on its own)
+def _type_findings(
+    block: ParsedBlock, config: TopdownConfig, category: str
+) -> tuple[Violation, ...]:
+    return tuple(
+        entry for entry in type_band_violations(block, config) if entry.category == category
+    )
 
 
 # [L1] Callees Defined Above Their Caller
@@ -126,4 +146,6 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(RuleSpec("CANON-01", "fn-target"), check_fn_target),
     BlockRule(RuleSpec("CANON-01", "file-target"), check_file_target),
     BlockRule(RuleSpec("CANON-01", "file-lines"), check_file_lines),
+    BlockRule(RuleSpec("CANON-01", "type-lines"), check_type_lines),
+    BlockRule(RuleSpec("CANON-01", "type-target"), check_type_target),
 )

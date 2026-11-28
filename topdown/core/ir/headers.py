@@ -27,10 +27,10 @@ HEADER_PAIR_MAP = {"]": "[", ")": "(", "}": "{"}
 AT_ATTRIBUTE_LANGS = frozenset({"python", "typescript", "tsx", "javascript", "swift"})
 JS_FAMILY = frozenset({"typescript", "tsx", "javascript"})
 # A band's max-category waiver also covers its target category (one band, two findings).
-# Type-target pair (type-lines -> type-target) is added with the type band in Task 0.13.
 MAX_CATEGORY_OF_TARGET: dict[str, str] = {
     "CANON-01/fn-target": "CANON-01/fn-lines",
     "CANON-01/file-target": "CANON-01/file-lines",
+    "CANON-01/type-target": "CANON-01/type-lines",
     "CANON-05/nesting-depth": "CANON-05/nesting-max",
 }
 AnchorHeader = tuple[frozenset[int], tuple[OverloadSpan, ...]]
