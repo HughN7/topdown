@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, ParsedFile
 from topdown.core.report.tier_bounds import block_tier_bounds
+from topdown.core.specs import matches_io_import
 
 UI_SURFACE_EXTENSIONS = (".svelte", ".tsx", ".jsx")
 
@@ -73,8 +74,4 @@ def _block_has_io(block: ParsedBlock, config: TopdownConfig) -> bool:
     boundaries = config.boundaries
     defaults = block.spec.default_io_imports if boundaries.use_default_io_imports else ()
     prefixes = defaults + boundaries.extra_io_imports
-    return any(
-        target == prefix or target.startswith((f"{prefix}.", f"{prefix}/", f"{prefix}::"))
-        for _, target in block.imports
-        for prefix in prefixes
-    )
+    return any(matches_io_import(target, prefixes) for _, target in block.imports)

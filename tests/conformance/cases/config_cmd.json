@@ -808,6 +808,175 @@
      "exit_code": 0
     }
    ]
+  },
+  {
+   "id": "config-mutations-refused-under-lock",
+   "description": "With TOPDOWN_LOCK_CONFIGS=1 `topdown config enable|disable|set|reset` exit 2 with a lock message and leave topdown.toml untouched; `config show` still works; without the lock the same edit succeeds.",
+   "files": {
+    "topdown.toml": "[rules]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03"
+     ],
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "exit_code": 2,
+     "stderr_contains": [
+      "config lock",
+      "disable"
+     ],
+     "file_not_regex": {
+      "topdown.toml": [
+       "LLM-03"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "config",
+      "set",
+      "max_complexity",
+      "9"
+     ],
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "exit_code": 2,
+     "stderr_contains": [
+      "config lock"
+     ],
+     "file_not_regex": {
+      "topdown.toml": [
+       "max_complexity"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "config",
+      "reset",
+      "LLM-03"
+     ],
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "exit_code": 2,
+     "stderr_contains": [
+      "config lock"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "show"
+     ],
+     "env": {
+      "TOPDOWN_LOCK_CONFIGS": "1"
+     },
+     "exit_code": 0
+    },
+    {
+     "argv": [
+      "config",
+      "disable",
+      "LLM-03"
+     ],
+     "exit_code": 0,
+     "file_regex": {
+      "topdown.toml": [
+       "LLM-03"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "config-list-settings-must-be-lists-of-strings",
+   "description": "A list-valued setting given as a plain string (or with non-string items) is a config error that names the key (exit 2), never silently dropped.",
+   "files": {
+    "src/a.py": "def total(count: int) -> int:\n    return count\n",
+    "topdown.toml": "[boundaries]\npure_dirs = \"src/core\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "pure_dirs must be a list of strings"
+     ]
+    },
+    {
+     "write_files": {
+      "topdown.toml": "[boundaries]\nshell_dirs = \"src/shell\"\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "shell_dirs must be a list of strings"
+     ]
+    },
+    {
+     "write_files": {
+      "topdown.toml": "exclude_dirs = \"dist\"\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "exclude_dirs must be a list of strings"
+     ]
+    },
+    {
+     "write_files": {
+      "topdown.toml": "[boundaries]\npure_dirs = [\"src\", 1]\n"
+     }
+    },
+    {
+     "argv": [
+      "config",
+      "show"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "pure_dirs must be a list of strings"
+     ]
+    },
+    {
+     "write_files": {
+      "topdown.toml": "[boundaries]\npure_dirs = [\"src/core\"]\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "src"
+     ],
+     "exit_code_in": [
+      0,
+      1
+     ],
+     "stderr_not_contains": [
+      "must be a list"
+     ]
+    }
+   ]
   }
  ]
 }

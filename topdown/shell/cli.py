@@ -4,6 +4,8 @@ rules subcommands (handlers live in `cli_commands.py`, check orchestration in `c
 from __future__ import annotations
 
 import importlib.metadata
+import io
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -12,7 +14,7 @@ from typer.core import TyperGroup
 
 import topdown
 from topdown.shell import cli_commands
-from topdown.shell.check_options import EXIT_OK, EXIT_VIOLATIONS, CheckOptions
+from topdown.shell.check_options import EXIT_ERROR, EXIT_OK, EXIT_VIOLATIONS, CheckOptions
 from topdown.shell.check_run import run_check
 
 DIST_NAME = "topdown-arch"
@@ -41,10 +43,14 @@ app.add_typer(cli_commands.COMMANDS)
 
 # [L0] Console-Script And `python -m topdown` Entry Point
 def main_entry(argv: Sequence[str] | None = None) -> int:
+    _use_utf8_streams()
     try:
         app(args=None if argv is None else list(argv), prog_name="topdown")
     except SystemExit as exc:
         return _exit_code(exc)
+    except Exception as exc:  # internal crash: report it, never masquerade as "violations" (1)
+        typer.echo(f"topdown: internal error: {type(exc).__name__}: {exc}", err=True)
+        return EXIT_ERROR
     return EXIT_OK
 
 
@@ -113,6 +119,13 @@ def resolve_version() -> str:
         return importlib.metadata.version(DIST_NAME)
     except importlib.metadata.PackageNotFoundError:
         return topdown.__version__
+
+
+# [L3] Emit UTF-8 on stdout/stderr whatever the console code page (Windows pipes default to cp1252)
+def _use_utf8_streams() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 # [L3] Integer Exit Code Carried By A SystemExit

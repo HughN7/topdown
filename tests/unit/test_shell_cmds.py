@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -573,6 +574,28 @@ class DoctorTests(unittest.TestCase):
             code, out, _ = call(doctor.run_doctor)
         self.assertEqual(code, 2)
         self.assertIn("[FAIL] tree-sitter", out)
+
+
+class PipedOutputEncodingTests(unittest.TestCase):
+    def test_piped_text_output_is_utf8_without_python_encoding_env(self) -> None:
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("PYTHONIOENCODING", "PYTHONUTF8")
+        }
+        env["PYTHONPATH"] = str(REPO_ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "a.py").write_text("def total(count: int) -> int:\n    return count\n")
+            proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "--refactor-plan", "a.py"],
+                cwd=tmp,
+                env=env,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("—".encode(), proc.stdout)
+        proc.stdout.decode("utf-8")
 
 
 if __name__ == "__main__":

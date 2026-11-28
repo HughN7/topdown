@@ -7,6 +7,7 @@ from typing import NamedTuple
 from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, ParsedFile
 from topdown.core.report.narrow import dict_rows, items
 from topdown.core.report.xray_signals import NAMED_DEF_SCOPES, collect_scope_signals
+from topdown.core.specs import matches_io_import
 
 
 class BlockXray(NamedTuple):
@@ -65,7 +66,7 @@ def xray_summary(payload: dict[str, object]) -> dict[str, int]:
 def _block_xray(block: ParsedBlock, extra_io_imports: tuple[str, ...]) -> BlockXray:
     io_prefixes = block.spec.default_io_imports + extra_io_imports
     imports: list[dict[str, object]] = [
-        {"line": line_no, "target": target, "is_io_default": _matches_io(target, io_prefixes)}
+        {"line": line_no, "target": target, "is_io_default": matches_io_import(target, io_prefixes)}
         for line_no, target in block.imports
     ]
     stop_types = block.spec.function_nodes | NAMED_DEF_SCOPES
@@ -167,11 +168,3 @@ def _signal_clauses(fn_row: dict[str, object]) -> list[str]:
     )
     labelled = (("awaits", awaits), ("errors", errors), ("unknown", unknown))
     return [f"{label}=[{text}]" for label, text in labelled if text]
-
-
-# [L3] Prefix Match For I/O Import Targets
-def _matches_io(target: str, prefixes: tuple[str, ...]) -> bool:
-    return any(
-        target == prefix or target.startswith((f"{prefix}.", f"{prefix}/", f"{prefix}::"))
-        for prefix in prefixes
-    )

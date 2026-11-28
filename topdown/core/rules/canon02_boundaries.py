@@ -14,6 +14,7 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.rules.rule_types import FileRule
+from topdown.core.specs import matches_io_import
 
 SEGMENT_SPLIT = re.compile(r"[/.:\\]+")
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
@@ -102,14 +103,6 @@ def _block_violations(block: ParsedBlock, config: TopdownConfig, category: str) 
 def _import_violation(block: ParsedBlock, line: int, target: str, *, category: str) -> Violation:
     template = IO_MESSAGE if category == "io-import" else SHELL_MESSAGE
     return Violation(block.file_path, line, "CANON-02", template.format(target=target), category)
-
-
-# [L3] Banned I/O Module By Exact Name Or Prefix (`.`, `/`, `::` Separated)
-def matches_io_import(target: str, banned_io: tuple[str, ...]) -> bool:
-    return any(
-        target == prefix or target.startswith((f"{prefix}.", f"{prefix}/", f"{prefix}::"))
-        for prefix in banned_io
-    )
 
 
 # [L3] Import Whose Path Segments Contain A Shell Directory (Or Its Source-Root-Less Tail)

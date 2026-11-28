@@ -221,6 +221,14 @@ def is_svelte_path(file_path: str) -> bool:
     return _suffix_of(file_path) == ".svelte"
 
 
+# [L3] Import Target Equals Or Lies Under An I/O Module (`.`, `/`, `::` Separated Prefix Match)
+def matches_io_import(target: str, banned_io: tuple[str, ...]) -> bool:
+    return any(
+        target == prefix or target.startswith((f"{prefix}.", f"{prefix}/", f"{prefix}::"))
+        for prefix in banned_io
+    )
+
+
 # [L3] Lowercased Suffix Of A Path String
 def _suffix_of(file_path: str) -> str:
     return posixpath.splitext(posixpath.basename(file_path.replace("\\", "/")))[1].lower()

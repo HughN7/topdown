@@ -357,6 +357,42 @@
      ]
     }
    ]
+  },
+  {
+   "id": "hook-syntax-error-reports-diagnostic-and-still-scans-partial-tree",
+   "description": "A mid-edit syntax error never silences the hook: the diagnostic is printed on stderr and rules still run on the partial tree (violations block, a syntax error alone does not).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/mixed.py": "def f(i):\n    return i\n\n\ndef broken(:\n",
+    "src/only_broken.py": "def broken(:\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/mixed.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "syntax error in python",
+      "src/mixed.py:5",
+      "LLM-03/single-char"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/only_broken.py\"}}",
+     "exit_code": 0,
+     "stderr_contains": [
+      "syntax error in python"
+     ],
+     "stderr_not_contains": [
+      "Topdown violations"
+     ]
+    }
+   ]
   }
  ]
 }

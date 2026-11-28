@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from topdown.core.config import load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
@@ -14,6 +16,7 @@ from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.registry import BlockRule, evaluate_parsed_file
 from topdown.shell import runner
 from topdown.shell.cli import main_entry
+from topdown.shell.git import resolve_changed_paths
 
 TAGGED = (
     "# [L0] Entry\n"
@@ -119,6 +122,20 @@ class ChangedFlagAndGitTests(unittest.TestCase):
     def test_churn_outside_repo_is_empty(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(runner.collect_git_churn(Path(tmp)), {})
+
+    def test_git_ceiling_fences_a_temp_dir_inside_an_enclosing_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            outer = Path(tmp, "outer")
+            inner = outer / "inner"
+            inner.mkdir(parents=True)
+            self._git(str(outer), "init", "-q")
+            (outer / "old.py").write_text(SIMPLE, encoding="utf-8")
+            self._git(str(outer), "add", ".")
+            self._git(str(outer), "commit", "-q", "-m", "init")
+            with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": ""}):
+                self.assertIsNone(resolve_changed_paths(inner, "HEAD")[1])
+            with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(outer)}):
+                self.assertIsNotNone(resolve_changed_paths(inner, "HEAD")[1])
 
     @staticmethod
     def _git(cwd: str, *args: str) -> None:

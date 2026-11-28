@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+# Temp dirs must never resolve to an enclosing repo
+os.environ.setdefault("GIT_CEILING_DIRECTORIES", tempfile.gettempdir())
 sys.path.insert(0, str(ROOT_DIR))
 
 HAS_TREE_SITTER = (

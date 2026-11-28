@@ -25,7 +25,7 @@ def run_rules_cli(raw_args: list[str]) -> int:
             if asset_path.startswith(RULE_PACK_PREFIXES)
         ]
         if pack_paths:
-            print_utf8("\n".join(pack_paths))
+            print("\n".join(pack_paths))
         return 0
     try:
         resolved_paths = collect_rule_pack_paths(pack_args) if pack_args else ("core/base.md",)
@@ -33,7 +33,7 @@ def run_rules_cli(raw_args: list[str]) -> int:
     except (ValueError, FileNotFoundError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    print_utf8("\n---\n".join(contents))
+    print("\n---\n".join(contents))
     return 0
 
 
@@ -177,11 +177,3 @@ def validate_rel_asset_path(rel_path: str) -> str:
     if not parts or ":" in parts[0] or any(part in {"", ".", ".."} for part in parts):
         raise ValueError(f"Path traversal not allowed in asset path: {rel_path!r}")
     return "/".join(parts)
-
-
-# [L3] Print Rule-Pack Text As UTF-8 Even When The Console Encoding Is A Legacy Code Page
-def print_utf8(text: str) -> None:
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if callable(reconfigure):
-        reconfigure(encoding="utf-8")
-    print(text)

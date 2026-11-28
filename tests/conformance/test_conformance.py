@@ -113,6 +113,7 @@ def write_files(project: Path, files: dict[str, object]) -> None:
 def subprocess_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ)
     env.pop("TOPDOWN_LOCK_CONFIGS", None)
+    env.setdefault("GIT_CEILING_DIRECTORIES", tempfile.gettempdir())  # no enclosing repo
     env.update(extra or {})
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{ROOT_DIR}{os.pathsep}{existing}" if existing else str(ROOT_DIR)

@@ -5,10 +5,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
+from unittest import mock
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
@@ -228,6 +230,28 @@ class CliModeTests(unittest.TestCase):
             envelope = json.loads(_run("--json", str(root))[1])
             self.assertEqual(envelope["backend"], "tree-sitter")
             self.assertEqual(envelope["violations"], [])
+
+    def test_internal_crash_exits_2_not_the_violations_code(self) -> None:
+        with _temp_project(self.FILES) as root:
+            with mock.patch("topdown.shell.cli.run_check", side_effect=RuntimeError("boom")):
+                code, _, err = _run(str(root))
+            self.assertEqual(code, 2)
+            self.assertIn("topdown: internal error: RuntimeError: boom", err)
+
+    def test_config_mutation_is_refused_under_lock(self) -> None:
+        with _temp_project({"topdown.toml": "[rules]\n"}) as root, contextlib.chdir(root):
+            with mock.patch.dict(os.environ, {"TOPDOWN_LOCK_CONFIGS": "1"}):
+                for argv in (
+                    ("disable", "LLM-03"),
+                    ("set", "max_complexity", "9"),
+                    ("reset", "LLM-03"),
+                ):
+                    code, _, err = _run("config", *argv)
+                    self.assertEqual(code, 2, msg=argv)
+                    self.assertIn("config lock", err)
+                self.assertEqual(_run("config", "show")[0], 0)
+            self.assertEqual((root / "topdown.toml").read_text(encoding="utf-8"), "[rules]\n")
+            self.assertEqual(_run("config", "disable", "LLM-03")[0], 0)
 
     def test_missing_path_and_bad_config_exit_2_without_traceback(self) -> None:
         with _temp_project(self.FILES) as root:

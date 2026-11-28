@@ -32,7 +32,8 @@ def run_cli_hook_subprocess(
         cwd=str(cwd) if cwd is not None else None,
         env=merged_env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
 

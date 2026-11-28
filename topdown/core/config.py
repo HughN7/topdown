@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import tomllib
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.toml_edit import SectionEdit, rewrite_section
@@ -39,7 +41,7 @@ SETTING_SECTIONS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class RuleConfig:
-    overrides: dict[str, bool] = field(default_factory=dict)
+    overrides: Mapping[str, bool] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,9 @@ def load_config_from_toml(
         raw = tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
         return base, f"Invalid topdown.toml: {exc}"
+    list_error = _list_setting_error(raw)
+    if list_error is not None:
+        return base, f"Invalid topdown.toml: {list_error}"
     rules, err = _parse_rules(raw.get("rules"))
     thresholds, err = _parse_thresholds(raw) if err is None else (base.thresholds, err)
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
@@ -133,7 +138,7 @@ def _parse_rules(raw_rules: object) -> tuple[RuleConfig, str | None]:
             return RuleConfig(), f"Unknown rule or category '{name}' in [rules]."
         if not isinstance(flag, bool):
             return RuleConfig(), f"[rules] value for '{name}' must be a boolean."
-    return RuleConfig(dict(raw_rules)), None
+    return RuleConfig(MappingProxyType(dict(raw_rules))), None
 
 
 # [L1] Merge Defaults With [thresholds] And Legacy Top-Level Keys
@@ -148,7 +153,7 @@ def _parse_thresholds(raw: dict[str, object]) -> tuple[ThresholdConfig, str | No
         merged[name] = found
     if merged["complexity_mode"] not in COMPLEXITY_MODES:
         return ThresholdConfig(), f"complexity_mode must be one of {COMPLEXITY_MODES}."
-    return ThresholdConfig(**merged), None  # type: ignore[arg-type]
+    return replace(ThresholdConfig(), **merged), None
 
 
 # [L1] Read [boundaries]; exhaustive_dirs defaults ON once dirs are declared
@@ -192,6 +197,17 @@ def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
     if expected is str and value in COMPLEXITY_MODES:
         return json.dumps(value), None
     return None, f"Invalid value '{value}' for {key} (expected {expected.__name__})."
+
+
+# [L2] Error For The First List-Valued Setting Given As Anything But A List Of Strings
+def _list_setting_error(raw: dict[str, object]) -> str | None:
+    for name in (*BOUNDARY_LIST_KEYS, "exclude_dirs"):
+        found = _pick(raw, name, None)
+        if found is not None and not (
+            isinstance(found, list) and all(isinstance(item, str) for item in found)
+        ):
+            return f"{name} must be a list of strings."
+    return None
 
 
 # [L3] Look Up A Key In [thresholds], [boundaries], then top level (legacy)

@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig, mutate_rule_config
+from topdown.shell.hook import is_lock_enabled
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path, load_effective_config
 
 ACTIONS = ("show", "enable", "disable", "set", "reset")
@@ -31,6 +32,14 @@ def run_config(
         return 2
     if action == "show":
         return show_config(config_path, as_json=as_json)
+    if is_lock_enabled():
+        print(
+            f"Topdown config lock (TOPDOWN_LOCK_CONFIGS=1): Refusing 'topdown config {action}'. "
+            "Refactor source code instead of weakening rules/config; "
+            "ask a human to approve rule changes.",
+            file=sys.stderr,
+        )
+        return 2
     if key is None or (action == "set" and value is None):
         print(USAGE, file=sys.stderr)
         return 2

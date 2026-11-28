@@ -7,6 +7,7 @@ import unittest
 from topdown.core.config import is_rule_enabled, load_config_from_toml, mutate_rule_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.specs import is_svelte_path, spec_for_language, spec_for_path
+from topdown.core.toml_edit import SectionEdit, _value_end, rewrite_section
 
 
 class DefaultConfigTests(unittest.TestCase):
@@ -101,6 +102,49 @@ class MultilineValueTests(unittest.TestCase):
         text, err = mutate_rule_config(nested, action="set", key="extra_io_imports", value="z")
         cfg, _ = load_config_from_toml(text, "/repo")
         self.assertEqual(cfg.boundaries.extra_io_imports, ("z",))
+
+    def test_reset_in_rules_section_keeps_comments_and_other_sections(self) -> None:
+        start = (
+            '[rules]\n# keep me\n"LLM-03/vague-name" = false\n"LLM-03" = false\n'
+            '"CANON-05" = false\n\n[thresholds]\nmax_complexity = 12\n'
+        )
+        text, err = mutate_rule_config(start, action="reset", key="LLM-03")
+        self.assertIsNone(err)
+        self.assertEqual(
+            text, '[rules]\n# keep me\n"CANON-05" = false\n\n[thresholds]\nmax_complexity = 12\n'
+        )
+
+    def test_rewrite_refuses_to_write_invalid_toml(self) -> None:
+        text, err = rewrite_section("[rules]\n", SectionEdit("rules", frozenset(), ("oops ===",)))
+        self.assertIsNone(text)
+        self.assertIn("Refusing to write invalid topdown.toml", err or "")
+
+    def test_value_end_falls_back_to_section_end_for_unterminated_value(self) -> None:
+        lines = ["a = [", '  "x",', "b = 1"]
+        self.assertEqual(_value_end(lines, 0, 3), 2)
+        self.assertEqual(_value_end(["a = 1", "b = 2"], 0, 2), 0)
+
+
+class ListSettingTypeTests(unittest.TestCase):
+    def test_string_instead_of_list_is_an_error_naming_the_key(self) -> None:
+        for key, text in (
+            ("pure_dirs", '[boundaries]\npure_dirs = "src/core"\n'),
+            ("shell_dirs", '[boundaries]\nshell_dirs = "src/shell"\n'),
+            ("extra_io_imports", 'extra_io_imports = "requests"\n'),
+            ("exclude_dirs", 'exclude_dirs = "dist"\n'),
+        ):
+            _, err = load_config_from_toml(text, "/repo")
+            self.assertIn(f"{key} must be a list of strings", err or "", msg=key)
+
+    def test_non_string_list_item_is_an_error(self) -> None:
+        _, err = load_config_from_toml('[boundaries]\npure_dirs = ["a", 1]\n', "/repo")
+        self.assertIn("pure_dirs must be a list of strings", err or "")
+
+    def test_rule_overrides_are_read_only(self) -> None:
+        cfg, _ = load_config_from_toml('[rules]\n"LLM-03" = false\n', "/repo")
+        with self.assertRaises(TypeError):
+            cfg.rules.overrides["LLM-03"] = True  # type: ignore[index]
+        self.assertEqual(cfg.rules.overrides, {"LLM-03": False})
 
 
 class SpecTests(unittest.TestCase):
