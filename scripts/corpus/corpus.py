@@ -48,6 +48,9 @@ LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "swift": (".swift",),
     "zig": (".zig",),
     "c": (".c", ".h"),
+    "typescript": (".ts",),
+    "python": (".py",),
+    "go": (".go",),
 }
 NEUTRAL_CONFIG = "require_tier_tags = false\n"
 DEFAULT_SEED = 11
@@ -75,7 +78,7 @@ class PinScan(NamedTuple):
     language: str
     rows: list[dict[str, object]]
     kloc: float
-    unparsed: list[str]  # repo-relative files Topdown could not parse; left out of kloc
+    unparsed: list[str]  # repo-relative files Topdown only partly parsed; kept in kloc and findings
 
 
 class Measure(NamedTuple):
@@ -192,15 +195,21 @@ def scan_all(pins: Sequence[Pin], root: Path) -> list[PinScan]:
 def scan_pin(pin: Pin, root: Path) -> PinScan:
     checkout = (root / pin.repo_dir).resolve()
     paths = [checkout / sub for sub in pin.paths]
+    extensions = LANGUAGE_EXTENSIONS[pin.language]
     run = run_topdown(paths)
     rows = [
         {**row, "pin": pin.name, "path": Path(str(row["file"])).relative_to(checkout).as_posix()}
         for row in run.rows
+        if Path(str(row["file"])).suffix in extensions
     ]
-    kloc = count_kloc(paths, LANGUAGE_EXTENSIONS[pin.language], frozenset(run.parse_errors))
+    kloc = count_kloc(paths, extensions)
     if kloc <= 0:
         raise RuntimeError(f"{pin.name}: no {pin.language} files under {list(pin.paths)}")
-    unparsed = [Path(path).relative_to(checkout).as_posix() for path in run.parse_errors]
+    unparsed = [
+        Path(path).relative_to(checkout).as_posix()
+        for path in run.parse_errors
+        if Path(path).suffix in extensions
+    ]
     return PinScan(pin.name, pin.language, rows, kloc, unparsed)
 
 
@@ -344,17 +353,14 @@ def absolute_under(base: Path, relative: str) -> str:
     return str((base / relative).resolve())
 
 
-# [L3] Non-Blank Lines, In Thousands, Of Parsed Files With One Of The Extensions Under The Paths
-def count_kloc(
-    paths: Sequence[Path], extensions: tuple[str, ...], unparsed: frozenset[str]
-) -> float:
+# [L3] Non-Blank Lines, In Thousands, Of Every File With One Of The Extensions Under The Paths
+# Partly parsed files stay in: findings and kloc then share one file set.
+def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
     sources = [
         source
         for base in paths
         for source in base.rglob("*")
-        if source.suffix in extensions
-        and source.is_file()
-        and str(source.resolve()) not in unparsed
+        if source.suffix in extensions and source.is_file()
     ]
     text_lines = (
         line
@@ -456,10 +462,10 @@ def report_payload(totals: Mapping[str, Measure], rates: Mapping[str, object]) -
     }
 
 
-# [L2] One Line Counting Parse-Error Files Across Languages; Their Lines Are Left Out Of kloc
+# [L2] One Line Counting Partly Parsed Files Across Languages; Their Lines Stay In kloc
 def parse_error_summary(totals: Mapping[str, Measure]) -> str:
     unparsed = sum(measure.unparsed for measure in totals.values())
-    return f"parse-error files (left out of kloc): {unparsed}"
+    return f"parse-error files (partly parsed, counted in kloc and findings): {unparsed}"
 
 
 # [L3] Human-Readable `measure` Table: A Header Per Language, Then One Row Per Rule

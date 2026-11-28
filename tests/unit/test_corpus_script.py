@@ -6,8 +6,10 @@ No network, no corpus checkout, no subprocess: the harness is loaded by file pat
 import importlib.util
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 CORPUS_PATH = Path(__file__).resolve().parents[2] / "scripts" / "corpus" / "corpus.py"
 TASTE = frozenset(
@@ -123,6 +125,51 @@ class EnvelopeTests(unittest.TestCase):
         self.assertEqual(corpus.parse_error_path(windows), "C:/repo/src/x.zig")
         with self.assertRaises(RuntimeError):
             corpus.parse_error_path("no path in this message")
+
+
+class KlocTests(unittest.TestCase):
+    def test_kloc_counts_only_requested_extensions(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            source_dir = Path(scratch)
+            (source_dir / "lib.rs").write_text("fn one() {}\n\nfn two() {}\n", encoding="utf-8")
+            (source_dir / "notes.py").write_text("count = 1\n" * 50, encoding="utf-8")
+            kloc = corpus.count_kloc([source_dir], (".rs",))
+        self.assertAlmostEqual(kloc, 0.002)
+
+
+class PinScanTests(unittest.TestCase):
+    def test_scan_counts_only_pin_language_and_keeps_partial_files(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            checkout = (Path(scratch) / "ghostty").resolve()
+            source = checkout / "src"
+            source.mkdir(parents=True)
+            (source / "main.zig").write_text("const limit = 1;\n", encoding="utf-8")
+            (source / "broken.zig").write_text("fn broken( {\n", encoding="utf-8")
+            (source / "helper.py").write_text("count = 1\n", encoding="utf-8")
+            (source / "shim.h").write_text("int shim(void);\n", encoding="utf-8")
+            rows = [
+                {"file": str(source / "main.zig"), "rule": "LLM-03", "category": "x", "line": 1},
+                {"file": str(source / "broken.zig"), "rule": "LLM-03", "category": "x", "line": 1},
+                {"file": str(source / "helper.py"), "rule": "CANON-03", "category": "arity"},
+                {"file": str(source / "shim.h"), "rule": "CANON-03", "category": "arity"},
+            ]
+            run = corpus.TopdownRun(rows, [str(source / "broken.zig")])
+            pin = corpus.Pin("zig-pin", "https://github.com/x/ghostty", "c" * 40, ("src",), "zig")
+            with mock.patch.object(corpus, "run_topdown", return_value=run):
+                scan = corpus.scan_pin(pin, Path(scratch))
+        self.assertEqual([row["path"] for row in scan.rows], ["src/main.zig", "src/broken.zig"])
+        self.assertEqual(scan.unparsed, ["src/broken.zig"])
+        self.assertAlmostEqual(scan.kloc, 0.002)
+
+
+class PinsFileTests(unittest.TestCase):
+    def test_pins_have_full_shas_and_known_languages(self):
+        pins = corpus.load_pins(corpus.PINS_PATH)
+        for pin in pins:
+            with self.subTest(pin=pin.name):
+                self.assertRegex(pin.sha, r"^[0-9a-f]{40}$")
+                self.assertIn(pin.language, corpus.LANGUAGE_EXTENSIONS)
+        self.assertLessEqual({"typescript", "python", "go"}, {pin.language for pin in pins})
 
 
 class CeilingsShapeTests(unittest.TestCase):

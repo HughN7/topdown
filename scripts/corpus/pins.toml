@@ -2,7 +2,9 @@
 # Metadata only: no corpus code is stored in this repository.
 # One [[repo]] per study slice (docs/superpowers/reviews/corpus-taste-study.md, section 1).
 # `sha` is the full commit, `paths` are repo-relative directories to analyse, `language`
-# is a Topdown language name (rust, swift, zig, c).
+# is a Topdown language name (rust, swift, zig, c, typescript, python, go).
+# Pins marked study-only are calibration slices for TypeScript, Python and Go: study only,
+# never copied into Topdown. Java, Kotlin and C# have no adapter yet, so they have no pin.
 
 [[repo]]
 name = "zed-gpui-editor-project-panel"
@@ -45,3 +47,27 @@ url = "https://github.com/torvalds/linux"
 sha = "7cd8495c0f16275c4f9abe1cef09a7b5fcd6d046"
 paths = ["kernel/sched", "lib"]
 language = "c"
+
+# study-only: TypeScript slice (default branch HEAD at pin time)
+[[repo]]
+name = "vscode-vs-base"
+url = "https://github.com/microsoft/vscode"
+sha = "5b559f54b08a9ba295c1411b1025dd05a6b38f9e"
+paths = ["src/vs/base"]
+language = "typescript"
+
+# study-only: Python slice, a Lib/ subset (default branch HEAD at pin time)
+[[repo]]
+name = "cpython-lib-subset"
+url = "https://github.com/python/cpython"
+sha = "a32f37ed99a37d188897b6071020007ec91cdb29"
+paths = ["Lib/json", "Lib/asyncio", "Lib/email"]
+language = "python"
+
+# study-only: Go slice (default branch HEAD at pin time)
+[[repo]]
+name = "go-net-http"
+url = "https://github.com/golang/go"
+sha = "3fabb12ed4319bf21867d5ad5ff0032b9f21c8b1"
+paths = ["src/net/http"]
+language = "go"
