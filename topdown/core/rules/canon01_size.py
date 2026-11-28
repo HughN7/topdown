@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from topdown.core.bands import BandName, band_for
 from topdown.core.config import TopdownConfig
+from topdown.core.ir.headers import directive_matches
 from topdown.core.models import FunctionEntry, ParsedBlock, Violation
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
@@ -143,15 +144,12 @@ def _code_line_numbers(block: ParsedBlock) -> list[int]:
     ]
 
 
-# [L1] Reasoned Waiver Lines Above The First Code Line (CANON-01, Its Category Or A Wildcard)
+# [L1] Reasoned Waiver Lines Above The First Code Line That Cover This Finding (Shared Matching)
 def _preamble_waivers(block: ParsedBlock, category: str, first_code_line: int) -> frozenset[int]:
-    key = f"CANON-01/{category}"
     return frozenset(
         line_no
         for line_no, directive in block.directives.items()
-        if line_no < first_code_line
-        and directive.has_reason
-        and (directive.is_wildcard or "CANON-01" in directive.rules or key in directive.rules)
+        if line_no < first_code_line and directive_matches("CANON-01", category, directive)
     )
 
 

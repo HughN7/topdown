@@ -152,5 +152,32 @@ class FileBandTests(unittest.TestCase):
         self.assertEqual(levels, {"file-lines": "warn"})
 
 
+def _band_keys(source: str, path: str = "src/mod.py") -> list[str]:
+    found = check_source(source, path)
+    return sorted(
+        f"{entry.rule}/{entry.category}"
+        for entry in found
+        if entry.rule in {"CANON-01", "CANON-08"}
+    )
+
+
+class BandWaiverCoverageTests(unittest.TestCase):
+    """A max-category waiver also covers its band's target; a target waiver never covers max."""
+
+    def test_file_lines_waiver_covers_file_target_module(self) -> None:
+        waiver = '# topdown-ignore(CANON-01/file-lines, reason="generated table")\n'
+        self.assertEqual(_band_keys(waiver + _module(500)), [])
+
+    def test_fn_lines_waiver_covers_fn_target_function(self) -> None:
+        waiver = '# topdown-ignore(CANON-01/fn-lines, reason="dispatch table")\n'
+        self.assertEqual(_band_keys(waiver + _python_fn("f", 70)), [])
+
+    def test_file_target_waiver_does_not_cover_file_lines(self) -> None:
+        waiver = '# topdown-ignore(CANON-01/file-target, reason="generated table")\n'
+        self.assertEqual(
+            _band_keys(waiver + _module(900)), ["CANON-01/file-lines", "CANON-08/stale-waiver"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

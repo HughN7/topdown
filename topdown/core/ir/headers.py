@@ -26,6 +26,12 @@ DEFAULT_HEADER_NOISE_PATTERN = re.compile(
 HEADER_PAIR_MAP = {"]": "[", ")": "(", "}": "{"}
 AT_ATTRIBUTE_LANGS = frozenset({"python", "typescript", "tsx", "javascript", "swift"})
 JS_FAMILY = frozenset({"typescript", "tsx", "javascript"})
+# A band's max-category waiver also covers its target category (one band, two findings).
+# Type-target pair (type-lines -> type-target) is added with the type band in Task 0.13.
+MAX_CATEGORY_OF_TARGET: dict[str, str] = {
+    "CANON-01/fn-target": "CANON-01/fn-lines",
+    "CANON-01/file-target": "CANON-01/file-lines",
+}
 AnchorHeader = tuple[frozenset[int], tuple[OverloadSpan, ...]]
 
 
@@ -129,7 +135,10 @@ def directive_matches(rule: str, category: str | None, directive: IgnoreDirectiv
         return False
     if directive.is_wildcard or rule in directive.rules:
         return True
-    return bool(category) and f"{rule}/{category}" in directive.rules
+    if not category:
+        return False
+    key = f"{rule}/{category}"
+    return key in directive.rules or MAX_CATEGORY_OF_TARGET.get(key, key) in directive.rules
 
 
 # [L3] Consume Pending Bracket Characters Of A Multi-Line Attribute
