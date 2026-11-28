@@ -264,5 +264,79 @@ class MissingGrammarHintTests(unittest.TestCase):
         self.assertNotIn("topdown doctor", row)
 
 
+def _fail_row(out: str, lang_name: str) -> str:
+    """The `[FAIL]` doctor row for one grammar, or "" when the output has none."""
+    prefix = f"[FAIL] grammar {lang_name}:"
+    return next((line for line in out.splitlines() if line.startswith(prefix)), "")
+
+
+def _pack_except(failing: str, lang_name: str) -> Language:
+    """The pack stand-in for every grammar except `failing`, whose download raises."""
+    return _missing_pack(lang_name) if lang_name == failing else _pack_stand_in()
+
+
+class PrefetchHintTests(unittest.TestCase):
+    """A pip hint only when no wheel is installed and the pack cannot supply the grammar."""
+
+    def _prefetch(self, installed: set[str], failing: str) -> str:
+        with (
+            mock.patch(
+                "topdown.shell.grammar_probe.module_available",
+                side_effect=lambda name: name in installed,
+            ),
+            mock.patch.object(
+                parser_loader,
+                "_pack_language",
+                side_effect=lambda name: _pack_except(failing, name),
+            ),
+        ):
+            _, out, _ = _run("doctor", "--prefetch")
+        return out
+
+    def test_pack_failure_with_installed_wheel_says_the_wheel_is_used(self) -> None:
+        out = self._prefetch({"tree_sitter_rust", parser_loader.PACK_MODULE}, failing="rust")
+        self.assertEqual(
+            _fail_row(out, "rust"),
+            "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
+            "the installed wheel is used",
+        )
+
+    def test_pack_failure_without_wheel_keeps_the_pip_hint(self) -> None:
+        out = self._prefetch({parser_loader.PACK_MODULE}, failing="rust")
+        self.assertEqual(
+            _fail_row(out, "rust"),
+            "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
+            "run: pip install tree-sitter-rust",
+        )
+
+    def test_pack_only_grammar_points_to_a_network_retry(self) -> None:
+        out = self._prefetch({parser_loader.PACK_MODULE}, failing="c")
+        self.assertEqual(
+            _fail_row(out, "c"),
+            "[FAIL] grammar c: pack download failed: RuntimeError: offline: cannot fetch c; "
+            "check network or run `topdown doctor --prefetch` online",
+        )
+
+    def test_pack_only_grammar_without_the_pack_points_to_the_pack_install(self) -> None:
+        out = self._prefetch(set(), failing="c")
+        self.assertEqual(
+            _fail_row(out, "c"),
+            "[FAIL] grammar c: pack download failed: RuntimeError: offline: cannot fetch c; "
+            "run: pip install tree-sitter-language-pack",
+        )
+
+    def test_broken_installed_wheel_gets_no_pip_hint(self) -> None:
+        with (
+            mock.patch("topdown.shell.grammar_probe.module_available", return_value=True),
+            mock.patch.object(parser_loader, "_wheel_language", side_effect=ValueError("bad")),
+        ):
+            _, out, _ = _run("doctor")
+        self.assertEqual(
+            _fail_row(out, "python"),
+            "[FAIL] grammar python: Tree-sitter grammar 'python' is unavailable "
+            "(wheel: ValueError: bad)",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

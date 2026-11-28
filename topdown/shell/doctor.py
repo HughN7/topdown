@@ -12,6 +12,8 @@ from topdown.core.config import load_config_from_toml
 from topdown.core.ir.parser_loader import (
     DOCTOR_HINT,
     GRAMMAR_NAMES,
+    WHEEL_ENTRYPOINTS,
+    GrammarFacts,
     GrammarInfo,
     grammar_info,
     install_dist,
@@ -47,7 +49,10 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
 # [L0] `topdown doctor --prefetch`: Download And Load Every Grammar Via The Pack; Exit 2 On Failure
 def run_prefetch(*, as_json: bool = False) -> int:
     facts = probe_grammar_facts()
-    checks = [grammar_check(prefetch_pack_grammar(lang, facts[lang])) for lang in GRAMMAR_NAMES]
+    checks = [
+        grammar_check(prefetch_pack_grammar(lang, facts[lang]), facts[lang])
+        for lang in GRAMMAR_NAMES
+    ]
     return _emit(checks, as_json)
 
 
@@ -94,16 +99,14 @@ def check_tree_sitter() -> Check:
 # [L1] One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
 def check_grammars() -> list[Check]:
     facts = probe_grammar_facts()
-    return [grammar_check(grammar_info(lang, facts[lang])) for lang in GRAMMAR_NAMES]
+    return [grammar_check(grammar_info(lang, facts[lang]), facts[lang]) for lang in GRAMMAR_NAMES]
 
 
-# [L3] Doctor Row For One Grammar: Fail When Unusable, Warn When Only The Pack Is Available
-def grammar_check(provenance: GrammarInfo) -> Check:
+# [L2] Doctor Row For One Grammar: Fail When Unusable, Warn When Only The Pack Is Available
+def grammar_check(provenance: GrammarInfo, facts: GrammarFacts) -> Check:
     name = f"grammar {provenance.language}"
     if provenance.source == "missing":
-        reason = (provenance.error or "").removesuffix(f"; {DOCTOR_HINT}.")
-        detail = f"{reason}; run: pip install {install_dist(provenance.language)}"
-        return Check(name, "fail", detail, provenance)
+        return Check(name, "fail", _missing_detail(provenance, facts), provenance)
     if provenance.error is not None:
         return Check(name, "fail", provenance.error, provenance)
     if provenance.abi is None:
@@ -114,6 +117,24 @@ def grammar_check(provenance: GrammarInfo) -> Check:
     return Check(
         name, "ok", f"{provenance.source} {provenance.version} (ABI {provenance.abi})", provenance
     )
+
+
+# [L3] Detail For A Grammar With No Usable Source; Each Failure Cause Gets Only Its Own Hint
+def _missing_detail(provenance: GrammarInfo, facts: GrammarFacts) -> str:
+    base = (provenance.error or "").removesuffix(f"; {DOCTOR_HINT}.")
+    lang = provenance.language
+    # The cause sits in the parentheses: "pack: ...", "wheel: ..." or "<dist> is not installed"
+    cause = base.partition(" (")[2].removesuffix(")")
+    if cause.startswith("wheel: "):  # the installed wheel itself failed to load: nothing to install
+        return base
+    if not cause.startswith("pack: "):
+        return f"{base}; run: pip install {install_dist(lang)}"
+    head = f"pack download failed: {cause.removeprefix('pack: ')}"
+    if lang in WHEEL_ENTRYPOINTS and facts.wheel_installed:
+        return f"{head}; the installed wheel is used"
+    if not facts.pack_installed or lang in WHEEL_ENTRYPOINTS:
+        return f"{head}; run: pip install {install_dist(lang)}"
+    return f"{head}; check network or run `topdown doctor --prefetch` online"
 
 
 # [L3] `topdown` Binary Visibility (Hooks Invoke It By Name)
