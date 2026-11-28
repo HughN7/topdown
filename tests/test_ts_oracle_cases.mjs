@@ -1097,10 +1097,14 @@ test("AST LLM-03 checks callback and function parameters while exempting this an
     "  return entries.map((item) => item);",
     "}",
   ].join("\n");
-  const vagueViols = mod.checkSourceAll(vagueNounCallback, "vague.ts", tsMod);
-  assert.equal(vagueViols.length, 1, JSON.stringify(vagueViols));
-  assert.equal(vagueViols[0].rule, "LLM-03");
-  assert.equal(vagueViols[0].line, 2);
+  // Iterator-closure params (map/filter/forEach...) are loop-scoped and exempt from vague-name.
+  assert.deepEqual(mod.checkSourceAll(vagueNounCallback, "vague.ts", tsMod), []);
+
+  const vagueFunctionParam = "export function process(data: string): string { return data; }";
+  const vagueParamViols = mod.checkSourceAll(vagueFunctionParam, "vague_param.ts", tsMod);
+  assert.equal(vagueParamViols.length, 1, JSON.stringify(vagueParamViols));
+  assert.equal(vagueParamViols[0].rule, "LLM-03");
+  assert.equal(vagueParamViols[0].line, 1);
 
   const typeOnlyAndIgnored = [
     "export type Mapper = (e: string) => number;",
