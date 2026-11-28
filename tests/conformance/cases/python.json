@@ -1229,6 +1229,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "py-canon01-method-order",
+   "description": "CANON-01: a class method defined above the method that calls it.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/runner.py": "class Runner:\n    def helper(self) -> int:\n        return 1\n\n    def run(self) -> int:\n        return self.helper()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/runner.py",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
   }
  ]
 }

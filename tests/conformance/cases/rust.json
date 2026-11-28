@@ -326,6 +326,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "rs-canon01-impl-order",
+   "description": "CANON-01: two inherent impl blocks of one type form one ordering domain.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lib.rs": "pub struct Gauge;\n\nimpl Gauge {\n    fn helper(&self) -> i32 {\n        1\n    }\n}\n\nimpl Gauge {\n    pub fn run(&self) -> i32 {\n        self.helper()\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/lib.rs",
+       "line": 10,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
   }
  ]
 }

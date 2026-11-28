@@ -338,6 +338,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "swift-canon01-extension-order",
+   "description": "CANON-01: a type and its same-file extension form one ordering domain.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Box.swift": "struct Box {\n    func helper() -> Int {\n        return 1\n    }\n}\n\nextension Box {\n    func run() -> Int {\n        return helper()\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Box.swift",
+       "line": 8,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
   }
  ]
 }
