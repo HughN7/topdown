@@ -1,0 +1,132 @@
+{
+  "suite": "canon05_nested",
+  "cases": [
+    {
+      "id": "c-canon05-gnu-nested-function-flagged",
+      "description": "CANON-05/nested-fn: a named C GNU nested function definition is still a nested function.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/gnu_nested.c": "int outer(int count) {\n    int inner(int step) {\n        return step + 1;\n    }\n    return inner(count);\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/gnu_nested.c",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "nested-fn"
+            }
+          ],
+          "rules_exact": [
+            "CANON-05/nested-fn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rs-canon05-closure-and-impl-in-fn-not-nested-fn",
+      "description": "CANON-05/nested-fn: a closure and the methods of an impl block declared inside a fn are not nested functions.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/closure.rs": "pub fn outer(count: i64) -> i64 {\n    let add_one = |value: i64| value + 1;\n    struct Tally;\n    impl Tally {\n        fn total(&self) -> i64 {\n            1\n        }\n    }\n    add_one(count) + Tally.total()\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "swift-canon05-closure-and-local-type-not-nested-fn",
+      "description": "CANON-05/nested-fn: a `{ value in }` closure, a local class's methods and init, and a local computed var are not nested functions.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Listener.swift": "func outer(count: Int) -> Int {\n    let addOne = { value in value + 1 }\n    class Listener {\n        init() {}\n        func poll() -> Int {\n            return 1\n        }\n        var ready: Int {\n            return 2\n        }\n    }\n    var local: Int {\n        return 3\n    }\n    return addOne(count) + Listener().poll() + local\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "py-canon05-lambda-and-local-class-not-nested-fn",
+      "description": "CANON-05/nested-fn: a lambda and a class's methods declared inside a def are not nested functions.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/lambda_local.py": "def outer(count):\n    add_one = lambda value: value + 1\n\n    class Box:\n        def total(self):\n            return 1\n\n    return add_one(count) + Box().total()\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "js-canon05-arrow-generator-and-local-class-not-nested-fn",
+      "description": "CANON-05/nested-fn: an arrow function, a generator expression, and a local class's method are not nested functions.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/arrow.js": "export function outer(count) {\n  const addOne = (value) => value + 1;\n  class Box {\n    total() { return 1; }\n  }\n  const counter = function* () { yield count; };\n  return addOne(count) + new Box().total() + counter().next().value;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "py-canon05-parse-error-region-no-nested-fn",
+      "description": "CANON-05/nested-fn: a function with a syntax error reports no nested-fn, even for a clean-looking nested def.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/broken.py": "def outer(count):\n    def broken(:\n        return count\n    def inner(step):\n        return step\n    return inner(count)\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 2,
+          "json": {
+            "parse_errors": [
+              "~re:syntax error in python"
+            ]
+          },
+          "rules_exact": []
+        }
+      ]
+    }
+  ]
+}

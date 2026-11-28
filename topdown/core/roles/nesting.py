@@ -1,0 +1,62 @@
+"""CANON-05 nesting roles: named nested functions, member scopes, and the GNU C elvis exception.
+
+Each rule asks a role predicate. The per-language node names are the only data here; a language
+missing from a role has no nodes in that role.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from topdown.core.ts_node import TreeSitterNode
+
+_JS_FUNCTIONS = frozenset({"function_declaration", "generator_function_declaration"})
+_JS_CLASSES = frozenset({"class_declaration", "class"})
+
+# Role NESTED_FN: a named function declaration (`def`, `fn`, `func`, `function`), or a C GNU
+# nested function definition. Closures, lambdas, arrow functions, generator expressions and
+# other anonymous function expressions are absent on purpose: they are values, not declarations.
+NESTED_FN_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": frozenset({"function_definition"}),
+        "typescript": _JS_FUNCTIONS,
+        "tsx": _JS_FUNCTIONS,
+        "javascript": _JS_FUNCTIONS,
+        "rust": frozenset({"function_item"}),
+        "swift": frozenset({"function_declaration"}),
+        # Go has no nested func declarations; a func literal is a closure.
+        "go": frozenset(),
+        "c": frozenset({"function_definition"}),
+        "zig": frozenset({"function_declaration"}),
+    }
+)
+
+# Role MEMBER_SCOPE: a type or module declared inside a function. Its functions are members of
+# that scope (methods, struct fns), not nested functions of the enclosing function.
+MEMBER_SCOPE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": frozenset({"class_definition"}),
+        "typescript": _JS_CLASSES | {"abstract_class_declaration"},
+        "tsx": _JS_CLASSES | {"abstract_class_declaration"},
+        "javascript": _JS_CLASSES,
+        "rust": frozenset({"impl_item", "trait_item", "mod_item"}),
+        # Swift class_declaration also covers struct, enum, actor and extension.
+        "swift": frozenset({"class_declaration", "protocol_declaration"}),
+        "go": frozenset(),
+        "c": frozenset(),
+        "zig": frozenset(
+            {"struct_declaration", "enum_declaration", "union_declaration", "opaque_declaration"}
+        ),
+    }
+)
+
+
+# [L3] Role Test: A Named Function Declaration That Counts As A Nested Function In This Language
+def is_nested_fn_decl(node: TreeSitterNode, language: str) -> bool:
+    return node.type in NESTED_FN_NODES.get(language, frozenset())
+
+
+# [L3] Role Test: A Type Or Module Declaration Whose Functions Are Members, Not Nested Functions
+def is_member_scope(node: TreeSitterNode, language: str) -> bool:
+    return node.type in MEMBER_SCOPE_NODES.get(language, frozenset())
