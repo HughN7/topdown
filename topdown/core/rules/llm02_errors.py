@@ -18,10 +18,16 @@ from topdown.core.rules.llm02_fallback import (
     rust_non_result_fn_names,
     rust_receiver_is_result,
     rust_result_fn_names,
+    rust_saturating_fallback,
     swift_try_swallows,
 )
-from topdown.core.rules.llm02_silence import in_cleanup_scope, in_sleep_guard, is_silent_handler
-from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
+from topdown.core.rules.llm02_silence import (
+    in_cleanup_scope,
+    in_sleep_guard,
+    in_test_fail_guard,
+    is_silent_handler,
+)
+from topdown.core.rules.rule_types import BlockRule
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -51,8 +57,9 @@ DEFAULT_SPEC = RuleSpec("LLM-02", "default-fallback")
 
 
 # [L0] LLM-02/empty-catch Over Python, TS/JS, And Swift Handlers
-def check_empty_catch(block: ParsedBlock) -> RuleOutcome:
+def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     handlers = [node for node in iter_nodes(block.root_node) if node.type in HANDLER_TYPES]
+    test_file = is_test_path(block.file_path, config)
     found = tuple(
         violation_at(
             block,
@@ -65,6 +72,7 @@ def check_empty_catch(block: ParsedBlock) -> RuleOutcome:
         if is_silent_handler(block, node)
         and not in_cleanup_scope(block, node)
         and not in_sleep_guard(block, node)
+        and not (test_file and in_test_fail_guard(block, node))
     )
     return RuleOutcome(found, frozenset())
 
@@ -108,6 +116,7 @@ def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOut
         )
         for field in fields
         if rust_receiver_is_result(block, _receiver_of(field), result_fns, vetoed_fns)
+        and not rust_saturating_fallback(block, field)
         and line_of(field) not in test_lines
     )
     return RuleOutcome(found, frozenset())
@@ -191,8 +200,8 @@ def _called_method(node: TreeSitterNode) -> TreeSitterNode | None:
     return target.child_by_field_name("field")
 
 
-BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
-    PlainBlockRule(CATCH_SPEC, check_empty_catch),
+BLOCK_RULES: tuple[BlockRule, ...] = (
+    BlockRule(CATCH_SPEC, check_empty_catch),
     BlockRule(UNWRAP_SPEC, check_panic_unwrap),
     BlockRule(DEFAULT_SPEC, check_default_fallback),
 )

@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import re
+
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.fallbacks import (
     RUST_RESULT_ADAPTERS,
     RUST_RESULT_CALLS,
     RUST_RESULT_PATHS,
     RUST_RESULT_TO_OPTION,
+    RUST_SATURATING_CONVERSIONS,
+    RUST_SATURATING_METHOD,
     TRY_OPTIONAL,
 )
 from topdown.core.rules.canon03_walk import code_children, iter_nodes, text_of
+from topdown.core.rules.llm02_silence import wraps_sleep_call
 from topdown.core.ts_node import TreeSitterNode
 
 # Rust function definitions and bare trait signatures, both declaring a name and a return type
@@ -18,6 +23,9 @@ RUST_FN_NODES = frozenset({"function_item", "function_signature_item"})
 RUST_AWAIT_NODE = "await_expression"
 RUST_LET_NODE = "let_declaration"
 RUST_FUNCTION_NODE = "function_item"
+# A saturation bound: a bare identifier or path operand whose final segment is SCREAMING_CASE
+RUST_CONST_OPERAND_NODES = frozenset({"identifier", "scoped_identifier"})
+RUST_CONST_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 
 
 # [L0] Whether A Rust `.unwrap_or*()` Receiver Is Syntactically A Result, Never An Option
@@ -45,9 +53,24 @@ def rust_non_result_fn_names(block: ParsedBlock) -> frozenset[str]:
     return frozenset(name for name, kinds in verdicts.items() if False in kinds)
 
 
+# [L0] Whether A Rust `.unwrap_or(CONST)` Clamps A `try_from`/`try_into` Conversion To A Bound
+def rust_saturating_fallback(block: ParsedBlock, field: TreeSitterNode) -> bool:
+    owner = field.parent
+    call = owner.parent if owner is not None else None
+    if owner is None or call is None or call.type != "call_expression":
+        return False
+    if text_of(block, field) != RUST_SATURATING_METHOD or not _is_const_operand(block, call):
+        return False
+    source = _look_through(block, owner.child_by_field_name("value"))
+    if source is None or source.type != "call_expression":
+        return False
+    callee = _rust_callee(source)
+    return callee is not None and _callee_name(block, callee) in RUST_SATURATING_CONVERSIONS
+
+
 # [L0] Whether A Swift `try?` Swallows Its Error: The Optional Is Discarded Or Defaulted By `??`
 def swift_try_swallows(block: ParsedBlock, expression: TreeSitterNode) -> bool:
-    if not _is_optional_try(block, expression):
+    if not _is_optional_try(block, expression) or wraps_sleep_call(block, expression):
         return False
     outer = _outermost_wrapper(expression)
     return _is_discarded(block, outer) or _is_defaulted(outer)
@@ -133,6 +156,16 @@ def _bound_name(block: ParsedBlock, binding: TreeSitterNode) -> str:
     if pattern is None:
         return ""
     return text_of(block, pattern).removeprefix("mut ").strip()
+
+
+# [L2] Whether A Call's Only Argument Names A Constant Bound: `MAX`, `u64::MIN`, `LIMIT`
+def _is_const_operand(block: ParsedBlock, call: TreeSitterNode) -> bool:
+    arguments = call.child_by_field_name("arguments")
+    operands = code_children(block, arguments) if arguments is not None else []
+    if len(operands) != 1 or operands[0].type not in RUST_CONST_OPERAND_NODES:
+        return False
+    last_segment = text_of(block, operands[0]).rsplit("::", 1)[-1]
+    return RUST_CONST_NAME.fullmatch(last_segment) is not None
 
 
 # [L3] Callee Node Of A Rust Call, With Turbofish Wrappers (`f::<T>`) Removed

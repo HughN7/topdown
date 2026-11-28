@@ -112,10 +112,12 @@ class Llm02ErrorsTests(unittest.TestCase):
         )
         silent = "function parse(raw: string): number | null {\n  try {\n    return Number(raw);\n  } catch {\n    return null;\n  }\n}\n"
         good = "function parse(raw: string): number {\n  try {\n    return Number(raw);\n  } catch (err) {\n    throw err;\n  }\n}\n"
-        for source in (bad, commented, silent):
+        for source in (bad, silent):
             self.assertEqual(
                 [entry.category for entry in _run(source, "c.ts", rules)], ["empty-catch"]
             )
+        # A non-empty comment states intent, so a comment-only catch is no longer silent (R10).
+        self.assertEqual(_run(commented, "c3.ts", rules), ())
         self.assertEqual(_run(good, "c2.ts", rules), ())
         self.assertEqual([entry.category for entry in _run(bad, "c.js", rules)], ["empty-catch"])
 

@@ -6,8 +6,13 @@ import re
 
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
-from topdown.core.roles.fallbacks import LOOP_CONTROL_WORDS, SLEEP_GUARDS, SleepGuardRoles
-from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, text_of
+from topdown.core.roles.fallbacks import (
+    LOOP_CONTROL_WORDS,
+    SLEEP_GUARDS,
+    TEST_FAIL_CALLS,
+    SleepGuardRoles,
+)
+from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, iter_nodes, text_of
 from topdown.core.ts_node import TreeSitterNode
 
 BROAD_PY_TYPES = frozenset({"Exception", "BaseException"})
@@ -18,6 +23,7 @@ CLEANUP_NAME = re.compile(
     r"|shutdown|finalize|release)(?:_|$)"
 )
 CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+COMMENT_DELIMITERS = "/*# \t\r\n"
 
 
 # [L0] Whether A Python/TS/JS/Swift Handler Node Silently Swallows Errors
@@ -27,7 +33,9 @@ def is_silent_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "catch_clause":
         return _is_silent_body(block, node.child_by_field_name("body"))
     statements = next((kid for kid in node.named_children if kid.type == "statements"), None)
-    return statements is None or _is_silent_body(block, statements)
+    if statements is None:
+        return not _has_intent_comment(block, node)
+    return _is_silent_body(block, statements)
 
 
 # [L0] Handler Sitting Inside A Cleanup/Teardown Function (isolation guard)
@@ -44,17 +52,50 @@ def in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
 
 # [L0] Whether A Handler Guards A Try/Do Body That Is Only A Cancellation-Tolerant Sleep
 def in_sleep_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
-    roles = SLEEP_GUARDS.get(block.spec.name)
-    owner = catch_node.parent
-    if roles is None or owner is None:
+    guarded = _guarded_body(block, catch_node)
+    if guarded is None:
         return False
-    body = next((kid for kid in owner.named_children if kid.type in roles.body_nodes), None)
-    if body is None:
-        return False
+    roles, owner, body = guarded
     kinds = {_statement_kind(block, statement, roles) for statement in code_children(block, body)}
     if "sleep" not in kinds or not kinds <= {"sleep", "control"}:
         return False
     return not roles.cancel_clauses or _names_cancellation(block, owner, roles.cancel_clauses)
+
+
+# [L0] Whether A Handler Guards A Try/Do Body That Calls An Explicit Test Failure (assert.fail, ...)
+def in_test_fail_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
+    guarded = _guarded_body(block, catch_node)
+    if guarded is None:
+        return False
+    roles, _owner, body = guarded
+    return any(
+        _callee_matches(block, node, TEST_FAIL_CALLS)
+        for node in iter_nodes(body)
+        if node.type in roles.call_nodes
+    )
+
+
+# [L0] Whether An Expression Statement Wrapper (Swift `try`) Holds A SLEEP_CALL, Awaited Or Not
+def wraps_sleep_call(block: ParsedBlock, wrapper: TreeSitterNode) -> bool:
+    roles = SLEEP_GUARDS.get(block.spec.name)
+    if roles is None:
+        return False
+    expression = _unwrap_statement(block, wrapper, roles)
+    awaited = _awaited_operand(block, expression, roles)
+    call = expression if awaited is None else awaited
+    return call.type in roles.call_nodes and _is_sleep_call(block, call, roles)
+
+
+# [L2] The Try/Do Owner And Body A Handler Guards, With The Language's Guard Roles, Or None
+def _guarded_body(
+    block: ParsedBlock, catch_node: TreeSitterNode
+) -> tuple[SleepGuardRoles, TreeSitterNode, TreeSitterNode] | None:
+    roles = SLEEP_GUARDS.get(block.spec.name)
+    owner = catch_node.parent
+    if roles is None or owner is None:
+        return None
+    body = next((kid for kid in owner.named_children if kid.type in roles.body_nodes), None)
+    return None if body is None else (roles, owner, body)
 
 
 # [L1] Classify One Guarded Statement As A Sleep, Trivial Loop Control, Or Anything Else. A guarded
@@ -105,11 +146,16 @@ def _awaited_operand(
 
 # [L2] Whether A Call's Callee Text Is A SLEEP_CALL Name, Matched On A Dotted Segment Boundary
 def _is_sleep_call(block: ParsedBlock, call: TreeSitterNode, roles: SleepGuardRoles) -> bool:
+    return _callee_matches(block, call, roles.sleep_calls)
+
+
+# [L3] Whether A Call's Callee Text Is One Of `names`, Matched On A Dotted Segment Boundary
+def _callee_matches(block: ParsedBlock, call: TreeSitterNode, names: frozenset[str]) -> bool:
     callees = code_children(block, call)
     if not callees:
         return False
     name = text_of(block, callees[0]).replace("::", ".")
-    return any(name == sleep or name.endswith("." + sleep) for sleep in roles.sleep_calls)
+    return any(name == target or name.endswith("." + target) for target in names)
 
 
 # [L2] The Sleep Call Of A Timer Promise: `new Promise(executor)` whose executor body is one call
@@ -185,16 +231,25 @@ def _is_silent_python(block: ParsedBlock, clause: TreeSitterNode) -> bool:
     return _is_silent_body(block, kids[-1])
 
 
-# [L2] Body With No Statements Or One Statement That Quietly Gives Up
+# [L2] Body With No Statements (and no non-empty comment) Or One Statement That Quietly Gives Up
 def _is_silent_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
     if body is None:
         return False
     statements = code_children(block, body)
     if not statements:
-        return True
+        return not _has_intent_comment(block, body)
     if len(statements) != 1:
         return False
     return statements[0].type == "pass_statement" or _is_empty_return(block, statements[0])
+
+
+# [L3] Whether A Handler Body Holds A Non-Empty Comment, Which States Intent Rather Than Silence
+def _has_intent_comment(block: ParsedBlock, body: TreeSitterNode) -> bool:
+    return any(
+        bool(text_of(block, kid).strip(COMMENT_DELIMITERS))
+        for kid in body.named_children
+        if kid.type in block.spec.comment_nodes
+    )
 
 
 # [L3] Bare, Exception, Or BaseException Handler Type (with optional `as` alias)

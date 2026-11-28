@@ -16,6 +16,9 @@ Roles:
   `return`) inside a sleep-only guarded body.
 - TIMER_PROMISE (JS/TS): `new Promise(executor)` whose executor body is only a SLEEP_CALL, such as
   `await new Promise((r) => setTimeout(r, ms))`. It counts as an awaited sleep.
+- TEST_FAIL: explicit test-failure calls. A catch in a test file that guards a try body calling one
+  is an assertion guard, not a swallowed error.
+- SATURATING: Rust `try_from`/`try_into` conversions whose `.unwrap_or(CONST)` clamps to a bound.
 """
 
 from __future__ import annotations
@@ -26,6 +29,8 @@ _JS_SLEEP_CALLS = frozenset({"sleep", "setTimeout"})
 _JS_LOOP_CONTROL = frozenset({"break_statement", "continue_statement", "return_statement"})
 # Words that make a loop-control statement trivial. `return` is trivial only without a value.
 LOOP_CONTROL_WORDS = frozenset({"break", "continue"})
+# TEST_FAIL: matched on a dotted segment boundary like SLEEP_CALL, so `self.fail(` is `fail(`.
+TEST_FAIL_CALLS = frozenset({"assert.fail", "expect.fail", "fail"})
 
 
 @dataclass(frozen=True)
@@ -116,6 +121,10 @@ RUST_RESULT_TO_OPTION = "ok"
 # RESULT_ADAPTER: Result-preserving methods. A receiver is looked through them to the value they
 # wrap, so `read(p).map_err(..).unwrap_or_default()` is judged on `read(p)`.
 RUST_RESULT_ADAPTERS = frozenset({"map", "map_err", "and_then", "or_else"})
+# SATURATING: a `try_from`/`try_into` conversion whose `.unwrap_or(CONST)` clamps an out-of-range
+# value to a named bound (`u64::MAX`, `LIMIT`). The fallback is the saturation, not a masked error.
+RUST_SATURATING_CONVERSIONS = frozenset({"try_from", "try_into"})
+RUST_SATURATING_METHOD = "unwrap_or"
 
 
 @dataclass(frozen=True)
