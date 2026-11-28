@@ -16,6 +16,7 @@ from typing import NamedTuple
 from topdown.core.config import TopdownConfig
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
+from topdown.core.rules.canon01_prototypes import missing_prototype_violations
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -72,6 +73,7 @@ def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violatio
         lines = {(entry.name, entry.start_line): entry.start_line for entry in domain.members}
         for entry in domain.members:
             found.extend(_late_callees(block, entry, edges, lines))
+            found.extend(missing_prototype_violations(block, entry, edges, lines))
     return found
 
 

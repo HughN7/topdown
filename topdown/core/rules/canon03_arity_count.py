@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
+from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.rules.canon03_walk import text_of
@@ -37,13 +38,24 @@ def _parameter_nodes(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
     single = fn_node.child_by_field_name("parameter")
     if single is not None:
         return [single]
-    container = fn_node.child_by_field_name("parameters")
+    container = fn_node.child_by_field_name("parameters") or c_function_parts(fn_node)[1]
     parent = container if container is not None else fn_node
     skip = block.spec.comment_nodes
     wanted = [kid for kid in parent.named_children if kid.type not in skip]
+    if _is_void_list(block, wanted):
+        return []
     if container is None:
         return [kid for kid in wanted if kid.type == "parameter"]
     return wanted
+
+
+# [L3] C `(void)`: One Nameless `void` Parameter Declares No Parameters
+def _is_void_list(block: ParsedBlock, params: list[TreeSitterNode]) -> bool:
+    if block.spec.name != "c" or len(params) != 1:
+        return False
+    return (
+        params[0].child_by_field_name("declarator") is None and text_of(block, params[0]) == "void"
+    )
 
 
 # [L1] Drop The Receiver (Cost 0) And The First Two Ambient Parameters (Cost 0; Further Ones Count)

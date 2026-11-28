@@ -204,6 +204,31 @@ _GO = LanguageSpec(
     member_key_fields=frozenset({"field"}),
 )
 
+# C grammar (tree-sitter-language-pack): a function's name and parameter list sit inside its
+# declarator chain (see `ir/c_declarators.py`); `function_definition` is the only unit.
+_C = LanguageSpec(
+    name="c",
+    extensions=(".c", ".h"),
+    function_nodes=frozenset({"function_definition"}),
+    wrapper_nodes=frozenset(),
+    container_nodes=frozenset(),
+    call_nodes=frozenset({"call_expression"}),
+    control_nodes=frozenset(
+        {
+            "if_statement",
+            "for_statement",
+            "while_statement",
+            "do_statement",
+            "switch_statement",
+        }
+    ),
+    import_nodes=frozenset({"preproc_include"}),
+    comment_nodes=frozenset({"comment"}),
+    default_io_imports=("stdio.h", "sys/socket.h", "fcntl.h", "unistd.h"),
+    param_nodes=frozenset({"parameter_declaration", "variadic_parameter"}),
+    member_key_fields=frozenset({"field"}),
+)
+
 LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
     _PYTHON,
     LanguageSpec(name="typescript", extensions=(".ts",), param_nodes=_TS_PARAMS, **_JS_COMMON),
@@ -217,6 +242,7 @@ LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
     _RUST,
     _SWIFT,
     _GO,
+    _C,
 )
 
 EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {

@@ -102,6 +102,25 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         lifecycle_names=frozenset({"init", "deinit"}),
     ),
     "go": LanguageAdapter(name="go"),
+    "c": LanguageAdapter(
+        name="c",
+        max_arity=5,
+        order_domains="prototypes",
+        test_path_globs=("**/test_*.c", "**/*_test.c", "**/*_kunit.c", "tools/testing/**"),
+        io_calls=(
+            "printf",
+            "fprintf",
+            "fopen",
+            "read",
+            "write",
+            "open",
+            "socket",
+            "malloc",
+            "free",
+            "time",
+            "rand",
+        ),
+    ),
 }
 
 

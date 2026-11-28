@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.ir.nodes import node_text
 from topdown.core.models import FunctionEntry, OverloadSpan
 from topdown.core.specs import LanguageSpec
@@ -158,6 +159,8 @@ def extract_node_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | Non
         name_node = next(
             (child for child in fn_node.named_children if child.type in IDENT_NODE_TYPES), None
         )
+    if name_node is None:
+        name_node = c_function_parts(fn_node)[0]
     if name_node is None:
         return _unnamed_member_name(fn_node, source_bytes)
     return node_text(source_bytes, name_node)

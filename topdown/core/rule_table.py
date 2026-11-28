@@ -9,6 +9,18 @@ Level = Literal["block", "warn", "off"]
 Label = Literal["checked", "partial", "taught"]
 
 
+# Spec 11.12: C v1 runs no type-complexity or escape-bag rules; rows list who does.
+TYPED_LANGUAGES: tuple[str, ...] = (
+    "python",
+    "typescript",
+    "tsx",
+    "javascript",
+    "swift",
+    "rust",
+    "go",
+)
+
+
 @dataclass(frozen=True)
 class RuleRow:
     key: str
@@ -128,24 +140,28 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Anonymous tuple wider than 3 elements.",
+        languages=TYPED_LANGUAGES,
     ),
     RuleRow(
         "CANON-03/generic-depth",
         "warn",
         "checked",
         "Inline generic nested deeper than 3 levels.",
+        languages=TYPED_LANGUAGES,
     ),
     RuleRow(
         "CANON-03/type-laundering",
         "block",
         "checked",
         "Chained casts through unknown or any (x as unknown as T, <T><any>x).",
+        languages=TYPED_LANGUAGES,
     ),
     RuleRow(
         "CANON-03/escape-bag",
         "block",
         "checked",
         "Untyped map or wildcard type in a function parameter or return annotation.",
+        languages=TYPED_LANGUAGES,
         # Ruling A (Task 0.4): off until override detection exists (Task 0.14 gap, see progress.md).
         demote_review_candidates=False,
     ),

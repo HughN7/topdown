@@ -59,7 +59,17 @@ MODULE_KINDS: dict[str, frozenset[str]] = {
     "rust": frozenset({"const_item", "static_item"}),
     "swift": frozenset({"property_declaration", "lambda_parameter"}),
     "go": frozenset({"var_spec"}),
+    "c": frozenset({"declaration"}),
 }
+C_DECLARATORS = frozenset(
+    {
+        "init_declarator",
+        "pointer_declarator",
+        "array_declarator",
+        "parenthesized_declarator",
+        "function_declarator",
+    }
+)
 
 
 # [L0] Identifier Bindings (param and local) Declared Anywhere Inside One Function Node
@@ -170,6 +180,33 @@ def _go_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
+# [L1] C Parameters And Declared Locals/Globals (`int a, *b = 0;`, `int (*callback)(int)`)
+def _c_bindings(node: TreeSitterNode) -> list[Binding]:
+    if node.type not in {"parameter_declaration", "declaration"}:
+        return []
+    named = node.named_children
+    leaves = [
+        _c_declared_name(child) for child in named if child.type in C_DECLARATORS | LEAF_TYPES
+    ]
+    return _flag([leaf for leaf in leaves if leaf is not None])
+
+
+# [L2] Identifier A C Declarator Chain Declares; Function Prototypes Declare No Variable
+def _c_declared_name(node: TreeSitterNode) -> TreeSitterNode | None:
+    current: TreeSitterNode | None = node
+    while current is not None and current.type in C_DECLARATORS:
+        current = _c_inner_declarator(current)
+    return current if current is not None and current.type == "identifier" else None
+
+
+# [L3] Next Declarator Down A C Chain: Through `(*name)`, And Past A Prototype Never
+def _c_inner_declarator(node: TreeSitterNode) -> TreeSitterNode | None:
+    inner = node.child_by_field_name("declarator")
+    if inner is not None and inner.type == "parenthesized_declarator":
+        return next(iter(inner.named_children), None)
+    return None if node.type == "function_declarator" else inner
+
+
 # [L2] Identifier Naming One Python Parameter Child
 def _python_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     if child.type in {"default_parameter", "typed_default_parameter"}:
@@ -255,4 +292,5 @@ COLLECTORS: dict[str, Collector] = {
     "rust": _rust_bindings,
     "swift": _swift_bindings,
     "go": _go_bindings,
+    "c": _c_bindings,
 }
