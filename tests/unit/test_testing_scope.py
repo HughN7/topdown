@@ -6,8 +6,13 @@ import unittest
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
-from topdown.core.models import FunctionEntry, ParsedBlock
+from topdown.core.models import FunctionEntry, ParsedBlock, Violation
+from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.core.testing_scope import glob_match, is_test_item, is_test_path
+
+
+def _has(found: list[Violation], rule: str, category: str) -> bool:
+    return any(v.rule == rule and v.category == category for v in found)
 
 
 class TestingScopeTests(unittest.TestCase):
@@ -15,6 +20,10 @@ class TestingScopeTests(unittest.TestCase):
         cfg, err = load_config_from_toml(toml_text, "")
         self.assertIsNone(err)
         return cfg
+
+    def _check(self, source: str, rel_path: str, toml_text: str = "") -> list[Violation]:
+        parsed = build_parsed_file(source, rel_path, "")
+        return list(evaluate_parsed_file(parsed, self._cfg(toml_text)))
 
     def _block_and_entry(
         self, source: str, rel_path: str, name: str
@@ -104,3 +113,26 @@ class TestingScopeTests(unittest.TestCase):
     def test_rust_bench_attr(self) -> None:
         block, entry = self._block_and_entry("#[bench]\nfn b() {}\n", "benches/perf.rs", "b")
         self.assertTrue(is_test_item(block, entry))
+
+    def test_editor_tests_rs_unwrap_exempt(self) -> None:
+        found = self._check("fn t() { x.unwrap(); }\n", "src/editor_tests.rs")
+        self.assertFalse(_has(found, "LLM-02", "panic-unwrap"))
+
+    def test_cfg_test_mod_unwrap_exempt(self) -> None:
+        source = "#[cfg(test)] mod tests { #[test] fn t() { x.unwrap(); } }\n"
+        found = self._check(source, "src/lib.rs")
+        self.assertFalse(_has(found, "LLM-02", "panic-unwrap"))
+
+    def test_rust_test_item_vague_names_exempt(self) -> None:
+        source = (
+            "#[test]\nfn t(data: i32) {\n    assert!(data > 0);\n}\n"
+            "fn f(data: i32) -> i32 {\n    data\n}\n"
+        )
+        found = self._check(source, "src/lib.rs")
+        vague = [v.line for v in found if v.rule == "LLM-03" and v.category == "vague-name"]
+        self.assertEqual(vague, [5])
+
+    def test_not_test_globs_reenables_rules(self) -> None:
+        cfg = '[paths]\nnot_test_globs = ["automation/**"]\n'
+        found = self._check("// TODO fix this\nconst a = 1;\n", "automation/run.spec.ts", cfg)
+        self.assertTrue(_has(found, "LLM-06", "unlinked-todo"))

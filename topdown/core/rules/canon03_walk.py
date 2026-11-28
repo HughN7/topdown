@@ -8,7 +8,6 @@ from typing import Literal
 from topdown.core.ir.headers import collect_contiguous_header_lines, directive_matches
 from topdown.core.ir.nodes import node_text
 from topdown.core.models import (
-    TEST_PATH_PATTERN,
     FunctionEntry,
     ParsedBlock,
     RuleOutcome,
@@ -132,11 +131,6 @@ def text_of(block: ParsedBlock, node: TreeSitterNode) -> str:
 # [L3] One-Based Start Line Of A Node
 def line_of(node: TreeSitterNode) -> int:
     return node.start_point[0] + 1
-
-
-# [L3] True When The File Path Is A Test File
-def is_test_path(block: ParsedBlock) -> bool:
-    return TEST_PATH_PATTERN.search(block.file_path) is not None
 
 
 # [L3] Named Children Without Comment Nodes

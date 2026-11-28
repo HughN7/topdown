@@ -16,13 +16,13 @@ from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
-    is_test_path,
     iter_nodes,
     line_of,
     text_of,
     violation_at,
 )
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.testing_scope import is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "escape-bag")
@@ -37,7 +37,7 @@ ADVICE = (
 
 # [L0] CANON-03/escape-bag In Non-Test Function Parameter And Return Annotations
 def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    if is_test_path(block):
+    if is_test_path(block.file_path, config):
         return NO_OUTCOME
     typed = [
         (entry.name, type_node)

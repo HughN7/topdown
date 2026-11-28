@@ -5,7 +5,6 @@ from __future__ import annotations
 from topdown.core.config import TopdownConfig
 from topdown.core.models import (
     MAX_BUSINESS_DEPTH,
-    TEST_PATH_PATTERN,
     FnKey,
     FunctionEntry,
     ParsedBlock,
@@ -15,6 +14,7 @@ from topdown.core.models import (
 )
 from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.testing_scope import is_test_path
 
 
 # [L0] CANON-01/order: Callee Defined Above Its Caller
@@ -92,7 +92,7 @@ def function_size_violations(block: ParsedBlock, config: TopdownConfig) -> list[
 def module_ceiling(
     block: ParsedBlock, config: TopdownConfig
 ) -> tuple[list[Violation], frozenset[int]]:
-    if TEST_PATH_PATTERN.search(block.file_path):
+    if is_test_path(block.file_path, config):
         return [], frozenset()
     skipped = block.cfg_test_lines
     code = [

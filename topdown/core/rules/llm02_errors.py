@@ -7,7 +7,7 @@ from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     Confidence,
-    is_test_path,
+    block_functions,
     iter_nodes,
     line_of,
     text_of,
@@ -15,6 +15,7 @@ from topdown.core.rules.canon03_walk import (
 )
 from topdown.core.rules.llm02_silence import in_cleanup_scope, is_silent_handler
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 HANDLER_TYPES = frozenset({"except_clause", "except_group_clause", "catch_clause", "catch_block"})
@@ -56,7 +57,12 @@ def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 # [L0] LLM-02/panic-unwrap For Rust .unwrap() Outside Tests
 def check_panic_unwrap(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return _rust_method_calls(
-        block, UNWRAP_SPEC, method="unwrap", message=UNWRAP_MESSAGE, confidence="structural"
+        block,
+        UNWRAP_SPEC,
+        config,
+        method="unwrap",
+        message=UNWRAP_MESSAGE,
+        confidence="structural",
     )
 
 
@@ -65,31 +71,46 @@ def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOut
     return _rust_method_calls(
         block,
         DEFAULT_SPEC,
+        config,
         method="unwrap_or_default",
         message=DEFAULT_MESSAGE,
         confidence="review-candidate",
     )
 
 
-# [L1] Rust Calls To One Method Name, Skipping cfg(test) Lines And Test Paths
+# [L1] Rust Calls To One Method Name, Skipping Test Paths, Test Items, And cfg(test) Lines
 def _rust_method_calls(
-    block: ParsedBlock, spec: RuleSpec, *, method: str, message: str, confidence: Confidence
+    block: ParsedBlock,
+    spec: RuleSpec,
+    config: TopdownConfig,
+    *,
+    method: str,
+    message: str,
+    confidence: Confidence,
 ) -> RuleOutcome:
-    if block.spec.name != "rust" or is_test_path(block):
+    if block.spec.name != "rust" or is_test_path(block.file_path, config):
         return NO_OUTCOME
     methods = [_called_method(node) for node in iter_nodes(block.root_node)]
-    hits = [
-        field
-        for field in methods
-        if field is not None
-        and text_of(block, field) == method
-        and line_of(field) not in block.cfg_test_lines
-    ]
+    calls = [field for field in methods if field is not None and text_of(block, field) == method]
+    if not calls:
+        return NO_OUTCOME
+    test_lines = _test_lines(block)
     found: list[Violation] = [
         violation_at(block, line_of(field), spec, message=message, confidence=confidence)
-        for field in hits
+        for field in calls
+        if line_of(field) not in test_lines
     ]
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L2] Lines Inside Rust Test Items (test/bench functions, cfg(test) spans) Plus cfg(test) Lines
+def _test_lines(block: ParsedBlock) -> frozenset[int]:
+    spans = [
+        range(entry.start_line, entry.end_line + 1)
+        for entry in block_functions(block)
+        if is_test_item(block, entry)
+    ]
+    return block.cfg_test_lines.union(*spans)
 
 
 # [L3] Method-Name Node Of A Rust `value.method()` Call Expression

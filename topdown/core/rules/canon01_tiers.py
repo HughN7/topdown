@@ -6,7 +6,6 @@ from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import (
-    TEST_PATH_PATTERN,
     CallGraph,
     DeclaredTags,
     FnKey,
@@ -15,6 +14,7 @@ from topdown.core.models import (
     ParsedBlock,
     Violation,
 )
+from topdown.core.testing_scope import is_test_path
 
 
 class ChainFrame(NamedTuple):
@@ -68,7 +68,7 @@ def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation
     )
     needs_tags = (
         config.thresholds.require_tier_tags
-        and not TEST_PATH_PATTERN.search(block.file_path)
+        and not is_test_path(block.file_path, config)
         and len(functions) >= 2
         and any(block.call_graph.values())
     )

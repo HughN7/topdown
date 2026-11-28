@@ -7,13 +7,13 @@ from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
-    is_test_path,
     iter_nodes,
     line_of,
     violation_at,
 )
 from topdown.core.rules.llm07_markers import branching_message
 from topdown.core.rules.rule_types import BlockRule
+from topdown.core.testing_scope import is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("LLM-07", "test-branching")
@@ -21,7 +21,7 @@ SPEC = RuleSpec("LLM-07", "test-branching")
 
 # [L0] LLM-07/test-branching Across Python, TS/JS, And Rust Runtime Functions
 def check_test_branching(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    if is_test_path(block):
+    if is_test_path(block.file_path, config):
         return NO_OUTCOME
     found = tuple(
         violation_at(block, line_of(node), SPEC, message=message)

@@ -6,7 +6,6 @@ import re
 
 from topdown.core.config import TopdownConfig, is_rule_enabled
 from topdown.core.models import (
-    TEST_PATH_PATTERN,
     ParsedBlock,
     ParsedFile,
     RuleOutcome,
@@ -15,6 +14,7 @@ from topdown.core.models import (
 )
 from topdown.core.rules.rule_types import FileRule
 from topdown.core.specs import matches_io_import
+from topdown.core.testing_scope import is_test_path
 
 SEGMENT_SPLIT = re.compile(r"[/.:\\]+")
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
@@ -61,7 +61,7 @@ def check_unmapped_dir(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome
     rel = parsed.rel_posix_path
     if not cfg.exhaustive_dirs or not mapped or _outside_root(rel) or "/" not in rel:
         return RuleOutcome((), frozenset())
-    if TEST_PATH_PATTERN.search(rel) or _inside(rel, mapped):
+    if is_test_path(rel, config) or _inside(rel, mapped):
         return RuleOutcome((), frozenset())
     directory = rel.rsplit("/", 1)[0]
     message = (
