@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.ir.nodes import node_text
+from topdown.core.ir.zig_nodes import zig_returned_containers
 from topdown.core.models import FunctionEntry, OverloadSpan
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
@@ -102,7 +103,21 @@ def _member_containers(
         stack.extend(_descendable(node.named_children, spec)[::-1])
         if node.type in spec.container_nodes:
             containers.append(node.named_children)
+    if spec.name == "zig":
+        containers.extend(container.named_children for container in _zig_returned(root_node))
     return containers
+
+
+# [L2] Zig Containers Returned By A Fn Returning `type` (`return struct {...}`), File-Wide
+def _zig_returned(root_node: TreeSitterNode) -> list[TreeSitterNode]:
+    found: list[TreeSitterNode] = []
+    stack = [root_node]
+    while stack:
+        node = stack.pop()
+        stack.extend(node.named_children)
+        if node.type == "function_declaration":
+            found.extend(zig_returned_containers(node))
+    return sorted(found, key=lambda node: node.start_byte)
 
 
 # [L2] Unwrap `export? const name = (...) => { ... }` Into Function Entries

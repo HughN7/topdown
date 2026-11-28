@@ -6,7 +6,7 @@ import re
 from typing import NamedTuple
 
 from topdown.core.ir.c_declarators import c_function_parts
-from topdown.core.ir.zig_nodes import zig_parameters
+from topdown.core.ir.zig_nodes import zig_is_type_parameter, zig_parameters
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.rules.canon03_walk import text_of
@@ -51,6 +51,8 @@ def _parameter_nodes(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
         return []
     if container is None:
         return [kid for kid in wanted if kid.type == "parameter"]
+    if block.spec.name == "zig":
+        return [kid for kid in wanted if not zig_is_type_parameter(kid)]
     return wanted
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 from topdown.core.bands import Band, BandName, band_for
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.headers import directive_matches
+from topdown.core.ir.zig_nodes import zig_returned_containers, zig_test_nodes
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, Violation
 from topdown.core.testing_scope import is_test_item, is_test_path
@@ -37,10 +38,11 @@ MODULE_DEFINITION_NODES = frozenset(
 def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     in_test_file = is_test_path(block.file_path, config)
     found: list[Violation] = []
-    for entry in (*block.top_functions, *block.member_functions):
+    tests = zig_test_entries(block)
+    for entry in (*block.top_functions, *block.member_functions, *tests):
         band_name: BandName = (
             "test_function_lines"
-            if in_test_file or is_test_item(block, entry)
+            if in_test_file or entry in tests or is_test_item(block, entry)
             else "function_lines"
         )
         band = band_for(config.thresholds.bands, band_name, block.spec.name)
@@ -50,6 +52,28 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
             found.append(_finding(block, entry, message=message, category=category))
     found.extend(_module_findings(block, config, in_test_file=in_test_file))
     return found
+
+
+# [L2] One Entry Per Zig `test "name" { }` Block, Named By Its Test Title
+def zig_test_entries(block: ParsedBlock) -> list[FunctionEntry]:
+    if block.spec.name != "zig":
+        return []
+    return [
+        FunctionEntry(
+            name=f"test {_zig_test_title(node)}",
+            node=node,
+            start_line=node.start_point[0] + 1,
+            end_line=node.end_point[0] + 1,
+            outer_start_line=node.start_point[0] + 1,
+        )
+        for node in zig_test_nodes(block.root_node)
+    ]
+
+
+# [L3] Text Of A Zig Test's Title (Quoted String Or Declaration Name), Empty When Unnamed
+def _zig_test_title(node: TreeSitterNode) -> str:
+    title = next((kid for kid in node.named_children if kid.type in {"string", "identifier"}), None)
+    return "" if title is None else (title.text or b"").decode("utf-8", errors="replace")
 
 
 # [L1] The <module> Unit's Band Finding: Its Entry Statements Measured Against The Function Band
@@ -74,9 +98,18 @@ def body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
             block, first=entry.start_line + 1, last=entry.end_line, skipped=frozenset()
         )
     first = body.start_point[0] + 1
-    skipped = docstring_lines(block, body)
+    skipped = docstring_lines(block, body) | _returned_container_lines(entry)
     rest = _code_line_count(block, first=first + 1, last=entry.end_line, skipped=skipped)
     return rest + (1 if _first_line_counts(block, body, first=first, skipped=skipped) else 0)
+
+
+# [L2] Zig Generic Fn: Lines Of The `return struct {...}` Body, Counted As The Container's Own
+def _returned_container_lines(entry: FunctionEntry) -> frozenset[int]:
+    return frozenset(
+        line_no
+        for container in zig_returned_containers(entry.node)
+        for line_no in range(container.start_point[0] + 2, container.end_point[0] + 2)
+    )
 
 
 # [L2] The Body's First Line Counts Only When Code Follows Its Opener On That Line

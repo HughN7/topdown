@@ -113,6 +113,34 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "zig-generic-struct-container",
+   "description": "Zig generic type fn: the returned struct is a container domain (helper above caller flagged, fns are members) and comptime type params are free in arity.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.zig": "pub fn Cache(comptime Key: type, comptime Val: type, comptime Ctx: type, one: u8, two: u8) type {\n    return struct {\n        fn helper() void {}\n\n        pub fn run() void {\n            helper();\n        }\n    };\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/sample.zig",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
   }
  ]
 }

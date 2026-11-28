@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 from topdown.core.bands import band_for
 from topdown.core.config import TopdownConfig
+from topdown.core.ir.zig_nodes import zig_generic_function
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import (
     CcHotspot,
@@ -22,6 +23,7 @@ from topdown.core.rules.canon01_size import (
     MODULE_UNIT_NAME,
     module_entry_statements,
     module_unit_lines,
+    zig_test_entries,
 )
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.specs import LanguageSpec
@@ -133,13 +135,17 @@ def _units(block: ParsedBlock) -> list[_Unit]:
         )
         for entry in (*block.top_functions, *block.member_functions)
     ]
+    tests = [
+        _Unit(entry.name, entry.start_line, entry.node.named_children, flat=False)
+        for entry in zig_test_entries(block)
+    ]
     module = _Unit(
         MODULE_UNIT_NAME,
         module_unit_lines(block, adapter)[1],
         module_entry_statements(block, adapter),
         flat=False,
     )
-    return [*rows, module]
+    return [*rows, *tests, module]
 
 
 # [L0] CANON-05/nested-fn: Function Declared Inside A Function
@@ -235,6 +241,8 @@ def _inspect_roots(
         node, depth = stack.pop()
         if node.type in spec.function_nodes:
             nested_lines.append(node.start_point[0] + 1)
+            continue
+        if zig_generic_function(node) is not None:
             continue
         next_depth = depth + 1 if _adds_depth(node, spec, flat_branches) else depth
         max_depth = max(max_depth, next_depth)

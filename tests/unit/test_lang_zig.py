@@ -51,6 +51,46 @@ SINGLE_LETTER = (
     "    for (items) |x| {\n        acc += x;\n    }\n"
     "    return acc + n;\n}\n"
 )
+GENERIC_PRELUDE = "pub fn Cache(comptime Key: type, comptime Val: type, size: u8) type {\n"
+GENERIC_BODY = "".join(f"            total += {step};\n" for step in range(90))
+GENERIC_HELPER_BELOW_CALLER = (
+    GENERIC_PRELUDE
+    + "    return struct {\n"
+    + "        pub fn run() void {\n            helper();\n        }\n"
+    + "        fn helper() void {}\n"
+    + "    };\n}\n"
+)
+GENERIC_HELPER_ABOVE_CALLER = (
+    GENERIC_PRELUDE
+    + "    return struct {\n"
+    + "        fn helper() void {}\n"
+    + "        pub fn run() void {\n            helper();\n        }\n"
+    + "    };\n}\n"
+)
+GENERIC_BIG_STRUCT = (
+    GENERIC_PRELUDE
+    + "    return struct {\n"
+    + "        fn big() void {\n            var total: u8 = 0;\n"
+    + GENERIC_BODY
+    + "        }\n"
+    + "    };\n}\n"
+)
+TYPE_PARAMS_ONLY = (
+    "fn Table(comptime Key: type, comptime Val: type, comptime Ctx: type, "
+    "one: u8, two: u8) type {\n"
+    "    return u8;\n}\n"
+)
+THIRTY_TESTS = "".join(
+    f'test "case {index}" {{\n    if (true) {{\n        if (true) {{\n'
+    "            if (true) {\n                if (true) {\n                    _ = 1;\n"
+    "                }\n            }\n        }\n    }\n}\n"
+    for index in range(30)
+)
+BIG_TEST = (
+    'test "big" {\n    var total: u8 = 0;\n'
+    + "".join(f"    total += {step};\n" for step in range(160))
+    + "}\n"
+)
 
 
 # [L0] Findings Of One Rule Category For A Zig Source
@@ -106,6 +146,41 @@ class ZigGrammarTests(unittest.TestCase):
         parsed = parse(CONTAINER_TOP_DOWN, "a.zig")
         units = collect_type_units(parsed.blocks[0])
         self.assertEqual([(unit.name, unit.has_functions) for unit in units], [("Store", True)])
+
+    def test_test_blocks_are_not_the_module_unit(self) -> None:
+        self.assertEqual(findings(THIRTY_TESTS, "fn-lines"), [])
+        self.assertEqual(findings(THIRTY_TESTS, "fn-target"), [])
+        module_nesting = [
+            entry for entry in findings(THIRTY_TESTS, "nesting-max") if "<module>" in entry.message
+        ]
+        self.assertEqual(module_nesting, [])
+
+    def test_each_test_block_has_its_own_test_band(self) -> None:
+        found = findings(BIG_TEST, "fn-lines")
+        self.assertEqual(len(found), 1)
+        self.assertIn('test "big"', found[0].message)
+        self.assertIn("cap 150", found[0].message)
+
+    def test_comptime_type_parameters_do_not_count_toward_arity(self) -> None:
+        self.assertEqual(findings(TYPE_PARAMS_ONLY, "arity"), [])
+
+    def test_returned_struct_is_a_named_type_unit(self) -> None:
+        units = collect_type_units(parse(GENERIC_HELPER_ABOVE_CALLER, "a.zig").blocks[0])
+        self.assertEqual([(unit.name, unit.has_functions) for unit in units], [("Cache", True)])
+
+    def test_returned_struct_fns_are_members_not_nested(self) -> None:
+        self.assertEqual(findings(GENERIC_HELPER_ABOVE_CALLER, "nested-fn"), [])
+        members = parse(GENERIC_HELPER_ABOVE_CALLER, "a.zig").blocks[0].member_functions
+        self.assertEqual(sorted(entry.name for entry in members), ["helper", "run"])
+
+    def test_returned_struct_order_is_checked(self) -> None:
+        self.assertEqual(findings(GENERIC_HELPER_BELOW_CALLER, "order"), [])
+        self.assertEqual(len(findings(GENERIC_HELPER_ABOVE_CALLER, "order")), 1)
+
+    def test_generic_fn_size_excludes_the_returned_struct(self) -> None:
+        messages = [entry.message for entry in findings(GENERIC_BIG_STRUCT, "fn-lines")]
+        self.assertFalse([text for text in messages if "'Cache'" in text])
+        self.assertTrue([text for text in messages if "'big'" in text])
 
 
 if __name__ == "__main__":
