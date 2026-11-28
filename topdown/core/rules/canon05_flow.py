@@ -19,7 +19,12 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
-from topdown.core.roles.nesting import is_gnu_elvis, is_member_scope, is_nested_fn_decl
+from topdown.core.roles.nesting import (
+    is_function_value,
+    is_gnu_elvis,
+    is_member_scope,
+    is_nested_fn_decl,
+)
 from topdown.core.rules.canon01_size import (
     MODULE_UNIT_NAME,
     module_entry_statements,
@@ -204,10 +209,14 @@ def _search_children(
 ) -> list[tuple[TreeSitterNode, bool]]:
     if is_member_scope(node, spec.name):
         return [(child, True) for child in node.named_children]
-    # A function opens a body that is a function scope again, so nothing below it is a method.
-    # That covers a method (a named declaration in a member scope) and a non-declaration function
-    # node such as a JS method_definition or a Swift init.
-    opens_body = node.type in spec.function_nodes or is_nested_fn_decl(node, spec.name)
+    # A function body is a function scope again, so nothing below it is a method. That covers a
+    # method (a named declaration in a member scope), a non-declaration function node such as a JS
+    # method_definition or a Swift init, and a closure held directly by a type.
+    opens_body = (
+        node.type in spec.function_nodes
+        or is_nested_fn_decl(node, spec.name)
+        or is_function_value(node, spec.name)
+    )
     return [(child, in_member and not opens_body) for child in node.named_children]
 
 

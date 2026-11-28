@@ -334,6 +334,64 @@ class NestedFnTests(unittest.TestCase):
             with self.subTest(case=index, path=path):
                 self.assertEqual(lines_of(run(source, path), "nested-fn"), expected)
 
+    def test_named_declarations_inside_closures_in_local_types_are_flagged(self) -> None:
+        # A closure held directly by a type (a class field or property initializer) is a function
+        # body, not a member, so a named declaration inside it is nested in a function.
+        cases = [
+            (
+                "mod.js",
+                """
+                function outer(count) {
+                  class Box {
+                    handle = () => {
+                      function helper(step) {
+                        return step + 1;
+                      }
+                      return helper(count);
+                    };
+                  }
+                  return new Box().handle();
+                }
+                """,
+                [4],
+            ),
+            (
+                "mod.js",
+                """
+                function outer(count) {
+                  class Box {
+                    handle = function () {
+                      function helper(step) {
+                        return step + 1;
+                      }
+                      return helper(count);
+                    };
+                  }
+                  return new Box().handle();
+                }
+                """,
+                [4],
+            ),
+            (
+                "Mod.swift",
+                """
+                func outer(count: Int) -> Int {
+                    class Box {
+                        var handle: () -> Int = {
+                            func helper() -> Int { 1 }
+                            return helper()
+                        }()
+                    }
+                    return Box().handle
+                }
+                """,
+                [4],
+            ),
+        ]
+        for index, (path, source, expected) in enumerate(cases):
+            with self.subTest(case=index, path=path):
+                self.assertEqual(lines_of(run(source, path), "nested-fn"), expected)
+
     def test_local_computed_property_is_not_a_nested_function(self) -> None:
         source = """
             func outer() -> Int {
