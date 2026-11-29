@@ -141,7 +141,7 @@ def _load_source(
         reason = f"{source}: {type(exc).__name__}: {exc}"
         missing = GrammarInfo(lang_name, "missing", version, None, _unavailable(lang_name, reason))
         return None, missing
-    abi = _language_abi(language)
+    abi = language_abi(language)
     problem = _abi_problem(lang_name, source, version, abi)
     provenance = GrammarInfo(lang_name, source, version, abi, problem)
     return (None if problem is not None else language), provenance
@@ -160,7 +160,7 @@ def _abi_problem(lang_name: str, source: SourceKind, version: str, abi: int) -> 
 
 
 # [L3] ABI Version Of A Loaded Language (Tests replace this seam to simulate a mismatch)
-def _language_abi(language: Language) -> int:
+def language_abi(language: Language) -> int:
     return language.abi_version
 
 

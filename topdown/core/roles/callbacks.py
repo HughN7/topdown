@@ -1,8 +1,9 @@
 """Role CALLBACK_REFERENCE: a function whose name is handed over as a value, not only called.
 
-Evidence is a registration: the name is an argument of a call, an entry of an array, dict, struct or
-initializer literal, a keyed field of such a literal, or the right side of an assignment to a member
-(`dev.ops = fn`). The place that receives it fixes the function's signature (a callback type, a
+Evidence is a registration: the name is an argument of a call, an entry of an array, tuple, list,
+set, dict, struct or initializer literal (at any depth), a parameter or typed field default, a keyed
+field of such a literal, or the right side of an assignment to a member (`dev.ops = fn`). The place
+that receives it fixes the function's signature (a callback type, a
 dispatch table, a C ABI), so the author cannot change that signature freely. A function so
 referenced is an IMPOSED_SIGNATURE (see `imposed_signatures.imposition_of`).
 
@@ -38,6 +39,8 @@ class ValueLayout:
     slot_fields: node type -> field whose child is a value position (pair value, keyed field).
     member_assignments: node type -> (target field, value field) of an assignment; the value counts
         only when the target is a member (`dev.ops = fn`), never for a bare `name = fn`.
+    typed_assignments: node type -> (type field, value field) of an assignment; the value counts
+        only when a type annotation is present (`active: Callable = fn`, a typed field default).
     wrappers: transparent nodes whose named children are the value (Go `expression_list`).
     member_fields: node type -> field naming the member in `obj.name`; counts for a self receiver.
     path_fields: node type -> field naming the last segment of a path (`Self::name`); always counts.
@@ -48,6 +51,7 @@ class ValueLayout:
     item_containers: frozenset[str] = frozenset()
     slot_fields: dict[str, str] = field(default_factory=dict)
     member_assignments: dict[str, tuple[str, str]] = field(default_factory=dict)
+    typed_assignments: dict[str, tuple[str, str]] = field(default_factory=dict)
     wrappers: frozenset[str] = frozenset()
     member_fields: dict[str, str] = field(default_factory=dict)
     path_fields: dict[str, str] = field(default_factory=dict)
@@ -66,9 +70,15 @@ _TS_LAYOUT = ValueLayout(
 # Per-grammar value-position data (grammar node names only; the logic below is language-neutral).
 VALUE_LAYOUTS: dict[str, ValueLayout] = {
     "python": ValueLayout(
-        item_containers=frozenset({"argument_list"}),
-        slot_fields={"pair": "value", "keyword_argument": "value"},
+        item_containers=frozenset({"argument_list", "tuple", "list", "set", "dictionary"}),
+        slot_fields={
+            "pair": "value",
+            "keyword_argument": "value",
+            "default_parameter": "value",
+            "typed_default_parameter": "value",
+        },
         member_assignments={"assignment": ("left", "right")},
+        typed_assignments={"assignment": ("type", "right")},
         member_fields={"attribute": "attribute"},
         local_binders={"assignment": "left", "for_statement": "left"},
     ),
@@ -191,6 +201,10 @@ def _value_positions_of(node: TreeSitterNode, layout: ValueLayout) -> list[TreeS
     if slot_field is not None:
         slot = node.child_by_field_name(slot_field)
         return [] if slot is None else [slot]
+    typed = layout.typed_assignments.get(node.type)
+    if typed is not None and node.child_by_field_name(typed[0]) is not None:
+        slot = node.child_by_field_name(typed[1])
+        return [] if slot is None else [slot]
     assignment = layout.member_assignments.get(node.type)
     if assignment is None:
         return []
@@ -240,6 +254,9 @@ def _rebound_names(fn_node: TreeSitterNode, scope: _FileScope) -> frozenset[str]
         binder = None if binding or binder_field is None else node.child_by_field_name(binder_field)
         if binder is not None:
             pending.append((binder, True))
-        pending.extend((kid, binding) for kid in node.named_children)
+        slot_field = scope.layout.slot_fields.get(node.type)
+        slot = None if slot_field is None else node.child_by_field_name(slot_field)
+        # A parameter default binds its name, not its value (`callback=handler` does not rebind it).
+        pending.extend((kid, binding) for kid in node.named_children if not binding or kid != slot)
     scope.rebound[key] = frozenset(names)
     return scope.rebound[key]

@@ -12,7 +12,6 @@ import typer
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.balance import balance_of, merge_tallies, tally_balance
 from topdown.core.report.baseline import BaselineCounts
-from topdown.core.report.coverage import CoverageStats
 from topdown.core.report.receipt import ReceiptStats, format_verification_receipt
 from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.shell import check_output, plan_run, runner
@@ -51,7 +50,7 @@ def run_check(options: CheckOptions) -> int:
         options.paths,
         config_path=options.config_path,
         changed_ref=changed,
-        single_root=_is_single_root_mode(options),
+        single_root=options.outline or options.xray or options.refactor_plan,
     )
     if not sessions:
         return _fail(error or "Scan failed.")
@@ -69,12 +68,7 @@ def run_check(options: CheckOptions) -> int:
     # Violations win (exit 1); otherwise a file that could not be fully parsed exits 2, never 0
     if code == EXIT_VIOLATIONS:
         return code
-    return EXIT_ERROR if _all_parse_errors(sessions) else code
-
-
-# [L3] Modes That Keep The First Root For Every Target (One Config Governs The Whole Scan)
-def _is_single_root_mode(options: CheckOptions) -> bool:
-    return options.outline or options.xray or options.refactor_plan
+    return EXIT_ERROR if any(session.parse_errors for session in sessions) else code
 
 
 # [L1] Outline, X-Ray, Or The Violation Report (Default / Receipt / Baseline Writer)
@@ -118,11 +112,15 @@ def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSessi
     roots: list[str] = []
     origins: list[Path] = []
     outcomes: list[ChangedOutcome] = []
+    notices: list[str] = []
+    invocation_dir = Path.cwd().resolve()
     for session in sessions:
         outcome = _session_outcome(options, session)
         outcomes.append(outcome)
         violations.extend(outcome.violations)
-        roots.extend([_root_label(session.config_root)] * len(outcome.violations))
+        root_label = runner.relative_posix(session.config_root, invocation_dir)
+        roots.extend([root_label] * len(outcome.violations))
+        notices.extend(outcome.notices)
         origins.extend([session.config_root] * len(outcome.violations))
     multi_root = len(sessions) > 1
     diffed = options.changed_ref is not None
@@ -132,7 +130,7 @@ def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSessi
         None,
         tuple(origins),
         sum(outcome.preexisting for outcome in outcomes) if diffed else None,
-        tuple(note for outcome in outcomes for note in outcome.notices),
+        tuple(notices),
         any(outcome.syntax_blocked for outcome in outcomes),
     )
 
@@ -158,18 +156,30 @@ def _report(
         stats = _receipt_stats(options, sessions, findings)
         typer.echo(format_verification_receipt(stats, findings.violations))
     else:
-        check_output.emit_violations(
-            findings.violations,
-            _run_coverage(sessions),
-            as_json=options.as_json,
-            changed_filter=options.changed_ref,
-            baseline_suppressed=findings.suppressed,
-            parsed=_all_parsed(sessions),
-            roots=findings.roots,
-            preexisting=findings.preexisting,
-        )
+        _print_violations(options, sessions, findings)
     blocked = has_blocking(findings.violations) or findings.syntax_blocked
     return EXIT_VIOLATIONS if blocked else EXIT_OK
+
+
+# [L3] The Violation Report With Coverage And The Parsed Batch Pooled Over Every Group
+def _print_violations(
+    options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
+) -> None:
+    coverages = []
+    parsed: list[ParsedFile] = []
+    for session in sessions:
+        coverages.append(check_output.coverage_of(session.targets, session.parsed))
+        parsed.extend(session.parsed)
+    check_output.emit_violations(
+        findings.violations,
+        check_output.merge_coverage(coverages),
+        as_json=options.as_json,
+        changed_filter=options.changed_ref,
+        baseline_suppressed=findings.suppressed,
+        parsed=tuple(parsed),
+        roots=findings.roots,
+        preexisting=findings.preexisting,
+    )
 
 
 # [L3] Receipt Stats Plus The Balance Metric, Pooled Over Every Group (Each Group Keeps Its Bands)
@@ -181,28 +191,6 @@ def _receipt_stats(
     )
     tally = merge_tallies(tally_balance(session.parsed, session.config) for session in sessions)
     return replace(stats, balance=balance_of(tally))
-
-
-# [L3] Coverage Summed Over Every Group's Targets
-def _run_coverage(sessions: Sequence[runner.ScanSession]) -> CoverageStats:
-    return check_output.merge_coverage(
-        [check_output.coverage_of(session.targets, session.parsed) for session in sessions]
-    )
-
-
-# [L3] Every Group's ParsedFile Batch In Scan Order
-def _all_parsed(sessions: Sequence[runner.ScanSession]) -> tuple[ParsedFile, ...]:
-    return tuple(unit for session in sessions for unit in session.parsed)
-
-
-# [L3] Every Group's Parse Errors In Scan Order
-def _all_parse_errors(sessions: Sequence[runner.ScanSession]) -> tuple[str, ...]:
-    return tuple(error for session in sessions for error in session.parse_errors)
-
-
-# [L3] A Governing Root As Printed: Posix Path Relative To The CWD ("." For The CWD Itself)
-def _root_label(config_root: Path) -> str:
-    return runner.relative_posix(config_root, Path.cwd().resolve())
 
 
 # [L2] Write The Baseline File, Paths Relative To The Invocation Base (Exit 0 Unless Write Fails)

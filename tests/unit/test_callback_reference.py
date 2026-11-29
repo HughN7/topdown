@@ -42,6 +42,14 @@ TS_MEMBER_ARGUMENT = (
     "}\n"
 )
 PY_KEYWORD_VALUE = "def handler(a, b, c, d, e):\n    return a\n\nregister(callback=handler)\n"
+PY_NESTED_TABLE = "def handler(a, b, c, d, e):\n    return a\n\nTABLE = {'x': (1, [handler])}\n"
+PY_PARAMETER_DEFAULT = (
+    "def handler(a, b, c, d, e):\n    return a\n\ndef use(callback=handler):\n    return callback\n"
+)
+PY_FIELD_DEFAULT = (
+    "def handler(a, b, c, d, e):\n    return a\n\nclass Slot:\n    action: object = handler\n"
+)
+PY_BARE_ASSIGNMENT = "def handler(a, b, c, d, e):\n    return a\n\n_keep = handler\n"
 PY_CALLED = "def handler(a, b, c, d, e):\n    return a\n\nhandler(1, 2, 3, 4, 5)\n"
 GO_REFERENCED = (
     "package x\n"
@@ -99,6 +107,16 @@ class CallbackReferenceTests(unittest.TestCase):
     def test_python_keyword_argument_exempt_and_call_only_flagged(self) -> None:
         self.assertEqual(arity_lines(PY_KEYWORD_VALUE, "reg.py"), [])
         self.assertEqual(arity_lines(PY_CALLED, "call.py"), [1])
+
+    def test_python_nested_literal_element_exempt(self) -> None:
+        self.assertEqual(arity_lines(PY_NESTED_TABLE, "table.py"), [])
+
+    def test_python_parameter_and_typed_field_default_exempt(self) -> None:
+        self.assertEqual(arity_lines(PY_PARAMETER_DEFAULT, "param.py"), [])
+        self.assertEqual(arity_lines(PY_FIELD_DEFAULT, "field.py"), [])
+
+    def test_python_bare_assignment_stays_flagged(self) -> None:
+        self.assertEqual(arity_lines(PY_BARE_ASSIGNMENT, "bare.py"), [1])
 
     def test_go_literal_element_exempt_and_call_only_flagged(self) -> None:
         self.assertEqual(arity_lines(GO_REFERENCED, "table.go"), [])

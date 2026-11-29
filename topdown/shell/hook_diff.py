@@ -10,7 +10,7 @@ from time import monotonic
 from topdown.core.config import TopdownConfig
 from topdown.core.hook_config import Deadline, expired
 from topdown.core.ir.builder import build_parsed_file
-from topdown.core.ir.unit_symbols import unit_spans
+from topdown.core.ir.unit_symbols import UnitSpan, unit_spans
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.diff_findings import (
     HookVerdict,
@@ -73,7 +73,7 @@ def judge_edit(
         blob, parsed, config, block_rules=block_rules, file_rules=file_rules
     )
     head_found = tuple(gate_violations(raw_found, config))
-    touched = _touched(target, parsed, gated, blob.rename_from) if _is_touched(config) else ()
+    touched = _touched(target, parsed, gated, rename_from=blob.rename_from, config=config)
     reported = new_since_head(
         gated, head_found, parsed=parsed, head_prints=head_prints, keep=touched
     )
@@ -139,15 +139,19 @@ def _head_skipped_verdict(gated: Sequence[Violation], notice: str) -> HookVerdic
 
 # [L1] Findings In Units Whose Span Meets A Changed Hunk (A Deletion Anchors At Its Point)
 def _touched(
-    target: Path, parsed: ParsedFile, gated: Sequence[Violation], rename_from: str
+    target: Path,
+    parsed: ParsedFile,
+    gated: Sequence[Violation],
+    *,
+    rename_from: str,
+    config: TopdownConfig,
 ) -> tuple[Violation, ...]:
-    spans = tuple(span for block in parsed.blocks for span in unit_spans(block))
+    if config.hook.block_on != "touched":
+        return ()
+    spans: list[UnitSpan] = []
+    for block in parsed.blocks:
+        spans.extend(unit_spans(block))
     return touched_findings(gated, spans, diff_hunks(target, rename_from))
-
-
-# [L3] Whether The Hook Also Reports Findings In Units Touched By The Diff
-def _is_touched(config: TopdownConfig) -> bool:
-    return config.hook.block_on == "touched"
 
 
 # [L1] Findings And Unit Fingerprints Of The HEAD Text (Ungated); Empty When HEAD Has No Text

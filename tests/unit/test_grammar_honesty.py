@@ -66,7 +66,7 @@ class GrammarInfoTests(unittest.TestCase):
         self.assertIsNotNone(info.abi)
 
     def test_abi_mismatch_message(self) -> None:
-        with mock.patch.object(parser_loader, "_language_abi", return_value=99):
+        with mock.patch.object(parser_loader, "language_abi", return_value=99):
             parser, error = parser_loader.get_language_parser("python")
         self.assertIsNone(parser)
         self.assertIn("has ABI 99", error or "")
