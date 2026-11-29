@@ -65,6 +65,11 @@ def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
             "--write-baseline cannot be combined with --baseline.",
         ),
         (
+            options.write_baseline is not None and options.changed_ref is not None,
+            "--changed cannot be combined with --write-baseline: "
+            "a baseline must record every finding, not only the new ones.",
+        ),
+        (
             has_baseline and (options.outline or options.xray),
             "--baseline cannot be combined with --outline or --xray.",
         ),
