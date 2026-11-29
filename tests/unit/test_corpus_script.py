@@ -410,10 +410,12 @@ class ModuleSplitTests(unittest.TestCase):
         harness = CORPUS_PATH.parent
         for name in (
             "corpus.py",
+            "corpus_args.py",
             "corpus_pins.py",
             "corpus_scan.py",
             "corpus_limits.py",
             "corpus_config.py",
+            "corpus_judge.py",
         ):
             with self.subTest(module=name):
                 lines = (harness / name).read_text(encoding="utf-8").splitlines()

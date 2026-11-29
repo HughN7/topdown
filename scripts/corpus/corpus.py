@@ -10,6 +10,9 @@ Subcommands:
   init-config        write the config `topdown init --yes` makes for one pinned checkout
   limits [--keys K,..] [--write]
                      propose ceilings and floors from tuning rates (always skips held-out and locked pins)
+  taste [--json]     order, tier-tag and call-depth rates on tuning pins (reported, never gated)
+  judge-table --verdicts DIR --before JSON --after JSON --control JSON
+                     before, after and control rates per judged pin, FP share and PASS/FAIL
 
 Every subcommand but `limits` skips locked pins unless --include-locked is given; limits ignores it.
 measure, sample and compare take --pin-config NAME=PATH to scan a pin under that config file
@@ -26,7 +29,18 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
+from corpus_args import build_parser
 from corpus_config import init_config_text, parse_pin_configs
+from corpus_judge import (
+    TIER_TAGS_CONFIG,
+    format_taste,
+    judge_rows,
+    read_payload,
+    read_verdicts,
+    render_table,
+    taste_json,
+    taste_rows,
+)
 from corpus_limits import (
     TASTE_RULES,
     _ceiling_limits,
@@ -75,8 +89,6 @@ HARNESS_DIR = Path(__file__).resolve().parent
 PINS_PATH = HARNESS_DIR / "pins.toml"
 CEILINGS_PATH = HARNESS_DIR / "ceilings.json"
 DRIFT_FLOORS_PATH = HARNESS_DIR / "drift_floors.json"
-SAMPLES_DIR = HARNESS_DIR / "samples"
-DEFAULT_SEED = 11
 SNIPPET_LIMIT = 200
 HELD_OUT_KEY = "held_out"  # `measure --json` section holding the ungated held-out pins
 
@@ -85,67 +97,10 @@ HELD_OUT_KEY = "held_out"  # `measure --json` section holding the ungated held-o
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
     try:
-        return arguments.handler(arguments)
+        return HANDLERS[arguments.command](arguments)
     except (KeyError, OSError, RuntimeError, ValueError) as error:
         print(f"corpus: {error}", file=sys.stderr)
         return 2
-
-
-# [L2] Subcommand Parser; Each Subcommand Stores Its Handler In `handler`
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="corpus", description="Topdown corpus harness.")
-    shared = argparse.ArgumentParser(add_help=False)
-    shared.add_argument(
-        "--include-locked",
-        action="store_true",
-        help="also use locked pins (controller and final judge only)",
-    )
-    configured = argparse.ArgumentParser(add_help=False)
-    configured.add_argument(
-        "--pin-config",
-        dest="pin_config",
-        action="append",
-        default=[],
-        metavar="NAME=PATH",
-        help="scan pin NAME under the config file at PATH (repeatable; init pins need one)",
-    )
-    commands = parser.add_subparsers(dest="command", required=True)
-    fetch = commands.add_parser("fetch", parents=[shared], help="shallow-fetch pinned repos")
-    fetch.set_defaults(handler=cmd_fetch)
-    measure = commands.add_parser(
-        "measure", parents=[shared, configured], help="findings per kloc by rule and language"
-    )
-    measure.add_argument("--json", dest="as_json", action="store_true", help="JSON output")
-    measure.set_defaults(handler=cmd_measure)
-    sample = commands.add_parser(
-        "sample", parents=[shared, configured], help="random findings for one rule"
-    )
-    sample.add_argument("--rule", required=True, help="rule key, e.g. CANON-03/arity, or all")
-    sample.add_argument("--n", dest="count", type=int, default=20, help="findings to draw")
-    sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="sampling seed")
-    sample.add_argument("--pin", help="only this pin's findings")
-    sample.add_argument("--level", help="only findings at this level, e.g. block")
-    sample.add_argument("--out", type=Path, default=SAMPLES_DIR, help="directory to write to")
-    sample.set_defaults(handler=cmd_sample)
-    compare = commands.add_parser(
-        "compare",
-        parents=[shared, configured],
-        help="fail when a rate leaves its drift-floor/ceiling band",
-    )
-    compare.set_defaults(handler=cmd_compare)
-    init_config = commands.add_parser(
-        "init-config", parents=[shared], help="write the config topdown init --yes makes for a pin"
-    )
-    init_config.add_argument("--pin", required=True, help="pin name, as in pins.toml")
-    init_config.add_argument("--out", required=True, type=Path, help="file to write")
-    init_config.set_defaults(handler=cmd_init_config)
-    limits = commands.add_parser(
-        "limits", parents=[shared], help="propose ceilings and floors from tuning rates"
-    )
-    limits.add_argument("--keys", help="comma-separated rule keys (default: every key in a file)")
-    limits.add_argument("--write", action="store_true", help="save both limit files")
-    limits.set_defaults(handler=cmd_limits)
-    return parser
 
 
 # [L0] `fetch`: Make Every Pinned Repo Available At Its SHA Under The Corpus Root
@@ -235,6 +190,42 @@ def cmd_limits(arguments: argparse.Namespace) -> int:
         write_limits(CEILINGS_PATH, new_ceilings)
         write_limits(DRIFT_FLOORS_PATH, new_floors)
     return 0
+
+
+# [L1] `taste [--json]`: Tuning Pins Scanned Twice (Neutral, Then Tier-Tagged); Never Gated
+def cmd_taste(arguments: argparse.Namespace) -> int:
+    pins = [pin for pin in pins_for(arguments) if not pin.held_out]
+    root = corpus_root()
+    neutral, _ = measured(scan_all(pins, root))
+    tagged, _ = measured(scan_all(pins, root, default_config=TIER_TAGS_CONFIG))
+    rows = taste_rows(neutral, tagged)
+    print(taste_json(rows) if arguments.as_json else format_taste(rows))
+    return 0
+
+
+# [L1] `judge-table --verdicts DIR --before JSON --after JSON --control JSON`: Judgment Tables
+def cmd_judge_table(arguments: argparse.Namespace) -> int:
+    languages = {pin.name: pin.language for pin in pins_for(arguments)}
+    before = read_payload(arguments.before)
+    after = read_payload(arguments.after)
+    control = read_payload(arguments.control)
+    verdicts = read_verdicts(arguments.verdicts)
+    rows = judge_rows(verdicts, before, after, control, pin_languages=languages)
+    print(render_table(rows))
+    return 0
+
+
+# Subcommand name to handler; `build_parser` names the subcommands and `main` dispatches on them
+HANDLERS = {
+    "fetch": cmd_fetch,
+    "measure": cmd_measure,
+    "sample": cmd_sample,
+    "compare": cmd_compare,
+    "init-config": cmd_init_config,
+    "limits": cmd_limits,
+    "taste": cmd_taste,
+    "judge-table": cmd_judge_table,
+}
 
 
 # [L1] Scan The Given Pins, Each Under Its `--pin-config` File When Given
