@@ -62,7 +62,8 @@ def head_blob(path: Path) -> HeadBlob:
     rel_posix = _repo_relative_posix(git_root, path)
     if rel_posix is None:
         return HeadBlob("not-git")
-    if not _has_head(git_root):
+    _, head_rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", "HEAD"))
+    if head_rc != 0:
         return HeadBlob("no-head")
     in_head, listed_ok = _in_head(git_root, rel_posix)
     if not listed_ok:
@@ -144,12 +145,6 @@ def _repo_relative_posix(git_root: Path, path: Path) -> str | None:
         return path.resolve().relative_to(git_root).as_posix()
     except ValueError:
         return None
-
-
-# [L1] Whether HEAD Names A Commit (False On An Unborn Branch)
-def _has_head(git_root: Path) -> bool:
-    _, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", "HEAD"))
-    return rc == 0
 
 
 # [L1] New-Side Line Span Of One Hunk Header; A Pure Deletion Anchors At The Line Before It

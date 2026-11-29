@@ -22,13 +22,9 @@ UNKNOWN_VERSION = "unknown"
 
 # [L1] Probe Every Grammar's Installed State Once: The Pack First, Then Each Grammar's Wheel
 def probe_grammar_facts() -> dict[str, GrammarFacts]:
-    pack_installed, pack_version = _pack_state()
+    pack_installed = module_available(PACK_MODULE)
+    pack_version = dist_version(PACK_DIST)
     return {lang: _facts_of(lang, pack_installed, pack_version) for lang in GRAMMAR_NAMES}
-
-
-# [L2] The Pack Module's Presence And Its Distribution Version
-def _pack_state() -> tuple[bool, str]:
-    return module_available(PACK_MODULE), dist_version(PACK_DIST)
 
 
 # [L2] One Grammar's Facts: Wheel Module Found Or Not, Its Distribution Version, The Pack's State
