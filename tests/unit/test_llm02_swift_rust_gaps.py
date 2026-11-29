@@ -63,6 +63,11 @@ class SwiftForceUnwrapTests(unittest.TestCase):
         source = '#Preview {\n    Link("x", destination: URL(string: text)!)\n}\n'
         self.assertEqual(found(source, "Sources/App/P.swift", "panic-unwrap"), [(2, "warn")])
 
+    # [L0] An interpolated string is not a literal for the exemption
+    def test_interpolated_string_is_not_a_literal(self) -> None:
+        source = 'import Foundation\nlet u = URL(string: "a\\(b)")!\n'
+        self.assertEqual(found(source, "Sources/App/F.swift", "panic-unwrap"), [(2, "warn")])
+
 
 if __name__ == "__main__":
     unittest.main()

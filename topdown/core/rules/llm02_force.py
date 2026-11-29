@@ -23,6 +23,7 @@ SWIFT_BANG_NODE = "bang"
 SWIFT_LITERAL_NODES = frozenset(
     {"line_string_literal", "integer_literal", "real_literal", "boolean_literal"}
 )
+SWIFT_INTERPOLATION_NODE = "interpolated_expression"
 SWIFT_CALL_NODE = "call_expression"
 SWIFT_ARGUMENT_NODE = "value_argument"
 SWIFT_FORCE_MESSAGE = (
@@ -69,8 +70,15 @@ def _is_literal_call(node: TreeSitterNode) -> bool:
     return (
         bool(arguments)
         and len(values) == len(arguments)
-        and all(value.type in SWIFT_LITERAL_NODES for value in values)
+        and all(_is_static_literal(value) for value in values)
     )
+
+
+# [L3] Whether A Node Is A Literal Without String Interpolation
+def _is_static_literal(node: TreeSitterNode) -> bool:
+    if node.type not in SWIFT_LITERAL_NODES:
+        return False
+    return not any(part.type == SWIFT_INTERPOLATION_NODE for part in node.children)
 
 
 # [L2] Lines Inside Swift Test Items
