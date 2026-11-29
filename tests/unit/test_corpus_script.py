@@ -7,6 +7,7 @@ import importlib.util
 import json
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -242,6 +243,40 @@ class PinsFileTests(unittest.TestCase):
                 self.assertRegex(pin.sha, r"^[0-9a-f]{40}$")
                 self.assertIn(pin.language, corpus.LANGUAGE_EXTENSIONS)
         self.assertLessEqual({"typescript", "python", "go"}, {pin.language for pin in pins})
+
+
+class HeldOutPinTests(unittest.TestCase):
+    def raw_repos(self):
+        return tomllib.loads(corpus.PINS_PATH.read_text(encoding="utf-8"))["repo"]
+
+    def test_held_out_field_parses_as_boolean(self):
+        for repo in self.raw_repos():
+            with self.subTest(pin=repo["name"]):
+                self.assertIsInstance(repo.get("held_out", False), bool)
+
+    def test_one_held_out_pin_for_each_of_rust_swift_typescript(self):
+        held_out = [repo["language"] for repo in self.raw_repos() if repo.get("held_out") is True]
+        self.assertCountEqual(held_out, ["rust", "swift", "typescript"])
+
+    def test_load_pins_accepts_held_out_field(self):
+        sha = "d" * 40
+        entry = "\n".join(
+            [
+                "[[repo]]",
+                'name = "held"',
+                'url = "https://github.com/x/held"',
+                f'sha = "{sha}"',
+                'paths = ["src"]',
+                'language = "rust"',
+                "held_out = true",
+                "",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as scratch:
+            pins_file = Path(scratch) / "pins.toml"
+            pins_file.write_text(entry, encoding="utf-8")
+            pins = corpus.load_pins(pins_file)
+        self.assertEqual([(pin.name, pin.language) for pin in pins], [("held", "rust")])
 
 
 class CeilingsShapeTests(unittest.TestCase):

@@ -71,3 +71,31 @@ url = "https://github.com/golang/go"
 sha = "3fabb12ed4319bf21867d5ad5ff0032b9f21c8b1"
 paths = ["src/net/http"]
 language = "go"
+
+# held-out (`held_out = true`): never used for tuning; measured and judged only (see README).
+# Rust slice: ripgrep crates (default branch HEAD at pin time)
+[[repo]]
+name = "ripgrep-crates"
+url = "https://github.com/BurntSushi/ripgrep"
+sha = "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
+paths = ["crates"]
+language = "rust"
+held_out = true
+
+# held-out: Swift slice, The Composable Architecture core (default branch HEAD at pin time)
+[[repo]]
+name = "swift-composable-architecture-core"
+url = "https://github.com/pointfreeco/swift-composable-architecture"
+sha = "bf66bd83f3165fe4f5fdb9a6c99249276505723e"
+paths = ["Sources/ComposableArchitecture"]
+language = "swift"
+held_out = true
+
+# held-out: TypeScript slice, Vitest runner source (default branch HEAD at pin time)
+[[repo]]
+name = "vitest-src"
+url = "https://github.com/vitest-dev/vitest"
+sha = "c08e4db58db1bfbcdb2f9a46a33ba02b3ea158ad"
+paths = ["packages/vitest/src"]
+language = "typescript"
+held_out = true
