@@ -16,9 +16,9 @@ REPORTED_NEW = True
 def edit_outcome(verdict: HookVerdict | None) -> str:
     if verdict is None:
         return "error"
-    if verdict.blocking:
+    if verdict.blocking or verdict.syntax_blocked:
         return "blocked"
-    if verdict.skipped:
+    if verdict.skipped or verdict.partial:
         return "partial"
     return "warned" if verdict.context else "clean"
 
