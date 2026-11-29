@@ -326,7 +326,7 @@ class Llm05GamingTests(unittest.TestCase):
         self.assertIn("Multiple statements packed", packed[0].message)
         # Ternary expressions are not statements, so two on one line are not packing.
         self.assertEqual(run("x = (1 if a else 2) + (3 if b else 4)\n"), [])
-        inline = run("def f(a):\n    if a: return 1\n    return 0\n")
+        inline = run("def f(a):\n    if a: b = 1\n    return 0\n")
         self.assertEqual(keys(inline), ["LLM-05/line-packing"])
         self.assertIn("Inline conditional body", inline[0].message)
 

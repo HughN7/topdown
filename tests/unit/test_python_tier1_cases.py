@@ -117,7 +117,7 @@ class TestCheckPython(unittest.TestCase):
             "    return first + second + third + fourth + fifth\n"
         )
         bad_total = (
-            "def fn_many(a: int, b: int, *, c: int, d: int, e: int, f: int, g: int) -> int:\n"
+            "def fn_many(a: int, b: int, c: int, d: int, e: int, *, f: int, g: int) -> int:\n"
             "    return a + b + c + d + e + f + g\n"
         )
         self.assertIn("CANON-03", [v.rule for v in check_python.check_source(bad_pos, "p1.py")])
@@ -1195,7 +1195,7 @@ class TestCheckPython(unittest.TestCase):
             "dispatch_many(first: "
             "int, "
             "second: "
-            "int, *, third: int, fourth: int, fifth: int, sixth: int, seventh: int) -> int:\n"
+            "int, third: int, fourth: int, fifth: int, *, sixth: int, seventh: int) -> int:\n"
             "    return first + second + third + fourth + fifth + sixth + seventh\n"
         )
         arity_total_viols = check_python.check_source(arity_total_src, "arity_total.py")

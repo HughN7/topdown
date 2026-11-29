@@ -310,7 +310,10 @@ SWIFT_MAP_CLOSURE = (
 SWIFT_REDUCE_CLOSURE = (
     "class Summer {\n"
     "    func run(values: [Int]) -> Int {\n"
-    "        return values.reduce(0) { acc, item in\n" + "            _ = 0\n" * 16 + "            acc + item\n"
+    "        return values.reduce(0) { acc, item in\n"
+    + "            _ = 0\n"
+    * 16
+    + "            acc + item\n"
     "        }\n"
     "    }\n"
     "}\n"

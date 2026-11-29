@@ -585,11 +585,7 @@ class EmptyCatchIntentTests(unittest.TestCase):
             "});\n"
         )
         fail_free_test = (
-            "test('rejects', async () => {\n"
-            "  try {\n"
-            "    await run();\n"
-            "  } catch (err) {}\n"
-            "});\n"
+            "test('rejects', async () => {\n  try {\n    await run();\n  } catch (err) {}\n});\n"
         )
         self.assertEqual(_lines(guarded_source, "src/run.ts", "empty-catch"), [5])
         self.assertEqual(_lines(fail_free_test, "src/run.test.ts", "empty-catch"), [4])
@@ -623,11 +619,7 @@ class EmptyCatchIntentTests(unittest.TestCase):
 
     def test_bare_python_pass_without_a_comment_still_flags(self) -> None:
         source = (
-            "def load() -> None:\n"
-            "    try:\n"
-            "        read()\n"
-            "    except Exception:\n"
-            "        pass\n"
+            "def load() -> None:\n    try:\n        read()\n    except Exception:\n        pass\n"
         )
         self.assertEqual(_lines(source, "src/load.py", "empty-catch"), [4])
 

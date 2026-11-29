@@ -615,7 +615,9 @@ class CheckLevelTests(unittest.TestCase):
     def test_warn_only_exits_zero(self) -> None:
         with temp_repo() as root:
             (root / "topdown.toml").write_text("[thresholds]\nrequire_tier_tags = false\n", "utf-8")
-            (root / "a.py").write_text("def f(data):\n    return data\n", "utf-8")
+            (root / "a.py").write_text(
+                "def f(data):\n" + "    pass\n" * 16 + "    return data\n", "utf-8"
+            )
             code, out, _ = call(main_entry, ["--json", "a.py"])
             self.assertEqual(code, 0)
             rows = json.loads(out)["violations"]

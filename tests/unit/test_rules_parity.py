@@ -424,15 +424,21 @@ class Canon03ArityTests(unittest.TestCase):
             "def fn_good(first: int, second: int, third: int, *, fourth: int, fifth: int) -> int:\n"
             "    return first + second + third + fourth + fifth\n"
         )
+        # Keyword-only params count toward neither limit; one finding per function (R3).
         bad_total = (
-            "def fn_many(a: int, b: int, *, c: int, d: int, e: int, f: int, g: int) -> int:\n"
+            "def fn_many(a: int, b: int, c: int, d: int, e: int, *, f: int, g: int) -> int:\n"
             "    return a + b + c + d + e + f + g\n"
         )
+        kw_only_many = (
+            "def fn_kw(a: int, b: int, *, c: int, d: int, e: int, f: int, g: int) -> int:\n"
+            "    return a + b + c + d + e + f + g\n"
+        )
+        self.assertEqual(_run(kw_only_many, "p4.py", rules), ())
         self.assertEqual(_keys(_run(bad_pos, "p1.py", rules)), [(1, "CANON-03", "arity")])
         self.assertEqual(_run(good_kw, "p2.py", rules), ())
         got = _run(bad_total, "p3.py", rules)
         self.assertEqual(_keys(got), [(1, "CANON-03", "arity")])
-        self.assertIn("7 total args (max 6)", got[0].message)
+        self.assertIn("5 positional args (max 4)", got[0].message)
         self.assertEqual(got[0].confidence, "structural")
         self.assertIn("project-owned", got[0].message)
         self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', got[0].message)
@@ -476,14 +482,14 @@ class Canon03ArityTests(unittest.TestCase):
         bare = f"def cmd({params}) -> int:\n    return p0\n"
         self.assertEqual(
             [(v.rule, v.category) for v in _run(bare, "plain.py", rules)],
-            [("CANON-03", "arity"), ("CANON-03", "arity")],
+            [("CANON-03", "arity")],
         )
         unrelated = f"@functools.cache\ndef cmd({params}) -> int:\n    return p0\n"
-        self.assertEqual(len(_run(unrelated, "other.py", rules)), 2)
+        self.assertEqual(len(_run(unrelated, "other.py", rules)), 1)
         pass_context = f"@click.pass_context\ndef cmd({params}) -> int:\n    return p0\n"
-        self.assertEqual(len(_run(pass_context, "cli.py", rules)), 2)
+        self.assertEqual(len(_run(pass_context, "cli.py", rules)), 1)
         pass_context = f"@click.pass_context\ndef cmd({params}) -> int:\n    return p0\n"
-        self.assertEqual(len(_run(pass_context, "cli.py", rules)), 2)
+        self.assertEqual(len(_run(pass_context, "cli.py", rules)), 1)
         stacked = f"@staticmethod\n@app.command()\ndef cmd({params}) -> int:\n    return p0\n"
         self.assertEqual(_run(stacked, "stack.py", rules), ())
 
