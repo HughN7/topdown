@@ -60,7 +60,10 @@ class ScanSession:
 
     @property
     def parse_errors(self) -> tuple[str, ...]:
-        return tuple(error for parsed in self.parsed for error in parsed.parse_errors)
+        errors: list[str] = []
+        for parsed in self.parsed:
+            errors.extend(parsed.parse_errors)
+        return tuple(errors)
 
 
 # [L0] Scan Every Target Through One Config: The --config File, Else The First Path's Nearest

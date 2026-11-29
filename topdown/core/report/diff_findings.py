@@ -107,19 +107,14 @@ def _claim(
     unclaimed: list[Violation] = []
     remaining = list(pool)
     for finding in findings:
-        position = _first_match(finding, remaining, matches)
+        position = next(
+            (index for index, entry in enumerate(remaining) if matches(finding, entry)), None
+        )
         if position is None:
             unclaimed.append(finding)
             continue
         remaining.pop(position)
     return unclaimed, remaining
-
-
-# [L3] Index Of The First Pool Entry The Finding Matches, None When Nothing Matches
-def _first_match(finding: Violation, pool: Sequence[Violation], matches: Matcher) -> int | None:
-    return next(
-        (index for index, candidate in enumerate(pool) if matches(finding, candidate)), None
-    )
 
 
 # [L2] Same Rule And Category On The Same Non-Empty Unit Symbol
@@ -156,17 +151,16 @@ def touched_findings(
 ) -> tuple[Violation, ...]:
     if not hunks:
         return ()
-    touched_symbols = {span.symbol for span in spans if _span_touched(span, hunks)}
+    touched_symbols: set[str] = set()
+    for span in spans:
+        # Inclusive line intersection of the unit span with any changed hunk.
+        if any(span.start_line <= end and start <= span.end_line for start, end in hunks):
+            touched_symbols.add(span.symbol)
     return tuple(
         finding
         for finding in current
         if finding.symbol == MODULE_SYMBOL or finding.symbol in touched_symbols
     )
-
-
-# [L3] Inclusive Line Intersection Of A Unit Span With Any Changed Hunk
-def _span_touched(span: UnitSpan, hunks: Sequence[Hunk]) -> bool:
-    return any(span.start_line <= end and start <= span.end_line for start, end in hunks)
 
 
 # [L0] Fragmenting Splits Take The Highest HEAD Level Of The Length/Complexity Finding Replaced

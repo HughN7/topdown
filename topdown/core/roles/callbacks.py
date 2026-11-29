@@ -1,8 +1,9 @@
 """Role CALLBACK_REFERENCE: a function whose name is handed over as a value, not only called.
 
-Evidence is a registration: the name is an argument of a call, an entry of an array, tuple, list, set, dict,
-struct or initializer literal (at any depth), a parameter or typed field default, a keyed field of such a literal, or the right side of an assignment to a member
-(`dev.ops = fn`). The place that receives it fixes the function's signature (a callback type, a
+Evidence is a registration: the name is an argument of a call, an entry of an array, tuple, list,
+set, dict, struct or initializer literal (at any depth), a parameter or typed field default, a keyed
+field of such a literal, or the right side of an assignment to a member (`dev.ops = fn`). The place
+that receives it fixes the function's signature (a callback type, a
 dispatch table, a C ABI), so the author cannot change that signature freely. A function so
 referenced is an IMPOSED_SIGNATURE (see `imposed_signatures.imposition_of`).
 
