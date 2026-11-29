@@ -116,8 +116,17 @@ class Llm02ErrorsTests(unittest.TestCase):
             self.assertEqual(
                 [entry.category for entry in _run(source, "c.ts", rules)], ["empty-catch"]
             )
-        # A non-empty comment states intent, so a comment-only catch is no longer silent (R10).
-        self.assertEqual(_run(commented, "c3.ts", rules), ())
+        # R10b: a comment-only catch is exempt only when its comment states intent. `// ignored` is a
+        # stoplist token, so it stays silent; a sentence that explains the fallback is intent.
+        self.assertEqual(
+            [entry.category for entry in _run(commented, "c3.ts", rules)], ["empty-catch"]
+        )
+        explained = (
+            "function parse(raw: string): number {\n  try {\n    return Number(raw);\n"
+            "  } catch (err) {\n    // the input may be empty, so zero is the fallback\n  }\n"
+            "  return 0;\n}\n"
+        )
+        self.assertEqual(_run(explained, "c4.ts", rules), ())
         self.assertEqual(_run(good, "c2.ts", rules), ())
         self.assertEqual([entry.category for entry in _run(bad, "c.js", rules)], ["empty-catch"])
 
