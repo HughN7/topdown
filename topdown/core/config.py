@@ -7,8 +7,16 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
+from typing import NamedTuple
 
-from topdown.core.bands import BAND_SOURCE_KEYS, BandConfig, default_bands, parse_bands
+from topdown.core.bands import (
+    BAND_NAMES,
+    BAND_SOURCE_KEYS,
+    LEGACY_BANDS,
+    BandConfig,
+    default_bands,
+    parse_bands,
+)
 from topdown.core.config_merge import merge_raw
 from topdown.core.hook_config import HookConfig, parse_hook_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
@@ -17,6 +25,10 @@ from topdown.core.rule_table import default_level
 from topdown.core.toml_edit import SectionEdit, rewrite_section
 
 KNOWN_RULE_KEYS: frozenset[str] = VALID_RULE_IDS | VALID_RULE_CATEGORIES
+OVERRIDE_KEYS = frozenset({"paths", "rules", "thresholds"})
+# Thresholds a [[overrides]] entry may set: scalars, then size bands (or their legacy integers).
+OVERRIDE_SCALAR_KEYS = ("require_tier_tags", "max_complexity")
+OVERRIDE_THRESHOLD_KEYS = frozenset({*OVERRIDE_SCALAR_KEYS, *BAND_NAMES, *LEGACY_BANDS})
 COMPLEXITY_MODES = ("advisory", "error", "off")
 COMPLEXITY_KEY = "CANON-05/complexity"
 COMPLEXITY_MODE_LEVELS: dict[str, str] = {"error": "block", "advisory": "warn", "off": "off"}
@@ -76,6 +88,14 @@ class PathsConfig:
     not_test_globs: tuple[str, ...] = ()
 
 
+class PathOverride(NamedTuple):
+    """One validated [[overrides]] entry: the globs it applies to, and what it sets."""
+
+    globs: tuple[str, ...]
+    rules: Mapping[str, RuleValue]
+    thresholds: Mapping[str, object]
+
+
 @dataclass(frozen=True)
 class TopdownConfig:
     root_posix: str = ""
@@ -86,6 +106,7 @@ class TopdownConfig:
     paths: PathsConfig = field(default_factory=PathsConfig)
     notices: tuple[str, ...] = ()
     hook: HookConfig = field(default_factory=HookConfig)
+    overrides: tuple[PathOverride, ...] = ()
 
 
 # [L0] Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under It)
@@ -108,6 +129,7 @@ def load_config_from_toml(
     thresholds, notices, err = _parse_thresholds(raw) if err is None else (base.thresholds, (), err)
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
     hook, err = parse_hook_config(raw.get("hook")) if err is None else (base.hook, err)
+    overrides, err = _parse_overrides(raw) if err is None else ((), err)
     if err is not None:
         return base, f"Invalid topdown.toml: {err}"
     excludes = _str_list(_pick(raw, "exclude_dirs", ()))
@@ -124,6 +146,7 @@ def load_config_from_toml(
         paths,
         notices,
         hook,
+        overrides,
     )
     return cfg, None
 
@@ -197,7 +220,7 @@ def _parse_thresholds(
     bands, notices, err = parse_bands(source)
     if err is not None:
         return ThresholdConfig(), (), err
-    mirrors = _legacy_mirrors(bands)
+    mirrors = legacy_mirrors(bands)
     lists = _arity_lists(raw)
     return replace(ThresholdConfig(), **{**merged, **mirrors}, bands=bands, **lists), notices, None
 
@@ -212,7 +235,7 @@ def _arity_lists(raw: dict[str, object]) -> dict[str, tuple[str, ...] | None]:
 
 
 # [L2] Legacy Mirrors From Bands (function_lines max, nesting_depth target)
-def _legacy_mirrors(bands: BandConfig) -> dict[str, int]:
+def legacy_mirrors(bands: BandConfig) -> dict[str, int]:
     return {
         "max_function_lines": bands.base["function_lines"].max,
         "max_nesting_depth": bands.base["nesting_depth"].target,
@@ -233,6 +256,56 @@ def _parse_boundaries(raw: dict[str, object]) -> tuple[BoundaryConfig, str | Non
         if name == "exhaustive_dirs" and found is None:
             flags[name] = bool(pure or shell)
     return BoundaryConfig(pure, shell, lists["extra_io_imports"], **flags), None
+
+
+# [L1] Every [[overrides]] Entry In File Order; The First Invalid Entry Is Reported
+def _parse_overrides(raw: Mapping[str, object]) -> tuple[tuple[PathOverride, ...], str | None]:
+    entries = raw.get("overrides", [])
+    if not (isinstance(entries, list) and all(isinstance(entry, dict) for entry in entries)):
+        return (), "overrides must be an array of tables ([[overrides]])."
+    found: list[PathOverride] = []
+    for position, entry in enumerate(entries, start=1):
+        override, error = _parse_override(entry, position)
+        if error is not None:
+            return (), error
+        if override is not None:
+            found.append(override)
+    return tuple(found), None
+
+
+# [L2] One [[overrides]] Entry: Its paths Globs, [rules] Levels And Allowed [thresholds]
+def _parse_override(
+    entry: dict[str, object], position: int
+) -> tuple[PathOverride | None, str | None]:
+    label = f"[[overrides]] entry {position}"
+    unknown = sorted(set(entry) - OVERRIDE_KEYS)
+    if unknown:
+        return None, f"{label} has unknown key '{unknown[0]}' (allowed: paths, rules, thresholds)."
+    globs = entry.get("paths")
+    if not (isinstance(globs, list) and globs and all(isinstance(item, str) for item in globs)):
+        return None, f'{label} needs a non-empty "paths" list of strings.'
+    rules, rule_error = parse_rule_levels(entry.get("rules"), KNOWN_RULE_KEYS)
+    if rule_error is not None:
+        return None, f"{label}: {rule_error}"
+    table = entry.get("thresholds", {})
+    if not isinstance(table, dict):
+        return None, f"{label}: thresholds must be a table."
+    threshold_error = _override_threshold_error(table)
+    if threshold_error is not None:
+        return None, f"{label}: {threshold_error}"
+    return PathOverride(tuple(globs), rules, dict(table)), None
+
+
+# [L3] Why An Override's thresholds Table Cannot Apply (Keys, Scalar Types, Band Shapes), Or None
+def _override_threshold_error(table: Mapping[str, object]) -> str | None:
+    refused = sorted(set(table) - OVERRIDE_THRESHOLD_KEYS)
+    if refused:
+        return f"thresholds.{refused[0]} cannot be set per path."
+    for name in OVERRIDE_SCALAR_KEYS:
+        if name in table and type(table[name]) is not THRESHOLD_TYPES[name]:
+            return f"{name} must be of type {THRESHOLD_TYPES[name].__name__}."
+    _bands, _notices, error = parse_bands(table)
+    return error
 
 
 # [L1] Apply `topdown config set <key> <value>`

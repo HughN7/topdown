@@ -989,6 +989,60 @@
      ]
     }
    ]
+  },
+  {
+   "id": "config-show-path-names-governing-file",
+   "description": "config show <path> names the governing topdown.toml, lists the matching [[overrides]] globs and prints the effective config for that path; an unknown path exits 2.",
+   "files": {
+    "topdown.toml": "[[overrides]]\npaths = [\"src/**\"]\nrules = { \"LLM-03/vague-name\" = \"block\" }\n",
+    "src/a.ts": "function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "config",
+      "show",
+      "src/a.ts"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "governed by:",
+      "topdown.toml",
+      "overrides: src/**"
+     ],
+     "stdout_not_contains": [
+      "inherits:"
+     ]
+    },
+    {
+     "argv": [
+      "config",
+      "show",
+      "--json",
+      "src/a.ts"
+     ],
+     "exit_code": 0,
+     "json": {
+      "overrides_applied": [
+       "src/**"
+      ],
+      "rules": {
+       "LLM-03/vague-name": "block"
+      }
+     }
+    },
+    {
+     "argv": [
+      "config",
+      "show",
+      "src/missing.ts"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "Path not found"
+     ]
+    }
+   ]
   }
  ]
 }

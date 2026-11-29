@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 import typer
 
+from topdown.core.config_overrides import config_for_path
 from topdown.core.ir.parser_loader import SVELTE_GRAMMAR, GrammarInfo, grammar_info
 from topdown.core.models import CcHotspot, ParsedFile, Violation, format_rule_label
 from topdown.core.report.coverage import CoverageStats, format_coverage_summary
@@ -164,7 +165,9 @@ def _hotspots_of(sessions: Sequence[ScanSession]) -> tuple[CcHotspot, ...]:
         for session in sessions
         if session.config.thresholds.complexity_mode != "off"
         for parsed in session.parsed
-        for spot in collect_cc_hotspots(parsed, session.config)
+        for spot in collect_cc_hotspots(
+            parsed, config_for_path(session.config, parsed.rel_posix_path)
+        )
     )
 
 

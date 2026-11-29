@@ -10,6 +10,7 @@ from pathlib import Path
 import typer
 
 from topdown.core.config import TopdownConfig
+from topdown.core.config_overrides import config_for_path
 from topdown.core.graph.plan_builder import (
     FileFacts,
     HotspotRow,
@@ -93,7 +94,11 @@ def _build_facts(
         kept.setdefault(entry.path, []).append(entry)
     return {
         parsed.rel_posix_path: replace(
-            _file_facts(parsed, session.config, tuple(kept.get(parsed.rel_posix_path, ()))),
+            _file_facts(
+                parsed,
+                config_for_path(session.config, parsed.rel_posix_path),
+                tuple(kept.get(parsed.rel_posix_path, ())),
+            ),
             suppressed=suppressed.get(parsed.rel_posix_path, 0),
         )
         for parsed in session.parsed
