@@ -69,7 +69,7 @@ def head_blob(path: Path) -> HeadBlob:
     return HeadBlob("tracked", out.decode("utf-8", errors="replace"))
 
 
-# [L0] Added Or Changed Line Ranges Of The Working Copy Against HEAD (Empty On Git Failure)
+# [L0] Added, Changed Or Deletion-Point Line Ranges Of The Working Copy vs HEAD (Empty On Error)
 def diff_hunks(path: Path) -> tuple[tuple[int, int], ...]:
     out, rc = _run_git(
         path.parent, ("diff", "--no-color", "--no-ext-diff", "-U0", "HEAD", "--", path.name)
@@ -102,7 +102,7 @@ def _has_head(git_root: Path) -> bool:
     return rc == 0
 
 
-# [L1] New-Side Line Span Of One Hunk Header (None If Not A Hunk Or A Pure Deletion)
+# [L1] New-Side Line Span Of One Hunk Header; A Pure Deletion Anchors At The Line Before It
 def _hunk_span(line: str) -> tuple[int, int] | None:
     match = _HUNK_HEADER.match(line)
     if match is None:
@@ -110,7 +110,8 @@ def _hunk_span(line: str) -> tuple[int, int] | None:
     start = int(match.group(1))
     count = int(match.group(2)) if match.group(2) is not None else 1
     if count == 0:
-        return None
+        anchor = max(start, 1)
+        return (anchor, anchor)
     return (start, start + count - 1)
 
 

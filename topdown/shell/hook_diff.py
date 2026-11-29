@@ -7,10 +7,16 @@ from pathlib import Path
 
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
+from topdown.core.ir.unit_symbols import unit_spans
 from topdown.core.models import ParsedFile, Violation
-from topdown.core.report.diff_findings import HookVerdict, new_findings, unit_fingerprints
+from topdown.core.report.diff_findings import (
+    HookVerdict,
+    new_findings,
+    touched_findings,
+    unit_fingerprints,
+)
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
-from topdown.shell.git import HeadBlob, head_blob
+from topdown.shell.git import HeadBlob, diff_hunks, head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 
 BOUNDARY_RULE = "CANON-02"
@@ -38,13 +44,29 @@ def judge_edit(
     head_found, head_prints = _head_state(
         blob, parsed, config, block_rules=block_rules, file_rules=file_rules
     )
-    fresh = new_findings(
+    reported = new_findings(
         gated,
         head_found,
         current_prints=unit_fingerprints(parsed),
         head_prints=head_prints,
     )
-    return _verdict(fresh, len(gated) - len(fresh), ())
+    if config.hook.block_on == "touched":
+        reported = _union_in_order(gated, reported, _touched(target, parsed, gated))
+    return _verdict(reported, len(gated) - len(reported), ())
+
+
+# [L1] Findings In Units Whose Span Meets A Changed Hunk (A Deletion Anchors At Its Point)
+def _touched(target: Path, parsed: ParsedFile, gated: Sequence[Violation]) -> tuple[Violation, ...]:
+    spans = tuple(span for block in parsed.blocks for span in unit_spans(block))
+    return touched_findings(gated, spans, diff_hunks(target))
+
+
+# [L3] Findings From The Current List, In Its Order, That Belong To Any Group (Matched By Identity)
+def _union_in_order(
+    current: Sequence[Violation], *groups: Sequence[Violation]
+) -> tuple[Violation, ...]:
+    chosen = {id(entry) for group in groups for entry in group}
+    return tuple(entry for entry in current if id(entry) in chosen)
 
 
 # [L1] Findings And Unit Fingerprints Of The HEAD Text; Empty When HEAD Has No Text For The File
