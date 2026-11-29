@@ -9,5 +9,5 @@ file_lines = { target = 400, max = 450 }
 
 [boundaries]
 pure_dirs = ["topdown/core", "topdown/__init__.py"]
-shell_dirs = ["topdown/shell", "topdown/__main__.py", "examples"]
+shell_dirs = ["topdown/shell", "topdown/__main__.py", "examples", "scripts"]
 exhaustive_dirs = true

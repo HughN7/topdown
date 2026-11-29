@@ -160,7 +160,9 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "CANON-03/escape-bag",
         "block",
         "checked",
-        "Untyped map or wildcard type in a function parameter or return annotation.",
+        "Untyped map or wildcard type (Any, any, interface{}, [String: Any]) in a parameter or "
+        "return annotation. Type erasure only: typed sums such as serde_json::Value are not "
+        "flagged, and signatures a supertype imposes are exempt.",
         languages=TYPED_LANGUAGES,
         # Ruling A (Task 0.4): off until override detection exists (Task 0.14 gap, see progress.md).
         demote_review_candidates=False,
@@ -169,7 +171,8 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "CANON-05/complexity",
         "warn",
         "checked",
-        "Cognitive complexity above max_complexity (block when complexity_mode is error).",
+        "Cognitive complexity above max_complexity (default limit 15; block when "
+        "complexity_mode is error).",
     ),
     RuleRow(
         "CANON-05/nesting-depth",
@@ -223,13 +226,15 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "LLM-02/default-fallback",
         "warn",
         "checked",
-        "Rust .unwrap_or_default() outside tests.",
+        "Result error swallowed by a default fallback: Rust .unwrap_or_default() / .unwrap_or(..) "
+        "on a Result, or Swift try? discarded or defaulted, outside tests. Option is not flagged.",
     ),
     RuleRow(
         "LLM-03/vague-name",
         "warn",
         "checked",
-        "Generic binding name such as data, info, item, temp, result, or handler.",
+        "Generic binding name (data, info, item, temp, result, handler). Loop-head and "
+        "type-matching names are exempt; others are flagged only in a scope past 15 code lines.",
     ),
     RuleRow(
         "LLM-03/single-char",
@@ -259,7 +264,8 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "LLM-06/dead-private",
         "block",
         "partial",
-        "Private top-level function that nothing in its module references.",
+        "Private top-level function that nothing in its module references. Python module-level "
+        "`_name` is exempt until the Phase 3 workspace pass.",
         scope="unused private functions in one file; Rust files with `mod x;` skipped",
     ),
     RuleRow(

@@ -391,6 +391,76 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "zig-canon01-test-block-fn-lines-over-150",
+   "description": "CANON-01/fn-lines in Zig: a test block of 151 body lines is over the test max of 150; block, exit 1.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.zig": {
+     "generate": {
+      "header": "const std = @import(\"std\");\n\ntest \"long running\" {\n    var total: u64 = 0;\n",
+      "line": "    total += {i};\n",
+      "count": 148,
+      "footer": "    try std.testing.expect(total > 0);\n}\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/sample.zig",
+       "line": 3,
+       "rule": "CANON-01",
+       "category": "fn-lines"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/fn-lines"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "zig-canon01-test-block-fn-target-120",
+   "description": "CANON-01/fn-target in Zig: a test block of 120 body lines is over the test target of 80 but under the test max of 150; warn only, exit 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sample.zig": {
+     "generate": {
+      "header": "const std = @import(\"std\");\n\ntest \"long running\" {\n    var total: u64 = 0;\n",
+      "line": "    total += {i};\n",
+      "count": 117,
+      "footer": "    try std.testing.expect(total > 0);\n}\n"
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/sample.zig",
+       "line": 3,
+       "rule": "CANON-01",
+       "category": "fn-target"
+      }
+     ],
+     "rules_exact": [
+      "CANON-01/fn-target"
+     ]
+    }
+   ]
   }
  ]
 }

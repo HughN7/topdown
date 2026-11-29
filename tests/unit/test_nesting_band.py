@@ -134,6 +134,25 @@ class NestingBandTests(unittest.TestCase):
         plain = builder.replace("@ViewBuilder", "")
         self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-depth", "warn")])
 
+    def test_swift_result_builder_attr_flattens_depth(self) -> None:
+        builder = """
+            struct Screen {
+                @resultBuilder
+                func content(a: Bool, b: Bool, c: Bool) -> some View {
+                    if a {
+                        if b {
+                            if c {
+                                Text("x")
+                            }
+                        }
+                    }
+                }
+            }
+            """
+        self.assertEqual(nesting(run(builder, "Sources/Screen.swift")), [])
+        plain = builder.replace("@resultBuilder", "")
+        self.assertEqual(nesting(run(plain, "Sources/Screen.swift")), [("nesting-depth", "warn")])
+
     def test_swiftui_body_if_switch_flat(self) -> None:
         body = """
             struct Screen: View {

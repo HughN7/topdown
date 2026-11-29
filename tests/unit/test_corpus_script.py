@@ -119,12 +119,18 @@ class EnvelopeTests(unittest.TestCase):
         run = corpus.read_envelope(json.dumps({"violations": []}), ENVELOPE_BASE)
         self.assertEqual((run.rows, run.parse_errors), ([], []))
 
-    def test_parse_error_path_forms(self):
-        self.assertEqual(corpus.parse_error_path("src/x.rs: unreadable source file."), "src/x.rs")
-        windows = "C:/repo/src/x.zig:12: syntax error in zig source"
-        self.assertEqual(corpus.parse_error_path(windows), "C:/repo/src/x.zig")
+    def test_parse_error_message_forms(self):
+        for message, relative in (
+            ("src/x.rs: unreadable source file.", "src/x.rs"),
+            ("C:/repo/src/x.zig:12: syntax error in zig source", "C:/repo/src/x.zig"),
+        ):
+            with self.subTest(message=message):
+                envelope = json.dumps({"violations": [], "parse_errors": [message]})
+                run = corpus.read_envelope(envelope, ENVELOPE_BASE)
+                self.assertEqual(run.parse_errors, [absolute(relative)])
         with self.assertRaises(RuntimeError):
-            corpus.parse_error_path("no path in this message")
+            bad = json.dumps({"violations": [], "parse_errors": ["no path in this message"]})
+            corpus.read_envelope(bad, ENVELOPE_BASE)
 
 
 class KlocTests(unittest.TestCase):
@@ -166,7 +172,10 @@ class PinScanTests(unittest.TestCase):
             ]
             run = corpus.TopdownRun(rows, [str(source / "broken.zig")])
             pin = corpus.Pin("zig-pin", "https://github.com/x/ghostty", "c" * 40, ("src",), "zig")
-            with mock.patch.object(corpus, "run_topdown", return_value=run):
+            with (
+                mock.patch.object(corpus, "run_topdown", return_value="{}"),
+                mock.patch.object(corpus, "read_envelope", return_value=run),
+            ):
                 scan = corpus.scan_pin(pin, Path(scratch))
         self.assertEqual([row["path"] for row in scan.rows], ["src/main.zig", "src/broken.zig"])
         self.assertEqual(scan.unparsed, ["src/broken.zig"])

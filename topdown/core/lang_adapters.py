@@ -95,7 +95,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         ),
         test_item_attrs=("Test", "Suite"),
         test_container_bases=("XCTestCase",),
-        ui_builder_attrs=frozenset({"ViewBuilder"}),
+        ui_builder_attrs=frozenset({"ViewBuilder", "resultBuilder"}),
         lifecycle_names=frozenset({"init", "deinit"}),
     ),
     "go": LanguageAdapter(name="go"),
