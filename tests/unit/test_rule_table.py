@@ -36,6 +36,7 @@ WAVE6_CATEGORIES = frozenset(
         "LLM-05/gaming-name",
         "LLM-05/line-packing",
         "LLM-06/unlinked-todo",
+        "CANON-02/io-call",
         "LLM-06/dead-private",
         "LLM-07/test-branching",
         "LLM-08/duplicate-leaf",
@@ -60,6 +61,7 @@ WAVE7_CATEGORIES = frozenset(
         "CANON-05/complex-comprehension",
         "CANON-07/edit-narration",
         "LLM-06/dead-param",
+        "CANON-02/io-call",
     }
 )
 WAVE6_IDS = frozenset(
@@ -214,6 +216,9 @@ class RuleTableLevelTests(unittest.TestCase):
                 ),
                 "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
                 "CANON-07/edit-narration": "comments that narrate the edit",
+                "CANON-02/io-call": (
+                    "callee names from lang_adapters.io_calls; calls only, not attribute reads"
+                ),
                 "LLM-06/dead-param": (
                     "unread params of one function body; signature-fixed functions exempt"
                 ),

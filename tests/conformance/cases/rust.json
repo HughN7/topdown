@@ -432,6 +432,40 @@
      ]
     }
    ]
+  },
+  {
+   "id": "rs-canon02-io-call",
+   "description": "CANON-02/io-call (warn) in Rust: a fully qualified std::fs call and a println! macro in a pure_dirs file are flagged by name.",
+   "files": {
+    "domain/pure.rs": "pub fn load() -> std::io::Result<Vec<u8>> {\n    std::fs::read(\"data.bin\")\n}\n\npub fn say() {\n    println!(\"loaded\");\n}\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "domain/pure.rs",
+       "line": 2,
+       "rule": "CANON-02",
+       "category": "io-call"
+      },
+      {
+       "path": "domain/pure.rs",
+       "line": 6,
+       "rule": "CANON-02",
+       "category": "io-call"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/io-call"
+     ]
+    }
+   ]
   }
 ,
   {

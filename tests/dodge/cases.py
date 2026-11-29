@@ -78,6 +78,7 @@ def all_cases() -> list[Case]:
     from .cases_hygiene import hygiene_cases
     from .cases_narration import narration_cases
     from .cases_recursion import recursion_cases
+    from .cases_iocall import iocall_cases
     from .cases_shape import shape_cases, size_and_order_cases
     from .cases_types import arity_cases, escape_cases, tuple_and_laundering_cases
 
@@ -91,6 +92,7 @@ def all_cases() -> list[Case]:
         *narration_cases(),
         *comprehension_cases(),
         *recursion_cases(),
+        *iocall_cases(),
     ]
     return [
         case._replace(expected_failure=EXPECTED_FAILURES.get(case.case_id, case.expected_failure))

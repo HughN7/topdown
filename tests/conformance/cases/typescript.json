@@ -711,6 +711,40 @@
      ]
     }
    ]
+  },
+  {
+   "id": "ts-canon02-io-call",
+   "description": "CANON-02/io-call (warn) in TS: a no-argument new Date() and a fetch() in a pure_dirs file are flagged; new Date(0) is a pure value and is not.",
+   "files": {
+    "domain/pure.ts": "export function stamp(): Date {\n  return new Date();\n}\n\nexport function fixed(): Date {\n  return new Date(0);\n}\n\nexport function read(): void {\n  fetch('https://example.test');\n}\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "domain/pure.ts",
+       "line": 2,
+       "rule": "CANON-02",
+       "category": "io-call"
+      },
+      {
+       "path": "domain/pure.ts",
+       "line": 10,
+       "rule": "CANON-02",
+       "category": "io-call"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/io-call"
+     ]
+    }
+   ]
   }
 ,
   {

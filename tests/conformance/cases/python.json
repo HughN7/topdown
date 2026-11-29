@@ -1461,6 +1461,40 @@
      ]
     }
    ]
+  },
+  {
+   "id": "py-canon02-io-call",
+   "description": "CANON-02/io-call (warn) in Python: I/O calls in a pure_dirs file are flagged at each call site; the shell file is not.",
+   "files": {
+    "domain/pure.py": "def load():\n    return open('data.txt')\n\n\ndef tick():\n    return datetime.now()\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\npure_dirs = [\"domain\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "domain/pure.py",
+       "line": 2,
+       "rule": "CANON-02",
+       "category": "io-call"
+      },
+      {
+       "path": "domain/pure.py",
+       "line": 6,
+       "rule": "CANON-02",
+       "category": "io-call"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/io-call"
+     ]
+    }
+   ]
   }
  ]
 }

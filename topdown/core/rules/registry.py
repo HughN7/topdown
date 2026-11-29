@@ -11,6 +11,7 @@ from topdown.core.rule_levels import apply_levels
 from topdown.core.rules import (
     canon01_layout,
     canon02_boundaries,
+    canon02_iocall,
     canon03_arity,
     canon03_escape,
     canon03_state,
@@ -53,6 +54,7 @@ BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     *llm06_params.BLOCK_RULES,
     *llm07_tests.BLOCK_RULES,
     *llm08_dedup.BLOCK_RULES,
+    *canon02_iocall.BLOCK_RULES,
 )
 FILE_RULES: tuple[FileRule, ...] = (*canon02_boundaries.FILE_RULES,)
 

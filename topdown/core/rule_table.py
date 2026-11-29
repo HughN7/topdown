@@ -399,6 +399,14 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "prefer a loop with an explicit stack.",
         languages=ALL_LANGUAGES,
     ),
+    RuleRow(
+        "CANON-02/io-call",
+        "warn",
+        "partial",
+        "Pure-directory call to an I/O name, after import aliases resolve.",
+        scope="callee names from lang_adapters.io_calls; calls only, not attribute reads",
+        languages=ALL_LANGUAGES,
+    ),
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
