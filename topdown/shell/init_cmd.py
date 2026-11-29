@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
+from topdown.shell.check_options import CheckOptions
+from topdown.shell.check_run import run_check
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import propose_settings
 from topdown.shell.init_scan import (
@@ -32,6 +34,11 @@ from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
 
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
+CI_BASELINE_NAME = ".topdown-baseline.json"
+CI_RATCHET_COMMAND = f"CI: topdown check --baseline {CI_BASELINE_NAME} ."
+CI_RATCHET_NOTE = (
+    "Violations an agent commits become legacy for the hook; the CI ratchet is what catches them."
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,7 @@ class InitOptions:
     home_dir: Path | None = None
     pure_dirs: tuple[str, ...] = ()
     shell_dirs: tuple[str, ...] = ()
+    baseline: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,15 +94,34 @@ def run_init(options: InitOptions) -> int:
         settings=settings_from_options(options, scan),
     )
     if options.yes or options.write_agents or options.agents or options.scope is not None:
-        return run_init_apply_mode(plan)
+        return _finish_init(run_init_apply_mode(plan), options, root_dir)
     if options.interactive or (is_interactive_tty() and not options.as_json):
-        return run_init_interactive_mode(plan)
+        return _finish_init(run_init_interactive_mode(plan), options, root_dir)
     toml_path = root_dir / "topdown.toml"
     toml_status = apply_starter_toml(
         toml_path, build_starter_toml(plan.settings), dry_run=options.dry_run, force=options.force
     )
     manifest = build_init_manifest(scan, toml_status, plan.settings)
     print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
+    return _finish_init(0, options, root_dir)
+
+
+# [L1] Ratchet Baseline Step After A Successful Init (Skipped On Failure And On --dry-run)
+def _finish_init(code: int, options: InitOptions, root_dir: Path) -> int:
+    if code != 0 or not options.baseline or options.dry_run:
+        return code
+    return write_ci_baseline(root_dir)
+
+
+# [L2] Write The CI Ratchet Baseline Through The Check Pipeline, Then Print How CI Uses It
+def write_ci_baseline(root_dir: Path) -> int:
+    code = run_check(
+        CheckOptions(paths=(str(root_dir),), write_baseline=root_dir / CI_BASELINE_NAME)
+    )
+    if code != 0:
+        return code
+    print(CI_RATCHET_COMMAND, file=sys.stderr)
+    print(CI_RATCHET_NOTE, file=sys.stderr)
     return 0
 
 

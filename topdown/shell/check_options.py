@@ -10,6 +10,9 @@ from topdown.core.models import Violation
 from topdown.core.report.baseline import (
     BaselineCounts,
     build_baseline_payload,
+    count_violations,
+    grown_keys,
+    growth_message,
     parse_baseline_counts,
 )
 
@@ -34,6 +37,7 @@ class CheckOptions:
     churn: bool = False
     baseline_path: Path | None = None
     write_baseline: Path | None = None
+    accept_new: bool = False
     strict: bool = False
 
 
@@ -64,11 +68,44 @@ def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
             has_baseline and (options.outline or options.xray),
             "--baseline cannot be combined with --outline or --xray.",
         ),
+        (
+            options.accept_new and options.write_baseline is None,
+            "--accept-new requires --write-baseline.",
+        ),
         (options.churn and not options.refactor_plan, "--churn requires --refactor-plan."),
     )
 
 
-# [L1] Read And Validate A Baseline File Into Multiset Counts
+# [L1] Serialize Violations To A Versioned Baseline File; Returns The Entry Count Or An Error
+def write_baseline_file(
+    baseline_path: Path, violations: tuple[Violation, ...], *, accept_new: bool = False
+) -> tuple[int, str | None]:
+    refusal = None if accept_new else _growth_refusal(baseline_path, violations)
+    if refusal is not None:
+        return 0, refusal
+    payload = build_baseline_payload(violations)
+    entries = payload["entries"]
+    count = len(entries) if isinstance(entries, list) else 0
+    try:
+        baseline_path.parent.mkdir(parents=True, exist_ok=True)
+        baseline_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        return 0, f"Unable to write baseline file {baseline_path}: {exc}"
+    return count, None
+
+
+# [L2] Refusal For A Rewrite That Adds Entries Over An Existing Baseline (None When Allowed)
+def _growth_refusal(baseline_path: Path, violations: tuple[Violation, ...]) -> str | None:
+    if not baseline_path.is_file():
+        return None
+    recorded, error = load_baseline(baseline_path)
+    if recorded is None:
+        return error or f"Invalid baseline file: {baseline_path}"
+    grown = grown_keys(recorded, count_violations(violations))
+    return growth_message(grown) if grown else None
+
+
+# [L3] Read And Validate A Baseline File Into Multiset Counts
 def load_baseline(baseline_path: Path) -> tuple[BaselineCounts | None, str | None]:
     if not baseline_path.is_file():
         return None, f"Baseline file not found: {baseline_path}"
@@ -79,18 +116,3 @@ def load_baseline(baseline_path: Path) -> tuple[BaselineCounts | None, str | Non
     except json.JSONDecodeError as exc:
         return None, f"Malformed baseline JSON in {baseline_path}: {exc}"
     return parse_baseline_counts(raw_payload, str(baseline_path))
-
-
-# [L1] Serialize Violations To A Versioned Baseline File; Returns The Entry Count Or An Error
-def write_baseline_file(
-    baseline_path: Path, violations: tuple[Violation, ...]
-) -> tuple[int, str | None]:
-    payload = build_baseline_payload(violations)
-    entries = payload["entries"]
-    count = len(entries) if isinstance(entries, list) else 0
-    try:
-        baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        baseline_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    except OSError as exc:
-        return 0, f"Unable to write baseline file {baseline_path}: {exc}"
-    return count, None
