@@ -4,7 +4,8 @@ Subcommands:
   fetch              shallow-fetch every pinned repo at its SHA under the corpus root
   measure [--json]   findings per kloc by rule key and language (taste rules included)
   sample --rule KEY  random findings for one rule, written to samples/<rule>.jsonl
-  compare            exit 1 when a non-taste rate exceeds its ceiling in ceilings.json
+  compare            exit 1 when a non-taste rate exceeds its ceiling (ceilings.json) or
+                     drops below its recall floor (floors.json)
 
 Corpus repos are analysed as data: Topdown parses them, nothing from them is built or run.
 """
@@ -32,6 +33,7 @@ HARNESS_DIR = Path(__file__).resolve().parent
 TOPDOWN_ROOT = HARNESS_DIR.parents[1]
 PINS_PATH = HARNESS_DIR / "pins.toml"
 CEILINGS_PATH = HARNESS_DIR / "ceilings.json"
+FLOORS_PATH = HARNESS_DIR / "floors.json"
 SAMPLES_DIR = HARNESS_DIR / "samples"
 CORPUS_ENV = "TOPDOWN_CORPUS_DIR"
 DEFAULT_CORPUS_DIR = Path.home() / "Documents" / "GitHub" / "topdown-corpus"
@@ -117,7 +119,9 @@ def build_parser() -> argparse.ArgumentParser:
     sample.add_argument("--n", dest="count", type=int, default=20, help="findings to draw")
     sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="sampling seed")
     sample.set_defaults(handler=cmd_sample)
-    compare = commands.add_parser("compare", help="fail when a rate exceeds its ceiling")
+    compare = commands.add_parser(
+        "compare", help="fail when a rate leaves its floor-to-ceiling band"
+    )
     compare.set_defaults(handler=cmd_compare)
     return parser
 
@@ -152,17 +156,19 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `compare`: Exit 1 When Any Non-Taste Rate Exceeds Its Ceiling In ceilings.json
+# [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
     totals = totals_by_language(scan_all(load_pins(PINS_PATH), corpus_root()))
-    breaches = over_ceiling(language_rates(totals), load_ceilings(CEILINGS_PATH), TASTE_RULES)
+    rates = language_rates(totals)
+    breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
+    breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
     print(parse_error_summary(totals))
     for breach in breaches:
         print(breach)
     if breaches:
-        print(f"{len(breaches)} rate(s) over ceiling", file=sys.stderr)
+        print(f"{len(breaches)} rate(s) outside their floor/ceiling band", file=sys.stderr)
         return 1
-    print("all non-taste rates within ceilings")
+    print("all non-taste rates within floors and ceilings")
     return 0
 
 
@@ -269,6 +275,35 @@ def _language_breaches(
         f"{language} {rule_key}: {rate:.2f} > ceiling {limits[rule_key]:.2f}"
         for rule_key, rate in sorted(rates.items())
         if rule_key not in taste and rule_key in limits and rate > limits[rule_key]
+    ]
+
+
+# [L2] Rules Whose Measured Rate Fell Below Their Recall Floor; A Rule Absent From Measure Is 0
+def under_floor(
+    measured: dict[str, dict[str, float]],
+    floors: dict[str, dict[str, float]],
+    taste: frozenset[str],
+) -> list[str]:
+    breaches: list[str] = []
+    for language in sorted(floors):
+        rates = measured.get(language)
+        if rates is None:
+            continue  # language not measured in this run (pin removed): nothing to compare
+        breaches.extend(_language_floor_breaches(language, rates, floors[language], taste))
+    return breaches
+
+
+# [L3] Breach Lines For One Language: Rate Strictly Below A Listed, Non-Taste Floor
+def _language_floor_breaches(
+    language: str,
+    rates: dict[str, float],
+    limits: dict[str, float],
+    taste: frozenset[str],
+) -> list[str]:
+    return [
+        f"{language} {rule_key}: {rates.get(rule_key, 0.0):.2f} < floor {floor:.2f}"
+        for rule_key, floor in sorted(limits.items())
+        if rule_key not in taste and rates.get(rule_key, 0.0) < floor
     ]
 
 
@@ -417,20 +452,25 @@ def load_ceilings(path: Path) -> dict[str, dict[str, float]]:
     return validate_ceilings(json.loads(path.read_text(encoding="utf-8")))
 
 
-# [L2] Check ceilings.json Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
-def validate_ceilings(raw: object) -> dict[str, dict[str, float]]:
+# [L1] Per-Language Recall Floors From floors.json; A Missing Entry Means No Floor
+def load_floors(path: Path) -> dict[str, dict[str, float]]:
+    return validate_ceilings(json.loads(path.read_text(encoding="utf-8")), "floors.json")
+
+
+# [L2] Check A Rate File Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
+def validate_ceilings(raw: object, name: str = "ceilings.json") -> dict[str, dict[str, float]]:
     if not isinstance(raw, dict):
-        raise ValueError("ceilings.json must be an object of {language: {rule_key: ceiling}}")
-    return {language: _ceiling_limits(language, limits) for language, limits in raw.items()}
+        raise ValueError(f"{name} must be an object of {{language: {{rule_key: number}}}}")
+    return {language: _ceiling_limits(language, limits, name) for language, limits in raw.items()}
 
 
-# [L3] One Language's Rule Keys Mapped To Float Ceilings; A Non-Dict Or Non-Number Is A ValueError
-def _ceiling_limits(language: str, limits: object) -> dict[str, float]:
+# [L3] One Language's Rule Keys Mapped To Floats; A Non-Dict Or Non-Number Is A ValueError
+def _ceiling_limits(language: str, limits: object, name: str) -> dict[str, float]:
     if not isinstance(limits, dict):
-        raise ValueError(f"ceilings.json: {language!r} must map rule keys to numbers")
+        raise ValueError(f"{name}: {language!r} must map rule keys to numbers")
     for rule_key, ceiling in limits.items():
         if isinstance(ceiling, bool) or not isinstance(ceiling, int | float):
-            raise ValueError(f"ceilings.json: {language}/{rule_key} must be a number")
+            raise ValueError(f"{name}: {language}/{rule_key} must be a number")
     return {key: float(value) for key, value in limits.items()}
 
 
