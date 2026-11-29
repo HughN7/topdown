@@ -168,8 +168,7 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
 # [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
     tuning, _held_out = split_scans(scan_all(load_pins(PINS_PATH), corpus_root()))
-    totals = totals_by_language(tuning)
-    rates = language_rates(totals)
+    totals, rates = measured(tuning)
     breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
     breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
     print(parse_error_summary(totals))
@@ -279,14 +278,14 @@ def over_ceiling(
     ceilings: dict[str, dict[str, float]],
     taste: frozenset[str],
 ) -> list[str]:
-    return [
-        f"{language} {rule_key}: {rate:.2f} > ceiling {ceilings[language][rule_key]:.2f}"
-        for language, rates in sorted(measured.items())
-        for rule_key, rate in sorted(rates.items())
-        if rule_key not in taste
-        and rule_key in ceilings.get(language, {})
-        and rate > ceilings[language][rule_key]
-    ]
+    breaches: list[str] = []
+    for language, rates in sorted(measured.items()):
+        breaches.extend(
+            f"{language} {rule_key}: {rates[rule_key]:.2f} > ceiling {ceiling:.2f}"
+            for rule_key, ceiling in sorted(ceilings.get(language, {}).items())
+            if rule_key not in taste and rule_key in rates and rates[rule_key] > ceiling
+        )
+    return breaches
 
 
 # [L2] Rules Whose Measured Rate Fell Below Their Recall Floor; A Rule Absent From Measure Is 0
@@ -295,20 +294,24 @@ def under_floor(
     floors: dict[str, dict[str, float]],
     taste: frozenset[str],
 ) -> list[str]:
-    return [
-        f"{language} {rule_key}: {measured[language].get(rule_key, 0.0):.2f} < floor {floor:.2f}"
-        for language in sorted(floors)
-        if language in measured  # language not measured in this run (pin removed): skip
-        for rule_key, floor in sorted(floors[language].items())
-        if rule_key not in taste and measured[language].get(rule_key, 0.0) < floor
-    ]
+    breaches: list[str] = []
+    # A floor for a language not measured in this run (pin removed) has nothing to check
+    for language, rates in sorted(measured.items()):
+        breaches.extend(
+            f"{language} {rule_key}: {rates.get(rule_key, 0.0):.2f} < floor {floor:.2f}"
+            for rule_key, floor in sorted(floors.get(language, {}).items())
+            if rule_key not in taste and rates.get(rule_key, 0.0) < floor
+        )
+    return breaches
 
 
 # [L2] Up To `count` Findings For One Rule Across All Pins, Chosen Reproducibly By Seed
 def pick_sample(
     scans: Sequence[PinScan], rule_key: str, count: int, seed: int
 ) -> list[dict[str, object]]:
-    candidates = [row for scan in scans for row in scan.rows if rule_key_of(row) == rule_key]
+    candidates: list[dict[str, object]] = []
+    for scan in scans:
+        candidates.extend(row for row in scan.rows if rule_key_of(row) == rule_key)
     if len(candidates) <= count:
         return candidates
     return random.Random(seed).sample(candidates, count)
@@ -396,13 +399,11 @@ def count_files(paths: Sequence[Path], extensions: tuple[str, ...]) -> int:
 # Partly parsed files stay in: findings and kloc then share one file set.
 def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
     targets, _ = collect_supported_files([str(base) for base in paths])
-    sources = [source for source in targets.files if source.suffix in extensions]
-    text_lines = (
-        line
-        for source in sources
-        for line in source.read_text(encoding="utf-8", errors="replace").splitlines()
-    )
-    return sum(1 for line in text_lines if line.strip()) / 1000
+    non_blank = 0
+    for source in (source for source in targets.files if source.suffix in extensions):
+        text = source.read_text(encoding="utf-8", errors="replace")
+        non_blank += sum(1 for line in text.splitlines() if line.strip())
+    return non_blank / 1000
 
 
 # [L2] Refuse To Measure Unless The Checkout Is At The Pinned SHA And Has Every Analysed Path

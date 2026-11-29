@@ -71,7 +71,9 @@ def count_violations(violations: Sequence[Violation]) -> BaselineCounts:
 
 # [L0] Keys Whose New Occurrences The Recorded Counts Cannot Absorb, Under The Same Three Passes
 def grown_keys(old: BaselineCounts, new: Mapping[BaselineKey, int]) -> tuple[BaselineKey, ...]:
-    probes = [probe for key, count in sorted(new.items()) for probe in [_probe_for(key)] * count]
+    probes: list[Violation] = []
+    for key, count in sorted(new.items()):
+        probes.extend([_probe_for(key)] * count)
     unmatched = filter_with_baseline(probes, old).remaining
     return tuple(dict.fromkeys(baseline_key(probe) for probe in unmatched))
 
@@ -79,7 +81,7 @@ def grown_keys(old: BaselineCounts, new: Mapping[BaselineKey, int]) -> tuple[Bas
 # [L1] Refusal Text For A Rewrite That Would Grow The Baseline, Naming The First Grown Entry
 def growth_message(grown: Sequence[BaselineKey]) -> str:
     path, rule, category, ident = grown[0]
-    unit = _symbol_of_ident(ident) or _message_of_ident(ident)
+    unit = _symbol_of_ident(ident) or _split_ident(ident)[1].removeprefix(MESSAGE_PREFIX)
     return (
         f"Baseline may only shrink: {len(grown)} new entries "
         f"(first: {path} {rule}/{category} in {unit}). Fix them or pass --accept-new."
@@ -285,11 +287,6 @@ def _parse_entry(
 # [L2] Unit Symbol Recorded In A Key Identity, Empty For Message-Only Keys
 def _symbol_of_ident(ident: str) -> str:
     return _split_ident(ident)[0].removeprefix(SYMBOL_PREFIX)
-
-
-# [L2] Normalized Message Recorded In A Key Identity
-def _message_of_ident(ident: str) -> str:
-    return _split_ident(ident)[1].removeprefix(MESSAGE_PREFIX)
 
 
 # [L3] Symbol And Message Slots Of A Key Identity (Symbol Slot Empty For Message-Only Keys)

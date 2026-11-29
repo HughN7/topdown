@@ -87,18 +87,24 @@ def compute_field_stats(
     waivers: int,
     levels: Mapping[str, str],
 ) -> FieldStats:
-    edit_events = _edit_events(events)
+    # Only edit events count toward edits, blocks, partials and hook time; stop events do not
+    edit_events = tuple(entry for entry in events if entry.get("event") == EDIT_EVENT)
     blocks, repeats = _block_tallies(edit_events)
     evidence = _Evidence(_verdict_tallies(triage), blocks, repeats)
+    verdict_keys = {rule for rule, _verdict in evidence.verdicts}
+    rule_keys = sorted({*scan_counts, *verdict_keys, *evidence.blocks, *levels})
     rules = tuple(
         _rule_stats(key, evidence=evidence, scan_counts=scan_counts, kloc=kloc, levels=levels)
-        for key in _rule_keys(scan_counts, evidence, levels)
+        for key in rule_keys
     )
     hook_ms = _hook_ms(edit_events)
+    # Hook block rate: blocked edits over all edits (0.0 when there were no edits)
+    blocked = _count_outcome(edit_events, BLOCKED_OUTCOME)
+    block_rate = blocked / len(edit_events) if edit_events else 0.0
     return FieldStats(
         rules=rules,
         edits=len(edit_events),
-        block_rate=_block_rate(edit_events),
+        block_rate=block_rate,
         hook_ms_median=_nearest_rank(hook_ms, MEDIAN_PERCENT),
         hook_ms_p95=_nearest_rank(hook_ms, P95_PERCENT),
         partials=_count_outcome(edit_events, PARTIAL_OUTCOME),
@@ -123,6 +129,9 @@ def _rule_stats(
     blocks = evidence.blocks[key]
     repeat_rate = _rate(evidence.repeats[key], blocks)
     level = levels.get(key, default_level(key))
+    # A row may be promoted unless its table row says promotable = False (*-target rows never are)
+    row = ROWS_BY_KEY.get(key)
+    promotable = row is None or row.promotable
     return RuleStats(
         key=key,
         findings=findings,
@@ -139,7 +148,7 @@ def _rule_stats(
             fp_rate=fp_rate,
             meh_rate=meh_rate,
             repeat_rate=repeat_rate,
-            promotable=_row_promotable(key),
+            promotable=promotable,
         ),
     )
 
@@ -156,38 +165,22 @@ def _recommendation(
 ) -> str:
     if level == "off":
         return ""
-    if _meets_cut_threshold(triaged, meh_rate):
+    # Cut: at least DEMOTE_MIN_TRIAGED triaged and over half meh (true but not worth a finding)
+    meets_cut = triaged >= DEMOTE_MIN_TRIAGED and meh_rate is not None and meh_rate > CUT_MEH
+    if meets_cut:
         return RECOMMEND_CUT
-    if level == "warn" and promotable and _meets_promote_threshold(triaged, fp_rate):
+    # Promote a warn key: at least PROMOTE_MIN_TRIAGED triaged, false positives at or under 10%
+    meets_promote = (
+        triaged >= PROMOTE_MIN_TRIAGED and fp_rate is not None and fp_rate <= PROMOTE_MAX_FP
+    )
+    if level == "warn" and promotable and meets_promote:
         return RECOMMEND_PROMOTE
-    if level == "block" and _meets_demote_threshold(triaged, fp_rate, repeat_rate):
-        return RECOMMEND_DEMOTE
-    return ""
-
-
-# [L3] Cut: At Least 20 Triaged And Over Half Are meh (True But Not Worth A Finding)
-def _meets_cut_threshold(triaged: int, meh_rate: float | None) -> bool:
-    return triaged >= DEMOTE_MIN_TRIAGED and meh_rate is not None and meh_rate > CUT_MEH
-
-
-# [L3] Promote A warn Key: At Least 30 Triaged And False Positives At Or Under 10%
-def _meets_promote_threshold(triaged: int, fp_rate: float | None) -> bool:
-    return triaged >= PROMOTE_MIN_TRIAGED and fp_rate is not None and fp_rate <= PROMOTE_MAX_FP
-
-
-# [L3] Demote A block Key: 20+ Triaged With False Positives Over 20%, Or Repeat-block Over 25%
-def _meets_demote_threshold(triaged: int, fp_rate: float | None, repeat_rate: float | None) -> bool:
+    # Demote a block key: 20+ triaged with false positives over 20%, or repeat-block over 25%
     noisy = triaged >= DEMOTE_MIN_TRIAGED and fp_rate is not None and fp_rate > DEMOTE_FP
     repeating = repeat_rate is not None and repeat_rate > DEMOTE_REPEAT_BLOCK
-    return noisy or repeating
-
-
-# [L2] Every Rule Key With Any Evidence: Scan Finding, Triage Verdict, Block Or Configured Level
-def _rule_keys(
-    scan_counts: Mapping[str, int], evidence: _Evidence, levels: Mapping[str, str]
-) -> tuple[str, ...]:
-    verdict_keys = {rule for rule, _verdict in evidence.verdicts}
-    return tuple(sorted({*scan_counts, *verdict_keys, *evidence.blocks, *levels}))
+    if level == "block" and (noisy or repeating):
+        return RECOMMEND_DEMOTE
+    return ""
 
 
 # [L2] Count Of Each (rule, verdict) Over Triage Records; Empty Or Unknown Verdicts Are Not Triage
@@ -218,17 +211,6 @@ def _block_tallies(
     return blocks, repeats
 
 
-# [L2] Only Edit Events Count Toward Edits, Blocks, Partials And Hook Time; Stop Events Do Not
-def _edit_events(events: Sequence[Mapping[str, object]]) -> tuple[Mapping[str, object], ...]:
-    return tuple(entry for entry in events if entry.get("event") == EDIT_EVENT)
-
-
-# [L2] Hook Block Rate: Blocked Edits Over All Edits (0.0 When There Were No Edits)
-def _block_rate(edit_events: Sequence[Mapping[str, object]]) -> float:
-    blocked = _count_outcome(edit_events, BLOCKED_OUTCOME)
-    return blocked / len(edit_events) if edit_events else 0.0
-
-
 # [L2] Hook Times In Milliseconds Of The Edit Events, Sorted (Non-integer Times Are Skipped)
 def _hook_ms(edit_events: Sequence[Mapping[str, object]]) -> list[int]:
     times = [entry.get("ms") for entry in edit_events]
@@ -247,19 +229,12 @@ def _nearest_rank(sorted_times: Sequence[int], percent: int) -> int:
 
 # [L2] Keys Whose Configured Level Sits Below The Table Default (block above warn above off)
 def _demoted_keys(levels: Mapping[str, str]) -> tuple[str, ...]:
-    return tuple(sorted(key for key, level in levels.items() if _is_below_default(key, level)))
-
-
-# [L3] True When A Configured Level Ranks Below The Key's Table Default
-def _is_below_default(key: str, level: str) -> bool:
-    rank = LEVEL_RANK.get(level)
-    return rank is not None and rank < LEVEL_RANK[default_level(key)]
-
-
-# [L3] Row May Be Promoted Unless Its Table Row Says promotable = False (*-target rows never are)
-def _row_promotable(key: str) -> bool:
-    row = ROWS_BY_KEY.get(key)
-    return row is None or row.promotable
+    demoted: list[str] = []
+    for key in sorted(levels):
+        rank = LEVEL_RANK.get(levels[key])
+        if rank is not None and rank < LEVEL_RANK[default_level(key)]:
+            demoted.append(key)
+    return tuple(demoted)
 
 
 # [L3] Share Of A Total (None When Nothing Was Counted, So A Zero Denominator Never Divides)

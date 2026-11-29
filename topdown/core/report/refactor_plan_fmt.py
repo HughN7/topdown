@@ -11,10 +11,9 @@ def format_refactor_plan_text(plan_payload: dict[str, object]) -> str:
     cycles = dict_rows(plan_payload.get("cycles"))
     if cycles:
         lines.append("Cycles:")
-        lines.extend(
-            f"  {row['id']}: {', '.join(str(file_path) for file_path in items(row.get('files')))}"
-            for row in cycles
-        )
+        for row in cycles:
+            files = ", ".join(str(file_path) for file_path in items(row.get("files")))
+            lines.append(f"  {row['id']}: {files}")
     queue = dict_rows(plan_payload.get("queue"))
     lines.extend(_queue_lines(queue))
     if not queue:
