@@ -52,6 +52,25 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
         "c": "C break and continue take no label; goto is a JUMP, not a LABELED_JUMP",
     },
     "complexity.TRAILING_CLOSURE_HOLDERS": _all_but("swift", "Swift result-builder closures"),
+    "comprehensions.COMPREHENSION_SHAPES": {
+        "typescript": "TypeScript has no comprehension syntax; its adapter form is "
+        "ITERATOR_CHAIN_SHAPES",
+        "tsx": "TSX has no comprehension syntax; its adapter form is ITERATOR_CHAIN_SHAPES",
+        "javascript": "JavaScript dropped array comprehensions; its adapter form is "
+        "ITERATOR_CHAIN_SHAPES",
+        "rust": "Rust has no comprehension syntax; its adapter form is ITERATOR_CHAIN_SHAPES",
+        "swift": "Swift has no comprehension syntax; its adapter form is ITERATOR_CHAIN_SHAPES",
+        "go": "Go has no comprehension syntax; a for range loop is the only iteration form",
+        "c": "C has no comprehension syntax; a for loop is the only iteration form",
+        "zig": "Zig has no comprehension syntax; a for or while loop is the iteration form",
+    },
+    "comprehensions.ITERATOR_CHAIN_SHAPES": {
+        "python": "Python adapters are builtins (map, filter, zip) and itertools calls, not method "
+        "chains; COMPREHENSION_SHAPES covers Python",
+        "go": "Go has no iterator adapter methods; its iteration is a range loop",
+        "c": "C has no iterator adapter methods; its iteration is a for loop",
+        "zig": "Zig has no iterator adapter methods; its iteration is a for or while loop",
+    },
     "fallbacks.SLEEP_GUARDS": {
         "go": "no try/catch around an awaited sleep: Go has no await and no catch",
         "c": "no try/catch around an awaited sleep: C has neither",

@@ -1,0 +1,122 @@
+{
+  "suite": "canon05_comprehension",
+  "cases": [
+    {
+      "id": "c-comprehension-python-two-for-clauses-flagged",
+      "description": "CANON-05/complex-comprehension (warn): a Python list comprehension with two for clauses is complex; warn exits 0.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/pick_cells.py": "def pick_cells(rows):\n    return [cell for row in rows for cell in row]\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/pick_cells.py",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "complex-comprehension"
+            }
+          ],
+          "rules_exact": ["CANON-05/complex-comprehension"]
+        }
+      ]
+    },
+    {
+      "id": "c-comprehension-python-one-for-one-if-not-flagged",
+      "description": "CANON-05/complex-comprehension: one for clause and one if clause is a simple comprehension.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/pick_rows.py": "def pick_rows(rows):\n    return [row for row in rows if row]\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "c-comprehension-rust-five-adapter-chain-flagged",
+      "description": "CANON-05/complex-comprehension (warn): a Rust iterator chain of five adapter calls in one expression is reported once, at its first line.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/totals.rs": "pub fn total_cents(prices: &[i64]) -> i64 {\n    prices\n        .iter()\n        .map(|price| price + 1)\n        .filter(|price| *price > 0)\n        .map(|price| price * 2)\n        .filter(|price| *price < 900)\n        .fold(0, |running, price| running + price)\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/totals.rs",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "complex-comprehension"
+            }
+          ],
+          "rules_exact": ["CANON-05/complex-comprehension"]
+        }
+      ]
+    },
+    {
+      "id": "c-comprehension-rust-named-steps-not-flagged",
+      "description": "CANON-05/complex-comprehension: named intermediate steps, each with fewer than five adapter calls, are not one complex chain.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/totals.rs": "pub fn total_cents(prices: &[i64]) -> i64 {\n    let doubled: Vec<i64> = prices.iter().map(|price| price * 2).collect();\n    doubled.iter().fold(0, |running, price| running + price)\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "c-comprehension-typescript-five-adapter-chain-flagged",
+      "description": "CANON-05/complex-comprehension (warn): a TypeScript chain of five adapter calls starting at line 1.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/totals.ts": "export const totalCents = prices\n  .map(toCents)\n  .filter(isPositive)\n  .map(double)\n  .filter(isSmall)\n  .reduce(addAll, 0);\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/totals.ts",
+              "line": 1,
+              "rule": "CANON-05",
+              "category": "complex-comprehension"
+            }
+          ],
+          "rules_exact": ["CANON-05/complex-comprehension"]
+        }
+      ]
+    },
+    {
+      "id": "c-comprehension-typescript-single-filter-not-flagged",
+      "description": "CANON-05/complex-comprehension: a single filter call is a simple chain.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/positives.ts": "export const positives = prices.filter(isPositive);\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    }
+  ]
+}

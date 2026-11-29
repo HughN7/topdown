@@ -52,7 +52,9 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-05/complexity",
     }
 )
-WAVE7_CATEGORIES = frozenset({"CANON-01/type-lines", "CANON-01/type-target"})
+WAVE7_CATEGORIES = frozenset(
+    {"CANON-01/type-lines", "CANON-01/type-target", "CANON-05/complex-comprehension"}
+)
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -102,6 +104,7 @@ WARN_KEYS = frozenset(
         "CANON-01/type-target",
         "CANON-03/state-candidate",
         "CANON-03/generic-depth",
+        "CANON-05/complex-comprehension",
         "CANON-05/complexity",
         "CANON-05/nested-fn",
         "CANON-05/nesting-depth",
