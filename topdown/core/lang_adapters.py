@@ -46,10 +46,48 @@ _JS_ENTRY_STATEMENTS = frozenset(
         "export_statement",
     }
 )
+# CANON-02/io-call names for TS/TSX/JS. `new Date()` (no arguments) is a NEW_CALL role, not a name.
+_JS_IO_CALLS: tuple[str, ...] = (
+    "fetch",
+    "Bun.*",
+    "chrome.*",
+    "browser.*",
+    "document.*",
+    "window.*",
+    "localStorage.*",
+    "indexedDB.*",
+    "navigator.*",
+    "WebSocket",
+    "Date.now",
+    "Math.random",
+    "crypto.randomUUID",
+    "setTimeout",
+    "setInterval",
+    "console.*",
+    "invoke",
+    "import",
+)
 
 ADAPTERS: dict[str, LanguageAdapter] = {
     "python": LanguageAdapter(
         name="python",
+        io_calls=(
+            "open",
+            "print",
+            "input",
+            "os.environ",
+            "os.getenv",
+            "time.time",
+            "time.sleep",
+            "datetime.now",
+            "datetime.utcnow",
+            "date.today",
+            "random.*",
+            "uuid.uuid4",
+            "logging.*",
+            "__import__",
+            "importlib.import_module",
+        ),
         entry_statement_nodes=frozenset(
             {
                 "expression_statement",
@@ -65,21 +103,34 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     ),
     "typescript": LanguageAdapter(
         name="typescript",
+        io_calls=_JS_IO_CALLS,
         entry_statement_nodes=_JS_ENTRY_STATEMENTS,
         lifecycle_names=frozenset({"constructor"}),
     ),
     "tsx": LanguageAdapter(
         name="tsx",
+        io_calls=_JS_IO_CALLS,
         entry_statement_nodes=_JS_ENTRY_STATEMENTS,
         lifecycle_names=frozenset({"constructor"}),
     ),
     "javascript": LanguageAdapter(
         name="javascript",
+        io_calls=_JS_IO_CALLS,
         entry_statement_nodes=_JS_ENTRY_STATEMENTS,
         lifecycle_names=frozenset({"constructor"}),
     ),
     "rust": LanguageAdapter(
         name="rust",
+        io_calls=(
+            "std::fs::*",
+            "std::net::*",
+            "std::process::*",
+            "std::env::*",
+            "SystemTime::now",
+            "Instant::now",
+            "println",
+            "eprintln",
+        ),
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
         test_item_attrs=("test", "bench"),
         ui_builder_calls=frozenset({"when", "when_some", "map"}),
@@ -87,6 +138,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     ),
     "swift": LanguageAdapter(
         name="swift",
+        io_calls=("FileManager.*", "URLSession.*", "Date", "print", "UserDefaults.*"),
         test_path_globs=(
             "**/*Tests.swift",
             "Tests/**",
@@ -98,7 +150,10 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         ui_builder_attrs=frozenset({"ViewBuilder", "resultBuilder"}),
         lifecycle_names=frozenset({"init", "deinit"}),
     ),
-    "go": LanguageAdapter(name="go"),
+    "go": LanguageAdapter(
+        name="go",
+        io_calls=("os.*", "http.*", "time.Now", "fmt.Print*", "rand.*"),
+    ),
     "c": LanguageAdapter(
         name="c",
         order_domains="prototypes",
@@ -123,7 +178,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         order_domains="containers",
         entry_statement_nodes=frozenset({"comptime_declaration"}),
         lifecycle_names=frozenset({"init", "deinit"}),
-        io_calls=("std.fs", "std.net", "std.process", "std.time", "std.debug.print"),
+        io_calls=("std.fs.*", "std.net.*", "std.process.*", "std.time.*", "std.debug.print"),
     ),
 }
 

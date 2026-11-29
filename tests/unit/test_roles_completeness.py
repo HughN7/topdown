@@ -192,6 +192,24 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
     "discards.HANDLER_NODES": dict(_OUT_OF_DISCARDED_ERROR),
     "discards.METRIC_SINK_MARKERS": dict(_OUT_OF_DISCARDED_ERROR),
     "discards.METRIC_RECORD_METHODS": dict(_OUT_OF_DISCARDED_ERROR),
+    "io_calls.MACRO_CALL_NODES": {
+        "python": "Python has no macro invocation; a call is a call node",
+        "typescript": "TypeScript has no macro invocation syntax",
+        "tsx": "TSX has no macro invocation syntax",
+        "javascript": "JavaScript has no macro invocation syntax",
+        "swift": "Swift macros are not invoked by name in a call the io_calls list can match",
+        "go": "Go has no macro invocation syntax",
+        "c": "C macros expand before parsing, so a macro use is an ordinary call_expression",
+        "zig": "Zig has no macro invocation; builtins such as @import are builtin_function nodes",
+    },
+    "io_calls.NEW_CALL_NODES": {
+        "python": "Python has no `new` keyword; instantiation is a plain call",
+        "rust": "Rust constructs with a path call such as Type::new(), not a `new` expression",
+        "swift": "Swift instantiates with a plain call such as Date(), matched by name",
+        "go": "Go's new(T) is a builtin call with a type argument, not a constructor call",
+        "c": "C has no `new` keyword",
+        "zig": "Zig has no `new` keyword; instantiation is a struct literal or a call",
+    },
 }
 
 # Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Zig

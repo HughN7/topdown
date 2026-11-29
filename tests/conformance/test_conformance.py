@@ -70,6 +70,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "CANON-05/complexity", "CANON-05/nesting-depth", "CANON-05/nesting-max",
         "CANON-05/nested-fn", "CANON-05/nested-ternary", "CANON-05/complex-comprehension",
         "CANON-07/edit-narration",
+        "CANON-02/io-call",
         "CANON-08/missing-reason", "CANON-08/stale-waiver",
         "LLM-02/empty-catch", "LLM-02/panic-unwrap", "LLM-02/default-fallback",
         "LLM-02/discarded-error",
