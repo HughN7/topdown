@@ -14,6 +14,12 @@ Corpus code is data, never code. Clones are shallow, checked out at pinned SHAs,
 - `fetch`: shallow-fetches each pin at its full SHA. Skipped when the checkout is already there.
 - `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords). Each pin counts only files of its own language (for example a Zig pin never counts `.py` or `.h` findings). The `typescript`, `python` and `go` pins are study-only calibration slices.
 - `sample`: writes `samples/<rule>.jsonl` with `pin`, `path`, `line`, `rule`, `snippet`, `verdict`. The `samples/` directory is git-ignored; fill in `verdict` by hand.
-- `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`. A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines`, `CANON-01/type-lines`, `CANON-01/fn-target`, `CANON-01/type-target` and `CANON-01/file-target` are never gated. A language without a `ceilings.json` entry is measured but not gated. Files Topdown only partly parses are counted as `parse-error files`; they stay in both the findings numerator and the kloc denominator.
+- `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`, or drops below `floors.json[language][rule]` (recall floor, see below). A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines`, `CANON-01/type-lines`, `CANON-01/fn-target`, `CANON-01/type-target` and `CANON-01/file-target` are never gated. A language without a `ceilings.json` entry is measured but not gated. Files Topdown only partly parses are counted as `parse-error files`; they stay in both the findings numerator and the kloc denominator.
 
 The harness runs Topdown with a generated config that sets `require_tier_tags = false`. Only `pins.toml` (metadata), this README, the scripts and aggregate numbers in `ceilings.json` are committed.
+
+## Recall floors
+
+Ceilings alone cannot notice a rule that goes quiet, so `floors.json` (same `{language: {rule: rate}}` shape) holds a minimum findings-per-kloc rate. `compare` fails when a floored rule's measured rate is below its floor; a floored rule with no findings at all counts as rate 0. Taste rules are never floored, and a language that is not measured in the run is skipped.
+
+Default floor: 0.5 x the rate measured by `measure --json`, rounded down to 0.01, written only where the rate is above 0 (and the floor rounds to at least 0.01). Regenerate the file after a deliberate recalibration, and review a lowered floor like a raised ceiling. The dodge suite in `tests/dodge/` is the per-snippet counterpart: it proves each block rule still fires on minimal violations and on known silencing edits.

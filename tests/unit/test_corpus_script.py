@@ -92,6 +92,42 @@ class OverCeilingTests(unittest.TestCase):
         self.assertEqual(corpus.over_ceiling(measured, {}, TASTE), [])
 
 
+class UnderFloorTests(unittest.TestCase):
+    def test_rate_below_floor_is_a_breach(self):
+        measured = {"rust": {"CANON-03/arity": 0.1}}
+        floors = {"rust": {"CANON-03/arity": 0.4}}
+        breaches = corpus.under_floor(measured, floors, TASTE)
+        self.assertEqual(len(breaches), 1)
+        self.assertIn("rust CANON-03/arity", breaches[0])
+        self.assertIn("< floor", breaches[0])
+
+    def test_rule_gone_silent_is_a_breach(self):
+        measured = {"rust": {"LLM-06/unlinked-todo": 1.0}}
+        floors = {"rust": {"CANON-03/arity": 0.4}}
+        self.assertEqual(len(corpus.under_floor(measured, floors, TASTE)), 1)
+
+    def test_rate_at_or_above_floor_passes(self):
+        measured = {"rust": {"CANON-03/arity": 0.4, "LLM-06/unlinked-todo": 3.0}}
+        floors = {"rust": {"CANON-03/arity": 0.4, "LLM-06/unlinked-todo": 1.0}}
+        self.assertEqual(corpus.under_floor(measured, floors, TASTE), [])
+
+    def test_taste_rules_and_unmeasured_languages_are_never_gated(self):
+        measured = {"rust": {}}
+        floors = {"rust": {"CANON-01/order": 5.0}, "zig": {"CANON-03/arity": 1.0}}
+        self.assertEqual(corpus.under_floor(measured, floors, TASTE), [])
+
+    def test_floors_file_validates_like_ceilings(self):
+        with self.assertRaises(ValueError):
+            corpus.validate_ceilings({"rust": {"CANON-03/arity": "x"}}, "floors.json")
+
+    def test_committed_floors_are_valid_and_non_taste(self):
+        floors = corpus.load_floors(corpus.FLOORS_PATH)
+        self.assertTrue(floors)
+        for rules in floors.values():
+            self.assertFalse(set(rules) & TASTE)
+            self.assertTrue(all(value > 0 for value in rules.values()))
+
+
 def absolute(relative):
     return str((ENVELOPE_BASE / relative).resolve())
 
