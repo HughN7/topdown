@@ -1,0 +1,67 @@
+"""Pure record for one hook edit in the local event log (spec 7.1.5). Never carries finding text."""
+
+from __future__ import annotations
+
+from topdown.core.hook_config import BlockOn
+from topdown.core.models import Violation
+from topdown.core.report.diff_findings import HookVerdict
+
+EDIT_EVENT = "edit"
+# Every reported finding is judged "new" by the verdict (`_verdict` treats blocking and context as
+# fresh); a touched-but-pre-existing finding in `block_on = "touched"` is listed the same way.
+REPORTED_NEW = True
+
+
+# [L2] The Decision Word For One Edit; None Means The File Was Not Checked
+def edit_outcome(verdict: HookVerdict | None) -> str:
+    if verdict is None:
+        return "error"
+    if verdict.blocking:
+        return "blocked"
+    if verdict.skipped:
+        return "partial"
+    return "warned" if verdict.context else "clean"
+
+
+# [L2] One Edit's Event Record: Decision, Counts, Skipped Phases, Block Mode, Timing (Never Text)
+def edit_event(
+    *,
+    ts: str,
+    rel_path: str,
+    outcome: str,
+    verdict: HookVerdict,
+    legacy: int,
+    ms: int,
+    version: str,
+    block_on: BlockOn = "new",
+) -> dict[str, object]:
+    listed = (*verdict.blocking, *verdict.context)
+    return {
+        "ts": ts,
+        "event": EDIT_EVENT,
+        "file": rel_path,
+        "outcome": outcome,
+        "block_on": block_on,
+        "new_block": [_rule_key(entry) for entry in verdict.blocking],
+        "warn": [_rule_key(entry) for entry in verdict.context],
+        "findings": [
+            {
+                "key": _rule_key(entry),
+                "path": entry.path,
+                "line": entry.line,
+                "symbol": entry.symbol,
+                "level": entry.level,
+                "new": REPORTED_NEW,
+            }
+            for entry in listed
+        ],
+        "legacy": legacy,  # pre-existing (HEAD-matched) findings, not shown by the hook
+        "skipped": list(verdict.skipped),
+        "ms": ms,
+        "topdown": version,
+    }
+
+
+# [L3] Rule Key `RULE/category` (Bare `RULE` When The Finding Has No Category)
+def _rule_key(entry: Violation) -> str:
+    return f"{entry.rule}/{entry.category}" if entry.category else entry.rule
