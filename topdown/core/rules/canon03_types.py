@@ -107,11 +107,10 @@ def check_type_laundering(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
 
 # [L1] (line, measured complexity) For Every Annotation Root Inside The Block's Functions
 def _measured_types(block: ParsedBlock) -> list[tuple[int, TypeComplexity]]:
-    roots = {
-        type_node.start_byte: type_node
-        for entry in block_functions(block)
-        for type_node in collect_type_nodes(entry.node, block.spec)
-    }
+    roots: dict[int, TreeSitterNode] = {}
+    for entry in block_functions(block):
+        for type_node in collect_type_nodes(entry.node, block.spec):
+            roots[type_node.start_byte] = type_node
     return [
         (line_of(root), measure_type(root, block.source_bytes, block.spec))
         for root in roots.values()
@@ -204,19 +203,16 @@ def _cast_target(cast: TreeSitterNode) -> TreeSitterNode | None:
 
 # [L1] Whether A Laundering Cast Is A Runtime Type Test, An Identity Operand, Or A Feature Probe
 def _is_exempt_launder(block: ParsedBlock, cast: TreeSitterNode) -> bool:
+    # The nearest enclosing function declares a type-predicate return (`x is T`).
+    owner = _enclosing_function(cast)
+    returns = owner.child_by_field_name("return_type") if owner is not None else None
+    inside_type_guard = returns is not None and returns.type in TYPE_GUARD_RETURN_NODES
     return (
-        _inside_type_guard(cast)
+        inside_type_guard
         or _is_identity_operand(cast)
         or _is_inline_probe(block, cast)
         or _is_bound_probe(block, cast)
     )
-
-
-# [L2] Whether The Nearest Enclosing Function Declares A Type-Predicate Return (`x is T`)
-def _inside_type_guard(cast: TreeSitterNode) -> bool:
-    owner = _enclosing_function(cast)
-    returns = owner.child_by_field_name("return_type") if owner is not None else None
-    return returns is not None and returns.type in TYPE_GUARD_RETURN_NODES
 
 
 # [L2] Whether The Cast, Through Parentheses, Is An Operand Of `===` Or `!==`
@@ -294,24 +290,25 @@ def _next_statement(block: ParsedBlock, statement: TreeSitterNode | None) -> Tre
 
 # [L3] Argument Of Every `typeof <argument> === 'function'` Check In A Subtree (Either Side)
 def _function_probe_operands(block: ParsedBlock, root: TreeSitterNode) -> list[TreeSitterNode]:
-    comparisons = [
-        node.named_children
-        for node in iter_nodes(root)
-        if node.type == "binary_expression"
-        and FEATURE_PROBE_EQUALITY_OPERATOR in {child.type for child in node.children}
-        and any(
-            side.type == "string" and text_of(block, side) in FEATURE_PROBE_LITERALS
-            for side in node.named_children
+    operands: list[TreeSitterNode] = []
+    for node in iter_nodes(root):
+        is_probe_comparison = (
+            node.type == "binary_expression"
+            and FEATURE_PROBE_EQUALITY_OPERATOR in {child.type for child in node.children}
+            and any(
+                side.type == "string" and text_of(block, side) in FEATURE_PROBE_LITERALS
+                for side in node.named_children
+            )
         )
-    ]
-    return [
-        side.named_children[0]
-        for sides in comparisons
-        for side in sides
-        if side.type == "unary_expression"
-        and side.children[0].type == FEATURE_PROBE_TYPEOF_OPERATOR
-        and side.named_children
-    ]
+        if is_probe_comparison:
+            operands.extend(
+                side.named_children[0]
+                for side in node.named_children
+                if side.type == "unary_expression"
+                and side.children[0].type == FEATURE_PROBE_TYPEOF_OPERATOR
+                and side.named_children
+            )
+    return operands
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

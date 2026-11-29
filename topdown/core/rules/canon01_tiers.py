@@ -116,25 +116,23 @@ def _tag_problem(entry: FunctionEntry, key: FnKey, tag: int, *, ctx: TierContext
 def compute_tier_bounds(
     fn_keys: list[FnKey], dist: dict[FnPair, int], *, declared_tags: DeclaredTags
 ) -> dict[FnKey, TierBounds]:
-    d_max = {
-        key: max((distance for (_, dst), distance in dist.items() if dst == key), default=0)
-        for key in fn_keys
-    }
-    height = {
-        key: max((distance for (src, _), distance in dist.items() if src == key), default=0)
-        for key in fn_keys
-    }
-    adapters = {
-        key
-        for key in fn_keys
-        if height[key] == 0
-        and d_max[key] == 1
-        and all(
+    d_max: dict[FnKey, int] = {}
+    height: dict[FnKey, int] = {}
+    for key in fn_keys:
+        d_max[key] = max((distance for (_, dst), distance in dist.items() if dst == key), default=0)
+        height[key] = max(
+            (distance for (src, _), distance in dist.items() if src == key), default=0
+        )
+    adapters: set[FnKey] = set()
+    for key in fn_keys:
+        if height[key] != 0 or d_max[key] != 1:
+            continue
+        if all(
             d_max[caller] == 0 and declared_tags.get(caller) in {0, None}
             for (caller, dst), distance in dist.items()
             if dst == key and distance == 1
-        )
-    }
+        ):
+            adapters.add(key)
     bounds: dict[FnKey, TierBounds] = {}
     for key in fn_keys:
         is_adapter = key in adapters
@@ -210,12 +208,13 @@ def compute_all_pairs_longest_paths(
     fn_keys: list[FnKey], call_graph: CallGraph
 ) -> dict[FnPair, int]:
     dist: dict[FnPair, int] = {}
-    stack: list[PathFrame] = [
-        PathFrame(src, dst, 1, frozenset({src, dst}))
-        for src in fn_keys
-        for dst in call_graph.get(src, set())
-        if dst != src
-    ]
+    stack: list[PathFrame] = []
+    for src in fn_keys:
+        stack.extend(
+            PathFrame(src, dst, 1, frozenset({src, dst}))
+            for dst in call_graph.get(src, set())
+            if dst != src
+        )
     while stack:
         src, current, length, visited = stack.pop()
         dist[(src, current)] = max(length, dist.get((src, current), 0))

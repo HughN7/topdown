@@ -90,13 +90,13 @@ def block_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
 def _expression_arrows(block: ParsedBlock) -> list[FunctionEntry]:
     if block.spec.name not in {"typescript", "tsx", "javascript"}:
         return []
-    decls = [
-        inner
-        for top in block.root_node.named_children
-        for inner in ([*top.named_children, top] if top.type == "export_statement" else [top])
-        if inner.type == "lexical_declaration"
-    ]
-    declarators = [kid for decl in decls for kid in decl.named_children]
+    statements: list[TreeSitterNode] = []
+    for top in block.root_node.named_children:
+        statements.extend(top.named_children if top.type == "export_statement" else [top])
+    declarators: list[TreeSitterNode] = []
+    for statement in statements:
+        if statement.type == "lexical_declaration":
+            declarators.extend(statement.named_children)
     pairs = [
         (item, item.child_by_field_name("name"), item.child_by_field_name("value"))
         for item in declarators

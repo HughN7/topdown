@@ -43,9 +43,11 @@ def _comment_nodes(block: ParsedBlock) -> list[TreeSitterNode]:
 # [L1] Violation For One Comment Whose Body Narrates The Edit; None For Directives And Why-Comments
 def _narration_violation(block: ParsedBlock, node: TreeSitterNode) -> Violation | None:
     text = text_of(block, node)
-    if _is_directive(text):
+    # Tier tags and waiver lines are directives, never narration.
+    if TIER_TAG_PATTERN.search(text) is not None or IGNORE_PATTERN.search(text) is not None:
         return None
-    body = _comment_body(text)
+    # Comment text with its marker and block-comment closer removed, then trimmed.
+    body = COMMENT_CLOSER.sub("", COMMENT_OPENER.sub("", text, count=1)).strip()
     if NARRATION_PATTERN.match(body) is None:
         return None
     excerpt = body[:EXCERPT_CHARS]
@@ -58,16 +60,6 @@ def _narration_violation(block: ParsedBlock, node: TreeSitterNode) -> Violation 
             "delete it, or say why the code is this way."
         ),
     )
-
-
-# [L3] Directive Comments (Tier Tags And Waiver Lines) Never Count As Narration
-def _is_directive(text: str) -> bool:
-    return TIER_TAG_PATTERN.search(text) is not None or IGNORE_PATTERN.search(text) is not None
-
-
-# [L3] Comment Text With Its Marker And Block-Comment Closer Removed, Then Trimmed
-def _comment_body(text: str) -> str:
-    return COMMENT_CLOSER.sub("", COMMENT_OPENER.sub("", text, count=1)).strip()
 
 
 BLOCK_RULES: tuple[PlainBlockRule, ...] = (PlainBlockRule(EDIT_SPEC, check_edit_narration),)

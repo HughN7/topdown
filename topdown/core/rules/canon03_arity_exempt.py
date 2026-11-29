@@ -40,14 +40,19 @@ def is_exempt(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter
 
 # [L1] Whether Any Decorator Path Ends With Any Listed Entry On Whole Dot Segments
 def _matches_any(paths: list[str], entries: tuple[str, ...]) -> bool:
-    return any(_segment_suffix(path, entry) for path in paths for entry in entries)
+    for path in paths:
+        if any(_segment_suffix(path, entry) for entry in entries):
+            return True
+    return False
 
 
 # [L3] Whether A Dotted Path Ends With The Entry's Segments (`x.app.command` ends with `command`)
 def _segment_suffix(path: str, entry: str) -> bool:
     parts = path.split(".")
     tail = entry.split(".")
-    return len(tail) <= len(parts) and parts[len(parts) - len(tail) :] == tail
+    if len(tail) > len(parts):
+        return False
+    return parts[len(parts) - len(tail) :] == tail
 
 
 # [L1] Dotted Paths Of The Decorators (Python) Or Attributes (Rust) Written Above A Function
@@ -55,7 +60,11 @@ def _decorator_paths(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     if block.spec.name == "python":
         return _python_decorator_paths(block, fn_node)
     if block.spec.name == "rust":
-        return [_attribute_path(block, node) for node in _rust_attr_nodes(fn_node)]
+        paths: list[str] = []
+        for node in _rust_attr_nodes(fn_node):
+            match = ATTR_PATH_PATTERN.match(text_of(block, node))
+            paths.append(_dotted(match.group(1)) if match else "")
+        return paths
     return []
 
 
@@ -69,12 +78,6 @@ def _python_decorator_paths(block: ParsedBlock, fn_node: TreeSitterNode) -> list
         for deco in wrapper.named_children
         if deco.type == "decorator" and deco.named_children
     ]
-
-
-# [L2] Rust Attribute Path (`#[tauri::command(...)]` gives tauri.command)
-def _attribute_path(block: ParsedBlock, node: TreeSitterNode) -> str:
-    match = ATTR_PATH_PATTERN.match(text_of(block, node))
-    return _dotted(match.group(1)) if match else ""
 
 
 # [L2] Rust attribute_item Siblings Directly Above A Function (Comments Skipped)

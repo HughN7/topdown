@@ -49,7 +49,9 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
         verdict = _band_verdict(entry.name, body_code_lines(block, entry), band)
         if verdict is not None:
             category, message = verdict
-            found.append(_finding(block, entry, message=message, category=category))
+            found.append(
+                Violation(block.file_path, entry.start_line, "CANON-01", message, category)
+            )
     found.extend(_module_findings(block, config, in_test_file=in_test_file))
     return found
 
@@ -58,22 +60,24 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
 def zig_test_entries(block: ParsedBlock) -> list[FunctionEntry]:
     if block.spec.name != "zig":
         return []
-    return [
-        FunctionEntry(
-            name=f"test {_zig_test_title(node)}",
-            node=node,
-            start_line=node.start_point[0] + 1,
-            end_line=node.end_point[0] + 1,
-            outer_start_line=node.start_point[0] + 1,
+    entries: list[FunctionEntry] = []
+    for node in zig_test_nodes(block.root_node):
+        title_node = next(
+            (kid for kid in node.named_children if kid.type in {"string", "identifier"}), None
         )
-        for node in zig_test_nodes(block.root_node)
-    ]
-
-
-# [L3] Text Of A Zig Test's Title (Quoted String Or Declaration Name), Empty When Unnamed
-def _zig_test_title(node: TreeSitterNode) -> str:
-    title = next((kid for kid in node.named_children if kid.type in {"string", "identifier"}), None)
-    return "" if title is None else (title.text or b"").decode("utf-8", errors="replace")
+        title = ""
+        if title_node is not None:
+            title = (title_node.text or b"").decode("utf-8", errors="replace")
+        entries.append(
+            FunctionEntry(
+                name=f"test {title}",
+                node=node,
+                start_line=node.start_point[0] + 1,
+                end_line=node.end_point[0] + 1,
+                outer_start_line=node.start_point[0] + 1,
+            )
+        )
+    return entries
 
 
 # [L1] The <module> Unit's Band Finding: Its Entry Statements Measured Against The Function Band
@@ -105,11 +109,10 @@ def body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
 
 # [L2] Zig Generic Fn: Lines Of The `return struct {...}` Body, Counted As The Container's Own
 def _returned_container_lines(entry: FunctionEntry) -> frozenset[int]:
-    return frozenset(
-        line_no
-        for container in zig_returned_containers(entry.node)
-        for line_no in range(container.start_point[0] + 2, container.end_point[0] + 2)
-    )
+    lines: set[int] = set()
+    for container in zig_returned_containers(entry.node):
+        lines.update(range(container.start_point[0] + 2, container.end_point[0] + 2))
+    return frozenset(lines)
 
 
 # [L2] The Body's First Line Counts Only When Code Follows Its Opener On That Line
@@ -147,11 +150,6 @@ def _code_line_count(block: ParsedBlock, *, first: int, last: int, skipped: froz
     )
 
 
-# [L2] One Band Finding Attached To The Unit's Start Line
-def _finding(block: ParsedBlock, entry: FunctionEntry, *, message: str, category: str) -> Violation:
-    return Violation(block.file_path, entry.start_line, "CANON-01", message, category)
-
-
 # [L2] The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
 def _band_verdict(name: str, count: int, band: Band) -> tuple[str, str] | None:
     if count > band.max:
@@ -181,13 +179,10 @@ def _target_message(name: str, count: int, target: int) -> str:
 
 # [L2] The Module Unit's Code Lines And First Line: Non-Blank, Non-Comment Lines Under It
 def module_unit_lines(block: ParsedBlock, adapter: LanguageAdapter) -> tuple[int, int]:
-    rows = sorted(
-        {
-            line_no
-            for node in module_entry_statements(block, adapter)
-            for line_no in range(node.start_point[0] + 1, node.end_point[0] + 2)
-        }
-    )
+    row_set: set[int] = set()
+    for node in module_entry_statements(block, adapter):
+        row_set.update(range(node.start_point[0] + 1, node.end_point[0] + 2))
+    rows = sorted(row_set)
     count = sum(1 for line_no in rows if _is_code_line(block, line_no))
     return count, (rows[0] if rows else 1)
 

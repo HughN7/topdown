@@ -114,18 +114,18 @@ def mutual_recursion_groups(block: ParsedBlock) -> tuple[frozenset[FnKey], ...]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
     index_text = {key: str(position) for position, key in enumerate(keys)}
     key_of_text = {text: key for key, text in index_text.items()}
-    deps = {
-        index_text[key]: tuple(
-            index_text[callee]
-            for callee in block.call_graph.get(key, set())
-            if callee in index_text
+    deps: dict[str, tuple[str, ...]] = {}
+    for key in keys:
+        callees = block.call_graph.get(key, set())
+        deps[index_text[key]] = tuple(
+            index_text[callee] for callee in callees if callee in index_text
         )
-        for key in keys
-    }
     tarjan = compute_tarjan_sccs(tuple(index_text.values()), deps)
-    return tuple(
-        frozenset(key_of_text[text] for text in group) for group in tarjan.sccs if len(group) > 1
-    )
+    cycles: list[frozenset[FnKey]] = []
+    for group in tarjan.sccs:
+        if len(group) > 1:
+            cycles.append(frozenset(key_of_text[text] for text in group))
+    return tuple(cycles)
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

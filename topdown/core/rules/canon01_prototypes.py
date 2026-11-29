@@ -21,13 +21,14 @@ def missing_prototype_violations(
         return []
     key: FnKey = (entry.name, entry.start_line)
     prototyped = _prototype_lines(block)
-    return [
-        _missing_prototype(block.file_path, entry, callee[0])
-        for callee in sorted(edges.get(key, set()))
-        if callee != key
-        and starts[callee] > entry.start_line
-        and not _declared_above(prototyped.get(callee[0], ()), entry.start_line)
-    ]
+    found: list[Violation] = []
+    for callee in sorted(edges.get(key, set())):
+        if callee == key or starts[callee] <= entry.start_line:
+            continue
+        declared = prototyped.get(callee[0], ())
+        if not any(line < entry.start_line for line in declared):
+            found.append(_missing_prototype(block.file_path, entry, callee[0]))
+    return found
 
 
 # [L2] Line Of Every File-Scope Function Prototype, By Function Name
@@ -53,11 +54,6 @@ def _file_scope_declarations(root: TreeSitterNode) -> list[TreeSitterNode]:
         elif node.type.startswith("preproc_"):
             stack.extend(node.named_children)
     return found
-
-
-# [L3] Whether Any Prototype Ends Before A Caller Starts
-def _declared_above(lines: tuple[int, ...], caller_line: int) -> bool:
-    return any(line < caller_line for line in lines)
 
 
 # [L3] Message For A Callee Defined Below Its Caller With No Prototype Above The Caller

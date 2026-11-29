@@ -45,11 +45,10 @@ def function_flags(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
 # [L0] Ordered Unique Lifecycle Boolean Names Owned By A Python Class
 def class_flags(block: ParsedBlock, class_node: TreeSitterNode) -> list[str]:
     body = class_node.child_by_field_name("body")
-    direct = [
-        cand
-        for stmt in ([] if body is None else body.named_children)
-        for cand in _class_body_assignment(block, stmt)
-    ]
+    direct: list[Candidate] = []
+    if body is not None:
+        for stmt in body.named_children:
+            direct.extend(_class_body_assignment(block, stmt))
     owned = _assignments(block, class_node, stop_at=frozenset({"class_definition"}), attrs=True)
     return _matched(block, [*direct, *owned])
 

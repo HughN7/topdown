@@ -108,7 +108,10 @@ def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
     for member in domain.members:
         called, read = _reference_names(member.node, block.spec.name)
         own: FnKey = (member.name, member.start_line)
-        edges[own] = _resolve_keys(called | (read & computed), keys_by_name, own)
+        resolved: set[FnKey] = set()
+        for name in called | (read & computed):
+            resolved.update(key for key in keys_by_name.get(name, ()) if key != own)
+        edges[own] = resolved
     return edges
 
 
@@ -146,10 +149,10 @@ def _is_rust_constructor(block: ParsedBlock, entry: FunctionEntry) -> bool:
 # [L1] Drop Edges Inside A Call Cycle: Recursion And Mutual Recursion Create No Order Findings
 def _drop_cycle_edges(edges: CallGraph) -> CallGraph:
     reach = {key: _reachable(key, edges) for key in edges}
-    return {
-        caller: {callee for callee in callees if caller not in reach.get(callee, set())}
-        for caller, callees in edges.items()
-    }
+    kept: CallGraph = {}
+    for caller, callees in edges.items():
+        kept[caller] = {callee for callee in callees if caller not in reach.get(callee, set())}
+    return kept
 
 
 # [L2] Every Key Reachable From A Start Key Over One Or More Call Edges
@@ -233,11 +236,6 @@ def _order_violation(
         f"-> move '{callee[0]}' below '{name}' for top-down order."
     )
     return Violation(path, line, "CANON-01", message, "order")
-
-
-# [L3] Keys Of The Domain Members Named By A Name Set, Never The Member Itself
-def _resolve_keys(names: set[str], keys_by_name: dict[str, list[FnKey]], own: FnKey) -> set[FnKey]:
-    return {key for name in names for key in keys_by_name.get(name, ()) if key != own}
 
 
 # [L3] Callee Node Of A Call Node (Swift: First Named Child), Else None

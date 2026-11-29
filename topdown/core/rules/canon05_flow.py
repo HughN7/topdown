@@ -140,12 +140,14 @@ def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
     message = "Nested function declaration inside a function is banned -> lift to module top level."
     # A has_error entry is a partial tree. Tree-sitter recovery can wrap clean-looking declarations
     # around an ERROR node, so nothing nested inside such an entry is trustworthy.
-    found = [
-        _flow(block, line, "nested-fn", message=message)
-        for entry in (*block.top_functions, *block.member_functions)
-        if not entry.node.has_error
-        for line in _nested_fn_lines(entry.node.named_children, block.spec)
-    ]
+    found: list[Violation] = []
+    for entry in (*block.top_functions, *block.member_functions):
+        if entry.node.has_error:
+            continue
+        found.extend(
+            _flow(block, line, "nested-fn", message=message)
+            for line in _nested_fn_lines(entry.node.named_children, block.spec)
+        )
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -350,13 +352,9 @@ def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
     parent = fn_node.parent
     decl = parent if is_property and parent is not None else fn_node
     attrs = [child for child in decl.named_children if child.type == "attribute"]
-    attrs += [
-        attr
-        for mod in decl.named_children
-        if mod.type == "modifiers"
-        for attr in mod.named_children
-        if attr.type == "attribute"
-    ]
+    for mod in decl.named_children:
+        if mod.type == "modifiers":
+            attrs.extend(attr for attr in mod.named_children if attr.type == "attribute")
     # Attribute name without its leading at-sign or argument list
     attr_names = {
         (attr.text or b"").decode("utf-8", errors="replace").lstrip("@").split("(")[0].strip()
@@ -394,16 +392,13 @@ def function_roots(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
         node, in_function = stack.pop()
         if in_function and is_member_scope(node, spec.name):
             scope_entries.update(_scope_entries(node, block.source_bytes, spec))
-        opens_body = in_function or _opens_function_body(node, spec)
+        opens_body = (
+            in_function or node.type in spec.function_nodes or is_function_value(node, spec.name)
+        )
         stack.extend((child, opens_body) for child in node.named_children)
     listed = (*block.top_functions, *block.member_functions)
     known = {entry.node.start_byte for entry in listed}
     return (*listed, *(entry for start, entry in scope_entries.items() if start not in known))
-
-
-# [L3] True When A Node Is A Function Scope: A Function Declaration Or Body, Or A Closure Value
-def _opens_function_body(node: TreeSitterNode, spec: LanguageSpec) -> bool:
-    return node.type in spec.function_nodes or is_function_value(node, spec.name)
 
 
 # [L3] Functions Declared Directly In A Member Scope, Or Held By Its Containers (A Zig Struct Keeps

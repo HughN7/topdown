@@ -63,11 +63,19 @@ def _declared_name(param: TreeSitterNode) -> TreeSitterNode | None:
 
 # [L3] The Name Inside A Python `*args` / `**kwargs` Capture, Also Under A Typed Parameter
 def _splat_name(param: TreeSitterNode) -> TreeSitterNode | None:
-    for kid in param.named_children:
-        if kid.type in NAME_NODES:
-            return kid
-        if kid.type in SPLAT_PATTERNS:
-            return _splat_name(kid)
+    node: TreeSitterNode | None = param
+    while node is not None:
+        head = next(
+            (
+                kid
+                for kid in node.named_children
+                if kid.type in NAME_NODES or kid.type in SPLAT_PATTERNS
+            ),
+            None,
+        )
+        if head is None or head.type in NAME_NODES:
+            return head
+        node = head
     return None
 
 
@@ -107,7 +115,10 @@ def _is_void_list(block: ParsedBlock, params: list[TreeSitterNode]) -> bool:
 def _kept_params(
     block: ParsedBlock, params: list[TreeSitterNode], ambient: frozenset[str]
 ) -> list[TreeSitterNode]:
-    names = [_param_name(block, param) for param in params]
+    names: list[str] = []
+    for param in params:
+        match = NAME_PATTERN.match(text_of(block, param))
+        names.append(match.group(1) if match else "")
     receivers = {
         index for index, param in enumerate(params) if _is_receiver(param.type, index, names[index])
     }
@@ -147,10 +158,9 @@ def _language_count(block: ParsedBlock, params: list[TreeSitterNode]) -> ArityCo
     if block.spec.name == "python":
         return _count_python(params)
     if block.spec.name == "swift":
-        unlabeled = sum(1 for param in params if _is_swift_unlabeled(block, param))
-        return ArityCount(unlabeled, len(params))
+        return ArityCount(_swift_unlabeled_count(block, params), len(params))
     if block.spec.name == "go":
-        return _uniform(sum(_go_names(param) for param in params))
+        return _uniform(_go_name_count(params))
     return _uniform(len(params))
 
 
@@ -176,16 +186,14 @@ def _count_python(params: list[TreeSitterNode]) -> ArityCount:
     return ArityCount(positional, positional)
 
 
-# [L3] Bare Name Of A Parameter (`mut cx: App` gives cx; `*args` and `/` give an empty name)
-def _param_name(block: ParsedBlock, param: TreeSitterNode) -> str:
-    match = NAME_PATTERN.match(text_of(block, param))
-    return match.group(1) if match else ""
-
-
-# [L3] Swift Parameter Whose External Argument Label Is `_` (`_ x: Int`)
-def _is_swift_unlabeled(block: ParsedBlock, param: TreeSitterNode) -> bool:
-    first = next((kid for kid in param.named_children if kid.type == "simple_identifier"), None)
-    return first is not None and text_of(block, first) == "_"
+# [L3] Swift Parameters Whose External Argument Label Is `_` (`_ x: Int`), Counted
+def _swift_unlabeled_count(block: ParsedBlock, params: list[TreeSitterNode]) -> int:
+    unlabeled = 0
+    for param in params:
+        first = next((kid for kid in param.named_children if kid.type == "simple_identifier"), None)
+        if first is not None and text_of(block, first) == "_":
+            unlabeled += 1
+    return unlabeled
 
 
 # [L3] Parameters that never count: `/` marker and `**kwargs` captures
@@ -206,6 +214,10 @@ def _starts_keywords(param: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Number Of Names One Go parameter declaration binds (at least one)
-def _go_names(param: TreeSitterNode) -> int:
-    return max(1, len([kid for kid in param.named_children if kid.type == "identifier"]))
+# [L3] Names The Go Parameters Bind In Total: `a, b int` binds two; no name still binds one
+def _go_name_count(params: list[TreeSitterNode]) -> int:
+    total = 0
+    for param in params:
+        identifiers = [kid for kid in param.named_children if kid.type == "identifier"]
+        total += max(1, len(identifiers))
+    return total

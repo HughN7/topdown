@@ -59,7 +59,11 @@ def check_unmapped_dir(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome
     cfg = config.boundaries
     mapped = (*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs)
     rel = parsed.rel_posix_path
-    if not cfg.exhaustive_dirs or not mapped or _outside_root(rel) or "/" not in rel:
+    # Path fell outside the config root: parent escape or absolute (incl. drive letter).
+    outside_root = (
+        rel.startswith(("../", "/")) or rel == ".." or DRIVE_PATTERN.match(rel) is not None
+    )
+    if not cfg.exhaustive_dirs or not mapped or outside_root or "/" not in rel:
         return RuleOutcome((), frozenset())
     if is_test_path(rel, config) or _inside(rel, mapped):
         return RuleOutcome((), frozenset())
@@ -95,14 +99,10 @@ def _block_violations(block: ParsedBlock, config: TopdownConfig, category: str) 
         if kind == "shell-import" and not matches_shell_import(target, shell_segments):
             continue
         if kind == category:
-            found.append(_import_violation(block, line, target, category=category))
+            template = IO_MESSAGE if category == "io-import" else SHELL_MESSAGE
+            message = template.format(target=target)
+            found.append(Violation(block.file_path, line, "CANON-02", message, category))
     return found
-
-
-# [L3] Build One Import Violation From Its Category
-def _import_violation(block: ParsedBlock, line: int, target: str, *, category: str) -> Violation:
-    template = IO_MESSAGE if category == "io-import" else SHELL_MESSAGE
-    return Violation(block.file_path, line, "CANON-02", template.format(target=target), category)
 
 
 # [L3] Import Whose Path Segments Contain A Shell Directory (Or Its Source-Root-Less Tail)
@@ -114,11 +114,10 @@ def matches_shell_import(target: str, shell_segments: tuple[tuple[str, ...], ...
     needles += [
         needle[1:] for needle in shell_segments if len(needle) > 1 and needle[0] in SOURCE_ROOTS
     ]
-    windows = {
-        segments[idx : idx + len(needle)]
-        for needle in needles
-        for idx in range(len(segments) - len(needle) + 1)
-    }
+    windows: set[tuple[str, ...]] = set()
+    for needle in needles:
+        for idx in range(len(segments) - len(needle) + 1):
+            windows.add(segments[idx : idx + len(needle)])
     return bool(segments) and any(needle in windows for needle in needles)
 
 
@@ -128,12 +127,6 @@ def _inside(rel_posix: str, prefixes: tuple[str, ...]) -> bool:
         prefix and (rel_posix == prefix or rel_posix.startswith(f"{prefix}/"))
         for prefix in prefixes
     )
-
-
-# [L3] Path Fell Outside The Config Root (Parent Escape Or Absolute)
-def _outside_root(rel_posix: str) -> bool:
-    escaped = rel_posix.startswith(("../", "/")) or rel_posix == ".."
-    return escaped or DRIVE_PATTERN.match(rel_posix) is not None
 
 
 # [L3] io-import Can Fire Only When pure_dirs Is Declared

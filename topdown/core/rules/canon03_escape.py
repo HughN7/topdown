@@ -74,11 +74,19 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             continue
         opens = _opens_erased_param(block, entry.node)
         guessed = opens or imposition_of(block, entry.node) is Imposition.UNRESOLVED
-        findings = [
-            _violation(block, node, name=entry.name, snippet=snippet, guessed=guessed)
-            for node in _signature_types(block, entry.node)
-            if (snippet := _escape_snippet(block, node))
+        confidence = "review-candidate" if guessed else "structural"
+        snippets = [
+            (type_node, snippet)
+            for type_node in _signature_types(block, entry.node)
+            if (snippet := _escape_snippet(block, type_node))
         ]
+        findings: list[Violation] = []
+        for type_node, snippet in snippets:
+            message = f"Untyped escape bag '{snippet}' in the signature of '{entry.name}' {ADVICE}"
+            finding = violation_at(
+                block, line_of(type_node), SPEC, message=message, confidence=confidence
+            )
+            findings.append(finding)
         # An existential-opening helper is one review finding for its signature, not one per param
         found.extend(findings[:1] if opens else findings)
     return RuleOutcome(tuple(found), frozenset())
@@ -151,15 +159,6 @@ def _is_exempt_function(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return block.spec.name == "rust" and entry.name in RUST_DOWNCAST_ACCESSORS
 
 
-# [L3] Violation For One Offending Signature Type
-def _violation(
-    block: ParsedBlock, type_node: TreeSitterNode, *, name: str, snippet: str, guessed: bool
-) -> Violation:
-    message = f"Untyped escape bag '{snippet}' in the signature of '{name}' {ADVICE}"
-    confidence = "review-candidate" if guessed else "structural"
-    return violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
-
-
 # [L1] Parameter And Return Type Roots Of One Function Node
 def _signature_types(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     roots: list[TreeSitterNode] = []
@@ -175,7 +174,10 @@ def _signature_types(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
 
 # [L2] A Printf-Style Variadic: A Rest Parameter Directly After A `format`/`fmt` Parameter
 def _is_printf_variadic(block: ParsedBlock, holders: list[TreeSitterNode], index: int) -> bool:
-    if index == 0 or not _is_variadic(block, holders[index]):
+    if index == 0:
+        return False
+    shape = _VARIADIC_SHAPES.get(block.spec.name)
+    if shape is None or not shape(holders[index]):
         return False
     return _declared_name(block, holders[index - 1]) in FORMAT_PARAM_NAMES
 
@@ -190,12 +192,6 @@ _VARIADIC_SHAPES = {
     "typescript": lambda param: _pattern_type(param) == "rest_pattern",
     "tsx": lambda param: _pattern_type(param) == "rest_pattern",
 }
-
-
-# [L3] Whether A Parameter Is A Variadic (Rest) Parameter In This Grammar
-def _is_variadic(block: ParsedBlock, param: TreeSitterNode) -> bool:
-    shape = _VARIADIC_SHAPES.get(block.spec.name)
-    return shape is not None and shape(param)
 
 
 # [L3] Node Type Of A Parameter's `pattern` Field (TypeScript `...args` is a rest_pattern)

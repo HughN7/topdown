@@ -20,7 +20,7 @@ SWIFT_TYPE_MEMBER_MODIFIERS = frozenset({"static", "class"})
 def is_stored_field_init(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name != "swift" or fn_node.type != SWIFT_INIT:
         return False
-    names = [_param_name(block, kid) for kid in fn_node.named_children if kid.type == "parameter"]
+    names = _param_names(block, fn_node)
     assigned = [_self_assignment(block, stmt) for stmt in _body_statements(block, fn_node)]
     if not names or None in names or None in assigned:
         return False
@@ -28,10 +28,15 @@ def is_stored_field_init(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return sorted(assigned) == sorted(names) and set(names) <= stored
 
 
-# [L1] Internal Name Of A Swift Parameter (`_ a: Int` gives a; the argument label is ignored)
-def _param_name(block: ParsedBlock, param: TreeSitterNode) -> str | None:
-    name = param.child_by_field_name("name")
-    return None if name is None else text_of(block, name)
+# [L1] Internal Names Of The Swift Parameters (`_ a: Int` gives a; the argument label is ignored)
+def _param_names(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str | None]:
+    names: list[str | None] = []
+    for kid in fn_node.named_children:
+        if kid.type != "parameter":
+            continue
+        name = kid.child_by_field_name("name")
+        names.append(None if name is None else text_of(block, name))
+    return names
 
 
 # [L1] Statements Of An Initializer Body, Comments Dropped, Statement Lists Flattened
@@ -83,10 +88,13 @@ def _stored_property_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[s
 
 # [L2] Whether A Swift Property Is Declared `static` Or `class` (A Type Member, Not Instance State)
 def _is_type_member(block: ParsedBlock, prop: TreeSitterNode) -> bool:
-    return any(
-        text_of(block, modifier) in SWIFT_TYPE_MEMBER_MODIFIERS
-        for modifiers in prop.named_children
-        if modifiers.type == "modifiers"
-        for modifier in modifiers.named_children
-        if modifier.type == "property_modifier"
-    )
+    for modifiers in prop.named_children:
+        if modifiers.type != "modifiers":
+            continue
+        if any(
+            text_of(block, modifier) in SWIFT_TYPE_MEMBER_MODIFIERS
+            for modifier in modifiers.named_children
+            if modifier.type == "property_modifier"
+        ):
+            return True
+    return False
