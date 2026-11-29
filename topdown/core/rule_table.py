@@ -363,6 +363,14 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         scope="same file, leaf functions, exact shape",
         languages=ALL_LANGUAGES,
     ),
+    RuleRow(
+        "CANON-05/recursion",
+        "warn",
+        "checked",
+        "Direct or mutual recursion with no depth or limit parameter read by the recursive call; "
+        "prefer a loop with an explicit stack.",
+        languages=ALL_LANGUAGES,
+    ),
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
