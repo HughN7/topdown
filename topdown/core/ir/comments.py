@@ -58,7 +58,7 @@ def _directive_from_match(line_no: int, inner: str) -> IgnoreDirective:
     return IgnoreDirective(
         line=line_no,
         rules=frozenset(RULE_ID_PATTERN.findall(rule_text)),
-        has_reason=len(reason_text(inner).split()) >= MIN_REASON_WORDS,
+        has_reason=_reason_word_count(reason_text(inner)) >= MIN_REASON_WORDS,
         is_wildcard=not rule_text.strip(" ,"),
     )
 
@@ -69,6 +69,15 @@ def reason_text(inner: str) -> str:
     if match is None:
         return ""
     return match.group(1) or match.group(2) or ""
+
+
+# [L3] Count Whitespace-Separated Reason Tokens That Carry A Letter Or Digit
+def _reason_word_count(text: str) -> int:
+    count = 0
+    for token in text.split():
+        if any(ch.isalnum() for ch in token):
+            count += 1
+    return count
 
 
 # [L3] Walk The CST And Return Comment Nodes
