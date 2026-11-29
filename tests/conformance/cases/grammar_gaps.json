@@ -1,7 +1,6 @@
 {
  "suite": "grammar_gaps",
  "cases": [
-
   {
    "id": "syntax-error-line-swift-whole-file-error",
    "description": "A Swift file whose function b() is never closed: the whole file is one ERROR root, and the reported syntax-error line is b()'s start (line 5), the first broken construct, not line 1 (the root). The check exits 2 (never green).",
@@ -23,7 +22,181 @@
      ]
     }
    ]
+  },
+  {
+   "id": "grammar-gap-rust-dyn-static-bound",
+   "description": "Rust: a dyn trait object with a 'static lifetime bound inside a Box (dyn 'static + Fn(..)) is valid and compiles; the grammar gap reports a parse error at line 2, and the hook must not block on that parse error (a parse error alone is a non-blocking notice).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/menu.rs": "pub struct Menu {\n    pub on_open: Option<Box<dyn 'static + Fn(&mut Menu, usize) -> Option<usize>>>,\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src/menu.rs"
+     ],
+     "exit_code": 2,
+     "json": {
+      "parse_errors": [
+       "~re:src/menu\\.rs:2:"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"{root}/src/menu.rs\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/menu.rs",
+      "line 2",
+      "grammar gap"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "grammar-gap-rust-cfg-attr-in-struct-pattern",
+   "description": "Rust: a #[cfg_attr(...)] attribute on a field inside a struct destructuring pattern is valid and compiles; the grammar gap reports a parse error at line 7, and the hook must not block on that parse error (a parse error alone is a non-blocking notice).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/point.rs": "pub struct Point {\n    pub x: i32,\n    pub y: i32,\n}\n\npub fn first(point: Point) -> i32 {\n    let Point {\n        #[cfg_attr(test, allow(unused))]\n        x,\n        y: _,\n    } = point;\n    x\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src/point.rs"
+     ],
+     "exit_code": 2,
+     "json": {
+      "parse_errors": [
+       "~re:src/point\\.rs:7:"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"{root}/src/point.rs\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/point.rs",
+      "line 7",
+      "grammar gap"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "grammar-gap-swift-nonisolated-unsafe-local",
+   "description": "Swift: nonisolated(unsafe) on a local let inside a function is valid and compiles; the grammar gap reports a parse error at line 2, and the hook must not block on that parse error (a parse error alone is a non-blocking notice).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/total.swift": "func run() -> Int {\n    nonisolated(unsafe) let total = 3\n    return total\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src/total.swift"
+     ],
+     "exit_code": 2,
+     "json": {
+      "parse_errors": [
+       "~re:src/total\\.swift:2:"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"{root}/src/total.swift\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/total.swift",
+      "line 2",
+      "grammar gap"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "grammar-gap-swift-regex-literal",
+   "description": "Swift: a bare regex literal /[^\\w@%+=:,.\\/-]/ is valid and compiles; the grammar gap reports a parse error at line 1, and the hook must not block on that parse error (a parse error alone is a non-blocking notice).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/shell.swift": "let unsafeShellCharacters = /[^\\w@%+=:,.\\/-]/\n\nfunc quote(_ text: String) -> String {\n    return text\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src/shell.swift"
+     ],
+     "exit_code": 2,
+     "json": {
+      "parse_errors": [
+       "~re:src/shell\\.swift:1:"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"{root}/src/shell.swift\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/shell.swift",
+      "line 1",
+      "grammar gap"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "grammar-gap-swift-silgen-name-bodiless",
+   "description": "Swift: a bodiless @_silgen_name function declaration is valid and compiles; the grammar gap reports a parse error at line 4, and the hook must not block on that parse error (a parse error alone is a non-blocking notice).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dock.swift": "import CoreGraphics\n\n@_silgen_name(\"CGSMainConnectionID\")\nfunc mainConnectionID() -> Int32\n\nfunc connection() -> Int32 {\n    return mainConnectionID()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src/dock.swift"
+     ],
+     "exit_code": 2,
+     "json": {
+      "parse_errors": [
+       "~re:src/dock\\.swift:4:"
+      ]
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"{root}/src/dock.swift\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/dock.swift",
+      "line 4",
+      "grammar gap"
+     ]
+    }
+   ]
   }
-
  ]
 }
