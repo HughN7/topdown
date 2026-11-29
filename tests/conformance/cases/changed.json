@@ -279,6 +279,55 @@
      ]
     }
    ]
+  },
+  {
+   "id": "changed-hides-preexisting",
+   "description": "A finding already present at the ref is hidden: exit 0 and counted in preexisting.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/old.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/old.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n\n\nLIMIT = 3\n"
+     }
+    },
+    {
+     "argv": [
+      "--json",
+      "--changed",
+      "src"
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": [],
+     "json": {
+      "since": "HEAD",
+      "preexisting": 1
+     }
+    }
+   ]
   }
  ]
 }

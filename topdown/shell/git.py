@@ -54,23 +54,23 @@ def collect_git_churn(root_dir: Path, days: int = 90) -> dict[str, int]:
     return counts
 
 
-# [L0] HEAD Text Of A File, Or Why There Is None (not-git, no-head, untracked)
-def head_blob(path: Path) -> HeadBlob:
+# [L0] Text Of A File At A Ref (Default HEAD), Or Why There Is None (not-git, no-head, untracked)
+def head_blob(path: Path, ref: str = "HEAD") -> HeadBlob:
     git_root = _git_root(path.parent)
     if git_root is None:
         return HeadBlob("not-git")
     rel_posix = _repo_relative_posix(git_root, path)
     if rel_posix is None:
         return HeadBlob("not-git")
-    if not _has_head(git_root):
+    if not _has_head(git_root, ref):
         return HeadBlob("no-head")
-    in_head, listed_ok = _in_head(git_root, rel_posix)
+    in_head, listed_ok = _in_head(git_root, rel_posix, ref)
     if not listed_ok:
         return HeadBlob("error")
-    head_path = rel_posix if in_head else _renamed_from(git_root, rel_posix)
+    head_path = rel_posix if in_head else _renamed_from(git_root, rel_posix, ref)
     if head_path is None:
         return HeadBlob("untracked")
-    out, rc = _run_git(git_root, ("show", f"HEAD:{head_path}"))
+    out, rc = _run_git(git_root, ("show", f"{ref}:{head_path}"))
     if out is None or rc != 0:
         return HeadBlob("error")
     return HeadBlob(
@@ -102,16 +102,16 @@ def _diff_args(path: Path, rename_from: str) -> tuple[str, ...]:
 
 
 # [L1] Whether HEAD Lists The Path (Second Value False When Git Itself Failed)
-def _in_head(git_root: Path, rel_posix: str) -> tuple[bool, bool]:
-    out, rc = _run_git(git_root, ("ls-tree", "--name-only", "-z", "HEAD", "--", rel_posix))
+def _in_head(git_root: Path, rel_posix: str, ref: str) -> tuple[bool, bool]:
+    out, rc = _run_git(git_root, ("ls-tree", "--name-only", "-z", ref, "--", rel_posix))
     if out is None or rc != 0:
         return False, False
     return bool(out.strip(b"\x00")), True
 
 
 # [L1] The HEAD Path A Renamed Working-Copy File Came From (None When It Is Not A Rename)
-def _renamed_from(git_root: Path, rel_posix: str) -> str | None:
-    out, rc = _run_git(git_root, ("diff", "-M", "--name-status", "-z", "HEAD"))
+def _renamed_from(git_root: Path, rel_posix: str, ref: str) -> str | None:
+    out, rc = _run_git(git_root, ("diff", "-M", "--name-status", "-z", ref))
     if out is None or rc != 0:
         return None
     entries = [entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00")]
@@ -146,9 +146,9 @@ def _repo_relative_posix(git_root: Path, path: Path) -> str | None:
         return None
 
 
-# [L1] Whether HEAD Names A Commit (False On An Unborn Branch)
-def _has_head(git_root: Path) -> bool:
-    _, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", "HEAD"))
+# [L1] Whether The Ref Names A Commit (False On An Unborn Branch)
+def _has_head(git_root: Path, ref: str) -> bool:
+    _, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"))
     return rc == 0
 
 

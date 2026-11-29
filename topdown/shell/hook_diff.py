@@ -14,18 +14,15 @@ from topdown.core.ir.unit_symbols import unit_spans
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.diff_findings import (
     HookVerdict,
-    callers_by_symbol,
-    inherit_split_levels,
-    new_findings,
     touched_findings,
     unit_fingerprints,
 )
+from topdown.core.report.head_compare import new_since_head
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.git import HeadBlob, diff_hunks, head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 
 BOUNDARY_RULE = "CANON-02"
-FRAGMENT_RULE = "LLM-01"
 NOT_GIT_NOTICE = "Topdown hook: {name} is not in a git repository; blocking on all findings."
 HEAD_PHASE = "HEAD comparison"
 DEGRADED_NOTICE = (
@@ -72,36 +69,31 @@ def judge_edit(
         return _head_skipped_verdict(gated, HEAD_ERROR_NOTICE.format(path=target))
     if _budget_spent(deadline):
         return _head_skipped_verdict(gated, DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE))
-    head_found, head_prints = _head_state(
+    raw_found, head_prints = head_state(
         blob, parsed, config, block_rules=block_rules, file_rules=file_rules
     )
-    reported = new_findings(
-        gated,
-        head_found,
-        current_prints=unit_fingerprints(parsed),
-        head_prints=head_prints,
-    )
-    if config.hook.block_on == "touched":
-        touched = _touched(target, parsed, gated, blob.rename_from)
-        reported = _union_in_order(gated, reported, touched)
-    reported = inherit_split_levels(
-        reported,
-        head_found,
-        callers=_caller_map(reported, parsed),
-        head_symbols=frozenset(head_prints),
+    head_found = tuple(gate_violations(raw_found, config))
+    touched = _touched(target, parsed, gated, blob.rename_from) if _is_touched(config) else ()
+    reported = new_since_head(
+        gated, head_found, parsed=parsed, head_prints=head_prints, keep=touched
     )
     return _verdict(reported, len(gated) - len(reported), ())
 
 
 # [L0] Fold Syntax Errors Into The Verdict: Introduced By This Edit Blocks, Old Ones Are Notices
 def with_syntax_verdict(
-    verdict: HookVerdict, target: Path, parsed: ParsedFile, deadline: Deadline | None = None
+    verdict: HookVerdict,
+    target: Path,
+    parsed: ParsedFile,
+    *,
+    deadline: Deadline | None = None,
+    ref: str = "HEAD",
 ) -> HookVerdict:
     notes = [note for note in parsed.parse_errors if SYNTAX_MARK in note]
     if not notes:
         return verdict
     path, line = parsed.rel_posix_path, _syntax_line(notes[0])
-    blob = head_blob(target)
+    blob = head_blob(target, ref)
     if blob.status == "error" or _budget_spent(deadline):
         notice = SYNTAX_UNKNOWN_NOTICE.format(path=path, line=line)
         return verdict._replace(notices=(*verdict.notices, notice), partial=True)
@@ -153,23 +145,13 @@ def _touched(
     return touched_findings(gated, spans, diff_hunks(target, rename_from))
 
 
-# [L3] Findings From The Current List, In Its Order, That Belong To Any Group (Matched By Identity)
-def _union_in_order(
-    current: Sequence[Violation], *groups: Sequence[Violation]
-) -> tuple[Violation, ...]:
-    chosen = {id(entry) for group in groups for entry in group}
-    return tuple(entry for entry in current if id(entry) in chosen)
+# [L3] Whether The Hook Also Reports Findings In Units Touched By The Diff
+def _is_touched(config: TopdownConfig) -> bool:
+    return config.hook.block_on == "touched"
 
 
-# [L1] Caller Map Only When An LLM-01 Finding Is Reported; The Call-Site Scan Is Not Free
-def _caller_map(reported: Sequence[Violation], parsed: ParsedFile) -> dict[str, frozenset[str]]:
-    if not any(entry.rule == FRAGMENT_RULE for entry in reported):
-        return {}
-    return callers_by_symbol(parsed)
-
-
-# [L1] Findings And Unit Fingerprints Of The HEAD Text; Empty When HEAD Has No Text For The File
-def _head_state(
+# [L1] Findings And Unit Fingerprints Of The HEAD Text (Ungated); Empty When HEAD Has No Text
+def head_state(
     blob: HeadBlob,
     parsed: ParsedFile,
     config: TopdownConfig,
@@ -187,7 +169,7 @@ def _head_state(
     found = evaluate_parsed_file(
         head_parsed, config, block_rules=block_rules, file_rules=file_rules
     )
-    return tuple(gate_violations(found, config)), unit_fingerprints(head_parsed)
+    return tuple(found), unit_fingerprints(head_parsed)
 
 
 # [L3] Blocking Is Every block Finding; Context Is The warn Findings; The Rest Is Pre-Existing
