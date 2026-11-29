@@ -1,11 +1,23 @@
-"""Git queries for the shell: changed-file resolution (--changed) and recent churn counts."""
+"""Git queries for the shell: changed-file resolution (--changed), recent churn counts,
+HEAD blobs and working-copy diff hunks for the hook."""
 
 from __future__ import annotations
 
+import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 GIT_TIMEOUT_SECONDS = 30
+HeadStatus = Literal["tracked", "untracked", "no-head", "not-git"]
+_HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+@dataclass(frozen=True)
+class HeadBlob:
+    status: HeadStatus
+    text: str = ""
 
 
 # [L0] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)
@@ -39,6 +51,67 @@ def collect_git_churn(root_dir: Path, days: int = 90) -> dict[str, int]:
         if name:
             counts[name] = counts.get(name, 0) + 1
     return counts
+
+
+# [L0] HEAD Text Of A File, Or Why There Is None (not-git, no-head, untracked)
+def head_blob(path: Path) -> HeadBlob:
+    git_root = _git_root(path.parent)
+    if git_root is None:
+        return HeadBlob("not-git")
+    rel_posix = _repo_relative_posix(git_root, path)
+    if rel_posix is None:
+        return HeadBlob("not-git")
+    if not _has_head(git_root):
+        return HeadBlob("no-head")
+    out, rc = _run_git(git_root, ("show", f"HEAD:{rel_posix}"))
+    if out is None or rc != 0:
+        return HeadBlob("untracked")
+    return HeadBlob("tracked", out.decode("utf-8", errors="replace"))
+
+
+# [L0] Added Or Changed Line Ranges Of The Working Copy Against HEAD (Empty On Git Failure)
+def diff_hunks(path: Path) -> tuple[tuple[int, int], ...]:
+    out, rc = _run_git(
+        path.parent, ("diff", "--no-color", "--no-ext-diff", "-U0", "HEAD", "--", path.name)
+    )
+    if out is None or rc != 0:
+        return ()
+    spans = (_hunk_span(line) for line in out.decode("utf-8", errors="replace").splitlines())
+    return tuple(span for span in spans if span is not None)
+
+
+# [L1] Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
+def _git_root(probe_dir: Path) -> Path | None:
+    out, rc = _run_git(probe_dir, ("rev-parse", "--show-toplevel"))
+    if out is None or rc != 0:
+        return None
+    return Path(out.decode("utf-8", errors="replace").rstrip("\r\n")).resolve()
+
+
+# [L1] Posix Path Of A File Relative To The Repository Root (None If Outside It)
+def _repo_relative_posix(git_root: Path, path: Path) -> str | None:
+    try:
+        return path.resolve().relative_to(git_root).as_posix()
+    except ValueError:
+        return None
+
+
+# [L1] Whether HEAD Names A Commit (False On An Unborn Branch)
+def _has_head(git_root: Path) -> bool:
+    _, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", "HEAD"))
+    return rc == 0
+
+
+# [L1] New-Side Line Span Of One Hunk Header (None If Not A Hunk Or A Pure Deletion)
+def _hunk_span(line: str) -> tuple[int, int] | None:
+    match = _HUNK_HEADER.match(line)
+    if match is None:
+        return None
+    start = int(match.group(1))
+    count = int(match.group(2)) if match.group(2) is not None else 1
+    if count == 0:
+        return None
+    return (start, start + count - 1)
 
 
 # [L1] Relative Paths Changed Against The Ref (None With A Message On Failure)

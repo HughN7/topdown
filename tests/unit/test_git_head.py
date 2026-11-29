@@ -1,0 +1,84 @@
+"""HEAD blob and working-copy diff hunk helpers in `topdown/shell/git.py` (Task 1.1)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tests.conformance.test_conformance import GIT_IDENTITY
+from topdown.shell.git import diff_hunks, head_blob
+
+FIVE_LINES = "one\ntwo\nthree\nfour\nfive\n"
+
+
+class TestHeadBlob(unittest.TestCase):
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.repo = Path(temp_dir.name)
+        # Temp dirs must never resolve to an enclosing repo.
+        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
+        ceiling.start()
+        self.addCleanup(ceiling.stop)
+
+    def _git(self, *git_args: str) -> None:
+        subprocess.run(
+            ["git", *GIT_IDENTITY, *git_args],
+            cwd=str(self.repo),
+            check=True,
+            capture_output=True,
+        )
+
+    def _write(self, rel_name: str, content: str) -> Path:
+        path = self.repo / rel_name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode("utf-8"))
+        return path
+
+    def _init_with_commit(self, rel_name: str, content: str) -> Path:
+        self._git("init")
+        path = self._write(rel_name, content)
+        self._git("add", rel_name)
+        self._git("commit", "-m", "init")
+        return path
+
+    def test_tracked_returns_head_text(self) -> None:
+        path = self._init_with_commit("mod.py", FIVE_LINES)
+        path.write_bytes(b"edited working copy\n")
+        blob = head_blob(path)
+        self.assertEqual(blob.status, "tracked")
+        self.assertEqual(blob.text, FIVE_LINES)
+
+    def test_tracked_in_subdirectory_returns_head_text(self) -> None:
+        path = self._init_with_commit("pkg/inner.py", "inner = 1\n")
+        self.assertEqual(head_blob(path).status, "tracked")
+        self.assertEqual(head_blob(path).text, "inner = 1\n")
+
+    def test_untracked_status(self) -> None:
+        self._init_with_commit("base.txt", "base\n")
+        path = self._write("new.py", "print('new')\n")
+        blob = head_blob(path)
+        self.assertEqual(blob.status, "untracked")
+        self.assertEqual(blob.text, "")
+
+    def test_no_head_status(self) -> None:
+        self._git("init")
+        path = self._write("first.py", "x = 1\n")
+        self.assertEqual(head_blob(path).status, "no-head")
+
+    def test_not_git_status(self) -> None:
+        path = self._write("loose.py", "x = 1\n")
+        self.assertEqual(head_blob(path).status, "not-git")
+
+    def test_diff_hunks_changed_lines(self) -> None:
+        path = self._init_with_commit("five.txt", FIVE_LINES)
+        path.write_bytes("one\ntwo\nCHANGED\nfour\nfive\n".encode("utf-8"))
+        self.assertEqual(diff_hunks(path), ((3, 3),))
+
+    def test_diff_hunks_outside_git_is_empty(self) -> None:
+        path = self._write("loose.txt", "a\n")
+        self.assertEqual(diff_hunks(path), ())
