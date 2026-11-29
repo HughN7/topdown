@@ -97,6 +97,43 @@ class SingleUseTinyTests(unittest.TestCase):
         )
         self.assertEqual(llm01_hits(source, "src/r.py"), [(5, "single-use-tiny")])
 
+    def test_ui_element_returning_helpers_not_flagged(self) -> None:
+        cases = {
+            "swift": (
+                "src/a.swift",
+                src(
+                    "struct Screen {",
+                    "    var body: some View { row(1) }",
+                    '    private func row(_ item: Int) -> some View { Text("x").padding() }',
+                    "}",
+                ),
+            ),
+            "rust": (
+                "src/a.rs",
+                src(
+                    "fn render(cx: i32) -> i32 { let item = render_item(cx); item.len() }",
+                    "fn render_item(cx: i32) -> impl IntoElement { div().child(cx) }",
+                ),
+            ),
+            "tsx": (
+                "src/a.tsx",
+                src(
+                    "export function Screen(): JSX.Element { return renderRow(1); }",
+                    "function renderRow(item: number): JSX.Element { return <b>{item}</b>; }",
+                ),
+            ),
+        }
+        for language, (path, source) in cases.items():
+            with self.subTest(language=language):
+                self.assertEqual(llm01_hits(source, path), [])
+
+    def test_non_ui_return_still_flagged_in_rust(self) -> None:
+        source = src(
+            "fn render(cx: i32) -> i32 { let item = build(cx); item.len() }",
+            'fn build(cx: i32) -> String { format!("{cx}") }',
+        )
+        self.assertEqual(llm01_hits(source, "src/a.rs"), [(2, "single-use-tiny")])
+
     def test_two_callers_ok(self) -> None:
         source = src(
             "def render(value):",

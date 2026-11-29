@@ -1,3 +1,4 @@
+# ruff: noqa: E501 -- one-line source snippets are the data; wrapping them would hide the shape
 """LLM-06/dead-param: a named parameter that its function body never reads (warn)."""
 
 from __future__ import annotations
@@ -114,7 +115,7 @@ class DeadParamTests(unittest.TestCase):
 
     def test_swift_declared_conformance_exempts_protocol_witnesses(self) -> None:
         source = (
-            "struct Bold: ViewModifier {\n    func body(content: Content) -> some View { Text(\"x\") }\n}\n"
+            'struct Bold: ViewModifier {\n    func body(content: Content) -> some View { Text("x") }\n}\n'
             "struct Key: PreferenceKey {\n    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = 1 }\n}\n"
             "struct Wrapper: UIViewRepresentable {\n    func makeUIView(context: Context) -> UITextField { UITextField() }\n}\n"
             "final class Coordinator: NSObject, UITextFieldDelegate {\n"

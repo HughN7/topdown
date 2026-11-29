@@ -51,6 +51,7 @@ _OUT_OF_QUIET_FALLBACK = {
     language: _QUIET_FALLBACK_SCOPE for language in ("c", "go", "rust", "zig")
 }
 
+
 # Table ("module.NAME") -> language -> reason the construct does not exist there.
 def _out_of_swift_io(reason: str) -> dict[str, str]:
     others = ("python", "typescript", "tsx", "javascript", "rust", "go", "c", "zig")
@@ -215,9 +216,15 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
         "c": "C macros expand before parsing, so a macro use is an ordinary call_expression",
         "zig": "Zig has no macro invocation; builtins such as @import are builtin_function nodes",
     },
-    "io_calls.NO_ARGUMENT_ONLY_NAMES": _out_of_swift_io("no name is I/O only in its no-argument form"),
-    "io_calls.ARGUMENT_NODES": _out_of_swift_io("no no-argument-only name needs its arguments told apart"),
-    "io_calls.PROPERTY_READ_NODES": _out_of_swift_io("no I/O name is spelled as a bare member access"),
+    "io_calls.NO_ARGUMENT_ONLY_NAMES": _out_of_swift_io(
+        "no name is I/O only in its no-argument form"
+    ),
+    "io_calls.ARGUMENT_NODES": _out_of_swift_io(
+        "no no-argument-only name needs its arguments told apart"
+    ),
+    "io_calls.PROPERTY_READ_NODES": _out_of_swift_io(
+        "no I/O name is spelled as a bare member access"
+    ),
     "io_calls.NEW_CALL_NODES": {
         "python": "Python has no `new` keyword; instantiation is a plain call",
         "rust": "Rust constructs with a path call such as Type::new(), not a `new` expression",

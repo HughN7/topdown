@@ -12,7 +12,8 @@ from topdown.core.ts_node import TreeSitterNode
 
 NARRATION_PATTERN = re.compile(
     r"^(?:now (?:uses|calls|returns|takes|handles|reads|writes|runs|checks|emits|passes"
-    r"|supports|accepts|skips|ignores|only)\b|added |changed to |changed \S.* to |previously(?![-\w])"
+    r"|supports|accepts|skips|ignores|only)\b|added |changed to |changed \S.* to "
+    r"|previously(?![-\w])"
     r"|no longer (?!than\b)|as requested|updated to|new:|fix for the above)",
     re.IGNORECASE,
 )

@@ -59,7 +59,9 @@ class EditNarrationTests(unittest.TestCase):
         for comment in ("# previously this retried", "# no longer retries on timeout"):
             with self.subTest(comment=comment):
                 source = f"{comment}\ndef lookup(alpha):\n    return alpha\n"
-                self.assertEqual([entry.line for entry in narration_findings(source, "mod.py")], [1])
+                self.assertEqual(
+                    [entry.line for entry in narration_findings(source, "mod.py")], [1]
+                )
 
     def test_changed_x_to_y_flagged(self) -> None:
         source = "# changed x to y\ndef lookup(alpha):\n    return alpha\n"

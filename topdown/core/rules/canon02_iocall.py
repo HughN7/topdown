@@ -92,11 +92,10 @@ def _matched_callee(
 # [L3] Whether A Call Passes Any Argument (Only The No-Argument Form Of Some Names Is I/O)
 def _has_arguments(block: ParsedBlock, node: TreeSitterNode) -> bool:
     kinds = ARGUMENT_NODES.get(block.spec.name, frozenset())
-    return any(
-        child.type in kinds and child.named_child_count
-        for suffix in node.named_children
-        for child in (suffix, *suffix.named_children)
-    )
+    holders: list[TreeSitterNode] = []
+    for suffix in node.named_children:
+        holders.extend((suffix, *suffix.named_children))
+    return any(child.type in kinds and child.named_child_count for child in holders)
 
 
 # [L3] `new Date()` With No Arguments Reads The Clock; Any Argument Makes It A Pure Value

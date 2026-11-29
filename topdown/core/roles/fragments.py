@@ -13,6 +13,7 @@ from types import MappingProxyType
 _SCRIPT_RETURN = frozenset({"expression_statement", "return_statement"})
 _EXPRESSION_RETURN = frozenset({"expression_statement", "return_expression"})
 _NONE: frozenset[str] = frozenset()
+_JSX_ELEMENTS = ("JSX.Element", "ReactNode", "React.ReactElement", "ReactElement")
 
 # Role FORWARD_WRAPPERS: statement nodes whose single significant child is the forwarded call.
 FORWARD_WRAPPERS: Mapping[str, frozenset[str]] = MappingProxyType(
@@ -117,6 +118,22 @@ PARAMETER_CONTAINERS: Mapping[str, frozenset[str]] = MappingProxyType(
         "swift": _NONE,
         "c": _NONE,
         "zig": frozenset({"parameters"}),
+    }
+)
+
+# Role UI_ELEMENT_RETURN_TYPES: return types of a function that builds one piece of UI. Extracting
+# a view piece into a single-use helper is the idiom there, so such a helper is not a fragment.
+UI_ELEMENT_RETURN_TYPES: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "python": (),
+        "typescript": _JSX_ELEMENTS,
+        "tsx": _JSX_ELEMENTS,
+        "javascript": _JSX_ELEMENTS,
+        "rust": ("impl IntoElement", "impl Element", "AnyElement"),
+        "go": (),
+        "swift": ("some View", "AnyView", "some Scene"),
+        "c": (),
+        "zig": (),
     }
 )
 

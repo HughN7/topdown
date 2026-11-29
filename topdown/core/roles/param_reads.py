@@ -21,7 +21,6 @@ from topdown.core.ir.nodes import node_text
 from topdown.core.models import ParsedBlock
 from topdown.core.ts_node import TreeSitterNode
 
-
 # `{name}` and `{name:?}` captures of a Rust format string; `{{` is an escaped brace, not a capture
 INLINE_FORMAT_ARG = re.compile(r"(?<!\{)\{([A-Za-z_]\w*)(?=[:}])")
 

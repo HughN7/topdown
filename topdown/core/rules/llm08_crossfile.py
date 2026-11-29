@@ -68,7 +68,7 @@ def _groups_by_hash(parsed_files: Sequence[ParsedFile]) -> dict[str, list[Member
     return groups
 
 
-# [L2] Each Block's Violations After Its File's Level, Rule Toggle And Waivers; Symbols Once Per File
+# [L2] Each Block's Violations After Level, Rule Toggle And Waivers; Symbols Once Per File
 def _judged(
     pending: dict[int, tuple[ParsedBlock, list[Violation]]],
     by_path: dict[str, ParsedFile],
@@ -83,9 +83,9 @@ def _judged(
         kept, used = filter_suppressed_with_hits(leveled, block)
         kept_by_path.setdefault(path, []).extend(kept)
         consumed.update((path, line) for line in used)
-    found = [
-        entry for path, kept in kept_by_path.items() for entry in attach_symbols(kept, by_path[path])
-    ]
+    found: list[Violation] = []
+    for path, kept in kept_by_path.items():
+        found.extend(attach_symbols(kept, by_path[path]))
     return CrossFileOutcome(tuple(sorted(found, key=_sort_key)), frozenset(consumed))
 
 
