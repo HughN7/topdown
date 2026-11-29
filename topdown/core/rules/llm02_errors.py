@@ -9,6 +9,7 @@ from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.fallbacks import TRY_OPTIONAL
 from topdown.core.roles.quiet_logging import (
     EMPTY_COLLECTION_LITERALS,
+    EXIT_CODE_LITERAL,
     LITERAL_KEYWORDS,
     LOG_CALLEE_NAMES,
     NUMBER_LITERAL,
@@ -190,13 +191,17 @@ def _is_log_call(block: ParsedBlock, text: str) -> bool:
 
 
 # [L3] Whether A Final Statement Lets Code Go On Without The Error: pass, continue, a bare return,
-# or a return of a literal (a keyword, a number, a quoted string or an empty collection)
+# or a return of a literal (a keyword, a number, a quoted string or an empty collection). Error
+# exits are no quiet tail: a positive integer return (an exit code), and any exit call such as
+# sys.exit, process.exit or exit, which is no pass, continue or return at all.
 def _is_quiet_tail(block: ParsedBlock, text: str) -> bool:
     if text in QUIET_TAIL_WORDS:
         return True
     if RETURN_WORD.match(text) is None:
         return False
     value = text.removeprefix("return").strip()
+    if EXIT_CODE_LITERAL.fullmatch(value) is not None:
+        return False
     literals = LITERAL_KEYWORDS.get(block.spec.name, frozenset())
     return (
         value == ""

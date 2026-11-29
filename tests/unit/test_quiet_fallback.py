@@ -84,6 +84,21 @@ class QuietFallbackTests(unittest.TestCase):
         kept = head + "        return read_default(path)\n"
         self.assertEqual(quiet_lines(kept, "mod.py"), [])
 
+    def test_error_exits_not_flagged(self) -> None:
+        py_head = "def main(path):\n    try:\n        read(path)\n    except Exception as error:\n        logger.error('failed: %s', error)\n"
+        ts_head = "export function main(path: string): number {\n  try {\n    read(path);\n  } catch (error) {\n    console.error(error);\n"
+        exits = {
+            "python exit code": (py_head + "        return 1\n", "mod.py"),
+            "python sys.exit": (py_head + "        sys.exit(2)\n", "mod.py"),
+            "python exit": (py_head + "        exit(1)\n", "mod.py"),
+            "ts exit code": (ts_head + "    return 2;\n  }\n}\n", "mod.ts"),
+            "ts process.exit": (ts_head + "    process.exit(1);\n  }\n}\n", "mod.ts"),
+        }
+        for label, (source, path) in exits.items():
+            with self.subTest(exit=label):
+                self.assertEqual(quiet_lines(source, path), [])
+        self.assertEqual(quiet_lines(py_head + "        return 0\n", "mod.py"), [4])
+
     def test_no_logging_not_flagged(self) -> None:
         typed_default = "def load(path):\n    try:\n        return read(path)\n    except ValueError:\n        return compute()\n"
         bare_continue = "def load(paths):\n    for path in paths:\n        try:\n            read(path)\n        except Exception:\n            continue\n"

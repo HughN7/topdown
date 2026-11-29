@@ -45,5 +45,7 @@ LITERAL_KEYWORDS: Mapping[str, frozenset[str]] = MappingProxyType(
 )
 # LITERAL, shared spellings: a number (`-1`, `0x1F`, `1_000`), a quoted string, an empty collection.
 NUMBER_LITERAL = re.compile(r"-?\d[\w.]*")
+# EXIT_CODE: a positive integer return is a CLI exit code, an error exit and not a quiet fallback.
+EXIT_CODE_LITERAL = re.compile(r"[1-9]\d*")
 QUOTED_LITERAL = re.compile(r"\"[^\"\\]*\"|'[^'\\]*'")
 EMPTY_COLLECTION_LITERALS = frozenset({"[]", "{}", "()"})
