@@ -22,11 +22,14 @@ from topdown.shell.init_scan import (
     scan_repo_layout,
 )
 from topdown.shell.init_toml import (
+    EXISTS_STATUS,
     StarterSettings,
     apply_starter_toml,
+    apply_tier_tags_file,
     build_init_manifest,
     build_starter_toml,
     format_init_text,
+    tier_tags_toml_error,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
@@ -100,9 +103,7 @@ def run_init(options: InitOptions) -> int:
     if options.interactive or (is_interactive_tty() and not options.as_json):
         return _finish_init(run_init_interactive_mode(plan), options, root_dir)
     toml_path = root_dir / "topdown.toml"
-    toml_status = apply_starter_toml(
-        toml_path, build_starter_toml(plan.settings), dry_run=options.dry_run, force=options.force
-    )
+    toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
     manifest = build_init_manifest(scan, toml_status, plan.settings)
     print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
     return _finish_init(0, options, root_dir)
@@ -156,11 +157,8 @@ def run_init_apply_mode(plan: InitPlan) -> int:
 # [L2] Write topdown.toml And (Optionally) The Managed Agents Block; Returns Their Statuses
 def _write_apply_files(plan: InitPlan, block: str, *, write_agents: bool) -> tuple[str, str]:
     options = plan.options
-    toml_status = apply_starter_toml(
-        plan.scan.root_dir / "topdown.toml",
-        build_starter_toml(plan.settings),
-        dry_run=options.dry_run,
-        force=options.force,
+    toml_status = write_config_file(
+        options, plan.scan.root_dir / "topdown.toml", build_starter_toml(plan.settings)
     )
     if not write_agents:
         return toml_status, "skipped"
@@ -209,9 +207,7 @@ def run_init_interactive_mode(plan: InitPlan) -> int:
     plan = replace(plan, settings=settings)
     block, packs = build_repo_managed_block(plan)
     toml_path = plan.scan.root_dir / "topdown.toml"
-    toml_status = apply_starter_toml(
-        toml_path, build_starter_toml(settings), dry_run=options.dry_run, force=options.force
-    )
+    toml_status = write_config_file(options, toml_path, build_starter_toml(settings))
     print(format_init_text(build_init_manifest(plan.scan, toml_status, settings)))
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
@@ -361,3 +357,15 @@ def setup_options_for(plan: InitPlan) -> SetupOptions:
 # [L3] True When At Least One Of Hooks Or Skills Will Be Installed
 def _installs_anything(options: InitOptions) -> bool:
     return options.install_hooks or options.install_skills
+
+
+# [L3] Starter Config Write; An Existing File Is Kept, Except An Explicit Tier-Tag Flag Edits It
+def write_config_file(options: InitOptions, toml_path: Path, content: str) -> str:
+    status = apply_starter_toml(toml_path, content, dry_run=options.dry_run, force=options.force)
+    if status != EXISTS_STATUS or options.tier_tags is None:
+        return status
+    refusal = tier_tags_toml_error(toml_path)
+    if refusal is not None:
+        return f"exists (kept; require_tier_tags not changed: {refusal})"
+    edited = apply_tier_tags_file(toml_path, enabled=options.tier_tags, dry_run=options.dry_run)
+    return f"exists (kept; require_tier_tags = {str(options.tier_tags).lower()}: {edited})"

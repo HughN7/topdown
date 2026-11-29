@@ -12,6 +12,11 @@ class LevelProposalTests(unittest.TestCase):
         proposed = propose_levels({"CANON-01/order": 10}, 1.0, has_plain_todos=False)
         self.assertEqual(proposed, {"CANON-01/order": "warn"})
 
+    def test_tier_tag_rule_is_never_proposed(self) -> None:
+        counts = {"CANON-01/tier-tag": 960, "CANON-01/order": 10}
+        proposed = propose_levels(counts, 1.0, has_plain_todos=False)
+        self.assertEqual(proposed, {"CANON-01/order": "warn"})
+
     def test_sparse_rule_untouched(self) -> None:
         proposed = propose_levels({"CANON-01/order": 4}, 1.0, has_plain_todos=False)
         self.assertEqual(proposed, {})
