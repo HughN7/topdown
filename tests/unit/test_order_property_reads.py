@@ -111,6 +111,60 @@ PYTHON_RUNNER = (
     "    def run(self):\n"
     "        return self._helper()\n"
 )
+SWIFT_THREE = (
+    "final class Bag {\n"
+    "    func count() -> Int {\n"
+    "        let a = 1\n"
+    "        return a\n"
+    "    }\n"
+    "\n"
+    "    func label(_ p: String) -> String {\n"
+    "        return p + String(count())\n"
+    "    }\n"
+    "}\n"
+)
+SWIFT_FOUR = (
+    "final class Bag {\n"
+    "    func count() -> Int {\n"
+    "        let a = 1\n"
+    "        let b = a + 1\n"
+    "        return b\n"
+    "    }\n"
+    "\n"
+    "    func label(_ p: String) -> String {\n"
+    "        return p + String(count())\n"
+    "    }\n"
+    "}\n"
+)
+RUST_THREE = (
+    "struct Cart { items: Vec<u32> }\n"
+    "\n"
+    "impl Cart {\n"
+    "    fn is_empty(&self) -> bool {\n"
+    "        let n = self.items.len();\n"
+    "        n == 0\n"
+    "    }\n"
+    "\n"
+    "    pub fn title(&self) -> String {\n"
+    '        if self.is_empty() { "empty".into() } else { "pay".into() }\n'
+    "    }\n"
+    "}\n"
+)
+RUST_FOUR = (
+    "struct Cart { items: Vec<u32> }\n"
+    "\n"
+    "impl Cart {\n"
+    "    fn is_empty(&self) -> bool {\n"
+    "        let n = self.items.len();\n"
+    "        let m = n;\n"
+    "        m == 0\n"
+    "    }\n"
+    "\n"
+    "    pub fn title(&self) -> String {\n"
+    '        if self.is_empty() { "empty".into() } else { "pay".into() }\n'
+    "    }\n"
+    "}\n"
+)
 
 
 # [L0] Order Messages For One Source, Using The Default Config (Order Category Only)
@@ -152,6 +206,26 @@ class PropertyReadTests(unittest.TestCase):
 
     def test_python_short_method_still_ordered(self) -> None:
         self.assertEqual(len(order_findings(PYTHON_RUNNER, "run.py")), 1)
+
+    def test_accessor_at_three_line_boundary(self) -> None:
+        # Three body code lines (two statements and the closing brace) is still exempt;
+        # one more statement (four lines) is an ordinary call edge again.
+        self.assertEqual(order_findings(SWIFT_THREE, "Bag.swift"), [])
+        self.assertEqual(order_findings(RUST_THREE, "src/cart.rs"), [])
+        self.assertEqual(
+            order_findings(SWIFT_FOUR, "Bag.swift"),
+            [
+                "'label' calls 'count' defined above it (line 2) "
+                "-> move 'count' below 'label' for top-down order."
+            ],
+        )
+        self.assertEqual(
+            order_findings(RUST_FOUR, "src/cart.rs"),
+            [
+                "'title' calls 'is_empty' defined above it (line 4) "
+                "-> move 'is_empty' below 'title' for top-down order."
+            ],
+        )
 
 
 class PropertyReadLanguageTests(unittest.TestCase):
