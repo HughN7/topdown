@@ -6,6 +6,7 @@ import unittest
 
 from topdown.core import models, rule_table
 from topdown.core.rule_table import ROWS_BY_KEY, RULE_CATEGORIES, RULE_IDS, RULE_TABLE, RuleRow
+from topdown.core.rules import registry
 
 WAVE6_CATEGORIES = frozenset(
     {
@@ -122,6 +123,18 @@ class RuleTableKeyTests(unittest.TestCase):
     def test_rule_ids_are_row_rules_plus_bare_ids(self) -> None:
         self.assertEqual(RULE_IDS, WAVE6_IDS)
         self.assertEqual(RULE_IDS, {row.rule for row in RULE_TABLE} | {"CANON-01", "CANON-05"})
+
+    def test_registry_matches_table(self) -> None:
+        registered = {rule.spec.key for rule in (*registry.BLOCK_RULES, *registry.FILE_RULES)}
+        # Emitted outside the registry: CANON-08 waiver checks and the CANON-01 multi-tag source.
+        emitted_outside_registry = {
+            "CANON-08/missing-reason",
+            "CANON-08/stale-waiver",
+            "CANON-01/tier-tag",
+        }
+        self.assertEqual(registered | emitted_outside_registry, RULE_CATEGORIES)
+        for row in RULE_TABLE:
+            self.assertEqual(not row.promotable, row.key.endswith("-target"), row.key)
 
     def test_models_derive_from_table(self) -> None:
         self.assertIs(models.VALID_RULE_CATEGORIES, rule_table.RULE_CATEGORIES)
