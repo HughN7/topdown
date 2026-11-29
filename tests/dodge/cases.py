@@ -76,9 +76,9 @@ class Case(NamedTuple):
 def all_cases() -> list[Case]:
     from .cases_comprehension import comprehension_cases
     from .cases_hygiene import hygiene_cases
+    from .cases_iocall import iocall_cases
     from .cases_narration import narration_cases
     from .cases_recursion import recursion_cases
-    from .cases_iocall import iocall_cases
     from .cases_shape import shape_cases, size_and_order_cases
     from .cases_types import arity_cases, escape_cases, tuple_and_laundering_cases
 

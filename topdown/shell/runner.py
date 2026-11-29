@@ -13,6 +13,7 @@ from topdown.core.config_overrides import config_for_path
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.parser_loader import GrammarFacts
 from topdown.core.models import ParsedFile, Violation
+from topdown.core.rules.llm08_crossfile import duplicate_function_outcome
 from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.core.specs import SVELTE_PARTIAL_SCOPE, is_svelte_path
 from topdown.shell.discovery import (
@@ -227,7 +228,19 @@ def evaluate_session(session: ScanSession) -> tuple[Violation, ...]:
     for parsed in session.parsed:
         config = config_for_path(session.config, parsed.rel_posix_path)
         found.extend(evaluate_parsed_file(parsed, config))
-    return tuple(found)
+    outcome = duplicate_function_outcome(session.parsed, session.config)
+    return (*_without_consumed_stale(found, outcome.consumed_waivers), *outcome.violations)
+
+
+# [L3] Drop Stale-Waiver Findings For Directives A Cross-File Finding Consumed
+def _without_consumed_stale(
+    found: Sequence[Violation], consumed: frozenset[tuple[str, int]]
+) -> list[Violation]:
+    return [
+        entry
+        for entry in found
+        if not (entry.category == "stale-waiver" and (entry.path, entry.line) in consumed)
+    ]
 
 
 # [L2] Load topdown.toml (Explicit Path Or Nearest Ancestor); root_posix Is The Governing Root

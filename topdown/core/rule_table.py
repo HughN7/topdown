@@ -417,6 +417,15 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         scope="callee names from lang_adapters.io_calls; calls only, not attribute reads",
         languages=ALL_LANGUAGES,
     ),
+    RuleRow(
+        "LLM-08/duplicate-function",
+        "warn",
+        "partial",
+        "Function of 6+ statements whose alpha-renamed shape matches one in another file; "
+        "check and stop only, never the per-edit hook.",
+        scope="cross-file, top-level functions, exact shape; project calls stay named",
+        languages=ALL_LANGUAGES,
+    ),
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
