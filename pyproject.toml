@@ -24,10 +24,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-zig = ["tree-sitter-language-pack>=0.7.0"]
+zig = ["tree-sitter-language-pack>=1.25.0"]
 dev = [
     "ruff>=0.9.0",
-    "tree-sitter-language-pack>=0.7.0",
+    "tree-sitter-language-pack>=1.25.0",
 ]
 
 [project.scripts]
