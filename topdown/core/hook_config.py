@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Literal, NamedTuple, cast
 
 BlockOn = Literal["new", "touched", "all"]
 BLOCK_ON_MODES: tuple[str, ...] = ("new", "touched", "all")
@@ -15,6 +15,18 @@ class HookConfig:
     block_on: BlockOn = "new"
     budget_ms: int = DEFAULT_BUDGET_MS
     log: bool = True
+
+
+class Deadline(NamedTuple):
+    """A hook time budget: the monotonic clock reading at start and the allowance in seconds."""
+
+    start: float
+    budget_s: float
+
+
+# [L0] Whether The Budget Is Spent At `now` (Pure: The Shell Reads The Clock)
+def expired(deadline: Deadline, now: float) -> bool:
+    return now - deadline.start >= deadline.budget_s
 
 
 # [L0] Read The [hook] Table (absent keeps the defaults; each bad key yields one error string)

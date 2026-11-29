@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from time import monotonic
 
 from topdown.core.config import TopdownConfig
+from topdown.core.hook_config import Deadline, expired
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.unit_symbols import unit_spans
 from topdown.core.models import ParsedFile, Violation
@@ -21,6 +23,11 @@ from topdown.shell.grammar_probe import probe_grammar_facts
 
 BOUNDARY_RULE = "CANON-02"
 NOT_GIT_NOTICE = "Topdown hook: {name} is not in a git repository; blocking on all findings."
+HEAD_PHASE = "HEAD comparison"
+DEGRADED_NOTICE = (
+    "could not check {path}: time budget exceeded; skipped: {phase}. "
+    "Findings below are not proven new."
+)
 HeadState = tuple[tuple[Violation, ...], dict[str, str]]
 
 
@@ -33,6 +40,7 @@ def judge_edit(
     *,
     block_rules: Sequence[BlockRule | PlainBlockRule] | None = None,
     file_rules: Sequence[FileRule] | None = None,
+    deadline: Deadline | None = None,
 ) -> HookVerdict:
     gated = tuple(gate_violations(current, config))
     if config.hook.block_on == "all":
@@ -41,6 +49,8 @@ def judge_edit(
     if blob.status == "not-git":
         notices = (NOT_GIT_NOTICE.format(name=target.name),) if gated else ()
         return _verdict(gated, 0, notices)
+    if _budget_spent(deadline):
+        return _head_skipped_verdict(gated, target)
     head_found, head_prints = _head_state(
         blob, parsed, config, block_rules=block_rules, file_rules=file_rules
     )
@@ -53,6 +63,23 @@ def judge_edit(
     if config.hook.block_on == "touched":
         reported = _union_in_order(gated, reported, _touched(target, parsed, gated))
     return _verdict(reported, len(gated) - len(reported), ())
+
+
+# [L1] Whether The Time Budget Is Spent Now (No Deadline Means No Budget)
+def _budget_spent(deadline: Deadline | None) -> bool:
+    return deadline is not None and expired(deadline, monotonic())
+
+
+# [L2] Budget Spent Before HEAD Comparison: Every Finding Is Context, The File Named Unchecked
+def _head_skipped_verdict(gated: Sequence[Violation], target: Path) -> HookVerdict:
+    notice = DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE)
+    return HookVerdict(
+        blocking=(),
+        context=tuple(gated),
+        notices=(notice,),
+        preexisting=0,
+        skipped=(HEAD_PHASE,),
+    )
 
 
 # [L1] Findings In Units Whose Span Meets A Changed Hunk (A Deletion Anchors At Its Point)
