@@ -19,12 +19,17 @@ not the author's to change, so they are not flagged. Free functions with `Any` s
 Exempt by shape: a printf-style variadic (`format string, args ...any`, `*args: Any`,
 `...args: any[]` after a `format` parameter); stdlib-mandated method names (Go `As(any)`,
 TypeScript `toJSON`, Swift `application(_:...)` in a class; role STDLIB_MANDATED_METHODS).
+Metatypes are not erasure: Swift `Any.Type` and `any P.Type` name a type object (role
+METATYPE_SUFFIX). A Swift function that opens one of its `Any` parameters in its body (`as?`,
+`as!`, `Mirror(reflecting:)`, `type(of:)`; role ANY_OPENER_CALLS) is an existential-opening helper:
+a review candidate, so it warns once for its signature.
 """
 
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.arity_escape import ANY_OPENER_CALLS, METATYPE_SUFFIXES
 from topdown.core.roles.imposed_signatures import (
     Imposition,
     imposition_of,
@@ -63,21 +68,77 @@ ADVICE = (
 def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
-    typed = [
-        (entry.name, type_node, imposition_of(block, entry.node) is Imposition.UNRESOLVED)
-        for entry in block_functions(block)
-        if not _is_exempt_function(block, entry)
-        for type_node in _signature_types(block, entry.node)
-    ]
-    snippets = [
-        (name, node, guessed, _escape_snippet(block, node)) for name, node, guessed in typed
-    ]
-    found = tuple(
-        _violation(block, node, name=name, snippet=snippet, guessed=guessed)
-        for name, node, guessed, snippet in snippets
-        if snippet
-    )
-    return RuleOutcome(found, frozenset())
+    found: list[Violation] = []
+    for entry in block_functions(block):
+        if _is_exempt_function(block, entry):
+            continue
+        opens = _opens_erased_param(block, entry.node)
+        guessed = opens or imposition_of(block, entry.node) is Imposition.UNRESOLVED
+        findings = [
+            _violation(block, node, name=entry.name, snippet=snippet, guessed=guessed)
+            for node in _signature_types(block, entry.node)
+            if (snippet := _escape_snippet(block, node))
+        ]
+        # An existential-opening helper is one review finding for its signature, not one per param
+        found.extend(findings[:1] if opens else findings)
+    return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] Whether A Swift Function Opens One Of Its Bare `Any`/`AnyObject` Parameters In Its Body
+def _opens_erased_param(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    body = fn_node.child_by_field_name("body")
+    if block.spec.name != "swift" or body is None:
+        return False
+    return bool(_bare_erased_names(block, fn_node) & _opened_names(block, body))
+
+
+# [L2] Internal Names Of The Swift Parameters Declared As Bare `Any` Or `AnyObject`
+def _bare_erased_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[str]:
+    names: set[str] = set()
+    for param in fn_node.named_children:
+        name = param.child_by_field_name("name") if param.type == "parameter" else None
+        declared = [kid for kid in param.named_children if kid.type != "simple_identifier"]
+        if name is not None and declared and text_of(block, declared[-1]) in SWIFT_ERASED_TYPES:
+            names.add(text_of(block, name))
+    return names
+
+
+# [L2] Bare Names The Body Opens: a cast operand (`x as? T`) or an ANY_OPENER_CALLS argument
+def _opened_names(block: ParsedBlock, body: TreeSitterNode) -> set[str]:
+    names: set[str] = set()
+    for node in iter_nodes(body):
+        if node.type == "as_expression":
+            names |= _cast_operand(block, node)
+        elif node.type == "call_expression":
+            names |= _opener_operands(block, node)
+    return names
+
+
+# [L3] Bare-Name Operand Of A Conditional Or Forced Cast (`value as? any Equatable` gives value)
+def _cast_operand(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
+    operator = next((kid for kid in node.children if kid.type == "as_operator"), None)
+    operand = node.child_by_field_name("expr")
+    if operator is None or operand is None or operand.type != "simple_identifier":
+        return set()
+    return {text_of(block, operand)} if text_of(block, operator) in {"as?", "as!"} else set()
+
+
+# [L3] Bare-Name Arguments An ANY_OPENER_CALLS Call Reads (`Mirror(reflecting: x)` gives x)
+def _opener_operands(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
+    labels = ANY_OPENER_CALLS.get(block.spec.name, {})
+    callee = node.named_children[0] if node.named_children else None
+    if callee is None or callee.type != "simple_identifier" or text_of(block, callee) not in labels:
+        return set()
+    wanted = labels[text_of(block, callee)]
+    names: set[str] = set()
+    for argument in iter_nodes(node):
+        label = argument.child_by_field_name("name") if argument.type == "value_argument" else None
+        value = argument.child_by_field_name("value") if label is not None else None
+        if value is None or value.type != "simple_identifier":
+            continue
+        if text_of(block, label).rstrip(":") == wanted:
+            names.add(text_of(block, value))
+    return names
 
 
 # [L2] Whether A Function's Signature Is Not The Author's To Change: supertype-imposed,
@@ -233,13 +294,25 @@ def _is_go_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
 
 
 # [L2] Swift: Any or AnyObject as a type (bare, `[Any]`, `Array<Any>`), or the value of a
-# `[K: Any]` dictionary (the dictionary is the reported construct, as before)
+# `[K: Any]` dictionary (the dictionary is the reported construct, as before); a metatype is not
 def _is_swift_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "dictionary_type":
         return bool(node.named_children) and (
             text_of(block, node.named_children[-1]) in SWIFT_ERASED_TYPES
         )
-    return node.type == "type_identifier" and text_of(block, node) in SWIFT_ERASED_TYPES
+    if node.type != "type_identifier" or text_of(block, node) not in SWIFT_ERASED_TYPES:
+        return False
+    return not _is_metatype_head(block, node)
+
+
+# [L3] Whether A Type Identifier Heads A Metatype Spelling (`Any` in `Any.Type`, METATYPE_SUFFIX):
+# the name then denotes a type object, which is not a value of the erased type
+def _is_metatype_head(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    parent = node.parent
+    if parent is None or parent.type != "user_type":
+        return False
+    spelled = "".join(text_of(block, parent).split())
+    return any(spelled.endswith(suffix) for suffix in METATYPE_SUFFIXES.get(block.spec.name, ()))
 
 
 # [L2] Rust: a `dyn Any` trait object (`&dyn Any`, `Box<dyn Any + Send>`, `Arc<dyn std::any::Any>`)

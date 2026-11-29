@@ -9,6 +9,7 @@ from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.ir.zig_nodes import zig_is_type_parameter, zig_parameters
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
+from topdown.core.roles.arity_escape import CALLER_CONTEXT_PARAM
 from topdown.core.rules.canon03_walk import text_of
 from topdown.core.ts_node import TreeSitterNode
 
@@ -16,6 +17,8 @@ MAX_AMBIENT_FREE = 2
 PY_KEYWORD_STARTERS = frozenset({"keyword_separator", "list_splat_pattern"})
 RECEIVER_NAMES = frozenset({"self", "cls", "this"})
 NAME_PATTERN = re.compile(r"\s*(?:mut\s+|ref\s+)?([A-Za-z_]\w*)")
+CALLER_DEFAULT_PATTERN = re.compile(r"\s*=\s*(#\w+)")
+CALLER_DEFAULT_WINDOW = 64
 
 
 class ArityCount(NamedTuple):
@@ -65,7 +68,8 @@ def _is_void_list(block: ParsedBlock, params: list[TreeSitterNode]) -> bool:
     )
 
 
-# [L1] Drop The Receiver (Cost 0) And The First Two Ambient Parameters (Cost 0; Further Ones Count)
+# [L1] Drop The Receiver, Caller-Context Params, And The First Two Ambient Parameters (Cost 0;
+# Further Ambient Ones Count)
 def _kept_params(
     block: ParsedBlock, params: list[TreeSitterNode], ambient: frozenset[str]
 ) -> list[TreeSitterNode]:
@@ -74,8 +78,27 @@ def _kept_params(
         index for index, param in enumerate(params) if _is_receiver(param.type, index, names[index])
     }
     ambient_indexes = [index for index, name in enumerate(names) if name in ambient]
-    free = receivers | set(ambient_indexes[:MAX_AMBIENT_FREE])
+    caller_context = {
+        index for index, param in enumerate(params) if _is_caller_context(block, param)
+    }
+    free = receivers | set(ambient_indexes[:MAX_AMBIENT_FREE]) | caller_context
     return [param for index, param in enumerate(params) if index not in free]
+
+
+# [L3] Whether A Parameter Defaults To The Caller's Location (role CALLER_CONTEXT_PARAM, Swift
+# `fileID: StaticString = #fileID`): the compiler supplies it, so it is not a count the author made
+def _is_caller_context(block: ParsedBlock, param: TreeSitterNode) -> bool:
+    literals = CALLER_CONTEXT_PARAM.get(block.spec.name, frozenset())
+    if not literals:
+        return False
+    default = param.child_by_field_name("default_value")
+    if default is not None:
+        return text_of(block, default).strip() in literals
+    # tree-sitter-swift can leave `= #file` beside a parameter (on the function node) when a
+    # preceding attribute misparses; the source spelling still follows the parameter
+    following = block.source_bytes[param.end_byte : param.end_byte + CALLER_DEFAULT_WINDOW]
+    match = CALLER_DEFAULT_PATTERN.match(following.decode("utf-8", "replace"))
+    return match is not None and match.group(1) in literals
 
 
 # [L3] Whether A Parameter Is The Receiver: Rust self_parameter, or a leading self/cls/this
