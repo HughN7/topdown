@@ -624,5 +624,202 @@ class EmptyCatchIntentTests(unittest.TestCase):
         self.assertEqual(_lines(source, "src/load.py", "empty-catch"), [4])
 
 
+class IntentCommentCatchTests(unittest.TestCase):
+    def test_trailing_or_leading_comment_on_a_returning_catch_states_intent(self) -> None:
+        trailing = (
+            "export async function load(dir: string): Promise<Config | undefined> {\n"
+            "  try {\n"
+            "    return JSON.parse(await readFile(dir));\n"
+            "  } catch (err) {\n"
+            "    return undefined; // Do nothing. No language pack config.\n"
+            "  }\n"
+            "}\n"
+        )
+        leading = (
+            "export function load(): number | undefined {\n"
+            "  try {\n"
+            "    return read();\n"
+            "  } catch (err) {\n"
+            "    // the cache may be cold\n"
+            "    return undefined;\n"
+            "  }\n"
+            "}\n"
+        )
+        plain = (
+            "export function load(): number | undefined {\n"
+            "  try {\n"
+            "    return read();\n"
+            "  } catch (err) {\n"
+            "    return undefined;\n"
+            "  }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(trailing, "src/nls.ts", "empty-catch"), [])
+        self.assertEqual(_lines(leading, "src/load.ts", "empty-catch"), [])
+        self.assertEqual(_lines(plain, "src/load.ts", "empty-catch"), [4])
+
+    def test_swift_trailing_comment_on_a_bare_return_catch_states_intent(self) -> None:
+        commented = (
+            "func save() {\n"
+            "    do {\n"
+            "        try work()\n"
+            "    } catch {\n"
+            "        return // best effort: the file is optional\n"
+            "    }\n"
+            "}\n"
+        )
+        plain = (
+            "func save() {\n    do {\n        try work()\n    } catch {\n        return\n    }\n}\n"
+        )
+        self.assertEqual(_lines(commented, "Sources/App/Save.swift", "empty-catch"), [])
+        self.assertEqual(_lines(plain, "Sources/App/Save.swift", "empty-catch"), [4])
+
+
+class ExpectedThrowGuardTests(unittest.TestCase):
+    def test_test_file_catch_after_a_throw_ending_the_try_is_exempt(self) -> None:
+        source = (
+            "test('returns early', async function () {\n"
+            "  try {\n"
+            "    for await (const item of iter) {\n"
+            "      assert.strictEqual(item, 1);\n"
+            "      throw new Error();\n"
+            "    }\n"
+            "  } catch (e) {\n"
+            "\n"
+            "  }\n"
+            "  assert.strictEqual(calledOnReturn, true);\n"
+            "});\n"
+        )
+        self.assertEqual(_lines(source, "src/base/test/common/async.test.ts", "empty-catch"), [])
+
+    def test_throw_guards_outside_test_files_or_not_ending_the_try_still_flag(self) -> None:
+        loop_without_throw = (
+            "test('returns early', async function () {\n"
+            "  try {\n"
+            "    for await (const item of iter) {\n"
+            "      assert.strictEqual(item, 1);\n"
+            "    }\n"
+            "  } catch (e) {}\n"
+            "});\n"
+        )
+        throw_not_last = (
+            "test('rejects', async function () {\n"
+            "  try {\n"
+            "    throw new Error();\n"
+            "    await run();\n"
+            "  } catch (e) {}\n"
+            "});\n"
+        )
+        guarded_in_library = (
+            "export async function run(): Promise<void> {\n"
+            "  try {\n"
+            "    throw new Error();\n"
+            "  } catch (e) {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(loop_without_throw, "src/run.test.ts", "empty-catch"), [6])
+        self.assertEqual(_lines(throw_not_last, "src/run.test.ts", "empty-catch"), [5])
+        self.assertEqual(_lines(guarded_in_library, "src/run.ts", "empty-catch"), [4])
+
+    def test_python_test_file_raise_guard_is_exempt(self) -> None:
+        guarded = (
+            "def test_rejects() -> None:\n"
+            "    try:\n"
+            "        run()\n"
+            '        raise AssertionError("should not get here")\n'
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        fail_free = "def test_rejects() -> None:\n    try:\n        run()\n    except Exception:\n        pass\n"
+        self.assertEqual(_lines(guarded, "tests/test_run.py", "empty-catch"), [])
+        self.assertEqual(_lines(fail_free, "tests/test_run.py", "empty-catch"), [4])
+        self.assertEqual(_lines(guarded, "src/run.py", "empty-catch"), [5])
+
+    def test_swift_test_file_throw_guard_is_exempt_outside_tests_it_flags(self) -> None:
+        guarded = (
+            "func testRejects() throws {\n"
+            "    do {\n"
+            "        try run()\n"
+            "        throw TestFailure()\n"
+            "    } catch {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(guarded, "tests/run_test.swift", "empty-catch"), [])
+        self.assertEqual(_lines(guarded, "Sources/App/Run.swift", "empty-catch"), [5])
+
+
+class RustEnvVarAndDroppedEntityTests(unittest.TestCase):
+    def test_env_var_ok_chains_are_exempt_but_other_env_fallbacks_still_flag(self) -> None:
+        source = (
+            "use std::env;\n"
+            "pub fn poll(text: &str) -> u64 {\n"
+            '    let a: u64 = std::env::var("ZED_POLL_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);\n'
+            '    let b = env::var("ZED_COOLDOWN").ok().unwrap_or_default();\n'
+            '    let c = env::var("ZED_LIMIT").unwrap_or_default();\n'
+            "    let d = text.parse::<u64>().ok().unwrap_or_default();\n"
+            "    a + b + c + d\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "default-fallback"), [5, 6])
+
+    def test_dropped_entity_update_and_read_with_fallbacks_are_exempt(self) -> None:
+        source = (
+            "pub struct Handle;\n"
+            "impl Handle {\n"
+            "    pub fn update<R>(&self, f: impl FnOnce(&mut i64) -> R) -> Result<R, String> {\n"
+            "        let mut value = 0;\n"
+            "        Ok(f(&mut value))\n"
+            "    }\n"
+            "    pub fn load(&self) -> Result<i64, String> {\n"
+            "        Ok(1)\n"
+            "    }\n"
+            "}\n"
+            "pub fn notify(handle: &Handle) -> bool {\n"
+            "    handle.update(|value| *value > 0).unwrap_or(false)\n"
+            "}\n"
+            "pub fn read(handle: &Handle) -> bool {\n"
+            "    handle.read_with(|value| *value > 0).unwrap_or(false)\n"
+            "}\n"
+            "pub fn total(handle: &Handle) -> i64 {\n"
+            "    handle.load().unwrap_or_default()\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/handle.rs", "default-fallback"), [18])
+
+
+class SwiftDecoderDefaultTests(unittest.TestCase):
+    def test_literal_defaults_in_init_from_decoder_are_exempt(self) -> None:
+        source = (
+            "public struct Settings: Decodable {\n"
+            "  public init(from decoder: Decoder) throws {\n"
+            "    let container = try decoder.container(keyedBy: CodingKeys.self)\n"
+            "    self.enableHaptics = (try? container.decode(Bool.self, forKey: .enableHaptics)) ?? true\n"
+            "    self.colorScheme = (try? container.decode(ColorScheme.self, forKey: .colorScheme)) ?? .system\n"
+            "    self.musicVolume = (try? container.decode(Float.self, forKey: .musicVolume)) ?? -1\n"
+            "    self.soundVolume = (try? container.decode(Float.self, forKey: .soundVolume)) ?? volumeDefault\n"
+            "  }\n"
+            "  public init(settings: Data) {\n"
+            "    self.enableHaptics = (try? decode(Bool.self, from: settings)) ?? true\n"
+            "  }\n"
+            "  public func reload() {\n"
+            "    self.enableHaptics = (try? container.decode(Bool.self, forKey: .enableHaptics)) ?? true\n"
+            "  }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            _lines(source, "Sources/App/Settings.swift", "default-fallback"), [7, 10, 13]
+        )
+
+    def test_discarded_awaited_task_value_is_exempt_but_other_awaited_discards_flag(self) -> None:
+        source = (
+            "func drain(task: Task<Void, Error>, client: Client) async {\n"
+            "    _ = try? await task.value\n"
+            "    _ = try? await client.put(endpoint)\n"
+            "    try? await task.value\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Drain.swift", "default-fallback"), [3, 4])
+
+
 if __name__ == "__main__":
     unittest.main()
