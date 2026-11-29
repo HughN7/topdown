@@ -97,6 +97,30 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
     "statements.FORMATTER_OPEN_CALL": _all_but("zig", "zig fmt keeps this call form on one line"),
     "statements.FUNCTION_BODY": _all_but("c", "tree-sitter-c declaration group on a body opener"),
     "statements.MACRO_ERROR_OPEN": _all_but("c", "unparsed C macro call text"),
+    "arity_escape.CALLER_CONTEXT_PARAM": {
+        "python": "Python has no caller-location parameter default; __file__ is a module global",
+        "typescript": "TypeScript has no caller-location parameter default",
+        "tsx": "TypeScript has no caller-location parameter default",
+        "javascript": "JavaScript has no caller-location parameter default",
+        "rust": "Rust caller location is #[track_caller] or Location::caller(), not a default",
+        "go": "Go has no default parameter values",
+        "c": "C has no default parameter values; __FILE__ and __LINE__ are macros",
+        "zig": "Zig has no default parameter values",
+    },
+    "arity_escape.METATYPE_SUFFIXES": {
+        "typescript": "no `.Type` spelling; typeof is a value query, not a type name",
+        "tsx": "no `.Type` spelling; typeof is a value query, not a type name",
+        "javascript": "no type annotations, so no metatype spelling",
+        "rust": "no `.Type` spelling; a type object is not written in an annotation",
+        "go": "no `.Type` spelling; reflect.Type is an ordinary struct type",
+        "c": "no `.Type` spelling in C annotations",
+        "zig": "no `.Type` spelling; a type is a comptime value of type `type`",
+    },
+    "arity_escape.ANY_OPENER_CALLS": {
+        "javascript": "no type annotations, so no Any parameter for a call to open",
+        "c": "C has no Any type to open",
+        "zig": "Zig has no Any type to open",
+    },
 }
 
 # Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Zig
@@ -104,6 +128,16 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
 SUSPECTED_GAPS: dict[str, dict[str, str]] = {
     "loop_bindings.LOOP_TARGET_FIELDS": {
         "zig": "for (xs) |item| captures bind loop-scoped names but have no entry",
+    },
+    "arity_escape.METATYPE_SUFFIXES": {
+        "python": "type[Any] is a metatype annotation, still flagged as erasure",
+    },
+    "arity_escape.ANY_OPENER_CALLS": {
+        "python": "isinstance(x, T) opens an Any value as Swift as? does; still blocks",
+        "typescript": "instanceof and typeof narrowing open an any value; still blocks",
+        "tsx": "instanceof and typeof narrowing open an any value; still blocks",
+        "rust": "downcast_ref on a dyn Any opens the value; still blocks",
+        "go": "a type assertion x.(T) or a type switch opens an any value; still blocks",
     },
 }
 

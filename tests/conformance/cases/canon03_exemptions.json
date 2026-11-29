@@ -585,6 +585,128 @@
      ]
     }
    ]
+  },
+  {
+    "id": "canon03-swift-caller-context-defaults-not-counted",
+    "description": "CANON-03/arity role CALLER_CONTEXT_PARAM: `#fileID`/`#filePath`/`#line`/`#column` defaults are not counted, so 3 real params plus 4 caller-location params pass.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/Reducer.swift": "public func forEach(\n    _ toState: WritableKeyPath<State, Child>,\n    action toAction: CaseKeyPath<Action, ChildAction>,\n    @ReducerBuilder<State, Action> element: () -> Element,\n    fileID: StaticString = #fileID,\n    filePath: StaticString = #filePath,\n    line: UInt = #line,\n    column: UInt = #column\n) {}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [],
+        "rules_exact": []
+      }
+    ]
+  },
+  {
+    "id": "canon03-swift-seven-labeled-params-still-block",
+    "description": "CANON-03/arity: seven labeled Swift params with no caller-context default still exceed the total of 6 and block.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/Configure.swift": "func configure(one: Int, two: Int, three: Int, four: Int, five: Int, six: Int, seven: Int) {}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 1,
+        "violations": [
+          {
+            "path": "src/Configure.swift",
+            "line": 1,
+            "rule": "CANON-03",
+            "category": "arity"
+          }
+        ],
+        "rules_exact": [
+          "CANON-03/arity"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "canon03-swift-metatype-params-exempt",
+    "description": "CANON-03/escape-bag role METATYPE_SUFFIX: `Any.Type`, `any P.Type`, `AnyClass` and `[Any.Type]` name type objects, not erased values.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/TypeName.swift": "func typeName(_ type: Any.Type, _ box: any Box.Type, _ cls: AnyClass) {}\nfunc types(_ all: [Any.Type]) {}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [],
+        "rules_exact": []
+      }
+    ]
+  },
+  {
+    "id": "canon03-swift-opened-any-warns",
+    "description": "CANON-03/escape-bag: a free Swift function that casts its Any parameter (`as?`) opens it, so the finding is a review candidate and warns.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/Unwrap.swift": "func unwrap(value: Any) -> Int? {\n    return value as? Int\n}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [
+          {
+            "path": "src/Unwrap.swift",
+            "line": 1,
+            "rule": "CANON-03",
+            "category": "escape-bag"
+          }
+        ],
+        "rules_exact": [
+          "CANON-03/escape-bag"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "canon03-swift-unopened-any-still-blocks",
+    "description": "CANON-03/escape-bag: a free Swift function whose Any parameter is never opened (only passed to print) still blocks.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/Load.swift": "func load(value: Any) {\n    print(value)\n}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 1,
+        "violations": [
+          {
+            "path": "src/Load.swift",
+            "line": 1,
+            "rule": "CANON-03",
+            "category": "escape-bag"
+          }
+        ],
+        "rules_exact": [
+          "CANON-03/escape-bag"
+        ]
+      }
+    ]
   }
  ]
 }
