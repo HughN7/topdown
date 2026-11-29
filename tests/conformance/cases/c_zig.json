@@ -282,6 +282,98 @@
   },
 
   {
+   "id": "zig-llm05-open-call-arguments-exempt",
+   "description": "LLM-05/line-packing: a Zig call whose arguments continue on the following lines is zig fmt's form, not packing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn clamp(value: i64) void {\n    if (value < 0) emit(\n        value,\n    );\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "c-llm05-open-call-arguments-flagged",
+   "description": "LLM-05/line-packing: an inline C guard whose call continues onto later lines still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.c": "void clamp(int value) {\n  if (value < 0) emit(\n    value\n  );\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.c",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
+  },
+
+  {
+   "id": "c-llm05-nested-block-declarations-exempt",
+   "description": "LLM-05/line-packing: declarations on the line that opens a nested C block are a declaration group, not packing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/crypto.c": "static void f(void)\n{\n\t{ u32 x32; u8 x33 = g(x30, &x32);\n\t{ u32 x35; u8 x36 = g(x33, &x35);\n\t}\n\t}\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "c-llm05-unparsed-macro-call-exempt",
+   "description": "LLM-05/line-packing: a C macro call whose argument is a statement expression is one statement, not packing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/context.c": "void f(void)\n{\n\tcontext_unsafe(do { } while (0)); /* void statements */\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 2,
+     "json": {
+      "parse_errors": ["~re:syntax error in c"]
+     },
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
    "id": "zig-llm05-capture-only-line-exempt",
    "description": "LLM-05/line-packing: a Zig line that holds only a payload capture is not an inline body.",
    "files": {

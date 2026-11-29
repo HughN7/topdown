@@ -266,7 +266,7 @@ class BlockOpenerConditionTests(unittest.TestCase):
             (
                 "zig",
                 "src/z.zig",
-                "pub fn f(x: i64) void {\n    if (x > 0) g(.{\n        1,\n    });\n}\n",
+                "pub fn f(x: i64) void {\n    if (x > 0) y = .{\n        1,\n    };\n}\n",
             ),
             (
                 "typescript",
@@ -309,6 +309,50 @@ class FormatterInlineIfTests(unittest.TestCase):
         self.assertEqual(packed_lines(source, "src/z.zig"), [2])
 
 
+class ZigOpenCallTests(unittest.TestCase):
+    """zig fmt keeps `if (c) f(` on the condition line when its arguments continue below (Zig)."""
+
+    def test_call_whose_arguments_continue_on_later_lines_is_not_flagged(self) -> None:
+        cases = [
+            "pub fn f(self: *S, style: S) void {\n"
+            "    if (style.strikethrough) self.add(\n        @intCast(x),\n    );\n}\n",
+            "pub fn f(args: []u8) !void {\n"
+            '    if (args.len != 7) fatal(\n        "use",\n        .{},\n    );\n}\n',
+            "pub fn f(self: *S, pat: P) void {\n"
+            "    if (self.bold) assert(pat.add(\n        .weight,\n        false,\n    ));\n}\n",
+            "pub fn f(x: i64) void {\n    if (x > 0) g(.{\n        1,\n    });\n}\n",
+            "pub fn f(x: ?i64) void {\n    if (x) |v| k(\n        v,\n    );\n}\n",
+            "pub fn f(self: *S) void {\n"
+            "    if (on) self.add(\n        1,\n    ) catch |err| {\n"
+            "        log(err);\n    };\n}\n",
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(packed_lines(source, "src/z.zig"), [])
+
+    def test_open_call_body_in_a_clause_with_an_else_branch_still_flags(self) -> None:
+        source = "pub fn f(x: i64) void {\n    if (x > 0) g() else\n        h();\n}\n"
+        self.assertEqual(packed_lines(source, "src/z.zig"), [2])
+
+
+class OpenCallStillFlaggedTests(unittest.TestCase):
+    """A call opening on a condition line and continuing below still flags outside Zig."""
+
+    def test_multi_line_call_body_on_the_condition_line_still_flags(self) -> None:
+        cases = [
+            ("c", "src/c.c", "int f(int x) {\n  if (x) g(\n    x,\n  );\n  return 0;\n}\n"),
+            (
+                "typescript",
+                "src/t.ts",
+                "function f(x: number): number {\n  if (x) g(\n    x,\n  );\n  return 0;\n}\n",
+            ),
+            ("python", "src/p.py", "def f(x):\n    if x: g(\n        x,\n    )\n    return 0\n"),
+        ]
+        for language, path, source in cases:
+            with self.subTest(language=language):
+                self.assertEqual(packed_lines(source, path), [2])
+
+
 class ZigCapturePackingTests(unittest.TestCase):
     """A line that holds only a payload capture is not an inline conditional body (Zig only)."""
 
@@ -344,6 +388,36 @@ class CAttributeDeclarationTests(unittest.TestCase):
     def test_attribute_token_rule_is_c_only(self) -> None:
         source = "def f(x):\n    a = __file__; b = 2\n    return a\n"
         self.assertEqual(packed_lines(source, "src/p.py"), [2])
+
+
+class CNestedBlockAndMacroTests(unittest.TestCase):
+    """C: a nested block opening on a declaration line, and a macro call tree-sitter misparses."""
+
+    def test_declarations_opening_a_nested_block_are_not_packed(self) -> None:
+        source = (
+            "static void f(void)\n{\n"
+            "\t{ u32 x32; u8 x33 = g(x30, &x32);\n"
+            "\t{ u32 x35; u8 x36 = g(x33, &x35);\n"
+            "\t{ u32 x49 = h(x36);\n"
+            "\t}\n\t}\n\t}\n}\n"
+        )
+        self.assertEqual(packed_lines(source, "src/c.c"), [])
+
+    def test_packed_declarations_in_a_function_body_and_calls_in_a_nested_block_still_flag(
+        self,
+    ) -> None:
+        function_body = "void f(void) { int a = 1; int b = 2; }\n"
+        self.assertEqual(packed_lines(function_body, "src/c.c"), [1])
+        nested_calls = "void f(int x) {\n  if (x) { g(x); h(x); }\n}\n"
+        self.assertEqual(packed_lines(nested_calls, "src/c.c"), [2])
+
+    def test_unparsed_macro_call_with_a_statement_expression_is_not_packed(self) -> None:
+        source = "void f(void)\n{\n\tcontext_unsafe(do { } while (0)); /* void statements */\n}\n"
+        self.assertEqual(packed_lines(source, "src/c.c"), [])
+
+    def test_statements_packed_after_a_parsed_call_still_flag(self) -> None:
+        source = "void f(void)\n{\n\tg(x); h(x);\n}\n"
+        self.assertEqual(packed_lines(source, "src/c.c"), [3])
 
 
 if __name__ == "__main__":

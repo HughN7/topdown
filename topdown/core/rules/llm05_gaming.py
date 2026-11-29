@@ -20,9 +20,12 @@ from topdown.core.roles.statements import (
     CONDITIONAL_STATEMENT,
     DECLARATION_STATEMENT,
     FORMATTER_INLINE_IF_OK,
+    FORMATTER_OPEN_CALL,
+    FUNCTION_BODY,
     JUMP_STATEMENT,
     MACRO_BLOCK,
     MACRO_CALL,
+    MACRO_ERROR_OPEN,
     PAYLOAD_CAPTURE,
     STATEMENT,
     STATEMENT_SEQUENCE,
@@ -158,6 +161,7 @@ def _inline_body_lines(
         and body.start_point[0] + 1 == anchor
         and not _braced(body, block.source_bytes)
         and not _is_single_jump(body, jumps)
+        and not _is_formatter_open_call(body, block)
     ]
     if lines and _is_exempt_clause(clause, anchor, block):
         return []
@@ -188,7 +192,17 @@ def _is_single_jump(body: TreeSitterNode, jumps: frozenset[str]) -> bool:
     return len(inner) == 1 and inner[0].type in jumps
 
 
-# [L2] Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
+# [L2] A Call In The Body That Opens On The Body's Line And Continues Below (zig fmt's form)
+def _is_formatter_open_call(body: TreeSitterNode, block: ParsedBlock) -> bool:
+    calls = FORMATTER_OPEN_CALL.get(block.spec.name, frozenset())
+    line = body.start_point[0]
+    return any(
+        node.type in calls and node.start_point[0] == line and node.end_point[0] > line
+        for node in _named_nodes(body)
+    )
+
+
+# [L1] Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
 def _shared_lines(container: TreeSitterNode, block: ParsedBlock) -> list[int]:
     statements = STATEMENT.get(block.spec.name, frozenset())
     kids = [child for child in container.named_children if child.type in statements]
@@ -198,7 +212,49 @@ def _shared_lines(container: TreeSitterNode, block: ParsedBlock) -> list[int]:
         if cur.start_point[0] == prev.start_point[0]
         and not _is_macro_invocation(prev, cur, block)
         and not _is_attribute_declaration(prev, cur, block)
+        and not _opens_nested_block(prev, cur, container, block)
+        and not _is_unparsed_macro_split(cur, container, block)
     ]
+
+
+# [L3] Two Declarations On The Line That Opens A Nested Block ("{ u32 x; u8 y = f(x);" In A Body):
+# The Block Opener Makes Them One Declaration Group, Not Packed Statements
+def _opens_nested_block(
+    prev: TreeSitterNode, cur: TreeSitterNode, container: TreeSitterNode, block: ParsedBlock
+) -> bool:
+    language = block.spec.name
+    declarations = DECLARATION_STATEMENT.get(language, frozenset())
+    owners = FUNCTION_BODY.get(language, frozenset())
+    parent = container.parent
+    return (
+        container.type in BLOCK_OPENER.get(language, frozenset())
+        and container.start_point[0] == cur.start_point[0]
+        and parent is not None
+        and parent.type not in owners
+        and {prev.type, cur.type} <= declarations
+    )
+
+
+# [L2] A Statement Split Out Of An Unparsed Macro Call That Opens On Its Line ("NAME(do { } while")
+def _is_unparsed_macro_split(
+    cur: TreeSitterNode, container: TreeSitterNode, block: ParsedBlock
+) -> bool:
+    pattern = MACRO_ERROR_OPEN.get(block.spec.name)
+    if pattern is None:
+        return False
+    line = cur.start_point[0]
+    return any(
+        child.type == "ERROR"
+        and child.start_point[0] == line
+        and child.start_byte < cur.start_byte
+        and re.match(pattern, _node_text(child, block.source_bytes)) is not None
+        for child in container.named_children
+    )
+
+
+# [L3] Decoded Source Text Of One Node
+def _node_text(node: TreeSitterNode, source: bytes) -> str:
+    return source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
 
 
 # [L3] Two Statements On A Declaration Line That Holds An Attribute Or Macro Token (C "__aligned")

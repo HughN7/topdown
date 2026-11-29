@@ -21,6 +21,13 @@ Tables, all data (pure, no logic), keyed by the language spec name:
 - ``DECLARATION_STATEMENT`` / ``ATTRIBUTE_MACRO``: the declaration node types, and the token pattern
   of the compiler attributes or macros that decorate a declaration (C ``__aligned(8)``, ``__init``).
   A declaration line holding such a token is one declaration, not packed statements.
+- ``FORMATTER_OPEN_CALL``: call node types that zig fmt keeps on the condition's line when the
+  call's argument list continues on the following lines (``if (c) f(``, the arguments, ``);``).
+- ``FUNCTION_BODY``: the parent node types whose block is a function body, not a nested block. A
+  nested block's declarations on its opener's line are a declaration group, not packing.
+- ``MACRO_ERROR_OPEN``: the pattern of the text that opens an unparsed macro call (C
+  ``NAME(``). tree-sitter-c leaves a macro whose argument is a statement expression
+  (``NAME(do { } while (0));``) as an ERROR node, then parses its pieces as statements on one line.
 
 A language absent from a table is never flagged for that fact.
 """
@@ -309,3 +316,15 @@ FORMATTER_INLINE_IF_OK: frozenset[str] = frozenset({"zig"})
 # on one line, so the pair is one declaration.
 DECLARATION_STATEMENT: dict[str, frozenset[str]] = {"c": frozenset({"declaration"})}
 ATTRIBUTE_MACRO: dict[str, str] = {"c": r"\b__\w+"}
+
+# zig fmt keeps ``if (c) f(`` on the condition's line when the argument list continues on the
+# following lines (``if (c) f(\n    arg,\n);``): canonical output, so such a body is not packing.
+FORMATTER_OPEN_CALL: dict[str, frozenset[str]] = {"zig": frozenset({"call_expression"})}
+
+# A C function's block is its body; a block nested in another block is not. Only a function body's
+# parent is listed here, so a nested block's declarations on its opener's line are not packing.
+FUNCTION_BODY: dict[str, frozenset[str]] = {"c": frozenset({"function_definition"})}
+
+# The text that opens an unparsed C macro call: an identifier then ``(``. Its statement pieces that
+# begin on the same line are one macro invocation (``context_unsafe(do { } while (0));``).
+MACRO_ERROR_OPEN: dict[str, str] = {"c": r"\w+\s*\("}
