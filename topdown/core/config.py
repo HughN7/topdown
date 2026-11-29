@@ -17,6 +17,7 @@ from topdown.core.bands import (
     default_bands,
     parse_bands,
 )
+from topdown.core.config_layer import COMPLEXITY_KEY, COMPLEXITY_MODE_LEVELS
 from topdown.core.config_merge import merge_raw
 from topdown.core.hook_config import HookConfig, parse_hook_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
@@ -30,8 +31,6 @@ OVERRIDE_KEYS = frozenset({"paths", "rules", "thresholds"})
 OVERRIDE_SCALAR_KEYS = ("require_tier_tags", "max_complexity")
 OVERRIDE_THRESHOLD_KEYS = frozenset({*OVERRIDE_SCALAR_KEYS, *BAND_NAMES, *LEGACY_BANDS})
 COMPLEXITY_MODES = ("advisory", "error", "off")
-COMPLEXITY_KEY = "CANON-05/complexity"
-COMPLEXITY_MODE_LEVELS: dict[str, str] = {"error": "block", "advisory": "warn", "off": "off"}
 THRESHOLD_TYPES: dict[str, type] = {
     "require_tier_tags": bool,
     "max_function_lines": int,
@@ -94,6 +93,8 @@ class PathOverride(NamedTuple):
     globs: tuple[str, ...]
     rules: Mapping[str, RuleValue]
     thresholds: Mapping[str, object]
+    # Package root relative to the root the entry was written under (empty for the package's own)
+    base: str = ""
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,10 @@ class TopdownConfig:
 
 # [L0] Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under It)
 def load_config_from_toml(
-    toml_text: str | None, root_posix: str, workspace: Mapping[str, object] | None = None
+    toml_text: str | None,
+    root_posix: str,
+    workspace: Mapping[str, object] | None = None,
+    workspace_base: str = "",
 ) -> tuple[TopdownConfig, str | None]:
     base = TopdownConfig(root_posix=root_posix)
     if toml_text is None:
@@ -120,8 +124,13 @@ def load_config_from_toml(
         raw = tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
         return base, f"Invalid topdown.toml: {exc}"
+    inherited, err = _parse_overrides(workspace or {})
+    if err is not None:
+        return base, f"Invalid topdown.toml: {err}"
     if workspace is not None:
-        raw = merge_raw(workspace, raw)
+        own_overrides = raw.get("overrides", [])
+        raw = merge_raw(_without_overrides(workspace), _without_overrides(raw))
+        raw["overrides"] = own_overrides
     list_error = _list_setting_error(raw)
     if list_error is not None:
         return base, f"Invalid topdown.toml: {list_error}"
@@ -130,6 +139,8 @@ def load_config_from_toml(
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
     hook, err = parse_hook_config(raw.get("hook")) if err is None else (base.hook, err)
     overrides, err = _parse_overrides(raw) if err is None else ((), err)
+    tagged = (entry._replace(base=workspace_base) for entry in inherited)
+    overrides = (*tagged, *overrides)
     if err is not None:
         return base, f"Invalid topdown.toml: {err}"
     excludes = _str_list(_pick(raw, "exclude_dirs", ()))
@@ -149,6 +160,11 @@ def load_config_from_toml(
         overrides,
     )
     return cfg, None
+
+
+# [L3] Copy Of A Topdown Mapping Without Its [[overrides]] (They Append Across Layers)
+def _without_overrides(raw: Mapping[str, object]) -> dict[str, object]:
+    return {name: value for name, value in raw.items() if name != "overrides"}
 
 
 # [L0] Cascade Resolution (explicit RULE/category beats RULE; default level, off disables)

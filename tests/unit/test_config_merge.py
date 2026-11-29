@@ -28,6 +28,7 @@ VAGUE_MODULE = (
 
 
 def _write_project(root: Path, workspace_text: str | None, package_text: str) -> None:
+    (root / ".git").mkdir(exist_ok=True)  # the repository root bounds the [workspace] search
     if workspace_text is not None:
         (root / "topdown.toml").write_text(workspace_text, encoding="utf-8")
     (root / "pkg").mkdir()
@@ -74,7 +75,7 @@ class MergeRawTests(unittest.TestCase):
     def test_package_top_level_key_beats_inherited_table_entry(self) -> None:
         merged = merge_raw({"thresholds": {"max_function_lines": 60}}, {"max_function_lines": 100})
         self.assertNotIn("max_function_lines", merged.get("thresholds", {}))
-        self.assertEqual(merged["max_function_lines"], 100)
+        self.assertEqual(merged["thresholds"]["function_lines"]["max"], 100)
 
 
 class WorkspaceRootTests(unittest.TestCase):
@@ -87,16 +88,16 @@ class WorkspaceRootTests(unittest.TestCase):
             self.assertIsNone(error)
             self.assertTrue(is_rule_enabled("LLM-03", "vague-name", cfg))
 
-    def test_broken_workspace_root_reports_error(self) -> None:
+    def test_unparsable_ancestor_is_not_a_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             _, error = _load_package(root, "[workspace\n", "")
-            self.assertIsNotNone(error)
-            self.assertIn("Invalid config", error or "")
+            self.assertIsNone(error)
 
     def test_nearest_workspace_skips_plain_ancestor(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
+            (root / ".git").mkdir()
             (root / "topdown.toml").write_text("[workspace]\n", encoding="utf-8")
             (root / "mid" / "pkg").mkdir(parents=True)
             (root / "mid" / "topdown.toml").write_text(

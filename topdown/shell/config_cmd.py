@@ -94,11 +94,14 @@ def path_payload(
     config: TopdownConfig, rel_posix: str, governing: Path | None
 ) -> dict[str, object]:
     workspace = workspace_root_for(governing) if governing is not None else None
-    applied = [glob for entry in matching_overrides(config, rel_posix) for glob in entry.globs]
+    matched = matching_overrides(config, rel_posix)
+    applied = [glob for entry in matched for glob in entry.globs]
+    origins = ["workspace" if entry.base else "package" for entry in matched for _ in entry.globs]
     return {
         "governing": str(governing) if governing is not None else None,
         "workspace": str(workspace / CONFIG_FILENAME) if workspace is not None else None,
         "overrides_applied": applied,
+        "override_origins": origins,
     }
 
 
@@ -110,7 +113,9 @@ def format_path_header(payload: dict[str, object]) -> str:
         lines.append(f"inherits: {payload['workspace']}")
     applied = payload["overrides_applied"]
     if isinstance(applied, list) and applied:
-        lines.append(f"overrides: {', '.join(str(glob) for glob in applied)}")
+        origins = list(payload["override_origins"])  # type: ignore[call-overload]
+        tagged = [f"{glob} ({origin})" for glob, origin in zip(applied, origins, strict=True)]
+        lines.append(f"overrides: {', '.join(tagged)}")
     return "\n".join(lines)
 
 
