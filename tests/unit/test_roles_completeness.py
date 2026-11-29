@@ -15,6 +15,7 @@ import unittest
 from collections.abc import Mapping
 
 import topdown.core.roles as roles_package
+from topdown.core.rule_table import ALL_LANGUAGES, RULE_TABLE
 from topdown.core.specs import NAME_TO_SPEC
 
 SUPPORTED_LANGUAGES: frozenset[str] = frozenset(
@@ -91,10 +92,10 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
     "statements.MACRO_ERROR_OPEN": _all_but("c", "unparsed C macro call text"),
 }
 
-# Table -> language -> the gap and why it looks like a missing rule. Open questions, probed:
-# Rust `extern "C"` and TypeScript same-file overrides were not exempt in a probe (arity fired on
-# an ABI-fixed Rust fn and on a TS override that Python exempts); Python protocol methods were not
-# checked as mandated; Zig `for (xs) |item|` captures have no entry (vague-name stayed silent).
+# Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Rust
+# `extern "C"` and TypeScript same-file overrides were not exempt (arity fired on an ABI-fixed Rust
+# fn and on a TS override that Python exempts); Zig `for (xs) |item|` captures have no entry
+# (vague-name stayed silent). Not probed: the Python protocol-method entry.
 SUSPECTED_GAPS: dict[str, dict[str, str]] = {
     "imposed_contracts.CONTRACT_CHECKS": {
         "rust": '#[no_mangle] / extern "C" fixes the signature like Zig export does',
@@ -130,6 +131,12 @@ class RoleTableCompletenessTests(unittest.TestCase):
 
     def test_supported_languages_match_the_spec_registry(self) -> None:
         self.assertEqual(SUPPORTED_LANGUAGES, frozenset(NAME_TO_SPEC))
+
+    def test_rule_table_languages_are_supported_languages(self) -> None:
+        self.assertEqual(frozenset(ALL_LANGUAGES), SUPPORTED_LANGUAGES)
+        for row in RULE_TABLE:
+            with self.subTest(rule=row.key):
+                self.assertTrue(set(row.languages) <= SUPPORTED_LANGUAGES)
 
     def test_discovery_finds_the_known_language_tables(self) -> None:
         for expected in (
