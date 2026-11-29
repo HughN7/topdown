@@ -35,7 +35,11 @@ class ReceiptStats:
 
 # [L0] Count Waivers From AST-Extracted Ignore Directives
 def count_waivers(parsed_files: Sequence[ParsedFile]) -> int:
-    return sum(len(block.directives) for parsed in parsed_files for block in parsed.blocks)
+    waivers = 0
+    for parsed in parsed_files:
+        for block in parsed.blocks:
+            waivers += len(block.directives)
+    return waivers
 
 
 # [L0] Render The Markdown Verification Receipt
@@ -47,14 +51,16 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
     surface_status, surface_detail = classify_verification_surface(stats.surfaces)
     raw_not_proven = ", ".join(stats.coverage.not_proven)
     not_proven = f"{raw_not_proven[0].upper()}{raw_not_proven[1:]}" if raw_not_proven else "None"
+    blocks = sum(1 for entry in violations if entry.level == "block")
+    parse_note = f", {len(stats.parse_errors)} parse errors (partial)" if stats.parse_errors else ""
     lines = [
         "## Topdown Verification Receipt",
         "",
         "| Check | Status | Details |",
         "|---|---|---|",
         f"| **Structural Compliance** | {_structural_status(stats, violations)} | "
-        f"{stats.files_checked} files checked{scope_suffix}, {_level_counts(violations)}"
-        f"{_parse_note(stats)} |",
+        f"{stats.files_checked} files checked{scope_suffix}, "
+        f"{blocks} block / {len(violations) - blocks} warn{parse_note} |",
         f"| **Coverage & Scope** | tree-sitter | {format_coverage_details(stats.coverage)} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | "
         "Explicit `topdown-ignore` annotations across checked files |",
@@ -86,22 +92,11 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
     return "\n".join(lines)
 
 
-# [L1] Block And Warn Counts For The Structural Compliance Detail
-def _level_counts(violations: Sequence[Violation]) -> str:
-    blocks = sum(1 for entry in violations if entry.level == "block")
-    return f"{blocks} block / {len(violations) - blocks} warn"
-
-
 # [L1] FAIL On A block Finding, PARTIAL When Any File Failed To Parse, Else PASS
 def _structural_status(stats: ReceiptStats, violations: Sequence[Violation]) -> str:
     if has_blocking(violations):
         return "FAIL"
     return "PARTIAL" if stats.parse_errors else "PASS"
-
-
-# [L1] Detail Suffix Naming The Files That Could Not Be Fully Parsed
-def _parse_note(stats: ReceiptStats) -> str:
-    return f", {len(stats.parse_errors)} parse errors (partial)" if stats.parse_errors else ""
 
 
 # [L1] Boundary Integrity Status And Detail

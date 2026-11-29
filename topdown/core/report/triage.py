@@ -135,7 +135,8 @@ def _fresh(
     for candidate in candidates:
         if not _wanted(candidate, rule=rule, verdicts_per_rule=verdicts_per_rule):
             continue
-        identity = _identity(candidate)
+        # The (path, key, symbol) triple that identifies a finding in the triage file
+        identity = (candidate.path, candidate.key, candidate.symbol)
         if identity in seen:
             continue
         seen.add(identity)
@@ -172,11 +173,6 @@ def _wanted(
     if rule is not None and candidate.key != rule:
         return False
     return verdicts_per_rule.get(candidate.key, 0) < VERDICT_CAP_PER_KEY
-
-
-# [L3] The (path, key, symbol) Triple That Identifies A Finding In The Triage File
-def _identity(candidate: TriageCandidate) -> tuple[str, str, str]:
-    return (candidate.path, candidate.key, candidate.symbol)
 
 
 # [L3] Sort Token For A Seed: SHA-256 Of The Seed And The Candidate, Stable Across Runs
