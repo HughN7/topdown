@@ -237,6 +237,9 @@ class RuleTableLevelTests(unittest.TestCase):
             partial,
             {
                 "LLM-08/duplicate-leaf": "same file, leaf functions, exact shape",
+                "LLM-02/empty-catch": (
+                    "catch handlers in Python, TS/JS and Swift; no Rust, Go, C or Zig detector"
+                ),
                 "LLM-06/dead-private": (
                     "unused private functions in one file; Rust files with `mod x;` skipped"
                 ),

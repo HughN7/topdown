@@ -224,8 +224,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
     RuleRow(
         "LLM-02/empty-catch",
         "block",
-        "checked",
+        "partial",
         "Exception handler that swallows the error without acting on it.",
+        scope="catch handlers in Python, TS/JS and Swift; no Rust, Go, C or Zig detector",
         languages=("python", "typescript", "tsx", "javascript", "swift"),
     ),
     RuleRow(
