@@ -430,6 +430,58 @@
    ]
   },
   {
+   "id": "swift-canon01-overload-exempt",
+   "description": "CANON-01: same-name overloads are one ordering unit; a call between them is no finding.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Box.swift": "struct Box {\n    func scale(_ value: Int) -> Int {\n        return value * 2\n    }\n\n    func scale(_ value: Int, by factor: Int) -> Int {\n        return scale(value) * factor\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "swift-docc-bundle-not-discovered",
+   "description": "Discovery: a *.docc documentation bundle is skipped; a plain Documentation directory is still scanned.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Documentation.docc/Tutorial.swift": "func leaf() -> Int {\n    return 1\n}\n\nfunc caller() -> Int {\n    return leaf()\n}\n",
+    "src/Documentation/Tutorial.swift": "func leaf() -> Int {\n    return 1\n}\n\nfunc caller() -> Int {\n    return leaf()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Documentation/Tutorial.swift",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "paths_exact": [
+      "src/Documentation/Tutorial.swift"
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "CANON-01/order"
+     ]
+    }
+   ]
+  },
+  {
    "id": "go-llm02-discarded-error",
    "description": "LLM-02/discarded-error: `_ = f()` where f returns error is flagged; a blank assignment of a non-error call is exempt.",
    "files": {

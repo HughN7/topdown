@@ -511,6 +511,25 @@
    ]
   },
   {
+   "id": "ts-llm07-env-write-exempt",
+   "description": "LLM-07/test-branching: assigning test env flags is setup, not a branch; no finding.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/boot.ts": "export function boot(): void {\n  process.env.TEST = 'true';\n  process.env.VITEST = 'true';\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
    "id": "ts-waiver-header-suppresses-and-unwaived-reports",
    "description": "A `// topdown-ignore(RULE, reason=...)` line comment above a TypeScript function suppresses that rule; the identical unwaived function is reported.",
    "files": {

@@ -104,6 +104,46 @@ class MethodDomainTests(unittest.TestCase):
         self.assertEqual(order_findings(source, "run.py"), [])
 
 
+class SameNameOverloadTests(unittest.TestCase):
+    def test_swift_overload_calling_overload_above_exempt(self) -> None:
+        source = (
+            "struct Box {\n"
+            "    func scale(_ value: Int) -> Int {\n        return value * 2\n    }\n"
+            "    func scale(_ value: Int, by factor: Int) -> Int {\n"
+            "        return scale(value) * factor\n    }\n}\n"
+        )
+        self.assertEqual(order_findings(source, "Box.swift"), [])
+
+    def test_swift_self_qualified_overload_call_exempt(self) -> None:
+        source = (
+            "struct Box {\n"
+            "    func scale(_ value: Int) -> Int {\n        return value * 2\n    }\n"
+            "    func scale(_ value: Int, by factor: Int) -> Int {\n"
+            "        return self.scale(value) * factor\n    }\n}\n"
+        )
+        self.assertEqual(order_findings(source, "Box.swift"), [])
+
+    def test_swift_top_level_overload_exempt(self) -> None:
+        source = (
+            "func scale(_ value: Int) -> Int {\n    return value * 2\n}\n\n"
+            "func scale(_ value: Int, by factor: Int) -> Int {\n"
+            "    return scale(value) * factor\n}\n"
+        )
+        self.assertEqual(order_findings(source, "Box.swift"), [])
+
+    def test_plain_violation_beside_overloads_still_flags(self) -> None:
+        source = (
+            "struct Box {\n"
+            "    func double(_ value: Int) -> Int {\n        return value * 2\n    }\n"
+            "    func scale(_ value: Int) -> Int {\n        return double(value)\n    }\n"
+            "    func scale(_ value: Int, by factor: Int) -> Int {\n"
+            "        return scale(value) * factor\n    }\n}\n"
+        )
+        messages = order_findings(source, "Box.swift")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'scale' calls 'double' defined above it", messages[0])
+
+
 class ScriptEntryTests(unittest.TestCase):
     def test_python_top_level_statements_make_no_edges(self) -> None:
         source = "def helper():\n    return 1\n\n\nvalue = helper()\nprint(value)\n"

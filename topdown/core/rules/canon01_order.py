@@ -5,7 +5,8 @@ Swift type plus its same-file extensions, or every inherent Rust `impl` block of
 Trait/protocol-impl blocks, lifecycle heads (`lifecycle_names`, and Rust `-> Self` associated
 functions with no receiver), test items (their members are left out of the domain, so a real test
 container such as an XCTestCase class, a `@Suite` type or a `#[cfg(test)]` mod is exempt whole),
-every method domain of a test-path file, and edges inside a call cycle are exempt, and edges
+every method domain of a test-path file, same-name overloads (one unit, so a call from one
+overload to another is not an order edge), and edges inside a call cycle are exempt, and edges
 between domains are not enforced (spec 7.0.4). Top-level executable statements create no edges.
 """
 
@@ -180,7 +181,7 @@ def _reference_names(node: TreeSitterNode, language: str) -> tuple[set[str], set
     return called, read
 
 
-# [L2] One Function's Callees That Sit Above It In The File
+# [L2] One Function's Callees That Sit Above It In The File; Same-Name Overloads Are One Unit
 def _late_callees(
     block: ParsedBlock, entry: FunctionEntry, edges: CallGraph, lines: dict[FnKey, int]
 ) -> list[Violation]:
@@ -188,7 +189,7 @@ def _late_callees(
     return [
         _order_violation(block.file_path, entry.name, entry.start_line, callee=callee, lines=lines)
         for callee in sorted(edges.get(key, set()))
-        if callee != key and lines[callee] < entry.start_line
+        if callee != key and callee[0] != entry.name and lines[callee] < entry.start_line
     ]
 
 
