@@ -15,7 +15,7 @@ Matcher = Callable[[Violation, Violation], bool]
 Hunk = tuple[int, int]
 SYMBOL_PREFIX = "module:"
 ORDER_SUFFIX = re.compile(r"~\d+$")
-NAME_SPLIT = re.compile(r"[./#]")
+NAME_SPLIT = re.compile(r"::|[./#]")
 WHITESPACE = re.compile(r"\s+")
 NEWLINE = chr(10)
 
@@ -24,6 +24,8 @@ class HookVerdict(NamedTuple):
     """What the hook reports for one edit: blocking findings, non-blocking context, notices.
 
     `skipped` names the phases the time budget cut short (empty when nothing was skipped).
+    `syntax_blocked` is a syntax error this edit introduced; `partial` marks a check that ran on a
+    partial tree or without the HEAD comparison.
     """
 
     blocking: tuple[Violation, ...]
@@ -31,6 +33,8 @@ class HookVerdict(NamedTuple):
     notices: tuple[str, ...]
     preexisting: int = 0
     skipped: tuple[str, ...] = ()
+    syntax_blocked: bool = False
+    partial: bool = False
 
 
 # [L0] Symbol -> Stable Hash Of The Unit's Normalized Text (Comments, Whitespace, Own Name Removed)
@@ -49,12 +53,12 @@ def _fingerprint(block: ParsedBlock, span: UnitSpan) -> str:
         for number, line in enumerate(block.raw_lines, start=1)
         if span.start_line <= number <= span.end_line and number not in block.comment_lines
     )
-    text = _without_name(NEWLINE.join(kept), _leaf_name(span.symbol))
+    text = _without_name(NEWLINE.join(kept), leaf_name(span.symbol))
     return hashlib.sha1(WHITESPACE.sub("", text).encode("utf-8")).hexdigest()
 
 
 # [L3] Final Name Segment Of A Qualified Symbol, Without Overload Signature Or Order Suffix
-def _leaf_name(symbol: str) -> str:
+def leaf_name(symbol: str) -> str:
     bare = ORDER_SUFFIX.sub("", symbol.removeprefix(SYMBOL_PREFIX).split("/", 1)[0])
     return NAME_SPLIT.split(bare)[-1]
 

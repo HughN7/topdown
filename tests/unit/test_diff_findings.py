@@ -122,8 +122,28 @@ class TouchedTests(unittest.TestCase):
 
 
 class FingerprintTests(unittest.TestCase):
-    def _prints(self, source: str) -> dict[str, str]:
-        return diff_findings.unit_fingerprints(parse(source, "pkg/a.py"))
+    def _prints(self, source: str, path: str = "pkg/a.py") -> dict[str, str]:
+        return diff_findings.unit_fingerprints(parse(source, path))
+
+    def test_rust_mod_function_rename_keeps_fingerprint(self) -> None:
+        body = "(v: i32) -> i32 { if v > 0 { return v; } 0 }\n"
+        old = self._prints("pub mod inner {\n    fn run" + body + "}\n", "a.rs")
+        new = self._prints("pub mod inner {\n    fn run_fast" + body + "}\n", "a.rs")
+        self.assertEqual(old["inner::run"], new["inner::run_fast"])
+
+    def test_rust_trait_impl_method_rename_keeps_fingerprint(self) -> None:
+        shell = "trait Tr { fn run(&self) -> i32; }\nstruct S;\nimpl Tr for S {\n"
+        body = "(&self) -> i32 { if true { return 1; } 0 }\n}\n"
+        old = self._prints(shell + "    fn run" + body, "a.rs")
+        new = self._prints(shell + "    fn run_fast" + body, "a.rs")
+        method_old = [key for key in old if key.endswith("run")]
+        method_new = [key for key in new if key.endswith("run_fast")]
+        self.assertEqual(len(method_old), 1, old)
+        self.assertEqual(old[method_old[0]], new[method_new[0]])
+
+    def test_leaf_name_splits_on_double_colon(self) -> None:
+        self.assertEqual(diff_findings.leaf_name("S as Tr::deep"), "deep")
+        self.assertEqual(diff_findings.leaf_name("inner::deep"), "deep")
 
     def test_rename_keeps_fingerprint(self) -> None:
         old = self._prints("def old(x):\n    return x + 1\n")
