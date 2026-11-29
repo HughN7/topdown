@@ -11,7 +11,7 @@ from pathlib import Path
 from topdown.core.config import TopdownConfig
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
-from topdown.shell.hook_report import analyze_and_report
+from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
 from topdown.shell.runner import find_config_path, load_effective_config
 from topdown.shell.runner import relative_posix as runner_relative_posix
 
@@ -34,10 +34,10 @@ def run_hook_payload(
     if raw_input is None:
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     target, has_event = extract_hook_payload(raw_input)
-    code = evaluate_hook_target(
+    outcome = evaluate_hook_target(
         target, always=always, block_rules=block_rules, file_rules=file_rules
     )
-    return finish_clean_hook(has_event) if code == 0 else code
+    return finish_clean_hook(has_event, outcome.context) if outcome.code == 0 else outcome.code
 
 
 # [L1] Gate One Hook Target (Exit Code 2 Blocks, 0 Means Silent-Safe Skip Or Clean)
@@ -47,21 +47,20 @@ def evaluate_hook_target(
     always: bool,
     block_rules: Sequence[BlockRule | PlainBlockRule] | None,
     file_rules: Sequence[FileRule] | None,
-) -> int:
+) -> HookOutcome:
     if target is None or not is_hookable_file(target):
-        return 0
+        return HookOutcome(0, "")
     config_path = find_config_path(target.parent)
     if not always and config_path is None:
-        return 0
+        return HookOutcome(0, "")
     if refuses_locked_edit(target, config_path):
-        return 2
+        return HookOutcome(2, "")
     config, cfg_error = load_effective_config(target.parent, None)
     if cfg_error is not None:
-        print(f"Topdown hook skipped ({target}): {cfg_error}", file=sys.stderr)
-        return 0
+        return unchecked_outcome(target, cfg_error)
     rel_posix = relative_posix(target, config)
     if is_excluded(rel_posix, config) or not is_supported_source(target):
-        return 0
+        return HookOutcome(0, "")
     return analyze_and_report(
         target, config, rel_posix, block_rules=block_rules, file_rules=file_rules
     )
@@ -95,7 +94,9 @@ def extract_hook_payload(raw_input: str) -> tuple[Path | None, bool]:
         payload.get("tool_input"),
         payload,
     )
-    has_event = "hookEventName" in payload
+    has_event = (
+        "hookEventName" in payload or "hook_event_name" in payload or "hook_event_name" in payload
+    )
     for source in sources:
         raw_path = first_payload_path(source)
         if raw_path is not None:
@@ -114,10 +115,15 @@ def first_payload_path(source: object) -> str | None:
     return None
 
 
-# [L3] Emit Clean Hook Response (`{}` For Hook-Event Payloads)
-def finish_clean_hook(has_hook_event_name: bool) -> int:
-    if has_hook_event_name:
+# [L3] Emit Clean Hook Response: `{}`, Or `additionalContext` When There Is Non-Blocking Text
+def finish_clean_hook(has_hook_event_name: bool, context: str = "") -> int:
+    if not has_hook_event_name:
+        return 0
+    if not context:
         print("{}")
+        return 0
+    output = {"hookEventName": "PostToolUse", "additionalContext": context}
+    print(json.dumps({"hookSpecificOutput": output}))
     return 0
 
 

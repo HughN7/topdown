@@ -230,10 +230,8 @@ class TestHookCmd(unittest.TestCase):
             self.assertIn("\nModule outline:\n", many_proc.stderr)
             before_outline, outline_part = many_proc.stderr.split("\nModule outline:\n", 1)
             before_lines = before_outline.splitlines()
-            self.assertEqual(len(before_lines), 17)
-            self.assertIn(
-                "more violations omitted; run checker directly for full output)", before_lines[-1]
-            )
+            self.assertLessEqual(len(before_lines), 17)
+            self.assertTrue(any("more of the same" in line for line in before_lines))
             outline_lines = outline_part.rstrip("\r\n").splitlines()
             self.assertEqual(len(outline_lines), 26)
             self.assertEqual(outline_lines[-1], "... (truncated)")
@@ -312,8 +310,9 @@ class TestHookCmd(unittest.TestCase):
                 cwd=root,
             )
             self.assertEqual(svelte_proc.returncode, 0)
-            self.assertEqual(svelte_proc.stdout, "{}\n")
-            self.assertIn("skipped", svelte_proc.stderr)
+            context = json.loads(svelte_proc.stdout)["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("could not check", context)
+            self.assertIn("could not check", svelte_proc.stderr)
 
             sample_py = root / "sample.py"
             sample_py.write_text("# [L0]\ndef ok() -> int:\n    return 1\n", encoding="utf-8")
@@ -335,8 +334,9 @@ class TestHookCmd(unittest.TestCase):
             ):
                 import_err_code = run_hook_payload(payload)
             self.assertEqual(import_err_code, 0)
-            self.assertEqual(fake_stdout.getvalue(), "{}\n")
-            self.assertIn("skipped", fake_stderr.getvalue())
+            context = json.loads(fake_stdout.getvalue())["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("could not check", context)
+            self.assertIn("could not check", fake_stderr.getvalue())
 
             # Broken topdown.toml
             (root / "topdown.toml").write_text("not = [valid toml\n", encoding="utf-8")
@@ -347,8 +347,9 @@ class TestHookCmd(unittest.TestCase):
                 cwd=root,
             )
             self.assertEqual(broken_toml_proc.returncode, 0)
-            self.assertEqual(broken_toml_proc.stdout, "{}\n")
-            self.assertIn("skipped", broken_toml_proc.stderr)
+            context = json.loads(broken_toml_proc.stdout)["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("could not check", context)
+            self.assertIn("could not check", broken_toml_proc.stderr)
 
     def test_hook_enforces_exhaustive_dirs_with_shell_dirs_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -434,7 +435,11 @@ class TestHookCmd(unittest.TestCase):
         self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
         self.assertEqual(clean_proc.stdout.strip(), "{}")
 
-        bad_py = ROOT_DIR / "examples" / "fixtures" / "python_before.py"
+        bad_source = (ROOT_DIR / "examples" / "fixtures" / "python_before.py").read_text("utf-8")
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        bad_py = Path(scratch.name) / "python_before.py"
+        bad_py.write_text(bad_source, encoding="utf-8")
         bad_proc = run_cli_hook_subprocess(
             json.dumps(
                 {

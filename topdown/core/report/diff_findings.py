@@ -2,14 +2,64 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
+from typing import NamedTuple
 
-from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan
-from topdown.core.models import Violation
+from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan, unit_spans
+from topdown.core.models import ParsedBlock, ParsedFile, Violation
 
 Matcher = Callable[[Violation, Violation], bool]
 Hunk = tuple[int, int]
+SYMBOL_PREFIX = "module:"
+ORDER_SUFFIX = re.compile(r"~\d+$")
+NAME_SPLIT = re.compile(r"[./#]")
+WHITESPACE = re.compile(r"\s+")
+NEWLINE = chr(10)
+
+
+class HookVerdict(NamedTuple):
+    """What the hook reports for one edit: blocking findings, non-blocking context, notices."""
+
+    blocking: tuple[Violation, ...]
+    context: tuple[Violation, ...]
+    notices: tuple[str, ...]
+    preexisting: int = 0
+
+
+# [L0] Symbol -> Stable Hash Of The Unit's Normalized Text (Comments, Whitespace, Own Name Removed)
+def unit_fingerprints(parsed: ParsedFile) -> dict[str, str]:
+    prints: dict[str, str] = {}
+    for block in parsed.blocks:
+        for span in unit_spans(block):
+            prints[span.symbol] = _fingerprint(block, span)
+    return prints
+
+
+# [L1] Hash Of One Unit's Source After Normalization
+def _fingerprint(block: ParsedBlock, span: UnitSpan) -> str:
+    kept = (
+        line
+        for number, line in enumerate(block.raw_lines, start=1)
+        if span.start_line <= number <= span.end_line and number not in block.comment_lines
+    )
+    text = _without_name(NEWLINE.join(kept), _leaf_name(span.symbol))
+    return hashlib.sha1(WHITESPACE.sub("", text).encode("utf-8")).hexdigest()
+
+
+# [L3] Final Name Segment Of A Qualified Symbol, Without Overload Signature Or Order Suffix
+def _leaf_name(symbol: str) -> str:
+    bare = ORDER_SUFFIX.sub("", symbol.removeprefix(SYMBOL_PREFIX).split("/", 1)[0])
+    return NAME_SPLIT.split(bare)[-1]
+
+
+# [L3] Text With Whole-Word Occurrences Of The Unit's Own Name Removed
+def _without_name(text: str, name: str) -> str:
+    if not name.isidentifier():
+        return text
+    return re.sub(rf"\b{re.escape(name)}\b", "", text)
 
 
 # [L0] Current Findings With No HEAD Counterpart: Same Symbol Claims First, Then Same Fingerprint

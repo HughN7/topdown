@@ -182,8 +182,9 @@ class HookTests(unittest.TestCase):
                 code, _, err = call(hook.run_hook_payload, payload_for(bad), **rules)
             self.assertEqual(code, 2)
             head, outline_part = err.split("\nModule outline:\n", 1)
-            self.assertEqual(len(head.splitlines()), 1 + 15 + 1)
-            self.assertIn("(+5 more violations omitted", head.splitlines()[-1])
+            head_lines = head.splitlines()
+            self.assertEqual(len(head_lines), 1 + 3 + 1 + 1)
+            self.assertIn("+17 more of the same", head_lines[4])
             outline_lines = outline_part.rstrip().splitlines()
             self.assertEqual(len(outline_lines), 26)
             self.assertEqual(outline_lines[-1], "... (truncated)")
@@ -220,8 +221,10 @@ class HookTests(unittest.TestCase):
             code, out, err = call(
                 hook.run_hook_payload, payload_for(ok_target, event=True), **rules
             )
-            self.assertEqual((code, out), (0, "{}\n"))
-            self.assertIn("skipped", err)
+            self.assertEqual(code, 0)
+            context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("could not check", context)
+            self.assertIn("could not check", err)
 
 
 class InitTests(unittest.TestCase):

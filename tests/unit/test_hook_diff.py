@@ -1,0 +1,132 @@
+"""Differential hook: block only on new findings against HEAD (Task 1.4, spec 7.1.1)."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tests.conformance.test_conformance import GIT_IDENTITY
+from topdown.core.models import ParsedFile
+from topdown.shell.hook import run_hook_payload
+
+ORDER_BAD = (
+    "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
+    "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n"
+)
+ORDER_GOOD = (
+    "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n\n\n"
+    "def leaf_step(value: int) -> int:\n    return value + 1\n"
+)
+LONG_BODY = "".join(f"    step_{index} = {index}\n" for index in range(60))
+WARN_ONLY = f"def big() -> int:\n{LONG_BODY}    return step_1\n"
+
+
+class HookDiffTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.root = Path(temp_dir.name)
+        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
+        ceiling.start()
+        self.addCleanup(ceiling.stop)
+        (self.root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+
+    def _git(self, *git_args: str) -> None:
+        subprocess.run(
+            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
+        )
+
+    def _init_repo_with_commit(self) -> None:
+        self._git("init", "-q")
+        self._git("add", "topdown.toml")
+        self._git("commit", "-q", "-m", "base")
+
+    def _write(self, name: str, text: str) -> Path:
+        path = self.root / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def _commit(self, name: str) -> None:
+        self._git("add", name)
+        self._git("commit", "-q", "-m", f"add {name}")
+
+    def _hook(self, target: Path) -> tuple[int, str, str]:
+        payload = json.dumps(
+            {"tool_input": {"file_path": str(target)}, "hookEventName": "PostToolUse"}
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = run_hook_payload(payload)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_preexisting_block_not_blocking(self) -> None:
+        target = self._write("a.py", ORDER_BAD)
+        self._init_repo_with_commit()
+        self._commit("a.py")
+        target.write_text(ORDER_BAD + "\n\nLIMIT = 3\n", encoding="utf-8")
+        code, out, _ = self._hook(target)
+        self.assertEqual(code, 0)
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("pre-existing", context)
+
+    def test_new_block_blocks(self) -> None:
+        target = self._write("a.py", ORDER_GOOD)
+        self._init_repo_with_commit()
+        self._commit("a.py")
+        target.write_text(ORDER_BAD, encoding="utf-8")
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2)
+        self.assertTrue(any(line.startswith("block ") for line in err.splitlines()), err)
+
+    def test_untracked_everything_new(self) -> None:
+        self._init_repo_with_commit()
+        target = self._write("a.py", ORDER_BAD)
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2)
+        self.assertIn("CANON-01/order", err)
+
+    def test_not_git_notice(self) -> None:
+        target = self._write("a.py", ORDER_BAD)
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2)
+        self.assertIn("is not in a git repository; blocking on all findings", err)
+
+    def test_warn_only_exit_zero_context(self) -> None:
+        self._init_repo_with_commit()
+        target = self._write("w.py", WARN_ONLY)
+        code, out, err = self._hook(target)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(context.startswith("warn "), context)
+
+    def test_grammar_failure_loud(self) -> None:
+        target = self._write("a.py", ORDER_BAD)
+        broken = ParsedFile(
+            "a.py", str(target), ORDER_BAD, (), ("grammar missing: `topdown doctor`",)
+        )
+        with mock.patch("topdown.shell.hook_report.build_parsed_file", return_value=broken):
+            code, out, err = self._hook(target)
+        self.assertEqual(code, 0)
+        self.assertIn("Topdown could not check", err)
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(f"could not check {target}", context)
+
+    def test_unreadable_config_is_loud(self) -> None:
+        (self.root / "topdown.toml").write_text("[hook]\nblock_on = 'bogus'\n", encoding="utf-8")
+        target = self._write("a.py", ORDER_BAD)
+        code, out, err = self._hook(target)
+        self.assertEqual(code, 0)
+        self.assertIn("could not check", err)
+        self.assertIn("could not check", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+
+if __name__ == "__main__":
+    unittest.main()

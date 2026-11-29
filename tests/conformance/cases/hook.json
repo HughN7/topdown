@@ -399,7 +399,14 @@
    "description": "A file whose only findings are warn-level (LLM-03/vague-name) is reported by check with exit 0, while the hook stays silent: exit 0 and no Topdown line on stderr, because warn findings never block an edit.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/w.py": {"generate": {"header": "def f(data):\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return data\n"}}
+    "src/w.py": {
+     "generate": {
+      "header": "def f(data):\n",
+      "line": "    _ = {i}\n",
+      "count": 16,
+      "footer": "    return data\n"
+     }
+    }
    },
    "steps": [
     {
@@ -447,7 +454,121 @@
       "LLM-03/single-char"
      ],
      "output_regex": [
-      "(?s)Topdown violations in [^\\n]*\\n[^\\n]*CANON-05/nested-ternary[^\\n]*\\n(?:[^\\n]*\\n){3}\\Z"
+      "(?s)Topdown violations in [^\\n]*\\n[^\\n]*CANON-05/nested-ternary[^\\n]*\\n(?:[^\\n]*\\n){3}(?:Topdown hook: [^\\n]*\\n)?\\Z"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-preexisting-not-blocking",
+   "description": "A block finding already present at HEAD does not block an unrelated edit (spec 7.1.1, 11.6); the agent still hears about it as non-blocking context.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/a.py": "def leaf_step(value: int) -> int:\n    return value + 1\n\n\ndef orchestrate(value: int) -> int:\n    return leaf_step(value)\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "."
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/a.py": "def leaf_step(value: int) -> int:\n    return value + 1\n\n\ndef orchestrate(value: int) -> int:\n    return leaf_step(value)\n\n\nLIMIT = 3\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"hookEventName\": \"PostToolUse\", \"tool_input\": {\"file_path\": \"{root}/src/a.py\"}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "additionalContext",
+      "pre-existing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-new-violation-blocks",
+   "description": "A block finding introduced since HEAD blocks the edit (exit 2) with a `block path:line:` report.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/a.py": "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n\n\ndef leaf_step(value: int) -> int:\n    return value + 1\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "."
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/a.py": "def leaf_step(value: int) -> int:\n    return value + 1\n\n\ndef orchestrate(value: int) -> int:\n    return leaf_step(value)\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/a.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "Topdown violations in",
+      "block src/a.py:",
+      "CANON-01/order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-outside-git-blocks-all",
+   "description": "Outside a git repository the hook cannot diff, so it blocks on every block finding and says so.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/a.py": "def leaf_step(value: int) -> int:\n    return value + 1\n\n\ndef orchestrate(value: int) -> int:\n    return leaf_step(value)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/a.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "CANON-01/order",
+      "is not in a git repository; blocking on all findings"
      ]
     }
    ]
