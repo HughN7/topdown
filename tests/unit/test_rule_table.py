@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.unit._oracle import check_source
 from topdown.core import models, rule_table
 from topdown.core.rule_table import ROWS_BY_KEY, RULE_CATEGORIES, RULE_IDS, RULE_TABLE, RuleRow
 from topdown.core.rules import registry
@@ -195,6 +196,30 @@ class RuleTableLevelTests(unittest.TestCase):
         for row in RULE_TABLE:
             if row.label == "checked":
                 self.assertEqual(row.scope, "", row.key)
+
+
+class AnnotatedLanguageRowTests(unittest.TestCase):
+    def test_escape_bag_and_laundering_rows_skip_javascript(self) -> None:
+        # Exempt: JavaScript has no type annotations, so its plain signature has nothing to flag.
+        rows = {row.key: row for row in RULE_TABLE}
+        for key in ("CANON-03/escape-bag", "CANON-03/type-laundering"):
+            with self.subTest(rule=key):
+                self.assertNotIn("javascript", rows[key].languages)
+        plain = "export function load(payload) {\n  return payload;\n}\n"
+        found = check_source(plain, "load.js")
+        self.assertEqual([entry for entry in found if entry.category == "escape-bag"], [])
+
+    def test_typescript_and_tsx_escape_bag_still_flagged(self) -> None:
+        # Flagged: the typed siblings keep the rule, so a TypeScript `any` still fires.
+        rows = {row.key: row for row in RULE_TABLE}
+        for key in ("CANON-03/escape-bag", "CANON-03/type-laundering"):
+            with self.subTest(rule=key):
+                self.assertTrue({"typescript", "tsx"} <= set(rows[key].languages))
+        source = "export function load(payload: any): number {\n  return 1;\n}\n"
+        for path in ("load.ts", "load.tsx"):
+            with self.subTest(path=path):
+                found = check_source(source, path)
+                self.assertTrue(any(entry.category == "escape-bag" for entry in found))
 
 
 if __name__ == "__main__":

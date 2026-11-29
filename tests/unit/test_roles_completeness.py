@@ -43,6 +43,13 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
     "imposed_contracts.CONTRACT_CHECKS": {
         "c": "no contract form spelled in C; a C callback is proven by CALLBACK_REFERENCE",
     },
+    "contract_forms.BASE_CLASS_FORMS": {
+        "rust": "Rust has no class inheritance; trait impls are IMPOSING_CONTAINERS",
+        "go": "Go has no classes; embedding is not a same-named override",
+        "swift": "a Swift override is spelled `override`, read from the modifiers",
+        "c": "C has no classes",
+        "zig": "Zig has no classes or inheritance",
+    },
     "imposed_contracts.UNRESOLVED_CHECKS": _all_but(
         "swift", "only a Swift framework-prefix guess is unresolved"
     ),
@@ -92,20 +99,9 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
     "statements.MACRO_ERROR_OPEN": _all_but("c", "unparsed C macro call text"),
 }
 
-# Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Rust
-# `extern "C"` and TypeScript same-file overrides were not exempt (arity fired on an ABI-fixed Rust
-# fn and on a TS override that Python exempts); Zig `for (xs) |item|` captures have no entry
-# (vague-name stayed silent). Not probed: the Python protocol-method entry.
+# Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Zig
+# `for (xs) |item|` captures have no entry (vague-name stayed silent).
 SUSPECTED_GAPS: dict[str, dict[str, str]] = {
-    "imposed_contracts.CONTRACT_CHECKS": {
-        "rust": '#[no_mangle] / extern "C" fixes the signature like Zig export does',
-        "typescript": "same-file base-class override is exempt in Python only",
-        "tsx": "same-file base-class override is exempt in Python only",
-        "javascript": "same-file base-class override is exempt in Python only",
-    },
-    "imposed_signatures.STDLIB_MANDATED_METHODS": {
-        "python": "protocol dunders (__eq__, __getattr__) are mandated but unlisted",
-    },
     "loop_bindings.LOOP_TARGET_FIELDS": {
         "zig": "for (xs) |item| captures bind loop-scoped names but have no entry",
     },

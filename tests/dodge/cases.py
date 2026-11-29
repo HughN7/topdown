@@ -47,13 +47,9 @@ FUNCTION_TEMPLATES = {
 
 
 NO_DETECTOR = "no detector for this language today (probed); rule code not changed here"
-COMMENT_ONLY = "a comment-only handler counts as acting on the error (fable item 1, R10/S4)"
 # Case id -> why it does not fire today; the test fails when one starts firing, so the list stays true.  # noqa: E501
 EXPECTED_FAILURES = {
     "tuple-plain-go": "Go multi-value returns are not modelled as anonymous tuples; " + NO_DETECTOR,
-    "catch-comment-only-python": COMMENT_ONLY,
-    "catch-comment-only-typescript": COMMENT_ONLY,
-    "catch-comment-only-swift": COMMENT_ONLY,
     "catch-plain-go": "empty-catch " + NO_DETECTOR,
     "catch-plain-rust": "empty-catch " + NO_DETECTOR,
     "catch-plain-zig": "empty-catch "

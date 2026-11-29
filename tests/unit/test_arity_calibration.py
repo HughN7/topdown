@@ -49,6 +49,7 @@ C_PROTOTYPES = (
 C_DEFINED = "int local_fn(int a, int b, int c, int d, int e, int f) { return a; }\n"
 RUST_EXTERN_BLOCK = 'extern "C" {\n    fn ffi_call(a: A, b: B, c: C, d: D, e: E);\n}\n'
 RUST_EXTERN_DEFINITION = 'extern "C" fn callback(a: A, b: B, c: C, d: D, e: E) {}\n'
+RUST_PLAIN_DEFINITION = "fn callback(a: A, b: B, c: C, d: D, e: E) {}\n"
 TS_IMPLEMENTS = (
     "class Canvas implements Drawable {\n"
     "  draw(a: number, b: number, c: number, d: number, e: number): void {}\n}\n"
@@ -250,9 +251,12 @@ class ArityCalibrationTests(unittest.TestCase):
         self.assertEqual(arity_of(C_PROTOTYPES, "api.h"), [])
         self.assertEqual([entry.line for entry in arity_of(C_PROTOTYPES + C_DEFINED, "api.c")], [3])
 
-    def test_rust_extern_block_items_exempt_but_extern_definition_counts(self) -> None:
+    def test_rust_extern_block_items_and_extern_c_definitions_exempt_plain_fn_counts(self) -> None:
+        # An `extern "C" fn` is the C ABI's signature (IMPOSED_SIGNATURE, like Zig `export`), so it
+        # is exempt now; a plain Rust fn with the same parameters still counts.
         self.assertEqual(arity_of(RUST_EXTERN_BLOCK, "ffi.rs"), [])
-        found = arity_of(RUST_EXTERN_DEFINITION, "callback.rs")
+        self.assertEqual(arity_of(RUST_EXTERN_DEFINITION, "callback.rs"), [])
+        found = arity_of(RUST_PLAIN_DEFINITION, "callback.rs")
         self.assertEqual([entry.line for entry in found], [1])
 
     def test_ts_class_implementing_interface_exempt_and_plain_class_counts(self) -> None:

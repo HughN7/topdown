@@ -564,6 +564,56 @@ class EmptyCatchIntentTests(unittest.TestCase):
         self.assertEqual(_lines(typescript, "src/load.ts", "empty-catch"), [4, 7, 11])
         self.assertEqual(_lines(swift, "Sources/App/Save.swift", "empty-catch"), [4])
 
+    def test_r10b_intent_comment_needs_three_words_that_are_not_stoplist_tokens(self) -> None:
+        # The vscode-style sentence is intent; `ignore`, `TODO: pass` and `ignore, noop` are not.
+        vscode_style = (
+            "export function load(): void {\n"
+            "  try {\n"
+            "    JSON.parse('{');\n"
+            "  } catch {\n"
+            "    // Do nothing if the file does not exist\n"
+            "  }\n"
+            "}\n"
+        )
+        python_no_op = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        # no-op when the cache file is absent\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(vscode_style, "src/load.ts", "empty-catch"), [])
+        self.assertEqual(_lines(python_no_op, "src/load.py", "empty-catch"), [])
+
+    def test_r10b_single_or_stoplist_only_comments_leave_the_handler_silent(self) -> None:
+        typescript = (
+            "export function load(): void {\n"
+            "  try {\n"
+            "    JSON.parse('{');\n"
+            "  } catch {\n"
+            "    // ignore\n"
+            "  }\n"
+            "  try {\n"
+            "    JSON.parse('[');\n"
+            "  } catch (error) {\n"
+            "    // ignore: pass, noop\n"
+            "  }\n"
+            "}\n"
+        )
+        python = (
+            "def load() -> None:\n"
+            "    try:\n"
+            "        read()\n"
+            "    except Exception:\n"
+            "        # TODO: pass\n"
+            "        pass\n"
+        )
+        swift = "func save() {\n    do {\n        try work()\n    } catch {\n        // ignore\n    }\n}\n"
+        self.assertEqual(_lines(typescript, "src/load.ts", "empty-catch"), [4, 9])
+        self.assertEqual(_lines(python, "src/load.py", "empty-catch"), [4])
+        self.assertEqual(_lines(swift, "Sources/App/Save.swift", "empty-catch"), [4])
+
     def test_test_file_catch_guarding_an_explicit_fail_is_exempt(self) -> None:
         source = (
             "test('rejects', async () => {\n"

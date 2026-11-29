@@ -6,8 +6,9 @@ author cannot change. Grammar node names appear only in the data tables and the 
 A function is imposed when it carries an override modifier, when its container names a supertype
 (Rust trait impl, Swift extension conformance, TypeScript `implements`), when its name is used as
 a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`), or when a contract form fixes it
-(Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`, Python
-overrides of a same-file base and `raise NotImplementedError` stubs; see `imposed_contracts.py`),
+(Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`, Rust
+`extern "C"`/`#[no_mangle]`, Python, TypeScript and JavaScript overrides of a same-file base,
+and Python `raise NotImplementedError` stubs; see `imposed_contracts.py`),
 or when it is a function-table member (SIGNATURE_FAMILY: at least three sibling functions of one
 container share its parameter list, names and types alike, and at least one of them is a
 CALLBACK_REFERENCE, so a table really holds them).
@@ -18,7 +19,8 @@ resolved here (nor can a Swift superclass known only by its framework prefix): t
 the function is UNRESOLVED, not exempt, and its findings are demoted to warn (P3).
 
 STDLIB_MANDATED_METHODS is the escape-bag counterpart: methods whose names a standard library
-interface mandates (Go `As(any) bool`, TypeScript `toJSON`). Data, checked by its own predicate.
+interface mandates (Go `As(any) bool`, TypeScript `toJSON`, Python protocol dunders such as
+`__eq__`). Data, checked by its own predicate.
 """
 
 from __future__ import annotations
@@ -319,6 +321,26 @@ class MandatedMethods(NamedTuple):
     names: frozenset[str]
 
 
+# Python protocol methods a data model or stdlib protocol fixes: a class that implements one takes
+# its signature from that protocol, so an `Any` there is not the author's. `__init__` is left out:
+# the author writes a constructor's own signature. Data, not logic.
+PYTHON_PROTOCOL_METHODS: frozenset[str] = frozenset(
+    """
+    __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __hash__
+    __repr__ __str__ __format__ __bool__ __bytes__ __sizeof__
+    __int__ __float__ __complex__ __index__ __fspath__
+    __len__ __length_hint__ __getitem__ __setitem__ __delitem__
+    __contains__ __iter__ __next__ __reversed__ __missing__
+    __call__ __enter__ __exit__ __aenter__ __aexit__
+    __getattr__ __getattribute__ __setattr__ __delattr__ __dir__
+    __get__ __set__ __delete__ __set_name__
+    __init_subclass__ __class_getitem__ __instancecheck__ __subclasscheck__
+    __reduce__ __reduce_ex__ __getstate__ __setstate__ __copy__ __deepcopy__
+    __aiter__ __anext__ __await__
+    __add__ __sub__ __mul__ __truediv__ __floordiv__ __mod__ __pow__ __matmul__
+    __and__ __or__ __xor__ __lshift__ __rshift__
+    """.split()
+)
 # Per-grammar stdlib-mandated method names (data, not logic). Escape-bag only: the signature is the
 # interface's, so a parameter typed `any` there is the interface's choice, not the author's.
 STDLIB_MANDATED_METHODS: dict[str, MandatedMethods] = {
@@ -349,5 +371,10 @@ STDLIB_MANDATED_METHODS: dict[str, MandatedMethods] = {
         frozenset({"function_declaration"}),
         frozenset({"class_declaration"}),
         frozenset({"application"}),
+    ),
+    "python": MandatedMethods(
+        frozenset({"function_definition"}),
+        frozenset({"class_definition"}),
+        PYTHON_PROTOCOL_METHODS,
     ),
 }

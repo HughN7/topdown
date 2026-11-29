@@ -20,6 +20,17 @@ TYPED_LANGUAGES: tuple[str, ...] = (
     "go",
 )
 
+# Languages whose annotations can carry an escape type (`any`, `Any`, `interface{}`). JavaScript has
+# no type annotations, so the escape-bag and type-laundering rows leave it out.
+ANNOTATED_LANGUAGES: tuple[str, ...] = (
+    "python",
+    "typescript",
+    "tsx",
+    "swift",
+    "rust",
+    "go",
+)
+
 # Every supported language (the spec registry: topdown/core/specs.py NAME_TO_SPEC).
 ALL_LANGUAGES: tuple[str, ...] = (
     "python",
@@ -191,7 +202,7 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Chained casts through unknown or any (x as unknown as T, <T><any>x).",
-        languages=TYPED_LANGUAGES,
+        languages=ANNOTATED_LANGUAGES,
     ),
     RuleRow(
         "CANON-03/escape-bag",
@@ -200,7 +211,7 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "Untyped map or wildcard type (Any, any, interface{}, [String: Any]) in a parameter or "
         "return annotation. Type erasure only: typed sums such as serde_json::Value are not "
         "flagged, and signatures a supertype imposes are exempt.",
-        languages=TYPED_LANGUAGES,
+        languages=ANNOTATED_LANGUAGES,
         # Ruling P3 (Task 0.29): a signature whose supertype cannot be resolved in this file is a
         # review-candidate and warns; every other escape-bag finding is structural and blocks.
         demote_review_candidates=True,

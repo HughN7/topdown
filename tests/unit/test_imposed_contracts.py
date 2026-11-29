@@ -260,5 +260,127 @@ class SignatureFamilyTests(unittest.TestCase):
         self.assertEqual(lines_of(escape_of(PY_FAMILY_OF_TWO, "handlers.py")), [2, 4])
 
 
+RUST_PARAMS = "first: u8, second: u8, third: u8, fourth: u8, fifth: u8"
+RUST_PLAIN_FN = f"pub fn handle({RUST_PARAMS}) {{}}\n"
+RUST_EXTERN_C_FN = f'pub extern "C" fn handle({RUST_PARAMS}) {{}}\n'
+RUST_BARE_EXTERN_FN = f"pub extern fn handle({RUST_PARAMS}) {{}}\n"
+RUST_NO_MANGLE_FN = f"/// Called from C.\n#[no_mangle]\npub fn handle({RUST_PARAMS}) {{}}\n"
+RUST_UNSAFE_NO_MANGLE_FN = f"#[unsafe(no_mangle)]\npub fn handle({RUST_PARAMS}) {{}}\n"
+RUST_OTHER_ATTRIBUTE_FN = f"#[inline]\npub fn handle({RUST_PARAMS}) {{}}\n"
+TS_SAME_FILE_OVERRIDE = (
+    "class Base {\n"
+    "  load(key: any): number {\n"
+    "    return 1;\n"
+    "  }\n"
+    "}\n"
+    "class Impl extends Base {\n"
+    "  load(key: any): number {\n"
+    "    return 2;\n"
+    "  }\n"
+    "}\n"
+)
+TS_WIDENED_OVERRIDE = (
+    "class Base {\n"
+    "  load(key: number): number {\n"
+    "    return 1;\n"
+    "  }\n"
+    "}\n"
+    "class Impl extends Base {\n"
+    "  load(key: number, extra: any): number {\n"
+    "    return 2;\n"
+    "  }\n"
+    "}\n"
+)
+TS_IMPORTED_BASE = (
+    "import { Base } from './base';\n"
+    "class Impl extends Base {\n"
+    "  load(key: any): number {\n"
+    "    return 2;\n"
+    "  }\n"
+    "}\n"
+)
+TS_CONSTRUCTOR_OVERRIDE = (
+    "class Base {\n"
+    "  constructor(key: number) {\n"
+    "    this.key = key;\n"
+    "  }\n"
+    "}\n"
+    "class Impl extends Base {\n"
+    "  constructor(key: any) {\n"
+    "    super(key);\n"
+    "  }\n"
+    "}\n"
+)
+JS_SAME_FILE_OVERRIDE = (
+    "class Base {\n"
+    "  run(a, b, c, d, e, f, g) {\n"
+    "    return a;\n"
+    "  }\n"
+    "}\n"
+    "class Impl extends Base {\n"
+    "  run(a, b, c, d, e, f, g) {\n"
+    "    return a;\n"
+    "  }\n"
+    "}\n"
+)
+JS_WIDENED_OVERRIDE = (
+    "class Base {\n"
+    "  run(a, b, c, d, e, f, g) {\n"
+    "    return a;\n"
+    "  }\n"
+    "}\n"
+    "class Impl extends Base {\n"
+    "  run(a, b, c, d, e, f, g, h) {\n"
+    "    return a;\n"
+    "  }\n"
+    "}\n"
+)
+PY_DUNDER_EQ = "from typing import Any\nclass Vector:\n    def __eq__(self, other: Any) -> bool:\n        return True\n"  # noqa: E501
+PY_PLAIN_ANY = "from typing import Any\nclass Vector:\n    def scale(self, other: Any) -> bool:\n        return True\n"  # noqa: E501
+PY_INIT_ANY = "from typing import Any\nclass Vector:\n    def __init__(self, payload: Any) -> None:\n        self.payload = payload\n"  # noqa: E501
+PY_FREE_DUNDER = "from typing import Any\ndef __eq__(other: Any) -> bool:\n    return True\n"
+
+
+class RustCAbiTests(unittest.TestCase):
+    def test_extern_c_and_no_mangle_functions_are_exempt(self) -> None:
+        for source in (RUST_EXTERN_C_FN, RUST_BARE_EXTERN_FN, RUST_NO_MANGLE_FN):
+            with self.subTest(source=source):
+                self.assertEqual(arity_of(source, "handle.rs"), [])
+        self.assertEqual(arity_of(RUST_UNSAFE_NO_MANGLE_FN, "handle.rs"), [])
+
+    def test_plain_and_other_attribute_functions_still_flagged(self) -> None:
+        self.assertEqual(lines_of(arity_of(RUST_PLAIN_FN, "handle.rs")), [1])
+        self.assertEqual(lines_of(arity_of(RUST_OTHER_ATTRIBUTE_FN, "handle.rs")), [2])
+
+
+class SameFileBaseOverrideTests(unittest.TestCase):
+    def test_typescript_and_tsx_override_exempt_and_base_still_flagged(self) -> None:
+        self.assertEqual(lines_of(escape_of(TS_SAME_FILE_OVERRIDE, "store.ts")), [2])
+        self.assertEqual(lines_of(escape_of(TS_SAME_FILE_OVERRIDE, "store.tsx")), [2])
+
+    def test_typescript_override_that_widens_its_parameters_still_flagged(self) -> None:
+        self.assertEqual(lines_of(escape_of(TS_WIDENED_OVERRIDE, "store.ts")), [7])
+
+    def test_typescript_base_imported_from_another_module_is_not_resolved(self) -> None:
+        self.assertEqual(lines_of(escape_of(TS_IMPORTED_BASE, "store.ts")), [3])
+
+    def test_typescript_constructor_is_never_an_override(self) -> None:
+        self.assertEqual(lines_of(escape_of(TS_CONSTRUCTOR_OVERRIDE, "store.ts")), [7])
+
+    def test_javascript_override_exempt_and_widened_override_still_flagged(self) -> None:
+        self.assertEqual(lines_of(arity_of(JS_SAME_FILE_OVERRIDE, "store.js")), [2])
+        self.assertEqual(lines_of(arity_of(JS_WIDENED_OVERRIDE, "store.js")), [2, 7])
+
+
+class PythonProtocolTests(unittest.TestCase):
+    def test_protocol_dunder_in_a_class_exempt(self) -> None:
+        self.assertEqual(escape_of(PY_DUNDER_EQ, "vector.py"), [])
+
+    def test_plain_method_init_and_free_dunder_still_flagged(self) -> None:
+        self.assertEqual(lines_of(escape_of(PY_PLAIN_ANY, "vector.py")), [3])
+        self.assertEqual(lines_of(escape_of(PY_INIT_ANY, "vector.py")), [3])
+        self.assertEqual(lines_of(escape_of(PY_FREE_DUNDER, "vector.py")), [2])
+
+
 if __name__ == "__main__":
     unittest.main()
