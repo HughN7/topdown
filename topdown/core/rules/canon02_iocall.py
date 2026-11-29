@@ -9,7 +9,13 @@ from topdown.core.config import TopdownConfig
 from topdown.core.ir.nodes import node_text
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.roles.io_calls import MACRO_CALL_NODES, NEW_CALL_NODES
+from topdown.core.roles.io_calls import (
+    ARGUMENT_NODES,
+    MACRO_CALL_NODES,
+    NEW_CALL_NODES,
+    NO_ARGUMENT_ONLY_NAMES,
+    PROPERTY_READ_NODES,
+)
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.ts_node import TreeSitterNode
 
@@ -63,13 +69,33 @@ def _matched_callee(
 ) -> str | None:
     if node.type in NEW_CALL_NODES.get(block.spec.name, frozenset()):
         return _new_date_callee(block, node)
+    if node.type in PROPERTY_READ_NODES.get(block.spec.name, frozenset()):
+        written = "".join(node_text(block.source_bytes, node).split())
+        return written if written in entries else None
     callee_node = _callee_node(node)
     if callee_node is None:
         return None
     written = "".join(node_text(block.source_bytes, callee_node).split())
-    return next(
+    if "(" in written:  # the receiver is itself a call: that inner call is the I/O site
+        return None
+    callee = next(
         (spelling for spelling in _candidates(written, aliases) if _is_io_name(spelling, entries)),
         None,
+    )
+    if callee in NO_ARGUMENT_ONLY_NAMES.get(block.spec.name, frozenset()) and _has_arguments(
+        block, node
+    ):
+        return None
+    return callee
+
+
+# [L3] Whether A Call Passes Any Argument (Only The No-Argument Form Of Some Names Is I/O)
+def _has_arguments(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    kinds = ARGUMENT_NODES.get(block.spec.name, frozenset())
+    return any(
+        child.type in kinds and child.named_child_count
+        for suffix in node.named_children
+        for child in (suffix, *suffix.named_children)
     )
 
 
@@ -91,6 +117,7 @@ def _call_nodes(block: ParsedBlock) -> list[TreeSitterNode]:
         block.spec.call_nodes
         | MACRO_CALL_NODES.get(language, frozenset())
         | NEW_CALL_NODES.get(language, frozenset())
+        | PROPERTY_READ_NODES.get(language, frozenset())
     )
     return [node for node in _named_nodes(block.root_node) if node.type in kinds]
 

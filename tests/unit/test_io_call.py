@@ -115,6 +115,33 @@ class IoCallTests(unittest.TestCase):
         self.assertEqual(io_findings(python, "src/domain/calc.py"), [])
         self.assertEqual(io_findings(typescript, "src/domain/calc.ts"), [(2, "import")])
 
+    def test_chained_method_reports_once_naming_io_function(self) -> None:
+        rust = 'use std::fs;\npub fn h() -> String {\n    fs::read_to_string("a").unwrap()\n}\n'
+        python = "import random\n\n\ndef pick(xs):\n    return random.choice(xs).upper()\n"
+        swift = "func f(u: URL) {\n    URLSession.shared.dataTask(with: u).resume()\n}\n"
+        self.assertEqual(io_findings(rust, "src/domain/a.rs"), [(3, "std::fs::read_to_string")])
+        self.assertEqual(io_findings(python, "src/domain/a.py"), [(5, "random.choice")])
+        self.assertEqual(
+            io_findings(swift, "src/domain/a.swift"), [(2, "URLSession.shared.dataTask")]
+        )
+
+    def test_swift_date_with_arguments_pure_clock_reads_flagged(self) -> None:
+        source = (
+            "func f(ts: Double) -> Date {\n    Date(timeIntervalSince1970: ts)\n}\n"
+            "func g() -> Date {\n    Date()\n}\nfunc h() -> Date {\n    Date.now\n}\n"
+        )
+        self.assertEqual(io_findings(source, "src/domain/a.swift"), [(5, "Date"), (8, "Date.now")])
+
+    def test_rust_qualified_clock_and_print_macros_flagged(self) -> None:
+        source = (
+            'pub fn a() {\n    let _ = std::time::Instant::now();\n    print!("x");\n'
+            '    dbg!(1);\n    eprintln!("y");\n}\n'
+        )
+        self.assertEqual(
+            [name for _, name in io_findings(source, "src/domain/a.rs")],
+            ["std::time::Instant::now", "print", "dbg", "eprintln"],
+        )
+
     def test_waiver_with_reason_suppresses(self) -> None:
         source = 'def load():\n    # topdown-ignore(CANON-02/io-call, reason="adapter boundary")\n    return open("x")\n'
         self.assertEqual(io_findings(source, "src/domain/calc.py"), [])

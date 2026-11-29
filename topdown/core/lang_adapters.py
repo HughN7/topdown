@@ -126,8 +126,13 @@ ADAPTERS: dict[str, LanguageAdapter] = {
             "std::env::*",
             "SystemTime::now",
             "Instant::now",
+            "std::time::SystemTime::now",
+            "std::time::Instant::now",
             "println",
             "eprintln",
+            "print",
+            "eprint",
+            "dbg",
         ),
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
         test_item_attrs=("test", "bench"),
@@ -136,7 +141,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
     ),
     "swift": LanguageAdapter(
         name="swift",
-        io_calls=("FileManager.*", "URLSession.*", "Date", "print", "UserDefaults.*"),
+        io_calls=("FileManager.*", "URLSession.*", "Date", "Date.now", "print", "UserDefaults.*"),
         test_path_globs=(
             "**/*Tests.swift",
             "Tests/**",
