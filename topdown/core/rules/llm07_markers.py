@@ -56,7 +56,12 @@ def _python_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     kids = node.named_children
     left = _string_value(block, kids[0]) if kids and kids[0].type == "string" else ""
     has_in = IN_OPERATOR.search(text_of(block, node)) is not None
-    reads_modules = any(_is_modules_attr(block, kid) for kid in kids[1:])
+    reads_modules = False
+    for kid in kids[1:]:
+        attr = kid.child_by_field_name("attribute") if kid.type == "attribute" else None
+        if attr is not None and text_of(block, attr) == "modules":
+            reads_modules = True
+            break
     if left in MODULE_MARKERS and has_in and reads_modules:
         return f"Test-runner module check '{left}' {ADVICE}"
     return None
@@ -98,12 +103,6 @@ def _is_assignment_target(node: TreeSitterNode) -> bool:
         target.start_byte,
         target.end_byte,
     )
-
-
-# [L3] Whether A Node Is `<something>.modules`
-def _is_modules_attr(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    attr = node.child_by_field_name("attribute") if node.type == "attribute" else None
-    return attr is not None and text_of(block, attr) == "modules"
 
 
 # [L3] Unquoted Content Of A Simple String Node

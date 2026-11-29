@@ -167,14 +167,14 @@ def _strip_docstring(stmts: list[TreeSitterNode], spec: LanguageSpec) -> list[Tr
 
 # [L3] Whether The Function Is Declared async
 def _is_async(fn_node: TreeSitterNode) -> bool:
-    return any(
-        child.type == "async"
-        or (
-            child.type == "function_modifiers"
-            and any(mod.type == "async" for mod in child.children)
-        )
-        for child in fn_node.children
-    )
+    for child in fn_node.children:
+        if child.type == "async":
+            return True
+        if child.type != "function_modifiers":
+            continue
+        if any(mod.type == "async" for mod in child.children):
+            return True
+    return False
 
 
 # [L3] Swift Parameters Paired With The default_value Child That Follows Each

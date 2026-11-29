@@ -32,12 +32,12 @@ def check_test_branching(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
 
 # [L1] (node, message) For Every Branching Node In Non-test Function Bodies
 def _branching_nodes(block: ParsedBlock) -> list[tuple[TreeSitterNode, str]]:
-    unique = {
-        (node.start_byte, node.end_byte, node.type): node
-        for entry in block_functions(block)
-        if not is_test_item(block, entry)
-        for node in iter_nodes(entry.node)
-    }
+    unique: dict[tuple[int, int, str], TreeSitterNode] = {}
+    for entry in block_functions(block):
+        if is_test_item(block, entry):
+            continue
+        for node in iter_nodes(entry.node):
+            unique[(node.start_byte, node.end_byte, node.type)] = node
     pairs = [(node, branching_message(block, node)) for node in unique.values()]
     return [(node, message) for node, message in pairs if message is not None]
 
