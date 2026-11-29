@@ -151,7 +151,11 @@ def is_math_scope(language: str, node: TreeSitterNode) -> bool:
     function = _enclosing(node, FUNCTION_TYPES.get(language, frozenset()))
     if function is not None and _numeric_parameters(language, function):
         return True
-    return any(_is_math_name(text) for text in _owner_names(language, node))
+    for owner_name in _owner_names(language, node):
+        # A math word: one of the name's camel, Pascal or snake case words is in MATH_WORDS.
+        if any(word.lower() in MATH_WORDS for word in NAME_WORD.findall(owner_name)):
+            return True
+    return False
 
 
 # [L1] Declared Type Text Of The Binding Itself: its declaration, or its parameter declaration
@@ -167,9 +171,15 @@ def _binding_type_text(language: str, node: TreeSitterNode) -> str:
 
 # [L1] Whether The Enclosing Function Has Typed Parameters, All Of Them Numeric (at least one)
 def _numeric_parameters(language: str, function: TreeSitterNode) -> bool:
-    texts = [_parameter_type_text(param) for param in _parameter_nodes(language, function)]
-    typed = [text for text in texts if text.strip()]
-    return bool(typed) and all(is_numeric_type(language, text) for text in typed)
+    found_typed = False
+    for param in _parameter_nodes(language, function):
+        text = _parameter_type_text(param)
+        if not text.strip():
+            continue
+        if not is_numeric_type(language, text):
+            return False
+        found_typed = True
+    return found_typed
 
 
 # [L2] Parameter Declarations Of A Function, Without Its Receiver Or Its Body (top level only)
@@ -179,7 +189,12 @@ def _parameter_nodes(language: str, function: TreeSitterNode) -> list[TreeSitter
     found: list[TreeSitterNode] = []
     pending = [function]
     while pending:
-        kids = [kid for kid in pending.pop().named_children if not _is_node(kid, receiver)]
+        # A Go method's receiver list is skipped (it shares the receiver node's start byte).
+        kids = [
+            kid
+            for kid in pending.pop().named_children
+            if receiver is None or kid.start_byte != receiver.start_byte
+        ]
         found.extend(kid for kid in kids if kid.type in param_types)
         pending.extend(kid for kid in kids if kid.type in PARAMETER_CONTAINERS)
     return found
@@ -203,11 +218,6 @@ def is_numeric_type(language: str, declared: str) -> bool:
     match = SCALAR_TYPE.fullmatch(declared.split("=", 1)[0])
     name = match.group(1) if match is not None else ""
     return pattern is not None and pattern.fullmatch(name) is not None
-
-
-# [L3] Whether A Node Is The Given One (same start byte; skips a Go method's receiver list)
-def _is_node(node: TreeSitterNode, other: TreeSitterNode | None) -> bool:
-    return other is not None and node.start_byte == other.start_byte
 
 
 # [L1] The Nearest Ancestor Of A Node With One Of The Given Types, Or None
@@ -252,8 +262,3 @@ def _declarator_name(owner: TreeSitterNode) -> str:
     while current is not None and current.type != "identifier":
         current = current.child_by_field_name("declarator")
     return node_text(current)
-
-
-# [L1] Whether A Name Has A Math Word: one of its camel, Pascal or snake case words is in MATH_WORDS
-def _is_math_name(text: str) -> bool:
-    return any(word.lower() in MATH_WORDS for word in NAME_WORD.findall(text))

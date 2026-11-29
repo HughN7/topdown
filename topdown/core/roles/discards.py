@@ -168,10 +168,10 @@ def is_stream_write(method: str, receiver_text: str, function_text: str, languag
     # The buffer's declaration: a line of this function that mentions its root name and a marker.
     mention = re.compile(rf"\b{re.escape(root.group(0))}\b")
     markers = BUFFER_MARKERS.get(language, ())
-    return any(
-        mention.search(line) is not None and any(marker in line for marker in markers)
-        for line in function_text.splitlines()
-    )
+    for line in function_text.splitlines():
+        if mention.search(line) is not None and any(marker in line for marker in markers):
+            return True
+    return False
 
 
 # [L3] Role Test: A Comment That States Intent: enough words that are not all stoplist tokens

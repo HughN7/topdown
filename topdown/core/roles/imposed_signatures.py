@@ -181,14 +181,21 @@ def _has_override(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name == "swift":
         return any(
             node_text(block.source_bytes, kid) == SWIFT_OVERRIDE
-            for modifiers in fn_node.named_children
-            if modifiers.type == "modifiers"
-            for kid in modifiers.named_children
+            for kid in _swift_modifier_kids(fn_node)
             if kid.type == "member_modifier"
         )
     if block.spec.name in TYPESCRIPT_LANGUAGES:
         return any(kid.type == TS_OVERRIDE_MODIFIER for kid in fn_node.named_children)
     return False
+
+
+# [L3] Children Of Every Swift `modifiers` Node Of A Member, In Source Order
+def _swift_modifier_kids(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
+    kids: list[TreeSitterNode] = []
+    for modifiers in fn_node.named_children:
+        if modifiers.type == "modifiers":
+            kids.extend(modifiers.named_children)
+    return kids
 
 
 # [L2] Rust `impl Trait for T` Names A Trait; An Inherent `impl T` Does Not
@@ -207,14 +214,20 @@ def _swift_references(container: TreeSitterNode) -> list[TreeSitterNode]:
 
 # [L2] TypeScript `class C implements I, J`: Each Type Named By A class_heritage implements_clause
 def _typescript_references(container: TreeSitterNode) -> list[TreeSitterNode]:
-    return [
-        part
-        for heritage in container.named_children
-        if heritage.type == "class_heritage"
-        for clause in heritage.named_children
-        if clause.type == "implements_clause"
-        for part in clause.named_children
-    ]
+    parts: list[TreeSitterNode] = []
+    for heritage in container.named_children:
+        if heritage.type == "class_heritage":
+            parts.extend(_implements_parts(heritage))
+    return parts
+
+
+# [L3] The Children Of Each implements_clause Inside One class_heritage Node
+def _implements_parts(heritage: TreeSitterNode) -> list[TreeSitterNode]:
+    parts: list[TreeSitterNode] = []
+    for clause in heritage.named_children:
+        if clause.type == "implements_clause":
+            parts.extend(clause.named_children)
+    return parts
 
 
 # [L3] Swift Protocol Parents (`protocol P: Q`) And Extension Protocols Share One Node Type
@@ -224,12 +237,11 @@ def _inheritance_specifiers(node: TreeSitterNode) -> list[TreeSitterNode]:
 
 # [L2] TypeScript Interface Parents (`interface I extends J, K`)
 def _typescript_parents(declaration: TreeSitterNode) -> list[TreeSitterNode]:
-    return [
-        kid
-        for clause in declaration.named_children
-        if clause.type == "extends_type_clause"
-        for kid in clause.named_children
-    ]
+    parents: list[TreeSitterNode] = []
+    for clause in declaration.named_children:
+        if clause.type == "extends_type_clause":
+            parents.extend(clause.named_children)
+    return parents
 
 
 # Per-grammar supertype declarations: TypeScript interfaces and Swift protocols (data, not logic).
