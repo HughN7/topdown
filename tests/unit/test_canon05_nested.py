@@ -450,6 +450,20 @@ class NestedFnTests(unittest.TestCase):
             """
         self.assertEqual(lines_of(run(python_broken, "mod.py"), "nested-fn"), [])
 
+    def test_nested_def_in_a_method_of_a_local_class_is_reported_once(self) -> None:
+        # The method `go` is a member of the local class, not a nested function, but a def inside it
+        # is a nested function of `outer`. Report it once, even now that `go` is a root of its own.
+        source = """
+            def outer(items, flag):
+                class Worker:
+                    def go(self, rows):
+                        def helper(row):
+                            return row
+                        return [helper(row) for row in rows if flag]
+                return Worker().go(items)
+            """
+        self.assertEqual(lines_of(run(source, "mod.py"), "nested-fn"), [4])
+
 
 class NestedTernaryTests(unittest.TestCase):
     def test_c_gnu_elvis_is_not_a_nested_ternary(self) -> None:
@@ -464,8 +478,9 @@ class NestedTernaryTests(unittest.TestCase):
             """
         self.assertEqual(lines_of(run(source, "mod.c"), "nested-ternary"), [])
 
-    def test_flat_else_chains_are_not_nested(self) -> None:
-        # Each else-position ternary continues one chain, a ladder like a switch, not nesting.
+    def test_flat_else_chains_of_two_conditions_are_not_nested(self) -> None:
+        # Each else-position ternary continues one chain, a ladder like a switch, not nesting. Two
+        # conditions are the most a flat chain may hold (see the three-condition test below).
         c_chain = """
             int pick(int a, int b, int c) {
                 return a ? b : b > c ? b : c;
@@ -474,13 +489,51 @@ class NestedTernaryTests(unittest.TestCase):
         chains = {
             "mod.c": c_chain,
             "mod.py": "value = 1 if a else 2 if b else 3\n",
-            "mod.ts": "const v = a ? 1 : b ? 2 : c ? 3 : 4;\n",
+            "mod.ts": "const v = a ? 1 : b ? 2 : 3;\n",
             # tree-sitter-swift reads this chain left-associatively; a bare condition is no nesting.
             "Mod.swift": "let v = a ? 1 : b ? 2 : 3\n",
         }
         for path, source in chains.items():
             with self.subTest(path=path):
                 self.assertEqual(lines_of(run(source, path), "nested-ternary"), [])
+
+    def test_flat_chain_of_three_conditions_is_flagged_once_at_its_head(self) -> None:
+        # A 3rd condition in a flat else-chain flags it: switch/match or a lookup table instead.
+        cases = [
+            ("mod.ts", "const v = a ? 1 : b ? 2 : c ? 3 : 4;\n", [1]),
+            ("mod.py", "value = 1 if a else 2 if b else 3 if c else 4\n", [1]),
+            # Swift's left-associated reading `((a ? 1 : b) ? 2 : c) ? 3 : 4` is the same chain.
+            ("Mod.swift", "let v = a ? 1 : b ? 2 : c ? 3 : 4\n", [1]),
+            (
+                "mod.c",
+                "int pick(int a, int b, int c, int d) {\n"
+                "    return a ? 1 : b ? 2 : c ? 3 : 4;\n}\n",
+                [2],
+            ),
+            # One finding at the head line however the chain is laid out.
+            (
+                "mod.c",
+                "int pick(int a, int b, int c) {\n"
+                "    return a ? 1\n        : b ? 2\n        : c ? 3 : 4;\n}\n",
+                [2],
+            ),
+        ]
+        for path, source, expected in cases:
+            with self.subTest(path=path, source=source):
+                found = run(source, path)
+                self.assertEqual(lines_of(found, "nested-ternary"), expected)
+                messages = [entry.message for entry in found if entry.category == "nested-ternary"]
+                self.assertTrue(all("switch/match or a lookup table" in text for text in messages))
+
+    def test_swift_parenthesised_ternary_nests(self) -> None:
+        # Swift parses `(x)` as a one-element tuple_expression, so grouping still exposes a nested
+        # ternary in a consequence (line 1) or a condition (line 2). A two-element tuple does not.
+        source = """
+            let consequence = a1 ? (b1 ? 1 : 2) : 3
+            let condition = (a1 ? true : false) ? 1 : 2
+            let pair = (a1 ? 1 : 2, b1) ? 3 : 4
+            """
+        self.assertEqual(lines_of(run(source, "Mod.swift"), "nested-ternary"), [1, 2])
 
     def test_nesting_in_condition_or_consequence_is_reported_once_per_outermost(self) -> None:
         # Line 2 nests in the condition. Line 3 nests in the consequence: three ternaries, one

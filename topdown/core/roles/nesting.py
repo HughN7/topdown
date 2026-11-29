@@ -72,6 +72,17 @@ FUNCTION_VALUE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
+# Role GROUPING: a parenthesised expression. Its single operand is the expression that counts, so a
+# nested ternary hidden behind grouping parentheses is still nested.
+GROUPING_NODE_TYPES = frozenset({"parenthesized_expression"})
+
+# Per-language data for GROUPING: Swift has no parenthesized_expression. `(x)` parses as a
+# tuple_expression with one unlabeled element, so that tuple is grouping. A tuple of two or more
+# elements, or one labeled element (a value_argument), is a value and stays unwrapped.
+SOLO_TUPLE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"swift": frozenset({"tuple_expression"})}
+)
+
 # Per-language exception (genuinely unique syntax): GNU C `a ?: b` is a conditional_expression
 # with no `consequence` field. It is a fallback operator, not a ternary, so it neither nests nor
 # is nested. The exception is keyed by language because Python's conditional_expression also
@@ -105,3 +116,13 @@ def is_gnu_elvis(node: TreeSitterNode, language: str) -> bool:
     if node.type not in GNU_ELVIS_NODES.get(language, frozenset()):
         return False
     return not node.has_error and node.child_by_field_name("consequence") is None
+
+
+# [L3] Role Test: A Grouping Parenthesis Whose Single Operand Is The Expression That Counts
+def is_grouping_paren(node: TreeSitterNode, language: str) -> bool:
+    if node.type in GROUPING_NODE_TYPES:
+        return True
+    if node.type not in SOLO_TUPLE_NODES.get(language, frozenset()):
+        return False
+    elements = node.named_children
+    return len(elements) == 1 and elements[0].type != "value_argument"

@@ -9,10 +9,12 @@ from typing import NamedTuple
 
 from topdown.core.bands import band_for
 from topdown.core.config import TopdownConfig
+from topdown.core.ir.symbols import collect_block_functions, collect_member_functions
 from topdown.core.ir.zig_nodes import zig_generic_function
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import (
     CcHotspot,
+    FunctionEntry,
     ParsedBlock,
     ParsedFile,
     RuleOutcome,
@@ -22,6 +24,7 @@ from topdown.core.models import (
 from topdown.core.roles.nesting import (
     is_function_value,
     is_gnu_elvis,
+    is_grouping_paren,
     is_member_scope,
     is_nested_fn_decl,
 )
@@ -43,6 +46,11 @@ SOME_BUILDER_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*(?:View|Scene)\s*")
 NESTED_TERNARY_MESSAGE = (
     "Nested ternary expression is banned -> replace with flat if/return guard clauses."
 )
+CHAIN_TERNARY_MESSAGE = (
+    "Ternary else-chain with 3 or more conditions is banned -> use switch/match or a lookup table."
+)
+# A flat chain may hold this many conditions. The next one flags, at the chain's head.
+MAX_CHAIN_CONDITIONS = 2
 NESTING_WARN_REMEDIES = (
     "Try in order: (1) guard clause / early return, (2) lookup table or match, "
     "(3) split out one cohesive step of 6+ lines with a domain name."
@@ -111,7 +119,7 @@ def _units(block: ParsedBlock) -> list[_Unit]:
             entry.node.named_children,
             _is_view_builder(entry.node, adapter),
         )
-        for entry in (*block.top_functions, *block.member_functions)
+        for entry in function_roots(block)
     ]
     tests = [
         _Unit(entry.name, entry.start_line, entry.node.named_children, flat=False)
@@ -140,11 +148,12 @@ def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] CANON-05/nested-ternary: Conditional Expression Directly Containing Another
+# [L0] CANON-05/nested-ternary: Conditional Expression Directly Containing Another, Or A Flat Chain
+# Of More Than MAX_CHAIN_CONDITIONS Conditions
 def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     found = [
-        _flow(block, line, "nested-ternary", message=NESTED_TERNARY_MESSAGE)
-        for line in _nested_ternary_lines(block.root_node, block.spec.name)
+        _flow(block, line, "nested-ternary", message=message)
+        for line, message in _nested_ternary_findings(block.root_node, block.spec.name)
     ]
     return RuleOutcome(tuple(found), frozenset())
 
@@ -192,32 +201,93 @@ def _search_children(
     return [(child, in_member and not opens_body) for child in node.named_children]
 
 
-# [L1] Line Of Each Nested Ternary Tree's Outermost Ternary. A Ternary Nests When Another Sits In
-# Its Condition Or Consequence; in the else position it only continues a flat chain. Nothing below
-# a reported ternary is reported again; a call or other expression in between starts a new tree.
-def _nested_ternary_lines(root: TreeSitterNode, language: str) -> list[int]:
-    lines: list[int] = []
-    stack: list[tuple[TreeSitterNode, bool]] = [(root, False)]
+# [L1] (Line, Message) Of Each Nested-Ternary Finding, At The Outermost Ternary Of Its Tree. A
+# Ternary Nests When Another Sits In Its Condition Or Consequence. A flat else-chain continues at
+# the same level: it is flagged once, at its head, only past MAX_CHAIN_CONDITIONS. Nothing below a
+# flagged ternary is flagged again; a call or other expression in between starts a new tree.
+def _nested_ternary_findings(root: TreeSitterNode, language: str) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    stack: list[tuple[TreeSitterNode, bool, bool]] = [(root, False, False)]
     while stack:
-        node, covered = stack.pop()
+        node, covered, linked = stack.pop()
         if not _is_ternary(node, language):
-            stack.extend((child, False) for child in node.named_children)
+            stack.extend((child, False, False) for child in node.named_children)
             continue
-        reported = not covered and _has_nested_operand(node, language)
-        if reported:
-            lines.append(node.start_point[0] + 1)
-        inside = covered or reported
-        for child in node.named_children:
-            operand = _unwrap_parens(child)
-            stack.append((operand, inside) if _is_ternary(operand, language) else (child, False))
-    return sorted(lines)
+        nested = not covered and _has_nested_operand(node, language)
+        chained = not (covered or nested or linked) and (
+            _chain_size(node, language) > MAX_CHAIN_CONDITIONS
+        )
+        if nested or chained:
+            message = NESTED_TERNARY_MESSAGE if nested else CHAIN_TERNARY_MESSAGE
+            found.append((node.start_point[0] + 1, message))
+        stack.extend(_operand_visits(node, covered or nested or chained, language))
+    return sorted(found)
+
+
+# [L2] True When A Condition Or Consequence Operand (Parentheses Stripped) Is A Ternary. The last
+# operand is the alternative and never nests. An operand that continues a flat chain does not nest
+# either (see `_continues_chain`), so only a parenthesized condition or a consequence nests.
+def _has_nested_operand(node: TreeSitterNode, language: str) -> bool:
+    operands = node.named_children
+    return any(
+        _is_ternary(_unwrap_parens(child, language), language)
+        and not _continues_chain(index, operands, language)
+        for index, child in enumerate(operands[:-1])
+    )
+
+
+# [L2] Number Of Ternaries In The Flat Chain Headed By A Ternary (One Condition Per Ternary)
+def _chain_size(head: TreeSitterNode, language: str) -> int:
+    size = 0
+    stack = [head]
+    while stack:
+        node = stack.pop()
+        size += 1
+        operands = node.named_children
+        links = [_unwrap_parens(child, language) for child in operands]
+        stack.extend(
+            link
+            for index, link in enumerate(links)
+            if _is_ternary(link, language) and _continues_chain(index, operands, language)
+        )
+    return size
+
+
+# [L2] One Visit Per Operand Of A Ternary: A Ternary Operand Carries Whether It Continues The Chain
+def _operand_visits(
+    node: TreeSitterNode, inside: bool, language: str
+) -> list[tuple[TreeSitterNode, bool, bool]]:
+    operands = node.named_children
+    visits: list[tuple[TreeSitterNode, bool, bool]] = []
+    for index, child in enumerate(operands):
+        operand = _unwrap_parens(child, language)
+        if _is_ternary(operand, language):
+            visits.append((operand, inside, _continues_chain(index, operands, language)))
+        else:
+            visits.append((child, False, False))
+    return visits
+
+
+# [L3] True When The Operand At `index` Continues A Flat Chain Instead Of Nesting: the else operand
+# (the last one), or an unparenthesized condition (the first one). No grammar takes a bare ternary
+# as a condition, except tree-sitter-swift: it reads `a ? 1 : b ? 2 : 3` left-associatively, as
+# `(a ? 1 : b) ? 2 : 3`. Python's first operand is its consequence, never a bare ternary.
+def _continues_chain(index: int, operands: Sequence[TreeSitterNode], language: str) -> bool:
+    if index == len(operands) - 1:
+        return True
+    return index == 0 and not is_grouping_paren(operands[0], language)
+
+
+# [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
+def _is_ternary(node: TreeSitterNode, language: str) -> bool:
+    return node.type in CONDITIONAL_NODES and not is_gnu_elvis(node, language)
 
 
 # [L1] Per-Function Complexity For Every Function Of Every Block
 def measure_file_functions(parsed: ParsedFile) -> list[FunctionMeasure]:
     rows: list[FunctionMeasure] = []
     for block in parsed.blocks:
-        for entry in (*block.top_functions, *block.member_functions):
+        for entry in function_roots(block):
             cc, sloc, mass = measure_function_complexity(entry.node, block.source_bytes, block.spec)
             rows.append(
                 FunctionMeasure(parsed.rel_posix_path, entry.name, entry.start_line, cc, sloc, mass)
@@ -228,23 +298,6 @@ def measure_file_functions(parsed: ParsedFile) -> list[FunctionMeasure]:
 # [L1] Nesting Finding Copy: The Depth, Its Band Bound, Then The Ordered Remedies
 def _depth_message(name: str, depth: int, bound: str, *, remedies: str) -> str:
     return f"'{name}' has nesting depth {depth} ({bound}). {remedies}"
-
-
-# [L2] True When A Condition Or Consequence Operand (Parentheses Stripped) Is A Ternary. The last
-# operand is the alternative and never nests. A bare condition does not nest either: no grammar
-# here takes an unparenthesized ternary as a condition, so tree-sitter-swift's left-associated
-# reading of `a ? 1 : b ? 2 : 3` as `(a ? 1 : b) ? 2 : 3` is a flat chain.
-def _has_nested_operand(node: TreeSitterNode, language: str) -> bool:
-    for index, child in enumerate(node.named_children[:-1]):
-        bare_condition = index == 0 and child.type != "parenthesized_expression"
-        if _is_ternary(_unwrap_parens(child), language) and not bare_condition:
-            return True
-    return False
-
-
-# [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
-def _is_ternary(node: TreeSitterNode, language: str) -> bool:
-    return node.type in CONDITIONAL_NODES and not is_gnu_elvis(node, language)
 
 
 # [L2] Cognitive Complexity, Source Lines, And Mass (cognitive * sqrt(sloc)) For One Function
@@ -318,10 +371,44 @@ def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
 
 
 # [L3] Strip Redundant Parentheses Around An Expression
-def _unwrap_parens(node: TreeSitterNode) -> TreeSitterNode:
-    while node.type == "parenthesized_expression" and node.named_children:
+def _unwrap_parens(node: TreeSitterNode, language: str) -> TreeSitterNode:
+    while is_grouping_paren(node, language) and node.named_children:
         node = node.named_children[0]
     return node
+
+
+# [L2] Every Function Root Of A Block For CANON-05 Measures: The Top And Member Functions, Then The
+# Methods Of Types Declared Inside A Function Body (The Member Lists Stop At Function Bodies)
+def function_roots(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
+    spec = block.spec
+    scope_entries: dict[int, FunctionEntry] = {}
+    stack = [(child, False) for child in block.root_node.named_children]
+    while stack:
+        node, in_function = stack.pop()
+        if in_function and is_member_scope(node, spec.name):
+            scope_entries.update(_scope_entries(node, block.source_bytes, spec))
+        opens_body = in_function or _opens_function_body(node, spec)
+        stack.extend((child, opens_body) for child in node.named_children)
+    listed = (*block.top_functions, *block.member_functions)
+    known = {entry.node.start_byte for entry in listed}
+    return (*listed, *(entry for start, entry in scope_entries.items() if start not in known))
+
+
+# [L3] True When A Node Is A Function Scope: A Function Declaration Or Body, Or A Closure Value
+def _opens_function_body(node: TreeSitterNode, spec: LanguageSpec) -> bool:
+    return node.type in spec.function_nodes or is_function_value(node, spec.name)
+
+
+# [L3] Functions Declared Directly In A Member Scope, Or Held By Its Containers (A Zig Struct Keeps
+# Its Functions As Direct Children), Keyed By Node Start
+def _scope_entries(
+    scope: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
+) -> dict[int, FunctionEntry]:
+    entries = (
+        *collect_member_functions(scope, source_bytes, spec),
+        *collect_block_functions(scope.named_children, source_bytes, spec=spec),
+    )
+    return {entry.node.start_byte: entry for entry in entries}
 
 
 # [L3] Node Hanging Off An if/else Parent Outside Its Consequence (Else-If Chain, Not Nesting)

@@ -269,6 +269,28 @@ class NestingBandTests(unittest.TestCase):
         self.assertEqual(nesting(found), [("nesting-max", "block")])
         self.assertIn("'<module>' has nesting depth 4 (cap 3).", found[0].message)
 
+    def test_method_of_class_declared_in_a_function_is_its_own_unit(self) -> None:
+        # `go` is a method of a class that sits inside `outer`. Its body nests four levels deep, so
+        # it is measured as a function of its own: one finding, at `go`, and none at `outer`.
+        found = run(
+            """
+            def outer(items, flag):
+                class Worker:
+                    def go(self, rows):
+                        for row in rows:
+                            if row:
+                                if flag:
+                                    if items:
+                                        return 1
+                        return 0
+                return Worker().go(items)
+            """,
+            "pkg/local.py",
+        )
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertEqual(found[0].line, 3)
+        self.assertIn("'go' has nesting depth 4 (cap 3).", found[0].message)
+
 
 if __name__ == "__main__":
     unittest.main()
