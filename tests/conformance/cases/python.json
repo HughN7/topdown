@@ -863,6 +863,34 @@
    ]
   },
   {
+   "id": "py-llm02-quiet-fallback",
+   "description": "LLM-02/quiet-fallback: `except ValueError: logger.warning(..)` logs and carries on (warning, exit 0); a handler that logs and re-raises is not flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.py": "import logging\n\nlogger = logging.getLogger(__name__)\n\n\ndef load() -> None:\n    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        logger.warning(\"load failed\")\n\n\ndef check() -> None:\n    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        logger.exception(\"check failed\")\n        raise\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/err.py",
+       "line": 9,
+       "rule": "LLM-02",
+       "category": "quiet-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/quiet-fallback"
+     ]
+    }
+   ]
+  },
+  {
    "id": "py-llm03-vague-name",
    "description": "LLM-03/vague-name: parameter named 'data'.",
    "files": {

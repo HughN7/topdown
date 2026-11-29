@@ -311,6 +311,16 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         languages=("rust", "go", "zig"),
     ),
     RuleRow(
+        "LLM-02/quiet-fallback",
+        "warn",
+        "checked",
+        "Catch or except handler of any exception type whose body only logs (logger.*, logging.*, "
+        "log.*, console.*, print) and then continues: an optional trailing pass, continue, bare "
+        "return or literal return. A handler that empty-catch or default-fallback already reports "
+        "is not reported again.",
+        languages=("python", "typescript", "tsx", "javascript", "swift"),
+    ),
+    RuleRow(
         "LLM-03/vague-name",
         "warn",
         "checked",

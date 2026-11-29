@@ -414,6 +414,34 @@
    ]
   },
   {
+   "id": "ts-llm02-quiet-fallback",
+   "description": "LLM-02/quiet-fallback: a catch that only calls console.error warns (exit 0); a catch that logs and rethrows is not flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/log.ts": "export function sync(path: string): void {\n  try {\n    write(path);\n  } catch (error) {\n    console.error(error);\n  }\n}\n\nexport function check(path: string): void {\n  try {\n    write(path);\n  } catch (error) {\n    console.error(error);\n    throw error;\n  }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/log.ts",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "quiet-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/quiet-fallback"
+     ]
+    }
+   ]
+  },
+  {
    "id": "ts-llm03-loop-binding-exempt",
    "description": "LLM-03/vague-name: for-of target and map-callback parameter 'item' are loop-scoped (exempt).",
    "files": {

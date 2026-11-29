@@ -44,9 +44,17 @@ _NO_CFG_ATTRIBUTE = {
     "typescript": "TypeScript decorators are not platform gates; there is no #[cfg(..)] attribute",
     "zig": "Zig has no attribute syntax; platform gating is a comptime if on builtin.os",
 }
+# The LLM-02/quiet-fallback handler tables are read only for the languages with catch/except
+# handler nodes; the other languages have no such handler in that rule's scope.
+_QUIET_FALLBACK_SCOPE = "quiet-fallback has no catch/except handler node in this language"
+_OUT_OF_QUIET_FALLBACK = {
+    language: _QUIET_FALLBACK_SCOPE for language in ("c", "go", "rust", "zig")
+}
 
 # Table ("module.NAME") -> language -> reason the construct does not exist there.
 NOT_APPLICABLE: dict[str, dict[str, str]] = {
+    "quiet_logging.LOG_CALLEE_NAMES": _OUT_OF_QUIET_FALLBACK,
+    "quiet_logging.LITERAL_KEYWORDS": _OUT_OF_QUIET_FALLBACK,
     "complexity.LABEL_NODES": {
         "python": "Python has no labelled break or continue",
         "c": "C break and continue take no label; goto is a JUMP, not a LABELED_JUMP",
