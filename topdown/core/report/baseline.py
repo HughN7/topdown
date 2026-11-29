@@ -100,16 +100,18 @@ def _probe_for(key: BaselineKey) -> Violation:
     )
 
 
-# [L1] Suppress Up To The Recorded Count Per Key: Symbol Pass, Message Pass, v1 Legacy Pass
+# [L1] Suppress Up To The Recorded Count Per Key: Symbol, Message, Moved-File, v1 Legacy Passes
 def filter_with_baseline(
     violations: Sequence[Violation], baseline_counts: BaselineCounts
 ) -> BaselineFilterResult:
     budget = dict(baseline_counts)
     by_symbol, by_message = _index_entries(budget)
+    by_unit = _index_by_unit(budget)
     matched: set[int] = set()
     for lookup in (
         lambda violation: _symbol_candidates(violation, by_symbol),
         lambda violation: by_message.get(_key_for(violation, by_symbol=False), ()),
+        lambda violation: _moved_candidates(violation, by_unit),
         lambda violation: _legacy_candidates(violation, budget),
     ):
         matched |= _spend_pass(violations, matched, budget, lookup)
@@ -147,6 +149,26 @@ def _index_entries(
             by_symbol.setdefault((*key[:3], symbol_slot), []).append(key)
         by_message.setdefault((*key[:3], message_slot), []).append(key)
     return by_symbol, by_message
+
+
+# [L2] Symbol-Bearing Entry Keys By (Rule, Category, Identity), Path Ignored, For Moved Files
+def _index_by_unit(budget: BaselineCounts) -> dict[tuple[str, str, str], list[BaselineKey]]:
+    by_unit: dict[tuple[str, str, str], list[BaselineKey]] = {}
+    for key in budget:
+        if key[3].startswith(SYMBOL_PREFIX):
+            by_unit.setdefault((key[1], key[2], key[3]), []).append(key)
+    return by_unit
+
+
+# [L2] Entries For The Same Unit (Symbol And Message) Recorded Under Another Path: A Moved File
+def _moved_candidates(
+    violation: Violation, by_unit: dict[tuple[str, str, str], list[BaselineKey]]
+) -> Sequence[BaselineKey]:
+    if not violation.symbol:
+        return ()
+    message = normalize_baseline_message(violation.message)
+    ident = f"{SYMBOL_PREFIX}{violation.symbol}{IDENT_SEPARATOR}{MESSAGE_PREFIX}{message}"
+    return by_unit.get((violation.rule, violation.category or "", ident), ())
 
 
 # [L2] Entries Recorded Under The Violation's Own Symbol (Empty When It Has No Symbol)

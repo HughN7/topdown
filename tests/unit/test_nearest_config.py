@@ -19,7 +19,6 @@ VAGUE_MODULE = (
     + "    return data\n"
 )
 BASELINE_NAME = "base.json"
-MULTI_ROOT_MESSAGE = "--baseline needs a single governing topdown.toml; run it per package."
 
 
 def _nested_project(root: Path) -> None:
@@ -62,18 +61,51 @@ class NearestConfigTests(unittest.TestCase):
             self.assertIn("pkg/a.py:1: [LLM-03/vague-name]", result.stdout)
             self.assertNotIn("b.py:1:", result.stdout)
 
-    def test_baseline_multi_group_rejected(self) -> None:
+    def test_baseline_spans_nested_configs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _nested_project(root)
             baseline = root / BASELINE_NAME
-            read_result = run_cli("--baseline", BASELINE_NAME, ".", cwd=root)
             write_result = run_cli("--write-baseline", BASELINE_NAME, ".", cwd=root)
-            self.assertEqual(read_result.returncode, 2)
-            self.assertIn(MULTI_ROOT_MESSAGE, read_result.stderr)
-            self.assertEqual(write_result.returncode, 2)
-            self.assertIn(MULTI_ROOT_MESSAGE, write_result.stderr)
-            self.assertFalse(baseline.exists())
+            self.assertEqual(write_result.returncode, 0, write_result.stderr)
+            entries = json.loads(baseline.read_text(encoding="utf-8"))["entries"]
+            self.assertEqual([entry["path"] for entry in entries], ["pkg/a.py"])
+            read_result = run_cli("--baseline", BASELINE_NAME, "--json", ".", cwd=root)
+            self.assertEqual(read_result.returncode, 0, read_result.stderr)
+            self.assertEqual(_vague_rows(read_result.stdout), [])
+
+    def test_baseline_run_keeps_package_relative_display(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _nested_project(root)
+            (root / "pkg" / "b.py").write_text(VAGUE_MODULE, encoding="utf-8")
+            run_cli("--write-baseline", BASELINE_NAME, "pkg/a.py", cwd=root)
+            result = run_cli("--baseline", BASELINE_NAME, "--json", ".", cwd=root)
+            located = [(row["path"], row["root"]) for row in _vague_rows(result.stdout)]
+            self.assertEqual(located, [("b.py", "pkg")])
+
+    def test_moved_file_is_not_baseline_growth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _nested_project(root)
+            run_cli("--write-baseline", BASELINE_NAME, ".", cwd=root)
+            (root / "pkg" / "sub").mkdir()
+            (root / "pkg" / "a.py").rename(root / "pkg" / "sub" / "a.py")
+            rewrite = run_cli("--write-baseline", BASELINE_NAME, ".", cwd=root)
+            self.assertEqual(rewrite.returncode, 0, rewrite.stderr)
+            checked = run_cli("--baseline", BASELINE_NAME, "--json", ".", cwd=root)
+            self.assertEqual(_vague_rows(checked.stdout), [])
+
+    def test_init_baseline_works_in_a_monorepo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _nested_project(root)
+            home = root / "home"
+            home.mkdir()
+            args = ("init", "--baseline", "--no-skills", "--home", str(home))
+            result = run_cli(*args, cwd=root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((root / ".topdown-baseline.json").is_file())
 
 
 if __name__ == "__main__":

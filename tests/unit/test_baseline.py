@@ -303,6 +303,21 @@ def run_topdown(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 class GrownKeysTests(unittest.TestCase):
+    def test_moved_file_is_not_growth(self) -> None:
+        old_unit = Violation("a.py", 3, "LLM-03", "'run' is vague", "vague-name", symbol="run")
+        moved = Violation("sub/a.py", 3, "LLM-03", "'run' is vague", "vague-name", symbol="run")
+        old = recorded_counts([old_unit])
+        self.assertEqual(baseline.grown_keys(old, baseline.count_violations([moved])), ())
+        self.assertEqual(baseline.filter_with_baseline([moved], old).remaining, [])
+
+    def test_move_does_not_hide_a_second_copy(self) -> None:
+        old_unit = Violation("a.py", 3, "LLM-03", "'run' is vague", "vague-name", symbol="run")
+        moved = Violation("sub/a.py", 3, "LLM-03", "'run' is vague", "vague-name", symbol="run")
+        old = recorded_counts([old_unit])
+        result = baseline.filter_with_baseline([moved, old_unit], old)
+        self.assertEqual(result.suppressed_count, 1)
+        self.assertEqual(len(result.remaining), 1)
+
     def test_grown_keys(self) -> None:
         recorded = [order_violation(10, 3)]
         old = recorded_counts(recorded)

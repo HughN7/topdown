@@ -9,11 +9,12 @@ from typing import NamedTuple
 import typer
 
 from topdown.core.models import ParsedFile, Violation
-from topdown.core.report.baseline import BaselineCounts, filter_with_baseline
+from topdown.core.report.baseline import BaselineCounts
 from topdown.core.report.coverage import CoverageStats
 from topdown.core.report.receipt import format_verification_receipt
 from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.shell import check_output, plan_run, runner
+from topdown.shell.check_baseline import baseline_base, rebase_paths, unsuppressed_positions
 from topdown.shell.check_options import (
     EXIT_ERROR,
     EXIT_OK,
@@ -24,15 +25,14 @@ from topdown.shell.check_options import (
     write_baseline_file,
 )
 
-SINGLE_ROOT_MESSAGE = "--baseline needs a single governing topdown.toml; run it per package."
-
 
 class Findings(NamedTuple):
-    """Violations, each with its governing root when several roots ran, and the baseline count."""
+    """Violations with their governing roots (labels when several ran), and the baseline count."""
 
     violations: tuple[Violation, ...]
     roots: tuple[str, ...] | None
     suppressed: int | None
+    origins: tuple[Path, ...] = ()
 
 
 # [L0] Scan Once Per Governing Config, Run The Selected Mode, And Return The Process Exit Code
@@ -49,8 +49,6 @@ def run_check(options: CheckOptions) -> int:
     )
     if not sessions:
         return _fail(error or "Scan failed.")
-    if len(sessions) > 1 and _needs_single_root(options):
-        return _fail(SINGLE_ROOT_MESSAGE)
     baseline, baseline_error = _load_optional_baseline(options)
     if baseline_error is not None:
         return _fail(baseline_error)
@@ -73,11 +71,6 @@ def _is_single_root_mode(options: CheckOptions) -> bool:
     return options.outline or options.xray or options.refactor_plan
 
 
-# [L3] Baseline Files Only Make Sense Against A Single Governing Config
-def _needs_single_root(options: CheckOptions) -> bool:
-    return options.baseline_path is not None or options.write_baseline is not None
-
-
 # [L1] Outline, X-Ray, Or The Violation Report (Default / Receipt / Baseline Writer)
 def _run_mode(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], baseline: BaselineCounts | None
@@ -86,8 +79,8 @@ def _run_mode(
         return _run_view(options, sessions[0])
     findings = _collect_findings(options, sessions)
     if options.write_baseline is not None:
-        return _write_baseline(options, findings.violations)
-    return _report(options, sessions, _apply_baseline(findings, baseline))
+        return _write_baseline(options, findings, sessions)
+    return _report(options, sessions, _apply_baseline(options, findings, baseline, sessions))
 
 
 # [L2] Print --outline Or --xray For The First Root (Always Exit 0)
@@ -117,12 +110,14 @@ def _run_view(options: CheckOptions, session: runner.ScanSession) -> int:
 def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSession]) -> Findings:
     violations: list[Violation] = []
     roots: list[str] = []
+    origins: list[Path] = []
     for session in sessions:
         found = _session_violations(options, session)
         violations.extend(found)
         roots.extend([_root_label(session.config_root)] * len(found))
+        origins.extend([session.config_root] * len(found))
     multi_root = len(sessions) > 1
-    return Findings(tuple(violations), tuple(roots) if multi_root else None, None)
+    return Findings(tuple(violations), tuple(roots) if multi_root else None, None, tuple(origins))
 
 
 # [L3] One Group's Violations, Promoted To block Under --strict When Applicable
@@ -177,24 +172,41 @@ def _root_label(config_root: Path) -> str:
     return runner.relative_posix(config_root, Path.cwd().resolve())
 
 
-# [L2] Write The Baseline File (Always Exit 0 Unless The Write Fails)
-def _write_baseline(options: CheckOptions, violations: Sequence[Violation]) -> int:
+# [L2] Write The Baseline File, Paths Relative To The Invocation Base (Exit 0 Unless Write Fails)
+def _write_baseline(
+    options: CheckOptions, findings: Findings, sessions: Sequence[runner.ScanSession]
+) -> int:
     target = options.write_baseline
     if target is None:
         return EXIT_ERROR
-    count, error = write_baseline_file(target, tuple(violations), accept_new=options.accept_new)
+    base = baseline_base(target, [session.config_root for session in sessions])
+    rebased = rebase_paths(findings.violations, findings.origins, base)
+    count, error = write_baseline_file(target, tuple(rebased), accept_new=options.accept_new)
     if error is not None:
         return _fail(error)
     typer.echo(f"Wrote {count} baseline entries to {target}", err=True)
     return EXIT_OK
 
 
-# [L3] Filter Violations Through The Baseline When One Was Given (A baseline run is single-root)
-def _apply_baseline(findings: Findings, baseline: BaselineCounts | None) -> Findings:
-    if baseline is None:
+# [L3] Filter Violations Through The Baseline When One Was Given (Matched On Base-Relative Paths)
+def _apply_baseline(
+    options: CheckOptions,
+    findings: Findings,
+    baseline: BaselineCounts | None,
+    sessions: Sequence[runner.ScanSession],
+) -> Findings:
+    if baseline is None or options.baseline_path is None:
         return findings
-    outcome = filter_with_baseline(findings.violations, baseline)
-    return Findings(tuple(outcome.remaining), None, outcome.suppressed_count)
+    base = baseline_base(options.baseline_path, [session.config_root for session in sessions])
+    rebased = rebase_paths(findings.violations, findings.origins, base)
+    positions, suppressed = unsuppressed_positions(rebased, baseline)
+    roots = findings.roots
+    return Findings(
+        tuple(findings.violations[position] for position in positions),
+        tuple(roots[position] for position in positions) if roots is not None else None,
+        suppressed,
+        tuple(findings.origins[position] for position in positions),
+    )
 
 
 # [L3] Baseline Counts When --baseline Was Given
