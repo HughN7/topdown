@@ -13,9 +13,9 @@ from .recall import (
     required_keys,
 )
 
-
 # Grows as C.8-C.10 add fixtures; C.10 ends with ("python", "typescript", "rust", "swift")
 CORE_FIXTURE_LANGUAGES = ("python",)
+
 
 class SlopRecallTests(unittest.TestCase):
     def test_every_required_rule_has_planted_sites(self) -> None:
