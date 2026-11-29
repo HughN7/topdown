@@ -12,11 +12,28 @@ Corpus code is data, never code. Clones are shallow, checked out at pinned SHAs,
     .venv/Scripts/python.exe scripts/corpus/corpus.py compare
 
 - `fetch`: shallow-fetches each pin at its full SHA. Skipped when the checkout is already there.
-- `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords). Each pin counts only files of its own language (for example a Zig pin never counts `.py` or `.h` findings). The `typescript`, `python` and `go` pins are study-only calibration slices.
+- `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords + swift-composable-architecture-core). Each pin counts only files of its own language (for example a Zig pin never counts `.py` or `.h` findings). The vscode `typescript` pin and the `python` and `go` pins are study-only calibration slices; held-out pins are described under Held-out pins.
 - `sample`: writes `samples/<rule>.jsonl` with `pin`, `path`, `line`, `rule`, `snippet`, `verdict`. The `samples/` directory is git-ignored; fill in `verdict` by hand.
 - `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`, or drops below `floors.json[language][rule]` (recall floor, see below). A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines`, `CANON-01/type-lines`, `CANON-01/fn-target`, `CANON-01/type-target` and `CANON-01/file-target` are never gated. A language without a `ceilings.json` entry is measured but not gated. Files Topdown only partly parses are counted as `parse-error files`; they stay in both the findings numerator and the kloc denominator.
 
 The harness runs Topdown with a generated config that sets `require_tier_tags = false`. Only `pins.toml` (metadata), this README, the scripts and aggregate numbers in `ceilings.json` are committed.
+
+## Pins
+
+Each `[[repo]]` table in `pins.toml` has these keys:
+
+- `name`: unique label, printed by `fetch` and `measure`.
+- `url`: the GitHub URL. The checkout directory is its last path segment.
+- `sha`: the full 40-character commit, the default-branch HEAD at pin time (`git ls-remote <url> HEAD`).
+- `paths`: repo-relative directories to analyse.
+- `language`: a Topdown language name with extensions in `LANGUAGE_EXTENSIONS` (`corpus.py`).
+- `held_out` (optional, boolean, default `false`): `true` marks a held-out pin.
+
+## Held-out pins
+
+A held-out pin is a slice that was never used for tuning. Its findings are measured and judged, but they never feed an exemption: no role mapping, rule exemption or silencing edit may be derived from them. `held_out = true` is the only marker. The field is parsed from `pins.toml`, and `tests/unit/test_corpus_script.py` checks that it parses as a boolean and that one held-out pin exists for each of Rust, Swift and TypeScript.
+
+Held-out pins are not measured separately. `measure` and `compare` sum every pin of a language, so a held-out pin moves that language's rates and can breach its ceiling or floor. Do not raise `ceilings.json` or lower `floors.json` to accommodate a held-out pin's findings; a breach caused by one is a finding to judge, not a limit to move. Separating held-out pins from the aggregates is a follow-up for `corpus.py`.
 
 ## Recall floors
 
