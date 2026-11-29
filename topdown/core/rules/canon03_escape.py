@@ -27,6 +27,9 @@ a review candidate, so it warns once for its signature.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
+
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.arity_escape import ANY_OPENER_CALLS, METATYPE_SUFFIXES
@@ -35,6 +38,7 @@ from topdown.core.roles.imposed_signatures import (
     imposition_of,
     is_stdlib_mandated,
 )
+from topdown.core.rules.canon03_escape_decls import erased_aliases
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -69,6 +73,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
     found: list[Violation] = []
+    aliases = erased_aliases(block, _escape_snippet)
     for entry in block_functions(block):
         if _is_exempt_function(block, entry):
             continue
@@ -78,7 +83,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         snippets = [
             (type_node, snippet)
             for type_node in _signature_types(block, entry.node)
-            if (snippet := _escape_snippet(block, type_node))
+            if (snippet := _escape_snippet(block, type_node, aliases))
         ]
         findings: list[Violation] = []
         for type_node, snippet in snippets:
@@ -241,14 +246,24 @@ def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode 
     return None
 
 
-# [L1] Source text of the first escape-bag construct inside a type root, else None
-def _escape_snippet(block: ParsedBlock, type_node: TreeSitterNode) -> str | None:
+# [L1] Source text of the first escape-bag construct inside a type root, else None; a same-file
+# alias of an escape bag reads `Name (= aliased)`
+def _escape_snippet(
+    block: ParsedBlock,
+    type_node: TreeSitterNode,
+    aliases: Mapping[str, str] = MappingProxyType({}),
+) -> str | None:
     detector = _DETECTORS.get(block.spec.name)
     if detector is None:
         return None
-    for node in iter_nodes(type_node):
+    nodes = list(iter_nodes(type_node))
+    for node in nodes:
         if detector(block, node):
             return text_of(block, node)
+    for node in nodes:
+        name = text_of(block, node) if node.type == "type_identifier" else ""
+        if name in aliases:
+            return f"{name} (= {aliases[name]})"
     return None
 
 
