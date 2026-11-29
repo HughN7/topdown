@@ -91,9 +91,12 @@ def _finding(
 
 class ApplyLevelsTests(unittest.TestCase):
     def test_escape_bag_stays_block_and_arity_review_candidate_warns(self) -> None:
-        # Ruling A (Task 0.4) kept escape-bag at block; Task 0.14 demotes CANON-03/arity.
+        # Task 0.29 P3: an unresolved-supertype escape-bag finding is a review-candidate and warns;
+        # a structural one blocks. Task 0.14 demotes CANON-03/arity review candidates.
         escape = _finding("CANON-03", "escape-bag", "review-candidate")
-        (kept,) = apply_levels([escape], {})
+        (demoted,) = apply_levels([escape], {})
+        self.assertEqual(demoted.level, "warn")
+        (kept,) = apply_levels([_finding("CANON-03", "escape-bag", "structural")], {})
         self.assertEqual(kept.level, "block")
         (arity,) = apply_levels([_finding("CANON-03", "arity", "review-candidate")], {})
         self.assertEqual(arity.level, "warn")

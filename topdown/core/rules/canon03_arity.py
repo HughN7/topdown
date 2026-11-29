@@ -12,6 +12,7 @@ from topdown.core.bands import arity_limit
 from topdown.core.config import TopdownConfig
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec
+from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon03_arity_count import ArityCount, counted_params
 from topdown.core.rules.canon03_arity_exempt import is_exempt
 from topdown.core.rules.canon03_walk import Confidence, block_functions, violation_at
@@ -45,7 +46,7 @@ def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
                     entry.start_line,
                     SPEC,
                     message=_message(block, entry, kind=kind, size=size, limit=cap),
-                    confidence=_confidence(entry),
+                    confidence=_confidence(block, entry),
                 )
             )
     return RuleOutcome(tuple(found), frozenset())
@@ -92,9 +93,13 @@ def _noun(language: str, kind: str) -> str:
     return "unlabeled params" if language == "swift" and kind == "positional" else "params"
 
 
-# [L1] Swift Initializers Warn Only (review-candidate); Every Other Arity Finding Is Structural
-def _confidence(entry: FunctionEntry) -> Confidence:
-    return "review-candidate" if entry.node.type in REVIEW_CANDIDATE_NODES else "structural"
+# [L1] Swift Initializers And Signatures With Only Guessed Imposition Warn (review-candidate);
+# Every Other Arity Finding Is Structural
+def _confidence(block: ParsedBlock, entry: FunctionEntry) -> Confidence:
+    if entry.node.type in REVIEW_CANDIDATE_NODES:
+        return "review-candidate"
+    guessed = imposition_of(block, entry.node) is Imposition.UNRESOLVED
+    return "review-candidate" if guessed else "structural"
 
 
 BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(SPEC, check_arity),)

@@ -13,7 +13,7 @@ from itertools import accumulate
 
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.binding_scope import enclosing_scope, is_signature_binding, scope_body
-from topdown.core.roles.imposed_signatures import is_imposed_signature
+from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon01_size import docstring_lines
 from topdown.core.rules.canon03_walk import line_of
 from topdown.core.ts_node import TreeSitterNode
@@ -37,7 +37,7 @@ def vague_scope_exempt(block: ParsedBlock, prefix: tuple[int, ...], node: TreeSi
         return True
     if owner is None:
         return False
-    return is_signature_binding(owner, node) and is_imposed_signature(block, owner)
+    return is_signature_binding(owner, node) and imposition_of(block, owner) is not Imposition.NONE
 
 
 # [L1] Code Lines From First To Last Inclusive, Minus The Scope Body's Docstring Code Lines

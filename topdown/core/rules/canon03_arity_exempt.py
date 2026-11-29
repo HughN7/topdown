@@ -11,7 +11,7 @@ from typing import Protocol, cast
 
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
-from topdown.core.roles.imposed_signatures import is_imposed_signature
+from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon03_arity_init import is_stored_field_init
 from topdown.core.rules.canon03_walk import text_of
 from topdown.core.ts_node import TreeSitterNode
@@ -28,7 +28,9 @@ class _SiblingNode(TreeSitterNode, Protocol):
 
 # [L0] Exempt Functions: Imposed Signatures, Stored-Field Inits, Zig Extern, Listed Decorators
 def is_exempt(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
-    if is_imposed_signature(block, entry.node) or is_stored_field_init(block, entry.node):
+    if imposition_of(block, entry.node) is Imposition.IMPOSED:
+        return True
+    if is_stored_field_init(block, entry.node):
         return True
     if _is_foreign_declaration(block, entry.node):
         return True

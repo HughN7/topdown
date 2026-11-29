@@ -37,7 +37,7 @@
     },
     {
       "id": "canon03-swift-framework-subclass-exempt",
-      "description": "CANON-03 contract role: a method of a class whose superclass is an Apple framework type (NSObject, UI*, WK*, AV*) is framework-imposed and exempt.",
+      "description": "CANON-03 contract role: a Swift class whose superclass only matches a framework prefix (NSObject, UI*, WK*, AV*) is a guess, not proof: its escape-bag finding is demoted to warn (exit 0), not silenced.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
         "src/Coordinator.swift": "import UIKit\n\nclass Coordinator: NSObject, UIImagePickerControllerDelegate {\n    func pick(payload: [String: Any]) {}\n}\n"
@@ -46,8 +46,8 @@
         {
           "argv": ["--json", "."],
           "exit_code": 0,
-          "violations": [],
-          "rules_exact": []
+          "violations": [{"path": "src/Coordinator.swift", "line": 4, "rule": "CANON-03", "category": "escape-bag"}],
+          "rules_exact": ["CANON-03/escape-bag"]
         }
       ]
     },
@@ -135,10 +135,10 @@
     },
     {
       "id": "canon03-zig-function-table-family-exempt",
-      "description": "CANON-03 SIGNATURE_FAMILY role: three Zig functions in one file sharing a five-parameter list form a function table and are exempt from arity.",
+      "description": "CANON-03 SIGNATURE_FAMILY role: three Zig functions in one file sharing a five-parameter list form a function table when a table entry references one of them, and are then exempt from arity.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "src/draw.zig": "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawC(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n"
+        "src/draw.zig": "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawC(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\nconst table = .{ .draw = drawA };\n"
       },
       "steps": [
         {

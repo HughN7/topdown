@@ -925,7 +925,7 @@ class Canon03EscapeBagTests(unittest.TestCase):
                 (18, "CANON-03", "escape-bag"),
             ],
         )
-        self.assertEqual(got[0].confidence, "review-candidate")
+        self.assertEqual(got[0].confidence, "structural")
         self.assertIn("escape bag", got[0].message)
         self.assertEqual(_run(source, "tests/test_api.py", rules), ())
 

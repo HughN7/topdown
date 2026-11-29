@@ -141,14 +141,19 @@ def lines_of(found: list[Violation]) -> list[int]:
     return [entry.line for entry in found]
 
 
+# [L0] Findings That Block (Level Block): A Guessed Imposition Demotes Its Findings To Warn
+def blocking(found: list[Violation]) -> list[Violation]:
+    return [entry for entry in found if entry.level == "block"]
+
+
 class SwiftContractTests(unittest.TestCase):
     def test_objc_method_exempt_and_plain_method_still_flagged(self) -> None:
         self.assertEqual(escape_of(SWIFT_OBJC_METHOD, "Picker.swift"), [])
         self.assertEqual(lines_of(escape_of(SWIFT_PLAIN_METHOD, "Picker.swift")), [2])
 
     def test_framework_superclass_method_exempt_and_other_superclass_flagged(self) -> None:
-        self.assertEqual(escape_of(SWIFT_FRAMEWORK_SUBCLASS, "Coordinator.swift"), [])
-        self.assertEqual(escape_of(SWIFT_NESTED_FRAMEWORK_SUBCLASS, "Picker.swift"), [])
+        self.assertEqual(blocking(escape_of(SWIFT_FRAMEWORK_SUBCLASS, "Coordinator.swift")), [])
+        self.assertEqual(blocking(escape_of(SWIFT_NESTED_FRAMEWORK_SUBCLASS, "Picker.swift")), [])
         self.assertEqual(lines_of(escape_of(SWIFT_OTHER_SUPERCLASS, "Coordinator.swift")), [2])
 
     def test_framework_prefix_needs_an_uppercase_boundary(self) -> None:
@@ -156,7 +161,9 @@ class SwiftContractTests(unittest.TestCase):
 
     def test_extension_of_same_file_framework_subclass_exempt(self) -> None:
         # ScriptKeyEventCommand.swift: the class names NSScriptCommand, its extension adds `parse`.
-        self.assertEqual(escape_of(SWIFT_EXTENSION_OF_FRAMEWORK_SUBCLASS, "Cmd.swift"), [])
+        self.assertEqual(
+            blocking(escape_of(SWIFT_EXTENSION_OF_FRAMEWORK_SUBCLASS, "Cmd.swift")), []
+        )
 
     def test_extension_of_other_or_unresolved_class_still_flagged(self) -> None:
         self.assertEqual(lines_of(escape_of(SWIFT_EXTENSION_OF_OTHER_CLASS, "Cmd.swift")), [4])
@@ -206,6 +213,7 @@ ZIG_FAMILY_OF_THREE = (
     "pub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
     "pub fn drawC(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
 )
+ZIG_TABLE = "const table = .{ .draw = drawA };\n"
 ZIG_FAMILY_OF_TWO = ZIG_FAMILY_OF_THREE.splitlines(keepends=True)[1:]
 ZIG_FAMILY_RENAMED_PARAM = (
     "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
@@ -223,6 +231,7 @@ PY_FAMILY_WITH_OUTLIER = (
     "def handle_d(first: Any) -> None:\n"
     "    return None\n"
 )
+PY_TABLE = 'HANDLERS = {"a": handle_a}\n'
 PY_FAMILY_OF_TWO = (
     "from typing import Any\n"
     "def handle_a(first: Any, second: str) -> None:\n"
@@ -234,7 +243,9 @@ PY_FAMILY_OF_TWO = (
 
 class SignatureFamilyTests(unittest.TestCase):
     def test_three_functions_sharing_a_parameter_list_are_a_table_and_exempt(self) -> None:
-        self.assertEqual(arity_of(ZIG_FAMILY_OF_THREE, "draw.zig"), [])
+        self.assertEqual(arity_of(ZIG_FAMILY_OF_THREE + ZIG_TABLE, "draw.zig"), [])
+        # No table evidence: three copies of one list are not a function table.
+        self.assertEqual(lines_of(arity_of(ZIG_FAMILY_OF_THREE, "draw.zig")), [1, 2, 3])
 
     def test_two_functions_sharing_a_parameter_list_still_count(self) -> None:
         self.assertEqual(lines_of(arity_of("".join(ZIG_FAMILY_OF_TWO), "draw.zig")), [1, 2])
@@ -243,7 +254,7 @@ class SignatureFamilyTests(unittest.TestCase):
         self.assertEqual(lines_of(arity_of(ZIG_FAMILY_RENAMED_PARAM, "draw.zig")), [1, 2, 3])
 
     def test_family_members_exempt_and_the_outlier_still_flagged(self) -> None:
-        self.assertEqual(lines_of(escape_of(PY_FAMILY_WITH_OUTLIER, "handlers.py")), [8])
+        self.assertEqual(lines_of(escape_of(PY_FAMILY_WITH_OUTLIER + PY_TABLE, "handlers.py")), [8])
 
     def test_two_python_functions_sharing_a_list_still_flag_their_any(self) -> None:
         self.assertEqual(lines_of(escape_of(PY_FAMILY_OF_TWO, "handlers.py")), [2, 4])

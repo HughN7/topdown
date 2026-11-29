@@ -139,13 +139,18 @@ def lines_of(found: list[Violation]) -> list[int]:
     return [entry.line for entry in found]
 
 
+# [L0] Findings That Block (Level Block): A Guessed Imposition Demotes Its Findings To Warn
+def blocking(found: list[Violation]) -> list[Violation]:
+    return [entry for entry in found if entry.level == "block"]
+
+
 class ImposedSignatureEscapeTests(unittest.TestCase):
     def test_swift_override_exempt_and_plain_method_still_flagged(self) -> None:
         self.assertEqual(escape_of(SWIFT_OVERRIDE, "AppDelegate.swift"), [])
         self.assertEqual(lines_of(escape_of(SWIFT_PLAIN_CLASS, "Plain.swift")), [2])
 
     def test_swift_conformance_extension_exempt_and_bare_extension_flagged(self) -> None:
-        self.assertEqual(escape_of(SWIFT_CONFORMANCE, "Shape.swift"), [])
+        self.assertEqual(blocking(escape_of(SWIFT_CONFORMANCE, "Shape.swift")), [])
         self.assertEqual(lines_of(escape_of(SWIFT_BARE_EXTENSION, "ShapeBare.swift")), [2])
 
     def test_swift_free_function_with_any_still_flagged(self) -> None:
@@ -177,7 +182,8 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
 
     def test_typescript_unresolved_supertype_keeps_container_exempt(self) -> None:
         # Remote is not declared in this file, so its members cannot be known: keep exempting.
-        self.assertEqual(escape_of(TS_UNRESOLVED_SUPERTYPE, "canvas.ts"), [])
+        self.assertEqual(blocking(escape_of(TS_UNRESOLVED_SUPERTYPE, "canvas.ts")), [])
+        self.assertEqual(lines_of(escape_of(TS_UNRESOLVED_SUPERTYPE, "canvas.ts")), [5])
 
     def test_typescript_interface_extends_contributes_declared_names(self) -> None:
         # load comes from Base through Store; only draw is outside the imposed names.
@@ -194,7 +200,7 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
         self.assertEqual(lines_of(escape_of(SWIFT_INHERITED_PROTOCOL, "Shape.swift")), [10])
 
     def test_swift_unresolved_parent_protocol_keeps_extension_exempt(self) -> None:
-        self.assertEqual(escape_of(SWIFT_UNRESOLVED_PARENT, "Shape.swift"), [])
+        self.assertEqual(blocking(escape_of(SWIFT_UNRESOLVED_PARENT, "Shape.swift")), [])
 
     def test_swift_init_requirement_matches_by_keyword_name(self) -> None:
         self.assertEqual(lines_of(escape_of(SWIFT_INIT_REQUIREMENT, "Shape.swift")), [6])
@@ -259,7 +265,7 @@ class StdlibMandatedAndPrintfEscapeTests(unittest.TestCase):
     def test_swift_application_delegate_exempt_and_free_flagged(self) -> None:
         self.assertEqual(escape_of(SWIFT_DELEGATE_APPLICATION, "AppDelegate.swift"), [])
         # S2: a UIResponder subclass takes its methods' signatures from UIKit: `launch` is exempt.
-        self.assertEqual(escape_of(SWIFT_DELEGATE_OTHER, "AppDelegate.swift"), [])
+        self.assertEqual(blocking(escape_of(SWIFT_DELEGATE_OTHER, "AppDelegate.swift")), [])
         self.assertEqual(lines_of(escape_of(SWIFT_FREE_APPLICATION, "launch.swift")), [1])
 
 
