@@ -8,12 +8,15 @@ from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
 
+import topdown
 from topdown.core.config import TopdownConfig
 from topdown.core.hook_config import Deadline, expired
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.diff_findings import HookVerdict
+from topdown.core.report.events import edit_event, edit_outcome
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
+from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_diff import judge_edit
 
@@ -34,7 +37,10 @@ class HookOutcome(NamedTuple):
     context: str
 
 
-# [L0] Parse Once, Judge Against HEAD, Print A Capped Report Only When A New block Remains
+UNCHECKED_VERDICT = HookVerdict((), (), ())
+
+
+# [L0] Parse Once, Judge Against HEAD, Print A Capped Report Only When A New block Remains; Log It
 def analyze_and_report(
     target: Path,
     config: TopdownConfig,
@@ -48,7 +54,8 @@ def analyze_and_report(
         source = target.read_text(encoding="utf-8")
         parsed = build_parsed_file(source, rel_posix, str(target), probe_grammar_facts())
         if parsed.parse_errors and not parsed.blocks:
-            return unchecked_outcome(target, parsed.parse_errors[0])
+            unchecked = unchecked_outcome(target, parsed.parse_errors[0])
+            return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
         for note in parsed.parse_errors:
             print(f"Topdown hook: {note}", file=sys.stderr)
         found = evaluate_parsed_file(parsed, config, block_rules=block_rules, file_rules=file_rules)
@@ -63,14 +70,45 @@ def analyze_and_report(
         )
         outline_text, outline_skipped = _outline_for(parsed, verdict, deadline)
     except Exception as exc:
-        return unchecked_outcome(target, str(exc))
-    skipped = (*verdict.skipped, *outline_skipped)
-    if skipped:
-        print(partial_notice(config.hook.budget_ms, skipped), file=sys.stderr)
+        unchecked = unchecked_outcome(target, str(exc))
+        return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
+    verdict = verdict._replace(skipped=(*verdict.skipped, *outline_skipped))
+    if verdict.skipped:
+        print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
     if not verdict.blocking:
-        return HookOutcome(0, context_text(verdict, target))
+        context = HookOutcome(0, context_text(verdict, target))
+        return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=context)
     print(blocking_report(verdict, target, outline_text), file=sys.stderr)
-    return HookOutcome(2, "")
+    return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=HookOutcome(2, ""))
+
+
+# [L1] Record One Edit In The Local Event Log When Configured; Pass The Hook Outcome Through
+def _log_outcome(
+    config: TopdownConfig,
+    rel_posix: str,
+    verdict: HookVerdict | None,
+    *,
+    deadline: Deadline,
+    outcome: HookOutcome,
+) -> HookOutcome:
+    if not config.hook.log:
+        return outcome
+    reported = verdict if verdict is not None else UNCHECKED_VERDICT
+    event = edit_event(
+        ts=utc_timestamp(),
+        rel_path=rel_posix,
+        outcome=edit_outcome(verdict),
+        verdict=reported,
+        legacy=reported.preexisting,
+        ms=int((monotonic() - deadline.start) * 1000),
+        version=topdown.__version__,
+        block_on=config.hook.block_on,
+    )
+    reason = append_event(Path(config.root_posix), event)
+    if reason is not None:
+        # The notice is the only effect of a failed log write: the exit code is the outcome's.
+        print(f"Topdown hook: event log not written ({reason}).", file=sys.stderr)
+    return outcome
 
 
 # [L1] Module Outline For A Blocking Verdict; Over Budget It Is Skipped And Named As Skipped

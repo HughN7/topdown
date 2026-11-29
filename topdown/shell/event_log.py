@@ -1,0 +1,69 @@
+"""Local git-ignored event log: `.topdown/events.jsonl` append and read (shell: I/O, clock)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from pathlib import Path
+
+LOG_DIR = ".topdown"
+LOG_FILE = "events.jsonl"
+GITIGNORE_FILE = ".gitignore"
+GITIGNORE_BODY = "*\n"
+
+
+# [L2] Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises
+def append_event(config_root: Path, event: Mapping[str, object]) -> str | None:
+    line = json.dumps(event) + "\n"
+    try:
+        _prepare_log_dir(config_root / LOG_DIR)
+        with (config_root / LOG_DIR / LOG_FILE).open("a", encoding="utf-8") as handle:
+            handle.write(line)
+    except OSError as exc:
+        # Why: the hook runs after every edit. A log that cannot be written (read-only or missing
+        # directory, full disk) must never fail or block the edit, so the caller prints one stderr
+        # notice and the hook's exit code is left alone.
+        return exc.strerror or str(exc)
+    return None
+
+
+# [L0] Events Logged So Far (Oldest First) And How Many Lines Were Skipped As Unparsable
+def read_events(config_root: Path) -> tuple[tuple[dict[str, object], ...], int]:
+    log_path = config_root / LOG_DIR / LOG_FILE
+    if not log_path.is_file():
+        return (), 0
+    text = log_path.read_text(encoding="utf-8", errors="replace")
+    events: list[dict[str, object]] = []
+    skipped = 0
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        event = _parse_event(line)
+        if event is None:
+            skipped += 1
+            continue
+        events.append(event)
+    return tuple(events), skipped
+
+
+# [L2] UTC Timestamp For A Log Record, ISO-8601 To The Second
+def utc_timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# [L3] Create `.topdown/` And Its `.gitignore` (`*`) When Missing; Raises OSError On Failure
+def _prepare_log_dir(log_dir: Path) -> None:
+    log_dir.mkdir(parents=True, exist_ok=True)
+    ignore = log_dir / GITIGNORE_FILE
+    if not ignore.exists():
+        ignore.write_text(GITIGNORE_BODY, encoding="utf-8")
+
+
+# [L3] One Event Object From A Log Line; None When The Line Is Not A JSON Object
+def _parse_event(line: str) -> dict[str, object] | None:
+    try:
+        value = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
