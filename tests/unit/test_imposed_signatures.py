@@ -255,9 +255,10 @@ class StdlibMandatedAndPrintfEscapeTests(unittest.TestCase):
         self.assertEqual(escape_of(PY_STAR_FORMAT, "log.py"), [])
         self.assertEqual(lines_of(escape_of(PY_STAR_NO_FORMAT, "collect.py")), [1])
 
-    def test_swift_application_delegate_exempt_and_other_or_free_flagged(self) -> None:
+    def test_swift_application_delegate_exempt_and_free_flagged(self) -> None:
         self.assertEqual(escape_of(SWIFT_DELEGATE_APPLICATION, "AppDelegate.swift"), [])
-        self.assertEqual(lines_of(escape_of(SWIFT_DELEGATE_OTHER, "AppDelegate.swift")), [2])
+        # S2: a UIResponder subclass takes its methods' signatures from UIKit: `launch` is exempt.
+        self.assertEqual(escape_of(SWIFT_DELEGATE_OTHER, "AppDelegate.swift"), [])
         self.assertEqual(lines_of(escape_of(SWIFT_FREE_APPLICATION, "launch.swift")), [1])
 
 

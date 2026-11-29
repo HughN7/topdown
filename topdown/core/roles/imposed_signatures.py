@@ -4,8 +4,11 @@ Shared by CANON-03/arity and CANON-03/escape-bag, so both rules agree on which s
 author cannot change. Grammar node names appear only in the data tables and the predicates below.
 
 A function is imposed when it carries an override modifier, when its container names a supertype
-(Rust trait impl, Swift extension conformance, TypeScript `implements`), or when its name is used as
-a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`). A conformance imposes only the
+(Rust trait impl, Swift extension conformance, TypeScript `implements`), when its name is used as
+a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`), or when a contract form fixes it
+(Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`, Python
+overrides of a same-file base and `raise NotImplementedError` stubs; see `imposed_contracts.py`).
+A conformance imposes only the
 member names its supertype declares. Matching is by name, so an overload of a declared name is also
 exempt. A supertype declared in another file cannot be resolved here, so every member of that
 container stays exempt; this is a known gap, not a proof of intent.
@@ -24,6 +27,7 @@ from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.callbacks import is_callback_reference
+from topdown.core.roles.imposed_contracts import is_contract_imposed, nearest_ancestor
 from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_OVERRIDE = "override"
@@ -57,6 +61,8 @@ class ImposingContainer(NamedTuple):
 def is_imposed_signature(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if _has_override(block, fn_node) or is_callback_reference(block, fn_node):
         return True
+    if is_contract_imposed(block, fn_node):
+        return True
     imposing = IMPOSING_CONTAINERS.get(block.spec.name)
     if imposing is None:
         return False
@@ -80,14 +86,6 @@ def is_stdlib_mandated(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if mandated.container_types and nearest_ancestor(fn_node, mandated.container_types) is None:
         return False
     return extract_node_name(fn_node, block.source_bytes) in mandated.names
-
-
-# [L1] Closest Ancestor Whose Type Is In The Given Set (Impl, Class, Extension Bodies Included)
-def nearest_ancestor(node: TreeSitterNode, node_types: frozenset[str]) -> TreeSitterNode | None:
-    current = node.parent
-    while current is not None and current.type not in node_types:
-        current = current.parent
-    return current
 
 
 # [L1] Member Carries An `override` Modifier: Swift On Its Modifiers Node, TypeScript As A Child

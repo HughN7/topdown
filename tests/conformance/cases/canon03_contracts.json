@@ -1,0 +1,137 @@
+{
+  "suite": "canon03_contracts",
+  "cases": [
+    {
+      "id": "canon03-swift-objc-method-exempt",
+      "description": "CANON-03 contract role: a Swift method marked @objc takes its signature from the Objective-C runtime and is exempt from escape-bag.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Picker.swift": "final class Picker {\n    @objc func pick(payload: [String: Any]) {}\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-swift-plain-class-method-counts",
+      "description": "CANON-03/escape-bag: the same Swift method without @objc in a plain class still flags.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Picker.swift": "final class Picker {\n    func pick(payload: [String: Any]) {}\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {"path": "src/Picker.swift", "line": 2, "rule": "CANON-03", "category": "escape-bag"}
+          ],
+          "rules_exact": ["CANON-03/escape-bag"]
+        }
+      ]
+    },
+    {
+      "id": "canon03-swift-framework-subclass-exempt",
+      "description": "CANON-03 contract role: a method of a class whose superclass is an Apple framework type (NSObject, UI*, WK*, AV*) is framework-imposed and exempt.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Coordinator.swift": "import UIKit\n\nclass Coordinator: NSObject, UIImagePickerControllerDelegate {\n    func pick(payload: [String: Any]) {}\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-go-linkname-exempt",
+      "description": "CANON-03 contract role: a Go function bound by a //go:linkname directive has a linker-fixed signature and is exempt from escape-bag.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/transport.go": "package transport\n\n// transportFromH1 is reached by the linker.\n//\n//go:linkname transportFromH1 net/http/internal.transportFromH1\nfunc transportFromH1(value *Transport) any {\n\treturn value\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-zig-export-fn-exempt",
+      "description": "CANON-03 contract role: a Zig `export fn` is a C-ABI symbol with five parameters and is exempt from arity.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/handle.zig": "export fn handle(first: u8, second: u8, third: u8, fourth: u8, fifth: u8) void {\n    _ = first;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-python-same-file-override-exempt",
+      "description": "CANON-03 contract role: a Python method overriding a same-named method of a base class declared in the same file takes the base's signature and is exempt.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/store.py": "from typing import Any\n\n\nclass Base:\n    def load(self, key: str) -> int:\n        return 1\n\n\nclass Impl(Base):\n    def load(self, key: Any) -> int:\n        return 2\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-python-imported-base-override-counts",
+      "description": "CANON-03 contract role: a base class imported from another module is not resolved, so its override still flags.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/store.py": "from typing import Any\nfrom asyncio import base_events\n\n\nclass Impl(base_events.BaseEventLoop):\n    def load(self, key: Any) -> int:\n        return 2\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {"path": "src/store.py", "line": 6, "rule": "CANON-03", "category": "escape-bag"}
+          ],
+          "rules_exact": ["CANON-03/escape-bag"]
+        }
+      ]
+    },
+    {
+      "id": "canon03-python-abstract-stub-exempt",
+      "description": "CANON-03 contract role: a Python method whose body only raises NotImplementedError is an abstract contract and is exempt.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/store.py": "from typing import Any\n\n\nclass Store:\n    def load(self, key: Any) -> int:\n        \"\"\"Load one value.\"\"\"\n        raise NotImplementedError\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    }
+  ]
+}

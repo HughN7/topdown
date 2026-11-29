@@ -1,0 +1,256 @@
+"""Role IMPOSED_SIGNATURE, contract forms: a framework, linker, ABI or same-file base fixes it.
+
+Each predicate reads one grammar's declaration form; CONTRACT_CHECKS dispatches per language. The
+spellings a predicate matches (framework prefixes, the linkname directive, ABI keywords, stub
+exception names) are data in `lane1.py`. A function matching one of these forms is not the author's
+signature to change, so CANON-03/arity and CANON-03/escape-bag exempt it.
+
+Python is resolved in this file only: a base class imported from another module is not seen, so
+its overrides stay checked (a known gap, the same as a supertype declared in another file).
+"""
+
+from __future__ import annotations
+
+import functools
+from collections.abc import Callable
+from typing import Protocol, cast
+
+from topdown.core.ir.nodes import node_text
+from topdown.core.ir.symbols import extract_node_name
+from topdown.core.models import ParsedBlock
+from topdown.core.roles.lane1 import (
+    GO_LINKNAME_DIRECTIVE,
+    PYTHON_STUB_EXCEPTIONS,
+    SWIFT_FRAMEWORK_PREFIXES,
+    SWIFT_OBJC_ATTRIBUTE,
+    ZIG_CALLING_CONVENTION_NODE,
+    ZIG_EXPORT_KEYWORD,
+)
+from topdown.core.ts_node import TreeSitterNode
+
+SWIFT_CLASS = "class_declaration"
+PY_CLASS = "class_definition"
+Check = Callable[[ParsedBlock, TreeSitterNode], bool]
+
+
+class _SiblingNode(TreeSitterNode, Protocol):
+    """Node protocol extension exposing the previous named sibling (Go comment runs)."""
+
+    @property
+    def prev_named_sibling(self) -> _SiblingNode | None: ...
+
+
+# [L0] Whether A Function Is Imposed By A Contract Form Of Its Language
+def is_contract_imposed(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return any(check(block, fn_node) for check in CONTRACT_CHECKS.get(block.spec.name, ()))
+
+
+# [L1] Swift Method Carrying `@objc`: Its Signature Is The Objective-C Runtime's
+def _is_objc_method(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return any(
+        _attribute_name(block, attr) == SWIFT_OBJC_ATTRIBUTE
+        for modifiers in fn_node.named_children
+        if modifiers.type == "modifiers"
+        for attr in modifiers.named_children
+        if attr.type == "attribute"
+    )
+
+
+# [L3] Bare Name Of A Swift Attribute (`@objc(name:)` gives objc)
+def _attribute_name(block: ParsedBlock, attr: TreeSitterNode) -> str:
+    return node_text(block.source_bytes, attr).lstrip("@").split("(", 1)[0].strip()
+
+
+# [L1] Method Of A Swift Class Whose Inheritance Names An Apple Framework Type
+def _is_framework_subclass_method(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    container = nearest_ancestor(fn_node, frozenset({SWIFT_CLASS}))
+    if container is None or _declaration_kind(container) != "class":
+        return False
+    return any(
+        _names_framework_type(block, spec)
+        for spec in container.named_children
+        if spec.type == "inheritance_specifier"
+    )
+
+
+# [L2] Closest Ancestor Whose Type Is In The Given Set (Impl, Class, Extension Bodies Included)
+def nearest_ancestor(node: TreeSitterNode, node_types: frozenset[str]) -> TreeSitterNode | None:
+    current = node.parent
+    while current is not None and current.type not in node_types:
+        current = current.parent
+    return current
+
+
+# [L3] Declaration Keyword Of A Swift Class-Like Node (`class`, `struct`, `extension`)
+def _declaration_kind(container: TreeSitterNode) -> str | None:
+    kind = container.child_by_field_name("declaration_kind")
+    return None if kind is None else kind.type
+
+
+# [L3] Whether An Inheritance Specifier's Last Path Component Is A Framework-Prefixed Type Name
+def _names_framework_type(block: ParsedBlock, spec: TreeSitterNode) -> bool:
+    name = node_text(block.source_bytes, spec).rsplit(".", 1)[-1].strip()
+    return any(
+        name.startswith(prefix) and name[len(prefix) : len(prefix) + 1].isupper()
+        for prefix in SWIFT_FRAMEWORK_PREFIXES
+    )
+
+
+# [L1] Go Function Preceded By A `//go:linkname` Directive In Its Contiguous Comment Run
+def _is_linknamed(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    sibling = cast(_SiblingNode, fn_node).prev_named_sibling
+    while sibling is not None and sibling.type == "comment":
+        if node_text(block.source_bytes, sibling).startswith(GO_LINKNAME_DIRECTIVE):
+            return True
+        sibling = sibling.prev_named_sibling
+    return False
+
+
+# [L1] Zig `export` Function (A C-ABI Symbol) Or One With An Explicit `callconv(...)` Clause
+def _is_abi_function(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return any(
+        kid.type in {ZIG_EXPORT_KEYWORD, ZIG_CALLING_CONVENTION_NODE} for kid in fn_node.children
+    )
+
+
+# [L0] Python Method Overriding A Same-Named Method Of A Base Class Declared In This File
+def _overrides_same_file_base(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    owner = _method_owner(fn_node)
+    if owner is None:
+        return False
+    name = extract_node_name(fn_node, block.source_bytes)
+    classes = _python_classes(block.root_node, block.source_bytes)
+    return _inherits_method(block, classes, _base_names(block, owner), name)
+
+
+# [L1] Whether A Same-File Base Class, Or Any Base Reached Through Them, Declares The Method Name
+def _inherits_method(
+    block: ParsedBlock,
+    classes: dict[str, tuple[TreeSitterNode, ...]],
+    pending: list[str],
+    name: str | None,
+) -> bool:
+    seen: set[str] = set()
+    while pending:
+        base = pending.pop()
+        if base in seen:
+            continue
+        seen.add(base)
+        declarations = classes.get(base, ())
+        if any(name in _method_names(block, decl) for decl in declarations):
+            return True
+        for decl in declarations:
+            pending.extend(_base_names(block, decl))
+    return False
+
+
+# [L1] Python Abstract Method: Its Body Is Only `raise NotImplementedError` (Docstring Allowed)
+def _is_abstract_stub(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    if _method_owner(fn_node) is None:
+        return False
+    statements = _body_statements(block, fn_node)
+    if len(statements) != 1 or statements[0].type != "raise_statement":
+        return False
+    return _raised_name(block, statements[0]) in PYTHON_STUB_EXCEPTIONS
+
+
+# [L2] The Class A Python Method Is Defined In (Decorators Skipped); None For A Free Function
+def _method_owner(fn_node: TreeSitterNode) -> TreeSitterNode | None:
+    holder = fn_node.parent
+    if holder is not None and holder.type == "decorated_definition":
+        holder = holder.parent
+    if holder is None or holder.type != "block" or holder.parent is None:
+        return None
+    return holder.parent if holder.parent.type == PY_CLASS else None
+
+
+# [L2] Bare Base Names In A Class's Argument List (`Base` yes; `mod.Base` and keywords no)
+def _base_names(block: ParsedBlock, class_node: TreeSitterNode) -> list[str]:
+    arguments = next(
+        (kid for kid in class_node.named_children if kid.type == "argument_list"), None
+    )
+    if arguments is None:
+        return []
+    return [
+        node_text(block.source_bytes, kid)
+        for kid in arguments.named_children
+        if kid.type == "identifier"
+    ]
+
+
+# [L2] Names Of The Methods Defined Directly In A Class Body (Decorated Ones Included)
+def _method_names(block: ParsedBlock, class_node: TreeSitterNode) -> set[str]:
+    body = class_node.child_by_field_name("body")
+    if body is None:
+        return set()
+    functions = [_definition_of(member) for member in body.named_children]
+    names = [
+        extract_node_name(fn, block.source_bytes)
+        for fn in functions
+        if fn is not None and fn.type == "function_definition"
+    ]
+    return {name for name in names if name is not None}
+
+
+# [L3] The Definition A Class-Body Statement Wraps (A Decorated Definition Is Unwrapped)
+def _definition_of(member: TreeSitterNode) -> TreeSitterNode | None:
+    if member.type == "decorated_definition":
+        return member.child_by_field_name("definition")
+    return member
+
+
+# [L2] Statements Of A Function Body Without Comments Or A Leading Docstring
+def _body_statements(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
+    body = fn_node.child_by_field_name("body")
+    if body is None:
+        return []
+    statements = [kid for kid in body.named_children if kid.type not in block.spec.comment_nodes]
+    if statements and _is_docstring(statements[0]):
+        return statements[1:]
+    return statements
+
+
+# [L3] A Docstring Statement: An Expression Statement That Holds Only A String Literal
+def _is_docstring(stmt: TreeSitterNode) -> bool:
+    return (
+        stmt.type == "expression_statement"
+        and len(stmt.named_children) == 1
+        and stmt.named_children[0].type == "string"
+    )
+
+
+# [L3] Name A `raise` Statement Raises (`raise X` and `raise X(...)` both give X)
+def _raised_name(block: ParsedBlock, raise_node: TreeSitterNode) -> str | None:
+    raised = next(iter(raise_node.named_children), None)
+    if raised is not None and raised.type == "call":
+        raised = raised.child_by_field_name("function")
+    if raised is None or raised.type != "identifier":
+        return None
+    return node_text(block.source_bytes, raised)
+
+
+# One file's class index is built once: the rules ask for each method in turn.
+# Holding the last root node keeps only that tree alive; a new file parses to a new root.
+@functools.lru_cache(maxsize=1)
+# [L2] Class Declarations Of One File Keyed By Name (Same-Named Classes Are All Kept)
+def _python_classes(
+    root_node: TreeSitterNode, source_bytes: bytes
+) -> dict[str, tuple[TreeSitterNode, ...]]:
+    found: dict[str, list[TreeSitterNode]] = {}
+    pending = [root_node]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.named_children)
+        name = node.child_by_field_name("name") if node.type == PY_CLASS else None
+        if name is not None:
+            found.setdefault(node_text(source_bytes, name), []).append(node)
+    return {key: tuple(nodes) for key, nodes in found.items()}
+
+
+# Per-language contract forms (data, not logic): the predicates each grammar's functions face.
+CONTRACT_CHECKS: dict[str, tuple[Check, ...]] = {
+    "swift": (_is_objc_method, _is_framework_subclass_method),
+    "go": (_is_linknamed,),
+    "zig": (_is_abi_function,),
+    "python": (_overrides_same_file_base, _is_abstract_stub),
+}
