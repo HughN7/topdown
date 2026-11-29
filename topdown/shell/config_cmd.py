@@ -88,6 +88,7 @@ def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, obje
         "rules": dict(config.rules.overrides),
         "thresholds": thresholds,
         "boundaries": asdict(config.boundaries),
+        "hook": asdict(config.hook),
         "exclude_dirs": list(config.exclude_dirs),
     }
 
@@ -95,7 +96,7 @@ def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, obje
 # [L3] Human-Readable Rendering Of config_payload
 def format_config_text(payload: dict[str, object]) -> str:
     lines = [f"Topdown config ({payload['config_path'] or 'defaults: no topdown.toml found'})"]
-    for section in ("rules", "thresholds", "boundaries"):
+    for section in ("rules", "thresholds", "boundaries", "hook"):
         table = payload[section]
         note = "  (none set: every rule is ON)" if section == "rules" and not table else ""
         lines.append(f"[{section}]{note}")

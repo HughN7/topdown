@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from topdown.core.bands import BAND_SOURCE_KEYS, BandConfig, default_bands, parse_bands
+from topdown.core.hook_config import HookConfig, parse_hook_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
 from topdown.core.rule_table import default_level
@@ -83,6 +84,7 @@ class TopdownConfig:
     exclude_dirs: tuple[str, ...] = ()
     paths: PathsConfig = field(default_factory=PathsConfig)
     notices: tuple[str, ...] = ()
+    hook: HookConfig = field(default_factory=HookConfig)
 
 
 # [L0] Parse topdown.toml Text Into Effective Config
@@ -102,6 +104,7 @@ def load_config_from_toml(
     rules, err = _parse_rules(_with_complexity_mapping(raw))
     thresholds, notices, err = _parse_thresholds(raw) if err is None else (base.thresholds, (), err)
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
+    hook, err = parse_hook_config(raw.get("hook")) if err is None else (base.hook, err)
     if err is not None:
         return base, f"Invalid topdown.toml: {err}"
     excludes = _str_list(_pick(raw, "exclude_dirs", ()))
@@ -117,6 +120,7 @@ def load_config_from_toml(
         tuple(map(_norm_dir, excludes)),
         paths,
         notices,
+        hook,
     )
     return cfg, None
 
