@@ -118,8 +118,8 @@ class StopCheckTests(unittest.TestCase):
         self._write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
         result = self._stop()
         self.assertEqual(result.returncode, 0)
-        self.assertIn("duplicate-function", result.stderr)
-        self.assertNotIn("end-of-turn check:", result.stderr)
+        self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
+        self.assertEqual(result.stderr, "")
 
     def test_stop_duplicate_of_changed_file_against_unchanged_one(self) -> None:
         self._write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
@@ -127,7 +127,7 @@ class StopCheckTests(unittest.TestCase):
         self._write("a.py", SIX_STATEMENTS.format(name="alpha", arg="value"))
         result = self._stop()
         self.assertEqual(result.returncode, 0)
-        self.assertIn("duplicate-function", result.stderr)
+        self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
 
     def test_stop_logs_event(self) -> None:
         self._regress()

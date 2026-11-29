@@ -114,8 +114,9 @@ def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSessi
     outcomes: list[ChangedOutcome] = []
     notices: list[str] = []
     invocation_dir = Path.cwd().resolve()
+    scope = _changed_scope(options)
     for session in sessions:
-        outcome = _session_outcome(options, session)
+        outcome = _session_outcome(options, session, scope)
         outcomes.append(outcome)
         violations.extend(outcome.violations)
         root_label = runner.relative_posix(session.config_root, invocation_dir)
@@ -135,12 +136,26 @@ def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSessi
     )
 
 
+# [L3] Under --changed: The Full Scan (Cross-File Rules Need Unchanged Files) By Config Root
+def _changed_scope(options: CheckOptions) -> dict[Path, runner.ScanSession] | None:
+    if options.changed_ref is None or options.refactor_plan:
+        return None
+    full, _error = runner.scan_grouped(options.paths, config_path=options.config_path)
+    return {session.config_root: session for session in full}
+
+
 # [L3] One Group's Violations (New Since The Ref Under --changed), Strict-Promoted When Asked
-def _session_outcome(options: CheckOptions, session: runner.ScanSession) -> ChangedOutcome:
+def _session_outcome(
+    options: CheckOptions,
+    session: runner.ScanSession,
+    scope: dict[Path, runner.ScanSession] | None = None,
+) -> ChangedOutcome:
     if options.changed_ref is None:
         outcome = ChangedOutcome(runner.evaluate_session(session), 0, (), False)
     else:
-        outcome = evaluate_changed(session, options.changed_ref)
+        full = (scope or {}).get(session.config_root, session)
+        only = frozenset(Path(parsed.abs_path_str).resolve() for parsed in session.parsed)
+        outcome = evaluate_changed(full, options.changed_ref, only=only)
     if not options.strict:
         return outcome
     return outcome._replace(violations=promote_strict(outcome.violations))

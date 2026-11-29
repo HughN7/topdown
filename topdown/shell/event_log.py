@@ -23,14 +23,25 @@ def append_log_lines(config_root: Path, file_name: str, lines: Sequence[str]) ->
     body = "".join(f"{line}\n" for line in lines)
     try:
         _prepare_log_dir(config_root / LOG_DIR)
-        with (config_root / LOG_DIR / file_name).open("a", encoding="utf-8") as handle:
-            handle.write(body)
+        log_path = config_root / LOG_DIR / file_name
+        lead = "" if _ends_cleanly(log_path) else "\n"
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(lead + body)
     except OSError as exc:
         # Why: the hook runs after every edit. A log that cannot be written (read-only or missing
         # directory, full disk) must never fail or block the edit, so the caller prints one stderr
         # notice and the hook's exit code is left alone.
         return exc.strerror or str(exc)
     return None
+
+
+# [L3] Whether The File Is Missing, Empty Or Already Ends In A Newline (Hand Edits May Not)
+def _ends_cleanly(log_path: Path) -> bool:
+    if not log_path.is_file() or log_path.stat().st_size == 0:
+        return True
+    with log_path.open("rb") as handle:
+        handle.seek(-1, 2)
+        return handle.read(1) == b"\n"
 
 
 # [L0] Events Logged So Far (Oldest First) And How Many Lines Were Skipped As Unparsable

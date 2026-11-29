@@ -43,11 +43,21 @@ def run_stop_check(raw_input: str) -> int:
     payload = _payload(raw_input)
     if payload.get("stop_hook_active") is True:
         return EXIT_OK  # Why: the stop already blocked once this turn; never loop the agent.
+    try:
+        return _check(payload)
+    except Exception as exc:  # Why: our own bug must never block the agent from finishing.
+        return _say([f"Topdown stop check crashed: {type(exc).__name__}: {exc}"])
+
+
+# [L1] Scan The Governing Config Root, Judge Changed Files Against HEAD, And Report
+def _check(payload: dict[str, object]) -> int:
     start = monotonic()
     raw_cwd = payload.get("cwd")
-    root = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
-    if find_config_path(root) is None:
+    cwd = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
+    config_path = find_config_path(cwd)
+    if config_path is None:
         return EXIT_OK
+    root = config_path.parent  # Why: the agent's cwd follows its `cd`; the config governs the repo.
     sessions, error = runner.scan_grouped([str(root)])
     if not sessions:
         return _quiet(error)
@@ -55,11 +65,10 @@ def run_stop_check(raw_input: str) -> int:
     if changed is None:
         return _quiet(change_error)
     judged = _judge(sessions, changed)
-    _log(sessions[0], judged, start)
-    return _emit(judged)
+    return _emit(judged, _log(sessions[0], judged, start))
 
 
-# [L1] Judge Every Group's Changed Files Against HEAD, Folding Verdicts And The Balance Trade
+# [L2] Judge Every Group's Changed Files Against HEAD, Folding Verdicts And The Balance Trade
 def _judge(sessions: Sequence[ScanSession], changed: frozenset[Path]) -> _Judged:
     outcomes: list[ChangedOutcome] = []
     before: list[BalanceTally] = []
@@ -77,7 +86,7 @@ def _judge(sessions: Sequence[ScanSession], changed: frozenset[Path]) -> _Judged
     return _Judged(_verdict(outcomes), trade, files)
 
 
-# [L2] One Verdict For All Groups: block Findings Block, warn Findings Are Context
+# [L3] One Verdict For All Groups: block Findings Block, warn Findings Are Context
 def _verdict(outcomes: Sequence[ChangedOutcome]) -> HookVerdict:
     found: list[Violation] = []
     notices: list[str] = []
@@ -93,7 +102,7 @@ def _verdict(outcomes: Sequence[ChangedOutcome]) -> HookVerdict:
     )
 
 
-# [L2] The HEAD Version Of Each File That Has One (Untracked And Unreadable Files Have None)
+# [L3] The HEAD Version Of Each File That Has One (Untracked And Unreadable Files Have None)
 def _head_parsed(touched: Sequence[ParsedFile]) -> tuple[ParsedFile, ...]:
     rows: list[ParsedFile] = []
     for parsed in touched:
@@ -108,31 +117,23 @@ def _head_parsed(touched: Sequence[ParsedFile]) -> tuple[ParsedFile, ...]:
     return tuple(rows)
 
 
-# [L1] Print The Report; Block (2) Only On A New block Finding Or An Introduced Syntax Error
-def _emit(judged: _Judged) -> int:
+# [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
+def _emit(judged: _Judged, extra: Sequence[str]) -> int:
     verdict = judged.verdict
-    tail = [*_warn_lines(verdict.context, judged.trade), *verdict.notices]
+    warns = per_rule_lines(verdict.context)[:MAX_WARN_LINES]  # Why: the trade line is never cut.
+    trade = [judged.trade] if judged.trade else []
+    tail = [*warns, *trade, *verdict.notices, *extra]
     if _is_blocked(verdict):
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         print("\n".join([HEADER, *listed, *tail]), file=sys.stderr)
         return EXIT_BLOCK
-    if tail:
-        print("\n".join(tail), file=sys.stderr)
-    return EXIT_OK
+    return _say(tail)
 
 
-# [L3] Up To Three warn Lines, The Balance-Trade Line Included
-def _warn_lines(context: Sequence[Violation], trade: str) -> list[str]:
-    lines = per_rule_lines(context)
-    if trade:
-        lines.append(trade)
-    return lines[:MAX_WARN_LINES]
-
-
-# [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Stderr Notice
-def _log(session: ScanSession, judged: _Judged, start: float) -> None:
+# [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
+def _log(session: ScanSession, judged: _Judged, start: float) -> list[str]:
     if not session.config.hook.log:
-        return
+        return []
     verdict = judged.verdict
     outcome = "blocked" if _is_blocked(verdict) else "warned" if verdict.context else "clean"
     event = stop_event(
@@ -144,8 +145,9 @@ def _log(session: ScanSession, judged: _Judged, start: float) -> None:
         version=topdown.__version__,
     )
     reason = append_event(session.config_root, event)
-    if reason is not None:
-        print(f"Topdown stop check: event log not written ({reason}).", file=sys.stderr)
+    if reason is None:
+        return []
+    return [f"Topdown stop check: event log not written ({reason})."]
 
 
 # [L3] Whether The Verdict Stops The Agent From Finishing
@@ -162,7 +164,13 @@ def _payload(raw_input: str) -> dict[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
-# [L3] A Check That Could Not Run Never Blocks The Agent From Finishing; Say Why Once
+# [L2] A Check That Could Not Run Never Blocks The Agent From Finishing; Say Why Once
 def _quiet(reason: str | None) -> int:
-    print(f"Topdown stop check skipped: {reason or 'scan failed'}.", file=sys.stderr)
+    return _say([f"Topdown stop check skipped: {(reason or 'scan failed').rstrip('.')}."])
+
+
+# [L3] Non-Blocking Info For The User: Stop-Hook stdout JSON `systemMessage` (Exit 0)
+def _say(lines: Sequence[str]) -> int:
+    if lines:
+        print(json.dumps({"systemMessage": "\n".join(lines)}))
     return EXIT_OK
