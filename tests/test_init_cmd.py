@@ -1159,6 +1159,21 @@ class TestStarterTomlHonesty(unittest.TestCase):
     def test_no_config_disable_hint(self) -> None:
         self.assertNotIn("config disable", self._starter_text())
 
+    def test_init_next_steps_never_suggest_disabling_rules(self) -> None:
+        from tests.unit._oracle import run_cli
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "src").mkdir()
+            (root / "src" / "a.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            proc = run_cli("init", ".", "--dry-run", "--json", cwd=root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        manifest = json.loads(proc.stdout)
+        self.assertTrue(any("config show" in step for step in manifest["next_steps"]))
+        self.assertNotIn("config disable", proc.stdout)
+
     def test_starter_nesting_band_is_default(self) -> None:
         from topdown.core.config import load_config_from_toml
 

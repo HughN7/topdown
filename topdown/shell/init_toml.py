@@ -155,8 +155,8 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         "or let `topdown init --write-agents` manage the block.",
         "Run `topdown setup` to wire the PostToolUse hook (`topdown hook`) and the bundled "
         "skills (topdown, topdown-review, topdown-refactor) into your agent harness.",
-        "Tune rules with `topdown config show`, `topdown config disable <RULE>`, or "
-        "`topdown config set <key> <value>` (all rules are ON by default).",
+        "Tune rules with `topdown config show` or `topdown config set <key> <value>` "
+        "(all rules are ON by default).",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
     ]
     if not has_boundaries:
