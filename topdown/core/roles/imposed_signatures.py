@@ -248,9 +248,14 @@ TYPESCRIPT_SUPERTYPES = SupertypeGrammar(
     parent_references=_typescript_parents,
 )
 SWIFT_SUPERTYPES = SupertypeGrammar(
-    declaration_types=frozenset({"protocol_declaration"}),
+    declaration_types=frozenset({"protocol_declaration", "class_declaration"}),
     member_types=frozenset(
-        {"protocol_function_declaration", "init_declaration", SWIFT_PROTOCOL_PROPERTY}
+        {
+            "protocol_function_declaration",
+            "function_declaration",
+            "init_declaration",
+            SWIFT_PROTOCOL_PROPERTY,
+        }
     ),
     parent_references=_inheritance_specifiers,
 )

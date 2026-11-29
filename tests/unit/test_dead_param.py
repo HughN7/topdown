@@ -113,15 +113,30 @@ class DeadParamTests(unittest.TestCase):
         found = dead_params(source, "m.rs")
         self.assertEqual(found, [(7, MESSAGE.format(name="extra", fn="dead"))])
 
-    def test_swift_declared_conformance_exempts_protocol_witnesses(self) -> None:
+    def test_swift_out_of_file_protocols_demote_to_review_candidate(self) -> None:
         source = (
             'struct Bold: ViewModifier {\n    func body(content: Content) -> some View { Text("x") }\n}\n'
-            "struct Key: PreferenceKey {\n    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = 1 }\n}\n"
             "struct Wrapper: UIViewRepresentable {\n    func makeUIView(context: Context) -> UITextField { UITextField() }\n}\n"
             "final class Coordinator: NSObject, UITextFieldDelegate {\n"
             '    func textFieldDidBeginEditing(_ textField: UITextField) { print("began") }\n}\n'
         )
-        self.assertEqual(dead_params(source, "m.swift"), [])
+        found = [e for e in check_source(source, "m.swift") if e.category == "dead-param"]
+        self.assertEqual(len(found), 3)
+        self.assertEqual({e.confidence for e in found}, {"review-candidate"})
+
+    def test_swift_same_file_protocol_exempts_declared_member_only(self) -> None:
+        source = (
+            "protocol Sink {\n    func send(data: Int)\n}\n"
+            "struct File: Sink {\n    func send(data: Int) { print(1) }\n    func other(extra: Int) { print(2) }\n}\n"
+        )
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [6])
+
+    def test_swift_same_file_base_class_exempts_declared_member_only(self) -> None:
+        source = (
+            "class Base {\n    func send(data: Int) { print(1) }\n}\n"
+            "class Child: Base {\n    func send(data: Int) { print(2) }\n    func other(extra: Int) { print(3) }\n}\n"
+        )
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [2, 6])
 
     def test_dead_param_row_demotes_review_candidates(self) -> None:
         self.assertTrue(ROWS_BY_KEY["LLM-06/dead-param"].demote_review_candidates)

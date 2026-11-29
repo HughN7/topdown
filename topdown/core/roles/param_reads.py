@@ -95,7 +95,6 @@ READ_GRAMMARS: dict[str, ReadGrammar] = {
         member_fields=frozenset({("navigation_suffix", "suffix")}),
         discard=DiscardForm("assignment", "target", "result"),
         class_types=frozenset({"class_declaration"}),
-        heritage_types=frozenset({"inheritance_specifier"}),
         modifier_attribute=("modifiers", "attribute"),
     ),
 }
