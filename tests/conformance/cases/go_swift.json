@@ -456,6 +456,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "go-llm02-discarded-error-idioms",
+   "description": "LLM-02/discarded-error: a deferred Close and a hash Write are idiomatic and exempt; a bare Close outside defer is flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "main.go": "package main\n\n// [L0] Entry\nfunc run(path string) {\n\tdefer func() { _ = f.Close() }()\n\t_ = f.Close()\n}\n\n// [L3] Leaf\nfunc digest(data []byte) []byte {\n\thasher := sha256.New()\n\t_, _ = hasher.Write(data)\n\treturn hasher.Sum(nil)\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "main.go",
+       "line": 6,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/discarded-error"
+     ]
+    }
+   ]
   }
  ]
 }

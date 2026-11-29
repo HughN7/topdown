@@ -517,6 +517,34 @@
     ]
    }
   ]
+ },
+ {
+  "id": "zig-llm02-discarded-error-idioms",
+  "description": "LLM-02/discarded-error: a defer cleanup, a nudge call and a stderr print are idiomatic and exempt; a discarded sync outside any cleanup is flagged.",
+  "files": {
+   "topdown.toml": "require_tier_tags = false\n",
+   "src/idioms.zig": "const std = @import(\"std\");\n\nfn release(self: *Self) void {\n    defer {\n        self.file.close() catch {};\n    }\n}\n\npub fn wake(surface: *Surface) void {\n    surface.thread.setName(\"worker\") catch {};\n    const stderr = std.io.getStdErr().writer();\n    stderr.print(\"done\\n\", .{}) catch {};\n}\n\npub fn finish(self: *Self) void {\n    self.file.sync() catch {};\n}\n"
+  },
+  "steps": [
+   {
+    "argv": [
+     "--json",
+     "."
+    ],
+    "exit_code": 0,
+    "violations": [
+     {
+      "path": "src/idioms.zig",
+      "line": 16,
+      "rule": "LLM-02",
+      "category": "discarded-error"
+     }
+    ],
+    "rules_exact": [
+     "LLM-02/discarded-error"
+    ]
+   }
+  ]
  }
  ]
 }
