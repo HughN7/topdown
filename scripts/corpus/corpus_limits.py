@@ -21,6 +21,17 @@ TASTE_RULES = frozenset(
         "CANON-01/tier-tag",
     }
 )
+PHASE3_RULES: tuple[str, ...] = (
+    "CANON-05/recursion",
+    "CANON-05/complex-comprehension",
+    "CANON-07/edit-narration",
+    "LLM-06/dead-param",
+    "LLM-01/trampoline",
+    "LLM-01/single-use-tiny",
+    "CANON-02/io-call",
+    "LLM-02/quiet-fallback",
+    "LLM-08/duplicate-function",
+)
 CEILING_HEADROOM = 1.1  # a proposed ceiling sits this far above the tuning rate
 FLOOR_SHARE = 0.5  # a proposed drift floor is this share of the tuning rate
 MIN_CEILING = 0.1
@@ -125,14 +136,23 @@ def _set_limit(
         merged[language].pop(key, None)
 
 
-# [L2] Rule Keys To Propose Limits For: The `--keys` List When Given, Else Every Key In Either File
+# [L2] Rule Keys To Propose Limits For: `--keys` Or Every Key In Either File, Never Taste Rules
 def limit_keys(
     text: str | None,
     ceilings: Mapping[str, Mapping[str, float]],
     floors: Mapping[str, Mapping[str, float]],
 ) -> list[str]:
-    if text is not None:
-        return [key.strip() for key in text.split(",") if key.strip()]
+    if text is None:
+        keys = _keys_in_files(ceilings, floors)
+    else:
+        keys = [key.strip() for key in text.split(",") if key.strip()]
+    return [key for key in keys if key not in TASTE_RULES]
+
+
+# [L3] Every Rule Key Named In Either Limits Table, Sorted
+def _keys_in_files(
+    ceilings: Mapping[str, Mapping[str, float]], floors: Mapping[str, Mapping[str, float]]
+) -> list[str]:
     names: set[str] = set()
     for table in (ceilings, floors):
         for entries in table.values():
