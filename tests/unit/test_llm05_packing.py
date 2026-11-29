@@ -209,9 +209,9 @@ class ZigPackingTests(unittest.TestCase):
         )
         self.assertEqual(packed_lines(guards, "src/z.zig"), [])
 
-    def test_inline_call_body_is_flagged(self) -> None:
+    def test_single_line_inline_conditional_is_the_zig_fmt_idiom(self) -> None:
         source = "pub fn f(x: i64) i64 {\n    if (x > 0) g();\n    return x;\n}\n"
-        self.assertEqual(packed_lines(source, "src/z.zig"), [2])
+        self.assertEqual(packed_lines(source, "src/z.zig"), [])
 
     def test_braced_if_and_single_statement_test_block_are_not_flagged(self) -> None:
         braced = "pub fn f(x: i64) i64 {\n    if (x > 0) { return 2; }\n    return x;\n}\n"
@@ -219,6 +219,131 @@ class ZigPackingTests(unittest.TestCase):
         self.assertEqual(
             packed_lines('test "t" { try std.testing.expect(true); }\n', "src/z.zig"), []
         )
+
+
+class BlockOpenerConditionTests(unittest.TestCase):
+    """A condition line ending in an opening brace is not a packed body (all languages)."""
+
+    def test_condition_line_opening_a_block_is_not_flagged(self) -> None:
+        cases = [
+            (
+                "typescript",
+                "src/t.ts",
+                "function f(x: number): number {\n"
+                "  if (x) lbl: {\n    g(x);\n  }\n  return 0;\n}\n",
+            ),
+            (
+                "javascript",
+                "src/j.js",
+                "function f(x) {\n  if (x) lbl: {\n    g(x);\n  }\n  return 0;\n}\n",
+            ),
+            ("c", "src/c.c", "int f(int x) {\n  if (x) out: {\n    g(x);\n  }\n  return 0;\n}\n"),
+            (
+                "zig",
+                "src/z.zig",
+                "pub fn f(x: i64) void {\n    if (x <= 10) runtime: {\n        h();\n    }\n}\n",
+            ),
+            (
+                "zig",
+                "src/z.zig",
+                "pub fn f(x: ?i64) void {\n"
+                "    if (x) |v| g(v) else |e| {\n        h(e);\n    }\n}\n",
+            ),
+        ]
+        for language, path, source in cases:
+            with self.subTest(language=language, source=source):
+                self.assertEqual(packed_lines(source, path), [])
+
+    def test_inline_body_on_a_line_that_does_not_open_a_block_still_flags(self) -> None:
+        # A literal's `{` (Python dict, Zig `.{`) opens no block, so its inline body still flags.
+        cases = [
+            (
+                "python",
+                "src/p.py",
+                "def f(x):\n    if x: d = {\n        'a': 1,\n    }\n    return d\n",
+            ),
+            ("python", "src/p.py", "def f(x):\n    if x: y = 1\n    return 0\n"),
+            (
+                "zig",
+                "src/z.zig",
+                "pub fn f(x: i64) void {\n    if (x > 0) g(.{\n        1,\n    });\n}\n",
+            ),
+            (
+                "typescript",
+                "src/t.ts",
+                "function f(x: number): number {\n  if (x) g(x);\n  return 0;\n}\n",
+            ),
+            ("javascript", "src/j.js", "function f(x) {\n  if (x) g(x);\n  return 0;\n}\n"),
+            ("c", "src/c.c", "int f(int x) {\n  if (x) y = 1;\n  return 0;\n}\n"),
+            (
+                "zig",
+                "src/z.zig",
+                "pub fn f(x: i64) void {\n    if (x > 0) g() else\n        h();\n}\n",
+            ),
+        ]
+        for language, path, source in cases:
+            with self.subTest(language=language, source=source):
+                self.assertEqual(packed_lines(source, path), [2])
+
+
+class FormatterInlineIfTests(unittest.TestCase):
+    """zig fmt keeps a single-line `if (c) stmt;`, so that form is not packing (Zig only)."""
+
+    def test_single_line_zig_conditional_with_capture_is_not_flagged(self) -> None:
+        source = (
+            "pub fn f(self: *S) void {\n    if (self.device) |dev| dev.deinit(self.alloc);\n}\n"
+        )
+        self.assertEqual(packed_lines(source, "src/z.zig"), [])
+
+    def test_single_line_inline_conditional_still_flags_outside_zig(self) -> None:
+        cases = [
+            ("python", "src/p.py", "def f(x):\n    if x: y = 1\n    return 0\n"),
+            ("c", "src/c.c", "int f(int x) {\n  if (x) y = 1;\n  return 0;\n}\n"),
+        ]
+        for language, path, source in cases:
+            with self.subTest(language=language):
+                self.assertEqual(packed_lines(source, path), [2])
+
+    def test_multi_line_zig_inline_conditional_still_flags(self) -> None:
+        source = "pub fn f(x: i64) void {\n    if (x > 0) g() else\n        h();\n}\n"
+        self.assertEqual(packed_lines(source, "src/z.zig"), [2])
+
+
+class ZigCapturePackingTests(unittest.TestCase):
+    """A line that holds only a payload capture is not an inline conditional body (Zig only)."""
+
+    def test_capture_only_line_is_not_flagged(self) -> None:
+        source = "pub fn f(x: ?i64) i64 {\n    if (x) |v|\n        k(v);\n    return 0;\n}\n"
+        self.assertEqual(packed_lines(source, "src/z.zig"), [])
+
+    def test_inline_body_after_a_capture_on_a_multi_line_clause_still_flags(self) -> None:
+        source = (
+            "pub fn f(x: ?i64) i64 {\n    if (x) |v| g(v) else\n        h();\n    return 0;\n}\n"
+        )
+        self.assertEqual(packed_lines(source, "src/z.zig"), [2])
+
+
+class CAttributeDeclarationTests(unittest.TestCase):
+    """A C declaration holding an attribute or macro token (`__aligned`) is one declaration."""
+
+    def test_declaration_with_attribute_token_is_not_packed(self) -> None:
+        aligned = "void f(void)\n{\n\tu8 keystream[16] __aligned(__alignof__(long));\n"
+        cases = [
+            (aligned + "\tg(keystream);\n}\n", "src/aes.c"),
+            ("static inline __init struct node *add(int x)\n{\n\treturn 0;\n}\n", "src/boot.c"),
+            ("static __always_inline void __init arch_init(void)\n{\n\tg();\n}\n", "src/pq.c"),
+        ]
+        for source, path in cases:
+            with self.subTest(source=source):
+                self.assertEqual(packed_lines(source, path), [])
+
+    def test_packed_declarations_without_attribute_tokens_still_flag(self) -> None:
+        source = "int f(int x) {\n  int a = 1; int b = 2;\n  return a + b + x;\n}\n"
+        self.assertEqual(packed_lines(source, "src/c.c"), [2])
+
+    def test_attribute_token_rule_is_c_only(self) -> None:
+        source = "def f(x):\n    a = __file__; b = 2\n    return a\n"
+        self.assertEqual(packed_lines(source, "src/p.py"), [2])
 
 
 if __name__ == "__main__":
