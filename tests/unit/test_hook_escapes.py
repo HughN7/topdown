@@ -137,6 +137,43 @@ class EditHookEscapeTests(GitRepoCase):
         self.write("a.py", CLEAN + "\n\n" + NESTED.replace("def f(", "def g("))
         self.assertEqual(self.hook(self.root / "a.py")[0], 2)
 
+    def _boundary_case(self, base: str) -> None:
+        self.write("topdown.toml", T + base)
+        self.write("core/ok.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        self.write("topdown.toml", T)
+        self.write("core/x.py", "import subprocess\n\n" + CLEAN)
+        code, _, err = self.hook(self.root / "core/x.py")
+        self.assertEqual(code, 2)
+        self.assertIn("CANON-02/io-import", err)
+
+    def test_boundaries_removal_still_blocks(self) -> None:
+        self._boundary_case('[boundaries]\npure_dirs = ["core"]\n')
+
+    def test_exhaustive_dirs_removal_still_blocks(self) -> None:
+        self._boundary_case('[boundaries]\npure_dirs = ["core"]\nexhaustive_dirs = true\n')
+
+    def _calls(self, rel: str) -> int:
+        with mock.patch("topdown.shell.git.subprocess.run", wraps=subprocess.run) as spy:
+            self.hook(self.root / rel)
+        return spy.call_count
+
+    def test_git_call_budget_trust_only(self) -> None:
+        self._start()
+        self.write("a.py", CLEAN + "\nLIMIT = 3\n")
+        self.assertLessEqual(self._calls("a.py"), 14)
+
+    def test_git_call_budget_nested_config(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("src/gen/topdown.toml", T)
+        self.write("src/gen/a.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        self.make_remote()
+        self.write("src/gen/a.py", CLEAN + "\nLIMIT = 3\n")
+        self.assertLessEqual(self._calls("src/gen/a.py"), 14)
+
     def test_git_call_budget(self) -> None:
         self._start(trust=False)
         self.make_remote()

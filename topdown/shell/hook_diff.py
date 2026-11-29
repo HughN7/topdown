@@ -62,8 +62,9 @@ def judge_edit(
     evaluate: Evaluator,
     ref: str | None = "HEAD",
     deadline: Deadline | None = None,
+    pregated: bool = False,
 ) -> HookVerdict:
-    gated = tuple(gate_violations(current, config))
+    gated = tuple(current if pregated else gate_violations(current, config))
     if config.hook.block_on == "all":
         return _verdict(gated, 0, ())
     if blob.status == "not-git":
@@ -74,7 +75,7 @@ def judge_edit(
     if _budget_spent(deadline):
         return _head_skipped_verdict(gated, DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE))
     raw_found, head_prints = head_state(blob, parsed, evaluate)
-    head_found = tuple(gate_violations(raw_found, config))
+    head_found = tuple(raw_found if pregated else gate_violations(raw_found, config))
     touched = _touched(target, parsed, gated, rename_from=blob.rename_from, config=config, ref=ref)
     reported = new_since_head(
         gated, head_found, parsed=parsed, head_prints=head_prints, keep=touched

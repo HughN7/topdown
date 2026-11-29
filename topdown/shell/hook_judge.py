@@ -49,6 +49,7 @@ def judge_target(
         evaluate=evaluate,
         ref=basis.base.ref,
         deadline=deadline,
+        pregated=True,  # evaluate_under gated each side under its own config
     )
     verdict = with_syntax_verdict(verdict, target, parsed, deadline=deadline, ref=basis.base.ref)
     notices = tuple(PENDING_NOTICE.format(path=basis.rel_current, line=line) for line in pending)

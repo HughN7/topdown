@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -14,6 +16,7 @@ from topdown.shell.git_refs import is_full_commit_id, is_option_like
 from topdown.shell.rename_match import moved_source
 
 GIT_TIMEOUT_SECONDS = 30
+_ROOT_MEMO: ContextVar[dict[Path, Path | None] | None] = ContextVar("git_root_memo", default=None)
 MAX_MOVE_CANDIDATES = 50
 HeadStatus = Literal["tracked", "untracked", "no-head", "not-git", "error"]
 BaseSource = Literal["remote", "trust", "head", "none"]
@@ -294,12 +297,28 @@ def _rename_source(entries: list[str], rel_posix: str) -> str | None:
     return None
 
 
+# [L3] Within The Block, Repository-Root Lookups Are Asked Of Git Once Per Directory
+@contextmanager
+def memoized_git_roots() -> Iterator[None]:
+    token = _ROOT_MEMO.set({})
+    try:
+        yield
+    finally:
+        _ROOT_MEMO.reset(token)
+
+
 # [L2] Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
 def _git_root(probe_dir: Path) -> Path | None:
+    memo = _ROOT_MEMO.get()
+    if memo is not None and probe_dir in memo:
+        return memo[probe_dir]
     out, rc = _run_git(probe_dir, ("rev-parse", "--show-toplevel"))
-    if out is None or rc != 0:
-        return None
-    return Path(out.decode("utf-8", errors="replace").rstrip("\r\n")).resolve()
+    root = None
+    if out is not None and rc == 0:
+        root = Path(out.decode("utf-8", errors="replace").rstrip("\r\n")).resolve()
+    if memo is not None:
+        memo[probe_dir] = root
+    return root
 
 
 git_root_of = _git_root

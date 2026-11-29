@@ -2,10 +2,6 @@
 
 R7: an unpushed config edit may only tighten. The approved config comes from the base ref
 (or the root trust copy); `stricter_hook` and `stricter_findings` keep the harder of the two.
-
-TODO(E.13): the HEAD-side findings that `block_on = "new"/"touched"` compares against must
-also be computed under this stricter config, or a finding only the base config reports could
-be filtered out as "not new".
 """
 
 from __future__ import annotations
