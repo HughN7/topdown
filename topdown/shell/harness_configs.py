@@ -9,6 +9,7 @@ from pathlib import Path
 
 from topdown.shell.assets import SKILL_NAMES, copy_skill_bundle
 from topdown.shell.harness_hooks import JsonMap, merge_hooks, validate_parsed_json_shape
+from topdown.shell.install_text import INSTALL_COMMAND
 
 SUPPORTED_AGENTS: tuple[str, ...] = ("antigravity", "claude", "cursor", "generic")
 
@@ -190,6 +191,6 @@ def topdown_path_warning() -> str | None:
         return None
     return (
         "WARNING: `topdown` is not on PATH, so the installed `topdown hook` command will fail "
-        "silently in your harness. Install the CLI globally (e.g. `uv tool install topdown-arch`) "
+        f"silently in your harness. Install the CLI globally (e.g. `{INSTALL_COMMAND}`) "
         "and run `topdown doctor`."
     )

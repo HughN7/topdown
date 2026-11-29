@@ -285,7 +285,7 @@ class NoSurpriseDownloadTests(unittest.TestCase):
 
 
 class MissingGrammarHintTests(unittest.TestCase):
-    def test_missing_grammar_row_shows_the_pip_install_hint(self) -> None:
+    def test_missing_grammar_row_shows_the_reinstall_hint(self) -> None:
         with (
             mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
             mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
@@ -293,8 +293,18 @@ class MissingGrammarHintTests(unittest.TestCase):
             code, out, _ = _run("doctor")
         self.assertEqual(code, 2)
         row = next(line for line in out.splitlines() if line.startswith("[FAIL] grammar python:"))
-        self.assertIn("pip install tree-sitter-python", row)
+        self.assertIn("run: uv tool install --reinstall git+https://github.com/HughN7/topdown", row)
         self.assertNotIn("topdown doctor", row)
+
+    def test_optional_zig_row_names_the_extra(self) -> None:
+        with (
+            mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
+            mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
+        ):
+            _, out, _ = _run("doctor")
+        self.assertIn(
+            '"topdown-arch[zig] @ git+https://github.com/HughN7/topdown"', _row(out, "WARN", "zig")
+        )
 
 
 def _row(out: str, status: str, lang_name: str) -> str:
@@ -309,7 +319,7 @@ def _pack_except(failing: str, lang_name: str) -> Language:
 
 
 class PrefetchHintTests(unittest.TestCase):
-    """A pip hint only when no wheel is installed and the pack cannot supply the grammar."""
+    """A reinstall hint only when no wheel is installed and the pack cannot supply the grammar."""
 
     def _prefetch(self, installed: set[str], failing: str) -> tuple[int, str]:
         with (
@@ -335,12 +345,12 @@ class PrefetchHintTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
 
-    def test_pack_failure_without_wheel_keeps_the_pip_hint(self) -> None:
+    def test_pack_failure_without_wheel_keeps_the_reinstall_hint(self) -> None:
         _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="rust")
         self.assertEqual(
             _row(out, "FAIL", "rust"),
             "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
-            "run: pip install tree-sitter-rust",
+            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
         )
 
     def test_pack_only_grammar_points_to_a_network_retry(self) -> None:
@@ -364,7 +374,7 @@ class PrefetchHintTests(unittest.TestCase):
         self.assertEqual(
             _row(out, "FAIL", "c"),
             "[FAIL] grammar c: tree-sitter-language-pack not installed; "
-            "run: pip install tree-sitter-language-pack",
+            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
         )
         self.assertNotIn("download failed", out)
 
@@ -384,10 +394,10 @@ class PrefetchHintTests(unittest.TestCase):
         self.assertEqual(
             _row(out, "WARN", "rust"),
             "[WARN] grammar rust: tree-sitter-language-pack not installed; "
-            "run: pip install tree-sitter-language-pack",
+            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
         )
 
-    def test_broken_installed_wheel_gets_no_pip_hint(self) -> None:
+    def test_broken_installed_wheel_gets_no_reinstall_hint(self) -> None:
         with (
             mock.patch("topdown.shell.grammar_probe.module_available", return_value=True),
             mock.patch.object(parser_loader, "_wheel_language", side_effect=ValueError("bad")),
