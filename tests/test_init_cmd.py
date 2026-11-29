@@ -787,6 +787,7 @@ class TestInitCmd(unittest.TestCase):
                 mock.patch("topdown.shell.init_cmd.ask_confirm", side_effect=[True, True]),
                 mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True),
                 mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
                 mock.patch(
                     "topdown.shell.init_cmd.prompt_interactive_setup", return_value=chosen_setup
                 ),
@@ -831,6 +832,7 @@ class TestInitCmd(unittest.TestCase):
                 mock.patch("topdown.shell.init_cmd.ask_confirm", return_value=True),
                 mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True),
                 mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
                 mock.patch(
                     "topdown.shell.init_cmd.prompt_interactive_setup",
                     side_effect=AssertionError("Should abort before setup"),
@@ -1033,6 +1035,7 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
             with (
                 mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True) as asked,
                 mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
             ):
                 settings = propose_settings(scan, StarterSettings(), force=False)
             self.assertIn(TIER_TAG_QUESTION, [call.args[0] for call in asked.call_args_list])
@@ -1040,6 +1043,7 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
             with (
                 mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True) as asked,
                 mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
             ):
                 flagged = propose_settings(
                     scan, StarterSettings(require_tier_tags=False), force=False, tier_tags=False
