@@ -92,6 +92,16 @@ class MethodDomainTests(unittest.TestCase):
         )
         self.assertEqual(order_findings(source, "Box.swift"), [])
 
+    def test_swift_operator_callee_creates_order_edge(self) -> None:
+        # `label + format(n)` is a call of `format`: the callee sitting above its caller is flagged
+        source = (
+            "struct Box {\n    func format(_ n: Int) -> String {\n        return String(n)\n"
+            "    }\n\n"
+            '    func title(_ n: Int) -> String {\n        let label = "x"\n'
+            "        return label + format(n)\n    }\n}\n"
+        )
+        self.assertEqual(len(order_findings(source, "Box.swift")), 1)
+
     def test_swift_protocol_extension_exempt(self) -> None:
         source = (
             "struct Box {}\nextension Box: Equatable {\n    func helper() {}\n"

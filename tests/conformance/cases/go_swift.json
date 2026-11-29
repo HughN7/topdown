@@ -582,6 +582,43 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "swift-member-tier-tags-required",
+   "description": "CANON-01/tier-tag covers Swift type members (R8): untagged call-chain members are flagged.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n",
+    "Sources/Loader.swift": "final class Loader {\n    func run(_ seed: Int) -> Int {\n        let start = seed + 1\n        let next = start * 2\n        return load(next)\n    }\n\n    func load(_ seed: Int) -> Int {\n        let raw = seed + 1\n        let next = raw * 2\n        return parse(next)\n    }\n\n    func parse(_ raw: Int) -> Int {\n        let value = raw + 1\n        let next = value * 2\n        return next\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "Sources/Loader.swift",
+       "line": 2,
+       "rule": "CANON-01",
+       "category": "tier-tag"
+      },
+      {
+       "path": "Sources/Loader.swift",
+       "line": 8,
+       "rule": "CANON-01",
+       "category": "tier-tag"
+      },
+      {
+       "path": "Sources/Loader.swift",
+       "line": 14,
+       "rule": "CANON-01",
+       "category": "tier-tag"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

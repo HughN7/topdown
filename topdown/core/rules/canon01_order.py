@@ -302,7 +302,7 @@ def _order_violation(
     return Violation(path, line, "CANON-01", message, "order")
 
 
-# [L3] Callee Node Of A Call Node (Swift: First Named Child), Else None
+# [L3] Callee Node Of A Call Node (Swift: First Named Child, Descending Operators), Else None
 def _callee_node(node: TreeSitterNode, language: str) -> TreeSitterNode | None:
     if node.type not in CALL_TYPES:
         return None
