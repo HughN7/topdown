@@ -23,7 +23,8 @@ MAX_SHORT_SCOPE_CODE_LINES = 15
 
 # [L0] Running Code-Line Count: Entry n Counts The Code Lines Among Lines 1..n Of The Block
 def code_line_prefix(block: ParsedBlock) -> tuple[int, ...]:
-    flags = [0, *(_code_flag(block, number) for number in range(1, len(block.raw_lines) + 1))]
+    line_numbers = range(1, len(block.raw_lines) + 1)
+    flags = [0, *(1 if _is_code(block, number) else 0 for number in line_numbers)]
     return tuple(accumulate(flags))
 
 
@@ -53,11 +54,6 @@ def _code_span(
     docstring = docstring_lines(block, body) if body is not None else frozenset()
     inside = sum(1 for line in docstring if first <= line <= last and _is_code(block, line))
     return prefix[last] - prefix[first - 1] - inside
-
-
-# [L2] One Line's Code Flag As A Count: 1 For A Non-Blank, Non-Comment Line, Else 0
-def _code_flag(block: ParsedBlock, number: int) -> int:
-    return 1 if _is_code(block, number) else 0
 
 
 # [L3] Whether One-Based Line Number Holds Code: Not A Comment Line And Not Blank

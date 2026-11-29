@@ -9,7 +9,6 @@ from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.package_privacy import PACKAGE_PRIVATE_BY_CONVENTION
 from topdown.core.rules.llm06_private import (
-    DeclSpans,
     build_decl_spans,
     declares_child_module_files,
     extract_python_all_exports,
@@ -76,7 +75,10 @@ def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     ]
     names = {entry.name for entry in candidates}
     used = _used_names(block, names)
-    confidence = _confidence(spec.name)
+    # A sibling module may import a module-level `_name`, which one file cannot prove unused
+    confidence: Literal["structural", "review-candidate"] = (
+        "review-candidate" if spec.name in PACKAGE_PRIVATE_BY_CONVENTION else "structural"
+    )
     found = [
         Violation(
             block.file_path,
@@ -93,24 +95,31 @@ def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L3] Package-Private Languages Yield Review Candidates, Which The Row Demotes To warn
-def _confidence(language: str) -> Literal["structural", "review-candidate"]:
-    # A sibling module may import a module-level `_name`, which one file cannot prove unused.
-    return "review-candidate" if language in PACKAGE_PRIVATE_BY_CONVENTION else "structural"
-
-
 # [L1] Candidate Names Referenced By Calls, Identifiers Outside Their Own Span, Or Siblings
 def _used_names(block: ParsedBlock, names: set[str]) -> set[str]:
     if not names:
         return set()
     spans = build_decl_spans(block.top_functions, names)
-    used = {callee[0] for callees in block.call_graph.values() for callee in callees} & names
+    used: set[str] = set()
+    for callees in block.call_graph.values():
+        used.update(callee[0] for callee in callees)
+    used &= names
     for ident in _nodes_of_types(block.root_node, IDENT_USAGE_NODES):
         name = block.source_bytes[ident.start_byte : ident.end_byte].decode("utf-8", "replace")
-        if name in names - used and not _inside_own_declaration(ident, name, spans):
+        if name not in names - used:
+            continue
+        # An identifier that merely spells the function's own declaration is not a use
+        byte_spans = spans.byte_spans.get(name, ())
+        overload_spans = spans.overload_spans.get(name, ())
+        if not is_in_decl_spans(ident, byte_spans, overload_spans):
             used.add(name)
     if block.external_text:
-        used |= {name for name in names - used if _mentioned(name, block.external_text)}
+        mentioned = {
+            name
+            for name in names - used
+            if re.search(rf"\b{re.escape(name)}\b", block.external_text) is not None
+        }
+        used |= mentioned
     return used
 
 
@@ -135,18 +144,6 @@ def _nodes_of_types(root: TreeSitterNode, node_types: frozenset[str]) -> list[Tr
             found.append(node)
         stack.extend(reversed(node.named_children))
     return found
-
-
-# [L3] Identifier That Merely Spells The Function's Own Declaration
-def _inside_own_declaration(ident: TreeSitterNode, name: str, spans: DeclSpans) -> bool:
-    return is_in_decl_spans(
-        ident, spans.byte_spans.get(name, ()), spans.overload_spans.get(name, ())
-    )
-
-
-# [L3] Whether A Name Appears As A Word In Markup Or Sibling Script Text
-def _mentioned(name: str, text: str) -> bool:
-    return re.search(rf"\b{re.escape(name)}\b", text) is not None
 
 
 BLOCK_RULES: tuple[BlockRule, ...] = (

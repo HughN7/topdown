@@ -49,31 +49,25 @@ def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
     if not suspects:
         return RuleOutcome((), frozenset())
     sites = _call_sites(block, {entry.name for entry in suspects})
-    found = [
-        Violation(
-            block.file_path,
-            entry.start_line,
-            "LLM-05",
-            f"Function '{entry.name}' looks like a rule-gaming split "
-            "-> rename by domain responsibility or inline.",
-            category="gaming-name",
+    found: list[Violation] = []
+    for entry in suspects:
+        # A mechanical split has exactly one calling function in the file and a body of at most
+        # MAX_SPLIT_BODY_LINES code lines
+        callers = {_enclosing_key(entries, offset) for offset in sites.get(entry.name, [])}
+        callers.discard((entry.name, entry.start_line))
+        if len(callers) != 1 or _body_code_lines(block, entry) > MAX_SPLIT_BODY_LINES:
+            continue
+        found.append(
+            Violation(
+                block.file_path,
+                entry.start_line,
+                "LLM-05",
+                f"Function '{entry.name}' looks like a rule-gaming split "
+                "-> rename by domain responsibility or inline.",
+                category="gaming-name",
+            )
         )
-        for entry in suspects
-        if _is_mechanical_split(block, entry, entries, sites)
-    ]
     return RuleOutcome(tuple(found), frozenset())
-
-
-# [L1] Exactly One Calling Function In The File, And A Body Of At Most Five Code Lines
-def _is_mechanical_split(
-    block: ParsedBlock,
-    entry: FunctionEntry,
-    entries: tuple[FunctionEntry, ...],
-    sites: dict[str, list[int]],
-) -> bool:
-    callers = {_enclosing_key(entries, offset) for offset in sites.get(entry.name, [])}
-    callers.discard((entry.name, entry.start_line))
-    return len(callers) == 1 and _body_code_lines(block, entry) <= MAX_SPLIT_BODY_LINES
 
 
 # [L2] Start Bytes Of Each Call, Keyed By The Callee's Last Name, For The Given Names
@@ -102,7 +96,8 @@ def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
     body = entry.node.child_by_field_name("body")
     root = body if body is not None else entry.node
     text = _code_text(block, root)
-    return sum(1 for line in text.splitlines() if _is_code_line(line))
+    # A code line is not blank and not only punctuation (comments were blanked above)
+    return sum(1 for line in text.splitlines() if line.strip().strip(CODE_PUNCTUATION))
 
 
 # [L3] Body Source With Every Comment Node Blanked (Line Breaks Kept), Decoded
@@ -125,15 +120,14 @@ def check_line_packing(block: ParsedBlock) -> RuleOutcome:
     sequences = STATEMENT_SEQUENCE.get(block.spec.name, frozenset())
     conditionals = CONDITIONAL_STATEMENT.get(block.spec.name, frozenset())
     nodes = list(_named_nodes(block.root_node))
-    packed = {
-        line for node in nodes if node.type in sequences for line in _shared_lines(node, block)
-    }
-    inline = {
-        line
-        for node in nodes
-        if node.type in conditionals
-        for line in _inline_body_lines(node, conditionals, block)
-    }
+    packed: set[int] = set()
+    for node in nodes:
+        if node.type in sequences:
+            packed.update(_shared_lines(node, block))
+    inline: set[int] = set()
+    for node in nodes:
+        if node.type in conditionals:
+            inline.update(_inline_body_lines(node, conditionals, block))
     found = [_packing(block, line, PACKED_STATEMENTS) for line in sorted(packed)]
     found += [_packing(block, line, INLINE_BODY) for line in sorted(inline - packed)]
     return RuleOutcome(tuple(found), frozenset())
@@ -162,7 +156,7 @@ def _inline_body_lines(
         and body.type not in captures
         and body.type not in block.spec.comment_nodes
         and body.start_point[0] + 1 == anchor
-        and not _braced(body, block.source_bytes)
+        and block.source_bytes[body.start_byte : body.start_byte + 1] != b"{"
         and not _is_single_jump(body, jumps)
         and not _is_formatter_open_call(body, block)
     ]
@@ -260,18 +254,15 @@ def _is_unparsed_macro_split(
     if pattern is None:
         return False
     line = cur.start_point[0]
-    return any(
-        child.type == "ERROR"
-        and child.start_point[0] == line
-        and child.start_byte < cur.start_byte
-        and re.match(pattern, _node_text(child, block.source_bytes)) is not None
-        for child in container.named_children
-    )
-
-
-# [L3] Decoded Source Text Of One Node
-def _node_text(node: TreeSitterNode, source: bytes) -> str:
-    return source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+    for child in container.named_children:
+        if child.type != "ERROR" or child.start_point[0] != line:
+            continue
+        if child.start_byte >= cur.start_byte:
+            continue
+        child_source = block.source_bytes[child.start_byte : child.end_byte]
+        if re.match(pattern, child_source.decode("utf-8", errors="replace")) is not None:
+            return True
+    return False
 
 
 # [L3] Two Statements On A Declaration Line That Holds An Attribute Or Macro Token (C "__aligned")
@@ -299,11 +290,6 @@ def _is_macro_invocation(
     return block.source_bytes[call.end_byte - 1 : call.end_byte] != b";"
 
 
-# [L3] A Node Whose Source Opens With A Brace, So It Is A Braced Block Rather Than Inline
-def _braced(node: TreeSitterNode, source: bytes) -> bool:
-    return source[node.start_byte : node.start_byte + 1] == b"{"
-
-
 # [L3] Last Name Segment Of A Call's Callee ("self.helper" -> "helper", "Self::helper" -> "helper")
 def _callee_name(call: TreeSitterNode, source: bytes) -> str:
     callee = call.child_by_field_name("function")
@@ -313,11 +299,6 @@ def _callee_name(call: TreeSitterNode, source: bytes) -> str:
         return ""
     text = source[callee.start_byte : callee.end_byte].decode("utf-8", errors="replace")
     return re.split(r"[.:>]", text)[-1].strip()
-
-
-# [L3] A Source Line That Holds Code: Not Blank, Not Only Punctuation (Comments Already Blanked)
-def _is_code_line(line: str) -> bool:
-    return bool(line.strip().strip(CODE_PUNCTUATION))
 
 
 # [L3] Every Named Node Under A Root, Depth First

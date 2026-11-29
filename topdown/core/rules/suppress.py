@@ -102,14 +102,12 @@ def _span_headers(
         comment_lines=block.comment_lines,
         lang_name=block.spec.name,
     )
-    spans = [
-        SpanHeader(
-            anchors[0].outer_start_line,
-            anchors[0].end_line,
-            lines | {anchor.start_line for anchor in anchors},
+    spans: list[SpanHeader] = []
+    for lines, anchors in headers:
+        anchor_lines = {anchor.start_line for anchor in anchors}
+        spans.append(
+            SpanHeader(anchors[0].outer_start_line, anchors[0].end_line, lines | anchor_lines)
         )
-        for lines, anchors in headers
-    ]
     ends = [span.end_line for span in spans] + [span.end_line for span in type_spans]
     for span in type_spans:
         prev_end = max((end for end in ends if end < span.outer_start_line), default=0)
@@ -129,17 +127,17 @@ def _span_headers(
 def _matched_directive_lines(
     entry: Violation, spans: Sequence[SpanHeader], decl_starts: set[int], *, block: ParsedBlock
 ) -> list[int]:
-    span_lines = {
-        line_num
-        for span in spans
-        if span.outer_start_line <= entry.line <= span.end_line
-        and not (
+    span_lines: set[int] = set()
+    for span in spans:
+        if not span.outer_start_line <= entry.line <= span.end_line:
+            continue
+        closes_declaration = (
             span.outer_start_line < span.end_line
             and entry.line == span.end_line
             and entry.line in decl_starts
         )
-        for line_num in span.header_lines
-    }
+        if not closes_declaration:
+            span_lines.update(span.header_lines)
     prev_is_comment = (entry.line - 1) in block.comment_lines and entry.line not in decl_starts
     candidates = {entry.line} | ({entry.line - 1} if prev_is_comment else set()) | span_lines
     return [

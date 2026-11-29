@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from topdown.core.config import TopdownConfig, is_rule_enabled
 from topdown.core.ir.unit_symbols import attach_symbols
-from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, RuleSpec, Violation
+from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, Violation
 from topdown.core.rule_levels import apply_levels
 from topdown.core.rules import (
     canon01_layout,
@@ -71,8 +71,10 @@ def evaluate_parsed_file(
 ) -> tuple[Violation, ...]:
     active_block = _enabled(BLOCK_RULES if block_rules is None else block_rules, config)
     active_file = _enabled(FILE_RULES if file_rules is None else file_rules, config)
-    evaluated = _evaluated_rule_keys(
-        [rule.spec for rule in (*active_block, *active_file) if _rule_active(rule, config)]
+    active_rules = [rule for rule in (*active_block, *active_file) if _rule_active(rule, config)]
+    # Rule IDs and scoped keys that waivers may legitimately name
+    evaluated = frozenset(
+        {rule.spec.rule for rule in active_rules} | {rule.spec.key for rule in active_rules}
     )
     kept: list[Violation] = []
     used: set[int] = set()
@@ -162,8 +164,3 @@ def _rule_active(rule: BlockRule | PlainBlockRule | FileRule, config: TopdownCon
     if isinstance(rule, PlainBlockRule):
         return True
     return rule.active(config)
-
-
-# [L3] Rule IDs And Scoped Keys That Waivers May Legitimately Name
-def _evaluated_rule_keys(specs: Sequence[RuleSpec]) -> frozenset[str]:
-    return frozenset({spec.rule for spec in specs} | {spec.key for spec in specs})

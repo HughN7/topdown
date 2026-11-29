@@ -88,11 +88,10 @@ def collect_bindings(block: ParsedBlock, function_node: TreeSitterNode) -> list[
     collector = COLLECTORS.get(block.spec.name)
     if collector is None:
         return []
-    return [
-        found
-        for node in iter_nodes(function_node)
-        for found in _node_bindings(block.spec.name, collector, node)
-    ]
+    bindings: list[Binding] = []
+    for node in iter_nodes(function_node):
+        bindings.extend(_node_bindings(block.spec.name, collector, node))
+    return bindings
 
 
 # [L0] Bindings Of Module Or Class Body Declaration Kinds (signature lists excluded)
@@ -101,12 +100,11 @@ def collect_module_bindings(block: ParsedBlock) -> list[Binding]:
     kinds = MODULE_KINDS.get(block.spec.name, frozenset())
     if collector is None:
         return []
-    return [
-        found
-        for node in iter_nodes(block.root_node)
-        if node.type in kinds
-        for found in _node_bindings(block.spec.name, collector, node)
-    ]
+    bindings: list[Binding] = []
+    for node in iter_nodes(block.root_node):
+        if node.type in kinds:
+            bindings.extend(_node_bindings(block.spec.name, collector, node))
+    return bindings
 
 
 # [L1] One Node's Bindings: A Loop Head's Target Is Loop-Scoped, Anything Else Goes To Collector
@@ -128,12 +126,11 @@ def _loop_leaves(language: str, node: TreeSitterNode) -> list[TreeSitterNode]:
 def collect_callback_bindings(block: ParsedBlock) -> list[Binding]:
     if block.spec.name not in JS_FAMILY:
         return []
-    return [
-        found
-        for node in iter_nodes(block.root_node)
-        if _is_callback_node(node)
-        for found in _js_bindings(node)
-    ]
+    bindings: list[Binding] = []
+    for node in iter_nodes(block.root_node):
+        if _is_callback_node(node):
+            bindings.extend(_js_bindings(node))
+    return bindings
 
 
 # [L1] Python Parameters (def and lambda), Assignment Targets, And Alias Targets (loop heads: role)
@@ -141,7 +138,9 @@ def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameters", "lambda_parameters"}:
         exempt = is_iterator_closure(closure_of_params(node))
-        leaves = [leaf for child in node.named_children for leaf in _python_param(child)]
+        leaves: list[TreeSitterNode] = []
+        for child in node.named_children:
+            leaves.extend(_python_param(child))
         return _flag(leaves, exempt=exempt)
     if kind in {"assignment", "augmented_assignment"}:
         if _is_type_param_declaration(node):
@@ -159,7 +158,9 @@ def _js_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind == "formal_parameters":
         exempt = is_iterator_closure(closure_of_params(node))
-        leaves = [leaf for child in node.named_children for leaf in _js_param(child)]
+        leaves: list[TreeSitterNode] = []
+        for child in node.named_children:
+            leaves.extend(_js_param(child))
         return _flag(leaves, exempt=exempt)
     if kind == "arrow_function":
         leaves = _pattern_idents(node.child_by_field_name("parameter"))
@@ -181,7 +182,9 @@ def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
         return _flag(_pattern_idents(node.child_by_field_name("name")))
     if kind == "closure_parameters":
         exempt = is_iterator_closure(closure_of_params(node))
-        leaves = [leaf for child in node.named_children for leaf in _pattern_idents(child)]
+        leaves: list[TreeSitterNode] = []
+        for child in node.named_children:
+            leaves.extend(_pattern_idents(child))
         return _flag(leaves, exempt=exempt)
     if kind == "match_arm":
         return _flag(_pattern_idents(_rust_arm_pattern(node)))
@@ -291,20 +294,24 @@ def _rust_arm_pattern(arm: TreeSitterNode) -> TreeSitterNode | None:
     return pattern.named_children[0] if pattern.named_children else None
 
 
-# [L3] Identifier Leaves Bound By A Destructuring Or Plain Pattern
+# [L3] Identifier Leaves Bound By A Destructuring Or Plain Pattern, Walked Depth-First With A Stack
 def _pattern_idents(node: TreeSitterNode | None) -> list[TreeSitterNode]:
-    if node is None:
-        return []
-    if node.type in LEAF_TYPES:
-        return [node]
-    if node.type in WRAPPED_FIELD:
-        return _pattern_idents(node.child_by_field_name(WRAPPED_FIELD[node.type]))
-    if node.type == "tuple_struct_pattern":
-        # Rust `Some(n)`: the constructor path (first named child) is not a binding
-        return [leaf for child in node.named_children[1:] for leaf in _pattern_idents(child)]
-    if node.type not in PASS_THROUGH:
-        return []
-    return [leaf for child in node.named_children for leaf in _pattern_idents(child)]
+    leaves: list[TreeSitterNode] = []
+    pending: list[TreeSitterNode | None] = [node]
+    while pending:
+        current = pending.pop()
+        if current is None:
+            continue
+        if current.type in LEAF_TYPES:
+            leaves.append(current)
+        elif current.type in WRAPPED_FIELD:
+            pending.append(current.child_by_field_name(WRAPPED_FIELD[current.type]))
+        elif current.type == "tuple_struct_pattern":
+            # Rust `Some(n)`: the constructor path (first named child) is not a binding
+            pending.extend(reversed(current.named_children[1:]))
+        elif current.type in PASS_THROUGH:
+            pending.extend(reversed(current.named_children))
+    return leaves
 
 
 # [L3] Mark Pattern Leaves With The Loop-Target Vague-Name Exemption Flag

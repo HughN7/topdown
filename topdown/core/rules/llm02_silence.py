@@ -110,20 +110,15 @@ def in_test_fail_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     if guarded is None:
         return False
     roles, _owner, body = guarded
-    if _ends_in_throw(block, roles, body):
+    # A throw that ends a for-await or while loop is the statement that ends the try
+    statement = _last_statement(block, roles, body)
+    if statement is not None and _is_throw(block, statement, roles):
         return True
     return any(
         _callee_matches(block, node, TEST_FAIL_CALLS)
         for node in iter_nodes(body)
         if node.type in roles.call_nodes
     )
-
-
-# [L1] Whether A Body's Last Statement Is A Throw, Looking Through Trailing Loop Bodies (the throw
-# that ends a for-await or while loop is the statement that ends the try)
-def _ends_in_throw(block: ParsedBlock, roles: SleepGuardRoles, body: TreeSitterNode) -> bool:
-    statement = _last_statement(block, roles, body)
-    return statement is not None and _is_throw(block, statement, roles)
 
 
 # [L2] The Last Statement Of A Body, Descending Into Trailing Loop Bodies; None When Empty
@@ -303,8 +298,10 @@ def _silent_python_kind(block: ParsedBlock, clause: TreeSitterNode) -> str | Non
     if not kids or kids[-1].type != "block":
         return None
     caught = kids[:-1]
-    if caught and not _is_broad_python(block, caught[0]):
-        return None
+    if caught:
+        target = caught[0].named_children[0] if caught[0].type == "as_pattern" else caught[0]
+        if target.type != "identifier" or text_of(block, target) not in BROAD_PY_TYPES:
+            return None
     return _silent_body_kind(block, kids[-1])
 
 
@@ -394,9 +391,3 @@ def _has_intent_comment(block: ParsedBlock, handler: TreeSitterNode) -> bool:
 def _states_intent(comment: str) -> bool:
     words = WORD_PATTERN.findall(comment.lower())
     return len(words) >= MIN_INTENT_WORDS and not set(words) <= INTENT_STOPLIST
-
-
-# [L3] Bare, Exception, Or BaseException Handler Type (with optional `as` alias)
-def _is_broad_python(block: ParsedBlock, caught: TreeSitterNode) -> bool:
-    target = caught.named_children[0] if caught.type == "as_pattern" else caught
-    return target.type == "identifier" and text_of(block, target) in BROAD_PY_TYPES

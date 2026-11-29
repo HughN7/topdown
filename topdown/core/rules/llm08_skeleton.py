@@ -163,28 +163,29 @@ class _Walker:
     def step(self, op: Op) -> None:
         if op.kind == "EMIT":
             self.tokens.append(op.emit)
-        elif op.kind == "POP":
-            self._pop_scope()
-        elif op.node is not None and not self._is_trivia(op.node):
-            if not self._leaf(op, op.node):
-                self._open(op, op.node)
-
-    # [L3] Restore The Rename Environment When A Scope Closes
-    def _pop_scope(self) -> None:
-        saved = self.scopes.pop()
-        kept = {name: bound for name, bound in self.env.items() if name not in saved}
-        self.env = kept | {name: bound for name, bound in saved.items() if bound is not None}
-
-    # [L3] Comments And Punctuation Never Reach The Skeleton
-    def _is_trivia(self, node: TreeSitterNode) -> bool:
-        return node.type in self.spec.comment_nodes or (
+            return
+        if op.kind == "POP":
+            # Restore the rename environment when a scope closes
+            saved = self.scopes.pop()
+            kept = {name: bound for name, bound in self.env.items() if name not in saved}
+            self.env = kept | {name: bound for name, bound in saved.items() if bound is not None}
+            return
+        node = op.node
+        if node is None:
+            return
+        # Comments and punctuation never reach the skeleton
+        is_trivia = node.type in self.spec.comment_nodes or (
             not node.is_named and node.type in SKIP_DELIMS
         )
+        if is_trivia:
+            return
+        if not self._leaf(op, node):
+            self._open(op, node)
 
     # [L2] Emit Tokens For Identifiers, Shorthands, And Childless Nodes; False To Descend
     def _leaf(self, op: Op, node: TreeSitterNode) -> bool:
         spec = self.spec
-        raw = self._text(node)
+        raw = self.source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
         if node.type in spec.shorthand_nodes and op.kind == "AST":
             self.tokens.append((op.field, node.type, raw, self.env.get(raw, raw)))
         elif node.type in (IDENT_BIND_TYPES | spec.shorthand_nodes) and op.kind not in PLAIN_OPS:
@@ -198,10 +199,6 @@ class _Walker:
         else:
             return False
         return True
-
-    # [L3] Text Of A Node
-    def _text(self, node: TreeSitterNode) -> str:
-        return self.source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
 
     # [L3] Bind A Parameter/Variable Name To A Fresh Placeholder Unless Already Bound
     def _bind(self, op: Op, node: TreeSitterNode, raw: str) -> None:
