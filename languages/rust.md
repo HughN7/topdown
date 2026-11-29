@@ -33,3 +33,9 @@ topdown check src/
 ```
 
 Ignores top-level `#[cfg(test)]` modules; checks `CANON-01` (80-line cap), `CANON-03` (implicit state machines), `CANON-05` (nesting depth, nested `fn`), `LLM-02` (`.unwrap()`, and `.unwrap_or_default()` on a `Result`), `LLM-07` (inline `#[cfg(test)]`), and `CANON-08` (`topdown-ignore` reason). Pair with Clippy for compiler-level checks.
+
+## 4. Methods: Order Direction And Tiers
+
+- **Order direction.** `order = "callers-first"` (default: entry points on top, helpers below) or `order = "callees-first"` (helpers on top, the orchestrator at the bottom). Set it once in the crate's own `topdown.toml`; `topdown init` measures the code and proposes one. It is not inherited from a `[workspace]` root and cannot be set in `[[overrides]]`.
+- **Property reads.** Calling a zero-argument accessor of 3 lines or fewer (`fn is_empty(&self) -> bool`) creates no order edge. Lines are code lines: blank and comment lines do not count; the closing brace does.
+- **Tiers on methods.** Inherent `impl` methods carry `// [L0]`..`// [L3]` tags; `CANON-01/call-depth` follows `self.`/`Self::` calls within the type only. Exempt: trait-impl members (`focus_handle`, `render`), members returning `impl IntoElement` or `AnyElement`, and accessors of 3 lines or fewer. Fix a deep chain by calling the steps from one orchestrator instead of chaining them.

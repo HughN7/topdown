@@ -43,3 +43,9 @@ force_cast: error
 ## 3. Structural Checker
 
 Pair `swiftlint --strict`, `swift-format`, and [`topdown-escape-hatch.yml`](../.github/workflows/topdown-escape-hatch.yml). For full AST checks (`CANON-01` order/depth/lines/`[L0..L3]` tier tags, `CANON-03` nested generic/wide-tuple types, `CANON-05` nesting, `LLM-05`, `LLM-08` duplicate leaf primitives, `CANON-08`) and pre-edit `--outline` X-Ray (auto-appended by `topdown hook` on `CANON-01`/`LLM-08` failures), run `topdown check [--outline] src/`.
+
+## 4. Members: Order Direction And Tiers
+
+- **Order direction.** `order = "callers-first"` (default: entry points on top, helpers below) or `order = "callees-first"` (helpers on top, the orchestrator at the bottom). Set it once in the project's own `topdown.toml`; `topdown init` measures the code and proposes one. It is not inherited from a `[workspace]` root and cannot be set in `[[overrides]]`.
+- **Property reads.** Reading a computed property, or calling a zero-argument method of 3 lines or fewer, creates no order edge. Lines are code lines: blank and comment lines do not count; the closing brace does.
+- **Tiers on members.** Methods carry `// [L0]`..`// [L3]` tags; `CANON-01/call-depth` follows `self.` calls within the type only. Exempt: protocol requirements and delegate methods, `body` and members returning `some View`, and accessors of 3 lines or fewer. Fix a deep chain by calling the steps from one orchestrator instead of chaining them.
