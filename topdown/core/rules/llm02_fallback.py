@@ -6,6 +6,8 @@ import re
 
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.fallbacks import (
+    RUST_DROPPED_ENTITY_METHODS,
+    RUST_ENV_VAR_PATHS,
     RUST_RESULT_ADAPTERS,
     RUST_RESULT_CALLS,
     RUST_RESULT_PATHS,
@@ -68,12 +70,90 @@ def rust_saturating_fallback(block: ParsedBlock, field: TreeSitterNode) -> bool:
     return callee is not None and _callee_name(block, callee) in RUST_SATURATING_CONVERSIONS
 
 
-# [L0] Whether A Swift `try?` Swallows Its Error: The Optional Is Discarded Or Defaulted By `??`
+# [L0] Whether A Swift `try?` Swallows Its Error: The Optional Is Discarded Or Defaulted By `??`.
+# A decoder default in `init(from:)` and a discarded awaited task value are intended, not masked.
 def swift_try_swallows(block: ParsedBlock, expression: TreeSitterNode) -> bool:
     if not _is_optional_try(block, expression) or wraps_sleep_call(block, expression):
         return False
     outer = _outermost_wrapper(expression)
+    if _is_decoder_default(block, expression, outer):
+        return False
+    siblings, index = _position_in_parent(outer)
+    if _is_discard_assignment(block, siblings, index) and _awaits_value_member(block, expression):
+        return False
     return _is_discarded(block, outer) or _is_defaulted(outer)
+
+
+# [L1] Whether `(try? container.decode(..)) ?? <literal>` sits in `init(from decoder:)`: a decoder
+# that lacks the key falls back to a literal default by design
+def _is_decoder_default(
+    block: ParsedBlock, expression: TreeSitterNode, outer: TreeSitterNode
+) -> bool:
+    owner = outer.parent
+    if owner is None or owner.type != TRY_OPTIONAL.default_node:
+        return False
+    operands = owner.named_children
+    if len(operands) != 2 or not _same_span(operands[0], outer):
+        return False
+    return (
+        _is_literal_default(block, operands[1])
+        and _is_decode_call(block, expression)
+        and _in_decoder_init(block, expression)
+    )
+
+
+# [L2] Whether A `??` Right Operand Is A Literal Default: a literal, an implicit member, or a number
+def _is_literal_default(block: ParsedBlock, operand: TreeSitterNode) -> bool:
+    if operand.type in TRY_OPTIONAL.default_literal_nodes:
+        return True
+    return operand.type == TRY_OPTIONAL.prefix_node and (
+        TRY_OPTIONAL.default_prefix_text.fullmatch(text_of(block, operand).strip()) is not None
+    )
+
+
+# [L2] Whether A Swift `try` Expression Wraps A Call To A `decode` Member (`container.decode(..)`)
+def _is_decode_call(block: ParsedBlock, expression: TreeSitterNode) -> bool:
+    if expression.type != TRY_OPTIONAL.expression_node:
+        return False
+    operands = [
+        kid for kid in code_children(block, expression) if kid.type != TRY_OPTIONAL.operator_node
+    ]
+    if len(operands) != 1 or operands[0].type != TRY_OPTIONAL.call_node:
+        return False
+    parts = code_children(block, operands[0])
+    callee = parts[0] if parts else None
+    return (
+        callee is not None
+        and callee.type == TRY_OPTIONAL.navigation_node
+        and _navigation_suffix_name(block, callee) == TRY_OPTIONAL.decode_member
+    )
+
+
+# [L2] Whether A Node Sits In A Decoder `init(from:)` Declaration, Not Inside A Nested Function
+def _in_decoder_init(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    current = node.parent
+    while current is not None and current.type not in {
+        TRY_OPTIONAL.init_node,
+        TRY_OPTIONAL.function_node,
+    }:
+        current = current.parent
+    if current is None or current.type != TRY_OPTIONAL.init_node:
+        return False
+    header = text_of(block, current).split("{", 1)[0]
+    return TRY_OPTIONAL.decoder_init_header.search(header) is not None
+
+
+# [L2] Whether An Expression Is `await <x>.value` (the awaited member of a finished task)
+def _awaits_value_member(block: ParsedBlock, expression: TreeSitterNode) -> bool:
+    awaited = [
+        kid for kid in code_children(block, expression) if kid.type == TRY_OPTIONAL.await_node
+    ]
+    if len(awaited) != 1:
+        return False
+    operands = code_children(block, awaited[0])
+    if len(operands) != 1 or operands[0].type != TRY_OPTIONAL.navigation_node:
+        return False
+    return _navigation_suffix_name(block, operands[0]) == TRY_OPTIONAL.awaited_member
 
 
 # [L1] Whether Every `let` Of This Local Name In The Enclosing Function Is Initialised By A Result
@@ -122,7 +202,8 @@ def _look_through(block: ParsedBlock, receiver: TreeSitterNode | None) -> TreeSi
 
 
 # [L2] Whether A Call Is A Result Producer: `.ok()`, a Result function or path, or a Result method
-# name that no in-file non-Result definition of the same name vetoes
+# name that no in-file non-Result definition of the same name vetoes. A dropped-entity method
+# (`handle.update(..)`) and an `env::var(..).ok()` chain are not masked failures, so they are not.
 def _is_result_call(
     block: ParsedBlock,
     expression: TreeSitterNode | None,
@@ -135,8 +216,18 @@ def _is_result_call(
     if callee is None:
         return False
     name = _callee_name(block, callee)
-    if callee.type == "field_expression" and name == RUST_RESULT_TO_OPTION:
-        return True
+    if callee.type == "field_expression":
+        if name in RUST_DROPPED_ENTITY_METHODS:
+            return False
+        if name == RUST_RESULT_TO_OPTION:
+            # A missing environment variable is the default case, so `env::var(..).ok()` is exempt
+            source = callee.child_by_field_name("value")
+            inner = (
+                _rust_callee(source)
+                if source is not None and source.type == "call_expression"
+                else None
+            )
+            return not _is_result_path(block, inner, RUST_ENV_VAR_PATHS)
     if name in result_fns or _is_result_path(block, callee):
         return True
     return name in RUST_RESULT_CALLS and name not in vetoed_fns
@@ -189,12 +280,15 @@ def _callee_name(block: ParsedBlock, callee: TreeSitterNode) -> str | None:
     return text_of(block, field) if field is not None else None
 
 
-# [L3] Qualified Rust Path Call Whose Dotted Path Ends With A RUST_RESULT_PATHS Entry
-def _is_result_path(block: ParsedBlock, callee: TreeSitterNode) -> bool:
-    if callee.type != "scoped_identifier":
+# [L3] Qualified Rust Path Call Whose Dotted Path Equals Or Ends With One Of `paths`
+# (RUST_RESULT_PATHS by default; RUST_ENV_VAR_PATHS for the env-var `.ok()` exemption)
+def _is_result_path(
+    block: ParsedBlock, callee: TreeSitterNode | None, paths: frozenset[str] = RUST_RESULT_PATHS
+) -> bool:
+    if callee is None or callee.type != "scoped_identifier":
         return False
     dotted = text_of(block, callee).replace("::", ".")
-    return any(dotted == path or dotted.endswith("." + path) for path in RUST_RESULT_PATHS)
+    return any(dotted == path or dotted.endswith("." + path) for path in paths)
 
 
 # [L1] Per Function Name In This File, The Set Of Definition Verdicts (True: returns a Result)
@@ -242,15 +336,29 @@ def _outermost_wrapper(expression: TreeSitterNode) -> TreeSitterNode:
 # assigned to `_` (`_ =`, `let _ =`)
 def _is_discarded(block: ParsedBlock, expression: TreeSitterNode) -> bool:
     parent = expression.parent
-    if parent is None:
-        return False
-    siblings = list(parent.children)
-    index = next((pos for pos, kid in enumerate(siblings) if _same_span(kid, expression)), -1)
-    if index < 0:
+    siblings, index = _position_in_parent(expression)
+    if parent is None or index < 0:
         return False
     if index >= 1 and siblings[index - 1].type == TRY_OPTIONAL.assign_node:
-        return index >= 2 and text_of(block, siblings[index - 2]) == TRY_OPTIONAL.discard_text
+        return _is_discard_assignment(block, siblings, index)
     return parent.type in TRY_OPTIONAL.statement_nodes and not _is_implicit_return(block, parent)
+
+
+# [L2] Whether The Expression At `index` Is The Value Of A `_ = ` Assignment (`let _ =` too)
+def _is_discard_assignment(block: ParsedBlock, siblings: list[TreeSitterNode], index: int) -> bool:
+    if index < 2 or siblings[index - 1].type != TRY_OPTIONAL.assign_node:
+        return False
+    return text_of(block, siblings[index - 2]) == TRY_OPTIONAL.discard_text
+
+
+# [L2] The Parent's Children, And The Index Of An Expression Among Them (-1 when absent)
+def _position_in_parent(expression: TreeSitterNode) -> tuple[list[TreeSitterNode], int]:
+    parent = expression.parent
+    if parent is None:
+        return [], -1
+    siblings = list(parent.children)
+    index = next((pos for pos, kid in enumerate(siblings) if _same_span(kid, expression)), -1)
+    return siblings, index
 
 
 # [L2] Whether A Body's Lone Statement Is Its Implicit Return Value: a single-expression closure,
@@ -299,6 +407,16 @@ def _closure_call_name(block: ParsedBlock, closure: TreeSitterNode) -> str:
     return text_of(block, suffixes[-1]).removeprefix(".").strip() if suffixes else ""
 
 
+# [L3] The Last Member Name Of A Swift Navigation Expression (`a.b.decode` gives `decode`), or ""
+def _navigation_suffix_name(block: ParsedBlock, navigation: TreeSitterNode) -> str:
+    suffixes = [
+        kid
+        for kid in code_children(block, navigation)
+        if kid.type == TRY_OPTIONAL.navigation_suffix_node
+    ]
+    return text_of(block, suffixes[-1]).removeprefix(".").strip() if suffixes else ""
+
+
 # [L1] Defaulted Value: The Left Operand Of A Swift `??`
 def _is_defaulted(expression: TreeSitterNode) -> bool:
     owner = expression.parent
@@ -307,7 +425,7 @@ def _is_defaulted(expression: TreeSitterNode) -> bool:
     return _same_span(owner.named_children[0], expression)
 
 
-# [L2] Two Nodes Are The Same Tree-Sitter Node (same type over the same byte span)
+# [L3] Two Nodes Are The Same Tree-Sitter Node (same type over the same byte span)
 def _same_span(left: TreeSitterNode, right: TreeSitterNode) -> bool:
     return (
         left.type == right.type

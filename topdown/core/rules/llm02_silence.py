@@ -26,15 +26,18 @@ CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 COMMENT_DELIMITERS = "/*# \t\r\n"
 
 
-# [L0] Whether A Python/TS/JS/Swift Handler Node Silently Swallows Errors
+# [L0] Whether A Python/TS/JS/Swift Handler Node Silently Swallows Errors. Any non-empty comment
+# inside the handler (on any line, trailing a return included) states intent, so it is not silent.
 def is_silent_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if _has_intent_comment(block, node):
+        return False
     if node.type in {"except_clause", "except_group_clause"}:
         return _is_silent_python(block, node)
     if node.type == "catch_clause":
         return _is_silent_body(block, node.child_by_field_name("body"))
     statements = next((kid for kid in node.named_children if kid.type == "statements"), None)
     if statements is None:
-        return not _has_intent_comment(block, node)
+        return True
     return _is_silent_body(block, statements)
 
 
@@ -62,17 +65,53 @@ def in_sleep_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     return not roles.cancel_clauses or _names_cancellation(block, owner, roles.cancel_clauses)
 
 
-# [L0] Whether A Handler Guards A Try/Do Body That Calls An Explicit Test Failure (assert.fail, ...)
+# [L0] Whether A Handler Guards A Try/Do Body That Is An Expected-Throw Guard: it calls an explicit
+# test failure (assert.fail, ...), or it ends in a throw (`throw`/`raise`) of its own
 def in_test_fail_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     guarded = _guarded_body(block, catch_node)
     if guarded is None:
         return False
     roles, _owner, body = guarded
+    if _ends_in_throw(block, roles, body):
+        return True
     return any(
         _callee_matches(block, node, TEST_FAIL_CALLS)
         for node in iter_nodes(body)
         if node.type in roles.call_nodes
     )
+
+
+# [L1] Whether A Body's Last Statement Is A Throw, Looking Through Trailing Loop Bodies (the throw
+# that ends a for-await or while loop is the statement that ends the try)
+def _ends_in_throw(block: ParsedBlock, roles: SleepGuardRoles, body: TreeSitterNode) -> bool:
+    statement = _last_statement(block, roles, body)
+    return statement is not None and _is_throw(block, statement, roles)
+
+
+# [L2] The Last Statement Of A Body, Descending Into Trailing Loop Bodies; None When Empty
+def _last_statement(
+    block: ParsedBlock, roles: SleepGuardRoles, body: TreeSitterNode
+) -> TreeSitterNode | None:
+    statements = code_children(block, body)
+    while statements:
+        last = statements[-1]
+        if last.type not in roles.loop_nodes:
+            return last
+        loop_body = next(
+            (kid for kid in code_children(block, last) if kid.type in roles.body_nodes), None
+        )
+        if loop_body is None:
+            return last
+        statements = code_children(block, loop_body)
+    return None
+
+
+# [L2] Whether A Statement Is A Throw: a throw statement node whose first word is the throw keyword
+def _is_throw(block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles) -> bool:
+    if statement.type not in roles.throw_nodes:
+        return False
+    words = text_of(block, statement).split()
+    return bool(words) and words[0] in roles.throw_words
 
 
 # [L0] Whether An Expression Statement Wrapper (Swift `try`) Holds A SLEEP_CALL, Awaited Or Not
@@ -220,8 +259,7 @@ def _clause_names(block: ParsedBlock, clause: TreeSitterNode) -> frozenset[str]:
     return frozenset(part.split(" as ")[0].strip() for part in raw.split(","))
 
 
-# [L1] Python Broad Handler Whose Body Is `pass` Or An Empty Return. A `pass` body with a non-empty
-# comment in the handler states intent (R10), so it is not silent.
+# [L1] Python Broad Handler Whose Body Is `pass` Or An Empty Return, With No Intent Comment
 def _is_silent_python(block: ParsedBlock, clause: TreeSitterNode) -> bool:
     kids = code_children(block, clause)
     if not kids or kids[-1].type != "block":
@@ -229,36 +267,28 @@ def _is_silent_python(block: ParsedBlock, clause: TreeSitterNode) -> bool:
     caught = kids[:-1]
     if caught and not _is_broad_python(block, caught[0]):
         return False
-    body = kids[-1]
-    commented = _has_intent_comment(block, clause) or _has_intent_comment(block, body)
-    if commented and _is_bare_pass(block, body):
-        return False
-    return _is_silent_body(block, body)
+    return _is_silent_body(block, kids[-1])
 
 
-# [L3] Whether A Python Handler Body Is Exactly One `pass` Statement
-def _is_bare_pass(block: ParsedBlock, body: TreeSitterNode) -> bool:
-    statements = code_children(block, body)
-    return len(statements) == 1 and statements[0].type == "pass_statement"
-
-
-# [L2] Body With No Statements (and no non-empty comment) Or One Statement That Quietly Gives Up
+# [L2] Body With No Statements, Or One Statement That Quietly Gives Up. The caller has already
+# ruled out an intent comment anywhere in the handler.
 def _is_silent_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
     if body is None:
         return False
     statements = code_children(block, body)
     if not statements:
-        return not _has_intent_comment(block, body)
+        return True
     if len(statements) != 1:
         return False
     return statements[0].type == "pass_statement" or _is_empty_return(block, statements[0])
 
 
-# [L3] Whether A Handler Body Holds A Non-Empty Comment, Which States Intent Rather Than Silence
-def _has_intent_comment(block: ParsedBlock, body: TreeSitterNode) -> bool:
+# [L3] Whether A Handler Holds A Non-Empty Comment Anywhere In It, Which States Intent Rather Than
+# Silence. Trailing comments (`return None  # reason`) and comments on other lines both count.
+def _has_intent_comment(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     return any(
         bool(text_of(block, kid).strip(COMMENT_DELIMITERS))
-        for kid in body.named_children
+        for kid in iter_nodes(handler)
         if kid.type in block.spec.comment_nodes
     )
 

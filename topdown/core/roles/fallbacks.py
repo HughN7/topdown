@@ -18,11 +18,19 @@ Roles:
   `await new Promise((r) => setTimeout(r, ms))`. It counts as an awaited sleep.
 - TEST_FAIL: explicit test-failure calls. A catch in a test file that guards a try body calling one
   is an assertion guard, not a swallowed error.
+- THROW: throw statements (`throw`, `raise`). A test-file catch whose try body ends in one is an
+  expected-throw guard. LOOP: loop statements whose trailing body is searched for that throw.
 - SATURATING: Rust `try_from`/`try_into` conversions whose `.unwrap_or(CONST)` clamps to a bound.
+- DROPPED_ENTITY: Rust `.update(..)`/`.read_with(..)` on an entity handle. The Err means the entity
+  was dropped, so a fallback is the intended outcome, not a masked failure.
+- ENV_VAR: Rust `env::var(..)`. `env::var(..).ok()` chains treat a missing variable as the default.
+- DECODER_DEFAULT (Swift): `(try? container.decode(..)) ?? <literal>` inside `init(from:)`.
+- AWAITED_VALUE (Swift): `_ = try? await <x>.value` discards a finished task's value on purpose.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 _JS_SLEEP_CALLS = frozenset({"sleep", "setTimeout"})
@@ -48,6 +56,9 @@ class SleepGuardRoles:
     promise_constructors: frozenset[str] = frozenset()
     executor_nodes: frozenset[str] = frozenset()
     argument_nodes: frozenset[str] = frozenset()
+    throw_nodes: frozenset[str] = frozenset()
+    throw_words: frozenset[str] = frozenset()
+    loop_nodes: frozenset[str] = frozenset()
 
 
 _JS_GUARD = SleepGuardRoles(
@@ -61,6 +72,9 @@ _JS_GUARD = SleepGuardRoles(
     promise_constructors=frozenset({"Promise"}),
     executor_nodes=frozenset({"arrow_function", "function_expression", "function"}),
     argument_nodes=frozenset({"arguments"}),
+    throw_nodes=frozenset({"throw_statement"}),
+    throw_words=frozenset({"throw"}),
+    loop_nodes=frozenset({"for_in_statement", "for_statement", "while_statement", "do_statement"}),
 )
 
 # Rust has no catch handler in LLM-02/empty-catch, so body_nodes stays empty and the Rust sleep
@@ -73,6 +87,10 @@ SLEEP_GUARDS: dict[str, SleepGuardRoles] = {
         call_nodes=frozenset({"call_expression"}),
         statement_wrappers=frozenset({"try_expression"}),
         loop_control_nodes=frozenset({"control_transfer_statement"}),
+        # Swift `throw` is a control_transfer_statement, shared with return/break/continue.
+        throw_nodes=frozenset({"control_transfer_statement"}),
+        throw_words=frozenset({"throw"}),
+        loop_nodes=frozenset({"for_statement", "while_statement", "repeat_while_statement"}),
     ),
     "typescript": _JS_GUARD,
     "tsx": _JS_GUARD,
@@ -85,6 +103,9 @@ SLEEP_GUARDS: dict[str, SleepGuardRoles] = {
         cancel_clauses=frozenset({"CancelledError", "asyncio.CancelledError"}),
         statement_wrappers=frozenset({"expression_statement"}),
         loop_control_nodes=_JS_LOOP_CONTROL,
+        throw_nodes=frozenset({"raise_statement"}),
+        throw_words=frozenset({"raise"}),
+        loop_nodes=frozenset({"for_statement", "while_statement"}),
     ),
     "rust": SleepGuardRoles(
         sleep_calls=frozenset({"tokio.time.sleep", "time.sleep"}),
@@ -121,6 +142,12 @@ RUST_RESULT_TO_OPTION = "ok"
 # RESULT_ADAPTER: Result-preserving methods. A receiver is looked through them to the value they
 # wrap, so `read(p).map_err(..).unwrap_or_default()` is judged on `read(p)`.
 RUST_RESULT_ADAPTERS = frozenset({"map", "map_err", "and_then", "or_else"})
+# ENV_VAR: a missing environment variable is the expected default case, so `env::var(..).ok()` is
+# not a masked failure. Only the `.ok()` chain is exempt, not a bare `env::var(..).unwrap_or(..)`.
+RUST_ENV_VAR_PATHS = frozenset({"env.var"})
+# DROPPED_ENTITY: gpui-style `handle.update(..)` / `handle.read_with(..)` return a Result that only
+# fails when the entity was dropped. The fallback there is the intended outcome.
+RUST_DROPPED_ENTITY_METHODS = frozenset({"update", "read_with"})
 # SATURATING: a `try_from`/`try_into` conversion whose `.unwrap_or(CONST)` clamps an out-of-range
 # value to a named bound (`u64::MAX`, `LIMIT`). The fallback is the saturation, not a masked error.
 RUST_SATURATING_CONVERSIONS = frozenset({"try_from", "try_into"})
@@ -161,6 +188,21 @@ class TryOptionalRoles:
     navigation_node: str = "navigation_expression"
     navigation_suffix_node: str = "navigation_suffix"
     discarding_closure_calls: frozenset[str] = frozenset({"forEach", "each"})
+    # DECODER_DEFAULT: `init(from decoder: Decoder)` headers, `container.decode(..)` calls, and the
+    # literal right operands of `??` that a decoder default may use (`true`, `1`, `.system`, `-1`).
+    init_node: str = "init_declaration"
+    decoder_init_header: re.Pattern[str] = re.compile(r"\binit\s*\(\s*from\b")
+    decode_member: str = "decode"
+    default_literal_nodes: frozenset[str] = frozenset(
+        {"boolean_literal", "integer_literal", "real_literal", "line_string_literal"}
+    )
+    prefix_node: str = "prefix_expression"
+    # Text of a prefix operand that is a literal in disguise: an implicit member (`.system`) or a
+    # negated number (`-1`).
+    default_prefix_text: re.Pattern[str] = re.compile(r"\.[A-Za-z_]\w*|-\s*\d[\d_.]*")
+    # AWAITED_VALUE: `_ = try? await <x>.value`
+    await_node: str = "await_expression"
+    awaited_member: str = "value"
 
 
 TRY_OPTIONAL = TryOptionalRoles()
