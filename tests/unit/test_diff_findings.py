@@ -5,11 +5,14 @@ from __future__ import annotations
 import ast
 import unittest
 from pathlib import Path
+from typing import Literal
 
 from tests.unit._oracle import parse
 from topdown.core.ir.unit_symbols import UnitSpan
 from topdown.core.models import Violation
 from topdown.core.report import diff_findings
+
+FRAGMENT_TEXT = "'_g' is 3 lines with one caller ('f') -> inline it."
 
 
 def finding(
@@ -19,8 +22,28 @@ def finding(
     category: str | None = "fn-lines",
     line: int = 1,
     message: str = "Function is too long.",
+    level: Literal["block", "warn"] = "block",
 ) -> Violation:
-    return Violation("pkg/a.py", line, rule, message, category, symbol=symbol)
+    return Violation("pkg/a.py", line, rule, message, category, level=level, symbol=symbol)
+
+
+def fragment(
+    symbol: str,
+    *,
+    category: str = "single-use-tiny",
+    level: Literal["block", "warn"] = "warn",
+) -> Violation:
+    return Violation("pkg/a.py", 9, "LLM-01", FRAGMENT_TEXT, category, level=level, symbol=symbol)
+
+
+def inherit(
+    new: list[Violation],
+    head: list[Violation],
+    *,
+    callers: dict[str, frozenset[str]],
+    head_symbols: frozenset[str],
+) -> tuple[Violation, ...]:
+    return diff_findings.inherit_split_levels(new, head, callers=callers, head_symbols=head_symbols)
 
 
 class PreExistingTests(unittest.TestCase):
@@ -166,6 +189,116 @@ class FingerprintTests(unittest.TestCase):
         self.assertEqual(first, self._prints(source))
         self.assertEqual(set(first), {"a", "b"})
         self.assertNotEqual(first["a"], first["b"])
+
+
+SUFFIX = " (split off {callers} to resolve {key}; the cut must pay for itself)"
+
+
+class SplitInheritanceTests(unittest.TestCase):
+    def test_split_of_fn_lines_blocks(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines")]
+        result = inherit(
+            [fragment("_g")],
+            head,
+            callers={"_g": frozenset({"f"})},
+            head_symbols=frozenset({"f"}),
+        )
+        self.assertEqual(result[0].level, "block")
+        expected = FRAGMENT_TEXT + SUFFIX.format(callers="'f'", key="CANON-01/fn-lines")
+        self.assertEqual(result[0].message, expected)
+
+    def test_preexisting_helper_unchanged(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines")]
+        new = [fragment("_g")]
+        result = inherit(
+            new,
+            head,
+            callers={"_g": frozenset({"f"})},
+            head_symbols=frozenset({"f", "_g"}),
+        )
+        self.assertEqual(result, tuple(new))
+
+    def test_plain_check_stays_warn(self) -> None:
+        # Plain check has no HEAD to compare against, so no split source is ever found.
+        new = [fragment("_g")]
+        result = inherit(new, [], callers={"_g": frozenset({"f"})}, head_symbols=frozenset({"f"}))
+        self.assertEqual(result, tuple(new))
+
+    def test_highest_level_among_callers_wins(self) -> None:
+        head = [
+            finding("CANON-01", "f", category="fn-lines", level="warn"),
+            finding("CANON-05", "g", category="complexity", level="block"),
+        ]
+        result = inherit(
+            [fragment("_g")],
+            head,
+            callers={"_g": frozenset({"f", "g"})},
+            head_symbols=frozenset({"f", "g"}),
+        )
+        self.assertEqual(result[0].level, "block")
+        expected = FRAGMENT_TEXT + SUFFIX.format(callers="'f', 'g'", key="CANON-05/complexity")
+        self.assertEqual(result[0].message, expected)
+
+    def test_caller_without_split_finding_keeps_warn(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines")]
+        new = [fragment("_g")]
+        result = inherit(
+            new,
+            head,
+            callers={"_g": frozenset({"f", "h"})},
+            head_symbols=frozenset({"f", "h"}),
+        )
+        self.assertEqual(result, tuple(new))
+
+    def test_never_lowers_an_own_block_level(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines", level="warn")]
+        result = inherit(
+            [fragment("_g", level="block")],
+            head,
+            callers={"_g": frozenset({"f"})},
+            head_symbols=frozenset({"f"}),
+        )
+        self.assertEqual(result[0].level, "block")
+        self.assertTrue(
+            result[0].message.endswith("to resolve CANON-01/fn-lines; the cut must pay for itself)")
+        )
+
+    def test_no_callers_keeps_warn(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines")]
+        new = [fragment("_g")]
+        result = inherit(new, head, callers={}, head_symbols=frozenset({"f"}))
+        self.assertEqual(result, tuple(new))
+
+    def test_non_fragment_findings_untouched(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines")]
+        new = [finding("CANON-01", "_g", category="fn-lines")]
+        result = inherit(
+            new,
+            head,
+            callers={"_g": frozenset({"f"})},
+            head_symbols=frozenset({"f"}),
+        )
+        self.assertEqual(result, tuple(new))
+
+
+class CallerMapTests(unittest.TestCase):
+    def test_callers_by_symbol_maps_local_calls(self) -> None:
+        source = "def f(x):\n    return _g(x)\n\n\ndef _g(x):\n    return x + 1\n"
+        callers = diff_findings.callers_by_symbol(parse(source, "pkg/a.py"))
+        self.assertEqual(callers, {"_g": frozenset({"f"})})
+
+    def test_callers_by_symbol_sees_method_callers(self) -> None:
+        source = (
+            "class C:\n"
+            "    def run(self, v):\n"
+            "        return self._g(v)\n\n"
+            "    def _g(self, v):\n"
+            "        spare = v + 1\n"
+            "        spare += 2\n"
+            "        return spare\n"
+        )
+        callers = diff_findings.callers_by_symbol(parse(source, "pkg/a.py"))
+        self.assertEqual(callers, {"C._g": frozenset({"C.run"})})
 
 
 class PurityTests(unittest.TestCase):

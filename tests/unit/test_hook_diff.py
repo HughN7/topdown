@@ -42,6 +42,34 @@ NESTED_WITH_SPARE = NESTED_PAIR.replace(
     "    if value > 0:\n", "    if value > 0:\n        spare = value\n", 1
 )
 TOUCHED_TOML = 'require_tier_tags = false\n\n[hook]\nblock_on = "touched"\n'
+SPLIT_HEAD = (
+    "def f(value: int) -> int:\n"
+    + "".join(f"    step_{index} = {index}\n" for index in range(89))
+    + "    return value\n"
+)
+SPLIT_AFTER = (
+    "def f(value: int) -> int:\n"
+    + "".join(f"    step_{index} = {index}\n" for index in range(74))
+    + "    return _g(value)\n\n\n"
+    + "def _g(value: int) -> int:\n    spare = value + 1\n    spare += 2\n    return spare\n"
+)
+PLAIN_HEAD = "def h(value: int) -> int:\n    return value + 1\n"
+PLAIN_AFTER = (
+    "def h(value: int) -> int:\n    return _g(value) + 1\n\n\n"
+    "def _g(value: int) -> int:\n    spare = value + 1\n    spare += 2\n    return spare\n"
+)
+METHOD_HEAD = (
+    "class Runner:\n    def run(self, value: int) -> int:\n"
+    + "".join(f"        step_{index} = {index}\n" for index in range(89))
+    + "        return value\n"
+)
+METHOD_AFTER = (
+    "class Runner:\n    def run(self, value: int) -> int:\n"
+    + "".join(f"        step_{index} = {index}\n" for index in range(74))
+    + "        return self._g(value)\n\n"
+    "    def _g(self, value: int) -> int:\n"
+    "        spare = value + 1\n        spare += 2\n        return spare\n"
+)
 
 
 class HookDiffTests(unittest.TestCase):
@@ -183,6 +211,37 @@ class HookDiffTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("could not check", err)
         self.assertIn("could not check", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_hook_blocks_fragmenting_split(self) -> None:
+        target = self._write("s.py", SPLIT_HEAD)
+        self._init_repo_with_commit()
+        self._commit("s.py")
+        target.write_text(SPLIT_AFTER, encoding="utf-8")
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2, err)
+        self.assertIn("LLM-01/single-use-tiny", err)
+        self.assertIn("split off 'f' to resolve CANON-01/fn-lines", err)
+
+    def test_hook_blocks_split_from_method(self) -> None:
+        target = self._write("m.py", METHOD_HEAD)
+        self._init_repo_with_commit()
+        self._commit("m.py")
+        target.write_text(METHOD_AFTER, encoding="utf-8")
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2, err)
+        self.assertIn("LLM-01/single-use-tiny", err)
+        self.assertIn("split off 'Runner.run' to resolve CANON-01/fn-lines", err)
+
+    def test_hook_fragment_without_split_stays_warn(self) -> None:
+        target = self._write("p.py", PLAIN_HEAD)
+        self._init_repo_with_commit()
+        self._commit("p.py")
+        target.write_text(PLAIN_AFTER, encoding="utf-8")
+        code, out, err = self._hook(target)
+        self.assertEqual(code, 0, err)
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("LLM-01/single-use-tiny", context)
+        self.assertNotIn("split off", context)
 
 
 if __name__ == "__main__":
