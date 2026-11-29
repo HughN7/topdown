@@ -98,20 +98,25 @@ def _function_row(
     }
     if block.script_kind is not None:
         row["script_kind"] = block.script_kind
-    is_async = any(
-        ch.type == "async"
-        or (ch.type == "function_modifiers" and any(mc.type == "async" for mc in ch.children))
-        for ch in entry.node.children
-    )
     row.update(
         {
-            "is_async": is_async,
+            "is_async": _is_async(entry),
             "await_lines": awaits,
             "error_sites": errors,
             "unknown_edges": unknown,
         }
     )
     return row
+
+
+# [L3] True When A Function Carries `async`, Bare Or Inside Its Modifiers
+def _is_async(entry: FunctionEntry) -> bool:
+    for child in entry.node.children:
+        if child.type == "async":
+            return True
+        if child.type == "function_modifiers" and any(mc.type == "async" for mc in child.children):
+            return True
+    return False
 
 
 # [L1] Format One File Payload As X-Ray Text

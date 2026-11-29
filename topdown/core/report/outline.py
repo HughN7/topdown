@@ -9,14 +9,14 @@ from topdown.core.report.tier_bounds import block_tier_bounds
 
 # [L0] Outline JSON Payload For One File (legacy --outline --json element; label overrides path)
 def outline_payload(parsed: ParsedFile, label: str | None = None) -> dict[str, object]:
-    functions = [row for block in parsed.blocks for row in _block_rows(block)]
+    functions = _file_rows(parsed)
     return {"path": label or parsed.rel_posix_path, "functions": functions}
 
 
 # [L0] Outline Text For One File (legacy --outline block; label overrides the heading path)
 def render_outline_text(parsed: ParsedFile, label: str | None = None) -> str:
     lines = [label or parsed.rel_posix_path]
-    functions = [row for block in parsed.blocks for row in _block_rows(block)]
+    functions = _file_rows(parsed)
     if not functions:
         lines.append("  (no top-level functions)")
         return "\n".join(lines)
@@ -24,7 +24,15 @@ def render_outline_text(parsed: ParsedFile, label: str | None = None) -> str:
     return "\n".join(lines)
 
 
-# [L1] Outline Rows For One Parsed Block
+# [L1] Outline Rows For Every Block Of One Parsed File, In Block Order
+def _file_rows(parsed: ParsedFile) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for block in parsed.blocks:
+        rows.extend(_block_rows(block))
+    return rows
+
+
+# [L2] Outline Rows For One Parsed Block
 def _block_rows(block: ParsedBlock) -> list[dict[str, object]]:
     bounds = block_tier_bounds(block)
     fn_keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
