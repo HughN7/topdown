@@ -23,6 +23,7 @@ from topdown.shell.init_scan import (
 )
 from topdown.shell.init_toml import (
     EXISTS_STATUS,
+    WRITTEN_STATUSES,
     StarterSettings,
     apply_starter_toml,
     apply_tier_tags_file,
@@ -43,6 +44,10 @@ CI_BASELINE_NAME = ".topdown-baseline.json"
 CI_RATCHET_COMMAND = f"CI: topdown check --baseline {CI_BASELINE_NAME} ."
 CI_RATCHET_NOTE = (
     "Violations an agent commits become legacy for the hook; the CI ratchet is what catches them."
+)
+TRUST_UNCHANGED_MESSAGE = (
+    "Trust point unchanged (topdown.toml was not written); "
+    "run `topdown trust` to approve the current state."
 )
 
 
@@ -100,28 +105,33 @@ def run_init(options: InitOptions) -> int:
         settings=settings_from_options(options, scan),
     )
     if options.yes or options.write_agents or options.agents or options.scope is not None:
-        return _finish_init(run_init_apply_mode(plan), options, root_dir)
+        code, toml_written = run_init_apply_mode(plan)
+        return _finish_init(code, options, root_dir, toml_written)
     if options.interactive or (is_interactive_tty() and not options.as_json):
-        return _finish_init(run_init_interactive_mode(plan), options, root_dir)
+        code, toml_written = run_init_interactive_mode(plan)
+        return _finish_init(code, options, root_dir, toml_written)
     toml_path = root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
     manifest = build_init_manifest(scan, toml_status, plan.settings)
     print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
-    return _finish_init(0, options, root_dir)
+    return _finish_init(0, options, root_dir, toml_status in WRITTEN_STATUSES)
 
 
 # [L1] Trust Point And Ratchet Baseline After A Successful Init (Skipped On Failure And --dry-run)
-def _finish_init(code: int, options: InitOptions, root_dir: Path) -> int:
+def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
     if code != 0 or options.dry_run:
         return code
-    _record_trust_point(root_dir)
+    _record_trust_point(root_dir, toml_written)
     if not options.baseline:
         return code
     return write_ci_baseline(root_dir)
 
 
-# [L2] Record The Trust Point So The Written topdown.toml Is Approved; Status On Stderr, Code Kept
-def _record_trust_point(root_dir: Path) -> None:
+# [L2] Record The Trust Point Only When This Run Wrote topdown.toml; Otherwise Say So On Stderr
+def _record_trust_point(root_dir: Path, toml_written: bool) -> None:
+    if not toml_written:
+        print(TRUST_UNCHANGED_MESSAGE, file=sys.stderr)
+        return
     record, reason = write_trust(root_dir)
     if record is None:
         print(f"Topdown trust point not recorded: {reason}.", file=sys.stderr)
@@ -145,13 +155,13 @@ def write_ci_baseline(root_dir: Path) -> int:
 
 
 # [L1] Non-Interactive Apply: topdown.toml, Optional Agents Block, Optional Harness Setup
-def run_init_apply_mode(plan: InitPlan) -> int:
+def run_init_apply_mode(plan: InitPlan) -> tuple[int, bool]:
     options = plan.options
     has_setup_target = options.yes or bool(options.agents) or options.scope is not None
     installs_anything = options.install_hooks or options.install_skills
     if has_setup_target and not installs_anything:
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
-        return 2
+        return 2, False
     block, packs = build_repo_managed_block(plan)
     write_agents = options.write_agents or options.yes
     setup_opts = setup_options_for(plan) if has_setup_target else None
@@ -160,15 +170,16 @@ def run_init_apply_mode(plan: InitPlan) -> int:
     )
     if precheck_err is not None:
         print(precheck_err, file=sys.stderr)
-        return 2
+        return 2, False
     toml_status, agents_status = _write_apply_files(plan, block, write_agents=write_agents)
+    toml_written = toml_status in WRITTEN_STATUSES
     setup_manifest, setup_err = _run_apply_setup(setup_opts, packs)
     if setup_err is not None:
         print(setup_err, file=sys.stderr)
-        return 2
+        return 2, toml_written
     outcome = ApplyOutcome(toml_status, agents_status, setup_manifest)
     print(_format_apply_output(plan, outcome))
-    return 0
+    return 0, toml_written
 
 
 # [L2] Write topdown.toml And (Optionally) The Managed Agents Block; Returns Their Statuses
@@ -210,34 +221,35 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
 
 
 # [L1] TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
-def run_init_interactive_mode(plan: InitPlan) -> int:
+def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     options = plan.options
     if not (options.install_hooks or options.install_skills):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
-        return 2
+        return 2, False
     settings = propose_settings(
         plan.scan, plan.settings, force=options.force, tier_tags=options.tier_tags
     )
     if settings is None:
         print("Setup cancelled; no further changes made.")
-        return 0
+        return 0, False
     plan = replace(plan, settings=settings)
     block, packs = build_repo_managed_block(plan)
     toml_path = plan.scan.root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(settings))
+    toml_written = toml_status in WRITTEN_STATUSES
     print(format_init_text(build_init_manifest(plan.scan, toml_status, settings)))
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
         print("Setup cancelled; no further changes made.")
-        return 0
+        return 0, toml_written
     if confirm_agents:
         try:
             status = upsert_managed_agents_block(plan.agents_path, block, dry_run=options.dry_run)
         except (ValueError, OSError, UnicodeDecodeError) as exc:
             print(str(exc), file=sys.stderr)
-            return 2
+            return 2, toml_written
         print(f"  {plan.agents_path.name}: {status}")
-    return finish_interactive_setup(plan, packs)
+    return finish_interactive_setup(plan, packs), toml_written
 
 
 # [L2] Ask For Harness Setup And Execute It

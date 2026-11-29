@@ -19,6 +19,7 @@ THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
 TABLE_HEADER = re.compile(r"^\s*\[")
 THRESHOLDS_KEY = re.compile(r"^\s*thresholds\s*[.=]")
 EXISTS_STATUS = "exists (kept; pass --force to overwrite)"
+WRITTEN_STATUSES = frozenset({"created", "overwritten"})
 NOT_APPLIED_LINE = "topdown.toml exists; proposals NOT applied (edit it manually or rerun --force)"
 SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
