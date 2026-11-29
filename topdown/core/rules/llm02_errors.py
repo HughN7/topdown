@@ -126,11 +126,10 @@ def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOut
 
 # [L0] LLM-02/quiet-fallback For Catch And Except Handlers Of Any Type That Log And Carry On (warn)
 def check_quiet_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    reported = frozenset(
-        node.start_byte
-        for kind in ("empty", "sentinel")
-        for node in _flagged_handlers(block, config, kind)
-    )
+    reported_starts: set[int] = set()
+    for kind in ("empty", "sentinel"):
+        reported_starts.update(node.start_byte for node in _flagged_handlers(block, config, kind))
+    reported = frozenset(reported_starts)
     found = tuple(
         violation_at(
             block,
@@ -169,17 +168,12 @@ def _handler_body(block: ParsedBlock, node: TreeSitterNode) -> TreeSitterNode | 
 def _is_quiet_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
     if body is None:
         return False
-    texts = [_statement_text(block, kid) for kid in code_children(block, body)]
+    texts = [text_of(block, kid).strip().rstrip(";").strip() for kid in code_children(block, body)]
     logs = list(takewhile(lambda text: _is_log_call(block, text), texts))
     if not logs:
         return False
     tail = texts[len(logs) :]
     return not tail or (len(tail) == 1 and _is_quiet_tail(block, tail[0]))
-
-
-# [L3] A Statement's Source Text Without Surrounding Space Or A Trailing Semicolon
-def _statement_text(block: ParsedBlock, statement: TreeSitterNode) -> str:
-    return text_of(block, statement).strip().rstrip(";").strip()
 
 
 # [L3] Whether A Statement Calls A Logger: its callee names one as a dotted segment, or is one
@@ -237,20 +231,24 @@ def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOut
     result_fns = rust_result_fn_names(block)
     vetoed_fns = rust_non_result_fn_names(block)
     test_lines = _test_lines(block)
-    found = tuple(
-        violation_at(
-            block,
-            line_of(field),
-            DEFAULT_SPEC,
-            message=DEFAULT_MESSAGE,
-            confidence="review-candidate",
+    found: list[Violation] = []
+    for field in fields:
+        owner = field.parent
+        receiver = owner.child_by_field_name("value") if owner is not None else None
+        if not rust_receiver_is_result(block, receiver, result_fns, vetoed_fns):
+            continue
+        if rust_saturating_fallback(block, field) or line_of(field) in test_lines:
+            continue
+        found.append(
+            violation_at(
+                block,
+                line_of(field),
+                DEFAULT_SPEC,
+                message=DEFAULT_MESSAGE,
+                confidence="review-candidate",
+            )
         )
-        for field in fields
-        if rust_receiver_is_result(block, _receiver_of(field), result_fns, vetoed_fns)
-        and not rust_saturating_fallback(block, field)
-        and line_of(field) not in test_lines
-    )
-    return RuleOutcome(found, frozenset())
+    return RuleOutcome(tuple(found), frozenset())
 
 
 # [L1] Swift `try?` Whose Optional Is Discarded Or Defaulted, Outside Tests And Cleanup Scopes
@@ -303,12 +301,6 @@ def _rust_method_calls(
 def _rust_method_fields(block: ParsedBlock, methods: frozenset[str]) -> list[TreeSitterNode]:
     fields = [_called_method(node) for node in iter_nodes(block.root_node)]
     return [field for field in fields if field is not None and text_of(block, field) in methods]
-
-
-# [L3] Receiver Expression Of A Rust `receiver.method` Method-Name Node
-def _receiver_of(field: TreeSitterNode) -> TreeSitterNode | None:
-    owner = field.parent
-    return owner.child_by_field_name("value") if owner is not None else None
 
 
 # [L2] Lines Inside Rust Test Items (test/bench functions, cfg(test) spans) Plus cfg(test) Lines

@@ -112,7 +112,10 @@ def _is_rust_discard(
         return _is_empty_err_arm(block, node)
     if node.type == "expression_statement":
         return _is_ok_statement(block, node, result_fns, vetoed_fns)
-    if node.type not in RUST_DISCARD.statement_nodes or not _binds_blank(block, node):
+    if node.type not in RUST_DISCARD.statement_nodes:
+        return False
+    pattern = node.child_by_field_name("pattern")
+    if pattern is None or text_of(block, pattern) != RUST_DISCARD.discard_name:
         return False
     value = node.child_by_field_name("value")
     return _is_send_call(block, value) or rust_receiver_is_result(
@@ -127,12 +130,6 @@ def _is_send_call(block: ParsedBlock, expression: TreeSitterNode | None) -> bool
     callee = expression.child_by_field_name("function")
     method = callee.child_by_field_name("field") if callee is not None else None
     return method is not None and text_of(block, method) in RUST_DISCARD_FALLIBLE_CALLS
-
-
-# [L3] Whether A Rust `let` Binds The Blank Pattern `_`
-def _binds_blank(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    pattern = node.child_by_field_name("pattern")
-    return pattern is not None and text_of(block, pattern) == RUST_DISCARD.discard_name
 
 
 # [L3] Whether An Expression Statement Is `<Result>.ok();`: the Err is dropped, the Ok ignored
@@ -256,7 +253,8 @@ def _zig_discards(block: ParsedBlock) -> list[TreeSitterNode]:
 def _is_idiomatic_discard(
     block: ParsedBlock, node: TreeSitterNode, intent_lines: frozenset[int]
 ) -> bool:
-    if _covered_by_intent(line_of(node), intent_lines):
+    line = line_of(node)
+    if line in intent_lines or line - 1 in intent_lines:
         return True
     if _in_cleanup_scope(block, node) or _in_returning_handler(block, node):
         return True
@@ -362,11 +360,6 @@ def _intent_lines(block: ParsedBlock) -> frozenset[int]:
         for kid in iter_nodes(block.root_node)
         if kid.type in block.spec.comment_nodes and is_intent_comment(text_of(block, kid))
     )
-
-
-# [L2] Whether A Discard's Line, Or The Line Before It, Carries An Intent Comment
-def _covered_by_intent(line: int, intent_lines: frozenset[int]) -> bool:
-    return line in intent_lines or line - 1 in intent_lines
 
 
 # [L3] Ancestors Of A Node, Nearest First
