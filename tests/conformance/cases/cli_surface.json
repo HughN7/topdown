@@ -856,7 +856,7 @@
   },
   {
    "id": "cli-multiple-config-roots-warns",
-   "description": "Targets that resolve to different topdown.toml roots produce a stderr warning; the first path's root governs every path label (paths outside it use ../).",
+   "description": "Targets that resolve to different topdown.toml roots are each scanned under their own nearest config: paths are relative to the governing root and JSON rows carry it as root, with no warning. Single-root modes (--outline) keep the first root and still warn.",
    "files": {
     "a/topdown.toml": "require_tier_tags = false\n",
     "a/x.py": "def f(i):\n    return i\n",
@@ -871,12 +871,35 @@
       "b"
      ],
      "exit_code": 0,
-     "stderr_contains": [
+     "stderr_not_contains": [
       "different topdown.toml roots"
      ],
      "paths_exact": [
       "x.py",
-      "../b/y.py"
+      "y.py"
+     ],
+     "json": {
+      "violations": [
+       {
+        "path": "x.py",
+        "root": "a"
+       },
+       {
+        "path": "y.py",
+        "root": "b"
+       }
+      ]
+     }
+    },
+    {
+     "argv": [
+      "--outline",
+      "a",
+      "b"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "different topdown.toml roots"
      ]
     },
     {

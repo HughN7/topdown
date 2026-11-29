@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -55,8 +55,7 @@ class _Tally:
 def collect_supported_files(
     raw_paths: Sequence[str],
     *,
-    exclude_dirs: tuple[str, ...] = (),
-    exclude_root: Path | None = None,
+    is_excluded: Callable[[Path], bool] | None = None,
 ) -> tuple[ScanTargets, str | None]:
     tally = _Tally()
     for raw_entry in raw_paths:
@@ -64,7 +63,7 @@ def collect_supported_files(
         if not target.exists():
             return ScanTargets(files=()), f"Path not found: {raw_entry}"
         if target.is_dir():
-            _scan_directory(target, exclude_dirs, exclude_root, tally=tally)
+            _scan_directory(target, is_excluded, tally=tally)
         elif is_supported_target(target):
             _add_supported(tally, target)
         else:
@@ -99,10 +98,10 @@ def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Pat
 
 # [L1] Walk One Directory, Classifying Every File
 def _scan_directory(
-    target_dir: Path, exclude_dirs: tuple[str, ...], exclude_root: Path | None, *, tally: _Tally
+    target_dir: Path, is_excluded: Callable[[Path], bool] | None, *, tally: _Tally
 ) -> None:
     for path in sorted(_walk_regular_files(target_dir)):
-        if _is_config_excluded(path, target_dir, exclude_dirs, exclude_root=exclude_root):
+        if is_excluded is not None and is_excluded(path):
             tally.excluded += 1
         elif not is_supported_target(path):
             tally.unsupported += 1
@@ -168,20 +167,6 @@ def _empty_scan_message(raw_paths: Sequence[str], targets: ScanTargets) -> str:
         f"0 checked, {targets.excluded_count} excluded, "
         f"{targets.unsupported_files} unsupported{detail}."
     )
-
-
-# [L3] True When A File Falls Under A Configured exclude_dirs Prefix
-def _is_config_excluded(
-    file_path: Path, target_root: Path, exclude_dirs: tuple[str, ...], *, exclude_root: Path | None
-) -> bool:
-    if not exclude_dirs:
-        return False
-    base = exclude_root if exclude_root is not None else target_root.resolve()
-    try:
-        rel_posix = file_path.resolve().relative_to(base).as_posix()
-    except ValueError:
-        rel_posix = file_path.relative_to(target_root).as_posix()
-    return any(rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in exclude_dirs)
 
 
 # [L3] Supported Languages Only; TypeScript Declaration Files Are Skipped
