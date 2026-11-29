@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.unit._oracle import run_cli
+from tests.unit._oracle import parse, run_cli
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.graph.local_imports import build_local_import_graph
 from topdown.core.graph.plan_builder import (
@@ -367,6 +367,49 @@ class TestFindingCountsSummary(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         self.assertRegex(proc.stderr, r"0 blocking, [1-9]\d* advisory")
         self.assertNotIn("violations", proc.stderr)
+
+
+SWIFT_STORE = (
+    "struct Store {\n    func load() -> Int {\n        return parse()\n    }\n\n"
+    "    func parse() -> Int {\n        return 1\n    }\n}\n"
+)
+RUST_STORE = (
+    "struct Store;\n\nimpl Store {\n    fn load(&self) -> i32 {\n        self.parse()\n    }\n\n"
+    "    fn parse(&self) -> i32 {\n        1\n    }\n}\n"
+)
+
+
+class TestOutlineMembers(unittest.TestCase):
+    def test_swift_struct_methods_listed(self) -> None:
+        text = render_outline_text(parse(SWIFT_STORE, "m.swift"))
+        self.assertIn("  [member] load (L2-L4, 3L)", text)
+        self.assertIn("  [member] parse (L6-L8, 3L)", text)
+        self.assertNotIn("(no top-level functions)", text)
+
+    def test_rust_impl_methods_listed(self) -> None:
+        text = render_outline_text(parse(RUST_STORE, "m.rs"))
+        self.assertIn("  [member] load (L4-L6, 3L)", text)
+
+    def test_python_class_outline_unchanged(self) -> None:
+        parsed = parse("class A:\n    def run(self):\n        return 1\n", "a.py")
+        text = render_outline_text(parsed)
+        self.assertIn("(no top-level functions)", text)
+        self.assertNotIn("[member]", text)
+        self.assertEqual(outline_payload(parsed)["members"], [])
+
+    def test_json_payload_has_members(self) -> None:
+        payload = outline_payload(parse(SWIFT_STORE, "m.swift"))
+        self.assertEqual(payload["members"][0]["name"], "load")
+        self.assertEqual(
+            payload["members"][0],
+            {
+                "name": "load",
+                "start_line": 2,
+                "end_line": 4,
+                "line_count": 3,
+                "declared_tier": None,
+            },
+        )
 
 
 if __name__ == "__main__":

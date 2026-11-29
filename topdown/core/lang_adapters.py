@@ -35,6 +35,7 @@ class LanguageAdapter:
     lifecycle_names: frozenset[str] = frozenset()
     arity_remedy: str = "group extras into a struct or named inputs"
     escape_bag_remedy: str = "use a named domain type"
+    outline_members: bool = False
 
 
 _JS_ENTRY_STATEMENTS = frozenset(
@@ -152,6 +153,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         lifecycle_names=frozenset({"new", "default", "drop"}),
         arity_remedy="group extras into a struct or builder",
         escape_bag_remedy="use a struct or enum (serde_json::Value for open JSON)",
+        outline_members=True,
     ),
     "swift": LanguageAdapter(
         name="swift",
@@ -168,6 +170,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         lifecycle_names=frozenset({"init", "deinit"}),
         arity_remedy="group extras into a struct",
         escape_bag_remedy="use a struct, enum or protocol (Codable for decoded payloads)",
+        outline_members=True,
     ),
     "go": LanguageAdapter(
         name="go",
