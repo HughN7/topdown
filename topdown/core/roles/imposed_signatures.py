@@ -8,12 +8,14 @@ A function is imposed when it carries an override modifier, when its container n
 a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`), or when a contract form fixes it
 (Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`, Python
 overrides of a same-file base and `raise NotImplementedError` stubs; see `imposed_contracts.py`),
-or when it is a function-table member (SIGNATURE_FAMILY: at least three functions in this file
-share its parameter list, names and types alike).
-A conformance imposes only the
-member names its supertype declares. Matching is by name, so an overload of a declared name is also
-exempt. A supertype declared in another file cannot be resolved here, so every member of that
-container stays exempt; this is a known gap, not a proof of intent.
+or when it is a function-table member (SIGNATURE_FAMILY: at least three sibling functions of one
+container share its parameter list, names and types alike, and at least one of them is a
+CALLBACK_REFERENCE, so a table really holds them).
+
+A conformance imposes only the member names its supertype declares. Matching is by name, so an
+overload of a declared name is also exempt. A supertype declared in another file cannot be
+resolved here (nor can a Swift superclass known only by its framework prefix): that is a guess, so
+the function is UNRESOLVED, not exempt, and its findings are demoted to warn (P3).
 
 STDLIB_MANDATED_METHODS is the escape-bag counterpart: methods whose names a standard library
 interface mandates (Go `As(any) bool`, TypeScript `toJSON`). Data, checked by its own predicate.
@@ -21,18 +23,22 @@ interface mandates (Go `As(any) bool`, TypeScript `toJSON`). Data, checked by it
 
 from __future__ import annotations
 
+import enum
 import functools
 from collections.abc import Callable
 from typing import NamedTuple
 
-from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
-from topdown.core.ir.zig_nodes import zig_parameters
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.callbacks import is_callback_reference
-from topdown.core.roles.imposed_contracts import is_contract_imposed, nearest_ancestor
+from topdown.core.roles.imposed_contracts import (
+    is_contract_imposed,
+    is_contract_unresolved,
+    nearest_ancestor,
+)
 from topdown.core.roles.lane1 import SIGNATURE_FAMILY_MIN_SIZE
+from topdown.core.roles.parameters import parameter_nodes
 from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_OVERRIDE = "override"
@@ -40,6 +46,11 @@ TS_OVERRIDE_MODIFIER = "override_modifier"
 TYPESCRIPT_LANGUAGES = frozenset({"typescript", "tsx"})
 TYPESCRIPT_CLASSES = frozenset({"class_declaration", "abstract_class_declaration", "class"})
 SWIFT_PROTOCOL_PROPERTY = "protocol_property_declaration"
+# Wrappers a grammar puts around a function declaration without making a new container
+TRANSPARENT_WRAPPERS = frozenset({"decorated_definition", "export_statement", "export_declaration"})
+
+
+FamilyIndex = dict[tuple[tuple[object, ...], tuple[str, ...]], tuple[int, bool]]
 
 
 class SupertypeGrammar(NamedTuple):
@@ -62,25 +73,49 @@ class ImposingContainer(NamedTuple):
     supertypes: SupertypeGrammar | None
 
 
-# [L0] Whether A Function Is Imposed: An Override, A Supertype Conformance, Or A Value Reference
-def is_imposed_signature(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    if _has_override(block, fn_node) or is_callback_reference(block, fn_node):
-        return True
-    if is_contract_imposed(block, fn_node) or is_signature_family(block, fn_node):
-        return True
+class Imposition(enum.Enum):
+    """How firmly something other than the author fixes a signature."""
+
+    NONE = "none"
+    IMPOSED = "imposed"
+    UNRESOLVED = "unresolved"
+
+
+# [L0] How A Function's Signature Is Imposed: Proven (Exempt), Only Guessed (Demote), Or Not At All
+def imposition_of(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
+    if _is_declared_imposed(block, fn_node) or is_signature_family(block, fn_node):
+        return Imposition.IMPOSED
+    imposition = _container_imposition(block, fn_node)
+    if imposition is Imposition.NONE and is_contract_unresolved(block, fn_node):
+        return Imposition.UNRESOLVED
+    return imposition
+
+
+# [L1] Whether The Function Itself Says It Is Imposed: Override, Callback Reference, Contract Form
+def _is_declared_imposed(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return (
+        _has_override(block, fn_node)
+        or is_callback_reference(block, fn_node)
+        or is_contract_imposed(block, fn_node)
+    )
+
+
+# [L1] What The Function's Container Imposes: A Trait Impl Or Resolved Supertype Proves It; An
+# Unresolvable Supertype (Declared In Another File) Only Guesses It
+def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
     imposing = IMPOSING_CONTAINERS.get(block.spec.name)
-    if imposing is None:
-        return False
-    container = nearest_ancestor(fn_node, imposing.node_types)
-    if container is None:
-        return False
+    container = None if imposing is None else nearest_ancestor(fn_node, imposing.node_types)
+    if imposing is None or container is None:
+        return Imposition.NONE
     references = imposing.references(container)
     if not references:
-        return False
+        return Imposition.NONE
     if imposing.supertypes is None:
-        return True
+        return Imposition.IMPOSED
     names = _names_declared_by(block, references, imposing.supertypes)
-    return names is None or _member_name(block, fn_node) in names
+    if names is None:
+        return Imposition.UNRESOLVED
+    return Imposition.IMPOSED if _member_name(block, fn_node) in names else Imposition.NONE
 
 
 # [L0] Whether A Method's Name Is One A Standard Library Interface Mandates (Escape-Bag Exemption)
@@ -93,43 +128,51 @@ def is_stdlib_mandated(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return extract_node_name(fn_node, block.source_bytes) in mandated.names
 
 
-# [L1] Whether A Function Is A Function-Table Member (Role SIGNATURE_FAMILY): Its Parameter List Is
-# Shared, Names And Types Alike, By At Least SIGNATURE_FAMILY_MIN_SIZE Functions In This File
+# [L1] Whether A Function Is A Function-Table Member (Role SIGNATURE_FAMILY): It shares its
+# parameter list, names and types alike, with at least SIGNATURE_FAMILY_MIN_SIZE siblings of its
+# container, and one of those siblings is a CALLBACK_REFERENCE (table evidence)
 def is_signature_family(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    functions = tuple(entry.node for entry in (*block.top_functions, *block.member_functions))
-    sizes = _family_sizes(functions, block.source_bytes)
-    return sizes.get(_parameter_key(block.source_bytes, fn_node), 0) >= SIGNATURE_FAMILY_MIN_SIZE
-
-
-# One file's family sizes are built once per function list: the rules ask for each function in turn.
-# Holding the last tuple keeps only that file's nodes alive; a new file parses to new nodes.
-@functools.lru_cache(maxsize=1)
-# [L2] How Many Of One File's Functions Share Each Parameter List
-def _family_sizes(
-    functions: tuple[TreeSitterNode, ...], source_bytes: bytes
-) -> dict[tuple[str, ...], int]:
-    sizes: dict[tuple[str, ...], int] = {}
-    for fn_node in functions:
-        key = _parameter_key(source_bytes, fn_node)
-        sizes[key] = sizes.get(key, 0) + 1
-    return sizes
-
-
-# [L3] A Function's Parameter List As Whitespace-Free Text, One Entry Per Parameter
-def _parameter_key(source_bytes: bytes, fn_node: TreeSitterNode) -> tuple[str, ...]:
-    container = (
-        fn_node.child_by_field_name("parameters")
-        or c_function_parts(fn_node)[1]
-        or zig_parameters(fn_node)
+    size, referenced = _family_index(block).get(
+        _family_key(block.source_bytes, fn_node), (0, False)
     )
-    if container is None:
-        params = [kid for kid in fn_node.named_children if kid.type == "parameter"]
-    else:
-        params = [kid for kid in container.named_children if not kid.type.endswith("comment")]
-    return tuple("".join(node_text(source_bytes, kid).split()) for kid in params)
+    return size >= SIGNATURE_FAMILY_MIN_SIZE and referenced
 
 
-# [L1] Member Carries An `override` Modifier: Swift On Its Modifiers Node, TypeScript As A Child
+# The last file's index is kept by tree identity (a tuple of every function would be re-hashed on
+# every call, which is quadratic). A new file parses to a new root, so the slot is replaced.
+_FAMILY_SLOT: list[tuple[TreeSitterNode, FamilyIndex]] = []
+
+
+# [L2] (Container, Parameter List) -> (Sibling Count, Any Sibling A Callback Reference); Once A File
+def _family_index(block: ParsedBlock) -> FamilyIndex:
+    if _FAMILY_SLOT and _FAMILY_SLOT[0][0] is block.root_node:
+        return _FAMILY_SLOT[0][1]
+    index: FamilyIndex = {}
+    for entry in (*block.top_functions, *block.member_functions):
+        key = _family_key(block.source_bytes, entry.node)
+        size, referenced = index.get(key, (0, False))
+        referenced = referenced or is_callback_reference(block, entry.node)
+        index[key] = (size + 1, referenced)
+    _FAMILY_SLOT[:] = [(block.root_node, index)]
+    return index
+
+
+# [L3] A Function's Container (Decorator And Export Wrappers Skipped) And Its Parameter List As
+# Whitespace-Free Text, One Entry Per Parameter
+def _family_key(
+    source_bytes: bytes, fn_node: TreeSitterNode
+) -> tuple[tuple[object, ...], tuple[str, ...]]:
+    holder = fn_node.parent
+    while holder is not None and holder.type in TRANSPARENT_WRAPPERS and holder.parent is not None:
+        holder = holder.parent
+    container = () if holder is None else (holder.type, holder.start_byte, holder.end_byte)
+    params = tuple(
+        "".join(node_text(source_bytes, kid).split()) for kid in parameter_nodes(fn_node)
+    )
+    return container, params
+
+
+# [L2] Member Carries An `override` Modifier: Swift On Its Modifiers Node, TypeScript As A Child
 def _has_override(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name == "swift":
         return any(
@@ -200,12 +243,14 @@ SWIFT_SUPERTYPES = SupertypeGrammar(
 )
 
 
-# [L1] Names Of The Members The Named Supertypes Declare In This File, Following Their Parents.
+# [L2] Names Of The Members The Named Supertypes Declare In This File, Following Their Parents.
 # None When Any Named Supertype (Or Parent) Is Not Declared In This File, So It Cannot Be Resolved.
 def _names_declared_by(
     block: ParsedBlock, references: list[TreeSitterNode], grammar: SupertypeGrammar
 ) -> frozenset[str] | None:
-    declarations = _declarations_by_name(block, grammar.declaration_types)
+    declarations = _file_declarations(
+        block.root_node, block.source_bytes, grammar.declaration_types
+    )
     names: set[str] = set()
     seen: set[str] = set()
     pending = [_reference_name(block, ref) for ref in references]
@@ -218,17 +263,17 @@ def _names_declared_by(
         if not found:
             return None
         for declaration in found:
-            names.update(_declared_names(block, declaration, grammar))
+            body = declaration.child_by_field_name("body")
+            members = [] if body is None else body.named_children
+            declared = (
+                _member_name(block, member)
+                for member in members
+                if member.type in grammar.member_types
+            )
+            names.update(name for name in declared if name is not None)
             parents = grammar.parent_references(declaration)
             pending.extend(_reference_name(block, parent) for parent in parents)
     return frozenset(names)
-
-
-# [L2] Every Declaration In The File Keyed By Name (TypeScript Merges Same-Named Interfaces)
-def _declarations_by_name(
-    block: ParsedBlock, declaration_types: frozenset[str]
-) -> dict[str, tuple[TreeSitterNode, ...]]:
-    return _file_declarations(block.root_node, block.source_bytes, declaration_types)
 
 
 # One file's index is built once: the rules call this for every member of an imposing container.
@@ -249,21 +294,6 @@ def _file_declarations(
     return {name: tuple(nodes) for name, nodes in found.items()}
 
 
-# [L2] Names Of The Member Declarations Directly In A Declaration's Body (Nested Types Not Entered)
-def _declared_names(
-    block: ParsedBlock, declaration: TreeSitterNode, grammar: SupertypeGrammar
-) -> list[str]:
-    body = declaration.child_by_field_name("body")
-    if body is None:
-        return []
-    names = [
-        _member_name(block, member)
-        for member in body.named_children
-        if member.type in grammar.member_types
-    ]
-    return [name for name in names if name is not None]
-
-
 # [L3] Name A Member Declares: A Swift Protocol Property Keeps Its Identifier Inside A Pattern
 def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     if member.type == SWIFT_PROTOCOL_PROPERTY:
@@ -274,7 +304,7 @@ def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     return extract_node_name(member, block.source_bytes)
 
 
-# [L2] Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)
+# [L3] Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)
 def _reference_name(block: ParsedBlock, reference: TreeSitterNode) -> str:
     text = node_text(block.source_bytes, reference)
     return text.split("<", 1)[0].rsplit(".", 1)[-1].strip()

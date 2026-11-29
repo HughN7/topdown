@@ -119,6 +119,11 @@ def arity_of(source: str, path: str, toml: str = NO_TIER_TAGS_TOML) -> list[Viol
     return [entry for entry in found if (entry.rule, entry.category) == ("CANON-03", "arity")]
 
 
+# [L0] Findings That Block: A Guessed Imposition Demotes Its Findings To Warn
+def blocking(found: list[Violation]) -> list[Violation]:
+    return [entry for entry in found if entry.level == "block"]
+
+
 # [L0] Generic-Depth Findings (CANON-03/generic-depth) For One Source
 def depth_of(source: str, path: str) -> list[Violation]:
     found = check_source(source, path)
@@ -173,7 +178,7 @@ class ArityCalibrationTests(unittest.TestCase):
         self.assertEqual([entry.line for entry in arity_of(SWIFT_PLAIN, "Plain.swift")], [2])
 
     def test_swift_conformance_extension_exempt(self) -> None:
-        self.assertEqual(arity_of(SWIFT_CONFORMANCE, "Shape.swift"), [])
+        self.assertEqual(blocking(arity_of(SWIFT_CONFORMANCE, "Shape.swift")), [])
         bare = arity_of(SWIFT_BARE_EXTENSION, "ShapeBare.swift")
         self.assertEqual([entry.line for entry in bare], [2])
 
@@ -251,10 +256,10 @@ class ArityCalibrationTests(unittest.TestCase):
         self.assertEqual([entry.line for entry in found], [1])
 
     def test_ts_class_implementing_interface_exempt_and_plain_class_counts(self) -> None:
-        self.assertEqual(arity_of(TS_IMPLEMENTS, "canvas.ts"), [])
-        self.assertEqual(arity_of(TS_IMPLEMENTS, "canvas.tsx"), [])
-        self.assertEqual(arity_of(TS_EXTENDS_IMPLEMENTS, "both.ts"), [])
-        self.assertEqual(arity_of(TS_ABSTRACT_IMPLEMENTS, "abstract.ts"), [])
+        self.assertEqual(blocking(arity_of(TS_IMPLEMENTS, "canvas.ts")), [])
+        self.assertEqual(blocking(arity_of(TS_IMPLEMENTS, "canvas.tsx")), [])
+        self.assertEqual(blocking(arity_of(TS_EXTENDS_IMPLEMENTS, "both.ts")), [])
+        self.assertEqual(blocking(arity_of(TS_ABSTRACT_IMPLEMENTS, "abstract.ts")), [])
         self.assertEqual([entry.line for entry in arity_of(TS_PLAIN, "plain.ts")], [2])
         self.assertEqual([entry.line for entry in arity_of(TS_EXTENDS_ONLY, "canvas.ts")], [2])
 

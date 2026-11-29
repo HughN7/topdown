@@ -164,8 +164,9 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "return annotation. Type erasure only: typed sums such as serde_json::Value are not "
         "flagged, and signatures a supertype imposes are exempt.",
         languages=TYPED_LANGUAGES,
-        # Ruling A (Task 0.4): off until override detection exists (Task 0.14 gap, see progress.md).
-        demote_review_candidates=False,
+        # Ruling P3 (Task 0.29): a signature whose supertype cannot be resolved in this file is a
+        # review-candidate and warns; every other escape-bag finding is structural and blocks.
+        demote_review_candidates=True,
     ),
     RuleRow(
         "CANON-05/complexity",

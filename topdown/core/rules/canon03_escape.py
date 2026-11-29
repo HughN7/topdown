@@ -23,7 +23,11 @@ from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.roles.imposed_signatures import is_imposed_signature, is_stdlib_mandated
+from topdown.core.roles.imposed_signatures import (
+    Imposition,
+    imposition_of,
+    is_stdlib_mandated,
+)
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -56,15 +60,17 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
     typed = [
-        (entry.name, type_node)
+        (entry.name, type_node, imposition_of(block, entry.node) is Imposition.UNRESOLVED)
         for entry in block_functions(block)
         if not _is_exempt_function(block, entry)
         for type_node in _signature_types(block, entry.node)
     ]
-    snippets = [(name, node, _escape_snippet(block, node)) for name, node in typed]
+    snippets = [
+        (name, node, guessed, _escape_snippet(block, node)) for name, node, guessed in typed
+    ]
     found = tuple(
-        _violation(block, node, name=name, snippet=snippet)
-        for name, node, snippet in snippets
+        _violation(block, node, name=name, snippet=snippet, guessed=guessed)
+        for name, node, guessed, snippet in snippets
         if snippet
     )
     return RuleOutcome(found, frozenset())
@@ -73,19 +79,20 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 # [L2] Whether A Function's Signature Is Not The Author's To Change: supertype-imposed,
 # stdlib-mandated, or a Rust downcast accessor (`as_any`, `as_any_mut`, `into_any`)
 def _is_exempt_function(block: ParsedBlock, entry: FunctionEntry) -> bool:
-    if is_imposed_signature(block, entry.node) or is_stdlib_mandated(block, entry.node):
+    if imposition_of(block, entry.node) is Imposition.IMPOSED or is_stdlib_mandated(
+        block, entry.node
+    ):
         return True
     return block.spec.name == "rust" and entry.name in RUST_DOWNCAST_ACCESSORS
 
 
 # [L3] Violation For One Offending Signature Type
 def _violation(
-    block: ParsedBlock, type_node: TreeSitterNode, *, name: str, snippet: str
+    block: ParsedBlock, type_node: TreeSitterNode, *, name: str, snippet: str, guessed: bool
 ) -> Violation:
     message = f"Untyped escape bag '{snippet}' in the signature of '{name}' {ADVICE}"
-    return violation_at(
-        block, line_of(type_node), SPEC, message=message, confidence="review-candidate"
-    )
+    confidence = "review-candidate" if guessed else "structural"
+    return violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
 
 
 # [L1] Parameter And Return Type Roots Of One Function Node

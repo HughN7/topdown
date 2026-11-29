@@ -26,6 +26,7 @@ from topdown.core.roles.lane1 import (
     ZIG_CALLING_CONVENTION_NODE,
     ZIG_EXPORT_KEYWORD,
 )
+from topdown.core.roles.parameters import parameter_nodes
 from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_CLASS = "class_declaration"
@@ -43,6 +44,11 @@ class _SiblingNode(TreeSitterNode, Protocol):
 # [L0] Whether A Function Is Imposed By A Contract Form Of Its Language
 def is_contract_imposed(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return any(check(block, fn_node) for check in CONTRACT_CHECKS.get(block.spec.name, ()))
+
+
+# [L0] Whether A Function Only Looks Imposed: The Evidence Is A Guess, So Its Findings Are Demoted
+def is_contract_unresolved(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return any(check(block, fn_node) for check in UNRESOLVED_CHECKS.get(block.spec.name, ()))
 
 
 # [L1] Swift Method Carrying `@objc`: Its Signature Is The Objective-C Runtime's
@@ -134,35 +140,40 @@ def _is_abi_function(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     )
 
 
-# [L0] Python Method Overriding A Same-Named Method Of A Base Class Declared In This File
+# [L0] Python Method Overriding A Same-File Base Method Without Widening Its Parameter List
 def _overrides_same_file_base(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     owner = _method_owner(fn_node)
     if owner is None:
         return False
     name = extract_node_name(fn_node, block.source_bytes)
     classes = _declarations_by_name(block.root_node, block.source_bytes, PY_CLASS)
-    return _inherits_method(block, classes, _base_names(block, owner), name)
+    base_counts = _inherited_param_counts(block, classes, _base_names(block, owner), name)
+    own = len(parameter_nodes(fn_node))
+    return any(own <= count for count in base_counts)
 
 
-# [L1] Whether A Same-File Base Class, Or Any Base Reached Through Them, Declares The Method Name
-def _inherits_method(
+# [L1] Parameter Counts Of Every Same-Named Method On A Same-File Base Or Any Base Behind Them
+def _inherited_param_counts(
     block: ParsedBlock,
     classes: dict[str, tuple[TreeSitterNode, ...]],
     pending: list[str],
     name: str | None,
-) -> bool:
+) -> list[int]:
+    counts: list[int] = []
     seen: set[str] = set()
     while pending:
         base = pending.pop()
         if base in seen:
             continue
         seen.add(base)
-        declarations = classes.get(base, ())
-        if any(name in _method_names(block, decl) for decl in declarations):
-            return True
-        for decl in declarations:
+        for decl in classes.get(base, ()):
+            counts.extend(
+                len(parameter_nodes(method))
+                for method in _methods_of(block, decl)
+                if extract_node_name(method, block.source_bytes) == name
+            )
             pending.extend(_base_names(block, decl))
-    return False
+    return counts
 
 
 # [L1] Python Abstract Method: Its Body Is Only `raise NotImplementedError` (Docstring Allowed)
@@ -199,18 +210,13 @@ def _base_names(block: ParsedBlock, class_node: TreeSitterNode) -> list[str]:
     ]
 
 
-# [L2] Names Of The Methods Defined Directly In A Class Body (Decorated Ones Included)
-def _method_names(block: ParsedBlock, class_node: TreeSitterNode) -> set[str]:
+# [L2] Methods Defined Directly In A Class Body (Decorated Ones Included)
+def _methods_of(block: ParsedBlock, class_node: TreeSitterNode) -> list[TreeSitterNode]:
     body = class_node.child_by_field_name("body")
     if body is None:
-        return set()
+        return []
     functions = [_definition_of(member) for member in body.named_children]
-    names = [
-        extract_node_name(fn, block.source_bytes)
-        for fn in functions
-        if fn is not None and fn.type == "function_definition"
-    ]
-    return {name for name in names if name is not None}
+    return [fn for fn in functions if fn is not None and fn.type == "function_definition"]
 
 
 # [L3] The Definition A Class-Body Statement Wraps (A Decorated Definition Is Unwrapped)
@@ -270,8 +276,14 @@ def _declarations_by_name(
 
 # Per-language contract forms (data, not logic): the predicates each grammar's functions face.
 CONTRACT_CHECKS: dict[str, tuple[Check, ...]] = {
-    "swift": (_is_objc_method, _is_framework_subclass_method),
+    "swift": (_is_objc_method,),
     "go": (_is_linknamed,),
     "zig": (_is_abi_function,),
     "python": (_overrides_same_file_base, _is_abstract_stub),
+}
+
+
+# Contract forms that are only a naming guess (a framework prefix cannot prove the supertype).
+UNRESOLVED_CHECKS: dict[str, tuple[Check, ...]] = {
+    "swift": (_is_framework_subclass_method,),
 }
