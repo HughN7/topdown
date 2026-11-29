@@ -213,11 +213,31 @@
   },
 
   {
-   "id": "zig-llm05-inline-call-guard-flagged",
-   "description": "LLM-05/line-packing: an inline Zig guard whose body is a call still flags.",
+   "id": "zig-llm05-formatter-inline-call-exempt",
+   "description": "LLM-05/line-packing: a single-line Zig `if (c) stmt;` is the zig fmt idiom, not packing.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/guard.zig": "pub fn clamp(value: i64) void {\n    if (value < 0) emit(value);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "zig-llm05-inline-multiline-guard-flagged",
+   "description": "LLM-05/line-packing: an inline Zig conditional whose clause spans lines still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn clamp(value: i64) void {\n    if (value < 0) emit(value) else\n        log(value);\n}\n"
    },
    "steps": [
     {
@@ -237,6 +257,46 @@
      "rules_exact": [
       "LLM-05/line-packing"
      ]
+    }
+   ]
+  },
+
+  {
+   "id": "zig-llm05-block-opener-condition-exempt",
+   "description": "LLM-05/line-packing: a Zig condition line that opens a labeled block or a capture block is not packing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn run(value: i64) void {\n    if (value <= 10) runtime: {\n        tick();\n    }\n    if (spawn(value)) |thr| thr.detach() else |err| {\n        log(err);\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+
+  {
+   "id": "zig-llm05-capture-only-line-exempt",
+   "description": "LLM-05/line-packing: a Zig line that holds only a payload capture is not an inline body.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn clamp(value: ?i64) i64 {\n    if (value) |present|\n        keep(present);\n    return 0;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
     }
    ]
   }

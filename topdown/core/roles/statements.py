@@ -12,6 +12,15 @@ Tables, all data (pure, no logic), keyed by the language spec name:
   inline guard. Such a body is not line-packing in any language.
 - ``MACRO_CALL`` / ``MACRO_BLOCK``: a call statement and the block that follows it on one line
   (C ``NAME(args) { ... }``). Such a pair is one macro invocation, not two packed statements.
+- ``BLOCK_OPENER``: the braced block node types. A condition line opens a block when one of these
+  starts on it and runs past it (``if (x) lbl: {``). Python's suite is not braced, so it lists none.
+- ``PAYLOAD_CAPTURE``: nodes that bind a capture (Zig ``|v|``). A capture is not a body, so a line
+  holding only a capture is not an inline conditional body.
+- ``FORMATTER_INLINE_IF_OK``: languages whose formatter keeps a single-line ``if (c) stmt;``. That
+  is canonical output, so such a clause is not packing.
+- ``DECLARATION_STATEMENT`` / ``ATTRIBUTE_MACRO``: the declaration node types, and the token pattern
+  of the compiler attributes or macros that decorate a declaration (C ``__aligned(8)``, ``__init``).
+  A declaration line holding such a token is one declaration, not packed statements.
 
 A language absent from a table is never flagged for that fact.
 """
@@ -277,3 +286,26 @@ JUMP_STATEMENT: dict[str, frozenset[str]] = {
 # as an expression_statement that lacks its ';', followed by a compound_statement on the same line.
 MACRO_CALL: dict[str, frozenset[str]] = {"c": frozenset({"expression_statement"})}
 MACRO_BLOCK: dict[str, frozenset[str]] = {"c": frozenset({"compound_statement"})}
+
+# A ``{`` that opens a block. Zig's ``.{`` and a dict's ``{`` are literals, not blocks, so they are
+# absent from the node types that open one.
+BLOCK_OPENER: dict[str, frozenset[str]] = {
+    "typescript": frozenset({"statement_block"}),
+    "tsx": frozenset({"statement_block"}),
+    "javascript": frozenset({"statement_block"}),
+    "c": frozenset({"compound_statement"}),
+    "zig": frozenset({"block"}),
+}
+
+# Zig binds an optional value or error with a payload capture: ``if (x) |v| {``. The capture names
+# a value rather than holding a body, so it does not make its line an inline conditional body.
+PAYLOAD_CAPTURE: dict[str, frozenset[str]] = {"zig": frozenset({"payload"})}
+
+# zig fmt keeps a single-line ``if (c) stmt;`` on one line, so that form is canonical output.
+FORMATTER_INLINE_IF_OK: frozenset[str] = frozenset({"zig"})
+
+# C kernel code decorates declarations with attribute or macro tokens (``__aligned(8)``,
+# ``__init``). tree-sitter-c splits such a declaration into a declaration plus a trailing statement
+# on one line, so the pair is one declaration.
+DECLARATION_STATEMENT: dict[str, frozenset[str]] = {"c": frozenset({"declaration"})}
+ATTRIBUTE_MACRO: dict[str, str] = {"c": r"\b__\w+"}

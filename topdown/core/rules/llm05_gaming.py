@@ -15,10 +15,15 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.roles.statements import (
+    ATTRIBUTE_MACRO,
+    BLOCK_OPENER,
     CONDITIONAL_STATEMENT,
+    DECLARATION_STATEMENT,
+    FORMATTER_INLINE_IF_OK,
     JUMP_STATEMENT,
     MACRO_BLOCK,
     MACRO_CALL,
+    PAYLOAD_CAPTURE,
     STATEMENT,
     STATEMENT_SEQUENCE,
 )
@@ -135,6 +140,7 @@ def _inline_body_lines(
     clause: TreeSitterNode, conditionals: frozenset[str], block: ParsedBlock
 ) -> list[int]:
     jumps = JUMP_STATEMENT.get(block.spec.name, frozenset())
+    captures = PAYLOAD_CAPTURE.get(block.spec.name, frozenset())
     condition = clause.child_by_field_name("condition")
     if condition is None:
         anchor, bodies = clause.start_point[0] + 1, list(clause.named_children)
@@ -143,15 +149,35 @@ def _inline_body_lines(
         bodies = [
             child for child in clause.named_children if child.start_byte >= condition.end_byte
         ]
-    return [
+    lines = [
         body.start_point[0] + 1
         for body in bodies
         if body.type not in conditionals
+        and body.type not in captures
         and body.type not in block.spec.comment_nodes
         and body.start_point[0] + 1 == anchor
         and not _braced(body, block.source_bytes)
         and not _is_single_jump(body, jumps)
     ]
+    if lines and _is_exempt_clause(clause, anchor, block):
+        return []
+    return lines
+
+
+# [L2] A Clause Whose Inline Body Is Not Packing: Its Condition Line Opens A Braced Block That Runs
+# Past It ("label: {", "|v| {", not a literal's "{"), Or It Is A Single-Line Conditional In A
+# Language Whose Formatter Keeps That Form
+def _is_exempt_clause(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -> bool:
+    single_line = clause.start_point[0] == clause.end_point[0]
+    if single_line and block.spec.name in FORMATTER_INLINE_IF_OK:
+        return True
+    openers = BLOCK_OPENER.get(block.spec.name, frozenset())
+    return any(
+        node.type in openers
+        and node.start_point[0] + 1 == anchor
+        and node.end_point[0] + 1 > anchor
+        for node in _named_nodes(clause)
+    )
 
 
 # [L3] A Body That Is Exactly One Jump, Bare Or As The Only Statement Of A Wrapper (Python's block)
@@ -169,8 +195,22 @@ def _shared_lines(container: TreeSitterNode, block: ParsedBlock) -> list[int]:
     return [
         cur.start_point[0] + 1
         for prev, cur in zip(kids, kids[1:])
-        if cur.start_point[0] == prev.start_point[0] and not _is_macro_invocation(prev, cur, block)
+        if cur.start_point[0] == prev.start_point[0]
+        and not _is_macro_invocation(prev, cur, block)
+        and not _is_attribute_declaration(prev, cur, block)
     ]
+
+
+# [L3] Two Statements On A Declaration Line That Holds An Attribute Or Macro Token (C "__aligned")
+def _is_attribute_declaration(
+    first: TreeSitterNode, second: TreeSitterNode, block: ParsedBlock
+) -> bool:
+    language = block.spec.name
+    declarations = DECLARATION_STATEMENT.get(language, frozenset())
+    pattern = ATTRIBUTE_MACRO.get(language)
+    if pattern is None or {first.type, second.type}.isdisjoint(declarations):
+        return False
+    return re.search(pattern, block.raw_lines[first.start_point[0]]) is not None
 
 
 # [L3] A Macro Invocation And The Block After It: An Unterminated Call Statement, Then A Block
