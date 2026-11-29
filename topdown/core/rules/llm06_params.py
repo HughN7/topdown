@@ -12,7 +12,13 @@ from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpe
 from topdown.core.roles.callbacks import NAME_NODES
 from topdown.core.roles.imposed_contracts import nearest_ancestor
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
-from topdown.core.roles.param_reads import READ_GRAMMARS, ReadGrammar, is_non_read, is_stub_body
+from topdown.core.roles.param_reads import (
+    READ_GRAMMARS,
+    ReadGrammar,
+    inline_format_names,
+    is_non_read,
+    is_stub_body,
+)
 from topdown.core.rules.canon03_arity import parameter_names
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
@@ -57,6 +63,7 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
     confidence: Confidence = (
         "review-candidate" if imposition is Imposition.UNRESOLVED else "structural"
     )
+    inline_reads = inline_format_names(block, body, grammar)
     return [
         violation_at(
             block,
@@ -66,7 +73,9 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
             confidence=confidence,
         )
         for index, (name, line) in enumerate(parameter_names(block, fn_node))
-        if _is_checked(name, index) and not _is_read(block, body, name, grammar)
+        if _is_checked(name, index)
+        and name not in inline_reads
+        and not _is_read(block, body, name, grammar)
     ]
 
 

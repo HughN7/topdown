@@ -14,11 +14,16 @@ READ_GRAMMARS covers the grammars LLM-06/dead-param runs on. Go, C and Zig are n
 
 from __future__ import annotations
 
+import re
 from typing import NamedTuple
 
 from topdown.core.ir.nodes import node_text
 from topdown.core.models import ParsedBlock
 from topdown.core.ts_node import TreeSitterNode
+
+
+# `{name}` and `{name:?}` captures of a Rust format string; `{{` is an escaped brace, not a capture
+INLINE_FORMAT_ARG = re.compile(r"(?<!\{)\{([A-Za-z_]\w*)(?=[:}])")
 
 
 class DiscardForm(NamedTuple):
@@ -44,6 +49,7 @@ class ReadGrammar(NamedTuple):
     wrapper_types: frozenset[str] = frozenset()
     attribute_siblings: frozenset[str] = frozenset()
     modifier_attribute: tuple[str, str] | None = None
+    format_string_types: frozenset[str] = frozenset()
 
 
 _TYPESCRIPT = ReadGrammar(
@@ -81,6 +87,7 @@ READ_GRAMMARS: dict[str, ReadGrammar] = {
         member_fields=frozenset({("field_expression", "field")}),
         discard=DiscardForm("let_declaration", "pattern", "value"),
         attribute_siblings=frozenset({"attribute_item"}),
+        format_string_types=frozenset({"string_literal"}),
     ),
     "swift": ReadGrammar(
         containers=frozenset({"function_body", "statements"}),
@@ -88,6 +95,8 @@ READ_GRAMMARS: dict[str, ReadGrammar] = {
         bare_holders=frozenset({"statements"}),
         member_fields=frozenset({("navigation_suffix", "suffix")}),
         discard=DiscardForm("assignment", "target", "result"),
+        class_types=frozenset({"class_declaration"}),
+        heritage_types=frozenset({"inheritance_specifier"}),
         modifier_attribute=("modifiers", "attribute"),
     ),
 }
@@ -103,6 +112,29 @@ def is_non_read(block: ParsedBlock, node: TreeSitterNode, grammar: ReadGrammar) 
         or parent.type in grammar.bare_holders
         or is_discard_value(block, node, parent, grammar)
     )
+
+
+# [L0] Identifiers Captured Inline By Format-String Literals Inside Macro Calls (`format!("{x}")`)
+def inline_format_names(block: ParsedBlock, body: TreeSitterNode, grammar: ReadGrammar) -> set[str]:
+    names: set[str] = set()
+    pending = [body]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.named_children)
+        if node.type not in grammar.format_string_types or not _inside_macro(node):
+            continue
+        names.update(INLINE_FORMAT_ARG.findall(node_text(block.source_bytes, node)))
+    return names
+
+
+# [L3] Whether A Node Sits Inside A Macro Invocation's Token Tree
+def _inside_macro(node: TreeSitterNode) -> bool:
+    parent = node.parent
+    while parent is not None:
+        if parent.type == "macro_invocation":
+            return True
+        parent = parent.parent
+    return False
 
 
 # [L0] Whether A Body Declares No Behaviour: Only Stub Markers, Inert Literals, Or Nothing At All

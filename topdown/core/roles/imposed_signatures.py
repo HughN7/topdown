@@ -204,11 +204,8 @@ def _rust_references(container: TreeSitterNode) -> list[TreeSitterNode]:
     return [] if trait is None else [trait]
 
 
-# [L2] Swift `extension T: P` Names Its Protocols (A Type Or Extension Without Inheritance: None)
+# [L2] Swift `struct/class/enum/actor/extension T: P` Names Its Protocols Or Base (None Without)
 def _swift_references(container: TreeSitterNode) -> list[TreeSitterNode]:
-    kind = container.child_by_field_name("declaration_kind")
-    if kind is None or kind.type != "extension":
-        return []
     return _inheritance_specifiers(container)
 
 
