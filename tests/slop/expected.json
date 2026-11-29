@@ -1,0 +1,275 @@
+{
+  "python": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.py:9",
+        "core/pricing.py:10"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.py:3",
+        "core/pricing.py:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.py:5",
+        "core/pricing.py:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.py:199",
+        "app/service.py:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/service.py:181",
+        "app/util.py:15"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/service.py:189",
+        "core/pricing.py:40"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.py:145",
+        "app/service.py:193"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/service.py:177",
+        "core/pricing.py:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/pricing.py:59",
+        "core/pricing.py:63"
+      ],
+      "why": "type-laundering is detected only for TypeScript/TSX `as` and `<T>` chains (canon03_types.py); Python cast(...) chains are not modelled, so the rule is silent."
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/handlers.py:103",
+        "core/pricing.py:32"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.py:55",
+        "app/service.py:86"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/handlers.py:204",
+        "app/service.py:130"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/handlers.py:187",
+        "core/pricing.py:23"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.py:83",
+        "app/service.py:110"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.py:92",
+        "app/service.py:119"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.py:106",
+        "app/service.py:136"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.py:21",
+        "core/pricing.py:36"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/handlers.py:25",
+        "app/util.py:11",
+        "core/discounts.py:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/handlers.py:16",
+        "app/service.py:23",
+        "core/pricing.py:27"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/handlers.py:120",
+        "app/service.py:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/empty-catch": {
+      "sites": [
+        "app/handlers.py:127",
+        "app/service.py:19"
+      ],
+      "missed": [
+        "app/handlers.py:113"
+      ],
+      "why": "empty-catch checks Python handlers only for broad types (Exception, BaseException, bare except); a typed `except ValueError: pass` is not flagged."
+    },
+    "LLM-02/quiet-fallback": {
+      "sites": [
+        "app/handlers.py:134",
+        "app/service.py:37"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.py:182",
+        "app/service.py:185",
+        "core/pricing.py:35"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.py:157",
+        "app/handlers.py:158",
+        "app/handlers.py:164",
+        "app/service.py:143",
+        "app/service.py:144"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.py:33",
+        "app/service.py:41",
+        "app/util.py:25"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.py:139",
+        "app/handlers.py:141",
+        "app/service.py:167",
+        "app/service.py:169"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/service.py:173",
+        "core/discounts.py:17",
+        "core/pricing.py:14"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/handlers.py:37",
+        "core/discounts.py:21",
+        "core/pricing.py:14"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.py:191",
+        "app/util.py:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [
+        "app/handlers.py:211",
+        "app/util.py:20"
+      ],
+      "missed": [
+        "test_orders.py:9"
+      ],
+      "why": "LLM-07 skips files that are test paths (testing_scope.is_test_path), so a test-runner branch in a test_*.py module is not flagged by design."
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.py:45",
+        "core/pricing.py:44"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/service.py:68",
+        "app/service.py:77"
+      ],
+      "missed": [],
+      "why": ""
+    }
+  }
+}
