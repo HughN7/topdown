@@ -12,7 +12,14 @@ import unittest
 from tests.unit._gitrepo import GitRepoCase
 from tests.unit._oracle import run_cli
 from topdown.core.trust_point import TrustRecord, config_tree_hash, parse_trust, render_trust
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME, find_trust_file, read_trust, write_trust
+from topdown.shell.trust import (
+    TRUST_DIR,
+    TRUST_NAME,
+    find_trust_file,
+    read_trust,
+    root_trust,
+    write_trust,
+)
 
 ROOT_TEXT = "require_tier_tags = false\n"
 PKG_TEXT = "[thresholds]\nmax_complexity = 10\n"
@@ -112,6 +119,15 @@ class TrustFileTests(GitRepoCase):
         deep = self.root / "src" / "deep"
         deep.mkdir(parents=True)
         self.assertEqual(find_trust_file(deep), self.root / TRUST_DIR / TRUST_NAME)
+
+    def test_root_trust_reads_the_root_file_only(self) -> None:
+        self._committed_repo()
+        self.assertIsNone(root_trust(self.root))
+        write_trust(self.root)
+        record = root_trust(self.root / "deep" / "gone.py")
+        assert record is not None
+        self.assertEqual(record.commit, read_trust(self.root).commit)
+        self.assertIsNone(root_trust(self.tmp))
 
     def test_outside_git_refuses(self) -> None:
         plain = self.tmp / "plain"

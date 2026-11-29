@@ -156,9 +156,23 @@ class BaseConfigTests(GitRepoCase):
         self.commit_all()
         self.write("src/gen/topdown.toml", T + BLOCK)
         gen = self.root / "src" / "gen"
-        write_trust(gen)
+        (gen / ".topdown").mkdir()
+        (gen / ".topdown" / "trust.toml").write_text("commit = 1", encoding="utf-8")
         result = base_config_for(gen, resolve_base_ref(self.root), self._disk(gen))
         self.assertEqual(result.origin, "defaults")
+
+    def test_trust_of_nested_only_config_lands_at_root_and_is_used(self) -> None:
+        self.write("README.md", "x")
+        self.commit_all()
+        nested = self.write("src/app/topdown.toml", T + BLOCK).parent
+        _, reason = write_trust(nested)
+        self.assertIsNone(reason)
+        self.assertTrue((self.root / ".topdown" / "trust.toml").is_file())
+        self.assertFalse((nested / ".topdown").exists())
+        self.write("src/app/topdown.toml", T + OFF)
+        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
+        self.assertEqual(result.origin, "trust")
+        self.assertEqual(self._level(result.config), "block")
 
     def test_new_nested_config_is_held_to_the_parent_level(self) -> None:
         self.write("topdown.toml", T + BLOCK)

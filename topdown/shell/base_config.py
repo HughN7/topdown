@@ -8,9 +8,8 @@ from pathlib import Path, PurePosixPath
 from typing import Literal, NamedTuple
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
-from topdown.core.trust_point import config_tree_hash, parse_trust
 from topdown.shell.git import BaseRef, blob_text, git_root_of, present_paths, probe_dir_of
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME
+from topdown.shell.trust import root_trust
 from topdown.shell.workspace_config import CONFIG_FILENAME, declares_inheritance
 
 BaseOrigin = Literal["base", "trust", "defaults", "same"]
@@ -52,12 +51,8 @@ def _base_tree_config(target_dir: Path, git_root: Path, base: BaseRef) -> Topdow
 
 # [L1] Config From The Git Root's Trust Copies, Only When They Match The Recorded Hash
 def _trust_config(target_dir: Path, git_root: Path) -> TopdownConfig | None:
-    try:
-        text = (git_root / TRUST_DIR / TRUST_NAME).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-    record = parse_trust(text)
-    if record is None or config_tree_hash(record.configs) != record.config_hash:
+    record = root_trust(git_root)
+    if record is None:
         return None
     return config_from_texts(target_dir, git_root, dict(record.configs))
 

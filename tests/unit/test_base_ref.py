@@ -20,6 +20,7 @@ from topdown.shell.git import (
     diff_hunks,
     head_blob,
     present_paths,
+    probe_dir_of,
     resolve_base_ref,
 )
 from topdown.shell.git_refs import is_full_commit_id
@@ -250,6 +251,14 @@ class BaseRefTests(GitRepoCase):
         changed, error = changed_since_base(self.root, BaseRef("--format=%H", "trust"))
         self.assertIsNone(changed)
         self.assertIn("Invalid git ref", error or "")
+
+
+class ProbeDirTests(GitRepoCase):
+    def test_deleted_file_two_levels_deep_resolves_nearest_existing_dir(self) -> None:
+        self.write("README.md", "x")
+        self.assertEqual(probe_dir_of(self.root / "a" / "b" / "gone.py"), self.root)
+        self.assertEqual(probe_dir_of(self.root), self.root)
+        self.assertEqual(probe_dir_of(self.root / "README.md"), self.root)
 
 
 class FullCommitIdTests(unittest.TestCase):

@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from topdown.core.trust_point import TrustRecord, config_tree_hash, parse_trust, render_trust
 from topdown.shell.discovery import is_skipped_dir_name
 from topdown.shell.event_log import GITIGNORE_BODY, GITIGNORE_FILE
-from topdown.shell.git import _run_git, git_root_of
+from topdown.shell.git import _run_git, git_root_of, probe_dir_of
 from topdown.shell.git_refs import is_full_commit_id
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path
 
@@ -23,13 +23,16 @@ TRUST_IGNORE_RULES = "!.gitignore\n!trust.toml\n"
 EXIT_ERROR = 2
 
 
-# [L0] `topdown trust [PATH]`: Record The Trust Point For The Nearest topdown.toml's Root
+# [L0] `topdown trust [PATH]`: Record The Trust Point At The Git Root
 def run_trust(path: Path) -> int:
-    config_path = find_config_path(path if path.is_dir() else path.parent)
-    if config_path is None:
+    start = path if path.is_dir() else path.parent
+    if git_root_of(start) is None:
+        print("Topdown trust: not inside a git repository.", file=sys.stderr)
+        return EXIT_ERROR
+    if find_config_path(start) is None:
         print(f"Topdown trust: no {CONFIG_FILENAME} found at or above {path}.", file=sys.stderr)
         return EXIT_ERROR
-    record, reason = write_trust(config_path.parent)
+    record, reason = write_trust(start)
     if record is None:
         print(f"Topdown trust: {reason}.", file=sys.stderr)
         return EXIT_ERROR
@@ -38,17 +41,28 @@ def run_trust(path: Path) -> int:
     return 0
 
 
-# [L1] Record HEAD (Or "" When Unborn) And A Copy Of Every topdown.toml Under ROOT
+# [L1] Record HEAD (Or "" When Unborn) And A Copy Of Every topdown.toml, At The Git Root Of ROOT
 def write_trust(root: Path) -> tuple[TrustRecord | None, str | None]:
-    if git_root_of(root) is None:
+    git_top = git_root_of(root)
+    if git_top is None:
         return None, "not inside a git repository"
-    commit = _head_commit(root)
+    commit = _head_commit(git_top)
     if commit is None:
         return None, "could not read HEAD"
-    configs = config_tree_files(root)
+    configs = config_tree_files(git_top)
     record = TrustRecord(commit, config_tree_hash(configs), configs)
-    reason = _write_trust_file(root, render_trust(record))
+    reason = _write_trust_file(git_top, render_trust(record))
     return (None, reason) if reason is not None else (record, None)
+
+
+# [L1] The Git Root's Trust Record, Valid Only When Its Copies Match Its Hash; Else None
+def root_trust(probe: Path) -> TrustRecord | None:
+    git_top = git_root_of(probe_dir_of(probe))
+    text = None if git_top is None else _read_text(git_top / TRUST_DIR / TRUST_NAME)
+    record = None if text is None else parse_trust(text)
+    if record is None or config_tree_hash(record.configs) != record.config_hash:
+        return None
+    return record
 
 
 # [L2] Every topdown.toml Under ROOT As (Root-Relative Posix Path, LF Text), Sorted By Path

@@ -390,9 +390,12 @@ def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, in
     return proc.stdout, proc.returncode
 
 
-# [L3] Directory To Ask Git From: The Probe Itself When It Is A Directory, Else Its Parent
+# [L3] Directory To Ask Git From: The Probe If A Directory, Else Its Nearest Existing Ancestor
 def probe_dir_of(probe: Path) -> Path:
-    return probe if probe.is_dir() else probe.parent
+    current = probe
+    while not current.is_dir() and current.parent != current:
+        current = current.parent
+    return current
 
 
 # [L3] Non-Empty Names From A NUL-Separated Git Output
