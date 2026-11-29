@@ -1,0 +1,119 @@
+"""CANON-05/guard-clause detectors: an else after a branch that always exits, and a function body
+that is one wrapping if. An expression-valued if, an else-if chain and a match arm are not flagged."""
+
+# ruff: noqa: E501 -- one-line source snippets are the data; wrapping them would hide the shape
+
+from __future__ import annotations
+
+import unittest
+
+from tests.unit._oracle import parse
+from topdown.core.rules.canon05_guard import else_after_exit_lines, wrapping_if_findings
+
+
+class TestElseAfterExit(unittest.TestCase):
+    def _lines(self, source: str, path: str) -> list[int]:
+        return else_after_exit_lines(parse(source, path).blocks[0])
+
+    def test_python_else_after_return(self) -> None:
+        source = (
+            "def f(x):\n    if x:\n        return 1\n    else:\n        y = 2\n        return y\n"
+        )
+        self.assertEqual(self._lines(source, "a.py"), [4])
+
+    def test_ts_else_after_throw(self) -> None:
+        source = (
+            "function f(x) {\n  if (x) {\n    throw new Error('x');\n  } else {\n    g();\n  }\n}\n"
+        )
+        self.assertEqual(self._lines(source, "a.ts"), [4])
+
+    def test_rust_else_after_return(self) -> None:
+        source = "fn f(x: i32) -> i32 {\n    if x > 0 {\n        return 1;\n    } else {\n        g();\n    }\n    0\n}\n"
+        self.assertEqual(self._lines(source, "a.rs"), [4])
+
+    def test_swift_else_after_return(self) -> None:
+        source = "func f(x: Int) -> Int {\n    if x > 0 {\n        return 1\n    } else {\n        g()\n    }\n    return 0\n}\n"
+        self.assertEqual(self._lines(source, "a.swift"), [4])
+
+    def test_go_else_after_return(self) -> None:
+        source = "package a\nfunc f(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t} else {\n\t\tg()\n\t}\n\treturn 0\n}\n"
+        self.assertEqual(self._lines(source, "a.go"), [5])
+
+    def test_c_and_zig_else_after_return(self) -> None:
+        c_source = "int f(int x) {\n    if (x > 0) {\n        return 1;\n    } else {\n        g();\n    }\n    return 0;\n}\n"
+        zig_source = "fn f(x: i32) i32 {\n    if (x > 0) {\n        return 1;\n    } else {\n        g();\n    }\n    return 0;\n}\n"
+        self.assertEqual(self._lines(c_source, "a.c"), [4])
+        self.assertEqual(self._lines(zig_source, "a.zig"), [4])
+
+    def test_loop_continue_counts(self) -> None:
+        source = "def f(xs):\n    for x in xs:\n        if x:\n            continue\n        else:\n            g(x)\n"
+        self.assertEqual(self._lines(source, "a.py"), [5])
+
+    def test_audit_pyramid_depth_two(self) -> None:
+        source = "def f(a, b):\n    if a:\n        if b:\n            return 1\n        else:\n            return 2\n    return 3\n"
+        self.assertEqual(self._lines(source, "a.py"), [5])
+
+    def test_else_if_chain_not_flagged(self) -> None:
+        python = "def f(x):\n    if x > 1:\n        return 1\n    elif x:\n        return 2\n    else:\n        return 3\n"
+        ts = "function f(x, y) {\n  if (x) {\n    return 1;\n  } else if (y) {\n    return 2;\n  } else {\n    g();\n  }\n}\n"
+        self.assertEqual(self._lines(python, "a.py"), [])
+        self.assertEqual(self._lines(ts, "a.ts"), [])
+
+    def test_if_value_not_flagged(self) -> None:
+        source = "fn f(c: bool) -> i32 {\n    let v = if c { return 0; } else { 1 };\n    v\n}\n"
+        self.assertEqual(self._lines(source, "a.rs"), [])
+
+    def test_non_exiting_branch_not_flagged(self) -> None:
+        source = "def f(x):\n    if x:\n        g()\n    else:\n        h()\n"
+        self.assertEqual(self._lines(source, "a.py"), [])
+
+    def test_rust_tail_if_flags(self) -> None:
+        source = "fn f(c: bool) -> i32 {\n    if c {\n        return 1;\n    } else {\n        2\n    }\n}\n"
+        self.assertEqual(self._lines(source, "src/a.rs"), [4])
+
+    def test_match_arms_that_return_not_flagged(self) -> None:
+        source = "fn f(x: Option<i32>) -> i32 {\n    match x {\n        Some(v) => return v,\n        None => {}\n    }\n    0\n}\n"
+        self.assertEqual(self._lines(source, "a.rs"), [])
+
+    def test_swift_if_expression_value_not_flagged(self) -> None:
+        source = "func f(c: Bool) -> Int {\n    let v = if c { 1 } else { 2 }\n    guard c else { return 0 }\n    return v\n}\n"
+        block = parse(source, "Sources/A.swift").blocks[0]
+        self.assertEqual(else_after_exit_lines(block), [])
+        self.assertEqual(wrapping_if_findings(block), [])
+
+
+class TestWrappingIf(unittest.TestCase):
+    def _findings(self, source: str, path: str) -> list[tuple[int, str]]:
+        return wrapping_if_findings(parse(source, path).blocks[0])
+
+    def test_python_body_one_if(self) -> None:
+        source = 'def f(x):\n    """Doc."""\n    if x:\n        g(x)\n        h(x)\n'
+        self.assertEqual(self._findings(source, "a.py"), [(3, "f")])
+
+    def test_audit_two_nested_ifs(self) -> None:
+        source = "def f(a, b):\n    if a:\n        if b:\n            g()\n"
+        self.assertEqual(self._findings(source, "a.py"), [(2, "f")])
+
+    def test_swift_if_let_body(self) -> None:
+        source = "func f(x: Int?) {\n    if let y = x {\n        g(y)\n        h(y)\n    }\n}\n"
+        self.assertEqual(self._findings(source, "a.swift"), [(2, "f")])
+
+    def test_rust_method_body(self) -> None:
+        source = "struct S;\nimpl S {\n    fn f(&self, x: bool) {\n        if x {\n            g();\n            h();\n        }\n    }\n}\n"
+        self.assertEqual(self._findings(source, "a.rs"), [(4, "f")])
+
+    def test_single_statement_guard_not_flagged(self) -> None:
+        source = "def walk(node):\n    if node.child:\n        walk(node.child)\n"
+        self.assertEqual(self._findings(source, "a.py"), [])
+
+    def test_if_with_else_not_wrapping(self) -> None:
+        source = "def f(x):\n    if x:\n        g(x)\n        h(x)\n    else:\n        k(x)\n"
+        self.assertEqual(self._findings(source, "a.py"), [])
+
+    def test_two_statements_not_wrapping(self) -> None:
+        source = "def f(x):\n    if x:\n        g(x)\n    return 1\n"
+        self.assertEqual(self._findings(source, "a.py"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
