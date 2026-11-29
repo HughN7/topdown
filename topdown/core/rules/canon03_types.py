@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TypeComplexity, Violation
-from topdown.core.roles.lane4 import (
+from topdown.core.roles.type_laundering import (
     FEATURE_PROBE_EQUALITY_OPERATOR,
     FEATURE_PROBE_LITERALS,
     FEATURE_PROBE_PASS_THROUGH,

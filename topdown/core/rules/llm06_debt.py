@@ -7,7 +7,7 @@ from typing import Literal
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.roles.lane4 import PACKAGE_PRIVATE_BY_CONVENTION
+from topdown.core.roles.package_privacy import PACKAGE_PRIVATE_BY_CONVENTION
 from topdown.core.rules.llm06_private import (
     DeclSpans,
     build_decl_spans,

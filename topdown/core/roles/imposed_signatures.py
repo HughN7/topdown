@@ -24,7 +24,6 @@ interface mandates (Go `As(any) bool`, TypeScript `toJSON`). Data, checked by it
 from __future__ import annotations
 
 import enum
-import functools
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -33,11 +32,11 @@ from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.callbacks import is_callback_reference
 from topdown.core.roles.imposed_contracts import (
+    declarations_by_name,
     is_contract_imposed,
     is_contract_unresolved,
     nearest_ancestor,
 )
-from topdown.core.roles.lane1 import SIGNATURE_FAMILY_MIN_SIZE
 from topdown.core.roles.parameters import parameter_nodes
 from topdown.core.ts_node import TreeSitterNode
 
@@ -48,6 +47,9 @@ TYPESCRIPT_CLASSES = frozenset({"class_declaration", "abstract_class_declaration
 SWIFT_PROTOCOL_PROPERTY = "protocol_property_declaration"
 # Wrappers a grammar puts around a function declaration without making a new container
 TRANSPARENT_WRAPPERS = frozenset({"decorated_definition", "export_statement", "export_declaration"})
+# Role SIGNATURE_FAMILY: this many or more functions in one file sharing an identical parameter
+# list are a function table, so the shared signature is the table's, not the author's.
+SIGNATURE_FAMILY_MIN_SIZE = 3
 
 
 FamilyIndex = dict[tuple[tuple[object, ...], tuple[str, ...]], tuple[int, bool]]
@@ -248,7 +250,7 @@ SWIFT_SUPERTYPES = SupertypeGrammar(
 def _names_declared_by(
     block: ParsedBlock, references: list[TreeSitterNode], grammar: SupertypeGrammar
 ) -> frozenset[str] | None:
-    declarations = _file_declarations(
+    declarations = declarations_by_name(
         block.root_node, block.source_bytes, grammar.declaration_types
     )
     names: set[str] = set()
@@ -274,24 +276,6 @@ def _names_declared_by(
             parents = grammar.parent_references(declaration)
             pending.extend(_reference_name(block, parent) for parent in parents)
     return frozenset(names)
-
-
-# One file's index is built once: the rules call this for every member of an imposing container.
-# Holding the last root node keeps only that tree alive; a new file parses to a new root.
-@functools.lru_cache(maxsize=1)
-# [L3] Walk Of One File's Tree For Declarations Of The Given Types, Keyed By Their Names
-def _file_declarations(
-    root_node: TreeSitterNode, source_bytes: bytes, declaration_types: frozenset[str]
-) -> dict[str, tuple[TreeSitterNode, ...]]:
-    found: dict[str, list[TreeSitterNode]] = {}
-    pending = [root_node]
-    while pending:
-        node = pending.pop()
-        pending.extend(node.named_children)
-        name = node.child_by_field_name("name") if node.type in declaration_types else None
-        if name is not None:
-            found.setdefault(node_text(source_bytes, name), []).append(node)
-    return {name: tuple(nodes) for name, nodes in found.items()}
 
 
 # [L3] Name A Member Declares: A Swift Protocol Property Keeps Its Identifier Inside A Pattern
