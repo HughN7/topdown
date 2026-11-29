@@ -44,6 +44,23 @@ class EditNarrationTests(unittest.TestCase):
         self.assertEqual([(entry.line, entry.category) for entry in found], [(1, "edit-narration")])
         self.assertEqual(found[0].message, NARRATION_MESSAGE.format(excerpt="now uses the cache"))
 
+    def test_why_comments_with_narration_words_not_flagged(self) -> None:
+        for comment in (
+            "// Now the cache is warmed before first paint, so scrolling never stalls.",
+            "// No longer than 80 columns: the terminal wraps otherwise.",
+            "/// Previously-focused pane id, restored on close.",
+            "// Now that the lock is held, the read is safe.",
+        ):
+            with self.subTest(comment=comment):
+                source = f"{comment}\npub fn lookup(alpha: i32) -> i32 {{\n    alpha\n}}\n"
+                self.assertEqual(narration_findings(source, "mod.rs"), [])
+
+    def test_previously_and_no_longer_narration_flagged(self) -> None:
+        for comment in ("# previously this retried", "# no longer retries on timeout"):
+            with self.subTest(comment=comment):
+                source = f"{comment}\ndef lookup(alpha):\n    return alpha\n"
+                self.assertEqual([entry.line for entry in narration_findings(source, "mod.py")], [1])
+
     def test_changed_x_to_y_flagged(self) -> None:
         source = "# changed x to y\ndef lookup(alpha):\n    return alpha\n"
         self.assertEqual([entry.line for entry in narration_findings(source, "mod.py")], [1])

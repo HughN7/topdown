@@ -11,8 +11,9 @@ from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
 NARRATION_PATTERN = re.compile(
-    r"^(?:now |added |changed to |changed \S.* to |previously|no longer|as requested"
-    r"|updated to|new:|fix for the above)",
+    r"^(?:now (?:uses|calls|returns|takes|handles|reads|writes|runs|checks|emits|passes"
+    r"|supports|accepts|skips|ignores|only)\b|added |changed to |changed \S.* to |previously(?![-\w])"
+    r"|no longer (?!than\b)|as requested|updated to|new:|fix for the above)",
     re.IGNORECASE,
 )
 # Comment marker at the start (`#`, `//`, `///`, `//!`, `/*`, `/**`) and a block comment's `*/`.

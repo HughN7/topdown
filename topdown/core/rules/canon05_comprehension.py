@@ -31,7 +31,7 @@ def check_complex_comprehension(block: ParsedBlock) -> RuleOutcome:
     ]
     found = [
         Violation(block.file_path, line, "CANON-05", MESSAGE, category="complex-comprehension")
-        for line in sorted(lines)
+        for line in sorted(set(lines))
     ]
     return RuleOutcome(tuple(found), frozenset())
 

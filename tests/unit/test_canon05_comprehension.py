@@ -29,6 +29,10 @@ def _flagged_lines(source: str, path: str) -> list[int]:
 
 
 class PythonComprehensionTests(unittest.TestCase):
+    def test_nested_comprehension_with_two_fors_reports_once_per_line(self) -> None:
+        source = "def f(rows):\n    return [c for c in (x for r in rows for x in r)]\n"
+        self.assertEqual(_flagged_lines(source, "m.py"), [2])
+
     def test_two_for_clauses_flag(self) -> None:
         source = "def pick(rows):\n    return [cell for row in rows for cell in row]\n"
         self.assertEqual(_flagged_lines(source, "mod.py"), [2])
