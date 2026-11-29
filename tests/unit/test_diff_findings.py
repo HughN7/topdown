@@ -6,6 +6,7 @@ import ast
 import unittest
 from pathlib import Path
 
+from tests.unit._oracle import parse
 from topdown.core.ir.unit_symbols import UnitSpan
 from topdown.core.models import Violation
 from topdown.core.report import diff_findings
@@ -118,6 +119,33 @@ class TouchedTests(unittest.TestCase):
         spans = (UnitSpan("f", 1, 5),)
         current = [finding("CANON-01", "f", line=2)]
         self.assertEqual(diff_findings.touched_findings(current, spans, ()), ())
+
+
+class FingerprintTests(unittest.TestCase):
+    def _prints(self, source: str) -> dict[str, str]:
+        return diff_findings.unit_fingerprints(parse(source, "pkg/a.py"))
+
+    def test_rename_keeps_fingerprint(self) -> None:
+        old = self._prints("def old(x):\n    return x + 1\n")
+        new = self._prints("def new(x):\n    return x + 1\n")
+        self.assertEqual(old["old"], new["new"])
+
+    def test_comments_and_whitespace_ignored(self) -> None:
+        plain = self._prints("def f(x):\n    return x + 1\n")
+        noisy = self._prints("def f(x):\n    # note\n    return   x+1\n")
+        self.assertEqual(plain["f"], noisy["f"])
+
+    def test_body_change_changes_fingerprint(self) -> None:
+        before = self._prints("def f(x):\n    return x + 1\n")
+        after = self._prints("def f(x):\n    return x + 2\n")
+        self.assertNotEqual(before["f"], after["f"])
+
+    def test_stable_across_calls_and_per_symbol(self) -> None:
+        source = "def a(x):\n    return x\n\n\ndef b(x):\n    return -x\n"
+        first = self._prints(source)
+        self.assertEqual(first, self._prints(source))
+        self.assertEqual(set(first), {"a", "b"})
+        self.assertNotEqual(first["a"], first["b"])
 
 
 class PurityTests(unittest.TestCase):

@@ -5,23 +5,32 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
-from topdown.core.rule_levels import has_blocking
+from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.grammar_probe import probe_grammar_facts
+from topdown.shell.hook_diff import judge_edit
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
 MAX_WARN_LINES = 3
-BOUNDARY_RULE = "CANON-02"
+MAX_PER_RULE = 3
+OVERFLOW = "... (+more violations omitted; run checker directly for full output)"
+JOINER = chr(10)
+CR_LF = chr(13) + chr(10)
 OUTLINE_RULES = frozenset({"CANON-01", "LLM-08"})
-GRAMMAR_FIX_HINT = "`topdown doctor`"  # every grammar failure message names the fix with this
 
 
-# [L1] Parse Once, Evaluate Enabled Rules, And Print A Capped Report Only When A block Remains
+class HookOutcome(NamedTuple):
+    code: int
+    context: str
+
+
+# [L0] Parse Once, Judge Against HEAD, Print A Capped Report Only When A New block Remains
 def analyze_and_report(
     target: Path,
     config: TopdownConfig,
@@ -29,68 +38,78 @@ def analyze_and_report(
     *,
     block_rules: Sequence[BlockRule | PlainBlockRule] | None,
     file_rules: Sequence[FileRule] | None,
-) -> int:
+) -> HookOutcome:
     try:
         source = target.read_text(encoding="utf-8")
         parsed = build_parsed_file(source, rel_posix, str(target), probe_grammar_facts())
         if parsed.parse_errors and not parsed.blocks:
-            print(unchecked_file_line(target, parsed.parse_errors[0]), file=sys.stderr)
-            return 0
+            return unchecked_outcome(target, parsed.parse_errors[0])
         for note in parsed.parse_errors:
             print(f"Topdown hook: {note}", file=sys.stderr)
         found = evaluate_parsed_file(parsed, config, block_rules=block_rules, file_rules=file_rules)
-        shown = hook_findings(gate_violations(found, config))
-        needs_outline = any(entry.rule in OUTLINE_RULES for entry in shown)
+        verdict = judge_edit(
+            target, parsed, found, config, block_rules=block_rules, file_rules=file_rules
+        )
+        needs_outline = any(entry.rule in OUTLINE_RULES for entry in verdict.blocking)
         outline_text = render_outline_block(parsed) if needs_outline else ""
     except Exception as exc:
-        print(f"Topdown hook skipped ({target}): {exc}", file=sys.stderr)
-        return 0
-    if not shown:
-        return 0
-    body = format_violation_report(shown, outline_text)
-    print(f"Topdown violations in {target}:\n{body}", file=sys.stderr)
-    return 2
+        return unchecked_outcome(target, str(exc))
+    if not verdict.blocking:
+        return HookOutcome(0, context_text(verdict, target))
+    print(blocking_report(verdict, target, outline_text), file=sys.stderr)
+    return HookOutcome(2, "")
 
 
-# [L3] Hook Line For A File With No Checkable Block: A Grammar Failure Is Loud (Edit Still Allowed)
-def unchecked_file_line(target: Path, reason: str) -> str:
-    if GRAMMAR_FIX_HINT in reason:
-        return f"Topdown could not check {target}: {reason}"
-    return f"Topdown hook skipped ({target}): {reason}"
+# [L3] A File That Could Not Be Checked Is Loud: stderr Line Plus Agent Context (Edit Allowed)
+def unchecked_outcome(target: Path, reason: str) -> HookOutcome:
+    line = f"could not check {target}: {reason}"
+    print(f"Topdown {line}", file=sys.stderr)
+    return HookOutcome(0, line)
 
 
-# [L3] Findings The Hook Reports: Every block Finding Plus Up To MAX_WARN_LINES warn, Else None
-def hook_findings(violations: Sequence[Violation]) -> list[Violation]:
-    if not has_blocking(violations):
-        return []
-    blocks = [entry for entry in violations if entry.level == "block"]
-    warns = [entry for entry in violations if entry.level == "warn"]
-    return [*blocks, *warns[:MAX_WARN_LINES]]
+# [L1] Stderr Report For A Blocking Edit: Topline, New Findings, Warns, Pre-Existing Count, Outline
+def blocking_report(verdict: HookVerdict, target: Path, outline_text: str) -> str:
+    lines = [f"Topdown violations in {target}:"]
+    lines.extend(
+        cap_lines(per_rule_lines("block", verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
+    )
+    lines.extend(tail_lines(verdict, target))
+    if outline_text:
+        outline_lines = outline_text.rstrip(CR_LF).splitlines()
+        lines.append("Module outline:")
+        lines.extend(cap_lines(outline_lines, MAX_OUTLINE_LINES, "... (truncated)"))
+    return JOINER.join(lines)
 
 
-# [L2] Format Capped Hook Violation Report
-def format_violation_report(violations: Sequence[Violation], outline_text: str) -> str:
-    raw_lines = [
-        f"{entry.path}:{entry.line}: {format_rule_label(entry.rule, entry.category)}"
-        f" {entry.message}"
-        for entry in violations
-    ]
-    omitted = len(raw_lines) - MAX_VIOLATION_LINES
-    note = f"... (+{omitted} more violations omitted; run checker directly for full output)"
-    body = "\n".join(cap_lines(raw_lines, MAX_VIOLATION_LINES, note))
-    if not outline_text:
-        return body
-    outline_lines = outline_text.rstrip("\r\n").splitlines()
-    capped = cap_lines(outline_lines, MAX_OUTLINE_LINES, "... (truncated)")
-    return f"{body}\nModule outline:\n" + "\n".join(capped)
+# [L1] Non-Blocking Text For The Agent: warn Lines First, Then Pre-Existing Count And Notices
+def context_text(verdict: HookVerdict, target: Path) -> str:
+    return JOINER.join(tail_lines(verdict, target))
 
 
-# [L3] Drop CANON-02 Findings Unless Boundaries Were Declared (pure_dirs or exhaustive_dirs)
-def gate_violations(violations: Sequence[Violation], config: TopdownConfig) -> list[Violation]:
-    boundaries = config.boundaries
-    if bool(boundaries.pure_dirs) or boundaries.exhaustive_dirs:
-        return list(violations)
-    return [entry for entry in violations if entry.rule != BOUNDARY_RULE]
+# [L2] Up To MAX_WARN_LINES warn Lines, The Pre-Existing Count Line, And Notices
+def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
+    lines = per_rule_lines("warn", verdict.context)[:MAX_WARN_LINES]
+    if verdict.preexisting:
+        lines.append(
+            f"{verdict.preexisting} pre-existing findings in this file not shown; "
+            f'run "topdown check {target}".'
+        )
+    return [*lines, *verdict.notices]
+
+
+# [L3] `<level> path:line: [RULE/cat] message` Lines, At Most MAX_PER_RULE Per Rule Key
+def per_rule_lines(level: str, findings: Sequence[Violation]) -> list[str]:
+    lines: list[str] = []
+    shown: dict[str, int] = {}
+    for entry in findings:
+        label = format_rule_label(entry.rule, entry.category)
+        shown[label] = shown.get(label, 0) + 1
+        if shown[label] <= MAX_PER_RULE:
+            lines.append(f"{level} {entry.path}:{entry.line}: {label} {entry.message}")
+    for label, count in shown.items():
+        if count > MAX_PER_RULE:
+            lines.append(f"{label} +{count - MAX_PER_RULE} more of the same")
+    return lines
 
 
 # [L3] Render The Module Outline Lazily (Lane C owns core/report/outline; avoids a cli cycle)
