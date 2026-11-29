@@ -1,0 +1,91 @@
+{
+  "cases": [
+    {
+      "id": "go-llm03-role-exemptions",
+      "description": "LLM-03/vague-name: `handler http.Handler` (last word of the type) and `data []byte` (byte buffer) are exempt; `data Config` stays flagged.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/serve.go": "package serve\n\nimport \"net/http\"\n\nfunc Serve(handler http.Handler) error {\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\treturn nil\n}\n\nfunc Copy(data []byte) error {\n\t_ = data\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\treturn nil\n}\n\nfunc Load(data Config) error {\n\t_ = data\n\t_ = data\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\t_ = 0\n\treturn nil\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/serve.go",
+              "line": 46,
+              "rule": "LLM-03",
+              "category": "vague-name"
+            }
+          ],
+          "violation_count": 1,
+          "rules_exact": [
+            "LLM-03/vague-name"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swift-llm03-role-exemptions",
+      "description": "LLM-03/vague-name: `info: DropInfo` (declared type) and `let info = DropInfo()` (constructed type) are exempt; `data: Config` stays flagged.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Dropper.swift": "class Dropper {\n    func validate(info: DropInfo) -> Bool {\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        return true\n    }\n    func build() -> Bool {\n        let info = DropInfo()\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        return true\n    }\n    func load(data: Config) -> Bool {\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        return true\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/Dropper.swift",
+              "line": 41,
+              "rule": "LLM-03",
+              "category": "vague-name"
+            }
+          ],
+          "violation_count": 1,
+          "rules_exact": [
+            "LLM-03/vague-name"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zig-llm03-role-exemptions",
+      "description": "LLM-03/vague-name: `data: PlacementData`, `data: []const u8` and `item = cursor.item()` are exempt; `data: Config` stays flagged.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/place.zig": "const std = @import(\"std\");\n\nfn place(data: PlacementData, cursor: *Cursor) void {\n    const item = cursor.item();\n    _ = data;\n    _ = item;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n}\n\nfn copy(data: []const u8) void {\n    _ = data;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n}\n\nfn load(data: Config) void {\n    _ = data;\n    _ = data;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n    _ = 0;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/place.zig",
+              "line": 45,
+              "rule": "LLM-03",
+              "category": "vague-name"
+            }
+          ],
+          "violation_count": 1,
+          "rules_exact": [
+            "LLM-03/vague-name"
+          ]
+        }
+      ]
+    }
+  ]
+}

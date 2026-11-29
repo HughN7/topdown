@@ -1,4 +1,4 @@
-"""Binding scope roles for the LLM-03 vague-name gate: the scope owner and the signature split.
+"""Binding roles for the LLM-03 vague-name gate: the scope owner, the signature split and the value.
 
 A binding's scope owner is its nearest enclosing function, closure, lambda, or type body. A binding
 with no owner is module-level and its scope runs to the end of the file. A signature binding sits
@@ -52,6 +52,23 @@ SCOPE_OWNER_TYPES: dict[str, frozenset[str]] = {
 BODY_CHILD_TYPES = frozenset(
     {"block", "statement_block", "compound_statement", "function_body", "statements"}
 )
+# Declaration node types that hold a binding's initializer as a child (union over the grammars)
+VALUE_DECLARATION_TYPES = frozenset(
+    {
+        "assignment",
+        "named_expression",
+        "variable_declaration",
+        "variable_declarator",
+        "let_declaration",
+        "property_declaration",
+        "var_spec",
+        "short_var_declaration",
+        "const_item",
+        "static_item",
+    }
+)
+# Wrapper that Go puts around a declaration's value and name lists
+VALUE_LIST_TYPE = "expression_list"
 
 
 # [L1] The Nearest Enclosing Scope Owner Of A Node, Or None When It Is Module-Level
@@ -75,3 +92,23 @@ def scope_body(owner: TreeSitterNode) -> TreeSitterNode | None:
     if body is not None:
         return body
     return next((kid for kid in owner.named_children if kid.type in BODY_CHILD_TYPES), None)
+
+
+# [L1] The Value Nodes A Binding Is Initialised With: Named Children Of Its Declaration (Go lists
+# flattened); the declaration is the binding's parent, or its grandparent (Swift pattern, Go list)
+def bound_values(node: TreeSitterNode) -> list[TreeSitterNode]:
+    parent = node.parent
+    grandparent = parent.parent if parent is not None else None
+    declarations = [kin for kin in (parent, grandparent) if kin is not None]
+    owner = next((kin for kin in declarations if kin.type in VALUE_DECLARATION_TYPES), None)
+    if owner is None:
+        return []
+    values: list[TreeSitterNode] = []
+    for child in owner.named_children:
+        values.extend(child.named_children if child.type == VALUE_LIST_TYPE else [child])
+    return values
+
+
+# [L3] Source Text Of A Node ("" when absent)
+def node_text(node: TreeSitterNode | None) -> str:
+    return "" if node is None else (node.text or b"").decode("utf-8", errors="replace")
