@@ -117,14 +117,15 @@ def _claim(
     return unclaimed, remaining
 
 
-# [L2] Same Rule And Category On The Same Non-Empty Unit Symbol
+# [L2] Same Rule And Category On The Same Non-Empty Unit Symbol, Unless The Measure Grew Since HEAD
 def _same_symbol(finding: Violation, candidate: Violation) -> bool:
-    if not finding.symbol:
+    if not finding.symbol or _grew(finding, candidate):
         return False
     return finding.symbol == candidate.symbol and _same_rule(finding, candidate)
 
 
-# [L2] Same Rule And Category, Where The HEAD Unit's Body Fingerprint Equals The Current Unit's
+# [L2] Same Rule And Category, Where The HEAD Unit's Body Fingerprint Equals The Current Unit's,
+# Unless The Measure Grew (A Reflow Keeps The Fingerprint but Adds Lines)
 def _same_fingerprint(
     finding: Violation,
     candidate: Violation,
@@ -133,9 +134,16 @@ def _same_fingerprint(
     head_prints: Mapping[str, str],
 ) -> bool:
     current_print = current_prints.get(finding.symbol)
-    if current_print is None:
+    if current_print is None or _grew(finding, candidate):
         return False
     return current_print == head_prints.get(candidate.symbol) and _same_rule(finding, candidate)
+
+
+# [L3] Whether A Finding's Measured Value Is Larger Than Its HEAD Counterpart's (Both Measured)
+def _grew(finding: Violation, candidate: Violation) -> bool:
+    if finding.measure is None or candidate.measure is None:
+        return False
+    return finding.measure > candidate.measure
 
 
 # [L3] Same Rule Id And Category
