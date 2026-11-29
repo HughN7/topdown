@@ -36,7 +36,6 @@ WAVE6_CATEGORIES = frozenset(
         "LLM-05/gaming-name",
         "LLM-05/line-packing",
         "LLM-06/unlinked-todo",
-        "CANON-02/io-call",
         "LLM-06/dead-private",
         "LLM-07/test-branching",
         "LLM-08/duplicate-leaf",
@@ -128,6 +127,7 @@ WARN_KEYS = frozenset(
         "LLM-05/line-packing",
         "LLM-06/unlinked-todo",
         "LLM-06/dead-param",
+        "CANON-02/io-call",
     }
 )
 
