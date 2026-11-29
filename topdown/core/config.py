@@ -19,6 +19,12 @@ from topdown.core.bands import (
 )
 from topdown.core.config_layer import COMPLEXITY_KEY, COMPLEXITY_MODE_LEVELS
 from topdown.core.config_merge import merge_raw
+from topdown.core.config_order import (
+    DEFAULT_ORDER,
+    OrderDirection,
+    override_order_error,
+    parse_order,
+)
 from topdown.core.hook_config import HookConfig, parse_hook_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
@@ -108,6 +114,7 @@ class TopdownConfig:
     notices: tuple[str, ...] = ()
     hook: HookConfig = field(default_factory=HookConfig)
     overrides: tuple[PathOverride, ...] = ()
+    order: OrderDirection = DEFAULT_ORDER
 
 
 # [L0] Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under It)
@@ -124,6 +131,9 @@ def load_config_from_toml(
         raw = tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
         return base, f"Invalid topdown.toml: {exc}"
+    order, order_error = parse_order(raw)
+    if order_error is not None:
+        return base, f"Invalid topdown.toml: {order_error}"
     inherited, err = _parse_overrides(workspace or {})
     if err is not None:
         return base, f"Invalid topdown.toml: {err}"
@@ -159,6 +169,7 @@ def load_config_from_toml(
         notices,
         hook,
         overrides,
+        order=order,
     )
     return cfg, None
 
@@ -289,6 +300,9 @@ def _parse_override(
     entry: dict[str, object], position: int
 ) -> tuple[PathOverride | None, str | None]:
     label = f"[[overrides]] entry {position}"
+    order_error = override_order_error(entry)
+    if order_error is not None:
+        return None, f"{label}: {order_error}"
     unknown = sorted(set(entry) - OVERRIDE_KEYS)
     if unknown:
         return None, f"{label} has unknown key '{unknown[0]}' (allowed: paths, rules, thresholds)."

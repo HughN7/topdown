@@ -155,6 +155,7 @@ def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, obje
         "boundaries": asdict(config.boundaries),
         "hook": asdict(config.hook),
         "exclude_dirs": list(config.exclude_dirs),
+        "order": config.order,
     }
 
 
@@ -168,4 +169,5 @@ def format_config_text(payload: dict[str, object]) -> str:
         if isinstance(table, dict):
             lines.extend(f"  {name} = {json.dumps(setting)}" for name, setting in table.items())
     lines.append(f"exclude_dirs = {json.dumps(payload['exclude_dirs'])}")
+    lines.append(f"order = {json.dumps(payload['order'])}")
     return "\n".join(lines)
