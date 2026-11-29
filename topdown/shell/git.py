@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -14,6 +15,18 @@ from topdown.shell.rename_match import moved_source
 GIT_TIMEOUT_SECONDS = 30
 MAX_MOVE_CANDIDATES = 50
 HeadStatus = Literal["tracked", "untracked", "no-head", "not-git", "error"]
+BaseSource = Literal["remote", "trust", "head", "none"]
+HEAD_FALLBACK_NOTICE = (
+    "Topdown: no remote default branch and no trust point; comparing against HEAD, "
+    "so committed work counts as reviewed."
+)
+MERGE_BASE_NOTICE = (
+    "Topdown: no common ancestor with {remote} (shallow clone or unrelated history); "
+    "comparing against HEAD."
+)
+TRUST_MISSING_NOTICE = (
+    "Topdown: trust point commit {commit} is not in this history; comparing against HEAD."
+)
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -22,6 +35,14 @@ class HeadBlob:
     status: HeadStatus
     text: str = ""
     rename_from: str = ""
+
+
+@dataclass(frozen=True)
+class BaseRef:
+    ref: str | None
+    source: BaseSource
+    label: str = ""
+    notice: str = ""
 
 
 # [L0] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)
@@ -57,14 +78,16 @@ def collect_git_churn(root_dir: Path, days: int = 90) -> dict[str, int]:
     return counts
 
 
-# [L0] Text Of A File At A Ref (Default HEAD), Or Why There Is None (not-git, no-head, untracked)
-def head_blob(path: Path, ref: str = "HEAD") -> HeadBlob:
+# [L0] Text Of A File At A Ref (Default HEAD; None Means No Base), Or Why There Is None
+def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
     git_root = _git_root(path.parent)
     if git_root is None:
         return HeadBlob("not-git")
     rel_posix = _repo_relative_posix(git_root, path)
     if rel_posix is None:
         return HeadBlob("not-git")
+    if ref is None:
+        return HeadBlob("no-head")
     _, head_rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"))
     if head_rc != 0:
         return HeadBlob("no-head")
@@ -86,25 +109,126 @@ def head_blob(path: Path, ref: str = "HEAD") -> HeadBlob:
     )
 
 
-# [L0] Added, Changed Or Deletion-Point Line Ranges Of The Working Copy vs HEAD (Empty On Error)
-def diff_hunks(path: Path, rename_from: str = "") -> tuple[tuple[int, int], ...]:
-    out, rc = _run_git(path.parent, _diff_args(path, rename_from))
+# [L0] The Base To Compare Against: Remote Default Merge-Base, Else Trust Point, Else HEAD
+def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
+    git_root = _git_root(_probe_dir(probe))
+    if git_root is None:
+        return BaseRef("HEAD", "none")
+    remote_ref = _remote_default_ref(git_root)
+    if remote_ref is not None:
+        return _remote_base(git_root, remote_ref)
+    if trust_commit is not None:
+        return _trust_base(git_root, trust_commit)
+    return BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE)
+
+
+# [L0] Paths Changed Since The Base (Every Tracked Or Untracked File When The Base Ref Is None)
+def changed_since_base(probe: Path, base: BaseRef) -> tuple[frozenset[Path] | None, str | None]:
+    git_root = _git_root(_probe_dir(probe))
+    if git_root is None:
+        return None, "--changed requires a git repository (git rev-parse failed)."
+    if base.ref is None:
+        rel_paths, error = _every_relative_path(git_root)
+    else:
+        rel_paths, error = _changed_relative_paths(git_root, base.ref)
+    if rel_paths is None:
+        return None, error
+    return frozenset((git_root / rel).resolve() for rel in rel_paths), None
+
+
+# [L1] Every Tracked-Or-Untracked Relative Path In The Working Tree (None With A Message On Failure)
+def _every_relative_path(git_root: Path) -> tuple[set[str] | None, str | None]:
+    out, rc = _run_git(git_root, ("ls-files", "-co", "--exclude-standard", "-z"))
+    if out is None or rc != 0:
+        return None, "Failed to list git files."
+    return set(_z_entries(out)), None
+
+
+# [L0] Which Of The Given Repo-Relative Paths Exist At A Ref (None On A Git Failure)
+def present_paths(git_root: Path, ref: str, rel_paths: Sequence[str]) -> frozenset[str] | None:
+    if not rel_paths:
+        return frozenset()
+    out, rc = _run_git(git_root, ("ls-tree", "--name-only", "-z", ref, "--", *rel_paths))
+    if out is None or rc != 0:
+        return None
+    return frozenset(_z_entries(out))
+
+
+# [L0] Text Of A Repo-Relative File At A Ref (None When Git Cannot Show It)
+def blob_text(git_root: Path, ref: str, rel_posix: str) -> str | None:
+    out, rc = _run_git(git_root, ("show", f"{ref}:{rel_posix}"))
+    if out is None or rc != 0:
+        return None
+    return out.decode("utf-8", errors="replace")
+
+
+# [L1] Remote Default Branch As `origin/<name>`: origin/HEAD, Then origin/main, Then origin/master
+def _remote_default_ref(git_root: Path) -> str | None:
+    out, rc = _run_git(git_root, ("symbolic-ref", "-q", "refs/remotes/origin/HEAD"))
+    symref = out.decode("utf-8", errors="replace").strip() if out is not None and rc == 0 else ""
+    for candidate in (symref.removeprefix("refs/remotes/"), "origin/main", "origin/master"):
+        if candidate and _verified_commit(git_root, f"refs/remotes/{candidate}") is not None:
+            return candidate
+    return None
+
+
+# [L1] Merge-Base With The Remote Default Branch (HEAD With A Notice When No Common Ancestor)
+def _remote_base(git_root: Path, remote_ref: str) -> BaseRef:
+    sha = _merge_base(git_root, "HEAD", remote_ref)
+    if sha is None:
+        return BaseRef("HEAD", "head", "HEAD", MERGE_BASE_NOTICE.format(remote=remote_ref))
+    return BaseRef(sha, "remote", remote_ref)
+
+
+# [L1] Merge-Base With A Trust Point (Empty Means No Base; A Missing Commit Falls Back To HEAD)
+def _trust_base(git_root: Path, trust_commit: str) -> BaseRef:
+    if not trust_commit:
+        return BaseRef(None, "trust", "trust point")
+    commit = _verified_commit(git_root, trust_commit)
+    sha = _merge_base(git_root, "HEAD", commit) if commit is not None else None
+    if sha is None:
+        notice = TRUST_MISSING_NOTICE.format(commit=trust_commit[:12])
+        return BaseRef("HEAD", "head", "HEAD", notice)
+    return BaseRef(sha, "trust", "trust point")
+
+
+# [L2] Full Sha Of A Revision That Names An Existing Commit (None When Missing Or Not A Commit)
+def _verified_commit(git_root: Path, rev: str) -> str | None:
+    if rev.startswith("-"):
+        return None
+    out, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"))
+    if out is None or rc != 0:
+        return None
+    return out.decode("utf-8", errors="replace").strip() or None
+
+
+# [L2] Best Common Ancestor Of Two Revisions (None When There Is None Or Git Fails)
+def _merge_base(git_root: Path, left: str, right: str) -> str | None:
+    out, rc = _run_git(git_root, ("merge-base", left, right))
+    if out is None or rc != 0:
+        return None
+    return out.decode("utf-8", errors="replace").strip() or None
+
+
+# [L0] Added, Changed Or Deletion-Point Line Ranges Of The Working Copy vs A Ref (Empty On Error)
+def diff_hunks(path: Path, rename_from: str = "", ref: str = "HEAD") -> tuple[tuple[int, int], ...]:
+    out, rc = _run_git(path.parent, _diff_args(path, rename_from, ref))
     if out is None or rc != 0:
         return ()
     spans = (_hunk_span(line) for line in out.decode("utf-8", errors="replace").splitlines())
     return tuple(span for span in spans if span is not None)
 
 
-# [L1] `git diff` Arguments For One File; A Renamed File Is Diffed Against Its HEAD Path
-def _diff_args(path: Path, rename_from: str) -> tuple[str, ...]:
+# [L1] `git diff` Arguments For One File vs A Ref; A Renamed File Is Diffed Against Its Ref Path
+def _diff_args(path: Path, rename_from: str, ref: str) -> tuple[str, ...]:
     base = ("diff", "--no-color", "--no-ext-diff", "-U0")
     if not rename_from:
-        return (*base, "HEAD", "--", path.name)
+        return (*base, ref, "--", path.name)
     git_root = _git_root(path.parent)
     rel_posix = _repo_relative_posix(git_root, path) if git_root is not None else None
     if rel_posix is None:
-        return (*base, "HEAD", "--", path.name)
-    return (*base, "-M", "HEAD", "--", f":(top){rel_posix}", f":(top){rename_from}")
+        return (*base, ref, "--", path.name)
+    return (*base, "-M", ref, "--", f":(top){rel_posix}", f":(top){rename_from}")
 
 
 # [L1] Whether HEAD Lists The Path (Second Value False When Git Itself Failed)
@@ -168,6 +292,9 @@ def _git_root(probe_dir: Path) -> Path | None:
     if out is None or rc != 0:
         return None
     return Path(out.decode("utf-8", errors="replace").rstrip("\r\n")).resolve()
+
+
+git_root_of = _git_root
 
 
 # [L3] Posix Path Of A File Relative To The Repository Root (None If Outside It)
@@ -255,3 +382,13 @@ def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, in
     except (OSError, subprocess.SubprocessError):
         return None, 1
     return proc.stdout, proc.returncode
+
+
+# [L3] Directory To Ask Git From: The Probe Itself When It Is A Directory, Else Its Parent
+def _probe_dir(probe: Path) -> Path:
+    return probe if probe.is_dir() else probe.parent
+
+
+# [L3] Non-Empty Names From A NUL-Separated Git Output
+def _z_entries(out: bytes) -> tuple[str, ...]:
+    return tuple(entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00") if entry)

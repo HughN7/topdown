@@ -1,0 +1,187 @@
+"""Shared base-ref resolver and changed-since-base helpers in `topdown/shell/git.py` (Wave 8 E.3).
+
+Resolution order: merge-base with the remote default branch, else the trust point commit,
+else HEAD with a notice. Every case here runs in a temp repo from `GitRepoCase`.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from tests.unit._gitrepo import GitRepoCase
+from topdown.shell.git import (
+    HEAD_FALLBACK_NOTICE,
+    MERGE_BASE_NOTICE,
+    TRUST_MISSING_NOTICE,
+    BaseRef,
+    blob_text,
+    changed_since_base,
+    diff_hunks,
+    head_blob,
+    present_paths,
+    resolve_base_ref,
+)
+
+
+class BaseRefTests(GitRepoCase):
+    def _commit_a(self, text: str = "A = 1\n") -> str:
+        self.write("a.py", text)
+        return self.commit_all("a")
+
+    def test_remote_merge_base(self) -> None:
+        sha_a = self._commit_a()
+        self.make_remote()
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        self.assertEqual(resolve_base_ref(self.root), BaseRef(sha_a, "remote", "origin/main", ""))
+
+    def test_origin_main_without_origin_head(self) -> None:
+        sha_a = self._commit_a()
+        self.make_remote(set_head=False)
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        self.assertEqual(resolve_base_ref(self.root), BaseRef(sha_a, "remote", "origin/main", ""))
+
+    def test_origin_master(self) -> None:
+        sha_a = self._commit_a()
+        self.make_remote(branch="master", set_head=False)
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        self.assertEqual(resolve_base_ref(self.root), BaseRef(sha_a, "remote", "origin/master", ""))
+
+    def test_detached_head(self) -> None:
+        sha_a = self._commit_a()
+        self.make_remote()
+        self.git("checkout", "-q", "--detach")
+        base = resolve_base_ref(self.root)
+        self.assertEqual(base.source, "remote")
+        self.assertEqual(base.ref, sha_a)
+
+    def test_unrelated_history_falls_back(self) -> None:
+        self._commit_a()
+        self.make_remote()
+        self.git("checkout", "-q", "--orphan", "other")
+        self.commit_all("other")
+        self.assertEqual(
+            resolve_base_ref(self.root),
+            BaseRef("HEAD", "head", "HEAD", MERGE_BASE_NOTICE.format(remote="origin/main")),
+        )
+
+    def test_trust_commit(self) -> None:
+        sha_a = self._commit_a()
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit=sha_a),
+            BaseRef(sha_a, "trust", "trust point", ""),
+        )
+
+    def test_amended_trust_commit_uses_merge_base(self) -> None:
+        sha_a = self._commit_a()
+        self.write("a.py", "A = 2\n")
+        sha_b = self.commit_all("b")
+        self.git("commit", "--amend", "-q", "-m", "b2")
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit=sha_b),
+            BaseRef(sha_a, "trust", "trust point", ""),
+        )
+
+    def test_pruned_trust_commit_falls_back_with_notice(self) -> None:
+        self._commit_a()
+        self.write("a.py", "A = 2\n")
+        sha_b = self.commit_all("b")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.git("reflog", "expire", "--expire=now", "--all")
+        self.git("prune", "--expire=now")
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit=sha_b),
+            BaseRef("HEAD", "head", "HEAD", TRUST_MISSING_NOTICE.format(commit=sha_b[:12])),
+        )
+
+    def test_trust_unborn_means_no_base(self) -> None:
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit=""),
+            BaseRef(None, "trust", "trust point", ""),
+        )
+
+    def test_unknown_trust_commit(self) -> None:
+        self._commit_a()
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit="0" * 40),
+            BaseRef("HEAD", "head", "HEAD", TRUST_MISSING_NOTICE.format(commit="0" * 12)),
+        )
+
+    def test_neither(self) -> None:
+        self._commit_a()
+        self.assertEqual(
+            resolve_base_ref(self.root),
+            BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE),
+        )
+
+    def test_not_git(self) -> None:
+        plain = self.tmp / "plain"
+        plain.mkdir()
+        base = resolve_base_ref(plain)
+        self.assertEqual(base.source, "none")
+        self.assertEqual(base.ref, "HEAD")
+
+    def test_changed_since_base_includes_unpushed_and_untracked(self) -> None:
+        self._commit_a()
+        self.make_remote()
+        self.write("b.py", "B = 1\n")
+        self.commit_all("b")
+        self.write("c.py", "C = 1\n")
+        changed, error = changed_since_base(self.root, resolve_base_ref(self.root))
+        self.assertIsNone(error)
+        self.assertEqual(
+            changed,
+            frozenset({(self.root / "b.py").resolve(), (self.root / "c.py").resolve()}),
+        )
+
+    def test_changed_since_no_base_lists_everything(self) -> None:
+        self._commit_a()
+        self.write("c.py", "C = 1\n")
+        changed, error = changed_since_base(self.root, BaseRef(None, "trust"))
+        self.assertIsNone(error)
+        self.assertIsNotNone(changed)
+        self.assertIn((self.root / "a.py").resolve(), changed)
+        self.assertIn((self.root / "c.py").resolve(), changed)
+
+    def test_head_blob_none_ref(self) -> None:
+        self._commit_a()
+        self.assertEqual(head_blob(self.root / "a.py", None).status, "no-head")
+
+    def test_diff_hunks_against_ref(self) -> None:
+        sha_a = self._commit_a("A = 1\nA = 2\nA = 3\n")
+        self.write("a.py", "A = 1\nA = 22\nA = 3\n")
+        self.commit_all("b")
+        self.assertEqual(diff_hunks(self.root / "a.py", "", sha_a), ((2, 2),))
+        self.assertEqual(diff_hunks(self.root / "a.py"), ())
+
+    def test_present_paths_and_blob_text(self) -> None:
+        sha_a = self._commit_a()
+        self.assertEqual(
+            present_paths(self.root, sha_a, ["a.py", "x/topdown.toml"]), frozenset({"a.py"})
+        )
+        self.assertEqual(blob_text(self.root, sha_a, "a.py"), "A = 1\n")
+
+    def test_force_pushed_remote(self) -> None:
+        self._commit_a()
+        remote = self.make_remote()
+        scratch = self.tmp / "scratch"
+        self.git("clone", "-q", str(remote), str(scratch), cwd=self.tmp)
+        self.git("checkout", "-q", "--orphan", "rewritten", cwd=scratch)
+        (scratch / "x.py").write_bytes(b"X = 1\n")
+        self.git("add", "-A", cwd=scratch)
+        self.git("commit", "-q", "-m", "rewritten", cwd=scratch)
+        self.git("push", "-q", "--force", "origin", "HEAD:main", cwd=scratch)
+        self.git("fetch", "-q", "origin")
+        base = resolve_base_ref(self.root)
+        self.assertEqual(base.source, "head")
+        self.assertEqual(base.ref, "HEAD")
+        self.assertEqual(base.notice, MERGE_BASE_NOTICE.format(remote="origin/main"))
+        self.assertTrue(base.notice.startswith("Topdown: no common ancestor with"))
+
+
+if __name__ == "__main__":
+    unittest.main()
