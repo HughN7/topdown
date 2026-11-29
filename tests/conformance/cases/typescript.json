@@ -802,6 +802,35 @@
         ]
       }
     ]
+  },
+  {
+   "id": "ts-llm08-duplicate-function",
+   "description": "LLM-08/duplicate-function (warn) in TS: a renamed copy of a 6-statement function in a second file is flagged at the later copy.",
+   "files": {
+    "a.ts": "export function scale(input: number): number {\n  const first = input + 1;\n  const second = first * 2;\n  const third = second - 3;\n  const fourth = third + first;\n  const fifth = fourth * second;\n  return fifth;\n}\n",
+    "b.ts": "export function rescale(value: number): number {\n  const first = value + 1;\n  const second = first * 2;\n  const third = second - 3;\n  const fourth = third + first;\n  const fifth = fourth * second;\n  return fifth;\n}\n",
+    "topdown.toml": "require_tier_tags = false\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "b.ts",
+       "line": 1,
+       "rule": "LLM-08",
+       "category": "duplicate-function"
+      }
+     ],
+     "rules_exact": [
+      "LLM-08/duplicate-function"
+     ]
+    }
+   ]
   }
  ]
 }

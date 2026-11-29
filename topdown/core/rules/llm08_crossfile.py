@@ -1,0 +1,105 @@
+"""LLM-08/duplicate-function: a function whose alpha-renamed shape repeats one in another file."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import NamedTuple
+
+from topdown.core.config import TopdownConfig
+from topdown.core.config_overrides import config_for_path
+from topdown.core.ir.unit_symbols import attach_symbols
+from topdown.core.models import FnKey, ParsedBlock, ParsedFile, Violation
+from topdown.core.rule_levels import apply_levels
+from topdown.core.rules.llm08_dedup import function_skeleton_hash
+from topdown.core.rules.suppress import filter_suppressed_with_hits
+
+RULE = "LLM-08"
+CATEGORY = "duplicate-function"
+
+
+class Member(NamedTuple):
+    """One hashed function: where it lives and the block that holds its waivers."""
+
+    path: str
+    line: int
+    name: str
+    block: ParsedBlock
+
+
+@dataclass(frozen=True)
+class CrossFileOutcome:
+    """Duplicate-function findings plus the (path, line) waiver directives they consumed."""
+
+    violations: tuple[Violation, ...]
+    consumed_waivers: frozenset[tuple[str, int]]
+
+
+# [L0] Findings For Every Function Shape Shared By Two Or More Files (Check Only, Never The Hook)
+def duplicate_function_findings(
+    parsed_files: Sequence[ParsedFile], config: TopdownConfig
+) -> tuple[Violation, ...]:
+    return duplicate_function_outcome(parsed_files, config).violations
+
+
+# [L1] Findings Plus Consumed Waivers; Each File Is Judged Under Its Own Effective Config
+def duplicate_function_outcome(
+    parsed_files: Sequence[ParsedFile], config: TopdownConfig
+) -> CrossFileOutcome:
+    by_path = {parsed.rel_posix_path: parsed for parsed in parsed_files}
+    kept: list[Violation] = []
+    consumed: set[tuple[str, int]] = set()
+    for members in _groups_by_hash(parsed_files).values():
+        if len({member.path for member in members}) < 2:
+            continue
+        ordered = sorted(members, key=lambda member: (member.path, member.line))
+        for member in ordered[1:]:
+            found, lines = _finding_for(member, ordered[0], by_path[member.path], config)
+            kept.extend(found)
+            consumed.update((member.path, line) for line in lines)
+    return CrossFileOutcome(tuple(sorted(kept, key=_sort_key)), frozenset(consumed))
+
+
+# [L2] Hashed Top-Level Functions Of Every File, Grouped By Shape
+def _groups_by_hash(parsed_files: Sequence[ParsedFile]) -> dict[str, list[Member]]:
+    groups: dict[str, list[Member]] = {}
+    for parsed in parsed_files:
+        for block in parsed.blocks:
+            _add_block_members(groups, parsed.rel_posix_path, block)
+    return groups
+
+
+# [L2] One Duplicate Member's Finding After Its File's Level, Rule Toggle, And Waivers
+def _finding_for(
+    member: Member, first: Member, parsed: ParsedFile, config: TopdownConfig
+) -> tuple[tuple[Violation, ...], frozenset[int]]:
+    file_config = config_for_path(config, member.path)
+    leveled = apply_levels([_violation(member, first)], file_config.rules.overrides)
+    kept, used = filter_suppressed_with_hits(leveled, member.block)
+    return attach_symbols(kept, parsed), used
+
+
+# [L3] Add Each Non-Entry Top-Level Function Above The Statement Floor To Its Shape Group
+def _add_block_members(groups: dict[str, list[Member]], path: str, block: ParsedBlock) -> None:
+    for entry in block.top_functions:
+        key: FnKey = (entry.name, entry.start_line)
+        if block.declared_tags.get(key) == 0:
+            continue
+        digest = function_skeleton_hash(block, entry)
+        if digest is not None:
+            member = Member(path, entry.start_line, entry.name, block)
+            groups.setdefault(digest, []).append(member)
+
+
+# [L3] The Violation Naming The First Copy
+def _violation(member: Member, first: Member) -> Violation:
+    message = (
+        f"identical in shape to {first.path}:{first.name} (L{first.line}); "
+        "call it or move both to one module."
+    )
+    return Violation(member.path, member.line, RULE, message, category=CATEGORY)
+
+
+# [L3] Report Order: Path, Line
+def _sort_key(entry: Violation) -> tuple[str, int]:
+    return entry.path, entry.line

@@ -61,6 +61,7 @@ WAVE7_CATEGORIES = frozenset(
         "CANON-07/edit-narration",
         "LLM-06/dead-param",
         "CANON-02/io-call",
+        "LLM-08/duplicate-function",
         "LLM-02/quiet-fallback",
     }
 )
@@ -130,6 +131,7 @@ WARN_KEYS = frozenset(
         "LLM-06/unlinked-todo",
         "LLM-06/dead-param",
         "CANON-02/io-call",
+        "LLM-08/duplicate-function",
     }
 )
 
@@ -152,6 +154,7 @@ class RuleTableKeyTests(unittest.TestCase):
             "CANON-08/missing-reason",
             "CANON-08/stale-waiver",
             "CANON-01/tier-tag",
+            "LLM-08/duplicate-function",  # cross-file, session level
         }
         self.assertEqual(registered | emitted_outside_registry, RULE_CATEGORIES)
         for row in RULE_TABLE:
@@ -220,6 +223,9 @@ class RuleTableLevelTests(unittest.TestCase):
                 "CANON-07/edit-narration": "comments that narrate the edit",
                 "CANON-02/io-call": (
                     "callee names from lang_adapters.io_calls; calls only, not attribute reads"
+                ),
+                "LLM-08/duplicate-function": (
+                    "cross-file, top-level functions, exact shape; project calls stay named"
                 ),
                 "LLM-06/dead-param": (
                     "unread params of one function body; signature-fixed functions exempt"

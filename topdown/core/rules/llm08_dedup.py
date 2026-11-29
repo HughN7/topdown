@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
 from topdown.core.rules.rule_types import PlainBlockRule
@@ -9,6 +11,7 @@ from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
 MIN_LEAF_BODY_LINES = 6
+MIN_STATEMENTS = 6
 BRACE_ONLY = frozenset({"{", "}", "};"})
 STATEMENT_WRAPPERS = frozenset({"statements", "statement_list"})
 SEPARATOR_SHAPES = {"positional_separator": "/", "keyword_separator": "*"}
@@ -34,6 +37,19 @@ def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
         else:
             found.append(_duplicate(block.file_path, entry, first))
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L0] Hash Of A Function's Alpha-Renamed Shape; None Below The Statement Floor Or Without A Body
+def function_skeleton_hash(block: ParsedBlock, entry: FunctionEntry) -> str | None:
+    sig = extract_signature(entry.node, block.source_bytes, block.spec)
+    stmts = sig.body_stmts
+    wrapped = len(stmts) == 1 and stmts[0].type in STATEMENT_WRAPPERS
+    if (len(stmts[0].named_children) if wrapped else len(stmts)) < MIN_STATEMENTS:
+        return None
+    skeleton = normalize_leaf_skeleton(entry.node, block.source_bytes, block.spec, sig=sig)
+    if not skeleton:
+        return None
+    return hashlib.sha256(repr(skeleton).encode("utf-8")).hexdigest()
 
 
 # [L1] Count Substantive Body Lines (No Blanks, Comments, Braces, Docstring)
