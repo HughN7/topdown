@@ -399,8 +399,8 @@
    ]
   },
   {
-   "id": "canon03-ts-generic-argument-any-exempt",
-   "description": "CANON-03/escape-bag: TypeScript `any` used only as a generic type argument (IObservable<any>) is not an escape bag.",
+   "id": "canon03-ts-generic-argument-any-counts",
+   "description": "CANON-03/escape-bag: TypeScript `any` as a generic type argument (IObservable<any>) is an escape bag; the generic-argument exemption is reverted (P5).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/logging.ts": "export function setLogObservableFn(fn: (obs: IObservable<any>) => void): void {}\n"
@@ -411,9 +411,46 @@
       "--json",
       "."
      ],
-     "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/logging.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-swift-bare-any-counts",
+   "description": "CANON-03/escape-bag: a bare Swift `Any` parameter is an escape bag, as a TypeScript `any[]` is (P6).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/load.swift": "func load(payload: Any) {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/load.swift",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
     }
    ]
   },

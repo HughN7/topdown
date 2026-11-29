@@ -36,6 +36,16 @@ RUST_DYN_ANY_RETURNS_AND_DOWNCASTS = (
     "pub fn into_any(slot: Box<dyn Any>) -> Box<dyn Any> { slot }\n"
     "pub fn report(err: Box<dyn std::error::Error>) {}\n"
 )
+TS_GENERIC_ARGUMENT_ANY = "export function watch(obs: IObservable<any>): void {}\n"
+TS_GENERIC_ARGUMENT_UNKNOWN = "export function watch(obs: IObservable<unknown>): void {}\n"
+TS_PROMISE_ANY_RETURN = "export function load(): Promise<any> {\n  return fetch('/a');\n}\n"
+TS_NESTED_ARGUMENT_ANY = "export function table(rows: Map<string, Array<any>>): void {}\n"
+SWIFT_BARE_ANY_PARAM = "func load(payload: Any) {}\n"
+SWIFT_BARE_ANY_OBJECT_PARAM = "func watch(target: AnyObject) {}\n"
+SWIFT_ARRAY_OF_ANY = "func collect(items: [Any]) {}\n"
+SWIFT_GENERIC_ANY_OBJECT = "func pick(slot: Array<AnyObject>) {}\n"
+SWIFT_ANY_RETURN = "func make() -> Any {\n    return 1\n}\n"
+SWIFT_ANY_OBJECT_CONSTRAINT = "func store<T: AnyObject>(item: T) {}\n"
 
 
 # [L0] Escape-Bag Findings (CANON-03/escape-bag) Lines For One Source
@@ -71,6 +81,34 @@ class RustDynAnyTests(unittest.TestCase):
 
     def test_dyn_any_returns_downcast_accessors_and_other_traits_are_exempt(self) -> None:
         self.assertEqual(escape_lines(RUST_DYN_ANY_RETURNS_AND_DOWNCASTS, "src/slot.rs"), [])
+
+
+class TypeScriptErasureArgumentTests(unittest.TestCase):
+    """P5: `any` as a type argument flags (the generic-argument exemption is reverted)."""
+
+    def test_any_as_a_generic_type_argument_flags(self) -> None:
+        self.assertEqual(escape_lines(TS_GENERIC_ARGUMENT_ANY, "src/watch.ts"), [1])
+        self.assertEqual(escape_lines(TS_PROMISE_ANY_RETURN, "src/load.ts"), [1])
+        self.assertEqual(escape_lines(TS_NESTED_ARGUMENT_ANY, "src/table.ts"), [1])
+
+    def test_unknown_as_a_generic_type_argument_is_exempt(self) -> None:
+        self.assertEqual(escape_lines(TS_GENERIC_ARGUMENT_UNKNOWN, "src/watch.ts"), [])
+
+
+class SwiftErasureTests(unittest.TestCase):
+    """P6: bare Swift `Any` and `AnyObject` flag like the other languages' erasure."""
+
+    def test_bare_any_and_any_object_parameters_flag(self) -> None:
+        self.assertEqual(escape_lines(SWIFT_BARE_ANY_PARAM, "src/load.swift"), [1])
+        self.assertEqual(escape_lines(SWIFT_BARE_ANY_OBJECT_PARAM, "src/watch.swift"), [1])
+
+    def test_any_inside_an_array_or_generic_argument_flags(self) -> None:
+        self.assertEqual(escape_lines(SWIFT_ARRAY_OF_ANY, "src/collect.swift"), [1])
+        self.assertEqual(escape_lines(SWIFT_GENERIC_ANY_OBJECT, "src/pick.swift"), [1])
+
+    def test_any_return_flags_and_class_constraint_is_not_a_bag(self) -> None:
+        self.assertEqual(escape_lines(SWIFT_ANY_RETURN, "src/make.swift"), [1])
+        self.assertEqual(escape_lines(SWIFT_ANY_OBJECT_CONSTRAINT, "src/store.swift"), [])
 
 
 if __name__ == "__main__":

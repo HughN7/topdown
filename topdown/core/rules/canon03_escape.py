@@ -1,8 +1,11 @@
 """CANON-03/escape-bag: untyped map/wildcard types in function parameter and return annotations.
 
 Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any>`/
-`{ [k: string]: any }`, Go `any`/`interface{}`/`map[string]any`, Swift `[String: Any]`, Rust
-`dyn Any` in a parameter (`&dyn Any`, `Box<dyn Any>`). Allowed: `dict[str, object]`,
+`{ [k: string]: any }`, Go `any`/`interface{}`/`map[string]any`, Swift `Any`/`AnyObject` (bare,
+`[Any]`, `Array<Any>`, or the value of `[String: Any]`), Rust `dyn Any` in a parameter (`&dyn Any`,
+`Box<dyn Any>`). Erasure (`any`, `Any`, `interface{}`, `dyn Any`, `AnyObject`) flags wherever it
+sits in an annotation, including as a type argument (`Array<any>`, `Promise<any>`,
+`IObservable<any>`, `list[Any]`), in every language. Allowed: `dict[str, object]`,
 `TreeSitterNode`-style protocols, `unknown`, `Record<K, unknown>` and `{ [k: string]: unknown }`
 (T3a: `unknown` is the typed alternative). Only type erasure is an escape bag: a typed
 dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust
@@ -14,9 +17,8 @@ Signatures a supertype imposes (Swift `override` and conformance extensions, Rus
 TypeScript `implements` members, a name used as a value in its file; role IMPOSED_SIGNATURE) are
 not the author's to change, so they are not flagged. Free functions with `Any` still are.
 Exempt by shape: a printf-style variadic (`format string, args ...any`, `*args: Any`,
-`...args: any[]` after a `format` parameter); TypeScript `any` used only as a generic type argument
-(`IObservable<any>`); stdlib-mandated method names (Go `As(any)`, TypeScript `toJSON`, Swift
-`application(_:...)` in a class; role STDLIB_MANDATED_METHODS).
+`...args: any[]` after a `format` parameter); stdlib-mandated method names (Go `As(any)`,
+TypeScript `toJSON`, Swift `application(_:...)` in a class; role STDLIB_MANDATED_METHODS).
 """
 
 from __future__ import annotations
@@ -44,6 +46,8 @@ SPEC = RuleSpec("CANON-03", "escape-bag")
 # `Record<K, unknown>` and `{ [k: string]: unknown }` are the typed alternative (T3a): only an `any`
 # value erases a TS record or index signature.
 TS_ERASED_VALUES = frozenset({"any"})
+# Swift's erasing types: `Any` and `AnyObject` (tree-sitter-swift parses each as a type_identifier).
+SWIFT_ERASED_TYPES = frozenset({"Any", "AnyObject"})
 PY_BARE_MAPS = frozenset({"dict", "Dict"})
 # Rust downcast accessors (T3b): their `dyn Any` signatures are the point of the method.
 RUST_DOWNCAST_ACCESSORS = frozenset({"as_any", "as_any_mut", "into_any"})
@@ -204,10 +208,10 @@ def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return name in PY_BARE_MAPS and not is_base
 
 
-# [L2] TS: any, Record<K, any>, or an index signature valued any
+# [L2] TS: any (also as a type argument), Record<K, any>, or an index signature valued any
 def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "predefined_type":
-        return text_of(block, node) == "any" and not _is_type_argument(node)
+        return text_of(block, node) == "any"
     if node.type == "index_signature":
         value = node.child_by_field_name("type")
         return value is not None and text_of(block, value).lstrip(": ") in TS_ERASED_VALUES
@@ -221,11 +225,6 @@ def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return len(parts) == 2 and text_of(block, parts[1]) in TS_ERASED_VALUES
 
 
-# [L3] `any` As A Generic Type Argument (`IObservable<any>`) Is The Generic's Choice, Not A Bag
-def _is_type_argument(node: TreeSitterNode) -> bool:
-    return node.parent is not None and node.parent.type == "type_arguments"
-
-
 # [L2] Go: any, interface{}
 def _is_go_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "type_identifier":
@@ -233,11 +232,14 @@ def _is_go_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return node.type == "interface_type" and "".join(text_of(block, node).split()) == "interface{}"
 
 
-# [L2] Swift: [String: Any] dictionary types
+# [L2] Swift: Any or AnyObject as a type (bare, `[Any]`, `Array<Any>`), or the value of a
+# `[K: Any]` dictionary (the dictionary is the reported construct, as before)
 def _is_swift_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    if node.type != "dictionary_type" or not node.named_children:
-        return False
-    return text_of(block, node.named_children[-1]) in {"Any", "AnyObject"}
+    if node.type == "dictionary_type":
+        return bool(node.named_children) and (
+            text_of(block, node.named_children[-1]) in SWIFT_ERASED_TYPES
+        )
+    return node.type == "type_identifier" and text_of(block, node) in SWIFT_ERASED_TYPES
 
 
 # [L2] Rust: a `dyn Any` trait object (`&dyn Any`, `Box<dyn Any + Send>`, `Arc<dyn std::any::Any>`)

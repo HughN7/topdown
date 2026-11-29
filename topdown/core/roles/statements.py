@@ -8,6 +8,9 @@ Tables, all data (pure, no logic), keyed by the language spec name:
   (a block, a module, a switch case). Two consecutive statements that begin on one line are packed.
 - ``CONDITIONAL_STATEMENT``: if-like clauses whose body may sit on the condition's line
   (``if (x) return;``). Languages that require braces around every body list none.
+- ``ELSE_BRANCH``: the else branch node of an if-like clause. The branch is a clause of its own, so
+  a block it opens on the condition's line does not exempt the consequence (``if (f) g(); else {``
+  still packs ``g();``), and the branch is never an inline body itself.
 - ``JUMP_STATEMENT``: the jumps (return, break, continue, goto, throw) that make a single-jump
   inline guard. Such a body is not line-packing in any language.
 - ``MACRO_CALL`` / ``MACRO_BLOCK``: a call statement and the block that follows it on one line
@@ -271,6 +274,17 @@ CONDITIONAL_STATEMENT: dict[str, frozenset[str]] = {
     "javascript": _JS_CONDITIONALS,
     "c": _JS_CONDITIONALS,
     "zig": frozenset({"if_statement"}),
+}
+
+# The else branch of an if-like clause (tree-sitter names it else_clause in every grammar listed).
+# Zig's else is a child of its if_statement, so it is an inline-body candidate unless listed here.
+ELSE_BRANCH: dict[str, frozenset[str]] = {
+    "python": frozenset({"else_clause"}),
+    "typescript": frozenset({"else_clause"}),
+    "tsx": frozenset({"else_clause"}),
+    "javascript": frozenset({"else_clause"}),
+    "c": frozenset({"else_clause"}),
+    "zig": frozenset({"else_clause"}),
 }
 
 # Python has no throw statement; ``raise`` is its throw. Swift's control_transfer_statement covers
