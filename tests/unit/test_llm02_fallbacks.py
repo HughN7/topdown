@@ -527,7 +527,7 @@ class EmptyCatchIntentTests(unittest.TestCase):
             "  try {\n"
             "    JSON.parse('[');\n"
             "  } catch (error) {\n"
-            "    /* ignore: optional warm-up */\n"
+            "    /* ignore: optional cache warm-up */\n"
             "  }\n"
             "}\n"
         )
@@ -1194,6 +1194,51 @@ class DroppedEntityClosureTests(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(_lines(source, "src/lib.rs", "default-fallback"), [6])
+
+
+class SwiftSilentCatchTests(unittest.TestCase):
+    PATH = "Sources/App/E.swift"
+
+    def _swift(self, catch: str, body: str) -> str:
+        return (
+            "func work() throws {}\n"
+            "func run() {\n    do {\n        try work()\n"
+            f"    }} {catch} {{\n{body}    }}\n}}\n"
+        )
+
+    def test_three_word_comment_is_empty(self) -> None:
+        src = self._swift("catch", "        // ignore this error\n")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [5])
+
+    def test_four_word_intent_comment_is_exempt(self) -> None:
+        src = self._swift("catch", "        // cache miss is fine\n")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [])
+
+    def test_discarding_the_error_is_empty(self) -> None:
+        src = self._swift("catch", "        _ = error\n")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [5])
+
+    def test_nserror_binding_catches_everything(self) -> None:
+        src = self._swift("catch let failure as NSError", "")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [5])
+
+    def test_specific_error_type_still_exempt(self) -> None:
+        src = self._swift("catch let failure as DecodingError", "")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [])
+
+    def test_python_discard_is_empty(self) -> None:
+        src = (
+            "def load(path):\n    try:\n        return read(path)\n"
+            "    except Exception as exc:\n        _ = exc\n"
+        )
+        self.assertEqual(_lines(src, "src/load.py", "empty-catch"), [4])
+
+    def test_python_three_word_comment_is_empty(self) -> None:
+        src = (
+            "def load(path):\n    try:\n        return read(path)\n"
+            "    except Exception:\n        pass  # ignore this error\n"
+        )
+        self.assertEqual(_lines(src, "src/load.py", "empty-catch"), [4])
 
 
 if __name__ == "__main__":
