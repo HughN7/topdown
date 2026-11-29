@@ -84,23 +84,27 @@ def closure_of_params(node: TreeSitterNode) -> TreeSitterNode | None:
     return current if current is not None and current.type in CLOSURE_NODES else None
 
 
-# [L2] Whether A Closure Is Passed As An Argument To An Iterator Method (map, filter, forEach, ...)
+# [L1] Whether A Closure Is Passed As An Argument To An Iterator Method (map, filter, forEach, ...)
 def is_iterator_closure(closure: TreeSitterNode | None) -> bool:
     if closure is None or closure.type not in CLOSURE_NODES:
         return False
     return _receiving_method_name(closure) in ITERATOR_METHODS
 
 
-# [L3] Last Segment Of The Callee Of The Call That Directly Receives A Closure Argument
+# [L2] Last Segment Of The Callee Of The Call That Directly Receives A Closure Argument
 def _receiving_method_name(closure: TreeSitterNode) -> str | None:
     owner = closure.parent
     while owner is not None and owner.type in ARGUMENT_WRAPPERS:
         owner = owner.parent
     if owner is None or owner.type not in CALL_NODES:
         return None
-    callee = owner.child_by_field_name("function")
-    if callee is None:
-        callee = next(iter(owner.named_children), None)
+    callee = callee_node(owner)
     if callee is None:
         return None
     return (callee.text or b"").decode("utf-8", errors="replace").rsplit(".", 1)[-1].strip()
+
+
+# [L3] The Callee Expression Of A Call Node (its `function` field, else its first named child)
+def callee_node(call: TreeSitterNode) -> TreeSitterNode | None:
+    callee = call.child_by_field_name("function")
+    return callee if callee is not None else next(iter(call.named_children), None)
