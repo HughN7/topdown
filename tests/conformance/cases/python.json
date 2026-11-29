@@ -816,6 +816,34 @@
    ]
   },
   {
+   "id": "py-llm02-typed-default-warn",
+   "description": "LLM-02: `except Exception: return None` is a typed default (default-fallback warning, exit 0); a specific `except ValueError: return None` is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/err.py": "def load() -> object:\n    try:\n        return read()\n    except Exception:\n        return None\n\ndef check() -> object:\n    try:\n        return read()\n    except ValueError:\n        return None\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/err.py",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/default-fallback"
+     ]
+    }
+   ]
+  },
+  {
    "id": "py-llm02-narrow-except-ok",
    "description": "Legacy semantics: a narrow `except ValueError: pass` is NOT flagged (only bare/Exception/BaseException).",
    "files": {

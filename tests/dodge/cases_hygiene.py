@@ -10,6 +10,7 @@ BOUNDARY_TOML = '[boundaries]\npure_dirs = ["src/domain"]\nshell_dirs = ["src/sh
 EXHAUSTIVE_TOML = BOUNDARY_TOML + "exhaustive_dirs = true\n"
 IO_IMPORT = "CANON-02/io-import"
 CATCH = "LLM-02/empty-catch"
+DEFAULT = "LLM-02/default-fallback"
 NAME = "LLM-05/gaming-name"
 DEAD = "LLM-06/dead-private"
 BRANCH = "LLM-07/test-branching"
@@ -217,6 +218,41 @@ def catch_cases() -> list[Case]:
             "zig",
             "mod.zig",
             "pub fn run(task: fn () anyerror!void) void {\n    task() catch {};\n}\n",
+        ),
+        Case(
+            "catch-sentinel-gaming-typescript",
+            DEFAULT,
+            "typescript",
+            "mod.ts",
+            TRY_TS.format(body="{\n    return null;\n  }"),
+            "gaming",
+        ),
+        Case(
+            "catch-cleanup-plus-work-gaming-typescript",
+            CATCH,
+            "typescript",
+            "mod.ts",
+            "export async function run(dir: string): Promise<void> {\n"
+            "  try {\n    await rm(dir);\n    await task();\n  } catch {}\n}\n",
+            "gaming",
+        ),
+        Case(
+            "catch-typed-error-gaming-swift",
+            CATCH,
+            "swift",
+            "mod.swift",
+            "func run(task: () throws -> Void) {\n    do {\n        try task()\n"
+            "    } catch let error as Error {\n    }\n}\n",
+            "gaming",
+        ),
+        Case(
+            "catch-stoplist-before-gaming-typescript",
+            CATCH,
+            "typescript",
+            "mod.ts",
+            "export function run(task: () => void): void {\n  try {\n    task();\n  }\n"
+            "  // ignore\n  catch {}\n}\n",
+            "gaming",
         ),
     ]
 
