@@ -103,5 +103,19 @@ class CMathScopeTests(unittest.TestCase):
         self.assertEqual(single_pairs(source, "label.c"), [(2, "x")])
 
 
+class MathWordBoundaryTests(unittest.TestCase):
+    def test_word_that_only_starts_with_a_math_word_does_not_exempt(self) -> None:
+        for owner in ("pointer", "pointerTarget", "rectify", "colorless", "coordinator"):
+            with self.subTest(owner=owner):
+                source = f"def {owner}(name: str) -> int:\n    x = len(name)\n    return x\n"
+                self.assertEqual(single_pairs(source, "owner.py"), [(2, "x")])
+
+    def test_whole_math_word_exempts_in_camel_pascal_and_snake_case(self) -> None:
+        for owner in ("transformPoint", "point_cloud", "Vec3", "GLMatrix", "vector_norm"):
+            with self.subTest(owner=owner):
+                source = f"def {owner}(name: str) -> int:\n    x = len(name)\n    return x\n"
+                self.assertEqual(single_names(source, "owner.py"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

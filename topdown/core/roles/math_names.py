@@ -16,9 +16,42 @@ from topdown.core.roles.binding_scope import declared_text, declaring_node, node
 from topdown.core.ts_node import TreeSitterNode
 
 MATH_NAMES = frozenset({"x", "y", "z", "w", "u", "v"})
-# Name words that make a function or type math-shaped: whole words (Vec3, Mat4) and prefixes
-MATH_WORDS = frozenset({"vec", "mat"})
-MATH_PREFIXES = ("vector", "point", "matri", "coord", "pixel", "color", "rect", "size", "transform")
+# Name words that make a function or type math-shaped. A name word must equal one of these (or a
+# listed plural or inflection): `pointer` and `rectify` start with a math word but are not one.
+MATH_WORDS = frozenset(
+    {
+        "vec",
+        "mat",
+        "vector",
+        "vectors",
+        "point",
+        "points",
+        "matrix",
+        "matrices",
+        "matrixes",
+        "coord",
+        "coords",
+        "coordinate",
+        "coordinates",
+        "pixel",
+        "pixels",
+        "color",
+        "colors",
+        "colour",
+        "colours",
+        "rect",
+        "rects",
+        "rectangle",
+        "rectangles",
+        "size",
+        "sizes",
+        "transform",
+        "transforms",
+        "transformed",
+        "transformation",
+        "transformations",
+    }
+)
 # Camel and snake case words, with digits split off (`Vec3` -> Vec, 3; `GLMatrix` -> GL, Matrix)
 NAME_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 # A declared type that is one scalar, past its references, pointers and qualifiers (`*const f32`,
@@ -221,10 +254,6 @@ def _declarator_name(owner: TreeSitterNode) -> str:
     return node_text(current)
 
 
-# [L1] Whether A Name Has A Math Word: an exact word, or a word starting with a math prefix
+# [L1] Whether A Name Has A Math Word: one of its camel, Pascal or snake case words is in MATH_WORDS
 def _is_math_name(text: str) -> bool:
-    for word in NAME_WORD.findall(text):
-        lowered = word.lower()
-        if lowered in MATH_WORDS or lowered.startswith(MATH_PREFIXES):
-            return True
-    return False
+    return any(word.lower() in MATH_WORDS for word in NAME_WORD.findall(text))
