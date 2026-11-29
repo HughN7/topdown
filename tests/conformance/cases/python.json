@@ -495,7 +495,7 @@
    "description": "CANON-03/escape-bag (new): bare dict parameter/return.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/bag.py": "def load(payload: dict, mode: str) -> dict:\n    return payload\n"
+    "src/bag.py": "def load(payload: dict, mode: str) -> dict:\n    return dict(payload, mode=mode)\n"
    },
    "steps": [
     {
@@ -551,7 +551,7 @@
    "description": "dict[str, object] JSON envelopes are explicitly allowed by escape-bag.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/bag.py": "def load(payload: dict[str, object], mode: str) -> dict[str, object]:\n    return payload\n"
+    "src/bag.py": "def load(payload: dict[str, object], mode: str) -> dict[str, object]:\n    return dict(payload, mode=mode)\n"
    },
    "steps": [
     {

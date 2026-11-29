@@ -88,7 +88,7 @@
       "description": "CANON-03 contract role: a Python method overriding a same-named method of a base class declared in the same file takes the base's signature and is exempt.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "src/store.py": "from typing import Any\n\n\nclass Base:\n    def load(self, key: str) -> int:\n        return 1\n\n\nclass Impl(Base):\n    def load(self, key: Any) -> int:\n        return 2\n"
+        "src/store.py": "from typing import Any\n\n\nclass Base:\n    def load(self, key: str) -> int:\n        return len(key)\n\n\nclass Impl(Base):\n    def load(self, key: Any) -> int:\n        return 2\n"
       },
       "steps": [
         {

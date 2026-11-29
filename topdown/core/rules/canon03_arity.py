@@ -13,12 +13,12 @@ from topdown.core.config import TopdownConfig
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
-from topdown.core.rules.canon03_arity_count import ArityCount, counted_params
+from topdown.core.rules.canon03_arity_count import ArityCount, counted_params, parameter_names
 from topdown.core.rules.canon03_arity_exempt import is_exempt
 from topdown.core.rules.canon03_walk import Confidence, block_functions, violation_at
 from topdown.core.rules.rule_types import BlockRule
 
-__all__ = ["ArityCount", "counted_params"]
+__all__ = ["ArityCount", "counted_params", "parameter_names"]
 
 MAX_TOTAL = 6
 SPEC = RuleSpec("CANON-03", "arity")

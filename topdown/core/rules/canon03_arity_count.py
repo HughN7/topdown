@@ -10,12 +10,15 @@ from topdown.core.ir.zig_nodes import zig_is_type_parameter, zig_parameters
 from topdown.core.lang_adapters import LanguageAdapter
 from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.roles.arity_escape import CALLER_CONTEXT_PARAM
-from topdown.core.rules.canon03_walk import text_of
+from topdown.core.roles.callbacks import NAME_NODES
+from topdown.core.rules.canon03_walk import line_of, text_of
 from topdown.core.ts_node import TreeSitterNode
 
 MAX_AMBIENT_FREE = 2
 PY_KEYWORD_STARTERS = frozenset({"keyword_separator", "list_splat_pattern"})
 RECEIVER_NAMES = frozenset({"self", "cls", "this"})
+DECLARED_NAME_FIELDS = ("name", "pattern")
+SPLAT_PATTERNS = frozenset({"list_splat_pattern", "dictionary_splat_pattern"})
 NAME_PATTERN = re.compile(r"\s*(?:mut\s+|ref\s+)?([A-Za-z_]\w*)")
 CALLER_DEFAULT_PATTERN = re.compile(r"\s*=\s*(#\w+)")
 CALLER_DEFAULT_WINDOW = 64
@@ -35,6 +38,37 @@ def counted_params(
     params = _parameter_nodes(block, entry.node)
     kept = _kept_params(block, params, adapter.ambient_params)
     return _language_count(block, kept)
+
+
+# [L0] (Name, Line) Of Each Named Parameter; Swift Gives The Internal Name, Not The Label
+def parameter_names(block: ParsedBlock, fn_node: TreeSitterNode) -> tuple[tuple[str, int], ...]:
+    found: list[tuple[str, int]] = []
+    for param in _parameter_nodes(block, fn_node):
+        declared = _declared_name(param)
+        if declared is not None:
+            found.append((text_of(block, declared), line_of(declared)))
+    return tuple(found)
+
+
+# [L2] The Identifier A Parameter Declares: A Bare Name, Its `name`/`pattern` Field, Or A Splat's
+def _declared_name(param: TreeSitterNode) -> TreeSitterNode | None:
+    if param.type in NAME_NODES:
+        return param
+    for field_name in DECLARED_NAME_FIELDS:
+        declared = param.child_by_field_name(field_name)
+        if declared is not None and declared.type in NAME_NODES:
+            return declared
+    return _splat_name(param)
+
+
+# [L3] The Name Inside A Python `*args` / `**kwargs` Capture, Also Under A Typed Parameter
+def _splat_name(param: TreeSitterNode) -> TreeSitterNode | None:
+    for kid in param.named_children:
+        if kid.type in NAME_NODES:
+            return kid
+        if kid.type in SPLAT_PATTERNS:
+            return _splat_name(kid)
+    return None
 
 
 # [L1] Direct Parameter Nodes Of A Function (comments excluded)

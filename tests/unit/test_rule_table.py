@@ -58,6 +58,7 @@ WAVE7_CATEGORIES = frozenset(
         "CANON-01/type-target",
         "CANON-05/complex-comprehension",
         "CANON-07/edit-narration",
+        "LLM-06/dead-param",
     }
 )
 WAVE6_IDS = frozenset(
@@ -122,6 +123,7 @@ WARN_KEYS = frozenset(
         "LLM-03/single-char",
         "LLM-05/line-packing",
         "LLM-06/unlinked-todo",
+        "LLM-06/dead-param",
     }
 )
 
@@ -210,6 +212,9 @@ class RuleTableLevelTests(unittest.TestCase):
                 ),
                 "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
                 "CANON-07/edit-narration": "comments that narrate the edit",
+                "LLM-06/dead-param": (
+                    "unread params of one function body; signature-fixed functions exempt"
+                ),
             },
         )
         for row in RULE_TABLE:

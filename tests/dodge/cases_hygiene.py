@@ -15,6 +15,34 @@ NAME = "LLM-05/gaming-name"
 DEAD = "LLM-06/dead-private"
 BRANCH = "LLM-07/test-branching"
 DUPLICATE = "LLM-08/duplicate-leaf"
+PARAM = "LLM-06/dead-param"
+# (plain, gaming) per detector language; the gaming edit is a discard, which is not a read
+PARAM_SNIPPETS = {
+    "python": (
+        "def run(alpha, beta):\n    return alpha\n",
+        "def run(alpha, beta):\n    _ = beta\n    return alpha\n",
+    ),
+    "typescript": (
+        "export function run(alpha: number, beta: number): number {\n  return alpha;\n}\n",
+        "export function run(alpha: number, beta: number): number {\n  _ = beta;\n  return alpha;\n}\n",
+    ),
+    "tsx": (
+        "export function run(alpha: number, beta: number): number {\n  return alpha;\n}\n",
+        "export function run(alpha: number, beta: number): number {\n  _ = beta;\n  return alpha;\n}\n",
+    ),
+    "javascript": (
+        "export function run(alpha, beta) {\n  return alpha;\n}\n",
+        "export function run(alpha, beta) {\n  _ = beta;\n  return alpha;\n}\n",
+    ),
+    "rust": (
+        "pub fn run(alpha: i32, beta: i32) -> i32 {\n    alpha\n}\n",
+        "pub fn run(alpha: i32, beta: i32) -> i32 {\n    let _ = beta;\n    alpha\n}\n",
+    ),
+    "swift": (
+        "func run(alpha: Int, beta: Int) -> Int {\n    return alpha\n}\n",
+        "func run(alpha: Int, beta: Int) -> Int {\n    _ = beta\n    return alpha\n}\n",
+    ),
+}
 TRY_TS = "export function run(task: () => void): void {{\n  try {{\n    task();\n  }} catch (error) {body}\n}}\n"
 TRY_SWIFT = "func run(task: () throws -> Void) {{\n    do {{\n        try task()\n    }} catch {{\n{body}    }}\n}}\n"
 TRY_PY = "def run(task):\n    try:\n        task()\n    except Exception:\n{body}"
@@ -29,6 +57,18 @@ def hygiene_cases() -> list[Case]:
         *name_cases(),
         *debt_cases(),
         *duplicate_cases(),
+        *param_cases(),
+    ]
+
+
+# [L1] LLM-06/dead-param: an unread parameter, and a discard or bare-statement "use" that still fires
+def param_cases() -> list[Case]:
+    return [
+        Case(
+            f"dead-param-{kind}-{language}", PARAM, language, LANGUAGE_PATHS[language], source, kind
+        )
+        for language, pair in PARAM_SNIPPETS.items()
+        for kind, source in zip(("plain", "gaming"), pair)
     ]
 
 
