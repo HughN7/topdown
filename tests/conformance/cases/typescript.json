@@ -683,6 +683,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "ts-canon07-edit-narration",
+   "description": "CANON-07/edit-narration (warn) in TS: a comment narrating the edit is flagged; a why-comment inside the body is not.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/narrate.ts": "// now uses the cache\nexport function lookup(key: number): number {\n  // cache because the API is rate-limited\n  return key;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/narrate.ts",
+       "line": 1,
+       "rule": "CANON-07",
+       "category": "edit-narration"
+      }
+     ],
+     "rules_exact": [
+      "CANON-07/edit-narration"
+     ]
+    }
+   ]
   }
  ]
 }

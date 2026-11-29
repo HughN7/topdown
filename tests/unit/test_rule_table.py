@@ -52,13 +52,16 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-05/complexity",
     }
 )
-WAVE7_CATEGORIES = frozenset({"CANON-01/type-lines", "CANON-01/type-target"})
+WAVE7_CATEGORIES = frozenset(
+    {"CANON-01/type-lines", "CANON-01/type-target", "CANON-07/edit-narration"}
+)
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
         "CANON-02",
         "CANON-03",
         "CANON-05",
+        "CANON-07",
         "CANON-08",
         "LLM-02",
         "LLM-03",
@@ -102,6 +105,7 @@ WARN_KEYS = frozenset(
         "CANON-01/type-target",
         "CANON-03/state-candidate",
         "CANON-03/generic-depth",
+        "CANON-07/edit-narration",
         "CANON-05/complexity",
         "CANON-05/nested-fn",
         "CANON-05/nesting-depth",
@@ -199,6 +203,7 @@ class RuleTableLevelTests(unittest.TestCase):
                     "unused private functions in one file; Rust files with `mod x;` skipped"
                 ),
                 "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
+                "CANON-07/edit-narration": "comments that narrate the edit",
             },
         )
         for row in RULE_TABLE:
