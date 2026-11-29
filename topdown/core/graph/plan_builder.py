@@ -197,11 +197,11 @@ def _sort_key(row: Row, with_churn: bool) -> QueueSortKey:
 
 # [L2] Multi-File Cycle Entries (limited to groups touching the visible set)
 def _cycles_payload(tarjan: TarjanResult, visible: frozenset[str] | None) -> list[Row]:
-    return [
-        {"id": str(tarjan.cycle_ids[group[0]]), "files": sorted(group)}
-        for group in tarjan.sccs
-        if len(group) > 1 and (visible is None or any(member in visible for member in group))
-    ]
+    payload: list[Row] = []
+    for group in tarjan.sccs:
+        if len(group) > 1 and (visible is None or any(member in visible for member in group)):
+            payload.append({"id": str(tarjan.cycle_ids[group[0]]), "files": sorted(group)})
+    return payload
 
 
 # [L2] Aggregate Plan Summary

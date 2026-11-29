@@ -76,23 +76,26 @@ def _build_context(
 # [L3] Rust Crate Roots Inferred From Scanned lib.rs/main.rs Files
 def _inferred_rust_crates(paths: tuple[str, ...], files: frozenset[str]) -> set[str]:
     rust_dirs = [posixpath.dirname(path) for path in paths if path.lower().endswith(".rs")]
+    rust_ancestors: set[str] = set()
+    for directory in rust_dirs:
+        rust_ancestors.update(ancestors(directory))
     return {
         anc
-        for directory in rust_dirs
-        for anc in ancestors(directory)
+        for anc in rust_ancestors
         if posixpath.join(anc, "lib.rs") in files or posixpath.join(anc, "main.rs") in files
     }
 
 
 # [L3] `(owner_dir, owner/src/lib)` Pairs For Every `src/lib` Directory Holding A Scanned File
 def _svelte_lib_roots(paths: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
-    dirs = [path.split("/")[:-1] for path in paths]
-    roots = {
-        ("/".join(parts[:idx]), "/".join(parts[: idx + 2]))
-        for parts in dirs
-        for idx in range(len(parts) - 1)
-        if parts[idx : idx + 2] == ["src", "lib"]
-    }
+    roots: set[tuple[str, str]] = set()
+    for path in paths:
+        parts = path.split("/")[:-1]
+        roots.update(
+            ("/".join(parts[:idx]), "/".join(parts[: idx + 2]))
+            for idx in range(len(parts) - 1)
+            if parts[idx : idx + 2] == ["src", "lib"]
+        )
     return tuple(sorted(roots))
 
 

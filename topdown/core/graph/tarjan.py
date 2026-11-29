@@ -37,10 +37,9 @@ class _State:
 def compute_tarjan_sccs(nodes: tuple[str, ...], deps: Deps) -> TarjanResult:
     node_set = frozenset(nodes)
     ordered = tuple(sorted(nodes))
-    filtered = {
-        node: tuple(dep for dep in deps.get(node, ()) if dep in node_set and dep != node)
-        for node in ordered
-    }
+    filtered: dict[str, tuple[str, ...]] = {}
+    for node in ordered:
+        filtered[node] = tuple(dep for dep in deps.get(node, ()) if dep in node_set and dep != node)
     state = _State()
     for start in ordered:
         if start in state.indices:
@@ -97,19 +96,12 @@ def _visit(state: _State, node: str) -> None:
     state.calls.append(_Frame(node))
 
 
-# [L3] Assign Leaf-First Topological Phases To SCCs
+# [L2] Assign Leaf-First Topological Phases To SCCs
 def _assign_phases(sccs: list[tuple[str, ...]], deps: Deps) -> dict[str, int]:
-    node_to_scc = {member: idx for idx, group in enumerate(sccs) for member in group}
+    node_to_scc = _scc_index(sccs)
     scc_deps: dict[int, set[int]] = {idx: set() for idx in range(len(sccs))}
     rev_deps: dict[int, list[int]] = {idx: [] for idx in range(len(sccs))}
-    cross_edges = {
-        (idx, node_to_scc[dep])
-        for idx, group in enumerate(sccs)
-        for member in group
-        for dep in deps.get(member, ())
-        if node_to_scc[dep] != idx
-    }
-    for src, dep in cross_edges:
+    for src, dep in _cross_scc_edges(sccs, deps, node_to_scc):
         scc_deps[src].add(dep)
         rev_deps[dep].append(src)
     remaining = {idx: set(dep_set) for idx, dep_set in scc_deps.items()}
@@ -126,4 +118,35 @@ def _assign_phases(sccs: list[tuple[str, ...]], deps: Deps) -> dict[str, int]:
         for parent in newly:
             phase[parent] = 1 + max(phase[dep] for dep in scc_deps[parent])
         ready.extend(newly)
-    return {member: phase[idx] for idx, group in enumerate(sccs) for member in group}
+    return _phase_by_member(sccs, phase)
+
+
+# [L3] Index Of The SCC Each Member Node Belongs To
+def _scc_index(sccs: list[tuple[str, ...]]) -> dict[str, int]:
+    node_to_scc: dict[str, int] = {}
+    for idx, group in enumerate(sccs):
+        for member in group:
+            node_to_scc[member] = idx
+    return node_to_scc
+
+
+# [L3] Distinct (dependent SCC, depended-on SCC) Pairs For Every Dependency That Crosses SCCs
+def _cross_scc_edges(
+    sccs: list[tuple[str, ...]], deps: Deps, node_to_scc: dict[str, int]
+) -> set[tuple[int, int]]:
+    edges: set[tuple[int, int]] = set()
+    for idx, group in enumerate(sccs):
+        for member in group:
+            edges.update(
+                (idx, node_to_scc[dep]) for dep in deps.get(member, ()) if node_to_scc[dep] != idx
+            )
+    return edges
+
+
+# [L3] Each Member Node's Phase, Taken From The Phase Of Its SCC
+def _phase_by_member(sccs: list[tuple[str, ...]], phase: dict[int, int]) -> dict[str, int]:
+    member_phase: dict[str, int] = {}
+    for idx, group in enumerate(sccs):
+        for member in group:
+            member_phase[member] = phase[idx]
+    return member_phase
