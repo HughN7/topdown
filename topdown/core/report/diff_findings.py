@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from functools import partial
+from itertools import chain
 from typing import NamedTuple
 
-from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan, unit_spans
+from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan, symbol_for_line, unit_spans
 from topdown.core.models import ParsedBlock, ParsedFile, Violation
 
 Matcher = Callable[[Violation, Violation], bool]
@@ -18,6 +20,19 @@ ORDER_SUFFIX = re.compile(r"~\d+$")
 NAME_SPLIT = re.compile(r"::|[./#]")
 WHITESPACE = re.compile(r"\s+")
 NEWLINE = chr(10)
+# Length and complexity findings a fragmenting split can resolve (spec 11.7).
+SPLIT_SOURCE_KEYS = frozenset(
+    {
+        ("CANON-01", "fn-lines"),
+        ("CANON-01", "fn-target"),
+        ("CANON-05", "nesting-depth"),
+        ("CANON-05", "nesting-max"),
+        ("CANON-05", "complexity"),
+    }
+)
+FRAGMENT_KEYS = frozenset({("LLM-01", "trampoline"), ("LLM-01", "single-use-tiny")})
+LEVEL_RANK = {"warn": 0, "block": 1}
+INHERITED_SUFFIX = " (split off {callers} to resolve {key}; the cut must pay for itself)"
 
 
 class HookVerdict(NamedTuple):
@@ -151,3 +166,81 @@ def touched_findings(
 # [L3] Inclusive Line Intersection Of A Unit Span With Any Changed Hunk
 def _span_touched(span: UnitSpan, hunks: Sequence[Hunk]) -> bool:
     return any(span.start_line <= end and start <= span.end_line for start, end in hunks)
+
+
+# [L0] Fragmenting Splits Take The Highest HEAD Level Of The Length/Complexity Finding Replaced
+def inherit_split_levels(
+    new: Sequence[Violation],
+    head: Sequence[Violation],
+    *,
+    callers: Mapping[str, frozenset[str]],
+    head_symbols: frozenset[str],
+) -> tuple[Violation, ...]:
+    replaced = _split_sources_by_symbol(head)
+    return tuple(
+        _inherit_one(entry, callers=callers, head_symbols=head_symbols, replaced=replaced)
+        for entry in new
+    )
+
+
+# [L1] HEAD Length/Complexity Findings Grouped By The Unit Symbol They Belong To
+def _split_sources_by_symbol(head: Sequence[Violation]) -> dict[str, list[Violation]]:
+    grouped: dict[str, list[Violation]] = {}
+    for entry in head:
+        if (entry.rule, entry.category) in SPLIT_SOURCE_KEYS:
+            grouped.setdefault(entry.symbol, []).append(entry)
+    return grouped
+
+
+# [L1] A New Fragment Takes The Level And Suffix Of The HEAD Split Finding It Resolves
+def _inherit_one(
+    entry: Violation,
+    *,
+    callers: Mapping[str, frozenset[str]],
+    head_symbols: frozenset[str],
+    replaced: Mapping[str, list[Violation]],
+) -> Violation:
+    if (entry.rule, entry.category) not in FRAGMENT_KEYS or entry.symbol in head_symbols:
+        return entry
+    caller_symbols = callers.get(entry.symbol, frozenset())
+    driver = _driving_finding(caller_symbols, replaced)
+    if driver is None:
+        return entry
+    callers_text = ", ".join(f"'{symbol}'" for symbol in sorted(caller_symbols))
+    key = f"{driver.rule}/{driver.category}"
+    suffix = INHERITED_SUFFIX.format(callers=callers_text, key=key)
+    return replace(entry, level=driver.level, message=entry.message + suffix)
+
+
+# [L2] Highest-Level HEAD Split Finding Across The Callers; None Unless Every Caller Had One
+def _driving_finding(
+    caller_symbols: frozenset[str], replaced: Mapping[str, list[Violation]]
+) -> Violation | None:
+    if not caller_symbols or any(symbol not in replaced for symbol in caller_symbols):
+        return None
+    found = list(chain.from_iterable(replaced[symbol] for symbol in sorted(caller_symbols)))
+    return max(found, key=_level_rank)
+
+
+# [L3] Numeric Rank Of A Finding's Level, For Choosing The Highest
+def _level_rank(entry: Violation) -> int:
+    return LEVEL_RANK[entry.level]
+
+
+# [L0] Unit Symbol -> Symbols Of The Units That Call It, From Each Block's Local Call Graph
+def callers_by_symbol(parsed: ParsedFile) -> dict[str, frozenset[str]]:
+    callers: dict[str, set[str]] = {}
+    for block in parsed.blocks:
+        for callee, caller in _call_edges(block):
+            callers.setdefault(callee, set()).add(caller)
+    return {callee: frozenset(names) for callee, names in callers.items()}
+
+
+# [L1] (Callee Symbol, Caller Symbol) Pairs Of One Block's Local Call Graph, Units Found By Line
+def _call_edges(block: ParsedBlock) -> list[tuple[str, str]]:
+    spans = unit_spans(block)
+    edges: list[tuple[str, str]] = []
+    for source, targets in block.call_graph.items():
+        caller = symbol_for_line(spans, source[1])
+        edges.extend((symbol_for_line(spans, target[1]), caller) for target in targets)
+    return edges

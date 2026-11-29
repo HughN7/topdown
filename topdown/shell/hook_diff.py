@@ -14,6 +14,8 @@ from topdown.core.ir.unit_symbols import unit_spans
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.diff_findings import (
     HookVerdict,
+    callers_by_symbol,
+    inherit_split_levels,
     new_findings,
     touched_findings,
     unit_fingerprints,
@@ -81,6 +83,12 @@ def judge_edit(
     if config.hook.block_on == "touched":
         touched = _touched(target, parsed, gated, blob.rename_from)
         reported = _union_in_order(gated, reported, touched)
+    reported = inherit_split_levels(
+        reported,
+        head_found,
+        callers=callers_by_symbol(parsed),
+        head_symbols=frozenset(head_prints),
+    )
     return _verdict(reported, len(gated) - len(reported), ())
 
 
