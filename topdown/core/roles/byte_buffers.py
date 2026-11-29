@@ -30,11 +30,20 @@ BYTE_BUFFER_TYPES: frozenset[str] = frozenset(
         "bytearray",
     }
 )
+# C byte element spellings: a buffer only behind a pointer or an array (`uint8_t *p`, `char p[]`),
+# never as a scalar (a bare `u8 n` is a number, not a buffer)
+C_BYTE_ELEMENTS: frozenset[str] = frozenset({"u8", "uint8_t", "unsignedchar", "char"})
+# Zig fixed-size byte array (`[16]u8`); slices (`[]u8`) are listed in BYTE_BUFFER_TYPES
+FIXED_BYTE_ARRAY = re.compile(r"\[[^\]]*\]u8")
 _QUALIFIERS = re.compile(r"\b(?:const|mut)\b|[\s&*?!]")
 
 
-# [L3] Whether One Declared Type Text Spells A Byte Buffer (None Or Any Other Type: False)
-def is_byte_buffer_type(declared: str | None) -> bool:
+# [L3] Whether A Declared Type Spells A Byte Buffer (`indirect`: a pointer or array binding,
+# which makes a C byte element a buffer)
+def is_byte_buffer_type(declared: str | None, *, indirect: bool = False) -> bool:
     if declared is None:
         return False
-    return _QUALIFIERS.sub("", declared.lstrip(": ")).lower() in BYTE_BUFFER_TYPES
+    text = _QUALIFIERS.sub("", declared.lstrip(": ")).lower()
+    if text in BYTE_BUFFER_TYPES or FIXED_BYTE_ARRAY.fullmatch(text) is not None:
+        return True
+    return indirect and text in C_BYTE_ELEMENTS

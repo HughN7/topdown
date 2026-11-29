@@ -9,6 +9,8 @@ branches on a language for this.
 
 from __future__ import annotations
 
+import re
+
 from topdown.core.ts_node import TreeSitterNode
 
 _JS_SCOPE_OWNERS = frozenset(
@@ -69,6 +71,19 @@ VALUE_DECLARATION_TYPES = frozenset(
 )
 # Wrapper that Go puts around a declaration's value and name lists
 VALUE_LIST_TYPE = "expression_list"
+# Declarator wrappers between a binding and its declaration (C `*name`, `name[n]`, `name = value`)
+DECLARATOR_WRAPPERS = frozenset(
+    {"pointer_declarator", "array_declarator", "init_declarator", "parenthesized_declarator"}
+)
+INDIRECT_DECLARATORS = frozenset({"pointer_declarator", "array_declarator"})
+# A declared type's final identifier: an optional `mut`/`const` or C tag keyword, a qualifier path,
+# the name, and optional generic arguments (`IWaitUntilData<T>`)
+TYPE_WORD = re.compile(
+    r"[\s:&*?!]*(?:(?:mut|const|struct|union|enum)\s+)?(?:\w+(?:\.|::))*(\w+)\s*(?:<.*>)?[\s?!]*"
+)
+CAMEL_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|[0-9]+")
+# A TypeScript interface's `I` prefix (`IWaitUntilData`) is not part of its noun
+INTERFACE_PREFIX = re.compile(r"^I(?=[A-Z])")
 
 
 # [L1] The Nearest Enclosing Scope Owner Of A Node, Or None When It Is Module-Level
@@ -107,6 +122,54 @@ def bound_values(node: TreeSitterNode) -> list[TreeSitterNode]:
     for child in owner.named_children:
         values.extend(child.named_children if child.type == VALUE_LIST_TYPE else [child])
     return values
+
+
+# [L1] Whether A Binding Is A Pointer Or An Array: an indirect declarator wrapper sits above it
+def is_indirect_binding(node: TreeSitterNode) -> bool:
+    current = node.parent
+    while current is not None and current.type in DECLARATOR_WRAPPERS:
+        if current.type in INDIRECT_DECLARATORS:
+            return True
+        current = current.parent
+    return False
+
+
+# [L2] Declared Type Text Of A Binding: `type` field or `type_annotation` child of its declaring
+# node, else of the node around that
+def declared_text(node: TreeSitterNode) -> str | None:
+    owner = declaring_node(node)
+    grandparent = owner.parent if owner is not None else None
+    for kin in (owner, grandparent):
+        if kin is None:
+            continue
+        declared = kin.child_by_field_name("type")
+        if declared is None:
+            declared = next(
+                (child for child in kin.named_children if child.type == "type_annotation"), None
+            )
+        if declared is not None:
+            return node_text(declared)
+    return None
+
+
+# [L3] The Nearest Ancestor Of A Binding That Is Not A Declarator Wrapper (C `*data = v` sits in a
+# declaration two levels up)
+def declaring_node(node: TreeSitterNode) -> TreeSitterNode | None:
+    current = node.parent
+    while current is not None and current.type in DECLARATOR_WRAPPERS:
+        current = current.parent
+    return current
+
+
+# [L2] Lower-Cased Last Word Of A Type's Final Identifier (`http.Handler` -> handler, `struct
+# assoc_array_walk_result` -> result); constructed types must be capitalised (a constructor)
+def type_word(text: str | None, *, constructed: bool = False) -> str | None:
+    match = None if text is None else TYPE_WORD.fullmatch(text.strip())
+    if match is None or (constructed and not match.group(1)[:1].isupper()):
+        return None
+    noun = INTERFACE_PREFIX.sub("", match.group(1))
+    words = CAMEL_WORD.findall(noun)
+    return (words[-1] if words else noun).lower()
 
 
 # [L3] Source Text Of A Node ("" when absent)
