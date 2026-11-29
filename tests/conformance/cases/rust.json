@@ -2,6 +2,40 @@
  "suite": "rust",
  "cases": [
   {
+   "id": "rs-llm02-discarded-error-idioms",
+   "description": "LLM-02/discarded-error: a channel send and a Drop impl discard are idiomatic and exempt; a comment-backed discard is exempt; a plain write_all discard in an ordinary fn is flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lib.rs": "use std::sync::mpsc::Sender;\n\n// [L0] Entry\npub fn announce(tx: &Sender<u32>, file: &mut File) {\n    // the receiver hangs up during shutdown, so a lost send is expected\n    let _ = tx.send(1);\n    let _ = file.write_all(b\"data\");\n}\n\n// [L3] Leaf\npub fn save(file: &mut File) {\n    let _ = file.write_all(b\"end\");\n}\n\npub struct Guard {\n    file: File,\n}\n\nimpl Drop for Guard {\n    fn drop(&mut self) {\n        let _ = self.file.write_all(b\"bye\");\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/lib.rs",
+       "line": 7,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      },
+      {
+       "path": "src/lib.rs",
+       "line": 12,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/discarded-error"
+     ]
+    }
+   ]
+  },
+  {
    "id": "rs-clean",
    "description": "Well-formed tiered Rust module is clean.",
    "files": {
@@ -367,7 +401,7 @@
   },
   {
    "id": "rs-llm02-discarded-error",
-   "description": "LLM-02/discarded-error: let _ = on a channel send, .ok(); on a Result and an empty Err arm are flagged; a non-fallible guard and drop(..) are exempt.",
+   "description": "LLM-02/discarded-error: .ok(); on a Result and an empty Err arm are flagged; a channel send (task 0.31 H10), a non-fallible guard and drop(..) are exempt.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/lib.rs": "pub fn run(tx: Sender, text: &str, guard: Guard) {\n    let _ = tx.send(1);\n    text.parse::<i64>().ok();\n    match text.parse::<i64>() {\n        Err(_) => {}\n        Ok(_) => {}\n    }\n    let _ = guard;\n    drop(tx);\n}\n"
@@ -380,12 +414,6 @@
      ],
      "exit_code": 0,
      "violations": [
-      {
-       "path": "src/lib.rs",
-       "line": 2,
-       "rule": "LLM-02",
-       "category": "discarded-error"
-      },
       {
        "path": "src/lib.rs",
        "line": 3,

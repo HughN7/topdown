@@ -1146,7 +1146,8 @@ class DiscardedErrorTests(unittest.TestCase):
             "    drop(tx);\n"
             "}\n"
         )
-        self.assertEqual(_lines(source, "src/lib.rs", "discarded-error"), [2, 3, 5])
+        # Line 2 is a channel send whose Err means the receiver is gone (task 0.31 H10): exempt.
+        self.assertEqual(_lines(source, "src/lib.rs", "discarded-error"), [3, 5])
 
     def test_rust_test_paths_and_non_empty_err_arms_are_skipped(self) -> None:
         source = (

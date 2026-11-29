@@ -2,10 +2,29 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec
+from topdown.core.roles.discards import (
+    DEFER_NODES,
+    HANDLER_BLOCK_NODES,
+    HANDLER_NODES,
+    PAYLOAD_NODES,
+    RETURN_NODES,
+    TRAIT_IMPL_NODES,
+    callee_receiver_and_method,
+    is_channel_send,
+    is_cleanup_function,
+    is_cleanup_trait,
+    is_dropped_entity_call,
+    is_intent_comment,
+    is_metric_record,
+    is_nudge,
+    is_stream_method,
+    is_stream_write,
+    node_text,
+)
 from topdown.core.roles.fallbacks import (
     GO_DISCARD,
     GO_ERROR_TYPE,
@@ -54,6 +73,8 @@ def check_discarded_error(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
     if finder is None:
         return NO_OUTCOME
     skipped = _rust_test_lines(block) if block.spec.name == "rust" else frozenset()
+    candidates = [node for node in finder(block) if line_of(node) not in skipped]
+    intent_lines = _intent_lines(block) if candidates else frozenset()
     found = tuple(
         violation_at(
             block,
@@ -62,8 +83,8 @@ def check_discarded_error(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
             message=DISCARD_MESSAGE,
             confidence="review-candidate",
         )
-        for node in finder(block)
-        if line_of(node) not in skipped
+        for node in candidates
+        if not _is_idiomatic_discard(block, node, intent_lines)
     )
     return RuleOutcome(found, frozenset())
 
@@ -229,3 +250,134 @@ def _zig_discards(block: ParsedBlock) -> list[TreeSitterNode]:
         if handler.type == ZIG_DISCARD.empty_block_node and not handler.named_children:
             found.append(node)
     return found
+
+
+# [L1] Whether A Discard Is Idiomatic: its failure is intended, so dropping it loses nothing
+def _is_idiomatic_discard(
+    block: ParsedBlock, node: TreeSitterNode, intent_lines: frozenset[int]
+) -> bool:
+    if _covered_by_intent(line_of(node), intent_lines):
+        return True
+    if _in_cleanup_scope(block, node) or _in_returning_handler(block, node):
+        return True
+    return _is_idiomatic_call(block, node)
+
+
+# [L2] Whether The Call A Discard Throws Away Is A Channel Send, Metric Record, Dropped-Entity
+# `.ok()`, Nudge, Or Stream Write Whose Failure Is Not A Lost Result
+def _is_idiomatic_call(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    call, ok_form = _discarded_call(block, node)
+    if call is None or call.type != "call_expression":
+        return False
+    language = block.spec.name
+    receiver, method = callee_receiver_and_method(call, language)
+    receiver_text = node_text(receiver)
+    if is_channel_send(method, language) or is_dropped_entity_call(method, language, ok_form):
+        return True
+    if is_metric_record(method, receiver_text, language) or is_nudge(method, language):
+        return True
+    if not is_stream_method(method, language):
+        return False
+    function = next(
+        (ancestor for ancestor in _ancestors(node) if ancestor.type in block.spec.function_nodes),
+        None,
+    )
+    function_text = text_of(block, function) if function is not None else ""
+    return is_stream_write(method, receiver_text, function_text, language)
+
+
+# [L3] The Call A Discard Throws Away, And Whether It Sits Under A Rust `.ok()` (Err dropped)
+def _discarded_call(block: ParsedBlock, node: TreeSitterNode) -> tuple[TreeSitterNode | None, bool]:
+    if node.type == "expression_statement":
+        ok_call = next(iter(code_children(block, node)), None)
+        callee = ok_call.child_by_field_name("function") if ok_call is not None else None
+        return (callee.child_by_field_name("value") if callee is not None else None), True
+    if node.type in RUST_DISCARD.statement_nodes:
+        return node.child_by_field_name("value"), False
+    if node.type in GO_DISCARD.statement_nodes:
+        right = node.child_by_field_name("right")
+        return next(iter(right.named_children), None) if right is not None else None, False
+    if node.type in ZIG_DISCARD.catch_nodes:
+        return next(iter(node.children), None), False
+    return None, False
+
+
+# [L2] Whether A Discard Sits In Teardown: a defer or errdefer body, a `Drop` impl, or a function
+# named drop, deinit, cleanup, shutdown or close. No caller can act on a failure while releasing.
+def _in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    language = block.spec.name
+    defer_types = DEFER_NODES.get(language, frozenset())
+    impl_types = TRAIT_IMPL_NODES.get(language, frozenset())
+    function: TreeSitterNode | None = None
+    for ancestor in _ancestors(node):
+        if ancestor.type in defer_types:
+            return True
+        if ancestor.type in impl_types and is_cleanup_trait(_named_text(block, ancestor, "trait")):
+            return True
+        if function is None and ancestor.type in block.spec.function_nodes:
+            function = ancestor
+    return function is not None and is_cleanup_function(_named_text(block, function, "name"))
+
+
+# [L2] Whether A Zig Discard Sits In A Catch Handler That Returns Its Own Payload, Ahead Of The
+# Return. A secondary failure lost there never reaches the caller, which gets the primary error.
+def _in_returning_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    language = block.spec.name
+    handler_types = HANDLER_NODES.get(language, frozenset())
+    block_type = HANDLER_BLOCK_NODES.get(language)
+    for ancestor in _ancestors(node):
+        catch = ancestor.parent
+        if ancestor.type != block_type or catch is None or catch.type not in handler_types:
+            continue
+        if _returns_payload(block, catch, ancestor):
+            return True
+    return False
+
+
+# [L3] Whether A Catch Handler's Last Statement Returns The Handler's Own Payload (`return err;`)
+def _returns_payload(
+    block: ParsedBlock, catch: TreeSitterNode, catch_block: TreeSitterNode
+) -> bool:
+    language = block.spec.name
+    payload = next(
+        (kid for kid in catch.named_children if kid.type == PAYLOAD_NODES.get(language)), None
+    )
+    statements = catch_block.named_children
+    if payload is None or not statements:
+        return False
+    last = statements[-1]
+    if last.type == "expression_statement" and len(last.named_children) == 1:
+        last = last.named_children[0]
+    name = text_of(block, payload).strip("|").strip()
+    return (
+        last.type == RETURN_NODES.get(language)
+        and text_of(block, last).rstrip(";").strip() == f"return {name}"
+    )
+
+
+# [L1] Lines Holding A Comment That States Intent (the R10b wording and stoplist)
+def _intent_lines(block: ParsedBlock) -> frozenset[int]:
+    return frozenset(
+        line_of(kid)
+        for kid in iter_nodes(block.root_node)
+        if kid.type in block.spec.comment_nodes and is_intent_comment(text_of(block, kid))
+    )
+
+
+# [L2] Whether A Discard's Line, Or The Line Before It, Carries An Intent Comment
+def _covered_by_intent(line: int, intent_lines: frozenset[int]) -> bool:
+    return line in intent_lines or line - 1 in intent_lines
+
+
+# [L3] Ancestors Of A Node, Nearest First
+def _ancestors(node: TreeSitterNode) -> Iterator[TreeSitterNode]:
+    current = node.parent
+    while current is not None:
+        yield current
+        current = current.parent
+
+
+# [L3] Source Text Of A Named Field Child, Or Empty When The Field Is Absent
+def _named_text(block: ParsedBlock, node: TreeSitterNode, field: str) -> str:
+    child = node.child_by_field_name(field)
+    return text_of(block, child) if child is not None else ""
