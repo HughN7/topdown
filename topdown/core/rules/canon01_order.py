@@ -1,4 +1,5 @@
-"""CANON-01/order: newspaper order (callers above callees) within each ordering domain.
+"""CANON-01/order: one direction per project (order = "callers-first" default, or
+"callees-first") within each ordering domain.
 
 A domain is the free functions of a file, or one type's members: a Python/TS/JS class body, a
 Swift type plus its same-file extensions, or every inherent Rust `impl` block of one type.
@@ -15,6 +16,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
+from topdown.core.config_order import OrderDirection
 from topdown.core.ir.zig_nodes import zig_container_name
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
@@ -69,7 +71,26 @@ class OrderDomain(NamedTuple):
     members: tuple[FunctionEntry, ...]
 
 
-# [L0] CANON-01/order violations across every domain, message unchanged from the flat rule
+class OrderFrame(NamedTuple):
+    """One ordering domain's member start lines, and the project's order direction."""
+
+    lines: dict[FnKey, int]
+    direction: OrderDirection
+
+
+ORDER_MESSAGES: dict[OrderDirection, str] = {
+    "callers-first": (
+        "'{name}' calls '{callee}' defined above it (line {line}) "
+        "-> move '{callee}' below '{name}' for top-down order."
+    ),
+    "callees-first": (
+        "'{name}' calls '{callee}' defined below it (line {line}) "
+        "-> move '{callee}' above '{name}' for callees-first order."
+    ),
+}
+
+
+# [L0] CANON-01/order violations across every domain, in the project's order direction
 def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     found: list[Violation] = []
     test_file = is_test_path(block.file_path, config)
@@ -78,9 +99,14 @@ def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violatio
             continue
         edges = _drop_cycle_edges(member_call_edges(block, domain))
         lines = {(entry.name, entry.start_line): entry.start_line for entry in domain.members}
+        frame = OrderFrame(lines, config.order)
         for entry in domain.members:
-            found.extend(_late_callees(block, entry, edges, lines))
-            found.extend(missing_prototype_violations(block, entry, edges, lines))
+            found.extend(_late_callees(block, entry, edges, frame))
+            found.extend(
+                missing_prototype_violations(block, entry, edges, frame.lines)
+                if frame.direction == "callers-first"
+                else []
+            )
     return found
 
 
@@ -184,16 +210,23 @@ def _reference_names(node: TreeSitterNode, language: str) -> tuple[set[str], set
     return called, read
 
 
-# [L2] One Function's Callees That Sit Above It In The File; Same-Name Overloads Are One Unit
+# [L2] One Function's Callees On The Wrong Side For The Order Direction; Overloads Are One Unit
 def _late_callees(
-    block: ParsedBlock, entry: FunctionEntry, edges: CallGraph, lines: dict[FnKey, int]
+    block: ParsedBlock, entry: FunctionEntry, edges: CallGraph, frame: OrderFrame
 ) -> list[Violation]:
     key: FnKey = (entry.name, entry.start_line)
     return [
-        _order_violation(block.file_path, entry.name, entry.start_line, callee=callee, lines=lines)
+        _order_violation(block.file_path, entry.name, entry.start_line, callee=callee, frame=frame)
         for callee in sorted(edges.get(key, set()))
-        if callee != key and callee[0] != entry.name and lines[callee] < entry.start_line
+        if callee != key and callee[0] != entry.name and _is_late(frame, callee, entry.start_line)
     ]
+
+
+# [L3] Whether A Callee Is Above Its Caller (Callers-First) Or Below It (Callees-First)
+def _is_late(frame: OrderFrame, callee: FnKey, caller_line: int) -> bool:
+    if frame.direction == "callers-first":
+        return frame.lines[callee] < caller_line
+    return frame.lines[callee] > caller_line
 
 
 # [L3] Nearest Enclosing Type-Like Node Of A Member
@@ -227,13 +260,12 @@ def _owner_name(source_bytes: bytes, owner: TreeSitterNode) -> str | None:
     return text.split("<", 1)[0].strip()
 
 
-# [L3] Message For A Callee Defined Above Its Caller
+# [L3] Message For A Callee On The Wrong Side Of Its Caller In The Project's Order Direction
 def _order_violation(
-    path: str, name: str, line: int, *, callee: FnKey, lines: dict[FnKey, int]
+    path: str, name: str, line: int, *, callee: FnKey, frame: OrderFrame
 ) -> Violation:
-    message = (
-        f"'{name}' calls '{callee[0]}' defined above it (line {lines[callee]}) "
-        f"-> move '{callee[0]}' below '{name}' for top-down order."
+    message = ORDER_MESSAGES[frame.direction].format(
+        name=name, callee=callee[0], line=frame.lines[callee]
     )
     return Violation(path, line, "CANON-01", message, "order")
 

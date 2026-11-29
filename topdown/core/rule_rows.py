@@ -18,7 +18,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/order",
         "block",
         "checked",
-        "Function calls a callee defined above it (newspaper order).",
+        "Callee on the wrong side of its caller for the project's order direction "
+        "(callers-first by default).",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
