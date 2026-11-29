@@ -81,6 +81,11 @@ def check_single_use_tiny(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
+# [L0] Single-Use-Tiny Shape As A Predicate (Balance F Share; Same Detection, No Rule Dedupe)
+def is_single_use_tiny(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    return _single_use_caller(block, entry) is not None
+
+
 # [L1] The Forwarding Call Of A Trampoline, Or None When The Function Is Not One
 def _trampoline_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode | None:
     if _is_decorated(block, entry) or _is_imposed(block, entry):

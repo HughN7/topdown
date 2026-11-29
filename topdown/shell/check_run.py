@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
 
 import typer
 
 from topdown.core.models import ParsedFile, Violation
+from topdown.core.report.balance import balance_of, merge_tallies, tally_balance
 from topdown.core.report.baseline import BaselineCounts
 from topdown.core.report.coverage import CoverageStats
-from topdown.core.report.receipt import format_verification_receipt
+from topdown.core.report.receipt import ReceiptStats, format_verification_receipt
 from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.shell import check_output, plan_run, runner
 from topdown.shell.check_baseline import baseline_base, rebase_paths, unsuppressed_positions
@@ -133,9 +135,7 @@ def _report(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
 ) -> int:
     if options.receipt:
-        stats = check_output.receipt_stats(
-            sessions, changed_ref=options.changed_ref, suppressed=findings.suppressed
-        )
+        stats = _receipt_stats(options, sessions, findings)
         typer.echo(format_verification_receipt(stats, findings.violations))
     else:
         check_output.emit_violations(
@@ -148,6 +148,17 @@ def _report(
             roots=findings.roots,
         )
     return EXIT_VIOLATIONS if has_blocking(findings.violations) else EXIT_OK
+
+
+# [L3] Receipt Stats Plus The Balance Metric, Pooled Over Every Group (Each Group Keeps Its Bands)
+def _receipt_stats(
+    options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
+) -> ReceiptStats:
+    stats = check_output.receipt_stats(
+        sessions, changed_ref=options.changed_ref, suppressed=findings.suppressed
+    )
+    tally = merge_tallies(tally_balance(session.parsed, session.config) for session in sessions)
+    return replace(stats, balance=balance_of(tally))
 
 
 # [L3] Coverage Summed Over Every Group's Targets
