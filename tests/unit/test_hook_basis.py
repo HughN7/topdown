@@ -17,6 +17,7 @@ from topdown.shell.trust import write_trust
 T = "require_tier_tags = false\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
 TERNARY = "nested-ternary"
+OFF = '[rules]\n"CANON-05" = "off"\n'
 
 
 class HookBasisTests(GitRepoCase):
@@ -114,3 +115,28 @@ class HookBasisTests(GitRepoCase):
         self.assertIsNone(basis.base.ref)
         self.assertNotEqual(basis.base.notice, "")
         self.assertEqual(basis.origin, "defaults")
+
+    def test_hash_mismatch_means_no_base(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", NESTED)
+        self.commit_all()
+        record, _ = write_trust(self.root)
+        trust = self.root / ".topdown" / "trust.toml"
+        text = trust.read_text(encoding="utf-8")
+        trust.write_text(text.replace(record.config_hash, "0" * 64), encoding="utf-8")
+        basis = basis_for(self.root / "a.py", self._disk())
+        self.assertIsNone(basis.base.ref)
+        self.assertNotEqual(basis.base.notice, "")
+
+    def test_amended_trust_commit_never_falls_back_to_head(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", NESTED)
+        self.commit_all()
+        write_trust(self.root)
+        self.write("topdown.toml", T + OFF)
+        self.git("add", "topdown.toml", "a.py")
+        self.git("commit", "-q", "--amend", "-m", "base")
+        basis = basis_for(self.root / "a.py", self._disk())
+        self.assertIsNone(basis.base.ref)
+        self.assertEqual(basis.origin, "trust")
+        self.assertEqual([e.level for e in self._found("a.py")], ["block"])

@@ -61,8 +61,10 @@ def basis_for(target: Path, disk: TopdownConfig) -> HookBasis:
 def _base_ref(probe: Path) -> BaseRef:
     record = root_trust(probe)
     base = resolve_base_ref(probe, record.commit if record else None)
-    if record is not None or base.source in ("remote", "none"):
+    if base.source in ("remote", "none"):
         return base
+    if record is not None:  # a trust point exists but is unreachable: never the agent's HEAD
+        return base if base.source == "trust" else BaseRef(None, "trust", "", base.notice)
     git_top = git_root_of(probe_dir_of(probe))
     if git_top is not None and (git_top / TRUST_DIR / TRUST_NAME).exists():
         return BaseRef(None, "trust", "", TRUST_UNREADABLE_NOTICE)
