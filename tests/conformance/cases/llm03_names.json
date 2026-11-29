@@ -86,6 +86,70 @@
           ]
         }
       ]
+    },
+    {
+      "id": "c-llm03-role-exemptions",
+      "description": "LLM-03/vague-name: `struct assoc_array_walk_result result` (type word) and the `void *data` of an address-taken callback and its helper are exempt; the `void *data` of a plain function and `int result = 0` stay flagged.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/handle.c": "#include <stdint.h>\n\nstatic int helper(void *data, unsigned int flags);\n\nstatic int walk(const struct assoc_array *array) {\n\tstruct assoc_array_walk_result result;\n\t(void)result;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\treturn 0;\n}\n\nstatic void handle(struct implicit_conversion_data *data) {\n\t(void)data;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\treturn 0;\n}\n\nstatic int run_cb(void *data, unsigned int flags)\n{\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\treturn helper(data, flags);\n}\n\nstatic int helper(void *data, unsigned int flags)\n{\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\treturn (int)flags;\n}\n\nstatic int plain(void *data)\n{\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\treturn 0;\n}\n\nstatic void install(void)\n{\n\tregister_cb(run_cb, 0);\n}\n\nstatic int tally(void) {\n\tint result = 0;\n\t(void)result;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\t(void)0;\n\treturn 0;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/handle.c",
+              "line": 90,
+              "rule": "LLM-03",
+              "category": "vague-name"
+            },
+            {
+              "path": "src/handle.c",
+              "line": 117,
+              "rule": "LLM-03",
+              "category": "vague-name"
+            }
+          ],
+          "violation_count": 2,
+          "rules_exact": [
+            "LLM-03/vague-name"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "typescript-llm03-role-exemptions",
+      "description": "LLM-03/vague-name: `data: IWaitUntilData<T>` (interface noun) and `const item = this._items[index]` in a C-style loop are exempt; `data: Config` stays flagged.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/strip.ts": "export function fire(data: IWaitUntilData<T>): void {\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n  draw(0);\n}\n\nexport class Strip {\n  render(start: number): void {\n    for (let index = start; index < this._items.length; index++) {\n      const item = this._items[index];\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n      draw(item);\n    }\n  }\n}\n\nexport function load(data: Config): void {\n  draw(data);\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n    void 0;\n  draw(0);\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/strip.ts",
+              "line": 46,
+              "rule": "LLM-03",
+              "category": "vague-name"
+            }
+          ],
+          "violation_count": 1,
+          "rules_exact": [
+            "LLM-03/vague-name"
+          ]
+        }
+      ]
     }
   ]
 }
