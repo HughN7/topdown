@@ -12,7 +12,7 @@ from pathlib import Path
 
 import typer
 
-from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec
+from topdown.core.models import ParsedFile, RuleSpec
 from topdown.core.report.fieldstats import FieldStats, RuleStats, compute_field_stats
 from topdown.core.report.receipt import count_waivers
 from topdown.core.report.triage import parse_triage_lines
@@ -20,6 +20,7 @@ from topdown.core.rule_levels import RuleValue, rule_level
 from topdown.shell import runner
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK
 from topdown.shell.event_log import LOG_DIR, read_events
+from topdown.shell.init_scan import block_code_lines
 from topdown.shell.triage_cmd import TRIAGE_FILE
 
 CODE_LINES_PER_KLOC = 1000
@@ -134,7 +135,7 @@ def _scanned_files(sessions: Sequence[runner.ScanSession]) -> tuple[ParsedFile, 
 # [L2] Code Kloc Of The Scanned Files (Zero Without Files, So Per-kloc Rates Stay Finite)
 def _kloc(files: Sequence[ParsedFile]) -> float:
     blocks = chain.from_iterable(parsed.blocks for parsed in files)
-    return sum(_block_code_lines(block) for block in blocks) / CODE_LINES_PER_KLOC
+    return sum(block_code_lines(block) for block in blocks) / CODE_LINES_PER_KLOC
 
 
 # [L2] Effective Level Of Every Key With A [rules] Value Or A Finding (Table Default When Unset)
@@ -142,15 +143,6 @@ def _effective_levels(
     overrides: Mapping[str, RuleValue], scan_counts: Mapping[str, int]
 ) -> dict[str, str]:
     return {key: _level_of(key, overrides) for key in {*overrides, *scan_counts}}
-
-
-# [L3] Non-blank, Non-comment Lines Of One Block (The Same Count The init Manifest Uses)
-def _block_code_lines(block: ParsedBlock) -> int:
-    return sum(
-        1
-        for line_no, text in enumerate(block.raw_lines, start=1)
-        if line_no not in block.comment_lines and text.strip()
-    )
 
 
 # [L3] One Key's Effective Level; rule_level takes RULE and category apart, so split the key

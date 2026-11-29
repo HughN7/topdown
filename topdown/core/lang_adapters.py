@@ -85,8 +85,6 @@ ADAPTERS: dict[str, LanguageAdapter] = {
             "random.*",
             "uuid.uuid4",
             "logging.*",
-            "__import__",
-            "importlib.import_module",
         ),
         entry_statement_nodes=frozenset(
             {

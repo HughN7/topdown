@@ -109,11 +109,10 @@ class IoCallTests(unittest.TestCase):
         self.assertEqual(io_findings(source, "src/domain/calc.go"), [(6, "http.Get")])
 
     def test_dynamic_imports_flagged(self) -> None:
-        python = "import importlib\n\n\ndef load(name):\n    return importlib.import_module(name)\n"
+        # Python dynamic imports are policed by CANON-02/io-import, not as io calls.
+        python = "import importlib\n\n\ndef load(name):\n    return importlib.import_module(name) or __import__(name)\n"
         typescript = "export function load(name: string) {\n  return import(name);\n}\n"
-        self.assertEqual(
-            io_findings(python, "src/domain/calc.py"), [(5, "importlib.import_module")]
-        )
+        self.assertEqual(io_findings(python, "src/domain/calc.py"), [])
         self.assertEqual(io_findings(typescript, "src/domain/calc.ts"), [(2, "import")])
 
     def test_waiver_with_reason_suppresses(self) -> None:

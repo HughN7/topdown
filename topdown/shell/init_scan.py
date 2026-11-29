@@ -168,11 +168,11 @@ def test_dirs_of(test_paths: Sequence[str]) -> tuple[str, ...]:
 
 # [L2] Non-Blank, Non-Comment Lines Across One Parsed File's Blocks
 def _code_lines_of(parsed: ParsedFile) -> int:
-    return sum(_block_code_lines(block) for block in parsed.blocks)
+    return sum(block_code_lines(block) for block in parsed.blocks)
 
 
 # [L3] Non-Blank, Non-Comment Lines Of One Parsed Block
-def _block_code_lines(block: ParsedBlock) -> int:
+def block_code_lines(block: ParsedBlock) -> int:
     return sum(
         1
         for line_no, text in enumerate(block.raw_lines, start=1)

@@ -1180,7 +1180,7 @@ class TestCheckPython(unittest.TestCase):
             "def "
             "dispatch_event(channel: "
             "str, event_name: str, payload_json: str, timeout_ms: int, retry_ms: int) -> int:\n"
-            "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms + retry_ms\n"
+            "    return len(channel + event_name + payload_json) + timeout_ms + retry_ms\n"
         )
         arity_pos_viols = check_python.check_source(arity_pos_src, "arity_pos.py")
         self.assertEqual(
@@ -1285,7 +1285,8 @@ class TestCheckPython(unittest.TestCase):
             "fifth: int) -> int:\n"
             "    is_loading = True\n"
             "    has_error = False\n"
-            "    return (first + second + third + fourth + fifth) if (is_loading or has_error) else 0\n"
+            "    total = first + second + third + fourth + fifth\n"
+            "    return total if (is_loading or has_error) else 0\n"
         )
         self.assertEqual(
             [
