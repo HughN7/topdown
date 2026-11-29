@@ -1,0 +1,139 @@
+"""Pins for the pure HEAD-diff layer: symbol and fingerprint identity, touched hunks (spec 11.1)."""
+
+from __future__ import annotations
+
+import ast
+import unittest
+from pathlib import Path
+
+from topdown.core.ir.unit_symbols import UnitSpan
+from topdown.core.models import Violation
+from topdown.core.report import diff_findings
+
+
+def finding(
+    rule: str,
+    symbol: str,
+    *,
+    category: str | None = "fn-lines",
+    line: int = 1,
+    message: str = "Function is too long.",
+) -> Violation:
+    return Violation("pkg/a.py", line, rule, message, category, symbol=symbol)
+
+
+class PreExistingTests(unittest.TestCase):
+    def test_same_symbol_preexisting(self) -> None:
+        head = [finding("CANON-01", "run")]
+        current = [finding("CANON-01", "run", line=7)]
+        self.assertEqual(
+            diff_findings.new_findings(current, head, current_prints={}, head_prints={}), ()
+        )
+
+    def test_message_change_still_preexisting(self) -> None:
+        head = [finding("CANON-01", "run", message="Function has 17 lines.")]
+        current = [finding("CANON-01", "run", message="Function has 18 lines.")]
+        self.assertEqual(
+            diff_findings.new_findings(current, head, current_prints={}, head_prints={}), ()
+        )
+
+    def test_rename_preexisting_by_fingerprint(self) -> None:
+        head = [finding("CANON-01", "old")]
+        current = [finding("CANON-01", "new")]
+        self.assertEqual(
+            diff_findings.new_findings(
+                current,
+                head,
+                current_prints={"new": "body-fp"},
+                head_prints={"old": "body-fp"},
+            ),
+            (),
+        )
+
+    def test_split_creates_new(self) -> None:
+        head = [finding("CANON-01", "f")]
+        current = [finding("CANON-01", "f_a"), finding("CANON-01", "f_b")]
+        self.assertEqual(
+            diff_findings.new_findings(
+                current,
+                head,
+                current_prints={"f_a": "fp-a", "f_b": "fp-b"},
+                head_prints={"f": "fp-f"},
+            ),
+            tuple(current),
+        )
+
+    def test_multiset(self) -> None:
+        head = [finding("LLM-03", "run")]
+        current = [finding("LLM-03", "run", line=3), finding("LLM-03", "run", line=9)]
+        result = diff_findings.new_findings(current, head, current_prints={}, head_prints={})
+        self.assertEqual(result, (current[1],))
+
+    def test_rule_and_category_must_match(self) -> None:
+        head = [finding("CANON-01", "run", category="fn-lines")]
+        current = [finding("CANON-01", "run", category="fn-target")]
+        self.assertEqual(
+            diff_findings.new_findings(current, head, current_prints={}, head_prints={}),
+            tuple(current),
+        )
+
+    def test_symbol_match_claims_before_fingerprint(self) -> None:
+        head = [finding("CANON-01", "a")]
+        current = [finding("CANON-01", "b", line=2), finding("CANON-01", "a", line=5)]
+        result = diff_findings.new_findings(
+            current,
+            head,
+            current_prints={"a": "changed", "b": "fp-old"},
+            head_prints={"a": "fp-old"},
+        )
+        self.assertEqual(result, (current[0],))
+
+    def test_unattached_findings_never_match_by_empty_symbol(self) -> None:
+        head = [finding("CANON-01", "")]
+        current = [finding("CANON-01", "")]
+        self.assertEqual(
+            diff_findings.new_findings(current, head, current_prints={}, head_prints={}),
+            tuple(current),
+        )
+
+
+class TouchedTests(unittest.TestCase):
+    def test_touched_only_intersecting(self) -> None:
+        spans = (UnitSpan("f", 1, 5), UnitSpan("g", 7, 12))
+        current = [finding("CANON-01", "f", line=3), finding("CANON-01", "g", line=9)]
+        self.assertEqual(diff_findings.touched_findings(current, spans, ((3, 3),)), (current[0],))
+
+    def test_hunk_bounds_are_inclusive(self) -> None:
+        spans = (UnitSpan("f", 1, 5),)
+        current = [finding("CANON-01", "f", line=2)]
+        self.assertEqual(diff_findings.touched_findings(current, spans, ((5, 9),)), tuple(current))
+        self.assertEqual(diff_findings.touched_findings(current, spans, ((6, 9),)), ())
+
+    def test_module_findings_touched_when_any_hunk_exists(self) -> None:
+        current = [finding("CANON-01", "<module>", line=1)]
+        self.assertEqual(diff_findings.touched_findings(current, (), ((50, 52),)), tuple(current))
+        self.assertEqual(diff_findings.touched_findings(current, (), ()), ())
+
+    def test_no_hunks_touches_nothing(self) -> None:
+        spans = (UnitSpan("f", 1, 5),)
+        current = [finding("CANON-01", "f", line=2)]
+        self.assertEqual(diff_findings.touched_findings(current, spans, ()), ())
+
+
+class PurityTests(unittest.TestCase):
+    def test_module_has_no_filesystem_or_os_access(self) -> None:
+        source = Path(diff_findings.__file__).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        imported = {
+            alias.name.split(".")[0]
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        }
+        self.assertFalse(imported & {"os", "io", "shutil", "tempfile", "json", "subprocess"})
+        self.assertNotIn("open(", source)
+        self.assertNotIn(".read_text(", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
