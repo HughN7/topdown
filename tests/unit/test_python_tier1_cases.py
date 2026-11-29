@@ -600,7 +600,7 @@ class TestCheckPython(unittest.TestCase):
             "def "
             "parse_value(val: "
             "int | str, p2: int = 0, p3: int = 0, extra: int = 0, more: int = 0) -> int | str:\n"
-            "    return val\n\n"
+            "    return val if p2 or p3 or extra or more else val\n\n"
             "class Formatter:\n"
             '    # topdown-ignore(CANON-03, reason="legacy method overload")\n'
             "    @overload\n"
@@ -614,7 +614,7 @@ class TestCheckPython(unittest.TestCase):
             "def "
             "format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0, "
             "p5: int = 0) -> str:\n"
-            "        return str(raw)\n"
+            "        return str(raw) if p2 or p3 or p4 or p5 else str(raw)\n"
         )
         self.assertEqual(check_python.check_source(overloaded, "ov.py"), [])
         outline = check_python.build_file_outline(overloaded, "ov.py")
@@ -694,7 +694,7 @@ class TestCheckPython(unittest.TestCase):
     def test_decorator_calls_excluded_from_local_calls(self) -> None:
         source = (
             "def make_decorator(config: dict[str, str]):\n"
-            "    return lambda fn: fn\n\n"
+            "    return lambda fn: fn if config else fn\n\n"
             "def build_config() -> dict[str, str]:\n"
             '    return {"mode": "strict"}\n\n'
             "def make_type() -> type[str]:\n"
@@ -1158,7 +1158,7 @@ class TestCheckPython(unittest.TestCase):
             '# topdown-ignore(CANON-03/arity, reason="positional signature")\n'
             "def many(first: int, second: int, third: int, fourth: int, fifth: int) "
             "-> tuple[int, int, int, int]:\n"
-            "    return (first, second, third, fourth)\n"
+            "    return (first, second, third, fourth + fifth)\n"
         )
         remaining = [(v.line, v.category) for v in check_source(arity_src, "arity.py")]
         self.assertEqual(remaining, [(2, "tuple-width")])
@@ -1180,7 +1180,7 @@ class TestCheckPython(unittest.TestCase):
             "def "
             "dispatch_event(channel: "
             "str, event_name: str, payload_json: str, timeout_ms: int, retry_ms: int) -> int:\n"
-            "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms\n"
+            "    return len(channel) + len(event_name) + len(payload_json) + timeout_ms + retry_ms\n"
         )
         arity_pos_viols = check_python.check_source(arity_pos_src, "arity_pos.py")
         self.assertEqual(
@@ -1285,7 +1285,7 @@ class TestCheckPython(unittest.TestCase):
             "fifth: int) -> int:\n"
             "    is_loading = True\n"
             "    has_error = False\n"
-            "    return (first + second + third + fourth) if (is_loading or has_error) else 0\n"
+            "    return (first + second + third + fourth + fifth) if (is_loading or has_error) else 0\n"
         )
         self.assertEqual(
             [
@@ -1300,7 +1300,7 @@ class TestCheckPython(unittest.TestCase):
             "def "
             "external_cb(first: "
             "int, second: int, third: int, fourth: int, fifth: int) -> tuple[int, int, int, int]:\n"
-            "    return (first, second, third, fourth)\n"
+            "    return (first, second, third, fourth + fifth)\n"
         )
         self.assertEqual(
             [

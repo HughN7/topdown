@@ -55,6 +55,8 @@ def process_payout_batch(
     )
     if not is_dry_run and save_summary is not None:
         save_summary(summary)
+    if audit_mode:
+        print(summary)
     return summary
 
 

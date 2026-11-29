@@ -518,7 +518,7 @@ class TestUniversalEngine(unittest.TestCase):
         decorator_calls_excluded = (
             "# [L3] Decorator factory\n"
             "def make_decorator(config: dict[str, str]):\n"
-            "    return lambda fn: fn\n\n"
+            "    return lambda fn: fn if config else fn\n\n"
             "# [L3] Config builder\n"
             "def build_config() -> dict[str, str]:\n"
             '    return {"mode": "strict"}\n\n'
@@ -2225,7 +2225,7 @@ class TestUniversalEngine(unittest.TestCase):
             '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
             "def keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) "
             "-> tuple[int, int, int, int]:\n"
-            "    return (1, 2, 3, 4)\n"
+            "    return (len(matrix), 2, 3, 4)\n"
         )
         py_viols = [v for v in analyze_source(py_types, "types_cat.py") if v.rule == "CANON-03"]
         self.assertEqual(
