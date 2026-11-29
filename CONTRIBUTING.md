@@ -27,11 +27,12 @@ Topdown keeps rule packs lean so every rule earns its token budget, and ships on
 All checkers live in the unified `topdown/` package, with one tree-sitter backend for every language:
 
 - **Layout:** `topdown/core/` is pure (config, IR, rules, graph, reports; no filesystem, subprocess, network, or `print`), and `topdown/shell/` owns I/O (CLI, discovery, git, hooks, harness setup). Cross-file `CANON-02` checks stay opt-in via `topdown.toml`.
-- **New rule:** add it under `topdown/core/rules/`, register it so it is default-ON with a `topdown config disable <RULE>` opt-out, and add tests under `tests/unit/`.
+- **New rule:** add it under `topdown/core/rules/`, give it a row in the rule table (`topdown rules --table`) with a default level (`block`, `warn` or `off`; new heuristics start at `warn`), and add tests under `tests/unit/`. Docs that name a rule label must match the table (`tests/unit/test_doc_label_drift.py`).
+- **Verifier principle:** rules report and explain; they never edit source (spec §12).
 - **New language:** add a `LanguageSpec` entry in `topdown/core/specs.py` (function, call, and comment node types enable `[L0..L3]` tier verification and `--outline`) plus the grammar wheel in `pyproject.toml` and a test case.
 - **AST-only call graphs:** structural passes (`--outline`, `[L0..L3]` verification, `LLM-08`, nested generic types) must come from the parsed tree; never guess call graphs or duplicate skeletons from regex or brace heuristics. Topdown never rewrites source (`--fix` was removed).
 - **Contiguous header rule:** `topdown-ignore` and `[L0..L3]` signposts stack above a declaration across leading comments, doc comments, and attributes/decorators uniformly for every language.
-- **Self-check gates:** `topdown/` keeps zero violations, zero `topdown-ignore` waivers, zero import cycles, no cognitive-complexity hotspots above `15`, and every module at `450` code lines or `15` functions at most.
+- **Self-check gates:** `topdown/` keeps zero violations, zero `topdown-ignore` waivers, zero import cycles, no cognitive-complexity hotspots above `15`, and every file inside the `400`/`800` file band (warn only), functions at `60`/`80` code lines, nesting below `4`.
 - Add idiomatic zero-waiver cases in `tests/positive_witness/`.
 - **Dogfood everything before opening a PR** (using `python3`, or `.venv/bin/python` / `.venv\Scripts\python.exe` on Windows, after `pip install -e ".[dev]"`):
 

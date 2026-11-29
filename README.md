@@ -28,7 +28,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 
 | Layer | Path | Purpose |
 |---|---|---|
-| **Core** | [`core/base.md`](core/base.md) | **Pre-Code Gate** (Question & Complete + Load-Calibrated Complexity) + 16 language-agnostic rules (`CANON-01..08`, `LLM-01..08`): top-down `L0→L3` order, I/O shell / pure core, 60–80 line cap, nesting depth 2 (warn at 3, block at 4), explicit types, no duplicate leaf primitives, no test-runner branching, human-gated overrides. |
+| **Core** | [`core/base.md`](core/base.md) | **Pre-Code Gate** (Question & Complete + Load-Calibrated Complexity) + 16 language-agnostic rules (`CANON-01..08`, `LLM-01..08`): top-down `L0→L3` order, I/O shell / pure core, function bands (60 target, 80 cap; tests 80/150), type and file bands, nesting (warn at 3, block at 4), cognitive complexity (warn above 15), explicit types, no duplicate leaf primitives, no test-runner branching, human-gated overrides. |
 | **Languages** | [`languages/`](languages/) | Idiom mappings + runnable linter configs (see support matrix below). |
 | **Zones** | [`zones/`](zones/) | Optional directory-scoped rule overrides—either **relaxing** rules where framework/systems mechanics require it ([`frontend-ui.md`](zones/frontend-ui.md), [`svelte-state.md`](zones/svelte-state.md), [`systems-hotpath.md`](zones/systems-hotpath.md)), **tightening** them for high-stakes paths ([`security-critical.md`](zones/security-critical.md)), or isolating throwaway spikes ([`prototype.md`](zones/prototype.md)). |
 | **Checker** | [`topdown/`](topdown/) | One unified tree-sitter package: `topdown/core/` (pure rules, IR, graph, reports) and `topdown/shell/` (CLI, hooks, harness setup); `.github/workflows/topdown-escape-hatch.yml` gates `topdown-ignore` overrides in PRs. |
@@ -45,14 +45,16 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 | **Rust** | [`rust.md`](languages/rust.md) | Clippy | Yes (tree-sitter) |
 | **Swift** | [`swift.md`](languages/swift.md) | SwiftLint | Yes (tree-sitter) |
 | **Go** | *(use `core/base.md`)* | golangci-lint | Yes (tree-sitter) |
+| **C** | *(use `core/base.md`)* | — | Yes (tree-sitter) |
+| **Zig** | *(use `core/base.md`)* | — | Yes (tree-sitter) |
 
 Topdown reports `CANON-01` ordering diagnostics but never rewrites your source (there is no `--fix`).
 
-*Using another language (Kotlin, Zig, C#, etc.)?* Point your agent at [`core/base.md`](core/base.md) plus any [`languages/*.md`](languages/) file as a template to generate a pack directly in your repo's `AGENTS.md`—or open a PR per [`CONTRIBUTING.md`](CONTRIBUTING.md).
+*Using another language (Kotlin, C#, etc.)?* Point your agent at [`core/base.md`](core/base.md) plus any [`languages/*.md`](languages/) file as a template to generate a pack directly in your repo's `AGENTS.md`—or open a PR per [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Universal Tree-sitter Checker & Opt-In `CANON-02` Boundaries
 
-One real AST checker covers Python, TypeScript/JS, Svelte `<script>` blocks, Rust, Swift, and Go, plus harness setup, bundled rule packs, default-ON rules you can opt out of, and opt-in cross-file I/O boundary checks. Install with `uv`, `pip`, or run ephemerally via `uvx` (no PyPI release needed):
+One real AST checker covers Python, TypeScript/TSX, JavaScript, Svelte `<script>` blocks, Rust, Swift, Go, C, and Zig, plus harness setup, bundled rule packs, default-ON rules you can opt out of, and opt-in cross-file I/O boundary checks. Install with `uv`, `pip`, or run ephemerally via `uvx` (no PyPI release needed):
 
 ```bash
 # Install globally via uv, run ephemerally via uvx, or install with pip
@@ -62,25 +64,30 @@ pip install git+https://github.com/HughN7/topdown.git
 
 topdown doctor [--json]                             # Check Python version, tree-sitter grammars, PATH, and topdown.toml
 topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON; e.g. `topdown config disable LLM-06/dead-private`
-topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--json]  # Guided setup, managed AGENTS.md block & starter topdown.toml
+topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--no-tier-tags] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
 topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
 topdown uninstall [dir] [--scope local|global|all] [--agent ...] [--keep-agents-block] [--remove-config] [--dry-run] [--yes] [--json]
-topdown rules [--list] [<pack> ...]                 # List or print bundled core/languages/zones/guides packs
-topdown hook [--always]                             # Built-in PostToolUse hook (gated on topdown.toml unless --always)
-topdown src/                                        # AST checks across all 5 languages + Svelte scripts (zero config)
-topdown --changed src/                              # Incremental adoption: check only git-changed files vs. HEAD (or --changed=<ref>)
+topdown rules [--list|--table [--json]] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level
+topdown config show <path>                          # Effective config for one file (nearest topdown.toml, [workspace], [[overrides]])
+topdown hook [--always] [--event edit|stop]         # Built-in PostToolUse hook (edit) or end-of-turn check (stop); gated on topdown.toml unless --always
+topdown triage [--sample 20] [--rule KEY]           # Sample findings into .topdown/triage.jsonl for a tp/fp/meh verdict
+topdown report [--json]                             # Field report: block rate, hook timing, per-rule triage rates
+topdown src/                                        # AST checks across every supported language + Svelte scripts (zero config)
+topdown check --changed src/                        # Incremental adoption: only findings new since HEAD in changed files (or --changed=<ref>)
+topdown check --strict src/                         # Promote warn findings to block (never the *-target rules)
 topdown --outline src/                              # 1-second module outline ([L0..L3] tiers, spans, callers/callees)
 topdown --xray src/                                 # Cross-boundary X-Ray: imports [io], await lines, error sites, unknown edges
 topdown --refactor-plan [--churn] [--json] src/     # Local-import DAG, Tarjan SCC cycles, leaf-first phases, cognitive-complexity hotspots (--churn ranks by git churn)
 topdown --write-baseline .topdown-baseline.json src/ # Snapshot preexisting violations into a line-shift-resilient multiset baseline
+topdown --write-baseline .topdown-baseline.json --accept-new src/  # Without --accept-new a rewrite refuses to grow the baseline
 topdown --baseline .topdown-baseline.json src/      # Ratchet checks against a baseline (suppresses preexisting multiset counts)
 topdown --receipt src/                              # Deterministic Markdown PR verification receipt with Verification Surface
 topdown --config topdown.toml src/                  # Adds opt-in cross-file CANON-02 I/O boundary checks
 ```
 
-Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations, parse_errors }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files, zero-supported-file scans, any file that fails to parse (a syntax error in any language is reported as `path:line`, counted as a `syntax-error` partial scope, shown as `PARTIAL` in `--receipt`, while every other file is still scanned and its violations printed), and internal errors. Exit codes: `0` clean, `1` violations, `2` usage/config/parse/internal errors. Reported paths are POSIX paths relative to the directory holding the governing `topdown.toml` (the current directory when there is none), identically in every mode and in baseline files; a warning is printed when targets resolve to different `topdown.toml` roots. Directory walks automatically skip harness/build directories such as `.claude`, `.cursor`, and `.codex` (alongside `.git`, `node_modules`, `.venv`), while explicit file arguments still scan directly. Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture).
+Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend, coverage, violations, parse_errors }` under `--json`, prints coverage counts and partial-scope limits (`svelte-script-only: markup/CSS/runes not analyzed`) on `stderr` / `--receipt`, and exits `2` on explicit unsupported files, zero-supported-file scans, any file that fails to parse (a syntax error in any language is reported as `path:line`, counted as a `syntax-error` partial scope, shown as `PARTIAL` in `--receipt`, while every other file is still scanned and its violations printed), and internal errors. Exit codes: `0` clean or warn-only, `1` block-level violations, `2` usage/config/parse/internal errors (violations take precedence over parse errors). `warn` findings are printed but never change the exit code; `--strict` promotes them to blocks except the `*-target` rules. Reported paths are POSIX paths relative to the directory holding the governing `topdown.toml` (the current directory when there is none), identically in every mode and in baseline files; a warning is printed when targets resolve to different `topdown.toml` roots. Directory walks automatically skip harness/build directories such as `.claude`, `.cursor`, and `.codex` (alongside `.git`, `node_modules`, `.venv`), while explicit file arguments still scan directly. Topdown enforces rules cleanly standalone for **both** new files and iterative full-repo refactors, and pairs well with read-only code-graph / semantic search indexers (which aid cross-repo navigation while Topdown enforces write-time architecture).
 
-- **Incremental adoption (`--changed` / `--changed=<ref>`):** Scope checks, `--outline`, `--xray`, `--refactor-plan`, or `--receipt` to files changed in git (committed since `<ref>` plus uncommitted/untracked changes; bare `--changed` defaults to `HEAD`) so legacy files stay untouched until edited.
+- **Incremental adoption (`check --changed` / `--changed=<ref>`):** Scope checks, `--outline`, `--xray`, `--refactor-plan`, or `--receipt` to files changed in git (committed since `<ref>` plus uncommitted/untracked changes; bare `--changed` defaults to `HEAD`). Checks report only findings new since the ref, so legacy debt in a touched file does not fail the run.
 - **Full-repo refactor planner (`--refactor-plan` / `--refactor-plan --json`):** Builds the intra-repo local-import DAG, flags import cycles via Tarjan SCC (`Cycles:`), sequences files into a leaf-first `[Phase N]` queue, highlights cognitive-complexity hotspots (over 15) (`cc_hotspots`), summarizes X-Ray & `Verification Surface` status, and emits `Phase 3 Dead-Code Verify` commands. See [`guides/full-refactor.md`](guides/full-refactor.md) and [`skills/topdown-refactor/SKILL.md`](skills/topdown-refactor/SKILL.md).
 - **Baseline ratchet (`--write-baseline <path>`, `--baseline <path>`):** Records preexisting violations in a line-shift-resilient multiset JSON file (`path`, `rule`, `category`, `message`, `count`) and filters matching counts during scans, `--changed`, `--json`, `--receipt`, and `--refactor-plan` so teams can freeze legacy debt and burn it down phase by phase.
 - **High-signal debt rules:** `topdown` detects `CANON-08/stale-waiver` (unused `topdown-ignore` waivers), `CANON-03/type-laundering` (TS/TSX chained casts via `unknown`/`any`), `LLM-06/unlinked-todo` (`TODO`/`FIXME` comments without `#123`, `PROJ-42`, or URL links), and `LLM-06/dead-private` (unused private top-level functions; Python module-level `_name` is a warn, since a sibling module may import it).
@@ -101,6 +108,30 @@ extra_io_imports = ["stripe"]     # optional: project-specific I/O packages
 # exhaustive_dirs = false         # default true when dirs are mapped: set false to skip CANON-02/unmapped-dir
 ```
 
+### Rule Levels, Bands & Slop Rules
+
+Every rule has a level: `block` (exit `1`), `warn` (printed, never affects the exit code) or `off`. `topdown rules --table` prints each rule's default; set one with `topdown config set RULE <level>` or per path with `[[overrides]]`. Size and shape defaults:
+
+| Band | Target (warn) | Max (block) |
+|---|---|---|
+| Function (`CANON-01/fn-lines`) | 60 code lines | 80 |
+| Test function | 80 | 150 |
+| Type (`CANON-01/type-lines`) | 300 | 500 (Rust/Zig 400 / 700) |
+| File (`CANON-01/file-lines`) | 400 | 800, **warn only** |
+| Nesting (`CANON-05/nesting-max`) | warn at 3 | block at 4 or more |
+| Cognitive complexity (`CANON-05/complexity`) | | warn above 15 |
+
+Newer rules (see `topdown rules --table` for levels and scope): `CANON-05/recursion` and `CANON-05/complex-comprehension` (both warn; prefer a loop with an explicit stack or a named helper), `CANON-07/edit-narration`, `LLM-06/dead-param`, `LLM-01/trampoline`, `LLM-01/single-use-tiny` (fragments of 3 code lines or fewer with one caller), `CANON-02/io-call`, `LLM-02/quiet-fallback`, `LLM-02/discarded-error`, and `LLM-08/duplicate-function` (cross-file; `check` and `stop` only). Naming and shape calls: single-character names are allowed only as math coordinates (`x`, `y`, `z`, `w`, `u`, `v`); vague names (`data`, `item`, `result`) are flagged only in a scope past 15 lines; ternary chains hold at most 2 conditions; early returns and guard clauses are preferred.
+
+Topdown is a verifier and advisor: it reports and explains, and you (or your agent) make every edit. It never rewrites source.
+
+### Configuration, Adoption & the CI Ratchet
+
+- **Per-file config:** each file is checked with its nearest `topdown.toml`; a package config inherits a repo-root `[workspace]` config (`inherit = true`) and layers `[[overrides]]` (path globs with `[rules]` levels and thresholds). Run `topdown config show <path>` to see exactly what applies to one file.
+- **Proposals:** `topdown init` scans the repo and proposes `[boundaries]`, excludes, and rule levels; `--yes` accepts them, `--dry-run` previews, `--no-tier-tags` writes `require_tier_tags = false`, and `--baseline` also writes `.topdown-baseline.json`.
+- **CI ratchet:** run `topdown check --baseline .topdown-baseline.json src/` in CI so only new findings fail. Refreshing with `--write-baseline <path>` refuses to add entries unless you pass `--accept-new`, so the baseline can only shrink by accident.
+- **Event log and field testing:** the hook appends to a git-ignored `.topdown/events.jsonl`. `topdown triage --sample 20` samples findings for a `tp`/`fp`/`meh` verdict and `topdown report` summarizes block rate, hook timing and per-rule false-positive rates.
+
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 
 Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into Antigravity, Claude Code, or Cursor locally or globally—or add `"command": "topdown hook"` directly to your harness hook config:
@@ -118,11 +149,15 @@ Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into A
 }
 ```
 
-By default, `topdown hook` checks ancestor directories for `topdown.toml` so globally installed hooks stay silent in repositories without Topdown enabled; pass `topdown hook --always` to enforce everywhere. The hook exits `2` with refactor guidance on violations and appends a capped `--outline` summary on `CANON-01` or `LLM-08` failures. It supports `TOPDOWN_LOCK_CONFIGS=1` (off by default) to guard `topdown.toml`, `AGENTS.md`, `core/`, `languages/`, and `zones/` rule files, plus `CLAUDE.md` and `.cursor/rules/topdown.mdc`; The lock also makes `topdown config enable|disable|set|reset` exit `2`. It is a speed bump on the edit tools and the `topdown config` command only: it does not protect harness hook files (`.claude/settings.json`, `.cursor/hooks.json`, `.agents/hooks.json`) or direct shell edits, so `.github/workflows/topdown-escape-hatch.yml` is the real gate and gates rule overrides in PRs via `topdown-override-approved`. Note that `.claude`, `.cursor`, and `.codex` harness directories are excluded during directory walks while explicit file arguments (and single-file hook targets) still scan.
+The hook is differential: it compares each edited file with its `HEAD` version and judges only what the edit introduced. Set `[hook] block_on` in `topdown.toml`: `"new"` (default) blocks only findings new since `HEAD`, `"touched"` blocks any block-level finding in a function you touched, and `"all"` blocks every finding in the file. A `[hook] budget_ms` time budget (default 1500) bounds the check; when it runs out, or the `HEAD` version cannot be read, or a syntax error leaves the file unparseable, the hook prints a "partial check" / "could not fully check" notice instead of reporting a false clean pass. Pre-existing findings are counted and never block.
+
+For an end-of-turn check, `topdown setup --agent claude` also registers a Claude Code `Stop` hook running `topdown hook --event stop`, which checks the files changed since `HEAD` for findings new in the turn (including cross-file `duplicate-function`).
+
+By default, `topdown hook` checks ancestor directories for `topdown.toml` so globally installed hooks stay silent in repositories without Topdown enabled; pass `topdown hook --always` to enforce everywhere. The hook exits `2` with refactor guidance on blocking violations (`warn` findings are advisory context, exit `0`) and appends a capped `--outline` summary on `CANON-01` or `LLM-08` failures. It supports `TOPDOWN_LOCK_CONFIGS=1` (off by default) to guard `topdown.toml`, `AGENTS.md`, `core/`, `languages/`, and `zones/` rule files, plus `CLAUDE.md` and `.cursor/rules/topdown.mdc`; The lock also makes `topdown config enable|disable|set|reset` exit `2`. It is a speed bump on the edit tools and the `topdown config` command only: it does not protect harness hook files (`.claude/settings.json`, `.cursor/hooks.json`, `.agents/hooks.json`) or direct shell edits, so `.github/workflows/topdown-escape-hatch.yml` is the real gate and gates rule overrides in PRs via `topdown-override-approved`. Note that `.claude`, `.cursor`, and `.codex` harness directories are excluded during directory walks while explicit file arguments (and single-file hook targets) still scan.
 
 ## Before vs. After
 
-### Before — Unconstrained Agent Output ([`python_before.py`](examples/fixtures/python_before.py) · 13 violations)
+### Before — Unconstrained Agent Output ([`python_before.py`](examples/fixtures/python_before.py) · 10 violations)
 
 ```python
 def _fmt(val: int) -> str:
@@ -210,9 +245,9 @@ Runs `topdown` against the example pairs in [`examples/fixtures/`](examples/fixt
 
 | Language | Before Violations | After Violations | Delta | Status |
 |---|---:|---:|---:|---|
-| Python | 13 | 0 | -13 | PASS |
-| TypeScript | 5 | 0 | -5 | PASS |
-| Rust | 4 | 0 | -4 | PASS |
+| Python | 10 | 0 | -10 | PASS |
+| TypeScript | 4 | 0 | -4 | PASS |
+| Rust | 3 | 0 | -3 | PASS |
 
 ## Legacy Codebase Audit, Full Refactor & PR Review
 
