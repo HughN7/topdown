@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
@@ -17,6 +18,7 @@ from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.event_log import append_event, utc_timestamp
+from topdown.shell.git import head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_diff import SYNTAX_MARK, judge_edit, with_syntax_verdict
 
@@ -63,8 +65,10 @@ def analyze_and_report(
             parsed,
             found,
             config,
-            block_rules=block_rules,
-            file_rules=file_rules,
+            blob=head_blob(target),
+            evaluate=partial(
+                evaluate_parsed_file, config=config, block_rules=block_rules, file_rules=file_rules
+            ),
             deadline=deadline,
         )
         verdict = with_syntax_verdict(verdict, target, parsed, deadline=deadline)

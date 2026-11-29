@@ -13,8 +13,12 @@ from pathlib import Path
 from unittest import mock
 
 from tests.conformance.test_conformance import GIT_IDENTITY
-from topdown.core.models import ParsedFile
+from tests.unit._oracle import parse
+from topdown.core.config import TopdownConfig
+from topdown.core.models import ParsedFile, Violation
+from topdown.shell.git import HeadBlob
 from topdown.shell.hook import run_hook_payload
+from topdown.shell.hook_diff import judge_edit
 
 ORDER_BAD = (
     "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
@@ -73,6 +77,26 @@ METHOD_AFTER = (
 
 
 class HookDiffTests(unittest.TestCase):
+    def test_judge_edit_uses_given_evaluator_for_head(self) -> None:
+        seen: list[ParsedFile] = []
+
+        def evaluate(parsed: ParsedFile) -> tuple[Violation, ...]:
+            seen.append(parsed)
+            return ()
+
+        found = Violation("a.py", 1, "CANON-05", "m", "nested-ternary", symbol="f")
+        verdict = judge_edit(
+            Path("a.py"),
+            parse(NESTED_PAIR, "a.py"),
+            (found,),
+            TopdownConfig(),
+            blob=HeadBlob("tracked", "X = 1\n"),
+            evaluate=evaluate,
+        )
+        self.assertEqual(verdict.blocking, (found,))
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0].raw_source, "X = 1\n")
+
     def setUp(self) -> None:
         temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(temp_dir.cleanup)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,6 +14,7 @@ from topdown.core.report.diff_findings import HookVerdict, unit_fingerprints
 from topdown.core.report.head_compare import new_since_head, unit_changed
 from topdown.core.rules.llm08_crossfile import CATEGORY as DUPLICATE_CATEGORY
 from topdown.core.rules.llm08_crossfile import RULE as DUPLICATE_RULE
+from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.shell import runner
 from topdown.shell.git import head_blob
 from topdown.shell.hook_diff import HEAD_ERROR_NOTICE, SYNTAX_MARK, head_state, with_syntax_verdict
@@ -98,7 +100,7 @@ def _judge_file(
         notice = HEAD_ERROR_NOTICE.format(path=parsed.rel_posix_path)
         return _FileJudgement(tuple(replace(entry, level="warn") for entry in own), 0, (notice,))
     config = config_for_path(session.config, parsed.rel_posix_path)
-    head_found, head_prints = head_state(blob, parsed, config, block_rules=None, file_rules=None)
+    head_found, head_prints = head_state(blob, parsed, partial(evaluate_parsed_file, config=config))
     cross = tuple(entry for entry in own if _is_cross_file(entry))
     local = tuple(entry for entry in own if not _is_cross_file(entry))
     fresh = new_since_head(local, head_found, parsed=parsed, head_prints=head_prints)

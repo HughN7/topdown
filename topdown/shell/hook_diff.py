@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from time import monotonic
 
@@ -18,7 +18,6 @@ from topdown.core.report.diff_findings import (
     unit_fingerprints,
 )
 from topdown.core.report.head_compare import new_since_head
-from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.git import HeadBlob, diff_hunks, head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 
@@ -49,6 +48,7 @@ SYNTAX_UNKNOWN_NOTICE = (
     "unavailable; rules ran on a partial tree"
 )
 HeadState = tuple[tuple[Violation, ...], dict[str, str]]
+Evaluator = Callable[[ParsedFile], Sequence[Violation]]
 
 
 # [L0] Split An Edit's Findings Into Blocking, Context And Pre-Existing Using HEAD As The Baseline
@@ -58,14 +58,14 @@ def judge_edit(
     current: Sequence[Violation],
     config: TopdownConfig,
     *,
-    block_rules: Sequence[BlockRule | PlainBlockRule] | None = None,
-    file_rules: Sequence[FileRule] | None = None,
+    blob: HeadBlob,
+    evaluate: Evaluator,
+    ref: str | None = "HEAD",
     deadline: Deadline | None = None,
 ) -> HookVerdict:
     gated = tuple(gate_violations(current, config))
     if config.hook.block_on == "all":
         return _verdict(gated, 0, ())
-    blob = head_blob(target)
     if blob.status == "not-git":
         notices = (NOT_GIT_NOTICE.format(name=target.name),) if gated else ()
         return _verdict(gated, 0, notices)
@@ -73,11 +73,9 @@ def judge_edit(
         return _head_skipped_verdict(gated, HEAD_ERROR_NOTICE.format(path=target))
     if _budget_spent(deadline):
         return _head_skipped_verdict(gated, DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE))
-    raw_found, head_prints = head_state(
-        blob, parsed, config, block_rules=block_rules, file_rules=file_rules
-    )
+    raw_found, head_prints = head_state(blob, parsed, evaluate)
     head_found = tuple(gate_violations(raw_found, config))
-    touched = _touched(target, parsed, gated, rename_from=blob.rename_from, config=config)
+    touched = _touched(target, parsed, gated, rename_from=blob.rename_from, config=config, ref=ref)
     reported = new_since_head(
         gated, head_found, parsed=parsed, head_prints=head_prints, keep=touched
     )
@@ -92,7 +90,7 @@ def with_syntax_verdict(
     parsed: ParsedFile,
     *,
     deadline: Deadline | None = None,
-    ref: str = "HEAD",
+    ref: str | None = "HEAD",
     blocks: bool = False,
 ) -> HookVerdict:
     notes = [note for note in parsed.parse_errors if SYNTAX_MARK in note]
@@ -154,24 +152,20 @@ def _touched(
     *,
     rename_from: str,
     config: TopdownConfig,
+    ref: str | None,
 ) -> tuple[Violation, ...]:
     if config.hook.block_on != "touched":
         return ()
+    if ref is None:
+        return tuple(gated)
     spans: list[UnitSpan] = []
     for block in parsed.blocks:
         spans.extend(unit_spans(block))
-    return touched_findings(gated, spans, diff_hunks(target, rename_from))
+    return touched_findings(gated, spans, diff_hunks(target, rename_from, ref))
 
 
 # [L1] Findings And Unit Fingerprints Of The HEAD Text (Ungated); Empty When HEAD Has No Text
-def head_state(
-    blob: HeadBlob,
-    parsed: ParsedFile,
-    config: TopdownConfig,
-    *,
-    block_rules: Sequence[BlockRule | PlainBlockRule] | None,
-    file_rules: Sequence[FileRule] | None,
-) -> HeadState:
+def head_state(blob: HeadBlob, parsed: ParsedFile, evaluate: Evaluator) -> HeadState:
     if blob.status != "tracked":
         return (), {}
     head_parsed = build_parsed_file(
@@ -179,10 +173,7 @@ def head_state(
     )
     if not head_parsed.blocks:
         return (), {}
-    found = evaluate_parsed_file(
-        head_parsed, config, block_rules=block_rules, file_rules=file_rules
-    )
-    return tuple(found), unit_fingerprints(head_parsed)
+    return tuple(evaluate(head_parsed)), unit_fingerprints(head_parsed)
 
 
 # [L3] Blocking Is Every block Finding; Context Is The warn Findings; The Rest Is Pre-Existing
