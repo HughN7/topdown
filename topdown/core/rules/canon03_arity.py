@@ -47,6 +47,7 @@ def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
                     SPEC,
                     message=_message(block, entry, kind=kind, size=size, limit=cap),
                     confidence=_confidence(block, entry),
+                    measure=size,
                 )
             )
     return RuleOutcome(tuple(found), frozenset())

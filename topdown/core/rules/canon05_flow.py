@@ -92,7 +92,7 @@ def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
             message = _depth_message(
                 unit.name, depth, f"target {band.target}", remedies=NESTING_WARN_REMEDIES
             )
-            found.append(_flow(block, unit.line, "nesting-depth", message=message))
+            found.append(_flow(block, unit.line, "nesting-depth", message=message, measure=depth))
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -106,7 +106,7 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             message = _depth_message(
                 unit.name, depth, f"cap {band.max}", remedies=NESTING_BLOCK_REMEDIES
             )
-            found.append(_flow(block, unit.line, "nesting-max", message=message))
+            found.append(_flow(block, unit.line, "nesting-max", message=message, measure=depth))
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -424,8 +424,10 @@ def _is_else_if(node: TreeSitterNode) -> bool:
 
 
 # [L3] Build A Categorised CANON-05 Violation
-def _flow(block: ParsedBlock, line: int, category: str, *, message: str) -> Violation:
-    return Violation(block.file_path, line, "CANON-05", message, category=category)
+def _flow(
+    block: ParsedBlock, line: int, category: str, *, message: str, measure: int | None = None
+) -> Violation:
+    return Violation(block.file_path, line, "CANON-05", message, category=category, measure=measure)
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

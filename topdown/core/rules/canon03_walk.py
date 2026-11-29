@@ -146,7 +146,14 @@ def violation_at(
     *,
     message: str,
     confidence: Confidence = "structural",
+    measure: int | None = None,
 ) -> Violation:
     return Violation(
-        block.file_path, line, spec.rule, message, category=spec.category, confidence=confidence
+        block.file_path,
+        line,
+        spec.rule,
+        message,
+        category=spec.category,
+        confidence=confidence,
+        measure=measure,
     )

@@ -46,11 +46,19 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
             else "function_lines"
         )
         band = band_for(config.thresholds.bands, band_name, block.spec.name)
-        verdict = _band_verdict(entry.name, body_code_lines(block, entry), band)
+        count = body_code_lines(block, entry)
+        verdict = _band_verdict(entry.name, count, band)
         if verdict is not None:
             category, message = verdict
             found.append(
-                Violation(block.file_path, entry.start_line, "CANON-01", message, category)
+                Violation(
+                    block.file_path,
+                    entry.start_line,
+                    "CANON-01",
+                    message,
+                    category,
+                    measure=count,
+                )
             )
     found.extend(_module_findings(block, config, in_test_file=in_test_file))
     return found
@@ -91,7 +99,7 @@ def _module_findings(
     if verdict is None:
         return []
     category, message = verdict
-    return [Violation(block.file_path, line, "CANON-01", message, category)]
+    return [Violation(block.file_path, line, "CANON-01", message, category, measure=count)]
 
 
 # [L1] Body Code Lines Of One Unit: Non-Blank, Non-Comment Lines From The Body Start To The End
@@ -229,7 +237,8 @@ def file_band_violations(
     waived = _preamble_waivers(block, category, first_code_line)
     if waived:
         return [], waived
-    return [Violation(block.file_path, 1, "CANON-01", message, category)], frozenset()
+    finding = Violation(block.file_path, 1, "CANON-01", message, category, measure=count)
+    return [finding], frozenset()
 
 
 # [L1] Line Numbers Of Non-Blank, Non-Comment Lines In The Whole Module

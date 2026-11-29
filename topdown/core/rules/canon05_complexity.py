@@ -22,7 +22,14 @@ def check_complexity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
                 "-> split branches into L3 predicates, use early returns, and flatten nesting."
             )
             found.append(
-                Violation(block.file_path, entry.start_line, "CANON-05", message, "complexity")
+                Violation(
+                    block.file_path,
+                    entry.start_line,
+                    "CANON-05",
+                    message,
+                    "complexity",
+                    measure=cc,
+                )
             )
     return RuleOutcome(tuple(found), frozenset())
 

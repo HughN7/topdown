@@ -80,7 +80,16 @@ def type_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[Viol
         verdict = _band_verdict(unit, band) if unit.has_functions else None
         if verdict is not None:
             category, message = verdict
-            found.append(Violation(block.file_path, unit.line, "CANON-01", message, category))
+            found.append(
+                Violation(
+                    block.file_path,
+                    unit.line,
+                    "CANON-01",
+                    message,
+                    category,
+                    measure=unit.code_lines,
+                )
+            )
     return found
 
 

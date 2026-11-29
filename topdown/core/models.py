@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, NamedTuple
 
 from topdown.core.rule_table import RULE_CATEGORIES, RULE_IDS
@@ -65,6 +65,8 @@ class Violation:
     confidence: Literal["structural", "review-candidate"] = "structural"
     level: Literal["block", "warn"] = "block"
     symbol: str = ""
+    # The number the message prints (arity size, nesting depth, line count, cc); not identity.
+    measure: int | None = field(default=None, compare=False)
 
 
 class RuleOutcome(NamedTuple):
