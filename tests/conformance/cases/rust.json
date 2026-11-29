@@ -364,6 +364,46 @@
      ]
     }
    ]
+  },
+  {
+   "id": "rs-llm02-discarded-error",
+   "description": "LLM-02/discarded-error: let _ = on a channel send, .ok(); on a Result and an empty Err arm are flagged; a non-fallible guard and drop(..) are exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lib.rs": "pub fn run(tx: Sender, text: &str, guard: Guard) {\n    let _ = tx.send(1);\n    text.parse::<i64>().ok();\n    match text.parse::<i64>() {\n        Err(_) => {}\n        Ok(_) => {}\n    }\n    let _ = guard;\n    drop(tx);\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/lib.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      },
+      {
+       "path": "src/lib.rs",
+       "line": 3,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      },
+      {
+       "path": "src/lib.rs",
+       "line": 5,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/discarded-error"
+     ]
+    }
+   ]
   }
  ]
 }

@@ -22,8 +22,11 @@ Roles:
   expected-throw guard. LOOP: loop statements whose trailing body is searched for that throw.
 - SATURATING: Rust `try_from`/`try_into` conversions whose `.unwrap_or(CONST)` clamps to a bound.
 - DROPPED_ENTITY: Rust `.update(..)`/`.read_with(..)`/`.update_window(..)`/`.update_in(..)` on an
-  entity or window handle, matched anywhere in the receiver chain. The Err means the entity was
+  entity or window handle, matched anywhere in the receiver chain, and only when the call takes a
+  closure argument (the gpui shape `handle.update(cx, |..| ..)`). The Err means the entity was
   dropped, so a fallback is the intended outcome, not a masked failure.
+- DISCARDED_RESULT: a fallible call whose result is thrown away on purpose-looking syntax: Rust
+  `let _ = f();`, `f().ok();` and an empty `Err(_) => {}` arm, Go `_ = f()`, Zig `catch {}`.
 - ENV_VAR: Rust `env::var(..)`. `env::var(..).ok()` chains treat a missing variable as the default.
 - DECODER_DEFAULT (Swift): `(try? container.decode(..)) ?? <literal>` inside `init(from:)`.
 - AWAITED_VALUE (Swift): `_ = try? await <x>.value` discards a finished task's value on purpose.
@@ -150,6 +153,7 @@ RUST_ENV_VAR_PATHS = frozenset({"env.var"})
 # `update_in(..)` return a Result that only fails when the entity or window was dropped. The
 # fallback there is the intended outcome.
 RUST_DROPPED_ENTITY_METHODS = frozenset({"update", "read_with", "update_window", "update_in"})
+RUST_CLOSURE_NODES = frozenset({"closure_expression"})
 # SATURATING: a `try_from`/`try_into` conversion whose `.unwrap_or(CONST)` clamps an out-of-range
 # value to a named bound (`u64::MAX`, `LIMIT`). The fallback is the saturation, not a masked error.
 RUST_SATURATING_CONVERSIONS = frozenset({"try_from", "try_into"})
@@ -208,3 +212,67 @@ class TryOptionalRoles:
 
 
 TRY_OPTIONAL = TryOptionalRoles()
+
+
+@dataclass(frozen=True)
+class DiscardedResultRoles:
+    """DISCARDED_RESULT node types and fallible-call evidence for one language.
+
+    `discard_name` is the blank identifier that throws a value away. `statement_nodes` hold the
+    discarding statement (Rust `let _ =`, Go `_ =`). `catch_nodes` are Zig-style catch expressions
+    whose handler block is empty. `fallible_calls` are callee names known to return an error even
+    with no same-file definition (a stdlib list), matched on the final segment.
+    """
+
+    discard_name: str = "_"
+    statement_nodes: frozenset[str] = frozenset()
+    catch_nodes: frozenset[str] = frozenset()
+    empty_block_node: str = "block"
+    fallible_calls: frozenset[str] = frozenset()
+
+
+# Rust calls that return a Result but are absent from RUST_RESULT_CALLS: channel and writer sends.
+RUST_DISCARD_FALLIBLE_CALLS = frozenset({"send", "try_send", "write_all", "flush", "shutdown"})
+RUST_DISCARD = DiscardedResultRoles(
+    statement_nodes=frozenset({"let_declaration"}),
+    fallible_calls=RUST_DISCARD_FALLIBLE_CALLS,
+)
+# Rust match arm `Err(_) => {}`: the arm pattern's constructor, its payload, and the empty body.
+RUST_ERR_ARM_NODES = ("match_arm", "match_pattern", "tuple_struct_pattern")
+RUST_ERR_CONSTRUCTOR = "Err"
+# Go `_ = f()`: the error is only evidenced by a same-file declaration whose last result is `error`
+# or by this stdlib list of names that return one.
+GO_DISCARD = DiscardedResultRoles(
+    statement_nodes=frozenset({"assignment_statement"}),
+    fallible_calls=frozenset(
+        {
+            "Close",
+            "Remove",
+            "RemoveAll",
+            "Write",
+            "WriteString",
+            "WriteFile",
+            "Flush",
+            "Setenv",
+            "Unsetenv",
+            "Chdir",
+            "Mkdir",
+            "MkdirAll",
+            "Rename",
+            "Truncate",
+            "Sync",
+            "Copy",
+            "Marshal",
+            "Unmarshal",
+            "Decode",
+            "Encode",
+            "Seek",
+            "Chmod",
+            "Walk",
+        }
+    ),
+)
+GO_ERROR_TYPE = "error"
+GO_FUNCTION_NODES = frozenset({"function_declaration", "method_declaration"})
+# Zig `catch {}` / `catch |_| {}`: any call's error swallowed by an empty handler block.
+ZIG_DISCARD = DiscardedResultRoles(catch_nodes=frozenset({"catch_expression"}))

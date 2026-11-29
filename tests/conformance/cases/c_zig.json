@@ -489,6 +489,34 @@
      ]
     }
    ]
-  }
+  },
+ {
+  "id": "zig-llm02-discarded-error",
+  "description": "LLM-02/discarded-error: catch {} swallows the error and is flagged; catch |err| handling it is exempt.",
+  "files": {
+   "topdown.toml": "require_tier_tags = false\n",
+   "src/main.zig": "fn run() void {\n    work() catch {};\n    work() catch |err| handle(err);\n}\n"
+  },
+  "steps": [
+   {
+    "argv": [
+     "--json",
+     "."
+    ],
+    "exit_code": 0,
+    "violations": [
+     {
+      "path": "src/main.zig",
+      "line": 2,
+      "rule": "LLM-02",
+      "category": "discarded-error"
+     }
+    ],
+    "rules_exact": [
+     "LLM-02/discarded-error"
+    ]
+   }
+  ]
+ }
  ]
 }

@@ -71,6 +71,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "CANON-05/nested-fn", "CANON-05/nested-ternary",
         "CANON-08/missing-reason", "CANON-08/stale-waiver",
         "LLM-02/empty-catch", "LLM-02/panic-unwrap", "LLM-02/default-fallback",
+        "LLM-02/discarded-error",
         "LLM-03/vague-name", "LLM-03/single-char",
         "LLM-05/gaming-name", "LLM-05/line-packing",
         "LLM-06/unlinked-todo", "LLM-06/dead-private",

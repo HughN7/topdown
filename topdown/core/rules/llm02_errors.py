@@ -14,6 +14,7 @@ from topdown.core.rules.canon03_walk import (
     text_of,
     violation_at,
 )
+from topdown.core.rules.llm02_discard import DISCARD_SPEC, check_discarded_error
 from topdown.core.rules.llm02_fallback import (
     rust_non_result_fn_names,
     rust_receiver_is_result,
@@ -204,4 +205,5 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(CATCH_SPEC, check_empty_catch),
     BlockRule(UNWRAP_SPEC, check_panic_unwrap),
     BlockRule(DEFAULT_SPEC, check_default_fallback),
+    BlockRule(DISCARD_SPEC, check_discarded_error),
 )
