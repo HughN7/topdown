@@ -43,7 +43,7 @@ def write_pins(scratch, *blocks):
 def scanned(seen):
     """A scan_all stand-in that records the pin names it was asked to scan."""
 
-    def scan_all(pins, root):
+    def scan_all(pins, root, pin_configs=None):
         seen.append([pin.name for pin in pins])
         return []
 

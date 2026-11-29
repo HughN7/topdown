@@ -6,8 +6,11 @@ Subcommands:
   sample --rule KEY  random findings for one rule, written to samples/<rule>.jsonl
   compare            exit 1 when a non-taste rate exceeds its ceiling (ceilings.json) or
                      drops below its recall floor (floors.json)
+  init-config        write the config `topdown init --yes` makes for one pinned checkout
 
 Every subcommand takes --include-locked; without it, pins marked `locked = true` are skipped.
+measure, sample and compare take --pin-config NAME=PATH to scan a pin under that config file
+(a pin with `config = "init"` needs one; write it with init-config).
 Corpus repos are analysed as data: Topdown parses them, nothing from them is built or run.
 """
 
@@ -20,6 +23,7 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
+from corpus_config import init_config_text, parse_pin_configs
 from corpus_limits import (
     TASTE_RULES,
     _ceiling_limits,
@@ -86,23 +90,42 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also use locked pins (controller and final judge only)",
     )
+    configured = argparse.ArgumentParser(add_help=False)
+    configured.add_argument(
+        "--pin-config",
+        dest="pin_config",
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help="scan pin NAME under the config file at PATH (repeatable; init pins need one)",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser("fetch", parents=[shared], help="shallow-fetch pinned repos")
     fetch.set_defaults(handler=cmd_fetch)
     measure = commands.add_parser(
-        "measure", parents=[shared], help="findings per kloc by rule and language"
+        "measure", parents=[shared, configured], help="findings per kloc by rule and language"
     )
     measure.add_argument("--json", dest="as_json", action="store_true", help="JSON output")
     measure.set_defaults(handler=cmd_measure)
-    sample = commands.add_parser("sample", parents=[shared], help="random findings for one rule")
+    sample = commands.add_parser(
+        "sample", parents=[shared, configured], help="random findings for one rule"
+    )
     sample.add_argument("--rule", required=True, help="rule key, e.g. CANON-03/arity")
     sample.add_argument("--n", dest="count", type=int, default=20, help="findings to draw")
     sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="sampling seed")
     sample.set_defaults(handler=cmd_sample)
     compare = commands.add_parser(
-        "compare", parents=[shared], help="fail when a rate leaves its floor-to-ceiling band"
+        "compare",
+        parents=[shared, configured],
+        help="fail when a rate leaves its floor-to-ceiling band",
     )
     compare.set_defaults(handler=cmd_compare)
+    init_config = commands.add_parser(
+        "init-config", parents=[shared], help="write the config topdown init --yes makes for a pin"
+    )
+    init_config.add_argument("--pin", required=True, help="pin name, as in pins.toml")
+    init_config.add_argument("--out", required=True, type=Path, help="file to write")
+    init_config.set_defaults(handler=cmd_init_config)
     return parser
 
 
@@ -114,9 +137,21 @@ def cmd_fetch(arguments: argparse.Namespace) -> int:
     return 0
 
 
+# [L0] `init-config --pin NAME --out PATH`: Write The Config `topdown init --yes` Makes For A Pin
+def cmd_init_config(arguments: argparse.Namespace) -> int:
+    pin = next((pin for pin in pins_for(arguments) if pin.name == arguments.pin), None)
+    if pin is None:
+        raise RuntimeError(f"no pin named {arguments.pin!r} (locked pins need --include-locked)")
+    root = corpus_root()
+    verify_checkout(pin, root)
+    arguments.out.write_text(init_config_text(root / pin.repo_dir), encoding="utf-8")
+    print(f"wrote the init config for {pin.name} to {arguments.out}")
+    return 0
+
+
 # [L0] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
 def cmd_measure(arguments: argparse.Namespace) -> int:
-    tuning, held_out = split_scans(scan_all(pins_for(arguments), corpus_root()))
+    tuning, held_out = split_scans(scan_selected(arguments))
     main_part, held_part = measured(tuning), measured(held_out)
     if arguments.as_json:
         payload = report_payload(*main_part)
@@ -133,7 +168,7 @@ def cmd_measure(arguments: argparse.Namespace) -> int:
 
 # [L0] `sample --rule KEY --n N`: Random Findings For One Rule, Written To samples/<rule>.jsonl
 def cmd_sample(arguments: argparse.Namespace) -> int:
-    scans = scan_all(pins_for(arguments), corpus_root())
+    scans = scan_selected(arguments)
     picked = pick_sample(scans, arguments.rule, arguments.count, arguments.seed)
     records = [sample_record(row) for row in attach_snippets(picked)]
     target = SAMPLES_DIR / f"{arguments.rule.replace('/', '_')}.jsonl"
@@ -144,7 +179,7 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
 
 # [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
-    tuning, _held_out = split_scans(scan_all(pins_for(arguments), corpus_root()))
+    tuning, _held_out = split_scans(scan_selected(arguments))
     totals, rates = measured(tuning)
     breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
     breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
@@ -158,11 +193,16 @@ def cmd_compare(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L1] The Pins A Subcommand Works On: Locked Pins Are Dropped (Named On stderr) Unless Asked For
+# [L1] Scan The Pins A Subcommand Selected, Each Under Its `--pin-config` File When Given
+def scan_selected(arguments: argparse.Namespace) -> list[PinScan]:
+    configs = parse_pin_configs(arguments.pin_config)
+    return scan_all(pins_for(arguments), corpus_root(), pin_configs=configs)
+
+
+# [L2] The Pins A Subcommand Works On: Locked Pins Are Dropped (Named On stderr) Unless Asked For
 def pins_for(arguments: argparse.Namespace) -> list[Pin]:
     pins = load_all_pins(PINS_PATH)
-    # A Namespace built by hand without the shared flag keeps locked pins out.
-    if getattr(arguments, "include_locked", False):
+    if arguments.include_locked:
         return pins
     locked = [pin.name for pin in pins if pin.locked]
     if locked:

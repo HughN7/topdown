@@ -326,12 +326,13 @@ class HeldOutGatingTests(unittest.TestCase):
     def test_measure_json_reports_held_out_in_separate_section(self):
         scans = [self.scan("a", 2, held_out=False), self.scan("b", 5, held_out=True)]
         with (
-            mock.patch.object(corpus, "load_pins", return_value=[]),
+            mock.patch.object(corpus, "load_all_pins", return_value=[]),
             mock.patch.object(corpus, "corpus_root", return_value=Path(".")),
             mock.patch.object(corpus, "scan_all", return_value=scans),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
-            code = corpus.cmd_measure(argparse.Namespace(as_json=True))
+            arguments = argparse.Namespace(as_json=True, include_locked=False, pin_config=[])
+            code = corpus.cmd_measure(arguments)
         payload = json.loads(out.getvalue())
         self.assertEqual(code, 0)
         self.assertEqual(payload["rust"]["findings"], {"CANON-03/arity": 2})
@@ -362,7 +363,13 @@ class ModuleSplitTests(unittest.TestCase):
         self.assertIs(corpus.scan_pin, corpus_scan.scan_pin)
         self.assertIs(corpus.over_ceiling, corpus_limits.over_ceiling)
         harness = CORPUS_PATH.parent
-        for name in ("corpus.py", "corpus_pins.py", "corpus_scan.py", "corpus_limits.py"):
+        for name in (
+            "corpus.py",
+            "corpus_pins.py",
+            "corpus_scan.py",
+            "corpus_limits.py",
+            "corpus_config.py",
+        ):
             with self.subTest(module=name):
                 lines = (harness / name).read_text(encoding="utf-8").splitlines()
                 code = [line for line in lines if line.strip() and not line.strip().startswith("#")]

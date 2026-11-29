@@ -22,6 +22,8 @@ TOPDOWN_ROOT = HARNESS_DIR.parents[1]
 CORPUS_ENV = "TOPDOWN_CORPUS_DIR"
 DEFAULT_CORPUS_DIR = Path.home() / "Documents" / "GitHub" / "topdown-corpus"
 NEUTRAL_CONFIG = "require_tier_tags = false\n"
+# Written into a pin's checkout for the length of its scan when the pin has its own config.
+HARNESS_CONFIG_NAME = ".topdown-harness.toml"
 # Topdown's parse-error text starts with `path:line: ...` or `path: ...`; the path is the group.
 PARSE_ERROR_PATH = re.compile(r"^(?P<path>.+?)(?::\d+)?: ")
 
@@ -64,24 +66,33 @@ def fetch_pin(pin: Pin, root: Path) -> str:
     return f"{pin.name}: fetched {pin.sha[:12]} into {target}"
 
 
-# [L1] Verify Every Pin's Checkout, Then Scan Each Pin In Turn
-def scan_all(pins: Sequence[Pin], root: Path) -> list[PinScan]:
+# [L0] Verify Every Pin's Checkout, Then Scan Each Pin In Turn (An init Pin Needs Its Config First)
+def scan_all(
+    pins: Sequence[Pin],
+    root: Path,
+    pin_configs: Mapping[str, str] | None = None,
+    default_config: str | None = None,
+) -> list[PinScan]:
+    configs = pin_configs or {}
+    for pin in pins:
+        if pin.config == "init" and pin.name not in configs:
+            raise RuntimeError(
+                f"{pin.name}: pin uses an init config; pass --pin-config {pin.name}=PATH "
+                "(write it with init-config)"
+            )
     scans: list[PinScan] = []
     for pin in pins:
         verify_checkout(pin, root)
-        scans.append(scan_pin(pin, root))
+        scans.append(scan_pin(pin, root, configs.get(pin.name, default_config)))
     return scans
 
 
-# [L2] Topdown Findings (Repo-Relative Path, Pin Name) Plus Non-Blank Kloc For One Pin
-def scan_pin(pin: Pin, root: Path) -> PinScan:
+# [L1] Topdown Findings (Repo-Relative Path, Pin Name) Plus Non-Blank Kloc For One Pin
+def scan_pin(pin: Pin, root: Path, config_text: str | None = None) -> PinScan:
     checkout = (root / pin.repo_dir).resolve()
     paths = [checkout / sub for sub in pin.paths]
     extensions = LANGUAGE_EXTENSIONS[pin.language]
-    with tempfile.TemporaryDirectory() as scratch:
-        # Topdown reports paths relative to the config's directory, so resolve them in there.
-        config_dir = Path(scratch)
-        run = read_envelope(run_topdown(paths, config_dir), config_dir)
+    run = run_pin(paths, checkout, config_text)
     rows = [
         {**row, "pin": pin.name, "path": Path(str(row["file"])).relative_to(checkout).as_posix()}
         for row in run.rows
@@ -102,6 +113,24 @@ def scan_pin(pin: Pin, root: Path) -> PinScan:
             "(grammar failure?); refusing to report rates measured on nothing"
         )
     return PinScan(pin.name, pin.language, rows, kloc, unparsed, pin.held_out)
+
+
+# [L2] Topdown's Run On One Pin's Paths: Neutral Config In A Scratch Directory, Or `config_text`
+# Written Into The Checkout For The Run Only; Envelope Paths Resolve Against Whichever Holds It
+def run_pin(paths: Sequence[Path], checkout: Path, config_text: str | None) -> TopdownRun:
+    if config_text is None:
+        with tempfile.TemporaryDirectory() as scratch:
+            # Topdown reports paths relative to the config's directory, so resolve them in there.
+            config_dir = Path(scratch)
+            config = config_dir / "topdown.toml"
+            config.write_text(NEUTRAL_CONFIG, encoding="utf-8")
+            return read_envelope(run_topdown(paths, config), config_dir)
+    config = checkout / HARNESS_CONFIG_NAME
+    config.write_text(config_text, encoding="utf-8")
+    try:
+        return read_envelope(run_topdown(paths, config), checkout)
+    finally:
+        config.unlink()
 
 
 # [L2] Split Scans Into (Tuning, Held-Out); Only Tuning Scans Feed Ceilings, Floors And compare
@@ -129,9 +158,8 @@ def totals_by_language(scans: Sequence[PinScan]) -> dict[str, Measure]:
     return totals
 
 
-# [L3] Run Topdown's JSON Check On Paths With A Neutral Config In config_dir; Return Its stdout
-def run_topdown(paths: Sequence[Path], config_dir: Path) -> str:
-    (config_dir / "topdown.toml").write_text(NEUTRAL_CONFIG, encoding="utf-8")
+# [L3] Run Topdown's JSON Check On Paths Under The Config At config_path; Return Its stdout
+def run_topdown(paths: Sequence[Path], config_path: Path) -> str:
     command = [
         sys.executable,
         "-m",
@@ -139,7 +167,7 @@ def run_topdown(paths: Sequence[Path], config_dir: Path) -> str:
         "check",
         "--json",
         "--config",
-        str(config_dir / "topdown.toml"),
+        str(config_path),
         *map(str, paths),
     ]
     env = {**os.environ, "PYTHONPATH": str(TOPDOWN_ROOT)}
