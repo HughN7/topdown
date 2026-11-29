@@ -89,6 +89,13 @@ class OrderDomain(NamedTuple):
     members: tuple[FunctionEntry, ...]
 
 
+class OrderTally(NamedTuple):
+    """Order edges whose callee starts after its caller, and those whose callee starts before."""
+
+    callee_below: int
+    callee_above: int
+
+
 class OrderFrame(NamedTuple):
     """One ordering domain's member start lines, and the project's order direction."""
 
@@ -128,6 +135,32 @@ def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violatio
                 else []
             )
     return found
+
+
+# [L0] Count Every Edge Order Would Judge, By Which Side Of Its Caller The Callee Starts
+def order_edge_tally(block: ParsedBlock, config: TopdownConfig) -> OrderTally:
+    if is_test_path(block.file_path, config):
+        return OrderTally(0, 0)
+    below = above = 0
+    for domain in order_domains(block):
+        edges = _drop_cycle_edges(
+            drop_property_reads(member_call_edges(block, domain), block, domain)
+        )
+        part = _domain_tally(domain, edges)
+        below += part.callee_below
+        above += part.callee_above
+    return OrderTally(below, above)
+
+
+# [L2] One Domain's Judged Edges Split By Callee Position; Same-Name (Overload) Edges Skipped
+def _domain_tally(domain: OrderDomain, edges: CallGraph) -> OrderTally:
+    below = total = 0
+    for entry in domain.members:
+        callees = edges.get((entry.name, entry.start_line), set())
+        other = [callee for callee in callees if callee[0] != entry.name]
+        below += sum(1 for callee in other if callee[1] > entry.start_line)
+        total += len(other)
+    return OrderTally(below, total - below)
 
 
 # [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Type
