@@ -38,3 +38,14 @@ FEATURE_PROBE_LITERALS: frozenset[str] = frozenset({"'function'", '"function"'})
 FEATURE_PROBE_PASS_THROUGH: frozenset[str] = frozenset(
     {"parenthesized_expression", "member_expression", "non_null_expression"}
 )
+
+# Role NAMED_TUPLE_ELEMENT: the grammar node a labeled tuple element parses as (TypeScript's
+# `[start: number, end: number]` is parameter-shaped, with a name field). A tuple type whose
+# elements all carry this role names each element, so it is not an anonymous tuple.
+NAMED_TUPLE_ELEMENT_NODES: frozenset[str] = frozenset({"required_parameter", "optional_parameter"})
+
+# Role TYPE_PARAMETER_DECLARATION: a function, method, arrow or class declares its generic names
+# under the `type_parameters` field, one `type_parameter` node per name, each with a `name` field.
+TYPE_PARAMETERS_FIELD = "type_parameters"
+TYPE_PARAMETER_NODE = "type_parameter"
+TYPE_PARAMETER_NAME_FIELD = "name"

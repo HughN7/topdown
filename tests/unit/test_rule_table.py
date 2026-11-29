@@ -174,7 +174,15 @@ class RuleTableLevelTests(unittest.TestCase):
         # CANON-03/arity demotes review-candidate findings (escape-bag awaits override detection).
         # Python module-level `_name` dead-private is a review candidate that warns (R8 revised).
         demoting = {row.key for row in RULE_TABLE if row.demote_review_candidates}
-        self.assertEqual(demoting, {"CANON-03/arity", "CANON-03/escape-bag", "LLM-06/dead-private"})
+        self.assertEqual(
+            demoting,
+            {
+                "CANON-03/arity",
+                "CANON-03/escape-bag",
+                "CANON-03/type-laundering",
+                "LLM-06/dead-private",
+            },
+        )
 
     def test_every_row_has_summary_and_label(self) -> None:
         for row in RULE_TABLE:

@@ -585,6 +585,92 @@
      ]
     }
    ]
+  },
+  {
+   "id": "canon03-ts-labeled-tuple-exempt",
+   "description": "CANON-03/tuple-width: a TypeScript tuple whose elements are all labeled is a named type, not an anonymous tuple.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/span.ts": "export function span(): [start: number, end: number, unit: string, live: boolean] {\n  return [0, 1, 'ms', true];\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-unlabeled-wide-tuple-counts",
+   "description": "CANON-03/tuple-width: an unlabeled four-element TypeScript tuple still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/pair.ts": "export function pair(): [number, number, number, number] {\n  return [1, 2, 3, 4];\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/pair.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ],
+     "rules_exact": ["CANON-03/tuple-width"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-type-parameter-warns",
+   "description": "CANON-03/type-laundering (H6): `x as unknown as T` where T is a type parameter of the enclosing function is a review candidate and warns.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/unwrap.ts": "export function unwrap<T>(value: unknown): T {\n  return value as unknown as T;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/unwrap.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "json": {"violations": [{"rule": "CANON-03", "category": "type-laundering", "level": "warn"}]},
+     "rules_exact": ["CANON-03/type-laundering"]
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-concrete-in-generic-blocks",
+   "description": "CANON-03/type-laundering (H6): `x as unknown as Box` in a generic function still blocks when Box is not a type parameter.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/box.ts": "export function unwrapBox<T>(value: unknown): Box {\n  return value as unknown as Box;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": ["--json", "."],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/box.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "rules_exact": ["CANON-03/type-laundering"]
+    }
+   ]
   }
  ]
 }
