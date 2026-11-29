@@ -214,14 +214,15 @@ class ReportTierTests(unittest.TestCase):
         self.assertEqual(tiers, mirror)
         self.assertEqual(tiers["run"][0], "L0")
         xray_tiers = {
-            r["name"]: r.get("valid_tiers")
-            for r in dict_rows(xray_payload(parse(run_first, "m.py")).get("functions"))
+            r["name"]: r["declared_tier"]
+            for r in dict_rows(xray_payload(parse(DF_LAYOUT, "m.py")).get("functions"))
         }
         xray_mirror = {
-            r["name"]: r.get("valid_tiers")
-            for r in dict_rows(xray_payload(parse(step_first, "m.py")).get("functions"))
+            r["name"]: r["declared_tier"]
+            for r in dict_rows(xray_payload(parse(CF_LAYOUT, "m.py")).get("functions"))
         }
         self.assertEqual(xray_tiers, xray_mirror)
+        self.assertEqual(xray_tiers, {"leaf": "L2", "middle": "L1", "run": "L0"})
 
     def test_xray_and_refactor_plan_do_not_depend_on_position(self) -> None:
         callees_badges, callees_plan = layout_outputs(
