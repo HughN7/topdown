@@ -40,6 +40,13 @@ class OrderTallyTests(unittest.TestCase):
     def test_cycles_are_not_edges(self) -> None:
         self.assertEqual(tally(PING_PONG, "m.py"), OrderTally(0, 0))
 
+    def test_overload_edge_is_not_counted(self) -> None:
+        src = (
+            "struct A {\n    func f(_ a: Int) -> Int {\n        return a\n    }\n\n"
+            "    func f(_ s: String) -> Int {\n        return f(1)\n    }\n}\n"
+        )
+        self.assertEqual(tally(src, "A.swift"), OrderTally(0, 0))
+
     def test_test_path_counts_nothing(self) -> None:
         self.assertEqual(tally(LEAF_FIRST, "tests/test_m.py"), OrderTally(0, 0))
 
@@ -52,6 +59,9 @@ class ProposeOrderTests(unittest.TestCase):
             (5, 6): "callers-first",
             (0, 10): "callees-first",
             (0, 0): "callers-first",
+            (0, 9): "callers-first",
+            (40, 60): "callees-first",
+            (41, 59): "callers-first",
             (10, 0): "callers-first",
         }
         for pair, want in cases.items():
