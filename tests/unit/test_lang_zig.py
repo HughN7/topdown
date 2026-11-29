@@ -139,6 +139,13 @@ class ZigGrammarTests(unittest.TestCase):
         self.assertTrue(any("'n'" in text for text in names))
         self.assertTrue(any("'x'" in text for text in names))
 
+    def test_reassignments_report_the_declaration_once(self) -> None:
+        # `n += 1;` and `_ = n;` parse as variable_declaration with no var/const: they bind nothing
+        source = (
+            "fn reassign() void {\n    var n: usize = 0;\n    n += 1;\n    n += 2;\n    _ = n;\n}\n"
+        )
+        self.assertEqual([entry.line for entry in findings(source, "single-char")], [2])
+
     def test_comptime_type_parameter_is_not_a_binding(self) -> None:
         self.assertEqual(findings(COMPTIME_TYPE, "single-char"), [])
 
