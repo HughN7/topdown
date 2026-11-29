@@ -63,6 +63,15 @@ class DeadParamTests(unittest.TestCase):
         source = "def handler(event):\n    return 1\n\ndef run():\n    register(handler)\n"
         self.assertEqual(dead_params(source, "m.py"), [])
 
+    def test_callback_argument_exempt_in_swift_and_rust(self) -> None:
+        swift = "func onTap(sender: Int, extra: Int) {\n    print(sender)\n}\nregister(onTap)\n"
+        rust = (
+            'fn on_tap(sender: i32, extra: i32) {\n    println!("{}", sender);\n}\n'
+            "fn run() {\n    register(on_tap);\n}\n"
+        )
+        self.assertEqual(dead_params(swift, "m.swift"), [])
+        self.assertEqual(dead_params(rust, "m.rs"), [])
+
     def test_discard_is_not_read(self) -> None:
         found = dead_params("def f(cfg):\n    _ = cfg\n    return 1\n", "m.py")
         self.assertEqual([line for line, _ in found], [1])
@@ -113,7 +122,7 @@ class DeadParamTests(unittest.TestCase):
         found = dead_params(source, "m.rs")
         self.assertEqual(found, [(7, MESSAGE.format(name="extra", fn="dead"))])
 
-    def test_swift_out_of_file_protocols_demote_to_review_candidate(self) -> None:
+    def test_swift_out_of_file_protocols_exempt(self) -> None:
         source = (
             'struct Bold: ViewModifier {\n    func body(content: Content) -> some View { Text("x") }\n}\n'
             "struct Wrapper: UIViewRepresentable {\n    func makeUIView(context: Context) -> UITextField { UITextField() }\n}\n"
@@ -121,8 +130,7 @@ class DeadParamTests(unittest.TestCase):
             '    func textFieldDidBeginEditing(_ textField: UITextField) { print("began") }\n}\n'
         )
         found = [e for e in check_source(source, "m.swift") if e.category == "dead-param"]
-        self.assertEqual(len(found), 3)
-        self.assertEqual({e.confidence for e in found}, {"review-candidate"})
+        self.assertEqual(found, [])
 
     def test_swift_same_file_protocol_exempts_declared_member_only(self) -> None:
         source = (

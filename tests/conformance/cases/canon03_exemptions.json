@@ -310,8 +310,8 @@
    ]
   },
   {
-   "id": "canon03-zig-callback-reference-exempt",
-   "description": "CANON-03 callback-reference role: a Zig fn with five params whose name is passed as a value (&name) is imposed and exempt.",
+   "id": "canon03-zig-callback-reference-warns",
+   "description": "CANON-03 callback-reference role: Zig fn passed as a value (&name) is only a guessed imposition; arity warns (exit 0).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bind.zig": "fn handle(first: u8, second: u8, third: u8, fourth: u8, fifth: u8) void {}\npub fn main() void {\n    bind(\"key\", &handle);\n}\n"
@@ -323,8 +323,17 @@
       "."
      ],
      "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "violations": [
+      {
+       "path": "src/bind.zig",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
     }
    ]
   },

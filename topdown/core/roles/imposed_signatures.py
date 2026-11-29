@@ -4,8 +4,8 @@ Shared by CANON-03/arity and CANON-03/escape-bag, so both rules agree on which s
 author cannot change. Grammar node names appear only in the data tables and the predicates below.
 
 A function is imposed when it carries an override modifier, when its container names a supertype
-(Rust trait impl, Swift extension conformance, TypeScript `implements`), when its name is used as
-a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`), or when a contract form fixes it
+(Rust trait impl, Swift extension conformance, TypeScript `implements`), or when a
+contract form fixes it
 (Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`, Rust
 `extern "C"`/`#[no_mangle]`, Python, TypeScript and JavaScript overrides of a same-file base,
 and Python `raise NotImplementedError` stubs; see `imposed_contracts.py`),
@@ -17,6 +17,10 @@ A conformance imposes only the member names its supertype declares. Matching is 
 overload of a declared name is also exempt. A supertype declared in another file cannot be
 resolved here (nor can a Swift superclass known only by its framework prefix): that is a guess, so
 the function is UNRESOLVED, not exempt, and its findings are demoted to warn (P3).
+
+A name used as a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`) is likewise a
+guess: a registry's callback type is not checked here, so the function is UNRESOLVED and demotes
+to warn. Only a SIGNATURE_FAMILY with a reference is proof.
 
 STDLIB_MANDATED_METHODS is the escape-bag counterpart: methods whose names a standard library
 interface mandates (Go `As(any) bool`, TypeScript `toJSON`, Python protocol dunders such as
@@ -87,21 +91,18 @@ class Imposition(enum.Enum):
 
 # [L0] How A Function's Signature Is Imposed: Proven (Exempt), Only Guessed (Demote), Or Not At All
 def imposition_of(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
-    if _is_declared_imposed(block, fn_node) or is_signature_family(block, fn_node):
+    if (
+        _has_override(block, fn_node)
+        or is_contract_imposed(block, fn_node)
+        or is_signature_family(block, fn_node)
+    ):
         return Imposition.IMPOSED
     imposition = _container_imposition(block, fn_node)
-    if imposition is Imposition.NONE and is_contract_unresolved(block, fn_node):
+    if imposition is Imposition.NONE and (
+        is_contract_unresolved(block, fn_node) or is_callback_reference(block, fn_node)
+    ):
         return Imposition.UNRESOLVED
     return imposition
-
-
-# [L1] Whether The Function Itself Says It Is Imposed: Override, Callback Reference, Contract Form
-def _is_declared_imposed(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    return (
-        _has_override(block, fn_node)
-        or is_callback_reference(block, fn_node)
-        or is_contract_imposed(block, fn_node)
-    )
 
 
 # [L1] What The Function's Container Imposes: A Trait Impl Or Resolved Supertype Proves It; An
