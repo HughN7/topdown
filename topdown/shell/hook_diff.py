@@ -36,6 +36,10 @@ HEAD_ERROR_NOTICE = (
     "findings below are not proven new."
 )
 SYNTAX_BLOCK_NOTICE = "syntax error at {path}:{line} introduced by this edit"
+SYNTAX_PARTIAL_NOTICE = (
+    "could not fully check {path}: parse error at line {line} (may be a grammar gap); "
+    "rules ran on a partial tree"
+)
 SYNTAX_OLD_NOTICE = (
     "could not fully check {path}: pre-existing syntax error at line {line}; "
     "rules ran on a partial tree"
@@ -80,7 +84,8 @@ def judge_edit(
     return _verdict(reported, len(gated) - len(reported), ())
 
 
-# [L0] Fold Syntax Errors Into The Verdict: Introduced By This Edit Blocks, Old Ones Are Notices
+# [L0] Fold Syntax Errors Into The Verdict: With `blocks` One Introduced By The Edit Blocks (check
+# --changed); Without It (hook, stop) Every Parse Error Is A Partial-Check Notice, Never A Block
 def with_syntax_verdict(
     verdict: HookVerdict,
     target: Path,
@@ -88,11 +93,15 @@ def with_syntax_verdict(
     *,
     deadline: Deadline | None = None,
     ref: str = "HEAD",
+    blocks: bool = False,
 ) -> HookVerdict:
     notes = [note for note in parsed.parse_errors if SYNTAX_MARK in note]
     if not notes:
         return verdict
     path, line = parsed.rel_posix_path, _syntax_line(notes[0])
+    if not blocks:
+        notice = SYNTAX_PARTIAL_NOTICE.format(path=path, line=line)
+        return verdict._replace(notices=(*verdict.notices, notice), partial=True)
     blob = head_blob(target, ref)
     if blob.status == "error" or _budget_spent(deadline):
         notice = SYNTAX_UNKNOWN_NOTICE.format(path=path, line=line)

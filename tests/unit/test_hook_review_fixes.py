@@ -26,6 +26,13 @@ PY_CLEAN = "def leaf() -> int:\n    return 1\n"
 PY_BROKEN = PY_CLEAN + "\n\ndef broken(:\n"
 SWIFT_CLEAN = "func leaf() -> Int {\n    return 1\n}\n"
 SWIFT_BROKEN = SWIFT_CLEAN + "func broken( {\n"
+GPUI_DYN_STATIC = (
+    "pub struct Menu {\n"
+    "    pub on_open: Option<Box<dyn 'static + Fn(&mut Menu, usize) -> Option<usize>>>,\n}\n"
+)
+SWIFT_NONISOLATED = (
+    "func shared() -> Int {\n    nonisolated(unsafe) let cache = 1\n    return cache\n}\n"
+)
 NESTED = (
     "def deep(value: int) -> int:\n    if value > 0:\n        if value > 1:\n"
     "            if value > 2:\n                if value > 3:\n                    return value\n"
@@ -83,7 +90,7 @@ class HookReviewFixTests(unittest.TestCase):
         lines = (self.root / ".topdown" / "events.jsonl").read_text(encoding="utf-8").splitlines()
         return json.loads(lines[-1])["outcome"]
 
-    def test_syntax_error_introduced_by_edit_blocks(self) -> None:
+    def test_syntax_error_introduced_by_edit_is_a_notice_not_a_block(self) -> None:
         for name, clean, broken in (
             ("m.py", PY_CLEAN, PY_BROKEN),
             ("m.swift", SWIFT_CLEAN, SWIFT_BROKEN),
@@ -92,20 +99,20 @@ class HookReviewFixTests(unittest.TestCase):
                 target = self._init_with(name, clean)
                 target.write_text(broken, encoding="utf-8")
                 code, out, err = self._hook(target)
-                self.assertEqual(code, 2, err)
-                self.assertEqual(out, "")
-                self.assertIn(f"syntax error at {name}:", err)
-                self.assertIn("introduced by this edit", err)
-                self.assertEqual(self._last_outcome(), "blocked")
+                self.assertEqual(code, 0, err)
+                context = self._context(out)
+                self.assertIn(f"could not fully check {name}: parse error at line", context)
+                self.assertIn("may be a grammar gap", context)
+                self.assertEqual(self._last_outcome(), "partial")
                 self._git("checkout", "-q", "--", name)
 
-    def test_syntax_error_in_untracked_file_blocks(self) -> None:
+    def test_syntax_error_in_untracked_file_is_a_notice(self) -> None:
         self._init_with("base.py", PY_CLEAN)
         target = self.root / "fresh.py"
         target.write_text(PY_BROKEN, encoding="utf-8")
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2, err)
-        self.assertIn("syntax error at fresh.py:", err)
+        code, out, err = self._hook(target)
+        self.assertEqual(code, 0, err)
+        self.assertIn("could not fully check fresh.py: parse error at line", self._context(out))
 
     def test_preexisting_syntax_error_is_context_not_block(self) -> None:
         target = self._init_with("m.py", PY_BROKEN)
@@ -113,9 +120,22 @@ class HookReviewFixTests(unittest.TestCase):
         code, out, err = self._hook(target)
         self.assertEqual(code, 0, err)
         context = self._context(out)
-        self.assertIn("could not fully check m.py: pre-existing syntax error at line", context)
+        self.assertIn("could not fully check m.py: parse error at line", context)
         self.assertIn("rules ran on a partial tree", context)
         self.assertEqual(self._last_outcome(), "partial")
+
+    def test_valid_grammar_gap_files_notice_without_blocking(self) -> None:
+        self._init_with("base.py", PY_CLEAN)
+        for name, text in (("menu.rs", GPUI_DYN_STATIC), ("shared.swift", SWIFT_NONISOLATED)):
+            with self.subTest(name=name):
+                target = self.root / name
+                target.write_text(text, encoding="utf-8")
+                code, out, err = self._hook(target)
+                self.assertEqual(code, 0, err)
+                context = self._context(out)
+                self.assertIn(f"could not fully check {name}: parse error at line", context)
+                self.assertIn("may be a grammar gap", context)
+                self.assertEqual(self._last_outcome(), "partial")
 
     def test_rust_mod_function_rename_is_preexisting(self) -> None:
         for template in (RUST_MOD, RUST_TRAIT_IMPL):

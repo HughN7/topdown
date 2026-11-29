@@ -360,7 +360,7 @@
   },
   {
    "id": "hook-syntax-error-reports-diagnostic-and-still-scans-partial-tree",
-   "description": "A mid-edit syntax error never silences the hook: rules still run on the partial tree, and a syntax error the edit introduced blocks with its path:line (outside git every error is new).",
+   "description": "A mid-edit syntax error never silences the hook: rules still run on the partial tree; a block finding from the parsed part still blocks, and a parse error alone is a non-blocking notice (parse errors never block the hook).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/mixed.py": "def f(amount):\n    return (amount if amount else amount) if amount else amount\n\n\ndef broken(:\n",
@@ -374,8 +374,6 @@
      "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/mixed.py\"}}",
      "exit_code": 2,
      "stderr_contains": [
-      "syntax error at src/mixed.py:5",
-      "introduced by this edit",
       "CANON-05/nested-ternary"
      ]
     },
@@ -383,11 +381,11 @@
      "argv": [
       "hook"
      ],
-     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/only_broken.py\"}}",
-     "exit_code": 2,
-     "stderr_contains": [
-      "syntax error at src/only_broken.py:1",
-      "introduced by this edit"
+     "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\", \"tool_input\": {\"file_path\": \"{root}/src/only_broken.py\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/only_broken.py: parse error at line 1",
+      "may be a grammar gap"
      ]
     }
    ]
@@ -572,8 +570,8 @@
    ]
   },
   {
-   "id": "hook-syntax-error-introduced-by-edit-blocks",
-   "description": "A parse error the edit introduced (HEAD parsed clean) blocks with exit 2 and names path:line; never `{}` with exit 0.",
+   "id": "hook-syntax-error-introduced-by-edit-is-partial-notice",
+   "description": "A parse error the edit introduced (HEAD parsed clean) never blocks: exit 0 with a could-not-fully-check notice naming path:line.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/m.py": "def leaf() -> int:\n    return 1\n"
@@ -609,10 +607,10 @@
       "hook"
      ],
      "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"{root}/src/m.py\"}, \"tool_response\": {\"success\": true}}",
-     "exit_code": 2,
-     "stderr_contains": [
-      "syntax error at src/m.py:",
-      "introduced by this edit"
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/m.py: parse error at line",
+      "may be a grammar gap"
      ]
     }
    ]
@@ -657,7 +655,7 @@
      "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"{root}/src/m.py\"}, \"tool_response\": {\"success\": true}}",
      "exit_code": 0,
      "stdout_contains": [
-      "could not fully check src/m.py: pre-existing syntax error at line",
+      "could not fully check src/m.py: parse error at line",
       "partial tree"
      ]
     }

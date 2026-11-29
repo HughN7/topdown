@@ -37,7 +37,7 @@
 
 - `[hook] block_on`: `new` (default) blocks only findings absent at `HEAD`; `touched` blocks block-level findings in edited units; `all` blocks every finding in the file.
 - `[hook] budget_ms` (default 1500): an overrun prints a "partial check" notice instead of a false clean pass.
-- A syntax error introduced by an edit blocks with exit 2 and `path:line`; one already present at `HEAD` gives a non-blocking notice. A syntax error never reports green.
+- A parse error never blocks the edit hook or the stop hook, whether the edit introduced it or `HEAD` already had it: the agent gets "could not fully check <path>: parse error at line N (may be a grammar gap); rules ran on a partial tree", block findings from the parsed part still block, and the event log records `partial`. `topdown check` and `check --changed` still exit 2 on a parse error. A parse error never reports green.
 - Renamed files resolve their `HEAD` path; a plain `mv` of an untracked file counts as a rename when at least half its unit fingerprints match a deleted file.
 - Deletion-only edits are attributed to the unit that contains the deletion point.
 - Git failures other than "path not in HEAD" report "could not check" rather than "untracked".
@@ -107,6 +107,7 @@ User rulings:
 - (user) Topdown never edits source; it reports and explains only.
 - (user) `complexity_mode` maps to the `CANON-05/complexity` level: advisory warns, error blocks, off is silent.
 - (user) Cognitive complexity is a current rule in the docs, not a stale one.
+- (controller) Parse errors never block in hook and stop modes (valid GPUI, Swift and regex-literal code trips the grammar); they are a partial-check notice. This reverses the earlier ruling that an introduced syntax error blocks.
 
 Bands, order and scope:
 

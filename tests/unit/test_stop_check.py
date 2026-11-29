@@ -129,6 +129,20 @@ class StopCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
 
+    def test_stop_parse_error_is_a_notice_never_a_block(self) -> None:
+        self._write("a.py", ORDER_GOOD)
+        self._commit_all()
+        self._write("a.py", ORDER_GOOD + "\n\ndef broken(:\n")
+        self._write(
+            "menu.rs", "pub struct Menu {\n    pub f: Option<Box<dyn 'static + Fn(usize)>>,\n}\n"
+        )
+        result = self._stop()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        message = json.loads(result.stdout)["systemMessage"]
+        self.assertIn("could not fully check a.py: parse error at line", message)
+        self.assertIn("may be a grammar gap", message)
+        self.assertEqual(result.stderr, "")
+
     def test_stop_logs_event(self) -> None:
         self._regress()
         self._stop()

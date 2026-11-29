@@ -15,7 +15,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.balance import BalanceTally, balance_of, merge_tallies, tally_balance
 from topdown.core.report.diff_findings import HookVerdict
-from topdown.core.report.events import stop_event
+from topdown.core.report.events import edit_outcome, stop_event
 from topdown.shell import runner
 from topdown.shell.changed_diff import ChangedOutcome, evaluate_changed
 from topdown.shell.event_log import append_event, utc_timestamp
@@ -75,7 +75,7 @@ def _judge(sessions: Sequence[ScanSession], changed: frozenset[Path]) -> _Judged
     after: list[BalanceTally] = []
     files = 0
     for session in sessions:
-        outcomes.append(evaluate_changed(session, BASE_REF, only=changed))
+        outcomes.append(evaluate_changed(session, BASE_REF, only=changed, syntax_blocks=False))
         touched = tuple(
             parsed for parsed in session.parsed if Path(parsed.abs_path_str).resolve() in changed
         )
@@ -99,6 +99,7 @@ def _verdict(outcomes: Sequence[ChangedOutcome]) -> HookVerdict:
         notices=tuple(notices),
         preexisting=sum(outcome.preexisting for outcome in outcomes),
         syntax_blocked=any(outcome.syntax_blocked for outcome in outcomes),
+        partial=any(outcome.partial for outcome in outcomes),
     )
 
 
@@ -123,7 +124,7 @@ def _emit(judged: _Judged, extra: Sequence[str]) -> int:
     warns = per_rule_lines(verdict.context)[:MAX_WARN_LINES]  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
     tail = [*warns, *trade, *verdict.notices, *extra]
-    if _is_blocked(verdict):
+    if verdict.blocking or verdict.syntax_blocked:
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         print("\n".join([HEADER, *listed, *tail]), file=sys.stderr)
         return EXIT_BLOCK
@@ -135,7 +136,7 @@ def _log(session: ScanSession, judged: _Judged, start: float) -> list[str]:
     if not session.config.hook.log:
         return []
     verdict = judged.verdict
-    outcome = "blocked" if _is_blocked(verdict) else "warned" if verdict.context else "clean"
+    outcome = edit_outcome(verdict)
     event = stop_event(
         ts=utc_timestamp(),
         outcome=outcome,
@@ -148,11 +149,6 @@ def _log(session: ScanSession, judged: _Judged, start: float) -> list[str]:
     if reason is None:
         return []
     return [f"Topdown stop check: event log not written ({reason})."]
-
-
-# [L3] Whether The Verdict Stops The Agent From Finishing
-def _is_blocked(verdict: HookVerdict) -> bool:
-    return bool(verdict.blocking) or verdict.syntax_blocked
 
 
 # [L3] Stop Payload As An Object ({} When Empty Or Not JSON)

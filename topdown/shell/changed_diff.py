@@ -25,6 +25,7 @@ class ChangedOutcome(NamedTuple):
     preexisting: int
     notices: tuple[str, ...]
     syntax_blocked: bool
+    partial: bool = False
 
 
 class _FileJudgement(NamedTuple):
@@ -35,7 +36,11 @@ class _FileJudgement(NamedTuple):
 
 # [L0] One Group's Findings Reduced To Those New Since The Ref, Plus Syntax-Error Notices
 def evaluate_changed(
-    session: runner.ScanSession, ref: str, *, only: frozenset[Path] | None = None
+    session: runner.ScanSession,
+    ref: str,
+    *,
+    only: frozenset[Path] | None = None,
+    syntax_blocks: bool = True,
 ) -> ChangedOutcome:
     """Judge every scanned file, or only the `only` paths (the full set still feeds LLM-08)."""
     found = runner.evaluate_session(session)
@@ -44,6 +49,7 @@ def evaluate_changed(
     notices: list[str] = []
     preexisting = 0
     syntax_blocked = False
+    partial = False
     if only is not None:
         kept.extend(_duplicates_naming_changed(found, session.parsed, only))
     for parsed in session.parsed:
@@ -54,10 +60,11 @@ def evaluate_changed(
         kept.extend(judged.kept)
         preexisting += judged.preexisting
         notices.extend(judged.notices)
-        verdict = _syntax_verdict(parsed, ref)
+        verdict = _syntax_verdict(parsed, ref, syntax_blocks)
+        partial = partial or verdict.partial
         notices.extend(verdict.notices)
         syntax_blocked = syntax_blocked or verdict.syntax_blocked
-    return ChangedOutcome(tuple(kept), preexisting, tuple(notices), syntax_blocked)
+    return ChangedOutcome(tuple(kept), preexisting, tuple(notices), syntax_blocked, partial)
 
 
 # [L2] Duplicate Findings Landing On An Unchanged File That Name A Changed File As The Original
@@ -109,8 +116,8 @@ def _is_cross_file(entry: Violation) -> bool:
 
 
 # [L2] Syntax-Error Verdict For One File: Introduced Blocks, Pre-Existing Is A Partial Notice
-def _syntax_verdict(parsed: ParsedFile, ref: str) -> HookVerdict:
+def _syntax_verdict(parsed: ParsedFile, ref: str, blocks: bool) -> HookVerdict:
     empty = HookVerdict((), (), ())
     if not any(SYNTAX_MARK in note for note in parsed.parse_errors):
         return empty
-    return with_syntax_verdict(empty, Path(parsed.abs_path_str), parsed, ref=ref)
+    return with_syntax_verdict(empty, Path(parsed.abs_path_str), parsed, ref=ref, blocks=blocks)
