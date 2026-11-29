@@ -1155,7 +1155,8 @@ class LegacyOracleExtrasTests(unittest.TestCase):
             "    except Exception:\n        log()\n        return None\n"
         )
         value = "def f() -> object:\n    try:\n        return g()\n    except Exception:\n        return 0\n"
-        self.assertEqual(_run(logged, "f.py", rules), ())
+        # Logging first is no empty-catch or default-fallback; it is the quiet-fallback case alone
+        self.assertEqual(_keys(_run(logged, "f.py", rules)), [(4, "LLM-02", "quiet-fallback")])
         self.assertEqual(_run(value, "f.py", rules), ())
 
     def test_escape_bag_rule_off_by_config_and_waiver_stale_detection(self) -> None:
