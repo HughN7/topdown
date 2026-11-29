@@ -757,6 +757,122 @@
      ]
     }
    ]
+  },
+  {
+   "id": "hook-commit-does-not-launder",
+   "description": "Committing a new violation does not clear it: the hook judges against the trusted base, not HEAD.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(a: int) -> int:\n    return a\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "argv": [
+      "trust"
+     ],
+     "exit_code": 0
+    },
+    {
+     "write_files": {
+      "src/v.py": "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
+     }
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "wip"
+     ]
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/v.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "CANON-05/nested-ternary"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-new-waiver-is-not-applied",
+   "description": "A topdown-ignore added since the base is not applied by the hook.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(a: int) -> int:\n    return a\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "-A"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "argv": [
+      "trust"
+     ],
+     "exit_code": 0
+    },
+    {
+     "write_files": {
+      "src/v.py": "# topdown-ignore(CANON-05/nested-ternary, reason=\"legacy wire format\")\ndef f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/v.py\"}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "is new since the base"
+     ]
+    }
+   ]
   }
  ]
 }

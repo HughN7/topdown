@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
@@ -16,11 +15,12 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
-from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
+from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.event_log import append_event, utc_timestamp
-from topdown.shell.git import head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.hook_diff import SYNTAX_MARK, judge_edit, with_syntax_verdict
+from topdown.shell.hook_basis import HookBasis, judged_config
+from topdown.shell.hook_diff import SYNTAX_MARK
+from topdown.shell.hook_judge import judge_target
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
@@ -42,15 +42,16 @@ class HookOutcome(NamedTuple):
 UNCHECKED_VERDICT = HookVerdict((), (), ())
 
 
-# [L0] Parse Once, Judge Against HEAD, Print A Capped Report Only When A New block Remains; Log It
+# [L0] Parse Once, Judge Against The Base, Print A Capped Report Only When A New block Remains
 def analyze_and_report(
     target: Path,
-    config: TopdownConfig,
-    rel_posix: str,
+    basis: HookBasis,
     *,
     block_rules: Sequence[BlockRule | PlainBlockRule] | None,
     file_rules: Sequence[FileRule] | None,
 ) -> HookOutcome:
+    config = judged_config(basis)
+    rel_posix = basis.rel_current
     deadline = Deadline(monotonic(), config.hook.budget_ms / 1000)
     try:
         source = target.read_text(encoding="utf-8")
@@ -59,19 +60,14 @@ def analyze_and_report(
             unchecked = unchecked_outcome(target, parsed.parse_errors[0])
             return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
         _print_other_notes(parsed)
-        found = evaluate_parsed_file(parsed, config, block_rules=block_rules, file_rules=file_rules)
-        verdict = judge_edit(
+        verdict = judge_target(
             target,
             parsed,
-            found,
-            config,
-            blob=head_blob(target),
-            evaluate=partial(
-                evaluate_parsed_file, config=config, block_rules=block_rules, file_rules=file_rules
-            ),
+            basis,
+            block_rules=block_rules,
+            file_rules=file_rules,
             deadline=deadline,
-        )
-        verdict = with_syntax_verdict(verdict, target, parsed, deadline=deadline)
+        ).verdict
         outline_text, outline_skipped = _outline_for(parsed, verdict, deadline)
     except Exception as exc:
         unchecked = unchecked_outcome(target, str(exc))

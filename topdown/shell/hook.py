@@ -8,20 +8,18 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from topdown.core.config import TopdownConfig
-from topdown.core.config_overrides import config_for_path
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
-from topdown.shell.hook_basis import is_excluded
+from topdown.shell.hook_basis import basis_for, is_excluded_under
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
 from topdown.shell.runner import find_config_path, load_effective_config
-from topdown.shell.runner import relative_posix as runner_relative_posix
 
 LOCKED_ROOT_FILES = frozenset({"agents.md", "claude.md"})
 LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
 LOCK_ENABLED_VALUES = frozenset({"1", "true", "yes"})
 CURSOR_RULE_PARTS = (".cursor", "rules", "topdown.mdc")
 CONFIG_FILENAME = "topdown.toml"
+APPROVED_ORIGINS = frozenset({"base", "trust"})
 PAYLOAD_PATH_KEYS = ("Path", "TargetFile", "AbsolutePath", "file_path", "path")
 
 
@@ -53,23 +51,19 @@ def evaluate_hook_target(
     if target is None or not is_hookable_file(target):
         return HookOutcome(0, "")
     config_path = find_config_path(target.parent)
+    config, cfg_error = load_effective_config(target.parent, None)
+    basis = basis_for(target, config) if config_path is None and cfg_error is None else None
     if not always and config_path is None:
-        return HookOutcome(0, "")
+        if basis is None or basis.origin not in APPROVED_ORIGINS:
+            return HookOutcome(0, "")  # no config on disk and none approved at the base
     if refuses_locked_edit(target, config_path):
         return HookOutcome(2, "")
-    config, cfg_error = load_effective_config(target.parent, None)
     if cfg_error is not None:
         return unchecked_outcome(target, cfg_error)
-    rel_posix = relative_posix(target, config)
-    if is_excluded(rel_posix, config) or not is_supported_source(target):
+    basis = basis or basis_for(target, config)
+    if is_excluded_under(basis) or not is_supported_source(target):
         return HookOutcome(0, "")
-    return analyze_and_report(
-        target,
-        config_for_path(config, rel_posix),
-        rel_posix,
-        block_rules=block_rules,
-        file_rules=file_rules,
-    )
+    return analyze_and_report(target, basis, block_rules=block_rules, file_rules=file_rules)
 
 
 # [L2] Print The Config-Lock Refusal And Return True When The Edit Targets Locked Config
@@ -164,8 +158,3 @@ def is_locked_config_path(target_path: Path, root: Path) -> bool:
         and lower_parts[0] in LOCKED_RULE_DIRS
         and lower_parts[-1].endswith(".md")
     )
-
-
-# [L3] POSIX Path Relative To The Governing Config Root (Absolute When Outside It)
-def relative_posix(target: Path, config: TopdownConfig) -> str:
-    return runner_relative_posix(target, Path(config.root_posix))
