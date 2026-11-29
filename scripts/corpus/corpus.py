@@ -6,7 +6,7 @@ Subcommands:
   sample --rule KEY|all [--pin NAME] [--level L] [--out DIR]
                      random findings for one rule, or one file per rule with `all`
   compare            exit 1 when a non-taste rate exceeds its ceiling (ceilings.json) or
-                     drops below its recall floor (floors.json)
+                     drops below its drift floor (drift_floors.json)
   init-config        write the config `topdown init --yes` makes for one pinned checkout
   limits [--keys K,..] [--write]
                      propose ceilings and floors from tuning rates (always skips held-out and locked pins)
@@ -33,13 +33,13 @@ from corpus_limits import (
     changed_limits,
     limit_keys,
     load_ceilings,
-    load_floors,
+    load_drift_floors,
     merged_limits,
     over_ceiling,
     propose_ceiling,
     propose_floor,
     rule_languages,
-    under_floor,
+    under_drift_floor,
     validate_ceilings,
     write_limits,
 )
@@ -74,7 +74,7 @@ from corpus_scan import (
 HARNESS_DIR = Path(__file__).resolve().parent
 PINS_PATH = HARNESS_DIR / "pins.toml"
 CEILINGS_PATH = HARNESS_DIR / "ceilings.json"
-FLOORS_PATH = HARNESS_DIR / "floors.json"
+DRIFT_FLOORS_PATH = HARNESS_DIR / "drift_floors.json"
 SAMPLES_DIR = HARNESS_DIR / "samples"
 DEFAULT_SEED = 11
 SNIPPET_LIMIT = 200
@@ -130,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare = commands.add_parser(
         "compare",
         parents=[shared, configured],
-        help="fail when a rate leaves its floor-to-ceiling band",
+        help="fail when a rate leaves its drift-floor/ceiling band",
     )
     compare.set_defaults(handler=cmd_compare)
     init_config = commands.add_parser(
@@ -203,25 +203,25 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
+# [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Drift Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
     tuning, _held_out = split_scans(scan_selected(arguments, pins_for(arguments)))
     totals, rates = measured(tuning)
     breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
-    breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
+    breaches += under_drift_floor(rates, load_drift_floors(DRIFT_FLOORS_PATH), TASTE_RULES)
     print(parse_error_summary(totals))
     for breach in breaches:
         print(breach)
     if breaches:
-        print(f"{len(breaches)} rate(s) outside their floor/ceiling band", file=sys.stderr)
+        print(f"{len(breaches)} rate(s) outside their drift-floor/ceiling band", file=sys.stderr)
         return 1
-    print("all non-taste rates within floors and ceilings")
+    print("all non-taste rates within drift floors and ceilings")
     return 0
 
 
 # [L0] `limits [--keys K1,K2] [--write]`: Propose Ceilings And Floors From The Tuning Rates
 def cmd_limits(arguments: argparse.Namespace) -> int:
-    ceilings, floors = load_ceilings(CEILINGS_PATH), load_floors(FLOORS_PATH)
+    ceilings, floors = load_ceilings(CEILINGS_PATH), load_drift_floors(DRIFT_FLOORS_PATH)
     keys = limit_keys(arguments.keys, ceilings, floors)
     languages = rule_languages(keys)
     tuning = [pin for pin in load_all_pins(PINS_PATH) if not (pin.held_out or pin.locked)]
@@ -229,11 +229,11 @@ def cmd_limits(arguments: argparse.Namespace) -> int:
     new_ceilings = merged_limits(ceilings, rates, keys, languages, propose=propose_ceiling)
     new_floors = merged_limits(floors, rates, keys, languages, propose=propose_floor)
     changes = changed_limits("ceilings.json", ceilings, new_ceilings)
-    changes += changed_limits("floors.json", floors, new_floors)
+    changes += changed_limits("drift_floors.json", floors, new_floors)
     print("\n".join(changes) or "no limit changes")
     if arguments.write:
         write_limits(CEILINGS_PATH, new_ceilings)
-        write_limits(FLOORS_PATH, new_floors)
+        write_limits(DRIFT_FLOORS_PATH, new_floors)
     return 0
 
 

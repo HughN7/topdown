@@ -72,11 +72,11 @@ class LimitsCommandTests(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.ceilings = Path(scratch.name) / "ceilings.json"
-        self.floors = Path(scratch.name) / "floors.json"
+        self.floors = Path(scratch.name) / "drift_floors.json"
         self.ceilings.write_text(canonical({"go": {ARITY: 0.2, SINGLE: 82.7}}), encoding="utf-8")
         self.floors.write_text(canonical({"go": {ARITY: 0.1, SINGLE: 61.0}}), encoding="utf-8")
         self.enterContext(mock.patch.object(corpus, "CEILINGS_PATH", self.ceilings))
-        self.enterContext(mock.patch.object(corpus, "FLOORS_PATH", self.floors))
+        self.enterContext(mock.patch.object(corpus, "DRIFT_FLOORS_PATH", self.floors))
 
     def run_limits(self, argv, pins=(PLAIN, LOCKED)):
         """Run `limits` over stand-in pins and one stand-in scan; return (code, out, err, seen)."""
