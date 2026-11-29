@@ -65,7 +65,7 @@
     "CANON-05/nesting-max": 0.08,
     "LLM-02/default-fallback": 0.13,
     "LLM-02/empty-catch": 0.26,
-    "LLM-03/single-char": 0.79,
+    "LLM-03/single-char": 0.8,
     "LLM-03/vague-name": 0.15,
     "LLM-06/unlinked-todo": 0.09
   },
@@ -80,7 +80,7 @@
     "CANON-05/nested-ternary": 0.02,
     "CANON-05/nesting-depth": 0.62,
     "CANON-05/nesting-max": 0.32,
-    "LLM-02/empty-catch": 0.03,
+    "LLM-02/empty-catch": 0.07,
     "LLM-03/single-char": 7.96,
     "LLM-03/vague-name": 0.52,
     "LLM-05/line-packing": 0.39,
