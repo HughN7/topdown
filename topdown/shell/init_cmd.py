@@ -46,7 +46,7 @@ CI_RATCHET_NOTE = (
     "Violations an agent commits become legacy for the hook; the CI ratchet is what catches them."
 )
 TRUST_UNCHANGED_MESSAGE = (
-    "Trust point unchanged (topdown.toml was not written); "
+    "Trust point unchanged (topdown.toml was kept); "
     "run `topdown trust` to approve the current state."
 )
 

@@ -85,7 +85,7 @@ class InitEnforcementTests(GitRepoCase):
         )
         self.assertEqual(trust_path.read_bytes(), approved)
         self.assertIn(
-            "Trust point unchanged (topdown.toml was not written); run `topdown trust` "
+            "Trust point unchanged (topdown.toml was kept); run `topdown trust` "
             "to approve the current state.",
             result.stderr,
         )
