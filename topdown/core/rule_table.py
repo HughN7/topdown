@@ -265,8 +265,10 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "partial",
         "Private top-level function that nothing in its module references. Python module-level "
-        "`_name` is exempt until the Phase 3 workspace pass.",
+        "`_name` is a warn, since a sibling module may import it.",
         scope="unused private functions in one file; Rust files with `mod x;` skipped",
+        # Python `_name` findings are review candidates; this flag demotes them to warn only.
+        demote_review_candidates=True,
     ),
     RuleRow(
         "LLM-07/test-branching",

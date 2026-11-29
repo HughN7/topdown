@@ -74,12 +74,14 @@ class R7CallDepthSccTests(unittest.TestCase):
 
 @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
 class R8PythonPackagePrivateTests(unittest.TestCase):
-    def test_python_module_level_underscore_name_is_exempt(self) -> None:
+    def test_python_module_level_underscore_name_is_a_warn(self) -> None:
         source = (
             "def _unused_helper(value: int) -> int:\n    return value\n\n\n"
             "def public(value: int) -> int:\n    return value\n"
         )
-        self.assertEqual(dead_private_names(source, "src/mod.py"), [])
+        self.assertEqual(dead_private_names(source, "src/mod.py"), ["_unused_helper"])
+        found = [v for v in analyze(source, "src/mod.py") if v.category == "dead-private"]
+        self.assertEqual([v.level for v in found], ["warn"])
 
     def test_typescript_underscore_helper_is_still_dead_private(self) -> None:
         source = (

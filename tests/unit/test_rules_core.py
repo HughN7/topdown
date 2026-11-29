@@ -416,8 +416,20 @@ class Llm06DeadPrivateTests(unittest.TestCase):
             def public():
                 return _used()
             """
-        # Module-level `_name` is exempt until the Phase 3 workspace pass restores the guards.
-        self.assertEqual(self.dead(source), [])
+        # `_unused` and `_recursive` (it only calls itself) are the survivors; every guard holds.
+        self.assertEqual(self.dead(source), ["_unused", "_recursive"])
+
+    def test_python_dead_private_is_a_warn_and_typescript_stays_a_block(self) -> None:
+        python_levels = [
+            v.level for v in run("def _unused():\n    return 1\n") if v.category == "dead-private"
+        ]
+        self.assertEqual(python_levels, ["warn"])
+        typescript_levels = [
+            v.level
+            for v in run("function _unused(): number { return 1; }\n", "mod.ts")
+            if v.category == "dead-private"
+        ]
+        self.assertEqual(typescript_levels, ["block"])
 
     def test_python_overload_stubs_are_not_candidates(self) -> None:
         source = """
@@ -454,7 +466,12 @@ class Llm06DeadPrivateTests(unittest.TestCase):
 
     def test_go_and_test_files_are_skipped(self) -> None:
         self.assertEqual(self.dead("package main\n\nfunc hidden() {}\n", "main.go"), [])
-        self.assertEqual(self.dead("def _unused():\n    return 1\n", "tests/test_x.py"), [])
+        unused_py = "def _unused():\n    return 1\n"
+        self.assertEqual(self.dead(unused_py, "src/x.py"), ["_unused"])
+        self.assertEqual(self.dead(unused_py, "tests/test_x.py"), [])
+        unused_ts = "function _unused(): number { return 1; }\n"
+        self.assertEqual(self.dead(unused_ts, "src/x.ts"), ["_unused"])
+        self.assertEqual(self.dead(unused_ts, "tests/a.test.ts"), [])
 
     def test_svelte_markup_reference_counts_as_use(self) -> None:
         source = (
