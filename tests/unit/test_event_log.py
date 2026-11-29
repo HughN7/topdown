@@ -104,7 +104,7 @@ class EventStoreTests(unittest.TestCase):
     def test_append_creates_directory_and_gitignore(self) -> None:
         self.assertIsNone(append_event(self.root, {"event": "edit"}))
         ignore = self.root / ".topdown" / ".gitignore"
-        self.assertEqual(ignore.read_text(encoding="utf-8"), "*\n")
+        self.assertEqual(ignore.read_text(encoding="utf-8"), "*\n!.gitignore\n!trust.toml\n")
 
     def test_append_returns_reason_instead_of_raising(self) -> None:
         (self.root / ".topdown").write_text("a file, not a directory", encoding="utf-8")
@@ -189,7 +189,7 @@ class HookEventLogTests(unittest.TestCase):
         target.write_text(ORDER_BAD, encoding="utf-8")
         self._run_hook(target)
         ignore = self.root / ".topdown" / ".gitignore"
-        self.assertEqual(ignore.read_text(encoding="utf-8"), "*\n")
+        self.assertEqual(ignore.read_text(encoding="utf-8"), "*\n!.gitignore\n!trust.toml\n")
 
     def test_budget_partial_is_logged(self) -> None:
         target = self._repo(TINY_BUDGET_CONFIG, ORDER_GOOD)

@@ -24,6 +24,7 @@ from topdown.shell.report_cmd import ReportOptions, run_report
 from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
 from topdown.shell.stop_check import run_stop_check
 from topdown.shell.triage_cmd import TriageOptions, run_triage
+from topdown.shell.trust import run_trust
 
 EXIT_ERROR = 2
 SCOPES = frozenset({"local", "global"})
@@ -253,6 +254,16 @@ def report_command(
 ) -> None:
     """Field report: block rate, hook timing, per-rule triage rates and recommendations."""
     raise typer.Exit(run_report(ReportOptions(path=path, as_json=as_json)))
+
+
+# [L0] `topdown trust [PATH]` (records the trust point under the nearest topdown.toml's root)
+@COMMANDS.command("trust")
+def trust_command(
+    path: Path = typer.Argument(Path("."), help="Repo or directory whose topdown.toml is trusted."),
+) -> None:
+    """Record the current commit and config as the trust point hooks compare against \
+(local-only repos)."""
+    raise typer.Exit(run_trust(path))
 
 
 # [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution

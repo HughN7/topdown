@@ -10,7 +10,7 @@ from pathlib import Path
 LOG_DIR = ".topdown"
 LOG_FILE = "events.jsonl"
 GITIGNORE_FILE = ".gitignore"
-GITIGNORE_BODY = "*\n"
+GITIGNORE_BODY = "*\n!.gitignore\n!trust.toml\n"
 
 
 # [L1] Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises
