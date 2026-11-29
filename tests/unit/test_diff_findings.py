@@ -27,8 +27,13 @@ def finding(
     return Violation("pkg/a.py", line, rule, message, category, level=level, symbol=symbol)
 
 
-def fragment(symbol: str, *, category: str = "single-use-tiny") -> Violation:
-    return Violation("pkg/a.py", 9, "LLM-01", FRAGMENT_TEXT, category, level="warn", symbol=symbol)
+def fragment(
+    symbol: str,
+    *,
+    category: str = "single-use-tiny",
+    level: Literal["block", "warn"] = "warn",
+) -> Violation:
+    return Violation("pkg/a.py", 9, "LLM-01", FRAGMENT_TEXT, category, level=level, symbol=symbol)
 
 
 def inherit(
@@ -245,6 +250,19 @@ class SplitInheritanceTests(unittest.TestCase):
         )
         self.assertEqual(result, tuple(new))
 
+    def test_never_lowers_an_own_block_level(self) -> None:
+        head = [finding("CANON-01", "f", category="fn-lines", level="warn")]
+        result = inherit(
+            [fragment("_g", level="block")],
+            head,
+            callers={"_g": frozenset({"f"})},
+            head_symbols=frozenset({"f"}),
+        )
+        self.assertEqual(result[0].level, "block")
+        self.assertTrue(
+            result[0].message.endswith("to resolve CANON-01/fn-lines; the cut must pay for itself)")
+        )
+
     def test_no_callers_keeps_warn(self) -> None:
         head = [finding("CANON-01", "f", category="fn-lines")]
         new = [fragment("_g")]
@@ -268,6 +286,19 @@ class CallerMapTests(unittest.TestCase):
         source = "def f(x):\n    return _g(x)\n\n\ndef _g(x):\n    return x + 1\n"
         callers = diff_findings.callers_by_symbol(parse(source, "pkg/a.py"))
         self.assertEqual(callers, {"_g": frozenset({"f"})})
+
+    def test_callers_by_symbol_sees_method_callers(self) -> None:
+        source = (
+            "class C:\n"
+            "    def run(self, v):\n"
+            "        return self._g(v)\n\n"
+            "    def _g(self, v):\n"
+            "        spare = v + 1\n"
+            "        spare += 2\n"
+            "        return spare\n"
+        )
+        callers = diff_findings.callers_by_symbol(parse(source, "pkg/a.py"))
+        self.assertEqual(callers, {"C._g": frozenset({"C.run"})})
 
 
 class PurityTests(unittest.TestCase):

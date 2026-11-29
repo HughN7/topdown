@@ -25,6 +25,7 @@ from topdown.shell.git import HeadBlob, diff_hunks, head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 
 BOUNDARY_RULE = "CANON-02"
+FRAGMENT_RULE = "LLM-01"
 NOT_GIT_NOTICE = "Topdown hook: {name} is not in a git repository; blocking on all findings."
 HEAD_PHASE = "HEAD comparison"
 DEGRADED_NOTICE = (
@@ -86,7 +87,7 @@ def judge_edit(
     reported = inherit_split_levels(
         reported,
         head_found,
-        callers=callers_by_symbol(parsed),
+        callers=_caller_map(reported, parsed),
         head_symbols=frozenset(head_prints),
     )
     return _verdict(reported, len(gated) - len(reported), ())
@@ -158,6 +159,13 @@ def _union_in_order(
 ) -> tuple[Violation, ...]:
     chosen = {id(entry) for group in groups for entry in group}
     return tuple(entry for entry in current if id(entry) in chosen)
+
+
+# [L1] Caller Map Only When An LLM-01 Finding Is Reported; The Call-Site Scan Is Not Free
+def _caller_map(reported: Sequence[Violation], parsed: ParsedFile) -> dict[str, frozenset[str]]:
+    if not any(entry.rule == FRAGMENT_RULE for entry in reported):
+        return {}
+    return callers_by_symbol(parsed)
 
 
 # [L1] Findings And Unit Fingerprints Of The HEAD Text; Empty When HEAD Has No Text For The File

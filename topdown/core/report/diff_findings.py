@@ -11,7 +11,8 @@ from itertools import chain
 from typing import NamedTuple
 
 from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan, symbol_for_line, unit_spans
-from topdown.core.models import ParsedBlock, ParsedFile, Violation
+from topdown.core.models import FunctionEntry, ParsedBlock, ParsedFile, Violation
+from topdown.core.rules.fragment_tree import all_functions, call_sites, innermost_function
 
 Matcher = Callable[[Violation, Violation], bool]
 Hunk = tuple[int, int]
@@ -209,7 +210,8 @@ def _inherit_one(
     callers_text = ", ".join(f"'{symbol}'" for symbol in sorted(caller_symbols))
     key = f"{driver.rule}/{driver.category}"
     suffix = INHERITED_SUFFIX.format(callers=callers_text, key=key)
-    return replace(entry, level=driver.level, message=entry.message + suffix)
+    level = max(entry.level, driver.level, key=_level_rank)
+    return replace(entry, level=level, message=entry.message + suffix)
 
 
 # [L2] Highest-Level HEAD Split Finding Across The Callers; None Unless Every Caller Had One
@@ -219,28 +221,44 @@ def _driving_finding(
     if not caller_symbols or any(symbol not in replaced for symbol in caller_symbols):
         return None
     found = list(chain.from_iterable(replaced[symbol] for symbol in sorted(caller_symbols)))
-    return max(found, key=_level_rank)
+    return max(found, key=lambda entry: _level_rank(entry.level))
 
 
-# [L3] Numeric Rank Of A Finding's Level, For Choosing The Highest
-def _level_rank(entry: Violation) -> int:
-    return LEVEL_RANK[entry.level]
+# [L3] Numeric Rank Of A Level Name, For Choosing The Higher Of Two
+def _level_rank(level: str) -> int:
+    return LEVEL_RANK[level]
 
 
-# [L0] Unit Symbol -> Symbols Of The Units That Call It, From Each Block's Local Call Graph
+# [L0] Unit Symbol -> Symbols Of The Units That Call It, Over Every Function (Methods Included)
 def callers_by_symbol(parsed: ParsedFile) -> dict[str, frozenset[str]]:
     callers: dict[str, set[str]] = {}
     for block in parsed.blocks:
-        for callee, caller in _call_edges(block):
+        for callee, caller in _block_call_edges(block):
             callers.setdefault(callee, set()).add(caller)
     return {callee: frozenset(names) for callee, names in callers.items()}
 
 
-# [L1] (Callee Symbol, Caller Symbol) Pairs Of One Block's Local Call Graph, Units Found By Line
-def _call_edges(block: ParsedBlock) -> list[tuple[str, str]]:
+# [L1] (Callee Symbol, Caller Symbol) Pairs For Every Function Of One Block
+def _block_call_edges(block: ParsedBlock) -> list[tuple[str, str]]:
     spans = unit_spans(block)
     edges: list[tuple[str, str]] = []
-    for source, targets in block.call_graph.items():
-        caller = symbol_for_line(spans, source[1])
-        edges.extend((symbol_for_line(spans, target[1]), caller) for target in targets)
+    for entry in all_functions(block):
+        edges.extend(_entry_call_edges(block, spans, entry))
+    return edges
+
+
+# [L2] (Callee Symbol, Caller Symbol) For Each Call Of One Function; Its Own Recursion Is Skipped
+def _entry_call_edges(
+    block: ParsedBlock, spans: Sequence[UnitSpan], entry: FunctionEntry
+) -> list[tuple[str, str]]:
+    callee = symbol_for_line(spans, entry.start_line)
+    edges: list[tuple[str, str]] = []
+    for site in call_sites(block, entry.name):
+        caller = innermost_function(block, site.start_byte)
+        if caller is entry:
+            continue
+        caller_symbol = (
+            MODULE_SYMBOL if caller is None else symbol_for_line(spans, caller.start_line)
+        )
+        edges.append((callee, caller_symbol))
     return edges
