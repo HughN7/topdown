@@ -79,6 +79,13 @@ class TestHeadBlob(unittest.TestCase):
         path.write_bytes("one\ntwo\nCHANGED\nfour\nfive\n".encode("utf-8"))
         self.assertEqual(diff_hunks(path), ((3, 3),))
 
+    def test_diff_hunks_pure_deletion_anchors_at_deletion_point(self) -> None:
+        path = self._init_with_commit("five.txt", FIVE_LINES)
+        path.write_bytes("one\ntwo\nfour\nfive\n".encode("utf-8"))
+        self.assertEqual(diff_hunks(path), ((2, 2),))
+        path.write_bytes("two\nthree\nfour\nfive\n".encode("utf-8"))
+        self.assertEqual(diff_hunks(path), ((1, 1),))
+
     def test_diff_hunks_outside_git_is_empty(self) -> None:
         path = self._write("loose.txt", "a\n")
         self.assertEqual(diff_hunks(path), ())

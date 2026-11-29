@@ -21,12 +21,16 @@ NEWLINE = chr(10)
 
 
 class HookVerdict(NamedTuple):
-    """What the hook reports for one edit: blocking findings, non-blocking context, notices."""
+    """What the hook reports for one edit: blocking findings, non-blocking context, notices.
+
+    `skipped` names the phases the time budget cut short (empty when nothing was skipped).
+    """
 
     blocking: tuple[Violation, ...]
     context: tuple[Violation, ...]
     notices: tuple[str, ...]
     preexisting: int = 0
+    skipped: tuple[str, ...] = ()
 
 
 # [L0] Symbol -> Stable Hash Of The Unit's Normalized Text (Comments, Whitespace, Own Name Removed)

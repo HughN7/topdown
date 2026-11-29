@@ -26,6 +26,22 @@ ORDER_GOOD = (
 )
 LONG_BODY = "".join(f"    step_{index} = {index}\n" for index in range(60))
 WARN_ONLY = f"def big() -> int:\n{LONG_BODY}    return step_1\n"
+NESTED_PAIR = (
+    "def deep(value: int) -> int:\n"
+    "    if value > 0:\n"
+    "        if value > 1:\n"
+    "            if value > 2:\n"
+    "                if value > 3:\n"
+    "                    return value\n"
+    "    return 0\n"
+    "\n\n"
+    "def leaf() -> int:\n"
+    "    return 1\n"
+)
+NESTED_WITH_SPARE = NESTED_PAIR.replace(
+    "    if value > 0:\n", "    if value > 0:\n        spare = value\n", 1
+)
+TOUCHED_TOML = 'require_tier_tags = false\n\n[hook]\nblock_on = "touched"\n'
 
 
 class HookDiffTests(unittest.TestCase):
@@ -118,6 +134,47 @@ class HookDiffTests(unittest.TestCase):
         self.assertIn("Topdown could not check", err)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn(f"could not check {target}", context)
+
+    def test_touched_blocks_legacy_in_edited_unit(self) -> None:
+        (self.root / "topdown.toml").write_text(TOUCHED_TOML, encoding="utf-8")
+        target = self._write("n.py", NESTED_PAIR)
+        self._init_repo_with_commit()
+        self._commit("n.py")
+        target.write_text(
+            NESTED_PAIR.replace("return value\n", "return value * 2\n"), encoding="utf-8"
+        )
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2, err)
+        self.assertIn("CANON-05/nesting-max", err)
+
+    def test_touched_ignores_legacy_in_other_unit(self) -> None:
+        (self.root / "topdown.toml").write_text(TOUCHED_TOML, encoding="utf-8")
+        target = self._write("n.py", NESTED_PAIR)
+        self._init_repo_with_commit()
+        self._commit("n.py")
+        target.write_text(NESTED_PAIR.replace("return 1\n", "return 2\n"), encoding="utf-8")
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 0, err)
+
+    def test_new_mode_ignores_legacy_in_edited_unit(self) -> None:
+        target = self._write("n.py", NESTED_PAIR)
+        self._init_repo_with_commit()
+        self._commit("n.py")
+        target.write_text(
+            NESTED_PAIR.replace("return value\n", "return value * 2\n"), encoding="utf-8"
+        )
+        code, _, _ = self._hook(target)
+        self.assertEqual(code, 0)
+
+    def test_touched_deletion_only_blocks_containing_unit(self) -> None:
+        (self.root / "topdown.toml").write_text(TOUCHED_TOML, encoding="utf-8")
+        target = self._write("n.py", NESTED_WITH_SPARE)
+        self._init_repo_with_commit()
+        self._commit("n.py")
+        target.write_text(NESTED_PAIR, encoding="utf-8")
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2, err)
+        self.assertIn("CANON-05/nesting-max", err)
 
     def test_unreadable_config_is_loud(self) -> None:
         (self.root / "topdown.toml").write_text("[hook]\nblock_on = 'bogus'\n", encoding="utf-8")
