@@ -62,18 +62,21 @@ def is_contract_unresolved(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
 
 # [L1] Swift Method Carrying `@objc`: Its Signature Is The Objective-C Runtime's
 def _is_objc_method(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    return any(
-        _attribute_name(block, attr) == SWIFT_OBJC_ATTRIBUTE
-        for modifiers in fn_node.named_children
-        if modifiers.type == "modifiers"
-        for attr in modifiers.named_children
-        if attr.type == "attribute"
-    )
+    for modifiers in fn_node.named_children:
+        if modifiers.type == "modifiers" and _has_objc_attribute(block, modifiers):
+            return True
+    return False
 
 
-# [L3] Bare Name Of A Swift Attribute (`@objc(name:)` gives objc)
-def _attribute_name(block: ParsedBlock, attr: TreeSitterNode) -> str:
-    return node_text(block.source_bytes, attr).lstrip("@").split("(", 1)[0].strip()
+# [L3] Whether A Swift modifiers Node Carries `@objc` (`@objc(name:)` gives objc)
+def _has_objc_attribute(block: ParsedBlock, modifiers: TreeSitterNode) -> bool:
+    for attr in modifiers.named_children:
+        if attr.type != "attribute":
+            continue
+        attr_name = node_text(block.source_bytes, attr).lstrip("@").split("(", 1)[0].strip()
+        if attr_name == SWIFT_OBJC_ATTRIBUTE:
+            return True
+    return False
 
 
 # [L0] Method Of A Swift Class Whose Inheritance Names An Apple Framework Type, Directly Or Through
@@ -157,33 +160,34 @@ def _is_c_abi_rust_function(block: ParsedBlock, fn_node: TreeSitterNode) -> bool
 
 # [L2] Whether A Rust Function's Modifiers Include An `extern` With The C ABI (Bare Or `"C"`)
 def _has_c_extern_modifier(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    return any(
-        _extern_abi(block, modifier) in RUST_C_ABI_SPELLINGS
-        for modifiers in fn_node.named_children
-        if modifiers.type == RUST_FUNCTION_MODIFIERS
-        for modifier in modifiers.named_children
-        if modifier.type == RUST_EXTERN_MODIFIER
-    )
+    for modifiers in fn_node.named_children:
+        if modifiers.type == RUST_FUNCTION_MODIFIERS and _has_c_extern(block, modifiers):
+            return True
+    return False
 
 
-# [L3] The ABI Spelling After `extern` In One Extern Modifier: "" for a bare `extern`, `"C"` quoted
-def _extern_abi(block: ParsedBlock, modifier: TreeSitterNode) -> str:
-    return node_text(block.source_bytes, modifier).removeprefix(RUST_EXTERN_KEYWORD).strip()
+# [L3] Whether One Rust modifiers Node Holds An `extern` With The C ABI (bare, or `"C"`)
+def _has_c_extern(block: ParsedBlock, modifiers: TreeSitterNode) -> bool:
+    for modifier in modifiers.named_children:
+        if modifier.type != RUST_EXTERN_MODIFIER:
+            continue
+        # The ABI spelling after `extern`: "" for a bare `extern`, `"C"` when quoted.
+        abi = node_text(block.source_bytes, modifier).removeprefix(RUST_EXTERN_KEYWORD).strip()
+        if abi in RUST_C_ABI_SPELLINGS:
+            return True
+    return False
 
 
 # [L2] Whether A Rust Function Has `#[no_mangle]` Above It, Past Other Attributes And Comments
 def _has_no_mangle_attribute(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     sibling = cast(_SiblingNode, fn_node).prev_named_sibling
-    while sibling is not None and _is_attribute_or_comment(block, sibling):
+    while sibling is not None and (
+        sibling.type == RUST_ATTRIBUTE_ITEM or sibling.type in block.spec.comment_nodes
+    ):
         if "".join(node_text(block.source_bytes, sibling).split()) in RUST_NO_MANGLE_ATTRIBUTES:
             return True
         sibling = sibling.prev_named_sibling
     return False
-
-
-# [L3] Whether A Node Is An Outer Attribute Or A Comment (Both Sit Above A Rust Item)
-def _is_attribute_or_comment(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    return node.type == RUST_ATTRIBUTE_ITEM or node.type in block.spec.comment_nodes
 
 
 # [L0] Method Overriding A Same-File Base Method Without Widening Its Parameter List (P4), in
@@ -216,7 +220,7 @@ def _inherited_param_counts(
         for decl in classes.get(base, ()):
             counts.extend(
                 len(parameter_nodes(method))
-                for method in _methods_of(block, form, decl)
+                for method in _methods_of(form, decl)
                 if extract_node_name(method, block.source_bytes) == name
             )
             pending.extend(_base_names(block, form, decl))
@@ -249,13 +253,15 @@ def _method_owner(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode
 
 # [L2] Bare Identifier Base Names Of A Class (`Base` yes; `mod.Base`, type arguments, keywords no)
 def _base_names(block: ParsedBlock, form: BaseClassForm, class_node: TreeSitterNode) -> list[str]:
-    return [
-        node_text(block.source_bytes, part)
-        for heritage in class_node.named_children
-        if heritage.type in form.heritage_types
-        for part in _heritage_parts(heritage, form)
-        if part.type == "identifier"
-    ]
+    names: list[str] = []
+    for heritage in class_node.named_children:
+        if heritage.type in form.heritage_types:
+            names.extend(
+                node_text(block.source_bytes, part)
+                for part in _heritage_parts(heritage, form)
+                if part.type == "identifier"
+            )
+    return names
 
 
 # [L3] The Parts Of One Heritage Node That Name Bases: its own children, or the children of its
@@ -263,18 +269,15 @@ def _base_names(block: ParsedBlock, form: BaseClassForm, class_node: TreeSitterN
 def _heritage_parts(heritage: TreeSitterNode, form: BaseClassForm) -> list[TreeSitterNode]:
     if not form.base_clause_types:
         return list(heritage.named_children)
-    return [
-        part
-        for clause in heritage.named_children
-        if clause.type in form.base_clause_types
-        for part in clause.named_children
-    ]
+    parts: list[TreeSitterNode] = []
+    for clause in heritage.named_children:
+        if clause.type in form.base_clause_types:
+            parts.extend(clause.named_children)
+    return parts
 
 
 # [L2] Methods Defined Directly In A Class Body (Wrapped Members Such As Decorated Ones Included)
-def _methods_of(
-    block: ParsedBlock, form: BaseClassForm, class_node: TreeSitterNode
-) -> list[TreeSitterNode]:
+def _methods_of(form: BaseClassForm, class_node: TreeSitterNode) -> list[TreeSitterNode]:
     body = class_node.child_by_field_name("body")
     if body is None:
         return []

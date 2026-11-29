@@ -161,11 +161,17 @@ TRAILING_CLOSURE_HOLDERS: Mapping[str, frozenset[str]] = MappingProxyType(
     {"swift": frozenset({"call_suffix"})}
 )
 
+
+def _role_by_node_type(table: _Table) -> dict[str, Role]:
+    by_type: dict[str, Role] = {}
+    for role, types in table.items():
+        for node_type in types:
+            by_type[node_type] = role
+    return by_type
+
+
 _ROLE_BY_TYPE: Mapping[str, Mapping[str, Role]] = MappingProxyType(
-    {
-        language: {node_type: role for role, types in table.items() for node_type in types}
-        for language, table in COMPLEXITY_ROLES.items()
-    }
+    {language: _role_by_node_type(table) for language, table in COMPLEXITY_ROLES.items()}
 )
 
 

@@ -67,7 +67,10 @@ MODULE_SCOPE = _Scope("", ".")
 
 # [L0] Attach Each Finding's Enclosing Unit Symbol
 def attach_symbols(violations: Sequence[Violation], parsed: ParsedFile) -> tuple[Violation, ...]:
-    spans = tuple(span for block in parsed.blocks for span in unit_spans(block))
+    block_spans: list[UnitSpan] = []
+    for block in parsed.blocks:
+        block_spans.extend(unit_spans(block))
+    spans = tuple(block_spans)
     return tuple(
         replace(entry, symbol=entry.symbol or _symbol_of(entry, spans)) for entry in violations
     )

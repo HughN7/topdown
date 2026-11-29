@@ -65,7 +65,9 @@ def resolve_python_import(token: str, file_path: str, ctx: ResolverContext) -> t
         candidates = _py_candidates(join_path(base_dir, *parts))
     elif parts:
         roots = dict.fromkeys((*ctx.python_roots, _package_root(file_path, ctx.files)))
-        candidates = [cand for root in roots for cand in _py_candidates(join_path(root, *parts))]
+        candidates = []
+        for root in roots:
+            candidates.extend(_py_candidates(join_path(root, *parts)))
     else:
         return ()
     return _first_match(candidates, ctx.files)
@@ -77,14 +79,17 @@ def resolve_ts_import(token: str, file_path: str, ctx: ResolverContext) -> tuple
         bases = [norm_path(posixpath.join(posixpath.dirname(file_path), token))]
     elif token.startswith("$lib/"):
         sub_path = token[len("$lib/") :]
+        # An owner directory contains the importing file (an empty owner contains every file).
         bases = [
             norm_path(posixpath.join(root, sub_path))
             for owner, root in ctx.svelte_lib_roots
-            if _owns(owner, file_path)
+            if not owner or file_path.startswith(f"{owner}/")
         ]
     else:
         return ()
-    candidates = [cand for base in bases for cand in _ts_candidates(base)]
+    candidates = []
+    for base in bases:
+        candidates.extend(_ts_candidates(base))
     return _first_match(candidates, ctx.files)
 
 
@@ -94,12 +99,11 @@ def resolve_rust_import(token: str, file_path: str, ctx: ResolverContext) -> tup
     parent = posixpath.dirname(file_path)
     mod_base = parent if stem in {"lib", "main", "mod"} else join_path(parent, stem)
     roots = _rust_roots(token, mod_base, ctx)
-    candidates = [
-        cand
-        for root in roots
-        for length in range(len(root.segments), 0, -1)
-        for cand in _rs_candidates(join_path(root.base_dir, *root.segments[:length]))
-    ]
+    candidates: list[str] = []
+    for root in roots:
+        for length in range(len(root.segments), 0, -1):
+            base = join_path(root.base_dir, *root.segments[:length])
+            candidates.extend([f"{base}.rs", join_path(base, "mod.rs")])
     return _first_match(candidates, ctx.files)
 
 
@@ -175,11 +179,6 @@ def _py_candidates(base: str) -> list[str]:
     )
 
 
-# [L3] Candidate Paths For A Rust Module Base
-def _rs_candidates(base: str) -> list[str]:
-    return [f"{base}.rs", join_path(base, "mod.rs")]
-
-
 # [L3] Highest Package Directory Without A Parent __init__.py
 def _package_root(file_path: str, files: frozenset[str]) -> str:
     pkg_root = posixpath.dirname(file_path)
@@ -202,8 +201,3 @@ def _nearest_go_root(directory: str, go_modules: dict[str, str]) -> str | None:
 # [L3] First Candidate That Is A Scanned File
 def _first_match(candidates: list[str], files: frozenset[str]) -> tuple[str, ...]:
     return next(((cand,) for cand in candidates if cand in files), ())
-
-
-# [L3] Does The Owner Directory Contain The File
-def _owns(owner: str, file_path: str) -> bool:
-    return not owner or file_path.startswith(f"{owner}/")

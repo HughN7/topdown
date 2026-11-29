@@ -38,11 +38,10 @@ def collect_top_functions(
 def collect_member_functions(
     root_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[FunctionEntry, ...]:
-    return tuple(
-        entry
-        for children in _member_containers(root_node, spec)
-        for entry in collect_block_functions(children, source_bytes, spec=spec)
-    )
+    members: list[FunctionEntry] = []
+    for children in _member_containers(root_node, spec):
+        members.extend(collect_block_functions(children, source_bytes, spec=spec))
+    return tuple(members)
 
 
 # [L0] Rust: 1-Based Lines Covered By Items Gated With A cfg(test) Attribute

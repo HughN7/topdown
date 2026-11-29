@@ -274,9 +274,17 @@ LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
     _ZIG,
 )
 
-EXTENSION_TO_SPEC: dict[str, LanguageSpec] = {
-    ext: spec for spec in LANGUAGE_SPECS for ext in spec.extensions
-}
+
+# [L3] Each File Extension Mapped To The Language Spec That Claims It
+def _extension_map(specs: tuple[LanguageSpec, ...]) -> dict[str, LanguageSpec]:
+    by_extension: dict[str, LanguageSpec] = {}
+    for spec in specs:
+        for ext in spec.extensions:
+            by_extension[ext] = spec
+    return by_extension
+
+
+EXTENSION_TO_SPEC: dict[str, LanguageSpec] = _extension_map(LANGUAGE_SPECS)
 NAME_TO_SPEC: dict[str, LanguageSpec] = {spec.name: spec for spec in LANGUAGE_SPECS}
 SVELTE_PARTIAL_SCOPE = "svelte-script-only: markup/CSS/runes not analyzed"
 NOT_STATICALLY_PROVEN: tuple[str, ...] = (

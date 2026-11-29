@@ -134,7 +134,8 @@ def load_config_from_toml(
     list_error = _list_setting_error(raw)
     if list_error is not None:
         return base, f"Invalid topdown.toml: {list_error}"
-    rules, err = _parse_rules(_with_complexity_mapping(raw))
+    rule_overrides, err = parse_rule_levels(_with_complexity_mapping(raw), KNOWN_RULE_KEYS)
+    rules = RuleConfig(rule_overrides) if err is None else RuleConfig()
     thresholds, notices, err = _parse_thresholds(raw) if err is None else (base.thresholds, (), err)
     boundaries, err = _parse_boundaries(raw) if err is None else (base.boundaries, err)
     hook, err = parse_hook_config(raw.get("hook")) if err is None else (base.hook, err)
@@ -206,12 +207,6 @@ def _with_complexity_mapping(raw: dict[str, object]) -> object:
     if "CANON-05" in named or COMPLEXITY_KEY in named:
         return rules
     return {**named, COMPLEXITY_KEY: level}
-
-
-# [L1] Validate And Collect [rules] Overrides
-def _parse_rules(raw_rules: object) -> tuple[RuleConfig, str | None]:
-    overrides, err = parse_rule_levels(raw_rules, KNOWN_RULE_KEYS)
-    return (RuleConfig(overrides), None) if err is None else (RuleConfig(), err)
 
 
 # [L1] Merge Defaults With [thresholds] And Legacy Top-Level Keys; Bands Set The Legacy Mirrors
