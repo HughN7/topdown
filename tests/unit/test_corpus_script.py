@@ -34,6 +34,8 @@ def load_corpus_module():
     module = importlib.util.module_from_spec(spec)
     # Registered first: @dataclass resolves its module through sys.modules at class creation.
     sys.modules[spec.name] = module
+    # The harness modules (corpus_pins, corpus_scan, corpus_limits) sit beside corpus.py.
+    sys.path.insert(0, str(CORPUS_PATH.parent))
     spec.loader.exec_module(module)
     return module
 
@@ -196,6 +198,8 @@ class KlocTests(unittest.TestCase):
 
 class PinScanTests(unittest.TestCase):
     def test_scan_counts_only_pin_language_and_keeps_partial_files(self):
+        import corpus_scan
+
         with tempfile.TemporaryDirectory() as scratch:
             checkout = (Path(scratch) / "ghostty").resolve()
             source = checkout / "src"
@@ -213,8 +217,8 @@ class PinScanTests(unittest.TestCase):
             run = corpus.TopdownRun(rows, [str(source / "broken.zig")])
             pin = corpus.Pin("zig-pin", "https://github.com/x/ghostty", "c" * 40, ("src",), "zig")
             with (
-                mock.patch.object(corpus, "run_topdown", return_value="{}"),
-                mock.patch.object(corpus, "read_envelope", return_value=run),
+                mock.patch.object(corpus_scan, "run_topdown", return_value="{}"),
+                mock.patch.object(corpus_scan, "read_envelope", return_value=run),
             ):
                 scan = corpus.scan_pin(pin, Path(scratch))
         self.assertEqual([row["path"] for row in scan.rows], ["src/main.zig", "src/broken.zig"])
@@ -224,6 +228,8 @@ class PinScanTests(unittest.TestCase):
 
 class WholeLanguageFailureTests(unittest.TestCase):
     def test_scan_fails_when_no_file_parsed(self):
+        import corpus_scan
+
         with tempfile.TemporaryDirectory() as scratch:
             source = (Path(scratch) / "repo").resolve() / "src"
             source.mkdir(parents=True)
@@ -231,8 +237,8 @@ class WholeLanguageFailureTests(unittest.TestCase):
             run = corpus.TopdownRun([], [str(source / "main.c")])
             pin = corpus.Pin("c-pin", "https://github.com/x/repo", "c" * 40, ("src",), "c")
             with (
-                mock.patch.object(corpus, "run_topdown", return_value="{}"),
-                mock.patch.object(corpus, "read_envelope", return_value=run),
+                mock.patch.object(corpus_scan, "run_topdown", return_value="{}"),
+                mock.patch.object(corpus_scan, "read_envelope", return_value=run),
                 self.assertRaisesRegex(RuntimeError, "0 of 1"),
             ):
                 corpus.scan_pin(pin, Path(scratch))
@@ -344,6 +350,23 @@ class CeilingsShapeTests(unittest.TestCase):
         for raw in malformed:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 corpus.validate_ceilings(raw)
+
+
+class ModuleSplitTests(unittest.TestCase):
+    def test_harness_modules_hold_their_parts(self):
+        import corpus_limits
+        import corpus_pins
+        import corpus_scan
+
+        self.assertIs(corpus.Pin, corpus_pins.Pin)
+        self.assertIs(corpus.scan_pin, corpus_scan.scan_pin)
+        self.assertIs(corpus.over_ceiling, corpus_limits.over_ceiling)
+        harness = CORPUS_PATH.parent
+        for name in ("corpus.py", "corpus_pins.py", "corpus_scan.py", "corpus_limits.py"):
+            with self.subTest(module=name):
+                lines = (harness / name).read_text(encoding="utf-8").splitlines()
+                code = [line for line in lines if line.strip() and not line.strip().startswith("#")]
+                self.assertLessEqual(len(code), 300)
 
 
 if __name__ == "__main__":
