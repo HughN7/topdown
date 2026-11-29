@@ -243,8 +243,8 @@ class StdlibMandatedAndPrintfEscapeTests(unittest.TestCase):
         self.assertEqual(escape_of(TS_REST_FORMAT, "log.ts"), [])
         self.assertEqual(lines_of(escape_of(TS_REST_NO_FORMAT, "collect.ts")), [1])
 
-    def test_typescript_generic_argument_any_exempt_and_array_any_flagged(self) -> None:
-        self.assertEqual(escape_of(TS_GENERIC_ARGUMENT, "watch.ts"), [])
+    def test_typescript_generic_argument_any_flags_like_array_any(self) -> None:
+        self.assertEqual(lines_of(escape_of(TS_GENERIC_ARGUMENT, "watch.ts")), [1])
         self.assertEqual(lines_of(escape_of(TS_ARRAY_OF_ANY, "watch.ts")), [1])
 
     def test_typescript_to_json_method_exempt_and_free_or_other_flagged(self) -> None:
