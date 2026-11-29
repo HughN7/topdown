@@ -15,6 +15,7 @@ from unittest import mock
 from tests.conformance.test_conformance import GIT_IDENTITY
 from tests.unit._oracle import parse
 from topdown.core.config import TopdownConfig
+from topdown.core.hook_config import HookConfig
 from topdown.core.models import ParsedFile, Violation
 from topdown.shell.git import HeadBlob
 from topdown.shell.hook import run_hook_payload
@@ -96,6 +97,21 @@ class HookDiffTests(unittest.TestCase):
         self.assertEqual(verdict.blocking, (found,))
         self.assertEqual(len(seen), 1)
         self.assertEqual(seen[0].raw_source, "X = 1\n")
+
+    def test_touched_with_no_ref_means_every_gated_finding(self) -> None:
+        found = Violation("a.py", 1, "CANON-05", "m", "nested-ternary", symbol="f")
+        config = TopdownConfig(hook=HookConfig(block_on="touched"))
+        verdict = judge_edit(
+            Path("a.py"),
+            parse(NESTED_PAIR, "a.py"),
+            (found,),
+            config,
+            blob=HeadBlob("tracked", "X = 1\n"),
+            evaluate=lambda _parsed: (found,),
+            ref=None,
+        )
+        self.assertEqual(verdict.blocking, (found,))
+        self.assertEqual(verdict.preexisting, 0)
 
     def setUp(self) -> None:
         temp_dir = tempfile.TemporaryDirectory()

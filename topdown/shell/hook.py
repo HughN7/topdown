@@ -12,6 +12,7 @@ from topdown.core.config import TopdownConfig
 from topdown.core.config_overrides import config_for_path
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
+from topdown.shell.hook_basis import is_excluded
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
 from topdown.shell.runner import find_config_path, load_effective_config
 from topdown.shell.runner import relative_posix as runner_relative_posix
@@ -168,10 +169,3 @@ def is_locked_config_path(target_path: Path, root: Path) -> bool:
 # [L3] POSIX Path Relative To The Governing Config Root (Absolute When Outside It)
 def relative_posix(target: Path, config: TopdownConfig) -> str:
     return runner_relative_posix(target, Path(config.root_posix))
-
-
-# [L3] True When A Path Sits Under One Of The Config's exclude_dirs
-def is_excluded(rel_posix: str, config: TopdownConfig) -> bool:
-    return any(
-        rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in config.exclude_dirs
-    )
