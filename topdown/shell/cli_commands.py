@@ -201,14 +201,18 @@ def doctor_command(
     raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
 
 
-# [L0] `topdown rules [--list] [<pack> ...]`
+# [L0] `topdown rules [--list | --table [--json]] [<pack> ...]`
 @COMMANDS.command("rules")
 def rules_command(
     packs: list[str] = typer.Argument(None, help="Rule pack names to print."),
     list_packs: bool = typer.Option(False, "--list", help="List available rule packs."),
+    table: bool = typer.Option(False, "--table", help="Print the rule table, one line per row."),
+    as_json: bool = typer.Option(False, "--json", help="With --table: print the rows as JSON."),
 ) -> None:
-    """Print bundled rule packs (default: core/base.md)."""
+    """Print bundled rule packs (default: core/base.md), or the rule table with --table."""
     raw_args = ["--list"] if list_packs else []
+    raw_args += ["--table"] if table else []
+    raw_args += ["--json"] if as_json else []
     raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))
 
 
