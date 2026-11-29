@@ -20,9 +20,11 @@ dependencies = [
     "tree-sitter-go>=0.23.0",
     "tree-sitter-swift>=0.7.4",
     "tree-sitter-svelte>=1.0.0",
+    "tree-sitter-c>=0.23.0",
 ]
 
 [project.optional-dependencies]
+zig = ["tree-sitter-language-pack>=0.7.0"]
 dev = [
     "ruff>=0.9.0",
     "tree-sitter-language-pack>=0.7.0",

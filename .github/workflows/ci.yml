@@ -44,9 +44,14 @@ jobs:
       - name: Receipt (0 violations, 0 waivers)
         run: |
           set -o pipefail
-          python -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py | tee receipt.md
-          grep -E "[^0-9]0 violations" receipt.md
+          python -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ | tee receipt.md
+          grep -E "[^0-9]0 block / 0 warn" receipt.md
           grep -E "\| 0 waivers \|" receipt.md
+          # Checkpoint fixtures are successive versions of one module, so check each alone
+          for checkpoint in tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py; do
+            python -m topdown --receipt "$checkpoint" | tee checkpoint.md
+            grep -E "[^0-9]0 block / 0 warn" checkpoint.md
+          done
 
       - name: Refactor plan (no cycles, no violations)
         run: |
@@ -88,8 +93,11 @@ jobs:
             echo "tree-sitter-language-pack must not be installed in this job"; exit 1
           fi
           .decl-venv/bin/topdown doctor | tee doctor.txt
-          test "$(grep -c "wheel tree_sitter" doctor.txt)" -ge 8
+          test "$(grep -cE "^\[OK  \] grammar [a-z]+: wheel " doctor.txt)" -ge 9
           ! grep -E "^\[(FAIL|ERROR)" doctor.txt
+
+      - name: Install the optional zig extra (Zig grammar ships only in the language pack)
+        run: uv pip install --python .decl-venv/bin/python --resolution ${{ matrix.resolution }} ".[zig]"
 
       - name: Conformance suite against the installed CLI
         run: TOPDOWN_CONFORMANCE_CMD="$PWD/.decl-venv/bin/topdown" .decl-venv/bin/python -m unittest tests.conformance.test_conformance

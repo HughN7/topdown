@@ -61,6 +61,8 @@ One real AST checker covers Python, TypeScript/TSX, JavaScript, Svelte `<script>
 uv tool install git+https://github.com/HughN7/topdown.git
 uvx --from git+https://github.com/HughN7/topdown.git topdown src/
 pip install git+https://github.com/HughN7/topdown.git
+# Zig needs the optional language pack (no compatible Zig wheel on PyPI); every other grammar ships as a wheel
+pip install "topdown-arch[zig] @ git+https://github.com/HughN7/topdown.git"
 
 topdown doctor [--json]                             # Check Python version, tree-sitter grammars, PATH, and topdown.toml
 topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON; e.g. `topdown config disable LLM-06/dead-private`

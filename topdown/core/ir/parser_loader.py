@@ -30,6 +30,7 @@ WHEEL_ENTRYPOINTS: dict[str, tuple[str, str]] = {
     "rust": ("tree_sitter_rust", "language"),
     "go": ("tree_sitter_go", "language"),
     "swift": ("tree_sitter_swift", "language"),
+    "c": ("tree_sitter_c", "language"),
     SVELTE_GRAMMAR: ("tree_sitter_svelte", "language"),
 }
 GRAMMAR_NAMES: tuple[str, ...] = (*(spec.name for spec in LANGUAGE_SPECS), SVELTE_GRAMMAR)

@@ -97,6 +97,10 @@ def check_tree_sitter() -> Check:
     return Check("tree-sitter", "fail", f"missing {CORE_MODULE}; run: pip install tree-sitter")
 
 
+# Grammars served only by the optional language pack (no compatible wheel on PyPI)
+OPTIONAL_PACK_GRAMMARS = frozenset({"zig"})
+
+
 # [L1] One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
 def check_grammars() -> list[Check]:
     facts = probe_grammar_facts()
@@ -129,6 +133,8 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     cause = base.partition(" (")[2].removesuffix(")")
     if cause.startswith("wheel: "):  # the installed wheel itself failed to load: nothing to install
         return "fail", base
+    if lang in OPTIONAL_PACK_GRAMMARS and not facts.pack_installed:
+        return "warn", f"optional grammar; run: pip install 'topdown-arch[{lang}]'"
     if not cause.startswith("pack: "):
         return "fail", f"{base}; run: pip install {install_dist(lang)}"
     # A failed pack download is only a warning when the installed wheel still serves this grammar

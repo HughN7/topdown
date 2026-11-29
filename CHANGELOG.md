@@ -48,6 +48,7 @@
 - Events append to the git-ignored `.topdown/events.jsonl`; event and triage logs always end each record on its own line.
 
 ### CLI
+- C grammar ships as the `tree-sitter-c` wheel (no language pack needed); Zig is an optional extra (`topdown-arch[zig]`), and `topdown doctor` reports it as an optional warning, not a failure.
 
 - `topdown triage [--sample N] [--rule KEY]`: samples findings into `.topdown/triage.jsonl` for `tp`, `fp` or `meh` verdicts.
 - `topdown report [--json]`: aggregates scan, event and triage data into block rate, hook timing, per-rule triage rates and promote or demote thresholds; never recommends promoting a `*-target` row.

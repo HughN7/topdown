@@ -217,14 +217,14 @@ class PrefetchTests(unittest.TestCase):
 
     def test_prefetch_reports_each_failure_and_exits_2(self) -> None:
         def flaky(lang_name: str) -> Language:
-            if lang_name == "c":
+            if lang_name == "zig":
                 return _missing_pack(lang_name)
             return _pack_stand_in()
 
         with mock.patch.object(parser_loader, "_pack_language", side_effect=flaky):
             code, out, _ = _run("doctor", "--prefetch")
         self.assertEqual(code, 2)
-        self.assertIn("[FAIL] grammar c", out)
+        self.assertIn("[FAIL] grammar zig", out)
         self.assertIn("[OK  ] grammar python: pack", out)
 
 
@@ -342,10 +342,10 @@ class PrefetchHintTests(unittest.TestCase):
         )
 
     def test_pack_only_grammar_points_to_a_network_retry(self) -> None:
-        _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="c")
+        _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="zig")
         self.assertEqual(
-            _row(out, "FAIL", "c"),
-            "[FAIL] grammar c: pack download failed: RuntimeError: offline: cannot fetch c; "
+            _row(out, "FAIL", "zig"),
+            "[FAIL] grammar zig: pack download failed: RuntimeError: offline: cannot fetch zig; "
             "check network or run `topdown doctor --prefetch` online",
         )
 
