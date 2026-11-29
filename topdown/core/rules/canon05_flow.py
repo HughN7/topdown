@@ -22,6 +22,7 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.roles.nesting import (
+    is_cfg_gated_decl,
     is_function_value,
     is_gnu_elvis,
     is_grouping_paren,
@@ -172,12 +173,18 @@ def complexity_mass(parsed: ParsedFile) -> float:
 
 # [L1] Lines Of Named Function Declarations Under A Function Body. Inside A Member Scope (A Type Or
 # Module Declared In The Body) A Named Function Is A Method: Not Flagged, But Its Body Is Searched.
+# A `#[cfg(..)]`-gated declaration is a platform shim: not flagged, but its body is searched.
 def _nested_fn_lines(roots: Sequence[TreeSitterNode], spec: LanguageSpec) -> list[int]:
     lines: list[int] = []
     stack: list[tuple[TreeSitterNode, bool]] = [(node, False) for node in roots]
     while stack:
         node, in_member = stack.pop()
-        if is_nested_fn_decl(node, spec.name) and not in_member:
+        flagged = (
+            is_nested_fn_decl(node, spec.name)
+            and not in_member
+            and not is_cfg_gated_decl(node, spec.name)
+        )
+        if flagged:
             lines.append(node.start_point[0] + 1)
         else:
             stack.extend(_search_children(node, spec, in_member))

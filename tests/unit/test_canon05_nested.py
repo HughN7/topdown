@@ -465,6 +465,63 @@ class NestedFnTests(unittest.TestCase):
         self.assertEqual(lines_of(run(source, "mod.py"), "nested-fn"), [4])
 
 
+class RustCfgNestedFnTests(unittest.TestCase):
+    def test_cfg_gated_nested_fn_is_a_platform_shim_and_not_flagged(self) -> None:
+        source = """
+        pub fn outer() -> u8 {
+            #[cfg(unix)]
+            fn imp() -> u8 {
+                1
+            }
+            #[cfg(windows)]
+            /// Windows variant of the shim.
+            fn imp() -> u8 {
+                2
+            }
+            imp()
+        }
+        """
+        self.assertEqual(lines_of(run(source, "src/lib.rs"), "nested-fn"), [])
+
+    def test_nested_fn_with_a_non_cfg_attribute_stays_flagged(self) -> None:
+        source = """
+        pub fn outer() -> u8 {
+            #[inline]
+            fn helper() -> u8 {
+                1
+            }
+            helper()
+        }
+        """
+        self.assertEqual(lines_of(run(source, "src/lib.rs"), "nested-fn"), [3])
+
+    def test_nested_fn_without_any_attribute_stays_flagged(self) -> None:
+        source = """
+        pub fn outer() -> u8 {
+            fn helper() -> u8 {
+                1
+            }
+            helper()
+        }
+        """
+        self.assertEqual(lines_of(run(source, "src/lib.rs"), "nested-fn"), [2])
+
+    def test_helper_nested_inside_a_cfg_gated_shim_is_still_flagged(self) -> None:
+        source = """
+        pub fn outer() -> u8 {
+            #[cfg(unix)]
+            fn imp() -> u8 {
+                fn inner() -> u8 {
+                    1
+                }
+                inner()
+            }
+            imp()
+        }
+        """
+        self.assertEqual(lines_of(run(source, "src/lib.rs"), "nested-fn"), [4])
+
+
 class NestedTernaryTests(unittest.TestCase):
     def test_c_gnu_elvis_is_not_a_nested_ternary(self) -> None:
         source = """

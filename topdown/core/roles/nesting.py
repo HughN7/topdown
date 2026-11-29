@@ -92,10 +92,43 @@ GNU_ELVIS_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     {"c": frozenset({"conditional_expression"})}
 )
 
+# Role CFG_GATE: an attribute that compiles a declaration in or out by platform or feature
+# (`#[cfg(unix)]`). A nested named function carrying one is a platform shim, not a helper to lift.
+CFG_ATTRIBUTE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"rust": frozenset({"attribute_item"})}
+)
+# Comments may sit between the attribute and its declaration (doc comments), so they do not break
+# the run of attributes that precedes the declaration.
+CFG_TRANSPARENT_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"rust": frozenset({"line_comment", "block_comment"})}
+)
+CFG_ATTRIBUTE_PREFIX = "#[cfg("
+
 
 # [L3] Role Test: A Named Function Declaration That Counts As A Nested Function In This Language
 def is_nested_fn_decl(node: TreeSitterNode, language: str) -> bool:
     return node.type in NESTED_FN_NODES.get(language, frozenset())
+
+
+# [L3] Role Test: A Named Function Declaration Gated By A `#[cfg(..)]` Attribute (A Platform Shim)
+def is_cfg_gated_decl(node: TreeSitterNode, language: str) -> bool:
+    attribute_types = CFG_ATTRIBUTE_NODES.get(language, frozenset())
+    parent = node.parent
+    if not attribute_types or parent is None:
+        return False
+    transparent = CFG_TRANSPARENT_NODES.get(language, frozenset())
+    run: list[TreeSitterNode] = []
+    for sibling in parent.named_children:
+        if sibling.start_byte == node.start_byte and sibling.end_byte == node.end_byte:
+            return any(
+                (attribute.text or b"").decode("utf8", "replace").startswith(CFG_ATTRIBUTE_PREFIX)
+                for attribute in run
+            )
+        if sibling.type in attribute_types:
+            run.append(sibling)
+        elif sibling.type not in transparent:
+            run = []
+    return False
 
 
 # [L3] Role Test: A Type Or Module Declaration Whose Functions Are Members, Not Nested Functions

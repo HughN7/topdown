@@ -73,6 +73,29 @@
       ]
     },
     {
+      "id": "rs-canon05-cfg-gated-nested-fn-not-flagged",
+      "description": "CANON-05/nested-fn: a nested fn gated by #[cfg(..)] is a platform shim and is not flagged; a plain nested helper beside it still is.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/shim.rs": "pub fn outer() -> u8 {\n    #[cfg(unix)]\n    fn imp() -> u8 {\n        1\n    }\n    fn helper() -> u8 {\n        2\n    }\n    imp() + helper()\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/shim.rs",
+              "line": 6,
+              "rule": "CANON-05",
+              "category": "nested-fn"
+            }
+          ],
+          "rules_exact": ["CANON-05/nested-fn"]
+        }
+      ]
+    },
+    {
       "id": "rs-canon05-closure-and-impl-in-fn-not-nested-fn",
       "description": "CANON-05/nested-fn: a closure and the methods of an impl block declared inside a fn are not nested functions.",
       "files": {
