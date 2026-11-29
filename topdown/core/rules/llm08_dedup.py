@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import hashlib
 
-from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.models import (
+    FnKey,
+    FunctionEntry,
+    ParsedBlock,
+    RuleOutcome,
+    RuleSpec,
+    Violation,
+)
+from topdown.core.rules.canon01_order import OrderDomain, member_call_edges, order_domains
 from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
 from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.specs import LanguageSpec
@@ -21,10 +29,8 @@ SEPARATOR_SHAPES = {"positional_separator": "/", "keyword_separator": "*"}
 def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
     seen: dict[tuple[object, ...], FnKey] = {}
     found: list[Violation] = []
-    for entry in block.top_functions:
+    for entry in leaf_candidates(block):
         key: FnKey = (entry.name, entry.start_line)
-        if block.call_graph.get(key, set()) - {key} or block.declared_tags.get(key) == 0:
-            continue
         if count_leaf_body_lines(entry.node, block) < MIN_LEAF_BODY_LINES:
             continue
         sig = extract_signature(entry.node, block.source_bytes, block.spec)
@@ -37,6 +43,14 @@ def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
         else:
             found.append(_duplicate(block.file_path, entry, first))
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] Top-Level Functions And Type Members With No Out-Edge, In Source Order
+def leaf_candidates(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
+    found: list[FunctionEntry] = []
+    for domain in order_domains(block):
+        found.extend(_domain_leaves(block, domain))
+    return tuple(sorted(found, key=lambda entry: entry.start_line))
 
 
 # [L0] Hash Of A Function's Alpha-Renamed Shape; None Below The Statement Floor Or Without A Body
@@ -134,6 +148,17 @@ def _param_targets(param: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitter
         or fallback
     )
     return [target]
+
+
+# [L3] Domain Members With No Out-Edge Other Than A Self-Edge And No Entry Tag
+def _domain_leaves(block: ParsedBlock, domain: OrderDomain) -> list[FunctionEntry]:
+    edges = member_call_edges(block, domain)
+    leaves: list[FunctionEntry] = []
+    for entry in domain.members:
+        key: FnKey = (entry.name, entry.start_line)
+        if not edges.get(key, set()) - {key} and block.declared_tags.get(key) != 0:
+            leaves.append(entry)
+    return leaves
 
 
 # [L3] Duplicate-Leaf Violation Pointing At The First Occurrence

@@ -315,7 +315,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "block",
         "partial",
         "Non-entry leaf of 6+ lines whose skeleton matches an earlier one.",
-        scope="same file, leaf functions, exact shape",
+        scope="same file, leaf functions and methods, exact shape",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -360,7 +360,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "partial",
         "Function of 6+ statements whose alpha-renamed shape matches one in another file; "
         "check and stop only, never the per-edit hook.",
-        scope="cross-file, top-level functions, exact shape; project calls stay named",
+        scope="cross-file, functions and methods, exact shape; project calls stay named",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
