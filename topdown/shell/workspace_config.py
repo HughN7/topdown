@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -59,5 +60,10 @@ def _declares_inheritance(candidate: Path) -> bool:
         raw = tomllib.loads(candidate.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return False  # an unreadable ancestor is not a workspace, so it cannot break the package
+    return declares_inheritance(raw)
+
+
+# [L3] True When Parsed topdown.toml Content Has A [workspace] Table Not Set To inherit = false
+def declares_inheritance(raw: Mapping[str, object]) -> bool:
     table = raw.get("workspace")
     return isinstance(table, dict) and table.get("inherit") is not False
