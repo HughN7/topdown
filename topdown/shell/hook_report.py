@@ -67,7 +67,7 @@ def analyze_and_report(
             file_rules=file_rules,
             deadline=deadline,
         )
-        verdict = with_syntax_verdict(verdict, target, parsed, deadline)
+        verdict = with_syntax_verdict(verdict, target, parsed, deadline=deadline)
         outline_text, outline_skipped = _outline_for(parsed, verdict, deadline)
     except Exception as exc:
         unchecked = unchecked_outcome(target, str(exc))

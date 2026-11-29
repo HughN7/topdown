@@ -44,10 +44,14 @@ def emit_violations(
     baseline_suppressed: int | None = None,
     parsed: Sequence[ParsedFile] = (),
     roots: Sequence[str] | None = None,
+    preexisting: int | None = None,
 ) -> None:
     rows = _ordered_rows(violations, roots)
     if as_json:
         envelope = _envelope(coverage, changed_filter, baseline_suppressed)
+        if preexisting is not None:
+            envelope["since"] = changed_filter
+            envelope["preexisting"] = preexisting
         envelope["violations"] = violation_rows(rows)
         envelope["parse_errors"] = [error for unit in parsed for error in unit.parse_errors]
         envelope["grammars"] = grammar_rows(grammars_for_scan(parsed))
@@ -64,6 +68,11 @@ def emit_violations(
         baseline_suppressed=baseline_suppressed,
     )
     typer.echo(summary, err=True)
+    if preexisting:
+        typer.echo(
+            f"{preexisting} pre-existing finding(s) hidden (new since {changed_filter} only)",
+            err=True,
+        )
 
 
 # [L2] Findings With Their Printed Path And Root, Ordered By Printed Path Then Line

@@ -16,6 +16,7 @@ from topdown.core.report.coverage import CoverageStats
 from topdown.core.report.receipt import ReceiptStats, format_verification_receipt
 from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.shell import check_output, plan_run, runner
+from topdown.shell.changed_diff import ChangedOutcome, evaluate_changed
 from topdown.shell.check_baseline import baseline_base, rebase_paths, unsuppressed_positions
 from topdown.shell.check_options import (
     EXIT_ERROR,
@@ -35,6 +36,9 @@ class Findings(NamedTuple):
     roots: tuple[str, ...] | None
     suppressed: int | None
     origins: tuple[Path, ...] = ()
+    preexisting: int | None = None
+    notices: tuple[str, ...] = ()
+    syntax_blocked: bool = False
 
 
 # [L0] Scan Once Per Governing Config, Run The Selected Mode, And Return The Process Exit Code
@@ -113,27 +117,43 @@ def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSessi
     violations: list[Violation] = []
     roots: list[str] = []
     origins: list[Path] = []
+    outcomes: list[ChangedOutcome] = []
     for session in sessions:
-        found = _session_violations(options, session)
-        violations.extend(found)
-        roots.extend([_root_label(session.config_root)] * len(found))
-        origins.extend([session.config_root] * len(found))
+        outcome = _session_outcome(options, session)
+        outcomes.append(outcome)
+        violations.extend(outcome.violations)
+        roots.extend([_root_label(session.config_root)] * len(outcome.violations))
+        origins.extend([session.config_root] * len(outcome.violations))
     multi_root = len(sessions) > 1
-    return Findings(tuple(violations), tuple(roots) if multi_root else None, None, tuple(origins))
+    diffed = options.changed_ref is not None
+    return Findings(
+        tuple(violations),
+        tuple(roots) if multi_root else None,
+        None,
+        tuple(origins),
+        sum(outcome.preexisting for outcome in outcomes) if diffed else None,
+        tuple(note for outcome in outcomes for note in outcome.notices),
+        any(outcome.syntax_blocked for outcome in outcomes),
+    )
 
 
-# [L3] One Group's Violations, Promoted To block Under --strict When Applicable
-def _session_violations(
-    options: CheckOptions, session: runner.ScanSession
-) -> tuple[Violation, ...]:
-    violations = runner.evaluate_session(session)
-    return promote_strict(violations) if options.strict else violations
+# [L3] One Group's Violations (New Since The Ref Under --changed), Strict-Promoted When Asked
+def _session_outcome(options: CheckOptions, session: runner.ScanSession) -> ChangedOutcome:
+    if options.changed_ref is None:
+        outcome = ChangedOutcome(runner.evaluate_session(session), 0, (), False)
+    else:
+        outcome = evaluate_changed(session, options.changed_ref)
+    if not options.strict:
+        return outcome
+    return outcome._replace(violations=promote_strict(outcome.violations))
 
 
 # [L2] Print The Receipt Or The Violation Report; Exit 1 Only When A block Finding Remains
 def _report(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
 ) -> int:
+    for notice in findings.notices:
+        typer.echo(notice, err=True)
     if options.receipt:
         stats = _receipt_stats(options, sessions, findings)
         typer.echo(format_verification_receipt(stats, findings.violations))
@@ -146,8 +166,10 @@ def _report(
             baseline_suppressed=findings.suppressed,
             parsed=_all_parsed(sessions),
             roots=findings.roots,
+            preexisting=findings.preexisting,
         )
-    return EXIT_VIOLATIONS if has_blocking(findings.violations) else EXIT_OK
+    blocked = has_blocking(findings.violations) or findings.syntax_blocked
+    return EXIT_VIOLATIONS if blocked else EXIT_OK
 
 
 # [L3] Receipt Stats Plus The Balance Metric, Pooled Over Every Group (Each Group Keeps Its Bands)
@@ -212,11 +234,11 @@ def _apply_baseline(
     rebased = rebase_paths(findings.violations, findings.origins, base)
     positions, suppressed = unsuppressed_positions(rebased, baseline)
     roots = findings.roots
-    return Findings(
-        tuple(findings.violations[position] for position in positions),
-        tuple(roots[position] for position in positions) if roots is not None else None,
-        suppressed,
-        tuple(findings.origins[position] for position in positions),
+    return findings._replace(
+        violations=tuple(findings.violations[position] for position in positions),
+        roots=tuple(roots[position] for position in positions) if roots is not None else None,
+        suppressed=suppressed,
+        origins=tuple(findings.origins[position] for position in positions),
     )
 
 
