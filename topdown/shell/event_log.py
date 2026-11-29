@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,13 +13,18 @@ GITIGNORE_FILE = ".gitignore"
 GITIGNORE_BODY = "*\n"
 
 
-# [L2] Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises
+# [L1] Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises
 def append_event(config_root: Path, event: Mapping[str, object]) -> str | None:
-    line = json.dumps(event) + "\n"
+    return append_log_lines(config_root, LOG_FILE, [json.dumps(event)])
+
+
+# [L2] Append Lines To A File In `.topdown/` (Created With Its `.gitignore`); A Reason On Failure
+def append_log_lines(config_root: Path, file_name: str, lines: Sequence[str]) -> str | None:
+    body = "".join(f"{line}\n" for line in lines)
     try:
         _prepare_log_dir(config_root / LOG_DIR)
-        with (config_root / LOG_DIR / LOG_FILE).open("a", encoding="utf-8") as handle:
-            handle.write(line)
+        with (config_root / LOG_DIR / file_name).open("a", encoding="utf-8") as handle:
+            handle.write(body)
     except OSError as exc:
         # Why: the hook runs after every edit. A log that cannot be written (read-only or missing
         # directory, full disk) must never fail or block the edit, so the caller prints one stderr

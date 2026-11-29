@@ -945,6 +945,46 @@
      ]
     }
    ]
+  },
+  {
+   "id": "triage-writes-sample",
+   "description": "triage --sample appends unjudged records to .topdown/triage.jsonl and reports the count; a rerun adds none.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "triage",
+      "--sample",
+      "5",
+      "."
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "Added 1 findings to .topdown/triage.jsonl"
+     ],
+     "file_contains": {
+      ".topdown/triage.jsonl": [
+       "\"verdict\": \"\"",
+       "\"rule\": \"LLM-03/single-char\""
+      ]
+     }
+    },
+    {
+     "argv": [
+      "triage",
+      "--sample",
+      "5",
+      "."
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "Added 0 findings"
+     ]
+    }
+   ]
   }
  ]
 }
