@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.binding_scope import bound_values, node_text
+from topdown.core.roles.byte_buffers import BYTE_BUFFER_NOUNS, is_byte_buffer_type
+from topdown.core.roles.loop_bindings import CALL_NODES, callee_node
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
 from topdown.core.rules.llm03_bindings import (
     collect_bindings,
@@ -18,7 +21,19 @@ from topdown.core.ts_node import TreeSitterNode
 
 VAGUE_NOUNS = frozenset({"data", "info", "item", "temp", "result", "handler"})
 EXEMPT_NAMES = frozenset({"_", "self", "cls", "this"})
-TYPE_WORD = re.compile(r"[\s:&*?!]*(?:mut\s+)?(\w+)[\s?!]*")
+# A declared type's final identifier: optional `mut`/`const`, an optional qualifier path, the name
+TYPE_WORD = re.compile(r"[\s:&*?!]*(?:(?:mut|const)\s+)?(?:\w+(?:\.|::))*(\w+)[\s?!]*")
+CAMEL_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|[0-9]+")
+# The noun of `item = cursor.item()`: the bound name is also the accessor method name
+ACCESSOR_NAME = "item"
+# Node types that build a value of a named type, mapped to the field naming that type (None: callee)
+CONSTRUCTED_TYPE_FIELDS: dict[str, str | None] = {
+    "call_expression": None,
+    "call": None,
+    "composite_literal": "type",  # Go `T{...}`
+    "new_expression": "constructor",  # TypeScript `new T()`
+    "struct_expression": "name",  # Rust `T { ... }`
+}
 VAGUE_SPEC = RuleSpec("LLM-03", "vague-name")
 SINGLE_SPEC = RuleSpec("LLM-03", "single-char")
 
@@ -49,7 +64,7 @@ def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
         name = text_of(block, node)
         exempt = exempt_vague or (
             name in VAGUE_NOUNS
-            and (_named_after_type(node, name) or vague_scope_exempt(block, prefix, node))
+            and (_bound_by_role(node, name) or vague_scope_exempt(block, prefix, node))
         )
         if _category_of(name, exempt) == category:
             hits.append(_violation(block, line_of(node), name=name, category=category))
@@ -66,12 +81,65 @@ def _function_bindings(block: ParsedBlock) -> list[tuple[TreeSitterNode, bool]]:
     return found
 
 
-# [L2] Vague Binding Named After Its Declared Type (`data: Data`), Own Or Grandparent Declaration
-def _named_after_type(node: TreeSitterNode, name: str) -> bool:
+# [L2] Vague Binding Whose Own Type Or Bound Value Names It (S9); Else It Needs The Scope Gate
+def _bound_by_role(node: TreeSitterNode, name: str) -> bool:
+    declared = _declared_text(node)
+    if _type_word(declared) == name:
+        return True
+    if name in BYTE_BUFFER_NOUNS and is_byte_buffer_type(declared):
+        return True
+    values = bound_values(node)
+    if name == ACCESSOR_NAME and any(_is_accessor_call(value) for value in values):
+        return True
+    return name in (_type_word(_constructed_type_text(value), constructed=True) for value in values)
+
+
+# [L3] Declared Type Text Of A Binding: Its `type` Field Or `type_annotation` Child, On Its
+# Own Declaration Else On The Declaration Around It
+def _declared_text(node: TreeSitterNode) -> str | None:
     parent = node.parent
     grandparent = parent.parent if parent is not None else None
-    texts = (_declared_type(parent), _declared_type(grandparent))
-    return any(_type_word(text) == name for text in texts)
+    for owner in (parent, grandparent):
+        if owner is None:
+            continue
+        declared = owner.child_by_field_name("type")
+        if declared is None:
+            declared = next(
+                (child for child in owner.named_children if child.type == "type_annotation"), None
+            )
+        if declared is not None:
+            return node_text(declared)
+    return None
+
+
+# [L3] Lower-Cased Last Camel Word Of A Type's Final Identifier (`http.Handler` -> handler);
+# Constructed types must be capitalised (a constructor, not a lower-case method call)
+def _type_word(text: str | None, *, constructed: bool = False) -> str | None:
+    match = None if text is None else TYPE_WORD.fullmatch(text.strip())
+    if match is None or (constructed and not match.group(1)[:1].isupper()):
+        return None
+    words = CAMEL_WORD.findall(match.group(1))
+    return (words[-1] if words else match.group(1)).lower()
+
+
+# [L3] Whether A Value Is A Method Call On A Receiver Named By ACCESSOR_NAME (`cursor.item()`)
+def _is_accessor_call(value: TreeSitterNode) -> bool:
+    if value.type not in CALL_NODES:
+        return False
+    receiver, dot, method = node_text(callee_node(value)).rpartition(".")
+    return bool(dot) and bool(receiver) and method == ACCESSOR_NAME
+
+
+# [L3] Source Text Of The Type A Constructor Call Or Literal Builds ("" when it builds none); a call
+# builds a type only through a bare type name (`DropInfo(...)`), never a method (`file.Data()`)
+def _constructed_type_text(value: TreeSitterNode) -> str:
+    if value.type not in CONSTRUCTED_TYPE_FIELDS:
+        return ""
+    field = CONSTRUCTED_TYPE_FIELDS[value.type]
+    if field is not None:
+        return node_text(value.child_by_field_name(field))
+    callee = node_text(callee_node(value))
+    return "" if "." in callee else callee
 
 
 # [L3] Category Of One Name Given Its Vague-Name Exemption (None When Not Flagged)
@@ -89,24 +157,6 @@ def _violation(block: ParsedBlock, line: int, *, name: str, category: str) -> Vi
     spec = VAGUE_SPEC if category == "vague-name" else SINGLE_SPEC
     message = f"{label} name '{name}' -> use a descriptive domain noun."
     return violation_at(block, line, spec, message=message)
-
-
-# [L3] Declared Type Text On An Owner: Its `type` Field, Else A Swift `type_annotation` Child
-def _declared_type(owner: TreeSitterNode | None) -> str | None:
-    if owner is None:
-        return None
-    declared = owner.child_by_field_name("type")
-    if declared is None:
-        declared = next(
-            (child for child in owner.named_children if child.type == "type_annotation"), None
-        )
-    return None if declared is None else (declared.text or b"").decode("utf-8", errors="replace")
-
-
-# [L3] Lower-Cased Single Type Word Of A Declared Type Text (None When Absent Or Compound)
-def _type_word(text: str | None) -> str | None:
-    match = None if text is None else TYPE_WORD.fullmatch(text.strip())
-    return None if match is None else match.group(1).lower()
 
 
 BLOCK_RULES: tuple[PlainBlockRule, ...] = (
