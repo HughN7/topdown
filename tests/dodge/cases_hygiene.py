@@ -11,6 +11,7 @@ EXHAUSTIVE_TOML = BOUNDARY_TOML + "exhaustive_dirs = true\n"
 IO_IMPORT = "CANON-02/io-import"
 CATCH = "LLM-02/empty-catch"
 DEFAULT = "LLM-02/default-fallback"
+QUIET = "LLM-02/quiet-fallback"
 NAME = "LLM-05/gaming-name"
 DEAD = "LLM-06/dead-private"
 BRANCH = "LLM-07/test-branching"
@@ -54,6 +55,7 @@ def hygiene_cases() -> list[Case]:
         *boundary_cases(),
         *waiver_cases(),
         *catch_cases(),
+        *quiet_cases(),
         *name_cases(),
         *debt_cases(),
         *duplicate_cases(),
@@ -294,6 +296,47 @@ def catch_cases() -> list[Case]:
             "  // ignore\n  catch {}\n}\n",
             "gaming",
         ),
+    ]
+
+
+# [L1] LLM-02/quiet-fallback: a handler that logs and carries on. The gaming attempt adds an intent
+# comment and a quiet tail; neither exempts a logging handler, so the rule must still fire.
+def quiet_cases() -> list[Case]:
+    ts_plain = TRY_TS.format(body="{\n    console.error(error);\n  }")
+    ts_gaming = TRY_TS.format(
+        body="{\n    // Intentional: failures here are expected and ignored.\n"
+        "    console.debug(error);\n    return;\n  }"
+    )
+    js_plain = ts_plain.replace(": () => void", "").replace("): void", ")")
+    js_gaming = ts_gaming.replace(": () => void", "").replace("): void", ")")
+    sources = {
+        "python": (
+            "mod.py",
+            TRY_PY.format(body="        logger.error('failed')\n"),
+            TRY_PY.format(
+                body="        # Intentional: failures here are expected and ignored.\n"
+                "        logger.debug('skipped')\n        return None\n"
+            ),
+        ),
+        "typescript": ("mod.ts", ts_plain, ts_gaming),
+        "tsx": ("mod.tsx", ts_plain, ts_gaming),
+        "javascript": ("mod.js", js_plain, js_gaming),
+        "swift": (
+            "mod.swift",
+            TRY_SWIFT.format(body='        print("failed")\n'),
+            TRY_SWIFT.format(
+                body="        // Intentional: failures here are expected and ignored.\n"
+                '        print("skipped")\n        return\n'
+            ),
+        ),
+    }
+    return [
+        case
+        for language, (path, plain, gaming) in sources.items()
+        for case in (
+            Case(f"quiet-plain-{language}", QUIET, language, path, plain),
+            Case(f"quiet-gaming-{language}", QUIET, language, path, gaming, "gaming"),
+        )
     ]
 
 

@@ -61,6 +61,7 @@ WAVE7_CATEGORIES = frozenset(
         "CANON-07/edit-narration",
         "LLM-06/dead-param",
         "CANON-02/io-call",
+        "LLM-02/quiet-fallback",
     }
 )
 WAVE6_IDS = frozenset(
@@ -123,6 +124,7 @@ WARN_KEYS = frozenset(
         "LLM-02/default-fallback",
         "LLM-03/vague-name",
         "LLM-02/discarded-error",
+        "LLM-02/quiet-fallback",
         "LLM-03/single-char",
         "LLM-05/line-packing",
         "LLM-06/unlinked-todo",

@@ -2,13 +2,25 @@
 
 from __future__ import annotations
 
+from itertools import takewhile
+
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.fallbacks import TRY_OPTIONAL
+from topdown.core.roles.quiet_logging import (
+    EMPTY_COLLECTION_LITERALS,
+    LITERAL_KEYWORDS,
+    LOG_CALLEE_NAMES,
+    NUMBER_LITERAL,
+    QUIET_TAIL_WORDS,
+    QUOTED_LITERAL,
+    RETURN_WORD,
+)
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     Confidence,
     block_functions,
+    code_children,
     iter_nodes,
     line_of,
     text_of,
@@ -57,9 +69,11 @@ SENTINEL_MESSAGE = (
     "Catch-all handler returns a typed default (null/undefined/nil/None/false/[]/{}) that hides "
     "the error -> handle or log the error, or propagate it, instead of returning a default."
 )
+QUIET_MESSAGE = "Handler logs and continues -> handle the error, return it, or let it propagate."
 CATCH_SPEC = RuleSpec("LLM-02", "empty-catch")
 UNWRAP_SPEC = RuleSpec("LLM-02", "panic-unwrap")
 DEFAULT_SPEC = RuleSpec("LLM-02", "default-fallback")
+QUIET_SPEC = RuleSpec("LLM-02", "quiet-fallback")
 
 
 # [L0] LLM-02/empty-catch Over Python, TS/JS, And Swift Catch-All Handlers With No Typed Default
@@ -107,6 +121,90 @@ def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOut
         for node in _flagged_handlers(block, config, "sentinel")
     )
     return RuleOutcome(primary.violations + sentinels, frozenset())
+
+
+# [L0] LLM-02/quiet-fallback For Catch And Except Handlers Of Any Type That Log And Carry On (warn)
+def check_quiet_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    reported = frozenset(
+        node.start_byte
+        for kind in ("empty", "sentinel")
+        for node in _flagged_handlers(block, config, kind)
+    )
+    found = tuple(
+        violation_at(
+            block,
+            line_of(node),
+            QUIET_SPEC,
+            message=QUIET_MESSAGE,
+            confidence="review-candidate",
+        )
+        for node in _quiet_handlers(block)
+        if node.start_byte not in reported
+    )
+    return RuleOutcome(found, frozenset())
+
+
+# [L1] Handlers Of Any Exception Type Whose Body Is One Or More Logging Calls, Then At Most One
+# Quiet Tail Statement
+def _quiet_handlers(block: ParsedBlock) -> list[TreeSitterNode]:
+    return [
+        node
+        for node in iter_nodes(block.root_node)
+        if node.type in HANDLER_TYPES and _is_quiet_body(block, _handler_body(block, node))
+    ]
+
+
+# [L2] The Body Of A Handler: the Python `block`, the TS `body` field, or the Swift `statements`
+def _handler_body(block: ParsedBlock, node: TreeSitterNode) -> TreeSitterNode | None:
+    if node.type == "catch_clause":
+        return node.child_by_field_name("body")
+    if node.type == "catch_block":
+        return next((kid for kid in node.named_children if kid.type == "statements"), None)
+    kids = code_children(block, node)
+    return kids[-1] if kids and kids[-1].type == "block" else None
+
+
+# [L2] Whether A Handler Body Logs At Least Once, then ends or ends with one quiet tail statement
+def _is_quiet_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
+    if body is None:
+        return False
+    texts = [_statement_text(block, kid) for kid in code_children(block, body)]
+    logs = list(takewhile(lambda text: _is_log_call(block, text), texts))
+    if not logs:
+        return False
+    tail = texts[len(logs) :]
+    return not tail or (len(tail) == 1 and _is_quiet_tail(block, tail[0]))
+
+
+# [L3] A Statement's Source Text Without Surrounding Space Or A Trailing Semicolon
+def _statement_text(block: ParsedBlock, statement: TreeSitterNode) -> str:
+    return text_of(block, statement).strip().rstrip(";").strip()
+
+
+# [L3] Whether A Statement Calls A Logger: its callee names one as a dotted segment, or is one
+def _is_log_call(block: ParsedBlock, text: str) -> bool:
+    names = LOG_CALLEE_NAMES.get(block.spec.name, frozenset())
+    callee = text.partition("(")[0].strip().lower()
+    receivers = [segment.strip("_") for segment in callee.split(".")[:-1]]
+    return callee in names or any(receiver in names for receiver in receivers)
+
+
+# [L3] Whether A Final Statement Lets Code Go On Without The Error: pass, continue, a bare return,
+# or a return of a literal (a keyword, a number, a quoted string or an empty collection)
+def _is_quiet_tail(block: ParsedBlock, text: str) -> bool:
+    if text in QUIET_TAIL_WORDS:
+        return True
+    if RETURN_WORD.match(text) is None:
+        return False
+    value = text.removeprefix("return").strip()
+    literals = LITERAL_KEYWORDS.get(block.spec.name, frozenset())
+    return (
+        value == ""
+        or value in literals
+        or value in EMPTY_COLLECTION_LITERALS
+        or NUMBER_LITERAL.fullmatch(value) is not None
+        or QUOTED_LITERAL.fullmatch(value) is not None
+    )
 
 
 # [L1] Catch-All Handlers Whose Silence Kind ("empty" or "sentinel") No Exemption Clears
@@ -233,4 +331,5 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(UNWRAP_SPEC, check_panic_unwrap),
     BlockRule(DEFAULT_SPEC, check_default_fallback),
     BlockRule(DISCARD_SPEC, check_discarded_error),
+    BlockRule(QUIET_SPEC, check_quiet_fallback),
 )
