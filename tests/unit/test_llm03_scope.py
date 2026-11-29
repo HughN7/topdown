@@ -97,7 +97,7 @@ class ImposedSignatureParamTests(unittest.TestCase):
             "class Child: Base {\n"
             "    override func send(data: Int) {\n"
             "        let result = data\n" + SWIFT_PAD * 15 + "    }\n"
-            "    func other(data: Int) {\n" + SWIFT_PAD * 15 + "    }\n"
+            "    func other(data: String) {\n" + SWIFT_PAD * 15 + "    }\n"
             "}\n"
         )
         self.assertEqual(vague_pairs(source, "Child.swift"), [(6, "result"), (23, "data")])
