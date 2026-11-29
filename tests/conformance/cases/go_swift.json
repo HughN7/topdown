@@ -434,7 +434,7 @@
    "description": "CANON-01: a type and its same-file extension form one ordering domain.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Box.swift": "struct Box {\n    func helper() -> Int {\n        return 1\n    }\n}\n\nextension Box {\n    func run() -> Int {\n        return helper()\n    }\n}\n"
+    "src/Box.swift": "struct Box {\n    func helper(_ count: Int) -> Int {\n        return count\n    }\n}\n\nextension Box {\n    func run() -> Int {\n        return helper(2)\n    }\n}\n"
    },
    "steps": [
     {
@@ -562,6 +562,24 @@
      "rules_exact": [
       "LLM-02/discarded-error"
      ]
+    }
+   ]
+  },
+  {
+   "id": "swift-order-computed-property-read",
+   "description": "CANON-01/order: reading a Swift computed property above its user creates no edge (R4).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "Sources/Props.swift": "import Foundation\n\nfinal class CartModel {\n    var items: [Int] = []\n    var isEmpty: Bool { items.isEmpty }\n\n    var checkoutTitle: String {\n        isEmpty ? \"Empty\" : \"Pay\"\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
     }
    ]
   }

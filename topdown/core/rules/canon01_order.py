@@ -8,7 +8,9 @@ functions with no receiver), test items (their members are left out of the domai
 container such as an XCTestCase class, a `@Suite` type or a `#[cfg(test)]` mod is exempt whole),
 every method domain of a test-path file, same-name overloads (one unit, so a call from one
 overload to another is not an order edge), and edges inside a call cycle are exempt, and edges
-between domains are not enforced (spec 7.0.4). Top-level executable statements create no edges.
+between domains are not enforced (spec 7.0.4). Reads of Swift computed properties and tiny
+zero-argument accessors create no edge (R4, member_exemptions.py). Top-level executable
+statements create no edges.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from topdown.core.ir.zig_nodes import zig_container_name
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
 from topdown.core.rules.canon01_prototypes import missing_prototype_violations
+from topdown.core.rules.member_exemptions import is_property_read_exempt
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -97,7 +100,9 @@ def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violatio
     for domain in order_domains(block):
         if test_file and domain.name != FREE_DOMAIN:
             continue
-        edges = _drop_cycle_edges(member_call_edges(block, domain))
+        edges = _drop_cycle_edges(
+            drop_property_reads(member_call_edges(block, domain), block, domain)
+        )
         lines = {(entry.name, entry.start_line): entry.start_line for entry in domain.members}
         frame = OrderFrame(lines, config.order)
         for entry in domain.members:
@@ -139,6 +144,18 @@ def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
             resolved.update(key for key in keys_by_name.get(name, ()) if key != own)
         edges[own] = resolved
     return edges
+
+
+# [L1] Drop Edges To R4-Exempt Members (Property Reads, Tiny Accessors) From A Type Domain
+def drop_property_reads(edges: CallGraph, block: ParsedBlock, domain: OrderDomain) -> CallGraph:
+    if domain.name == FREE_DOMAIN:
+        return edges
+    exempt = {
+        (member.name, member.start_line)
+        for member in domain.members
+        if is_property_read_exempt(block, member)
+    }
+    return {caller: callees - exempt for caller, callees in edges.items()}
 
 
 # [L2] Domain Key (Type Name, Identity) Of A Member, Or None When Its Order Is Exempt
