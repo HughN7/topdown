@@ -74,7 +74,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "LLM-02/discarded-error",
         "LLM-03/vague-name", "LLM-03/single-char",
         "LLM-05/gaming-name", "LLM-05/line-packing",
-        "LLM-06/unlinked-todo", "LLM-06/dead-private",
+        "LLM-06/unlinked-todo", "LLM-06/dead-private", "LLM-06/dead-param",
         "LLM-07/test-branching", "LLM-08/duplicate-leaf",
     }
 )  # fmt: skip

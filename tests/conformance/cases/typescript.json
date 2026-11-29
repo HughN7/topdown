@@ -684,5 +684,34 @@
     }
    ]
   }
+,
+  {
+    "id": "ts-llm06-dead-param",
+    "description": "LLM-06/dead-param: the unread parameter flags; a function handed to register() as a value keeps its signature and does not.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/params.ts": "export function unusedParam(keep: number, drop: number): number {\n  return keep;\n}\n\nexport function registered(event: number): number {\n  return 1;\n}\n\nregister(registered);\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [
+          {
+            "path": "src/params.ts",
+            "line": 1,
+            "rule": "LLM-06",
+            "category": "dead-param"
+          }
+        ],
+        "rules_exact": [
+          "LLM-06/dead-param"
+        ]
+      }
+    ]
+  }
  ]
 }

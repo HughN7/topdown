@@ -1,0 +1,114 @@
+"""LLM-06/dead-param: a named parameter that its function body never reads (warn)."""
+
+from __future__ import annotations
+
+import unittest
+
+from tests.unit._oracle import check_source
+from topdown.core.rule_table import default_level
+
+MESSAGE = (
+    "Parameter '{name}' of '{fn}' is never read -> delete it "
+    "(or prefix with _ when a signature forces it)."
+)
+
+
+# [L0] (Line, Message) Of Every LLM-06/dead-param Finding In One Source
+def dead_params(source: str, path: str) -> list[tuple[int, str]]:
+    found = check_source(source, path)
+    return [
+        (entry.line, entry.message)
+        for entry in found
+        if entry.rule == "LLM-06" and entry.category == "dead-param"
+    ]
+
+
+class DeadParamTests(unittest.TestCase):
+    def test_unused_flagged_python(self) -> None:
+        found = dead_params("def f(a, b):\n    return a\n", "m.py")
+        self.assertEqual(found, [(1, MESSAGE.format(name="b", fn="f"))])
+
+    def test_unused_flagged_typescript(self) -> None:
+        source = "export function f(a: number, b: number): number {\n  return a;\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.ts")], [1])
+
+    def test_unused_flagged_rust(self) -> None:
+        source = "pub fn f(a: i32, b: i32) -> i32 {\n    a\n}\n"
+        self.assertEqual(dead_params(source, "m.rs"), [(1, MESSAGE.format(name="b", fn="f"))])
+
+    def test_unused_flagged_swift(self) -> None:
+        source = "func f(a: Int, b: Int) -> Int {\n    return a\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [(1, MESSAGE.format(name="b", fn="f"))])
+
+    def test_underscore_exempt(self) -> None:
+        self.assertEqual(dead_params("def f(a, _b):\n    return a\n", "m.py"), [])
+
+    def test_trait_impl_exempt(self) -> None:
+        source = (
+            "struct S;\ntrait T { fn m(&self, x: i32); }\n"
+            "impl T for S {\n    fn m(&self, x: i32) {\n        let _ = 1;\n    }\n}\n"
+        )
+        self.assertEqual(dead_params(source, "m.rs"), [])
+
+    def test_stub_exempt(self) -> None:
+        self.assertEqual(dead_params("def f(a):\n    pass\n", "m.py"), [])
+        self.assertEqual(dead_params("def g(a):\n    ...\n", "m.py"), [])
+        self.assertEqual(dead_params("def h(a):\n    raise NotImplementedError\n", "m.py"), [])
+        self.assertEqual(dead_params("fn f(a: i32) -> i32 {\n    todo!()\n}\n", "m.rs"), [])
+        source = 'function f(a: number): number {\n  throw new Error("x");\n}\n'
+        self.assertEqual(dead_params(source, "m.ts"), [])
+
+    def test_callback_value_exempt(self) -> None:
+        source = "def handler(event):\n    return 1\n\ndef run():\n    register(handler)\n"
+        self.assertEqual(dead_params(source, "m.py"), [])
+
+    def test_discard_is_not_read(self) -> None:
+        found = dead_params("def f(cfg):\n    _ = cfg\n    return 1\n", "m.py")
+        self.assertEqual([line for line, _ in found], [1])
+
+    def test_swift_external_label_is_not_the_name(self) -> None:
+        source = "func f(_ x: Int) -> Int {\n    return 1\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [1])
+        self.assertEqual(dead_params("func g(_ _: Int) -> Int {\n    return 1\n}\n", "m.swift"), [])
+
+    def test_python_base_class_method_exempt(self) -> None:
+        based = "class C(B):\n    def m(self, x):\n        return 1\n"
+        plain = "class C:\n    def m(self, x):\n        return 1\n"
+        self.assertEqual(dead_params(based, "m.py"), [])
+        self.assertEqual(len(dead_params(plain, "m.py")), 1)
+
+    def test_typescript_implements_method_exempt(self) -> None:
+        based = "class C implements I {\n  m(p: number): number {\n    return 1;\n  }\n}\n"
+        plain = "class C {\n  m(p: number): number {\n    return 1;\n  }\n}\n"
+        self.assertEqual(dead_params(based, "m.ts"), [])
+        self.assertEqual(len(dead_params(plain, "m.ts")), 1)
+
+    def test_bare_statement_and_del_are_not_reads(self) -> None:
+        bare = "def f(a):\n    a\n    return 1\n"
+        deleted = "def f(a):\n    del a\n    return 1\n"
+        self.assertEqual(len(dead_params(bare, "m.py")), 1)
+        self.assertEqual(len(dead_params(deleted, "m.py")), 1)
+
+    def test_member_name_is_not_a_read(self) -> None:
+        self.assertEqual(len(dead_params("def f(x):\n    return self.x\n", "m.py")), 1)
+
+    def test_decorated_functions_exempt(self) -> None:
+        self.assertEqual(dead_params("@app.route\ndef f(x):\n    return 1\n", "m.py"), [])
+        source = "class C {\n  @dec\n  m(p: number): number {\n    return 1;\n  }\n}\n"
+        self.assertEqual(dead_params(source, "m.ts"), [])
+        source = "#[tokio::main]\nasync fn run(x: i32) -> i32 {\n    1\n}\n"
+        self.assertEqual(dead_params(source, "m.rs"), [])
+
+    def test_swift_override_exempt(self) -> None:
+        source = "class K: P {\n  override func m(q: Int) -> Int {\n    return 1\n  }\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [])
+
+    def test_receiver_exempt(self) -> None:
+        self.assertEqual(dead_params("class C:\n    def m(self):\n        return 1\n", "m.py"), [])
+
+    def test_level_warn(self) -> None:
+        self.assertEqual(default_level("LLM-06/dead-param"), "warn")
+
+
+if __name__ == "__main__":
+    unittest.main()

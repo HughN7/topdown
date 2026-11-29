@@ -178,6 +178,11 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
 # Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Zig
 # `for (xs) |item|` captures have no entry (vague-name stayed silent).
 SUSPECTED_GAPS: dict[str, dict[str, str]] = {
+    "param_reads.READ_GRAMMARS": {
+        "c": "LLM-06/dead-param has no C detector yet; C parameter reads are unmodelled",
+        "go": "LLM-06/dead-param has no Go detector yet; `_ = p` and stub forms are unmodelled",
+        "zig": "LLM-06/dead-param has no Zig detector yet; `_ = p` and stub forms are unmodelled",
+    },
     "loop_bindings.LOOP_TARGET_FIELDS": {
         "zig": "for (xs) |item| captures bind loop-scoped names but have no entry",
     },

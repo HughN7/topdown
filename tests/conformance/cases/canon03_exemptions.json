@@ -361,7 +361,7 @@
    "description": "CANON-03/arity: a Python constructor whose eight options are all keyword-only (after `*`) counts toward neither limit.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/encoder.py": "class Encoder:\n    def __init__(self, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, sort_keys=False, indent=None, separators=None, default=None):\n        self.skipkeys = skipkeys\n"
+    "src/encoder.py": "class Encoder:\n    def __init__(self, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, sort_keys=False, indent=None, separators=None, default=None):\n        self.skipkeys = skipkeys\n        self.options = (ensure_ascii, check_circular, allow_nan, sort_keys, indent, separators, default)\n"
    },
    "steps": [
     {
@@ -380,7 +380,7 @@
    "description": "CANON-03/arity: seven positional Python args exceed both limits but produce one finding.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/run.py": "def run(first, second, third, fourth, fifth, sixth, seventh):\n    return first\n"
+    "src/run.py": "def run(first, second, third, fourth, fifth, sixth, seventh):\n    return (first, second, third, fourth, fifth, sixth, seventh)\n"
    },
    "steps": [
     {

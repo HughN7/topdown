@@ -21,6 +21,7 @@ from topdown.core.rules import (
     llm03_names,
     llm05_gaming,
     llm06_debt,
+    llm06_params,
     llm07_tests,
     llm08_dedup,
 )
@@ -43,6 +44,7 @@ BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     *llm03_names.BLOCK_RULES,
     *llm05_gaming.BLOCK_RULES,
     *llm06_debt.BLOCK_RULES,
+    *llm06_params.BLOCK_RULES,
     *llm07_tests.BLOCK_RULES,
     *llm08_dedup.BLOCK_RULES,
 )

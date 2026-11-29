@@ -404,7 +404,7 @@
    "description": "LLM-02/discarded-error: .ok(); on a Result and an empty Err arm are flagged; a channel send (task 0.31 H10), a non-fallible guard and drop(..) are exempt.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/lib.rs": "pub fn run(tx: Sender, text: &str, guard: Guard) {\n    let _ = tx.send(1);\n    text.parse::<i64>().ok();\n    match text.parse::<i64>() {\n        Err(_) => {}\n        Ok(_) => {}\n    }\n    let _ = guard;\n    drop(tx);\n}\n"
+    "src/lib.rs": "pub fn run(tx: Sender, text: &str, guard: Guard) {\n    let _ = tx.send(1);\n    text.parse::<i64>().ok();\n    match text.parse::<i64>() {\n        Err(_) => {}\n        Ok(_) => {}\n    }\n    let _ = guard;\n    drop(guard);\n    drop(tx);\n}\n"
    },
    "steps": [
     {
@@ -432,6 +432,35 @@
      ]
     }
    ]
+  }
+,
+  {
+    "id": "rs-llm06-dead-param",
+    "description": "LLM-06/dead-param: the unread parameter flags; a todo!() stub body keeps its parameters exempt.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/params.rs": "pub fn unused_param(keep: i32, drop: i32) -> i32 {\n    keep\n}\n\npub fn stub_body(value: i32) -> i32 {\n    todo!()\n}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [
+          {
+            "path": "src/params.rs",
+            "line": 1,
+            "rule": "LLM-06",
+            "category": "dead-param"
+          }
+        ],
+        "rules_exact": [
+          "LLM-06/dead-param"
+        ]
+      }
+    ]
   }
  ]
 }

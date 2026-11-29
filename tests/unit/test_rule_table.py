@@ -52,7 +52,7 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-05/complexity",
     }
 )
-WAVE7_CATEGORIES = frozenset({"CANON-01/type-lines", "CANON-01/type-target"})
+WAVE7_CATEGORIES = frozenset({"CANON-01/type-lines", "CANON-01/type-target", "LLM-06/dead-param"})
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -112,6 +112,7 @@ WARN_KEYS = frozenset(
         "LLM-03/single-char",
         "LLM-05/line-packing",
         "LLM-06/unlinked-todo",
+        "LLM-06/dead-param",
     }
 )
 
@@ -199,6 +200,9 @@ class RuleTableLevelTests(unittest.TestCase):
                     "unused private functions in one file; Rust files with `mod x;` skipped"
                 ),
                 "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
+                "LLM-06/dead-param": (
+                    "unread params of one function body; signature-fixed functions exempt"
+                ),
             },
         )
         for row in RULE_TABLE:

@@ -363,6 +363,16 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         scope="same file, leaf functions, exact shape",
         languages=ALL_LANGUAGES,
     ),
+    RuleRow(
+        "LLM-06/dead-param",
+        "warn",
+        "partial",
+        "Named parameter its function body never reads. Discards, bare statements and `del` do "
+        "not count as reads; `_`-prefixed names, receivers, imposed signatures, methods of a class "
+        "with a base, decorated functions and stub bodies are exempt.",
+        scope="unread params of one function body; signature-fixed functions exempt",
+        languages=("python", "typescript", "tsx", "javascript", "rust", "swift"),
+    ),
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
