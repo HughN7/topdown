@@ -22,6 +22,7 @@ from topdown.shell.discovery import (
 )
 from topdown.shell.git import collect_git_churn, resolve_changed_paths
 from topdown.shell.grammar_probe import probe_grammar_facts
+from topdown.shell.workspace_config import workspace_raw_for
 
 CONFIG_FILENAME = "topdown.toml"
 # Per start directory: (nearest topdown.toml or None, its config, its load error)
@@ -254,7 +255,10 @@ def _read_config(config_path: Path) -> tuple[TopdownConfig, str | None]:
         text = config_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return TopdownConfig(root_posix=root_posix), f"Invalid config {config_path}: {exc}"
-    return load_config_from_toml(text, root_posix)
+    workspace, workspace_error = workspace_raw_for(config_path)
+    if workspace_error is not None:
+        return TopdownConfig(root_posix=root_posix), workspace_error
+    return load_config_from_toml(text, root_posix, workspace)
 
 
 # [L2] Warn On Different topdown.toml Roots (Single-Root Modes Only; Grouped Scans Do Not)
