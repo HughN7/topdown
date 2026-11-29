@@ -246,10 +246,20 @@ class V1CompatibilityTests(unittest.TestCase):
         payload = {
             "version": 1,
             "entries": [
-                {"path": "a.py", "rule": "CANON-01", "category": "",
-                 "message": "'helper' 92 lines (max 80) -> extract.", "count": 1},
-                {"path": "a.py", "rule": "CANON-05", "category": "nesting-depth",
-                 "message": "'deep' nesting 5 (max 3)", "count": 1},
+                {
+                    "path": "a.py",
+                    "rule": "CANON-01",
+                    "category": "",
+                    "message": "'helper' 92 lines (max 80) -> extract.",
+                    "count": 1,
+                },
+                {
+                    "path": "a.py",
+                    "rule": "CANON-05",
+                    "category": "nesting-depth",
+                    "message": "'deep' nesting 5 (max 3)",
+                    "count": 1,
+                },
             ],
         }
         counts, error = baseline.parse_baseline_counts(payload)

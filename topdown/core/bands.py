@@ -99,9 +99,7 @@ def parse_bands(
 def _merge_defaults(
     raw: Mapping[str, object], user_languages: dict[str, dict[str, Band]]
 ) -> dict[str, dict[str, Band]]:
-    universal = {
-        name for name in BAND_NAMES if name in raw or _legacy_key_for(name) in raw
-    }
+    universal = {name for name in BAND_NAMES if name in raw or _legacy_key_for(name) in raw}
     merged = {
         lang: {name: band for name, band in bands.items() if name not in universal}
         for lang, bands in DEFAULT_LANGUAGE_BANDS.items()

@@ -97,7 +97,7 @@ class UnitSymbolTests(unittest.TestCase):
         env = {**os.environ, "PYTHONPATH": str(REPO_ROOT)}
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "bad.py"
-            target.write_text("def leaf(v: int) -> int:\n    return v\n", encoding="utf-8")
+            target.write_text("def leaf(v: str) -> str:\n    return v\n", encoding="utf-8")
             result = subprocess.run(
                 [sys.executable, "-m", "topdown", "check", "--json", str(target)],
                 capture_output=True,

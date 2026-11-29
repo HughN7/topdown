@@ -37,7 +37,9 @@ class RustMathScopeTests(unittest.TestCase):
         self.assertEqual(single_pairs(source, "label.rs"), [(2, "x")])
 
     def test_vector_impl_type_exempts_untyped_locals(self) -> None:
-        source = "impl Vec3 {\n    fn len(&self) -> f32 {\n        let w = 1.0;\n        w\n    }\n}\n"
+        source = (
+            "impl Vec3 {\n    fn len(&self) -> f32 {\n        let w = 1.0;\n        w\n    }\n}\n"
+        )
         self.assertEqual(single_names(source, "vec3.rs"), [])
 
 
@@ -61,14 +63,17 @@ class ZigMathScopeTests(unittest.TestCase):
         self.assertEqual(single_pairs(source, "label.zig"), [(2, "x")])
 
 
-
 class TypeScriptMathScopeTests(unittest.TestCase):
     def test_numeric_params_exempt_coordinate_names(self) -> None:
-        source = "function dist(x: number, y: number): number {\n  const z = x;\n  return z + y;\n}\n"
+        source = (
+            "function dist(x: number, y: number): number {\n  const z = x;\n  return z + y;\n}\n"
+        )
         self.assertEqual(single_names(source, "dist.ts"), [])
 
     def test_ordinary_function_local_x_flagged(self) -> None:
-        source = "function label(name: string): number {\n  const x = name.length;\n  return x;\n}\n"
+        source = (
+            "function label(name: string): number {\n  const x = name.length;\n  return x;\n}\n"
+        )
         self.assertEqual(single_pairs(source, "label.ts"), [(2, "x")])
 
 
@@ -82,7 +87,9 @@ class PythonMathScopeTests(unittest.TestCase):
         self.assertEqual(single_pairs(source, "label.py"), [(2, "x")])
 
     def test_loop_index_stays_flagged_in_math_scope(self) -> None:
-        source = "def dist(x: float) -> float:\n    for i in range(3):\n        x += i\n    return x\n"
+        source = (
+            "def dist(x: float) -> float:\n    for i in range(3):\n        x += i\n    return x\n"
+        )
         self.assertEqual(single_pairs(source, "dist.py"), [(2, "i")])
 
 
