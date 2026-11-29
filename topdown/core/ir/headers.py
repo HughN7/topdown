@@ -64,8 +64,12 @@ def entry_anchor_headers(
     lang_name: str,
 ) -> list[AnchorHeader]:
     anchor_sets = [function_anchors(entry) for entry in entries]
+    all_spans: list[OverloadSpan] = []
+    for anchors in anchor_sets:
+        all_spans.extend(anchors)
+    all_spans.extend(extra_spans)
     ordered = sorted(
-        [anchor for anchors in anchor_sets for anchor in anchors] + list(extra_spans),
+        all_spans,
         key=lambda span: (span.outer_start_line, span.start_line, span.end_line),
     )
     index_by_id = {id(span): idx for idx, span in enumerate(ordered)}

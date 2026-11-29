@@ -131,9 +131,11 @@ def _call_scan_roots(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSi
 
 # [L3] End Lines Of Member Functions And Their Absorbed Overload Stubs
 def _member_end_lines(member_functions: Sequence[FunctionEntry]) -> list[int]:
-    return [entry.end_line for entry in member_functions] + [
-        anchor.end_line for entry in member_functions for anchor in entry.overload_anchors
-    ]
+    end_lines = [entry.end_line for entry in member_functions]
+    for entry in member_functions:
+        for anchor in entry.overload_anchors:
+            end_lines.append(anchor.end_line)
+    return end_lines
 
 
 # [L3] Extract The Single Declared Tier Tag (Or Report Several)

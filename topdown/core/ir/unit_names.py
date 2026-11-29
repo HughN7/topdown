@@ -120,7 +120,11 @@ def overload_signature(node: TreeSitterNode, block: ParsedBlock) -> str:
 def signature(node: TreeSitterNode, block: ParsedBlock) -> str:
     if block.spec.name == "swift":
         params = [child for child in node.named_children if child.type == "parameter"]
-        return "".join(f"{_swift_label(param, block.source_bytes)}:" for param in params)
+        labels: list[str] = []
+        for param in params:
+            label = param.child_by_field_name("external_name") or param.child_by_field_name("name")
+            labels.append("_" if label is None else node_text(block.source_bytes, label))
+        return "".join(f"{label}:" for label in labels)
     params_node = (
         node.child_by_field_name("parameters") or c_function_parts(node)[1] or zig_parameters(node)
     )
@@ -134,12 +138,6 @@ def signature(node: TreeSitterNode, block: ParsedBlock) -> str:
         and node_text(block.source_bytes, child) not in SELF_PARAMETERS
     ]
     return str(len(kept))
-
-
-# [L3] Swift External Argument Label (`_` When Suppressed Or Absent)
-def _swift_label(param: TreeSitterNode, source_bytes: bytes) -> str:
-    label = param.child_by_field_name("external_name") or param.child_by_field_name("name")
-    return "_" if label is None else node_text(source_bytes, label)
 
 
 # [L3] `export default <node>` Without A Name
