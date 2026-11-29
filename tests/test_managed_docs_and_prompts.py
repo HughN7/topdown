@@ -271,14 +271,14 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
 
 
 class TestRulingsInManagedBlock(unittest.TestCase):
-    def test_block_lists_six_rulings_and_default_order(self) -> None:
+    def test_block_lists_seven_rulings_and_default_order(self) -> None:
         from topdown.shell.managed_docs import TASTE_RULINGS, build_agents_managed_block
 
         block = build_agents_managed_block(
             languages=("swift",), packs=("core/base.md",), verify_commands=()
         )
         lines = block.splitlines()
-        self.assertEqual(len(TASTE_RULINGS), 6)
+        self.assertEqual(len(TASTE_RULINGS), 7)
         for ruling in TASTE_RULINGS:
             self.assertIn(ruling, lines)
         self.assertIn("this project: callers-first", block)
@@ -319,13 +319,20 @@ class TestRulingsInManagedBlock(unittest.TestCase):
             self.assertIn("60 code lines target, 80 cap", text)
 
     def test_no_opt_out_advice(self) -> None:
-        from topdown.shell.managed_docs import TASTE_RULINGS, build_agents_managed_block
+        from topdown.shell.managed_docs import build_agents_managed_block, build_cursor_rule_mdc
 
         block = build_agents_managed_block(
             languages=("swift",), packs=("core/base.md",), verify_commands=()
         )
-        self.assertNotIn("config disable", block)
-        self.assertNotIn("config disable", "\n".join(TASTE_RULINGS))
+        skill_text = (ROOT_DIR / "skills" / "topdown" / "SKILL.md").read_text(encoding="utf-8")
+        texts = {
+            "managed block": block,
+            "cursor rule": build_cursor_rule_mdc(("core/base.md",)),
+            "SKILL.md": skill_text,
+        }
+        for name, text in texts.items():
+            for phrase in ("topdown-ignore(", "disable the rule", "config disable", "waive"):
+                self.assertNotIn(phrase, text, f"{name} must not contain {phrase!r}")
 
     def test_cursor_rule_states_rulings_and_order_pointer(self) -> None:
         from topdown.shell.managed_docs import TASTE_RULINGS, build_cursor_rule_mdc
@@ -345,10 +352,14 @@ class TestRulingsInManagedBlock(unittest.TestCase):
             "recursion",
             "complex-comprehension",
             "single-use-tiny",
+            "vague-name",
         ):
             self.assertIn(key, skill_text)
         self.assertIn("`order`", skill_text)
         self.assertNotIn("config disable", skill_text)
+        order_lines = [line for line in skill_text.splitlines() if "Order direction" in line]
+        self.assertEqual(len(order_lines), 1)
+        self.assertFalse(order_lines[0].startswith(" "), "order is a block rule, not a warn bullet")
 
 
 if __name__ == "__main__":

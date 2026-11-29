@@ -31,4 +31,5 @@ Use progressive disclosure: load only the rule packs matching the files you are 
    - **Avoid recursion**: a loop with an explicit stack; a depth or limit param documents the bound. `CANON-05/recursion`
    - **Avoid complex comprehensions** and iterator chains of 5+ adapters. `CANON-05/complex-comprehension`
    - **No tiny fragments** of 3 lines or fewer; name steps of 4+ lines. `LLM-01/single-use-tiny`
-   - Order direction: read `order` in the project's `topdown.toml` (`callers-first` when absent; `callees-first` puts helpers on top). The managed AGENTS.md block states it.
+   - **No vague names** (data, info, result, item, ...) for anything living past 15 lines. `LLM-03/vague-name`
+7. **Order direction (block rule):** read `order` in the project's `topdown.toml` (`callers-first` when absent; `callees-first` puts helpers on top). The managed AGENTS.md block states it.

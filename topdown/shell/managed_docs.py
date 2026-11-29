@@ -34,6 +34,8 @@ TASTE_RULINGS: tuple[str, ...] = (
     "- **Avoid complex comprehensions** and iterator chains of 5+ adapters. "
     "`CANON-05/complex-comprehension`",
     "- **No tiny fragments** of 3 lines or fewer; name steps of 4+ lines. `LLM-01/single-use-tiny`",
+    "- **No vague names** (data, info, result, item, ...) for anything living past 15 lines. "
+    "`LLM-03/vague-name`",
 )
 ORDER_LINES: dict[str, str] = {
     "callers-first": (
