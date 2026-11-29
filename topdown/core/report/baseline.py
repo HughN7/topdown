@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from topdown.core.models import Violation
@@ -12,6 +12,10 @@ BASELINE_VERSION = 2
 READABLE_VERSIONS = (1, 2)
 PAREN_LINE_PATTERN = re.compile(r"\s*\(line \d+\)")
 BARE_LINE_PATTERN = re.compile(r"\bline \d+\b")
+
+QUOTED_NAME = re.compile(r"'([^']+)'")
+LEGACY_SPLIT_RULES = frozenset(("CANON-01", "CANON-05"))
+LEGACY_MARK = "v1:"
 
 SYMBOL_PREFIX = "symbol:"
 MESSAGE_PREFIX = "message:"
@@ -56,22 +60,39 @@ def build_baseline_payload(violations: Sequence[Violation]) -> dict[str, object]
     return {"version": BASELINE_VERSION, "generated_by": "topdown", "entries": entries}
 
 
-# [L0] Suppress Up To The Recorded Count Per Key: Symbol Match First, Then Message Match
+# [L0] Suppress Up To The Recorded Count Per Key: Symbol Pass, Message Pass, v1 Legacy Pass
 def filter_with_baseline(
     violations: Sequence[Violation], baseline_counts: BaselineCounts
 ) -> BaselineFilterResult:
     budget = dict(baseline_counts)
     by_symbol, by_message = _index_entries(budget)
-    remaining: list[Violation] = []
-    suppressed = 0
-    for violation in violations:
-        key = _spendable_key(violation, budget, by_symbol, by_message)
+    matched: set[int] = set()
+    for lookup in (
+        lambda violation: _symbol_candidates(violation, by_symbol),
+        lambda violation: by_message.get(_key_for(violation, by_symbol=False), ()),
+        lambda violation: _legacy_candidates(violation, budget),
+    ):
+        matched |= _spend_pass(violations, matched, budget, lookup)
+    remaining = [item for position, item in enumerate(violations) if position not in matched]
+    return BaselineFilterResult(remaining, len(matched))
+
+
+# [L1] Spend Budget For Each Still-Unmatched Violation Via One Lookup; Positions Newly Matched
+def _spend_pass(
+    violations: Sequence[Violation],
+    matched: set[int],
+    budget: BaselineCounts,
+    lookup: Callable[[Violation], Sequence[BaselineKey]],
+) -> set[int]:
+    spent: set[int] = set()
+    for position, violation in enumerate(violations):
+        if position in matched:
+            continue
+        key = next((entry for entry in lookup(violation) if budget.get(entry, 0) > 0), None)
         if key is not None:
             budget[key] -= 1
-            suppressed += 1
-        else:
-            remaining.append(violation)
-    return BaselineFilterResult(remaining, suppressed)
+            spent.add(position)
+    return spent
 
 
 # [L1] Index Entry Keys By Their Symbol Slot And By Their Message Slot
@@ -88,18 +109,33 @@ def _index_entries(
     return by_symbol, by_message
 
 
-# [L1] First Entry With Budget Left: Matching Symbol, Else Matching Message
-def _spendable_key(
-    violation: Violation,
-    budget: BaselineCounts,
-    by_symbol: dict[BaselineKey, list[BaselineKey]],
-    by_message: dict[BaselineKey, list[BaselineKey]],
-) -> BaselineKey | None:
-    lookups = [(by_message, _key_for(violation, by_symbol=False))]
-    if violation.symbol:
-        lookups.insert(0, (by_symbol, _key_for(violation, by_symbol=True)))
-    candidates = (entry for index, lookup_key in lookups for entry in index.get(lookup_key, ()))
-    return next((entry for entry in candidates if budget.get(entry, 0) > 0), None)
+# [L1] Entries Recorded Under The Violation's Own Symbol (None When It Has No Symbol)
+def _symbol_candidates(
+    violation: Violation, by_symbol: dict[BaselineKey, list[BaselineKey]]
+) -> Sequence[BaselineKey]:
+    if not violation.symbol:
+        return ()
+    return by_symbol.get(_key_for(violation, by_symbol=True), ())
+
+
+# [L2] v1 Entries Of A Split Rule (CANON-01/CANON-05): Same Path And Rule, Named Unit First
+def _legacy_candidates(violation: Violation, budget: BaselineCounts) -> list[BaselineKey]:
+    if violation.rule not in LEGACY_SPLIT_RULES:
+        return []
+    path = normalize_baseline_path(violation.path)
+    pool = [
+        key
+        for key in budget
+        if key[3].startswith(LEGACY_MARK) and key[0] == path and key[1] == violation.rule
+    ]
+    unit = violation.symbol or _first_quoted(violation.message)
+    return sorted(pool, key=lambda key: _first_quoted(key[3]) != unit)
+
+
+# [L3] First 'quoted' Name In A Message, Empty When There Is None
+def _first_quoted(text: str) -> str:
+    match = QUOTED_NAME.search(text)
+    return match.group(1) if match else ""
 
 
 # [L0] Validate A Decoded Baseline JSON Payload Into Multiset Counts
@@ -116,7 +152,7 @@ def parse_baseline_counts(
         return None, f"Invalid baseline {source_label}: 'entries' must be a list."
     counts: BaselineCounts = {}
     for raw_entry in raw_entries:
-        entry, error = _parse_entry(raw_entry, source_label)
+        entry, error = _parse_entry(raw_entry, source_label, version)
         if entry is None:
             return None, error
         counts[entry.key] = counts.get(entry.key, 0) + entry.count
@@ -148,7 +184,9 @@ def _key_for(violation: Violation, *, by_symbol: bool) -> BaselineKey:
 
 
 # [L1] Validate One Baseline Entry Object
-def _parse_entry(raw_entry: object, source_label: str) -> tuple[BaselineEntry | None, str | None]:
+def _parse_entry(
+    raw_entry: object, source_label: str, version: int = BASELINE_VERSION
+) -> tuple[BaselineEntry | None, str | None]:
     if not isinstance(raw_entry, dict):
         return None, f"Invalid baseline entry in {source_label}: expected an object."
     path = raw_entry.get("path")
@@ -170,6 +208,8 @@ def _parse_entry(raw_entry: object, source_label: str) -> tuple[BaselineEntry | 
         if isinstance(symbol, str) and symbol
         else message_slot
     )
+    if version == 1:
+        ident = f"{LEGACY_MARK}{ident}"
     key = (normalize_baseline_path(str(path)), str(rule), str(category), ident)
     return BaselineEntry(key, count), None
 
@@ -181,7 +221,7 @@ def _symbol_of_ident(ident: str) -> str:
 
 # [L3] Symbol And Message Slots Of A Key Identity (Symbol Slot Empty For Message-Only Keys)
 def _split_ident(ident: str) -> tuple[str, str]:
-    symbol_slot, _, message_slot = ident.rpartition(IDENT_SEPARATOR)
+    symbol_slot, _, message_slot = ident.removeprefix(LEGACY_MARK).rpartition(IDENT_SEPARATOR)
     return symbol_slot, message_slot
 
 

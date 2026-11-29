@@ -79,15 +79,41 @@ def parse_bands(
     raw_thresholds: Mapping[str, object],
 ) -> tuple[BandConfig, tuple[str, ...], str | None]:
     base = dict(DEFAULT_BANDS)
-    per_language = {lang: dict(bands) for lang, bands in DEFAULT_LANGUAGE_BANDS.items()}
-    max_arity = dict(DEFAULT_MAX_ARITY)
+    user_languages: dict[str, dict[str, Band]] = {}
+    user_arity: dict[str, int] = {}
     notices: list[str] = []
     try:
-        _read_entries(raw_thresholds, base=base, per_language=per_language, max_arity=max_arity)
+        _read_entries(raw_thresholds, base=base, per_language=user_languages, max_arity=user_arity)
         _apply_legacy(raw_thresholds, base, notices)
     except _BandError as exc:
         return default_bands(), (), str(exc)
+    per_language = _merge_defaults(raw_thresholds, user_languages)
+    max_arity = dict(DEFAULT_MAX_ARITY)
+    if "max_arity" in raw_thresholds:
+        max_arity = {"*": user_arity.get("*", DEFAULT_MAX_ARITY["*"])}
+    max_arity.update({lang: limit for lang, limit in user_arity.items() if lang != "*"})
     return BandConfig(base, per_language, max_arity), tuple(notices), None
+
+
+# [L1] Built-In Language Bands Minus Any Band The User Set Universally, Then User Language Tables
+def _merge_defaults(
+    raw: Mapping[str, object], user_languages: dict[str, dict[str, Band]]
+) -> dict[str, dict[str, Band]]:
+    universal = {
+        name for name in BAND_NAMES if name in raw or _legacy_key_for(name) in raw
+    }
+    merged = {
+        lang: {name: band for name, band in bands.items() if name not in universal}
+        for lang, bands in DEFAULT_LANGUAGE_BANDS.items()
+    }
+    for lang, bands in user_languages.items():
+        merged.setdefault(lang, {}).update(bands)
+    return merged
+
+
+# [L3] Legacy Integer Key That Feeds A Band Name (Empty When None Does)
+def _legacy_key_for(name: str) -> str:
+    return next((legacy for legacy, target in LEGACY_BANDS.items() if target == name), "")
 
 
 # [L0] Built-In Bands: Universal Base, Rust/Zig/C/Go Overrides, And max_arity

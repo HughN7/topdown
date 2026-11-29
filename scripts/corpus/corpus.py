@@ -215,6 +215,12 @@ def scan_pin(pin: Pin, root: Path) -> PinScan:
         for path in run.parse_errors
         if Path(path).suffix in extensions
     ]
+    total_files = count_files(paths, extensions)
+    if len(unparsed) >= total_files:
+        raise RuntimeError(
+            f"{pin.name}: 0 of {total_files} {pin.language} files parsed "
+            "(grammar failure?); refusing to report rates measured on nothing"
+        )
     return PinScan(pin.name, pin.language, rows, kloc, unparsed)
 
 
@@ -345,6 +351,12 @@ def read_envelope(stdout: str, base: Path) -> TopdownRun:
             raise RuntimeError(f"unrecognised Topdown parse-error message: {message!r}")
         unparsed.append(str((base / match.group("path")).resolve()))
     return TopdownRun(rows, list(dict.fromkeys(unparsed)))
+
+
+# [L3] Number Of Files Topdown's Discovery Scans With One Of The Extensions
+def count_files(paths: Sequence[Path], extensions: tuple[str, ...]) -> int:
+    targets, _ = collect_supported_files([str(base) for base in paths])
+    return sum(1 for source in targets.files if source.suffix in extensions)
 
 
 # [L3] Non-Blank Lines, In Thousands, Of Every File Topdown Scans With One Of The Extensions

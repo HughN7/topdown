@@ -229,3 +229,37 @@ class ParseBaselineCountsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwoPassMatchingTests(unittest.TestCase):
+    def test_message_fallback_does_not_steal_a_symbol_match(self) -> None:
+        old = Violation("a.py", 10, "LLM-02", "Empty catch block.", "empty-catch", symbol="f")
+        new = Violation("a.py", 2, "LLM-02", "Empty catch block.", "empty-catch", symbol="g")
+        counts, _ = baseline.parse_baseline_counts(baseline.build_baseline_payload([old]))
+        result = baseline.filter_with_baseline([new, old], counts)
+        self.assertEqual([item.symbol for item in result.remaining], ["g"])
+        self.assertEqual(result.suppressed_count, 1)
+
+
+class V1CompatibilityTests(unittest.TestCase):
+    def test_v1_canon01_and_canon05_entries_match_split_categories(self) -> None:
+        payload = {
+            "version": 1,
+            "entries": [
+                {"path": "a.py", "rule": "CANON-01", "category": "",
+                 "message": "'helper' 92 lines (max 80) -> extract.", "count": 1},
+                {"path": "a.py", "rule": "CANON-05", "category": "nesting-depth",
+                 "message": "'deep' nesting 5 (max 3)", "count": 1},
+            ],
+        }
+        counts, error = baseline.parse_baseline_counts(payload)
+        self.assertIsNone(error)
+        current = [
+            Violation("a.py", 3, "CANON-01", "'helper' 91 body lines (cap 80).", "fn-lines"),
+            Violation("a.py", 9, "CANON-05", "'deep' depth 5 (cap 3)", "nesting-max"),
+            Violation("a.py", 20, "CANON-01", "'other' 95 body lines (cap 80)", "fn-lines"),
+        ]
+        result = baseline.filter_with_baseline(current, counts)
+        self.assertEqual(result.suppressed_count, 2)
+        self.assertEqual(len(result.remaining), 1)
+        self.assertIn("other", result.remaining[0].message)
