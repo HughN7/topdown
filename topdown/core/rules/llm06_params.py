@@ -53,7 +53,10 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
     body = fn_node.child_by_field_name("body")
     if body is None or is_stub_body(block, body, grammar):
         return []
-    confidence = _confidence_of(imposition)
+    # Review-candidate when the signature is only guessed (base declared in another file)
+    confidence: Confidence = (
+        "review-candidate" if imposition is Imposition.UNRESOLVED else "structural"
+    )
     return [
         violation_at(
             block,
@@ -72,17 +75,16 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
 def _is_shape_exempt(block: ParsedBlock, fn_node: TreeSitterNode, grammar: ReadGrammar) -> bool:
     wrapper = fn_node.parent
     wrapped = wrapper is not None and wrapper.type in grammar.wrapper_types
+    cls = nearest_ancestor(fn_node, grammar.class_types)
+    in_heritage_class = cls is not None and any(
+        kid.type in grammar.heritage_types for kid in cls.named_children
+    )
     return (
         wrapped
-        or _in_heritage_class(fn_node, grammar)
+        or in_heritage_class
         or _attribute_above(block, fn_node, grammar)
         or _has_modifier_attribute(fn_node, grammar)
     )
-
-
-# [L3] Review-Candidate When The Signature Is Only Guessed (Base Declared In Another File)
-def _confidence_of(imposition: Imposition) -> Confidence:
-    return "review-candidate" if imposition is Imposition.UNRESOLVED else "structural"
 
 
 # [L3] Whether A Parameter Is Checked: Not `_`-Prefixed, And Not The Receiver Of A Method
@@ -90,12 +92,6 @@ def _is_checked(name: str, index: int) -> bool:
     if name.startswith("_"):
         return False
     return not (index == 0 and name in RECEIVER_NAMES)
-
-
-# [L3] Whether The Function Is A Method Of A Class That Names A Base Class Or Interface
-def _in_heritage_class(fn_node: TreeSitterNode, grammar: ReadGrammar) -> bool:
-    cls = nearest_ancestor(fn_node, grammar.class_types)
-    return cls is not None and any(kid.type in grammar.heritage_types for kid in cls.named_children)
 
 
 # [L3] Whether The Nearest Non-Comment Sibling Above The Function Is An Attribute Node
@@ -117,10 +113,12 @@ def _has_modifier_attribute(fn_node: TreeSitterNode, grammar: ReadGrammar) -> bo
     if grammar.modifier_attribute is None:
         return False
     holder_type, attribute_type = grammar.modifier_attribute
-    return any(
-        kid.type == holder_type and any(item.type == attribute_type for item in kid.named_children)
-        for kid in fn_node.named_children
-    )
+    for kid in fn_node.named_children:
+        if kid.type != holder_type:
+            continue
+        if any(item.type == attribute_type for item in kid.named_children):
+            return True
+    return False
 
 
 # [L3] Whether The Body Reads The Name: An Identifier Outside Discards, Bare Statements, Members
