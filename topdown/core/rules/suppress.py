@@ -19,6 +19,10 @@ from topdown.core.models import (
 )
 from topdown.core.rules.canon01_types import type_declaration_spans
 
+MISSING_REASON_MESSAGE = (
+    "topdown-ignore needs a reason of at least 3 words; this waiver suppresses nothing."
+)
+
 
 class SpanHeader(NamedTuple):
     """Declaration span (outer decorator/attribute line to end; a type's declaration line alone)
@@ -47,14 +51,14 @@ def filter_suppressed_with_hits(
     return kept, frozenset(used)
 
 
-# [L3] Violations For Directives Missing A Non-Empty reason="..."
+# [L3] Violations For Directives Whose reason Is Under Three Words
 def missing_reason_violations(block: ParsedBlock) -> tuple[Violation, ...]:
     return tuple(
         Violation(
             block.file_path,
             line_no,
             "CANON-08",
-            'topdown-ignore requires a non-empty reason="...".',
+            MISSING_REASON_MESSAGE,
             category="missing-reason",
         )
         for line_no, directive in sorted(block.directives.items())

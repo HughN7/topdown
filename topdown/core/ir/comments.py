@@ -11,6 +11,7 @@ from topdown.core.ts_node import TreeSitterNode
 
 IGNORE_PATTERN = re.compile(r"topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")
+MIN_REASON_WORDS = 3
 RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?(?![/\w-])")
 TIER_TAG_PATTERN = re.compile(r"^\s*(?:#|//)\s*\[L([0-3])\](?:\s|$)")
 
@@ -51,15 +52,23 @@ def collect_comment_lines(
     return frozenset(line_comments & standalone), frozenset(standalone)
 
 
-# [L3] Build One Directive From Its Parenthesised Argument Text
+# [L1] Build One Directive From Its Parenthesised Argument Text
 def _directive_from_match(line_no: int, inner: str) -> IgnoreDirective:
     rule_text = REASON_PATTERN.sub("", inner)
     return IgnoreDirective(
         line=line_no,
         rules=frozenset(RULE_ID_PATTERN.findall(rule_text)),
-        has_reason=REASON_PATTERN.search(inner) is not None,
+        has_reason=len(reason_text(inner).split()) >= MIN_REASON_WORDS,
         is_wildcard=not rule_text.strip(" ,"),
     )
+
+
+# [L3] Text Of The First reason="..." Or reason='...' Argument, Empty When Absent
+def reason_text(inner: str) -> str:
+    match = REASON_PATTERN.search(inner)
+    if match is None:
+        return ""
+    return match.group(1) or match.group(2) or ""
 
 
 # [L3] Walk The CST And Return Comment Nodes

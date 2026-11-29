@@ -52,7 +52,7 @@
    "description": "Receipt counts topdown-ignore waivers (AST comments, not docstrings).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/waive.py": "def nest(elements: list[int]) -> int:  # topdown-ignore(CANON-05, reason=\"legacy loop\")\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                total += peer\n    return total\n"
+    "src/waive.py": "def nest(elements: list[int]) -> int:  # topdown-ignore(CANON-05, reason=\"legacy loop for tests\")\n    total = 0\n    for element in elements:\n        if element > 0:\n            for peer in elements:\n                total += peer\n    return total\n"
    },
    "steps": [
     {
