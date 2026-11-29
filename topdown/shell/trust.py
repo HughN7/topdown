@@ -51,13 +51,15 @@ def write_trust(root: Path) -> tuple[TrustRecord | None, str | None]:
     return (None, reason) if reason is not None else (record, None)
 
 
-# [L2] Every topdown.toml Under ROOT As (Root-Relative Posix Path, Text), Sorted By Path
+# [L2] Every topdown.toml Under ROOT As (Root-Relative Posix Path, LF Text), Sorted By Path
 def config_tree_files(root: Path) -> tuple[tuple[str, str], ...]:
     entries: list[tuple[str, str]] = []
     for rel in _config_paths(root):
         text = _read_text(root / rel)
         if text is not None:
-            entries.append((rel, text))
+            # Copies are stored with LF so the trust file is the same on every platform (the hash
+            # already reads CRLF as LF, so the approval does not change).
+            entries.append((rel, text.replace("\r\n", "\n")))
     return tuple(sorted(entries, key=lambda entry: entry[0]))
 
 

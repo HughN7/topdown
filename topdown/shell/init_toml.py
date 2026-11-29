@@ -55,6 +55,7 @@ class StarterSettings:
     exhaustive_dirs: bool = True
     rule_levels: tuple[tuple[str, str], ...] = ()
     workspace_packages: tuple[str, ...] = ()
+    block_on: str = "new"
 
 
 # [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
@@ -75,8 +76,16 @@ def build_starter_toml(settings: StarterSettings) -> str:
         "",
         "[boundaries]",
         *boundary_lines(settings),
+        *hook_lines(settings),
     ]
     return "\n".join(lines) + "\n"
+
+
+# [L3] `[hook]` Table Only When A Clean Repo Blocks On All Findings (Otherwise The Default "new")
+def hook_lines(settings: StarterSettings) -> list[str]:
+    if settings.block_on != "all":
+        return []
+    return ["", "[hook]", 'block_on = "all"']
 
 
 # [L3] Root `[workspace]` Table For Detected Packages (Empty When The Repo Declares No Workspace)

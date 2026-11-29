@@ -36,6 +36,7 @@ from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
+from topdown.shell.trust import write_trust
 
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
 CI_BASELINE_NAME = ".topdown-baseline.json"
@@ -109,11 +110,26 @@ def run_init(options: InitOptions) -> int:
     return _finish_init(0, options, root_dir)
 
 
-# [L1] Ratchet Baseline Step After A Successful Init (Skipped On Failure And On --dry-run)
+# [L1] Trust Point And Ratchet Baseline After A Successful Init (Skipped On Failure And --dry-run)
 def _finish_init(code: int, options: InitOptions, root_dir: Path) -> int:
-    if code != 0 or not options.baseline or options.dry_run:
+    if code != 0 or options.dry_run:
+        return code
+    _record_trust_point(root_dir)
+    if not options.baseline:
         return code
     return write_ci_baseline(root_dir)
+
+
+# [L2] Record The Trust Point So The Written topdown.toml Is Approved; Status On Stderr, Code Kept
+def _record_trust_point(root_dir: Path) -> None:
+    record, reason = write_trust(root_dir)
+    if record is None:
+        print(f"Topdown trust point not recorded: {reason}.", file=sys.stderr)
+        return
+    print(
+        "Topdown trust point recorded (.topdown/trust.toml); commit it with topdown.toml.",
+        file=sys.stderr,
+    )
 
 
 # [L2] Write The CI Ratchet Baseline Through The Check Pipeline, Then Print How CI Uses It
@@ -299,6 +315,8 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         # None (no flag) keeps the default on; only an explicit --no-tier-tags turns it off.
         require_tier_tags=options.tier_tags is not False,
         workspace_packages=detect_workspace_packages(scan.root_dir),
+        # A clean repo blocks on every finding from the start; any finding keeps the new-only mode.
+        block_on="all" if sum(scan.findings.counts.values()) == 0 else "new",
     )
 
 
