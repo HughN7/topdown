@@ -7,7 +7,9 @@ import re
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.fallbacks import (
+    INTENT_STOPLIST,
     LOOP_CONTROL_WORDS,
+    MIN_INTENT_WORDS,
     SLEEP_GUARDS,
     TEST_FAIL_CALLS,
     SleepGuardRoles,
@@ -23,11 +25,11 @@ CLEANUP_NAME = re.compile(
     r"|shutdown|finalize|release)(?:_|$)"
 )
 CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
-COMMENT_DELIMITERS = "/*# \t\r\n"
+WORD_PATTERN = re.compile(r"[a-z]+(?:-[a-z]+)*")
 
 
-# [L0] Whether A Python/TS/JS/Swift Handler Node Silently Swallows Errors. Any non-empty comment
-# inside the handler (on any line, trailing a return included) states intent, so it is not silent.
+# [L0] Whether A Python/TS/JS/Swift Handler Node Silently Swallows Errors. A comment inside the
+# handler (on any line, trailing a return included) that states intent makes it not silent (R10b).
 def is_silent_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if _has_intent_comment(block, node):
         return False
@@ -283,14 +285,22 @@ def _is_silent_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
     return statements[0].type == "pass_statement" or _is_empty_return(block, statements[0])
 
 
-# [L3] Whether A Handler Holds A Non-Empty Comment Anywhere In It, Which States Intent Rather Than
-# Silence. Trailing comments (`return None  # reason`) and comments on other lines both count.
+# [L2] Whether A Handler Holds A Comment That States Intent Anywhere In It. Trailing comments
+# (`return None  # reason`) and comments on other lines both count.
 def _has_intent_comment(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     return any(
-        bool(text_of(block, kid).strip(COMMENT_DELIMITERS))
+        _states_intent(text_of(block, kid))
         for kid in iter_nodes(handler)
         if kid.type in block.spec.comment_nodes
     )
+
+
+# [L3] Whether A Comment States Intent (R10b): at least MIN_INTENT_WORDS words, and not all of them
+# INTENT_STOPLIST tokens. A bare `# ignore` or `// noop` stays silent, while the vscode-style
+# `// Do nothing if the file does not exist` is intent.
+def _states_intent(comment: str) -> bool:
+    words = WORD_PATTERN.findall(comment.lower())
+    return len(words) >= MIN_INTENT_WORDS and not set(words) <= INTENT_STOPLIST
 
 
 # [L3] Bare, Exception, Or BaseException Handler Type (with optional `as` alias)

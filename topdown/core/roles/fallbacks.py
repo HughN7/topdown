@@ -30,6 +30,7 @@ Roles:
 - ENV_VAR: Rust `env::var(..)`. `env::var(..).ok()` chains treat a missing variable as the default.
 - DECODER_DEFAULT (Swift): `(try? container.decode(..)) ?? <literal>` inside `init(from:)`.
 - AWAITED_VALUE (Swift): `_ = try? await <x>.value` discards a finished task's value on purpose.
+- INTENT (R10b): the word count and stoplist that make a handler's comment explain intent.
 """
 
 from __future__ import annotations
@@ -43,6 +44,23 @@ _JS_LOOP_CONTROL = frozenset({"break_statement", "continue_statement", "return_s
 LOOP_CONTROL_WORDS = frozenset({"break", "continue"})
 # TEST_FAIL: matched on a dotted segment boundary like SLEEP_CALL, so `self.fail(` is `fail(`.
 TEST_FAIL_CALLS = frozenset({"assert.fail", "expect.fail", "fail"})
+# INTENT (R10b): a comment-only handler is exempt only when its comment states intent, meaning at
+# least MIN_INTENT_WORDS words that are not all INTENT_STOPLIST tokens (`# ignore`, `// noop`).
+MIN_INTENT_WORDS = 3
+INTENT_STOPLIST = frozenset(
+    {
+        "ignore",
+        "ignored",
+        "noop",
+        "no-op",
+        "nothing",
+        "todo",
+        "pass",
+        "empty",
+        "swallow",
+        "silent",
+    }
+)
 
 
 @dataclass(frozen=True)
