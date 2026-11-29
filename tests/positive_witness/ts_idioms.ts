@@ -22,7 +22,7 @@ export function describeEvent(event: PaymentEvent, options?: FormatOptions): str
 }
 
 export function isFormattedUsd(label: string): boolean {
-  return CURRENCY_REGEX.test(label);
+  return CURRENCY_REGEX.test(label.trim());
 }
 
 function formatAmount(amountCents: number, symbol: string): string {

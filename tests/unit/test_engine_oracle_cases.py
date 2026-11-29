@@ -52,24 +52,24 @@ class TestUniversalEngine(unittest.TestCase):
                 "  return formatUsd(amountCents - 50);\n"
                 "}\n\n"
                 "// [L3] Leaf\n"
-                "function formatUsd(amountCents: number): string {\n"
+                "export function formatUsd(amountCents: number): string {\n"
                 "  return `$${(amountCents / 100).toFixed(2)}`;\n"
                 "}\n"
             ),
             "clean.rs": (
                 "// [L0] Orchestrator\n"
                 "pub fn orchestrate(amount_cents: i64) -> i64 {\n"
-                "    apply_fee(amount_cents)\n"
+                "    apply_fee(amount_cents + 1)\n"
                 "}\n\n"
                 "// [L3] Leaf\n"
-                "fn apply_fee(amount_cents: i64) -> i64 {\n"
+                "pub fn apply_fee(amount_cents: i64) -> i64 {\n"
                 "    amount_cents - 50\n"
                 "}\n"
             ),
             "clean.swift": (
                 "// [L0] Orchestrator\n"
                 "func orchestrate(amountCents: Int) -> Int {\n"
-                "    return applyFee(amountCents: amountCents)\n"
+                "    return applyFee(amountCents: amountCents + 1)\n"
                 "}\n\n"
                 "// [L3] Leaf\n"
                 "func applyFee(amountCents: Int) -> Int {\n"
@@ -80,10 +80,10 @@ class TestUniversalEngine(unittest.TestCase):
                 "package payout\n\n"
                 "// [L0] Orchestrator\n"
                 "func Orchestrate(amountCents int) int {\n"
-                "    return applyFee(amountCents)\n"
+                "    return ApplyFee(amountCents + 1)\n"
                 "}\n\n"
                 "// [L3] Leaf\n"
-                "func applyFee(amountCents int) int {\n"
+                "func ApplyFee(amountCents int) int {\n"
                 "    return amountCents - 50\n"
                 "}\n"
             ),
@@ -100,7 +100,7 @@ class TestUniversalEngine(unittest.TestCase):
             "}\n\n"
             "// [L0] Orchestrator\n"
             "func orchestrate(amountCents: Int) -> Int {\n"
-            "    return applyFee(amountCents: amountCents)\n"
+            "    return applyFee(amountCents: amountCents + 1)\n"
             "}\n"
         )
         # process_part2 has one caller and five code lines, so it is a mechanical split (LLM-05).
@@ -122,12 +122,12 @@ class TestUniversalEngine(unittest.TestCase):
         go_out_of_order = (
             "package payout\n\n"
             "// [L3] Leaf\n"
-            "func applyFee(amountCents int) int {\n"
+            "func ApplyFee(amountCents int) int {\n"
             "    return amountCents - 50\n"
             "}\n\n"
             "// [L0] Orchestrator\n"
             "func Orchestrate(amountCents int) int {\n"
-            "    return applyFee(amountCents)\n"
+            "    return ApplyFee(amountCents + 1)\n"
             "}\n"
         )
         self.assertIn("CANON-01", [v.rule for v in analyze_source(swift_out_of_order, "bad.swift")])
@@ -145,7 +145,7 @@ class TestUniversalEngine(unittest.TestCase):
             "}\n\n"
             '// topdown-ignore(CANON-01, reason="C ABI layout order")\n'
             "func orchestrate(amountCents: Int) -> Int {\n"
-            "    return applyFee(amountCents: amountCents)\n"
+            "    return applyFee(amountCents: amountCents + 1)\n"
             "}\n"
         )
         missing_reason = (
@@ -252,7 +252,7 @@ class TestUniversalEngine(unittest.TestCase):
             gen_file.parent.mkdir(parents=True)
             gen_file.write_text(
                 "def leaf(amount_cents: int) -> int:\n    return amount_cents\n\n"
-                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents)\n",
+                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n",
                 encoding="utf-8",
             )
             proc = subprocess.run(
@@ -450,7 +450,7 @@ class TestUniversalEngine(unittest.TestCase):
             "from typing import overload\n\n"
             "# [L0] Orchestrator\n"
             "def run_pipeline(raw_value: str) -> str:\n"
-            "    return parse_value(raw_value)\n\n"
+            "    return parse_value(raw_value.strip())\n\n"
             "# [L3] Leaf parser\n"
             '# topdown-ignore(CANON-05, reason="legacy overloaded branch")\n'
             "@overload\n"
@@ -636,13 +636,13 @@ class TestUniversalEngine(unittest.TestCase):
             "ok.py": (
                 "# [L0] Adapter Entrypoint\n"
                 "def run_adapter(raw_text: str) -> str:\n"
-                "    return write_log(raw_text)\n\n"
+                "    return write_log(raw_text.strip())\n\n"
                 "# [L0] Adapter Leaf\n"
                 "def write_log(raw_text: str) -> str:\n"
                 "    return raw_text.strip()\n\n"
                 "# [L0] Gap Entrypoint\n"
                 "def run_gap(raw_text: str) -> str:\n"
-                "    return normalize_text(raw_text)\n\n"
+                "    return normalize_text(raw_text.strip())\n\n"
                 "# [L3] Leaf\n"
                 "def normalize_text(raw_text: str) -> str:\n"
                 "    return raw_text.lower()\n"
@@ -650,35 +650,35 @@ class TestUniversalEngine(unittest.TestCase):
             "ok.ts": (
                 "// [L0] Adapter Entrypoint\n"
                 "export function runAdapter(rawText: string): string {\n"
-                "  return writeLog(rawText);\n"
+                "  return writeLog(rawText.trim());\n"
                 "}\n"
                 "// [L0] Adapter Leaf\n"
-                "function writeLog(rawText: string): string {\n"
+                "export function writeLog(rawText: string): string {\n"
                 "  return rawText.trim();\n"
                 "}\n"
                 "// [L0] Gap Entrypoint\n"
                 "export function runGap(rawText: string): string {\n"
-                "  return normalizeText(rawText);\n"
+                "  return normalizeText(rawText.trim());\n"
                 "}\n"
                 "// [L3] Leaf\n"
-                "function normalizeText(rawText: string): string {\n"
+                "export function normalizeText(rawText: string): string {\n"
                 "  return rawText.toLowerCase();\n"
                 "}\n"
             ),
             "ok.rs": (
                 "// [L0] Adapter Entrypoint\n"
                 "pub fn run_adapter(raw_text: &str) -> &str {\n"
-                "    write_log(raw_text)\n"
+                "    write_log(raw_text.trim())\n"
                 "}\n"
                 "// [L0] Adapter Leaf\n"
-                "fn write_log(raw_text: &str) -> &str {\n"
+                "pub fn write_log(raw_text: &str) -> &str {\n"
                 "    raw_text.trim()\n"
                 "}\n"
             ),
             "ok.swift": (
                 "// [L0] Adapter Entrypoint\n"
                 "func runAdapter(rawText: String) -> String {\n"
-                "    return writeLog(rawText: rawText)\n"
+                "    return writeLog(rawText: rawText + rawText)\n"
                 "}\n"
                 "// [L0] Adapter Leaf\n"
                 "func writeLog(rawText: String) -> String {\n"
@@ -689,10 +689,10 @@ class TestUniversalEngine(unittest.TestCase):
                 "package adapter\n\n"
                 "// [L0] Adapter Entrypoint\n"
                 "func RunAdapter(rawText string) string {\n"
-                "    return writeLog(rawText)\n"
+                "    return WriteLog(rawText + rawText)\n"
                 "}\n"
                 "// [L0] Adapter Leaf\n"
-                "func writeLog(rawText string) string {\n"
+                "func WriteLog(rawText string) string {\n"
                 "    return rawText\n"
                 "}\n"
             ),
@@ -703,9 +703,9 @@ class TestUniversalEngine(unittest.TestCase):
         gap_compressed = (
             "# [L1] Workflow\n"
             "def step_one(count: int) -> int:\n"
-            "    return step_two(count)\n\n"
+            "    return step_two(count) + 1\n\n"
             "def step_two(count: int) -> int:\n"
-            "    return step_three(count)\n\n"
+            "    return step_three(count) + 1\n\n"
             "# [L2] Impossible tier after untagged intermediate\n"
             "def step_three(count: int) -> int:\n"
             "    return count + 1\n"
@@ -763,10 +763,10 @@ class TestUniversalEngine(unittest.TestCase):
         dup_names_py = (
             "# [L0] Entrypoint\n"
             "def run_job(amount_cents: int) -> int:\n"
-            "    return render_value(amount_cents)\n\n"
+            "    return render_value(amount_cents + 1)\n\n"
             "# [L1] First variant\n"
             "def render_value(amount_cents: int) -> int:\n"
-            "    return double_amount(amount_cents)\n\n"
+            "    return double_amount(amount_cents) + 1\n\n"
             "# [L3] Second variant\n"
             "def render_value(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n\n"
@@ -1355,7 +1355,7 @@ class TestUniversalEngine(unittest.TestCase):
             clean_file.write_text(
                 "# [L0] Orchestrator\n"
                 "def orchestrate(amount_cents: int) -> int:\n"
-                "    return apply_fee(amount_cents)\n\n"
+                "    return apply_fee(amount_cents + 1)\n\n"
                 "# [L3] Leaf\n"
                 "def apply_fee(amount_cents: int) -> int:\n"
                 "    return amount_cents - 50\n",
@@ -1405,7 +1405,7 @@ class TestUniversalEngine(unittest.TestCase):
                 "    return amount_cents - 50\n\n"
                 "# [L0] Caller\n"
                 "def caller_below(amount_cents: int) -> int:\n"
-                "    return bad_leaf(amount_cents)\n",
+                "    return bad_leaf(amount_cents + 1)\n",
                 encoding="utf-8",
             )
             fail_proc = subprocess.run(
@@ -1632,9 +1632,9 @@ class TestUniversalEngine(unittest.TestCase):
 
         py_missing = (
             "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             "def apply_step(amount_cents: int) -> int:\n"
-            "    return format_cents(amount_cents)\n\n"
+            "    return format_cents(amount_cents) * 2\n\n"
             "def format_cents(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
         )
@@ -1652,9 +1652,9 @@ class TestUniversalEngine(unittest.TestCase):
 
         ts_missing = (
             "export function runJob(amount: number): number {\n"
-            "  return addFee(amount);\n"
+            "  return addFee(amount + 1);\n"
             "}\n"
-            "function addFee(amount: number): number {\n"
+            "export function addFee(amount: number): number {\n"
             "  return amount + 10;\n"
             "}\n"
         )
@@ -1670,7 +1670,7 @@ class TestUniversalEngine(unittest.TestCase):
         partial_adapter = (
             "# [L0] Entrypoint\n"
             "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
         )
@@ -1681,9 +1681,9 @@ class TestUniversalEngine(unittest.TestCase):
         partial_chain = (
             "# [L0] Entrypoint\n"
             "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             "def apply_step(amount_cents: int) -> int:\n"
-            "    return format_cents(amount_cents)\n\n"
+            "    return format_cents(amount_cents) * 2\n\n"
             "# [L3] Leaf\n"
             "def format_cents(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
@@ -1697,7 +1697,7 @@ class TestUniversalEngine(unittest.TestCase):
             "# [L0] First\n"
             "# [L1] Conflicting\n"
             "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             "# [L3] Leaf\n"
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
@@ -1711,7 +1711,7 @@ class TestUniversalEngine(unittest.TestCase):
 
         py_missing = (
             "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
         )
@@ -1734,7 +1734,7 @@ class TestUniversalEngine(unittest.TestCase):
         ignored_py = (
             '# topdown-ignore(CANON-01, reason="legacy pipeline")\n'
             "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             '# topdown-ignore(CANON-01, reason="legacy helper")\n'
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
@@ -1762,7 +1762,7 @@ class TestUniversalEngine(unittest.TestCase):
                 "def leaf_step(amount_cents: int) -> int:\n"
                 "    return amount_cents + 1\n\n"
                 "def caller_step(amount_cents: int) -> int:\n"
-                "    return leaf_step(amount_cents)\n"
+                "    return leaf_step(amount_cents + 1)\n"
             )
             ooo_viols = analyze_source(
                 out_of_order, "src/bad.py", require_tier_tags=cfg.require_tier_tags
@@ -1877,7 +1877,7 @@ class TestUniversalEngine(unittest.TestCase):
             )
             (mixed_dir / "good.py").write_text(
                 "def leaf(amount_cents: int) -> int:\n    return amount_cents\n\n"
-                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents)\n",
+                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n",
                 encoding="utf-8",
             )
             (mixed_dir / "Widget.svelte").write_text(
@@ -2060,7 +2060,7 @@ class TestUniversalEngine(unittest.TestCase):
 
             untagged_ordered = root / "untagged_ordered.py"
             untagged_ordered.write_text(
-                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents)\n\n"
+                "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n\n"
                 "def leaf(amount_cents: int) -> int:\n    return amount_cents\n",
                 encoding="utf-8",
             )
@@ -2336,7 +2336,7 @@ class TestUniversalEngine(unittest.TestCase):
             "# [L0] First\n"
             "# [L1] Conflicting\n"
             "def run_job(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents)\n\n"
+            "    return apply_step(amount_cents + 1)\n\n"
             "# [L3] Leaf\n"
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
@@ -2360,7 +2360,7 @@ class TestUniversalEngine(unittest.TestCase):
             untagged_py = root / "pipeline.py"
             untagged_py.write_text(
                 "def caller(amount_cents: int) -> int:\n"
-                "    return leaf(amount_cents)\n\n"
+                "    return leaf(amount_cents + 1)\n\n"
                 "def leaf(amount_cents: int) -> int:\n"
                 "    return amount_cents + 1\n",
                 encoding="utf-8",

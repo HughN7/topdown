@@ -29,7 +29,7 @@
       "description": "CANON-05/recursion: two functions that call each other form a cycle; each declaration is its own warn finding.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "src/cycle.ts": "export function ping(node: Node): void {\n  pong(node);\n}\n\nexport function pong(node: Node): void {\n  ping(node);\n}\n"
+        "src/cycle.ts": "export function ping(node: Node): void {\n  pong(node.next);\n}\n\nexport function pong(node: Node): void {\n  ping(node.next);\n}\n"
       },
       "steps": [
         {

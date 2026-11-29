@@ -50,9 +50,9 @@ class TestCheckPython(unittest.TestCase):
     def test_multi_l0_shared_helper_passes(self) -> None:
         source = (
             "def export_csv(amount_cents: int) -> str:\n"
-            "    return format_usd(amount_cents)\n\n"
+            "    return f'csv,{format_usd(amount_cents)}'\n\n"
             "def export_json(amount_cents: int) -> str:\n"
-            "    return format_usd(amount_cents)\n\n"
+            "    return f'json,{format_usd(amount_cents)}'\n\n"
             "def format_usd(amount_cents: int) -> str:\n"
             '    return f"${amount_cents / 100:.2f}"\n'
         )
@@ -482,7 +482,7 @@ class TestCheckPython(unittest.TestCase):
             "    return job_id\n\n"
             "# [L1] Pure Workflow\n"
             "def transform_payload(raw: str) -> str:\n"
-            "    return normalize_text(raw)\n\n"
+            "    return normalize_text(raw).lower()\n\n"
             "# [L3] Leaf Primitive\n"
             "def normalize_text(raw: str) -> str:\n"
             "    return raw.strip()\n"
@@ -590,7 +590,7 @@ class TestCheckPython(unittest.TestCase):
             "from typing import overload\n\n"
             "# [L0] Orchestrator\n"
             "def run_pipeline(raw_value: str) -> str:\n"
-            "    return parse_value(raw_value)\n\n"
+            "    return parse_value(raw_value.strip())\n\n"
             "# [L3] Leaf parser\n"
             '# topdown-ignore(CANON-03, reason="legacy overloaded positional signature")\n'
             "@overload\n"
@@ -650,10 +650,10 @@ class TestCheckPython(unittest.TestCase):
         dup_source = (
             "# [L0] Entrypoint\n"
             "def run_job(amount_cents: int) -> int:\n"
-            "    return render_value(amount_cents)\n\n"
+            "    return render_value(amount_cents + 1)\n\n"
             "# [L1] First variant\n"
             "def render_value(amount_cents: int) -> int:\n"
-            "    return double_amount(amount_cents)\n\n"
+            "    return double_amount(amount_cents) + 1\n\n"
             "# [L3] Second variant\n"
             "def render_value(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n\n"

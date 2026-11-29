@@ -31,7 +31,7 @@ VIOLATING_PY = (
 CLEAN_PY = (
     "# [L0] Entry\n"
     "def run_step(amount_cents: int) -> int:\n"
-    "    return calc_fee(amount_cents)\n\n"
+    "    return calc_fee(amount_cents) * 2\n\n"
     "# [L3] Leaf\n"
     "def calc_fee(amount_cents: int) -> int:\n"
     "    return amount_cents + 10\n"

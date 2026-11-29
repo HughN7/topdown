@@ -134,7 +134,7 @@ class TestHookCmd(unittest.TestCase):
             clean_py.write_text(
                 "# [L0]\n"
                 "def run_app(value: int) -> int:\n"
-                "    return add_one(value)\n\n"
+                "    return add_one(value) * 2\n\n"
                 "# [L3]\n"
                 "def add_one(value: int) -> int:\n"
                 "    return value + 1\n",

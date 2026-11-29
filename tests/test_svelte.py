@@ -270,7 +270,7 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             '  import fs from "node:fs";\n'
             "  // [L0] Module orchestrator\n"
             "  export function loadSummary(rawId: string): string {\n"
-            "    return formatLabel(rawId);\n"
+            "    return formatLabel(rawId) + formatLabel(rawId.slice(0, 8));\n"
             "  }\n"
             "  // [L3] Module leaf\n"
             "  function formatLabel(rawId: string): string {\n"
@@ -285,7 +285,7 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             "    return totalCents + 50;\n"
             "  }\n"
             "  export function submitForm(totalCents: number): number {\n"
-            "    return helperLeaf(totalCents);\n"
+            "    return helperLeaf(totalCents) + helperLeaf(totalCents + 1);\n"
             "  }\n"
             "</script>\n"
         )
@@ -356,7 +356,7 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         plain_js = (
             "<script>\n"
             "  function runMain(count) {\n"
-            "    return formatCount(count);\n"
+            "    return formatCount(count) + formatCount(count + 1);\n"
             "  }\n"
             "  function formatCount(count) {\n"
             "    return count + 1;\n"

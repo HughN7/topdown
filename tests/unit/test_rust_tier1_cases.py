@@ -38,10 +38,10 @@ class TestCheckRust(unittest.TestCase):
             "    let fee_cents = compute_fee(amount_cents);\n"
             "    Ok(format_usd(amount_cents - fee_cents))\n"
             "}\n\n"
-            "fn compute_fee(amount_cents: i64) -> i64 {\n"
+            "pub fn compute_fee(amount_cents: i64) -> i64 {\n"
             "    amount_cents / 50\n"
             "}\n\n"
-            "fn format_usd(amount_cents: i64) -> String {\n"
+            "pub fn format_usd(amount_cents: i64) -> String {\n"
             '    format!("${:.2}", amount_cents as f64 / 100.0)\n'
             "}\n"
         )
