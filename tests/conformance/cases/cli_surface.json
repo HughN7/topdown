@@ -985,6 +985,41 @@
      ]
     }
    ]
+  },
+  {
+   "id": "report-json-shape",
+   "description": "report --json with no event log prints the field-report keys and the scanned rule row, exit 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v.py": "def f(i):\n    return i\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "report",
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "json": {
+      "edits": 0,
+      "partials": 0,
+      "block_rate": 0.0,
+      "waivers_per_kloc": 0.0,
+      "hook_ms": {
+       "median": 0,
+       "p95": 0
+      },
+      "demoted": [],
+      "rules": [
+       {
+        "key": "LLM-03/single-char",
+        "findings": 1
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

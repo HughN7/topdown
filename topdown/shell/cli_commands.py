@@ -18,6 +18,7 @@ from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
 from topdown.shell.hook import run_hook_payload
 from topdown.shell.init_cmd import InitOptions, run_init
+from topdown.shell.report_cmd import ReportOptions, run_report
 from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
 from topdown.shell.triage_cmd import TriageOptions, run_triage
 
@@ -222,6 +223,16 @@ def triage_command(
     """Sample findings into .topdown/triage.jsonl for a verdict of tp, fp or meh."""
     options = TriageOptions(path=path, sample=sample, rule=rule, seed=seed)
     raise typer.Exit(run_triage(options))
+
+
+# [L0] `topdown report [--json] [PATH]`
+@COMMANDS.command("report")
+def report_command(
+    path: Path = typer.Argument(Path("."), help="Repo or directory the report covers."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable report."),
+) -> None:
+    """Field report: block rate, hook timing, per-rule triage rates and recommendations."""
+    raise typer.Exit(run_report(ReportOptions(path=path, as_json=as_json)))
 
 
 # [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
