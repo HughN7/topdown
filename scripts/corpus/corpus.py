@@ -3,7 +3,8 @@
 Subcommands:
   fetch              shallow-fetch every pinned repo at its SHA under the corpus root
   measure [--json]   findings per kloc by rule key and language (taste rules included)
-  sample --rule KEY  random findings for one rule, written to samples/<rule>.jsonl
+  sample --rule KEY|all [--pin NAME] [--level L] [--out DIR]
+                     random findings for one rule, or one file per rule with `all`
   compare            exit 1 when a non-taste rate exceeds its ceiling (ceilings.json) or
                      drops below its recall floor (floors.json)
   init-config        write the config `topdown init --yes` makes for one pinned checkout
@@ -119,9 +120,12 @@ def build_parser() -> argparse.ArgumentParser:
     sample = commands.add_parser(
         "sample", parents=[shared, configured], help="random findings for one rule"
     )
-    sample.add_argument("--rule", required=True, help="rule key, e.g. CANON-03/arity")
+    sample.add_argument("--rule", required=True, help="rule key, e.g. CANON-03/arity, or all")
     sample.add_argument("--n", dest="count", type=int, default=20, help="findings to draw")
     sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="sampling seed")
+    sample.add_argument("--pin", help="only this pin's findings")
+    sample.add_argument("--level", help="only findings at this level, e.g. block")
+    sample.add_argument("--out", type=Path, default=SAMPLES_DIR, help="directory to write to")
     sample.set_defaults(handler=cmd_sample)
     compare = commands.add_parser(
         "compare",
@@ -166,7 +170,7 @@ def cmd_init_config(arguments: argparse.Namespace) -> int:
 
 # [L0] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
 def cmd_measure(arguments: argparse.Namespace) -> int:
-    tuning, held_out = split_scans(scan_selected(arguments))
+    tuning, held_out = split_scans(scan_selected(arguments, pins_for(arguments)))
     main_part, held_part = measured(tuning), measured(held_out)
     if arguments.as_json:
         payload = report_payload(*main_part)
@@ -181,20 +185,27 @@ def cmd_measure(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `sample --rule KEY --n N`: Random Findings For One Rule, Written To samples/<rule>.jsonl
+# [L0] `sample --rule KEY|all`: Random Findings Per Rule, Narrowed By --pin, --level And --out
 def cmd_sample(arguments: argparse.Namespace) -> int:
-    scans = scan_selected(arguments)
-    picked = pick_sample(scans, arguments.rule, arguments.count, arguments.seed)
-    records = [sample_record(row) for row in attach_snippets(picked)]
-    target = SAMPLES_DIR / f"{arguments.rule.replace('/', '_')}.jsonl"
-    write_jsonl(target, records)
-    print(f"wrote {len(records)} finding(s) to {target}")
+    scans = rows_for_sample(
+        scan_selected(arguments, sample_pins(arguments)), arguments.pin, arguments.level
+    )
+    every: set[str] = set()
+    for scan in scans:
+        every.update(rule_key_of(row) for row in scan.rows)
+    keys = sorted(every) if arguments.rule == "all" else [arguments.rule]
+    for key in keys:
+        picked = pick_sample(scans, key, arguments.count, arguments.seed)
+        records = [sample_record(row) for row in attach_snippets(picked)]
+        target = arguments.out / f"{key.replace('/', '_')}.jsonl"
+        write_jsonl(target, records)
+        print(f"wrote {len(records)} finding(s) to {target}")
     return 0
 
 
 # [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
-    tuning, _held_out = split_scans(scan_selected(arguments))
+    tuning, _held_out = split_scans(scan_selected(arguments, pins_for(arguments)))
     totals, rates = measured(tuning)
     breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
     breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
@@ -226,10 +237,21 @@ def cmd_limits(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L1] Scan The Pins A Subcommand Selected, Each Under Its `--pin-config` File When Given
-def scan_selected(arguments: argparse.Namespace) -> list[PinScan]:
+# [L1] Scan The Given Pins, Each Under Its `--pin-config` File When Given
+def scan_selected(arguments: argparse.Namespace, pins: Sequence[Pin]) -> list[PinScan]:
     configs = parse_pin_configs(arguments.pin_config)
-    return scan_all(pins_for(arguments), corpus_root(), pin_configs=configs)
+    return scan_all(pins, corpus_root(), pin_configs=configs)
+
+
+# [L1] The Pins `sample` Scans: All Of Them, Or Only `--pin NAME`; An Unloaded Name Is Refused
+def sample_pins(arguments: argparse.Namespace) -> list[Pin]:
+    pins = pins_for(arguments)
+    if arguments.pin is None:
+        return pins
+    chosen = [pin for pin in pins if pin.name == arguments.pin]
+    if not chosen:
+        raise RuntimeError(f"no pin named {arguments.pin} (locked pins need --include-locked)")
+    return chosen
 
 
 # [L2] The Pins A Subcommand Works On: Locked Pins Are Dropped (Named On stderr) Unless Asked For
@@ -245,6 +267,17 @@ def pins_for(arguments: argparse.Namespace) -> list[Pin]:
             file=sys.stderr,
         )
     return [pin for pin in pins if not pin.locked]
+
+
+# [L2] Keep The Scans Of `--pin` (When Given), With Each Scan's Rows Narrowed To `--level`
+def rows_for_sample(scans: Sequence[PinScan], pin: str | None, level: str | None) -> list[PinScan]:
+    kept: list[PinScan] = []
+    for scan in scans:
+        if pin is not None and scan.pin_name != pin:
+            continue
+        rows = [row for row in scan.rows if level is None or row["level"] == level]
+        kept.append(scan._replace(rows=rows))
+    return kept
 
 
 # [L2] Up To `count` Findings For One Rule Across All Pins, Chosen Reproducibly By Seed
@@ -274,6 +307,8 @@ def sample_record(row: Mapping[str, object]) -> dict[str, object]:
         "path": row["path"],
         "line": row["line"],
         "rule": rule_key_of(row),
+        "level": row["level"],
+        "message": row["message"],
         "snippet": row["snippet"],
         "verdict": "",
     }

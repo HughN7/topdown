@@ -6,6 +6,7 @@ in-memory Pin objects, and every subcommand runs against stand-ins for the git a
 
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +59,20 @@ def fetched(seen):
         return f"{pin.name}: fake"
 
     return fetch_pin
+
+
+def finding(pin, rule, category, level, line):
+    """A violation row as scan_pin returns it: Topdown's envelope fields plus pin and path."""
+    return {
+        "pin": pin,
+        "path": f"src/{pin}.rs",
+        "file": f"/checkout/{pin}/src/{pin}.rs",
+        "line": line,
+        "rule": rule,
+        "category": category,
+        "level": level,
+        "message": f"{rule}/{category} at line {line}",
+    }
 
 
 def run_command(argv, patched, stand_in):
@@ -137,6 +152,66 @@ class LockedCommandTests(unittest.TestCase):
         fetch_seen = []
         run_command(["fetch", "--include-locked"], "fetch_pin", fetched(fetch_seen))
         self.assertEqual(fetch_seen, ["plain", "locked"])
+
+
+class SampleFilterTests(unittest.TestCase):
+    def test_rule_all_writes_one_file_per_block_rule_of_one_pin(self):
+        pin_a = corpus.Pin("a", "https://github.com/x/a", SHA, ("src",), "rust")
+        pin_b = corpus.Pin("b", "https://github.com/x/b", SHA, ("src",), "rust")
+        a_rows = [finding("a", "CANON-03", "arity", "block", line) for line in (1, 2, 3)]
+        a_rows.append(finding("a", "LLM-03", "vague-name", "warn", 4))
+        b_rows = [finding("b", "CANON-03", "arity", "block", 5)]
+        scans = [
+            corpus.PinScan("a", "rust", a_rows, 1.0, []),
+            corpus.PinScan("b", "rust", b_rows, 1.0, []),
+        ]
+
+        def snippets(rows):
+            return [{**row, "snippet": ""} for row in rows]
+
+        with (
+            tempfile.TemporaryDirectory() as out,
+            mock.patch.object(corpus, "load_all_pins", return_value=[pin_a, pin_b]),
+            mock.patch.object(corpus, "scan_all", return_value=scans),
+            mock.patch.object(corpus, "corpus_root", return_value=Path(".")),
+            mock.patch.object(corpus, "attach_snippets", side_effect=snippets),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            code = corpus.main(
+                [
+                    "sample",
+                    "--rule",
+                    "all",
+                    "--pin",
+                    "a",
+                    "--level",
+                    "block",
+                    "--n",
+                    "2",
+                    "--out",
+                    out,
+                ]
+            )
+            written = sorted(Path(out).iterdir())
+            records = [
+                json.loads(line) for line in written[0].read_text(encoding="utf-8").splitlines()
+            ]
+        self.assertEqual(code, 0)
+        self.assertEqual([path.name for path in written], ["CANON-03_arity.jsonl"])
+        self.assertEqual(len(records), 2)
+        for record in records:
+            self.assertEqual(record["pin"], "a")
+            self.assertEqual(record["level"], "block")
+            self.assertEqual(record["rule"], "CANON-03/arity")
+
+    def test_sample_by_locked_pin_name_is_refused(self):
+        seen = []
+        code, err = run_command(
+            ["sample", "--rule", "all", "--pin", "locked"], "scan_all", scanned(seen)
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("no pin named locked (locked pins need --include-locked)", err)
+        self.assertEqual(seen, [], "a refused pin name must be refused before any scan")
 
 
 if __name__ == "__main__":
