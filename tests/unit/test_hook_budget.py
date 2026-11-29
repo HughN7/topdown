@@ -87,7 +87,7 @@ class HookBudgetTests(unittest.TestCase):
         self.assertIn("partial", err)
         self.assertIn("HEAD comparison", err)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn(f"could not check {target}: time budget exceeded", context)
+        self.assertIn(f"partial check of {target}: time budget exceeded", context)
         self.assertIn("CANON-01/order", context)
 
     def test_within_budget_no_notice(self) -> None:

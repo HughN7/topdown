@@ -360,7 +360,7 @@
   },
   {
    "id": "hook-syntax-error-reports-diagnostic-and-still-scans-partial-tree",
-   "description": "A mid-edit syntax error never silences the hook: the diagnostic is printed on stderr and rules still run on the partial tree (violations block, a syntax error alone does not).",
+   "description": "A mid-edit syntax error never silences the hook: rules still run on the partial tree, and a syntax error the edit introduced blocks with its path:line (outside git every error is new).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/mixed.py": "def f(amount):\n    return (amount if amount else amount) if amount else amount\n\n\ndef broken(:\n",
@@ -374,8 +374,8 @@
      "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/mixed.py\"}}",
      "exit_code": 2,
      "stderr_contains": [
-      "syntax error in python",
-      "src/mixed.py:5",
+      "syntax error at src/mixed.py:5",
+      "introduced by this edit",
       "CANON-05/nested-ternary"
      ]
     },
@@ -384,12 +384,10 @@
       "hook"
      ],
      "stdin": "{\"tool_input\": {\"file_path\": \"{root}/src/only_broken.py\"}}",
-     "exit_code": 0,
+     "exit_code": 2,
      "stderr_contains": [
-      "syntax error in python"
-     ],
-     "stderr_not_contains": [
-      "Topdown violations"
+      "syntax error at src/only_broken.py:1",
+      "introduced by this edit"
      ]
     }
    ]
@@ -569,6 +567,195 @@
      "stderr_contains": [
       "CANON-01/order",
       "is not in a git repository; blocking on all findings"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-syntax-error-introduced-by-edit-blocks",
+   "description": "A parse error the edit introduced (HEAD parsed clean) blocks with exit 2 and names path:line; never `{}` with exit 0.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/m.py": "def leaf() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "."
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/m.py": "def leaf() -> int:\n    return 1\n\n\ndef broken(:\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"{root}/src/m.py\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 2,
+     "stderr_contains": [
+      "syntax error at src/m.py:",
+      "introduced by this edit"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-preexisting-syntax-error-is-partial-notice",
+   "description": "A parse error already in HEAD does not block; the agent is told the file was only partially checked.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/m.py": "def leaf() -> int:\n    return 1\n\n\ndef broken(:\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "."
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/m.py": "def leaf() -> int:\n    return 1\n\n\ndef broken(:\n\n# note\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"{root}/src/m.py\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "could not fully check src/m.py: pre-existing syntax error at line",
+      "partial tree"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-rust-mod-rename-stays-preexisting",
+   "description": "Renaming a function inside a Rust inline mod is a pure rename: the legacy finding stays pre-existing and the hook does not block.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lib.rs": "pub mod inner {\n    fn run(v: i32) -> i32 { if v>0 { if v>1 { if v>2 { if v>3 { return v; } } } } 0 }\n}\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "."
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "write_files": {
+      "src/lib.rs": "pub mod inner {\n    fn run_fast(v: i32) -> i32 { if v>0 { if v>1 { if v>2 { if v>3 { return v; } } } } 0 }\n}\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"{root}/src/lib.rs\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "pre-existing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hook-git-mv-keeps-legacy-findings-preexisting",
+   "description": "`git mv` plus an edit resolves the HEAD path through rename detection, so legacy findings stay pre-existing.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/old.py": "def deep(value: int) -> int:\n    if value > 0:\n        if value > 1:\n            if value > 2:\n                if value > 3:\n                    return value\n    return 0\n"
+   },
+   "steps": [
+    {
+     "git": [
+      "init",
+      "-q"
+     ]
+    },
+    {
+     "git": [
+      "add",
+      "."
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "-q",
+      "-m",
+      "base"
+     ]
+    },
+    {
+     "git": [
+      "mv",
+      "src/old.py",
+      "src/new.py"
+     ]
+    },
+    {
+     "write_files": {
+      "src/new.py": "def deep(value: int) -> int:\n    if value > 0:\n        if value > 1:\n            if value > 2:\n                if value > 3:\n                    return value\n    return 0\n\n\nLIMIT = 3\n"
+     }
+    },
+    {
+     "argv": [
+      "hook"
+     ],
+     "stdin": "{\"session_id\": \"s1\", \"transcript_path\": \"{root}/t.jsonl\", \"cwd\": \"{root}\", \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Edit\", \"tool_input\": {\"file_path\": \"{root}/src/new.py\"}, \"tool_response\": {\"success\": true}}",
+     "exit_code": 0,
+     "stdout_contains": [
+      "pre-existing"
      ]
     }
    ]

@@ -18,7 +18,7 @@ from topdown.core.report.events import edit_event, edit_outcome
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.hook_diff import judge_edit
+from topdown.shell.hook_diff import SYNTAX_MARK, judge_edit, with_syntax_verdict
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
@@ -53,11 +53,10 @@ def analyze_and_report(
     try:
         source = target.read_text(encoding="utf-8")
         parsed = build_parsed_file(source, rel_posix, str(target), probe_grammar_facts())
-        if parsed.parse_errors and not parsed.blocks:
+        if _is_unparsed(parsed):
             unchecked = unchecked_outcome(target, parsed.parse_errors[0])
             return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
-        for note in parsed.parse_errors:
-            print(f"Topdown hook: {note}", file=sys.stderr)
+        _print_other_notes(parsed)
         found = evaluate_parsed_file(parsed, config, block_rules=block_rules, file_rules=file_rules)
         verdict = judge_edit(
             target,
@@ -68,6 +67,7 @@ def analyze_and_report(
             file_rules=file_rules,
             deadline=deadline,
         )
+        verdict = with_syntax_verdict(verdict, target, parsed, deadline)
         outline_text, outline_skipped = _outline_for(parsed, verdict, deadline)
     except Exception as exc:
         unchecked = unchecked_outcome(target, str(exc))
@@ -75,11 +75,25 @@ def analyze_and_report(
     verdict = verdict._replace(skipped=(*verdict.skipped, *outline_skipped))
     if verdict.skipped:
         print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
-    if not verdict.blocking:
+    if not (verdict.blocking or verdict.syntax_blocked):
         context = HookOutcome(0, context_text(verdict, target))
         return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=context)
     print(blocking_report(verdict, target, outline_text), file=sys.stderr)
     return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=HookOutcome(2, ""))
+
+
+# [L3] Stderr Lines For Parse Notes That Are Not Syntax Errors (Those Travel In The Verdict)
+def _print_other_notes(parsed: ParsedFile) -> None:
+    for note in parsed.parse_errors:
+        if SYNTAX_MARK not in note:
+            print(f"Topdown hook: {note}", file=sys.stderr)
+
+
+# [L3] A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)
+def _is_unparsed(parsed: ParsedFile) -> bool:
+    if parsed.blocks or not parsed.parse_errors:
+        return False
+    return not all(SYNTAX_MARK in note for note in parsed.parse_errors)
 
 
 # [L1] Record One Edit In The Local Event Log When Configured; Pass The Hook Outcome Through

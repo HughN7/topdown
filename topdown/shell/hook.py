@@ -99,9 +99,7 @@ def extract_hook_payload(raw_input: str) -> tuple[Path | None, bool]:
         payload.get("tool_input"),
         payload,
     )
-    has_event = (
-        "hookEventName" in payload or "hook_event_name" in payload or "hook_event_name" in payload
-    )
+    has_event = "hookEventName" in payload or "hook_event_name" in payload
     for source in sources:
         raw_path = first_payload_path(source)
         if raw_path is not None:

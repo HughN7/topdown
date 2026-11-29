@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from time import monotonic
@@ -25,8 +26,23 @@ BOUNDARY_RULE = "CANON-02"
 NOT_GIT_NOTICE = "Topdown hook: {name} is not in a git repository; blocking on all findings."
 HEAD_PHASE = "HEAD comparison"
 DEGRADED_NOTICE = (
-    "could not check {path}: time budget exceeded; skipped: {phase}. "
+    "partial check of {path}: time budget exceeded; skipped: {phase}. "
     "Findings below are not proven new."
+)
+SYNTAX_MARK = "syntax error in"
+SYNTAX_LINE = re.compile(r":(\d+): syntax error in")
+HEAD_ERROR_NOTICE = (
+    "partial check of {path}: git could not read the HEAD version; "
+    "findings below are not proven new."
+)
+SYNTAX_BLOCK_NOTICE = "syntax error at {path}:{line} introduced by this edit"
+SYNTAX_OLD_NOTICE = (
+    "could not fully check {path}: pre-existing syntax error at line {line}; "
+    "rules ran on a partial tree"
+)
+SYNTAX_UNKNOWN_NOTICE = (
+    "could not fully check {path}: syntax error at line {line} and the HEAD version is "
+    "unavailable; rules ran on a partial tree"
 )
 HeadState = tuple[tuple[Violation, ...], dict[str, str]]
 
@@ -49,8 +65,10 @@ def judge_edit(
     if blob.status == "not-git":
         notices = (NOT_GIT_NOTICE.format(name=target.name),) if gated else ()
         return _verdict(gated, 0, notices)
+    if blob.status == "error":
+        return _head_skipped_verdict(gated, HEAD_ERROR_NOTICE.format(path=target))
     if _budget_spent(deadline):
-        return _head_skipped_verdict(gated, target)
+        return _head_skipped_verdict(gated, DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE))
     head_found, head_prints = _head_state(
         blob, parsed, config, block_rules=block_rules, file_rules=file_rules
     )
@@ -61,8 +79,45 @@ def judge_edit(
         head_prints=head_prints,
     )
     if config.hook.block_on == "touched":
-        reported = _union_in_order(gated, reported, _touched(target, parsed, gated))
+        touched = _touched(target, parsed, gated, blob.rename_from)
+        reported = _union_in_order(gated, reported, touched)
     return _verdict(reported, len(gated) - len(reported), ())
+
+
+# [L0] Fold Syntax Errors Into The Verdict: Introduced By This Edit Blocks, Old Ones Are Notices
+def with_syntax_verdict(
+    verdict: HookVerdict, target: Path, parsed: ParsedFile, deadline: Deadline | None = None
+) -> HookVerdict:
+    notes = [note for note in parsed.parse_errors if SYNTAX_MARK in note]
+    if not notes:
+        return verdict
+    path, line = parsed.rel_posix_path, _syntax_line(notes[0])
+    blob = head_blob(target)
+    if blob.status == "error" or _budget_spent(deadline):
+        notice = SYNTAX_UNKNOWN_NOTICE.format(path=path, line=line)
+        return verdict._replace(notices=(*verdict.notices, notice), partial=True)
+    head_note = _head_syntax_note(blob, parsed)
+    if head_note is None:
+        notice = SYNTAX_BLOCK_NOTICE.format(path=path, line=line)
+        return verdict._replace(notices=(*verdict.notices, notice), syntax_blocked=True)
+    notice = SYNTAX_OLD_NOTICE.format(path=path, line=_syntax_line(head_note))
+    return verdict._replace(notices=(*verdict.notices, notice), partial=True)
+
+
+# [L2] The HEAD Version's First Syntax-Error Note; None When HEAD parsed clean or has no text
+def _head_syntax_note(blob: HeadBlob, parsed: ParsedFile) -> str | None:
+    if blob.status != "tracked":
+        return None
+    head_parsed = build_parsed_file(
+        blob.text, parsed.rel_posix_path, parsed.abs_path_str, probe_grammar_facts()
+    )
+    return next((note for note in head_parsed.parse_errors if SYNTAX_MARK in note), None)
+
+
+# [L3] Line Number Out Of A `path:line: syntax error in ...` Note ("?" When Absent)
+def _syntax_line(note: str) -> str:
+    match = SYNTAX_LINE.search(note)
+    return match.group(1) if match else "?"
 
 
 # [L1] Whether The Time Budget Is Spent Now (No Deadline Means No Budget)
@@ -71,8 +126,7 @@ def _budget_spent(deadline: Deadline | None) -> bool:
 
 
 # [L2] Budget Spent Before HEAD Comparison: Every Finding Is Context, The File Named Unchecked
-def _head_skipped_verdict(gated: Sequence[Violation], target: Path) -> HookVerdict:
-    notice = DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE)
+def _head_skipped_verdict(gated: Sequence[Violation], notice: str) -> HookVerdict:
     return HookVerdict(
         blocking=(),
         context=tuple(gated),
@@ -83,9 +137,11 @@ def _head_skipped_verdict(gated: Sequence[Violation], target: Path) -> HookVerdi
 
 
 # [L1] Findings In Units Whose Span Meets A Changed Hunk (A Deletion Anchors At Its Point)
-def _touched(target: Path, parsed: ParsedFile, gated: Sequence[Violation]) -> tuple[Violation, ...]:
+def _touched(
+    target: Path, parsed: ParsedFile, gated: Sequence[Violation], rename_from: str
+) -> tuple[Violation, ...]:
     spans = tuple(span for block in parsed.blocks for span in unit_spans(block))
-    return touched_findings(gated, spans, diff_hunks(target))
+    return touched_findings(gated, spans, diff_hunks(target, rename_from))
 
 
 # [L3] Findings From The Current List, In Its Order, That Belong To Any Group (Matched By Identity)

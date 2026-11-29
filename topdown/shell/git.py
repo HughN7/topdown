@@ -130,7 +130,7 @@ def _rename_source(entries: list[str], rel_posix: str) -> str | None:
     return None
 
 
-# [L1] Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
+# [L2] Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
 def _git_root(probe_dir: Path) -> Path | None:
     out, rc = _run_git(probe_dir, ("rev-parse", "--show-toplevel"))
     if out is None or rc != 0:
@@ -138,7 +138,7 @@ def _git_root(probe_dir: Path) -> Path | None:
     return Path(out.decode("utf-8", errors="replace").rstrip("\r\n")).resolve()
 
 
-# [L1] Posix Path Of A File Relative To The Repository Root (None If Outside It)
+# [L3] Posix Path Of A File Relative To The Repository Root (None If Outside It)
 def _repo_relative_posix(git_root: Path, path: Path) -> str | None:
     try:
         return path.resolve().relative_to(git_root).as_posix()
