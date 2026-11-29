@@ -839,7 +839,7 @@
    "description": "LLM-03/vague-name: parameter named 'data'.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    return data\n"
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return data\n"}}
    },
    "steps": [
     {
@@ -867,7 +867,7 @@
    "description": "LLM-03/vague-name: for-loop target 'item' is loop-scoped (exempt); function-level 'result' is still flagged.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/loops.py": "def run(items: list[int]) -> int:\n    total = 0\n    for item in items:\n        total += item\n    result = total\n    return result\n"
+    "src/loops.py": {"generate": {"header": "def run(items: list[int]) -> int:\n    total = 0\n    for item in items:\n        total += item\n    result = total\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return result\n"}}
    },
    "steps": [
     {

@@ -92,7 +92,7 @@
    "description": "config disable <rule> writes [rules] and the rule stops firing; comments are preserved.",
    "files": {
     "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -147,7 +147,7 @@
    "description": "config enable <rule> re-enables a disabled rule.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -196,7 +196,7 @@
    "description": "Disabling a parent clears stale RULE/* overrides.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03/vague-name\" = true\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -232,7 +232,7 @@
    "description": "config disable RULE/category accepts canonical category IDs.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -273,7 +273,7 @@
    "description": "config reset <rule> deletes the override.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = false\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -315,7 +315,7 @@
    "description": "config set <threshold> <int> updates [thresholds] and takes effect.",
    "files": {
     "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -367,7 +367,7 @@
    "description": "config set <bool-key> false writes a TOML boolean.",
    "files": {
     "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -413,7 +413,7 @@
    "description": "Unknown rules/categories exit 2 so typos fail loudly (disable, enable, reset).",
    "files": {
     "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",
@@ -475,7 +475,7 @@
    "description": "config set rejects unknown keys and ill-typed values.",
    "files": {
     "topdown.toml": "# keep me\nrequire_tier_tags = false\n\n[rules]\n",
-    "src/names.py": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n    return total\n",
+    "src/names.py": {"generate": {"header": "def run(data: int) -> int:\n    total = 0\n    for q in range(data):\n        total += q\n", "line": "    _ = {i}\n", "count": 16, "footer": "    return total\n"}},
     "src/long.py": {
      "generate": {
       "header": "def long_function() -> int:\n    total = 0\n",

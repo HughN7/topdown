@@ -167,7 +167,11 @@ class Llm02ErrorsTests(unittest.TestCase):
 class Llm03NamesTests(unittest.TestCase):
     def test_python_vague_and_single_char_params_locals_and_loops(self) -> None:
         rules = _rules_of("llm03_names")
-        bad_param = "def process(data: int) -> int:\n    temp = data + 1\n    return temp\n"
+        bad_param = (
+            "def process(data: int) -> int:\n    temp = data + 1\n"
+            + "    _ = 0\n" * 16
+            + "    return temp\n"
+        )
         bad_loop = (
             "def list_names(names: list[str]) -> list[str]:\n"
             "    lines: list[str] = []\n"
@@ -221,8 +225,7 @@ class Llm03NamesTests(unittest.TestCase):
             "export function build(data: number, {info, name}: Opts, ...rest: number[]): number {\n"
             "  const result = data + 1;\n"
             "  const [ok, err] = pair;\n"
-            "  for (const v of rest) { total(v); }\n"
-            "  return result;\n"
+            "  for (const v of rest) { total(v); }\n" + "  void 0;\n" * 16 + "  return result;\n"
             "}\n"
         )
         got = _run(source, "build.ts", rules)
@@ -283,15 +286,16 @@ class Llm03NamesTests(unittest.TestCase):
             "impl Worker {\n"
             "    fn run(&self, data: i32) -> i32 {\n"
             "        let (left, q) = (data, 1);\n"
-            "        left + q\n"
+            + "        let _ = 0;\n"
+            * 16
+            + "        left + q\n"
             "    }\n"
             "}\n"
         )
         go = (
             "package sample\n\n"
             "func (s *Server) Handle(info string) string {\n"
-            "    temp := info\n"
-            "    return temp\n"
+            "    temp := info\n" + "    _ = 0\n" * 16 + "    return temp\n"
             "}\n"
         )
         self.assertEqual(
@@ -311,8 +315,7 @@ class Llm03NamesTests(unittest.TestCase):
         rules = _rules_of("llm03_names")
         source = (
             "func build(_ data: Int, count: Int) -> Int {\n"
-            "    let result = data + count\n"
-            "    return result\n"
+            "    let result = data + count\n" + "    _ = 0\n" * 16 + "    return result\n"
             "}\n"
         )
         self.assertEqual(
@@ -325,7 +328,9 @@ class Llm03NamesTests(unittest.TestCase):
         cfg, err = load_config_from_toml('[rules]\n"LLM-03/single-char" = false\n', "/repo")
         self.assertIsNone(err)
         parsed = build_parsed_file(
-            "def f(x: int, data: int) -> int:\n    return x\n", "a.py", "/a.py"
+            "def f(x: int, data: int) -> int:\n" + "    _ = 0\n" * 16 + "    return x\n",
+            "a.py",
+            "/a.py",
         )
         got = evaluate_parsed_file(parsed, cfg, block_rules=rules)
         self.assertEqual(_keys(got), [(1, "LLM-03", "vague-name")])
@@ -1125,12 +1130,14 @@ class ExpressionArrowTests(unittest.TestCase):
     def test_expression_bodied_const_arrow_is_scanned_without_duplicates(self) -> None:
         escape = _rules_of("canon03_escape")
         names = _rules_of("llm03_names")
-        expr = "export const scale = (data: any) => data;\n"
+        expr = "export const scale = (data: any) => [\n" + "  1,\n" * 16 + "];\n"
         self.assertEqual([entry.line for entry in _run(expr, "a.ts", escape)], [1])
         self.assertEqual(_keys(_run(expr, "a.ts", names)), [(1, "LLM-03", "vague-name")])
         clean = "export const scale = (value: number): number => value;\n"
         self.assertEqual(_run(clean, "a.ts", (*escape, *names)), ())
-        block_body = "export const scale = (data: any) => {\n  return data;\n};\n"
+        block_body = (
+            "export const scale = (data: any) => {\n" + "  void 0;\n" * 16 + "  return data;\n};\n"
+        )
         self.assertEqual(len(_run(block_body, "a.ts", escape)), 1)
         self.assertEqual(len(_run(block_body, "a.ts", names)), 1)
 
@@ -1148,7 +1155,7 @@ class ExpressionArrowTests(unittest.TestCase):
             _keys(_run(single, "a.py", names)),
             [(1, "LLM-03", "single-char"), (1, "LLM-03", "single-char")],
         )
-        vague = "def f(*data, **info) -> int:\n    return 1\n"
+        vague = "def f(*data, **info) -> int:\n" + "    _ = 0\n" * 16 + "    return 1\n"
         self.assertEqual(
             _keys(_run(vague, "a.py", names)),
             [(1, "LLM-03", "vague-name"), (1, "LLM-03", "vague-name")],

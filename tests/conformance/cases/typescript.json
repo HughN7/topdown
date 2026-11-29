@@ -383,7 +383,8 @@
    "description": "LLM-03/vague-name: for-of target and map-callback parameter 'item' are loop-scoped (exempt).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/loops.ts": "export function run(items: number[]): number[] {\n  const doubled = items.map((item) => item * 2);\n  for (const item of doubled) {\n    console.log(item);\n  }\n  return doubled;\n}\n"
+    "src/map.ts": {"generate": {"header": "export function run(items: number[]): number[] {\n  return items.map((item) => {\n", "line": "    void {i};\n", "count": 16, "footer": "    return item * 2;\n  });\n}\n"}},
+    "src/loops.ts": {"generate": {"header": "export function run(items: number[]): number {\n  let total = 0;\n  for (const item of items) {\n", "line": "    void {i};\n", "count": 16, "footer": "    total += item;\n  }\n  return total;\n}\n"}}
    },
    "steps": [
     {
@@ -402,7 +403,7 @@
    "description": "LLM-03/vague-name in TS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/names.ts": "export function run(data: number): number {\n  return data;\n}\n"
+    "src/names.ts": {"generate": {"header": "export function run(data: number): number {\n", "line": "  void {i};\n", "count": 16, "footer": "  return data;\n}\n"}}
    },
    "steps": [
     {

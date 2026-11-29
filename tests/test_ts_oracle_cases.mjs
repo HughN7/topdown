@@ -1100,7 +1100,13 @@ test("AST LLM-03 checks callback and function parameters while exempting this an
   // Iterator-closure params (map/filter/forEach...) are loop-scoped and exempt from vague-name.
   assert.deepEqual(mod.checkSourceAll(vagueNounCallback, "vague.ts", tsMod), []);
 
-  const vagueFunctionParam = "export function process(data: string): string { return data; }";
+  // Padded past the 15-code-line vague-name scope gate so the parameter is still flagged.
+  const vagueFunctionParam = [
+    "export function process(data: string): string {",
+    ...Array.from({ length: 16 }, (_, index) => `  const step${index} = ${index};`),
+    "  return data;",
+    "}",
+  ].join("\n");
   const vagueParamViols = mod.checkSourceAll(vagueFunctionParam, "vague_param.ts", tsMod);
   assert.equal(vagueParamViols.length, 1, JSON.stringify(vagueParamViols));
   assert.equal(vagueParamViols[0].rule, "LLM-03");

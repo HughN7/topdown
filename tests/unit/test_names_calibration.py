@@ -18,8 +18,12 @@ TS_COMPARATOR = (
 TS_HANDLER = 'const matched = entries.filter((e) => e.value === "search");\n'
 RUST_UPPER_LET = "fn f() {\n    let C = 3;\n    let _ = C;\n}\n"
 RUST_FMT = "impl X {\n    fn fmt(&self, f: &mut Formatter) -> Result {\n        Ok(())\n    }\n}\n"
-SWIFT_DATA_PARAM = "class Sender {\n    func send(data: Data) {}\n}\n"
-SWIFT_OTHER_TYPE = "class Sender {\n    func send(data: Payload) {}\n}\n"
+SWIFT_DATA_PARAM = (
+    "class Sender {\n    func send(data: Data) {\n" + "        _ = 0\n" * 16 + "    }\n}\n"
+)
+SWIFT_OTHER_TYPE = (
+    "class Sender {\n    func send(data: Payload) {\n" + "        _ = 0\n" * 16 + "    }\n}\n"
+)
 SWIFT_FOR_TUPLE = (
     "class Table {\n"
     "    func total(rows: [String: Int]) -> Int {\n"
@@ -194,51 +198,63 @@ def vague_names(source: str, path: str) -> list[str]:
 
 PY_FOR_ITEM = (
     "def run(items):\n    total = 0\n    for item in items:\n"
-    "        total += item\n    return total\n"
+    "        total += item\n" + "        _ = 0\n" * 16 + "    return total\n"
 )
-PY_COMPREHENSION_ITEM = "def run(items):\n    return [item * 2 for item in items]\n"
-PY_MAP_LAMBDA = "def run(items):\n    return list(map(lambda item: item * 2, items))\n"
-PY_SORT_LAMBDA = "def run(items):\n    return sorted(items, key=lambda item: item)\n"
+PY_COMPREHENSION_ITEM = (
+    "def run(items):\n    return [\n        item * 2\n        for item in items\n"
+    + "        if item is not None\n" * 16
+    + "    ]\n"
+)
+PY_MAP_LAMBDA = (
+    "def run(items):\n    return list(map(lambda item: sum([\n"
+    + "        1,\n" * 16
+    + "        item,\n    ]), items))\n"
+)
+PY_SORT_LAMBDA = (
+    "def run(items):\n    return sorted(items, key=lambda item: sum([\n"
+    + "        1,\n" * 16
+    + "        item,\n    ]))\n"
+)
 PY_FUNCTION_RESULT = (
     "def run(items):\n    for item in items:\n        print(item)\n"
-    "    result = len(items)\n    return result\n"
+    "    result = len(items)\n" + "    _ = 0\n" * 16 + "    return result\n"
 )
 TS_FOR_OF = (
     "export function run(items: number[]): number {\n"
     "  let total = 0;\n"
     "  for (const item of items) {\n"
-    "    total += item;\n"
-    "  }\n"
+    "    total += item;\n" + "    void 0;\n" * 16 + "  }\n"
     "  return total;\n"
     "}\n"
 )
 TS_MAP_ARROW = (
-    "export function run(items: number[]): number[] {\n  return items.map((item) => item * 2);\n}\n"
+    "export function run(items: number[]): number[] {\n"
+    "  return items.map((item) => {\n" + "    void 0;\n" * 16 + "    return item * 2;\n"
+    "  });\n"
+    "}\n"
 )
 TS_FOREACH_FUNCTION = (
     "export function run(items: number[]): void {\n"
     "  items.forEach(function (item) {\n"
-    "    console.log(item);\n"
-    "  });\n"
+    "    console.log(item);\n" + "    void 0;\n" * 16 + "  });\n"
     "}\n"
 )
 TS_FUNCTION_RESULT = (
     "export function run(items: number[]): number {\n"
-    "  const result = items.length;\n"
-    "  return result;\n"
+    "  const result = items.length;\n" + "  void 0;\n" * 16 + "  return result;\n"
     "}\n"
 )
 TS_MAP_BODY_LOCAL = (
     "export function run(items: number[]): number[] {\n"
     "  return items.map((item) => {\n"
-    "    const result = item * 2;\n"
-    "    return result;\n"
+    "    const result = item * 2;\n" + "    void 0;\n" * 16 + "    return result;\n"
     "  });\n"
     "}\n"
 )
 TS_CALL_ARROW = (
     "export function run(items: number[]): number[] {\n"
-    "  return items.map(wrap((item) => item));\n"
+    "  return items.map(wrap((item) => {\n" + "    void 0;\n" * 16 + "    return item;\n"
+    "  }));\n"
     "}\n"
     "function wrap(fn: (value: number) => number) {\n"
     "  return fn;\n"
@@ -248,24 +264,26 @@ RUST_FOR_ITEM = (
     "fn run(xs: Vec<i32>) -> i32 {\n"
     "    let mut total = 0;\n"
     "    for item in xs.iter() {\n"
-    "        total += item;\n"
-    "    }\n"
+    "        total += item;\n" + "        let _ = 0;\n" * 16 + "    }\n"
     "    total\n"
     "}\n"
 )
 RUST_ITEM_CLOSURE = (
-    "fn run(xs: Vec<i32>) -> Vec<i32> {\n    xs.iter().map(|item| item + 1).collect()\n}\n"
+    "fn run(xs: Vec<i32>) -> Vec<i32> {\n    xs.iter().map(|item| {\n"
+    + "        let _ = 0;\n" * 16
+    + "        item + 1\n    }).collect()\n}\n"
 )
 RUST_FUNCTION_RESULT = (
-    "fn run(xs: Vec<i32>) -> i32 {\n    let result = xs.len() as i32;\n    result\n}\n"
+    "fn run(xs: Vec<i32>) -> i32 {\n    let result = xs.len() as i32;\n"
+    + "    let _ = 0;\n" * 16
+    + "    result\n}\n"
 )
 SWIFT_FOR_ITEM = (
     "class Table {\n"
     "    func total(values: [Int]) -> Int {\n"
     "        var sum = 0\n"
     "        for item in values {\n"
-    "            sum += item\n"
-    "        }\n"
+    "            sum += item\n" + "            _ = 0\n" * 16 + "        }\n"
     "        return sum\n"
     "    }\n"
     "}\n"
@@ -284,22 +302,23 @@ SWIFT_SINGLE_FOR = (
 SWIFT_MAP_CLOSURE = (
     "class Doubler {\n"
     "    func run(values: [Int]) -> [Int] {\n"
-    "        return values.map { item in item + 1 }\n"
+    "        return values.map { item in\n" + "            _ = 0\n" * 16 + "            item + 1\n"
+    "        }\n"
     "    }\n"
     "}\n"
 )
 SWIFT_REDUCE_CLOSURE = (
     "class Summer {\n"
     "    func run(values: [Int]) -> Int {\n"
-    "        return values.reduce(0) { acc, item in acc + item }\n"
+    "        return values.reduce(0) { acc, item in\n" + "            _ = 0\n" * 16 + "            acc + item\n"
+    "        }\n"
     "    }\n"
     "}\n"
 )
 SWIFT_FUNCTION_RESULT = (
     "class Doubler {\n"
     "    func run(values: [Int]) -> Int {\n"
-    "        let result = values.count\n"
-    "        return result\n"
+    "        let result = values.count\n" + "        _ = 0\n" * 16 + "        return result\n"
     "    }\n"
     "}\n"
 )
@@ -307,8 +326,7 @@ ZIG_FOR_CAPTURE = (
     "fn run(items: []const u32) u32 {\n"
     "    var total: u32 = 0;\n"
     "    for (items) |item| {\n"
-    "        total += item;\n"
-    "    }\n"
+    "        total += item;\n" + "        _ = 0;\n" * 16 + "    }\n"
     "    return total;\n"
     "}\n"
 )
@@ -325,20 +343,20 @@ ZIG_WHILE_CAPTURE = (
     "fn run(maybe: ?u32) u32 {\n"
     "    var total: u32 = 0;\n"
     "    while (maybe) |item| {\n"
-    "        total += item;\n"
-    "        break;\n"
+    "        total += item;\n" + "        _ = 0;\n" * 16 + "        break;\n"
     "    }\n"
     "    return total;\n"
     "}\n"
 )
 ZIG_IF_CAPTURE = (
-    "fn run(maybe: ?u32) u32 {\n    if (maybe) |result| {\n        return result;\n    }\n"
+    "fn run(maybe: ?u32) u32 {\n    if (maybe) |result| {\n"
+    + "        _ = 0;\n" * 16
+    + "        return result;\n    }\n"
     "    return 0;\n}\n"
 )
 ZIG_FUNCTION_RESULT = (
     "fn run(items: []const u32) u32 {\n"
-    "    const result: u32 = @intCast(items.len);\n"
-    "    return result;\n"
+    "    const result: u32 = @intCast(items.len);\n" + "    _ = 0;\n" * 16 + "    return result;\n"
     "}\n"
 )
 
@@ -347,7 +365,7 @@ ZIG_SWITCH_CAPTURE = (
     "const Tag = union(enum) { a: u32, b: u32 };\n"
     "fn run(tag: Tag) u32 {\n"
     "    return switch (tag) {\n"
-    "        .a => |result| result,\n"
+    "        .a => |result| result +\n" + "            0 +\n" * 16 + "            0,\n"
     "        .b => 0,\n"
     "    };\n"
     "}\n"
@@ -356,8 +374,7 @@ RUST_WHILE_LET_ITEM = (
     "fn run(stack: Vec<i32>) -> i32 {\n"
     "    let mut total = 0;\n"
     "    while let Some(item) = stack.clone().pop() {\n"
-    "        total += item;\n"
-    "    }\n"
+    "        total += item;\n" + "        let _ = 0;\n" * 16 + "    }\n"
     "    total\n"
     "}\n"
 )
@@ -365,8 +382,7 @@ RUST_IF_LET_RESULT = (
     "fn run(stack: Vec<i32>) -> i32 {\n"
     "    let mut total = 0;\n"
     "    if let Some(result) = stack.first() {\n"
-    "        total += *result;\n"
-    "    }\n"
+    "        total += *result;\n" + "        let _ = 0;\n" * 16 + "    }\n"
     "    total\n"
     "}\n"
 )
@@ -375,8 +391,7 @@ GO_RANGE_ITEM = (
     "func run(items []int) int {\n"
     "\ttotal := 0\n"
     "\tfor _, item := range items {\n"
-    "\t\ttotal += item\n"
-    "\t}\n"
+    "\t\ttotal += item\n" + "\t\t_ = 0\n" * 16 + "\t}\n"
     "\treturn total\n"
     "}\n"
 )
@@ -386,8 +401,7 @@ GO_RANGE_KEY = (
     "\ttotal := 0\n"
     "\tfor key, item := range entries {\n"
     "\t\ttotal += item\n"
-    "\t\t_ = key\n"
-    "\t}\n"
+    "\t\t_ = key\n" + "\t\t_ = 0\n" * 16 + "\t}\n"
     "\treturn total\n"
     "}\n"
 )
@@ -402,7 +416,9 @@ GO_RANGE_SINGLE = (
     "}\n"
 )
 GO_FUNCTION_RESULT = (
-    "package main\n\nfunc run(items []int) int {\n\tresult := len(items)\n\treturn result\n}\n"
+    "package main\n\nfunc run(items []int) int {\n\tresult := len(items)\n"
+    + "\t_ = 0\n" * 16
+    + "\treturn result\n}\n"
 )
 
 
