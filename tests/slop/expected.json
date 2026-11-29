@@ -1477,5 +1477,167 @@
       "missed": [],
       "why": ""
     }
+  },
+  "zig": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.zig:6",
+        "core/discounts.zig:7",
+        "core/pricing.zig:8"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/pricing.zig:1",
+        "core/pricing.zig:2"
+      ],
+      "missed": [
+        "core/discounts.zig:2",
+        "core/pricing.zig:5"
+      ],
+      "why": "the Zig import target is only the @import string, so @import(\"std.fs\") is seen but the idiomatic field access @import(\"std\").net and @import(\"std\").posix yields just \"std\", which is not an I/O module"
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.zig:3",
+        "core/pricing.zig:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.zig:5",
+        "app/util.zig:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.zig:33",
+        "app/service.zig:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [],
+      "missed": [
+        "app/handlers.zig:106",
+        "app/service.zig:56"
+      ],
+      "why": "Zig has no nested named fn; the nearest plant is a fn inside a local struct, which is_member_scope treats as a method scope and exempts, so no nested-fn fires"
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.zig:33",
+        "core/pricing.zig:27",
+        "core/pricing.zig:40"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.zig:16",
+        "app/service.zig:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.zig:9",
+        "app/service.zig:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "core/pricing.zig:21",
+        "core/pricing.zig:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.zig:10",
+        "core/pricing.zig:12"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/util.zig:29",
+        "app/util.zig:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.zig:9",
+        "app/handlers.zig:16",
+        "core/pricing.zig:23"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/util.zig:34",
+        "app/util.zig:36"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.zig:96",
+        "app/util.zig:15"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/service.zig:40",
+        "app/service.zig:42"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.zig:3",
+        "app/util.zig:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/handlers.zig:86",
+        "app/util.zig:57"
+      ],
+      "missed": [
+        "app/service.zig:44"
+      ],
+      "why": "function_skeleton_hash does not alpha-rename Zig local declarations, so service buildReport (same shape as handlers buildReport but with a local named net instead of net_total) hashes differently and is not reported"
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/handlers.zig:86",
+        "core/pricing.zig:40"
+      ],
+      "missed": [],
+      "why": ""
+    }
   }
 }

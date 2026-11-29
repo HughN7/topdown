@@ -11,6 +11,7 @@ from .recall import (
     load_expected,
     present_languages,
     required_keys,
+    unavailable_reason,
 )
 
 # Grows as C.8-C.10 add fixtures; C.10 ends with ("python", "typescript", "rust", "swift")
@@ -18,6 +19,12 @@ CORE_FIXTURE_LANGUAGES = ("python", "typescript", "rust", "swift")
 
 
 class SlopRecallTests(unittest.TestCase):
+    def skip_if_unavailable(self, language: str) -> None:
+        reason = unavailable_reason(language)
+        if reason:
+            with self.subTest(language=language):
+                self.skipTest(reason)
+
     def test_every_required_rule_has_planted_sites(self) -> None:
         expected = load_expected()
         for language in present_languages():
@@ -31,6 +38,9 @@ class SlopRecallTests(unittest.TestCase):
     def test_every_site_fires(self) -> None:
         expected = load_expected()
         for language in present_languages():
+            if unavailable_reason(language):
+                self.skip_if_unavailable(language)
+                continue
             fired = fired_sites(language)
             for key, entry in expected.get(language, {}).items():
                 for site in entry["sites"]:
@@ -42,6 +52,9 @@ class SlopRecallTests(unittest.TestCase):
     def test_every_missed_site_stays_missed(self) -> None:
         expected = load_expected()
         for language in present_languages():
+            if unavailable_reason(language):
+                self.skip_if_unavailable(language)
+                continue
             fired = fired_sites(language)
             for key, entry in expected.get(language, {}).items():
                 for site in entry["missed"]:
@@ -78,6 +91,9 @@ class SlopRecallTests(unittest.TestCase):
 
     def test_fixtures_parse_cleanly(self) -> None:
         for language in present_languages():
+            if unavailable_reason(language):
+                self.skip_if_unavailable(language)
+                continue
             with self.subTest(language=language):
                 self.assertEqual(check_payload(language)["parse_errors"], [])
 

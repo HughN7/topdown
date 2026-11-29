@@ -52,6 +52,13 @@ def check_payload(language: str) -> dict[str, Any]:
     return json.loads(result.stdout)
 
 
+# [L0] Why A Language's Fixtures Cannot Be Checked Here (Zig Without Its Grammar Pack), Else None
+def unavailable_reason(language: str) -> str | None:
+    if language == "zig" and "zig" not in check_payload(language).get("grammars", {}):
+        return "zig grammar not installed"
+    return None
+
+
 # [L0] Rule Key -> The `path:line` Sites It Fires On (Paths Relative To The Fixture Directory)
 @cache
 def fired_sites(language: str) -> dict[str, set[str]]:
