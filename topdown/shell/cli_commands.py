@@ -19,6 +19,7 @@ from topdown.shell.harness_configs import parse_agent_tokens
 from topdown.shell.hook import run_hook_payload
 from topdown.shell.init_cmd import InitOptions, run_init
 from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
+from topdown.shell.triage_cmd import TriageOptions, run_triage
 
 EXIT_ERROR = 2
 SCOPES = frozenset({"local", "global"})
@@ -208,6 +209,19 @@ def rules_command(
     """Print bundled rule packs (default: core/base.md)."""
     raw_args = ["--list"] if list_packs else []
     raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))
+
+
+# [L0] `topdown triage [--sample N] [--rule KEY] [--seed S] [PATH]`
+@COMMANDS.command("triage")
+def triage_command(
+    path: Path = typer.Argument(Path("."), help="Scanned when the event log has no findings."),
+    sample: int = typer.Option(20, "--sample", help="Most findings to add per rule key."),
+    rule: str | None = typer.Option(None, "--rule", help="Only sample this rule key."),
+    seed: int = typer.Option(0, "--seed", help="Seed for the deterministic sample."),
+) -> None:
+    """Sample findings into .topdown/triage.jsonl for a verdict of tp, fp or meh."""
+    options = TriageOptions(path=path, sample=sample, rule=rule, seed=seed)
+    raise typer.Exit(run_triage(options))
 
 
 # [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
