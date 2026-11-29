@@ -115,10 +115,13 @@ def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
     if git_root is None:
         return BaseRef("HEAD", "none")
     remote_ref = _remote_default_ref(git_root)
-    if remote_ref is not None:
-        return _remote_base(git_root, remote_ref)
+    remote = _remote_base(git_root, remote_ref) if remote_ref is not None else None
+    if remote is not None:
+        return remote
     if trust_commit is not None:
         return _trust_base(git_root, trust_commit)
+    if remote_ref is not None:
+        return BaseRef("HEAD", "head", "HEAD", MERGE_BASE_NOTICE.format(remote=remote_ref))
     return BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE)
 
 
@@ -172,11 +175,11 @@ def _remote_default_ref(git_root: Path) -> str | None:
     return None
 
 
-# [L1] Merge-Base With The Remote Default Branch (HEAD With A Notice When No Common Ancestor)
-def _remote_base(git_root: Path, remote_ref: str) -> BaseRef:
+# [L1] Merge-Base With The Remote Default Branch (None When The Remote Shares No History With HEAD)
+def _remote_base(git_root: Path, remote_ref: str) -> BaseRef | None:
     sha = _merge_base(git_root, "HEAD", remote_ref)
     if sha is None:
-        return BaseRef("HEAD", "head", "HEAD", MERGE_BASE_NOTICE.format(remote=remote_ref))
+        return None
     return BaseRef(sha, "remote", remote_ref)
 
 

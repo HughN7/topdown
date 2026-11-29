@@ -7,6 +7,7 @@ else HEAD with a notice. Every case here runs in a temp repo from `GitRepoCase`.
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.git import (
@@ -165,9 +166,7 @@ class BaseRefTests(GitRepoCase):
         )
         self.assertEqual(blob_text(self.root, sha_a, "a.py"), "A = 1\n")
 
-    def test_force_pushed_remote(self) -> None:
-        self._commit_a()
-        remote = self.make_remote()
+    def _force_push_root(self, remote: Path) -> None:
         scratch = self.tmp / "scratch"
         self.git("clone", "-q", str(remote), str(scratch), cwd=self.tmp)
         self.git("checkout", "-q", "--orphan", "rewritten", cwd=scratch)
@@ -176,11 +175,49 @@ class BaseRefTests(GitRepoCase):
         self.git("commit", "-q", "-m", "rewritten", cwd=scratch)
         self.git("push", "-q", "--force", "origin", "HEAD:main", cwd=scratch)
         self.git("fetch", "-q", "origin")
+
+    def _unrelated_remote(self) -> str:
+        """Commit A, publish it, commit B locally, then force-push an unrelated root to main.
+
+        HEAD (B) descends from A, but origin/main shares no history with HEAD.
+        Returns A's sha, which is in HEAD's history.
+        """
+        sha_a = self._commit_a()
+        remote = self.make_remote()
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        self._force_push_root(remote)
+        return sha_a
+
+    def test_force_pushed_remote(self) -> None:
+        self._commit_a()
+        self._force_push_root(self.make_remote())
         base = resolve_base_ref(self.root)
         self.assertEqual(base.source, "head")
         self.assertEqual(base.ref, "HEAD")
         self.assertEqual(base.notice, MERGE_BASE_NOTICE.format(remote="origin/main"))
         self.assertTrue(base.notice.startswith("Topdown: no common ancestor with"))
+
+    def test_unrelated_remote_falls_back_to_trust(self) -> None:
+        sha_a = self._unrelated_remote()
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit=sha_a),
+            BaseRef(sha_a, "trust", "trust point", ""),
+        )
+
+    def test_unrelated_remote_with_missing_trust_falls_back_to_head(self) -> None:
+        self._unrelated_remote()
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit="0" * 40),
+            BaseRef("HEAD", "head", "HEAD", TRUST_MISSING_NOTICE.format(commit="0" * 12)),
+        )
+
+    def test_unrelated_remote_with_unborn_trust_means_no_base(self) -> None:
+        self._unrelated_remote()
+        self.assertEqual(
+            resolve_base_ref(self.root, trust_commit=""),
+            BaseRef(None, "trust", "trust point", ""),
+        )
 
 
 if __name__ == "__main__":
