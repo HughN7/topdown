@@ -37,6 +37,8 @@ def rust_receiver_is_result(
     result_fns: frozenset[str],
     vetoed_fns: frozenset[str],
 ) -> bool:
+    if _in_dropped_entity_chain(block, receiver):
+        return False
     source = _look_through(block, receiver)
     if source is not None and source.type == "identifier":
         return _bound_to_result(block, source, result_fns, vetoed_fns)
@@ -199,6 +201,24 @@ def _look_through(block: ParsedBlock, receiver: TreeSitterNode | None) -> TreeSi
             return current
         current = callee.child_by_field_name("value")
     return None
+
+
+# [L1] Whether A Receiver Chain Calls A Dropped-Entity Method Anywhere In It. Only method receivers
+# are followed, so `handle.update(..).ok()` (the receiver of `.unwrap_or_default()`) is exempt.
+def _in_dropped_entity_chain(block: ParsedBlock, receiver: TreeSitterNode | None) -> bool:
+    current = receiver
+    while current is not None:
+        if current.type == RUST_AWAIT_NODE:
+            kids = current.named_children
+            current = kids[0] if kids else None
+            continue
+        callee = _rust_callee(current) if current.type == "call_expression" else None
+        if callee is None or callee.type != "field_expression":
+            return False
+        if _callee_name(block, callee) in RUST_DROPPED_ENTITY_METHODS:
+            return True
+        current = callee.child_by_field_name("value")
+    return False
 
 
 # [L2] Whether A Call Is A Result Producer: `.ok()`, a Result function or path, or a Result method

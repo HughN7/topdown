@@ -21,8 +21,9 @@ Roles:
 - THROW: throw statements (`throw`, `raise`). A test-file catch whose try body ends in one is an
   expected-throw guard. LOOP: loop statements whose trailing body is searched for that throw.
 - SATURATING: Rust `try_from`/`try_into` conversions whose `.unwrap_or(CONST)` clamps to a bound.
-- DROPPED_ENTITY: Rust `.update(..)`/`.read_with(..)` on an entity handle. The Err means the entity
-  was dropped, so a fallback is the intended outcome, not a masked failure.
+- DROPPED_ENTITY: Rust `.update(..)`/`.read_with(..)`/`.update_window(..)`/`.update_in(..)` on an
+  entity or window handle, matched anywhere in the receiver chain. The Err means the entity was
+  dropped, so a fallback is the intended outcome, not a masked failure.
 - ENV_VAR: Rust `env::var(..)`. `env::var(..).ok()` chains treat a missing variable as the default.
 - DECODER_DEFAULT (Swift): `(try? container.decode(..)) ?? <literal>` inside `init(from:)`.
 - AWAITED_VALUE (Swift): `_ = try? await <x>.value` discards a finished task's value on purpose.
@@ -145,9 +146,10 @@ RUST_RESULT_ADAPTERS = frozenset({"map", "map_err", "and_then", "or_else"})
 # ENV_VAR: a missing environment variable is the expected default case, so `env::var(..).ok()` is
 # not a masked failure. Only the `.ok()` chain is exempt, not a bare `env::var(..).unwrap_or(..)`.
 RUST_ENV_VAR_PATHS = frozenset({"env.var"})
-# DROPPED_ENTITY: gpui-style `handle.update(..)` / `handle.read_with(..)` return a Result that only
-# fails when the entity was dropped. The fallback there is the intended outcome.
-RUST_DROPPED_ENTITY_METHODS = frozenset({"update", "read_with"})
+# DROPPED_ENTITY: gpui-style `handle.update(..)` / `handle.read_with(..)` / `update_window(..)` /
+# `update_in(..)` return a Result that only fails when the entity or window was dropped. The
+# fallback there is the intended outcome.
+RUST_DROPPED_ENTITY_METHODS = frozenset({"update", "read_with", "update_window", "update_in"})
 # SATURATING: a `try_from`/`try_into` conversion whose `.unwrap_or(CONST)` clamps an out-of-range
 # value to a named bound (`u64::MAX`, `LIMIT`). The fallback is the saturation, not a masked error.
 RUST_SATURATING_CONVERSIONS = frozenset({"try_from", "try_into"})

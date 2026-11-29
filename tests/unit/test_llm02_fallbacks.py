@@ -786,6 +786,35 @@ class RustEnvVarAndDroppedEntityTests(unittest.TestCase):
         )
         self.assertEqual(_lines(source, "src/handle.rs", "default-fallback"), [18])
 
+    def test_dropped_entity_anywhere_in_the_receiver_chain_is_exempt(self) -> None:
+        source = (
+            "pub fn notify(handle: &Handle, window: &Window) -> i64 {\n"
+            "    let a = handle\n"
+            "        .update(cx, |value, cx| *value + 1)\n"
+            "        .ok()\n"
+            "        .unwrap_or_default();\n"
+            "    let b = handle.read_with(cx, |value, _| *value).ok().unwrap_or_default();\n"
+            "    let c = window.update_window(id, |_, window, cx| 1).ok().unwrap_or_default();\n"
+            "    let d = handle\n"
+            "        .update_in(cx, |value, window, cx| *value)\n"
+            "        .unwrap_or_else(|_| 0);\n"
+            "    let e = handle.update(cx, |value, cx| *value).map_err(|e| e.to_string()).unwrap_or_default();\n"
+            "    a + b + c + d + e\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/notify.rs", "default-fallback"), [])
+
+    def test_fallbacks_outside_a_dropped_entity_receiver_still_flag(self) -> None:
+        source = (
+            "pub fn parse_all(handle: &Handle, text: &str) -> i64 {\n"
+            "    let a = text.parse::<i64>().ok().unwrap_or_default();\n"
+            "    let b = text.parse::<i64>().unwrap_or(handle.read_with(cx, |v, _| *v).unwrap_or(0));\n"
+            "    let c = text.parse::<i64>().ok().map(|v| handle.update(cx, |w, _| *w).unwrap_or(0)).unwrap_or_default();\n"
+            "    a + b + c\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/parse.rs", "default-fallback"), [2, 3, 4])
+
 
 class SwiftDecoderDefaultTests(unittest.TestCase):
     def test_literal_defaults_in_init_from_decoder_are_exempt(self) -> None:
