@@ -913,5 +913,104 @@ class TestInitCmd(unittest.TestCase):
             self.assertEqual(nested_manifest["agents_md_file"], "docs/AGENTS.md")
 
 
+class TestInitLevelProposals(unittest.TestCase):
+    def test_init_yes_writes_levels(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            root = Path(repo_tmp)
+            (root / "src").mkdir()
+            (root / "src" / "order.py").write_text(_order_violation_source(), encoding="utf-8")
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "topdown",
+                    "init",
+                    str(root),
+                    "--yes",
+                    "--no-hooks",
+                    "--home",
+                    home_tmp,
+                    "--json",
+                ],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
+            self.assertIn('"CANON-01/order" = "warn"', toml_text)
+
+    def test_init_plain_run_proposes_levels_without_writing_them(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "src").mkdir()
+            (root / "src" / "order.py").write_text(_order_violation_source(), encoding="utf-8")
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            manifest = json.loads(proc.stdout)
+            proposal = manifest["proposed_levels"]["CANON-01/order"]
+            self.assertEqual(proposal["level"], "warn")
+            self.assertGreater(proposal["per_kloc"], 5.0)
+            self.assertEqual(manifest["scan"]["files"], 1)
+            self.assertFalse((root / "topdown.toml").exists())
+
+    def test_init_text_prints_scan_line_and_proposed_levels(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "src").mkdir()
+            (root / "src" / "order.py").write_text(_order_violation_source(), encoding="utf-8")
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertIn("  Scan: 1 files (0 treated as tests), ", proc.stdout)
+            self.assertIn('  "CANON-01/order" = "warn"  # ', proc.stdout)
+
+    def test_init_scan_skips_docc_bundles_like_discovery(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            bundle = root / "Sources" / "Demo.docc"
+            bundle.mkdir(parents=True)
+            (bundle / "snippet.swift").write_text("func demo() -> Int { 1 }\n", encoding="utf-8")
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "init", str(root), "--dry-run", "--json"],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            manifest = json.loads(proc.stdout)
+            self.assertEqual(manifest["detected_languages"], ["python"])
+            self.assertEqual(manifest["scan"]["files"], 1)
+
+
+def _order_violation_source() -> str:
+    """Ten callers defined below their callees (CANON-01/order), padded to about one kloc."""
+    pairs = "".join(
+        f"# [L3] Leaf {idx}\ndef leaf_{idx}() -> int:\n    return {idx}\n\n\n"
+        f"# [L2] Caller {idx}\ndef caller_{idx}() -> int:\n    return leaf_{idx}()\n\n\n"
+        for idx in range(10)
+    )
+    padding = "".join(f"VALUE_{idx} = {idx}\n" for idx in range(950))
+    return pairs + padding
+
+
 if __name__ == "__main__":
     unittest.main()

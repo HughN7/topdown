@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from topdown.core.config import THRESHOLD_DEFAULTS
-from topdown.shell.init_scan import LANG_PACK_PATHS, RepoScan
+from topdown.core.report.level_proposal import findings_per_kloc
+from topdown.shell.init_scan import LANG_PACK_PATHS, FindingScan, RepoScan, proposed_levels
 
+TEST_DIRS_SHOWN = 3
 SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
@@ -42,10 +44,10 @@ class StarterSettings:
     candidate_shell_dirs: tuple[str, ...] = ()
     require_tier_tags: bool = True
     exhaustive_dirs: bool = True
-    disabled_rules: tuple[str, ...] = ()
+    rule_levels: tuple[tuple[str, str], ...] = ()
 
 
-# [L2] Commented [rules] Quick Reference, Active [thresholds], And [boundaries]
+# [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
 def build_starter_toml(settings: StarterSettings) -> str:
     lines = [
         "# topdown.toml - all AST rules default ON; set any rule or category to false to opt out.",
@@ -54,7 +56,7 @@ def build_starter_toml(settings: StarterSettings) -> str:
         f"exclude_dirs = {json.dumps(list(settings.exclude_dirs))}",
         "",
         "[rules]",
-        *(f'"{rule}" = false' for rule in settings.disabled_rules),
+        *(f'"{key}" = "{level}"' for key, level in settings.rule_levels),
         *RULE_QUICK_REFERENCE,
         "",
         "[thresholds]",
@@ -89,8 +91,32 @@ def build_init_manifest(
         },
         "hook_snippet": HOOK_SNIPPET,
         "next_steps": build_next_steps(scan, packs, has_boundaries),
+        "scan": scan_manifest(scan.findings),
+        "proposed_levels": proposal_rows(scan),
     }
     return manifest
+
+
+# [L3] Scan Counts For The Manifest (Files, Test-Classified Files, Their Dirs, Code kloc)
+def scan_manifest(findings: FindingScan) -> dict[str, object]:
+    return {
+        "files": findings.file_count,
+        "test_files": findings.test_file_count,
+        "test_dirs": list(findings.test_dirs),
+        "kloc": round(findings.kloc, 1),
+    }
+
+
+# [L3] Proposed Level And Findings Per kloc For Each Proposed Rule Key
+def proposal_rows(scan: RepoScan) -> dict[str, dict[str, object]]:
+    findings = scan.findings
+    return {
+        key: {
+            "level": level,
+            "per_kloc": round(findings_per_kloc(findings.counts.get(key, 0), findings.kloc), 1),
+        }
+        for key, level in proposed_levels(scan).items()
+    }
 
 
 # [L3] Starter Pack List: Base + Language Packs + Zones
@@ -159,7 +185,7 @@ def boundary_lines(settings: StarterSettings) -> list[str]:
     ]
 
 
-# [L3] Human-Readable Summary Of An Init Manifest
+# [L0] Human-Readable Summary Of An Init Manifest
 def format_init_text(manifest: dict[str, object]) -> str:
     lines = [f"Topdown init ({manifest['root']})"]
     rows = (
@@ -172,6 +198,7 @@ def format_init_text(manifest: dict[str, object]) -> str:
         text = ", ".join(map(str, value)) if isinstance(value, list) and value else empty
         if text:
             lines.append(f"  {label + ':':<22}{text}")
+    lines.extend(scan_text_lines(manifest))
     lines.append(f"  {'topdown.toml:':<22}{manifest['topdown_toml_status']}")
     if isinstance(manifest.get("agents_md_status"), str):
         doc_label = str(manifest.get("agents_md_file") or "AGENTS.md")
@@ -184,3 +211,36 @@ def format_init_text(manifest: dict[str, object]) -> str:
     step_items = steps if isinstance(steps, list) else []
     lines.extend(f"  {idx}. {step}" for idx, step in enumerate(step_items, start=1))
     return "\n".join(lines)
+
+
+# [L1] "Scan:" Summary Line And One Line Per Proposed Rule Level (Empty For Manifests Without Scan)
+def scan_text_lines(manifest: dict[str, object]) -> list[str]:
+    scan = manifest.get("scan")
+    proposals = manifest.get("proposed_levels")
+    if not isinstance(scan, dict) or not isinstance(proposals, dict):
+        return []
+    lines = [f"  Scan: {scan_summary_text(scan)}"]
+    if proposals:
+        lines.append("  Proposed rule levels (accepted by --yes or the prompt):")
+    for key, row in proposals.items():
+        lines.append(f'    "{key}" = "{row["level"]}"  # {row["per_kloc"]}/kloc in this repo')
+    return lines
+
+
+# [L2] "<n> files (<t> treated as tests in <dirs>), <k> kloc" From A scan Manifest Entry
+def scan_summary_text(scan: dict[str, object]) -> str:
+    test_files = scan.get("test_files", 0)
+    test_dirs = scan.get("test_dirs")
+    dirs = test_dirs if isinstance(test_dirs, list) else []
+    where = f" in {_dirs_text(dirs)}" if test_files and dirs else ""
+    return (
+        f"{scan.get('files', 0)} files ({test_files} treated as tests{where}), "
+        f"{scan.get('kloc', 0.0)} kloc"
+    )
+
+
+# [L3] At Most TEST_DIRS_SHOWN Test Directories Named, The Rest Counted
+def _dirs_text(dirs: list[object]) -> str:
+    shown = ", ".join(map(str, dirs[:TEST_DIRS_SHOWN]))
+    extra = len(dirs) - TEST_DIRS_SHOWN
+    return f"{shown} +{extra} more" if extra > 0 else shown

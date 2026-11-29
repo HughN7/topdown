@@ -1,0 +1,33 @@
+"""Brownfield level proposals: which rule keys start at warn or off, from scan density (pure)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from topdown.core.rule_table import ROWS_BY_KEY, default_level
+
+PROPOSAL_DENSITY_PER_KLOC = 5.0
+UNLINKED_TODO_KEY = "LLM-06/unlinked-todo"
+
+
+# [L0] Proposed Level Per Rule Key For An Existing Repo: Dense Block Rules Warn, Plain TODOs Off
+def propose_levels(
+    counts: Mapping[str, int], kloc: float, *, has_plain_todos: bool
+) -> dict[str, str]:
+    proposed = {key: "warn" for key, count in counts.items() if is_dense_block(key, count, kloc)}
+    if has_plain_todos:
+        proposed[UNLINKED_TODO_KEY] = "off"
+    return proposed
+
+
+# [L1] True When A Block-Default Table Key Has Findings Per kloc Above The Proposal Density
+def is_dense_block(key: str, count: int, kloc: float) -> bool:
+    row = ROWS_BY_KEY.get(key)
+    if row is None or default_level(key) != "block":
+        return False
+    return findings_per_kloc(count, kloc) > PROPOSAL_DENSITY_PER_KLOC
+
+
+# [L2] Findings Per Thousand Code Lines (0.0 When The Scan Saw No Code Lines)
+def findings_per_kloc(count: int, kloc: float) -> float:
+    return count / kloc if kloc > 0 else 0.0

@@ -1,12 +1,17 @@
-"""Repository scanning for `topdown init`: languages, frameworks, zones, and boundary candidates."""
+"""Repository scanning for `topdown init`: languages, zones, boundary candidates, and findings."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
-from pathlib import Path
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
 
-from topdown.shell.discovery import SKIP_DIRS
+from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec
+from topdown.core.report.level_proposal import UNLINKED_TODO_KEY, propose_levels
+from topdown.core.testing_scope import is_test_path
+from topdown.shell.discovery import is_skipped_dir_name
+from topdown.shell.runner import evaluate_session, relative_posix, scan_paths
 from topdown.shell.verify_discovery import discover_verify_commands
 
 EXT_TO_LANG: dict[str, str] = {
@@ -47,6 +52,17 @@ SHELL_HINTS = frozenset(
 
 
 @dataclass(frozen=True)
+class FindingScan:
+    """Rule-engine findings over the discovered sources: per-key counts, code size, test share."""
+
+    file_count: int = 0
+    test_file_count: int = 0
+    test_dirs: tuple[str, ...] = ()
+    kloc: float = 0.0
+    counts: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class RepoScan:
     root_dir: Path
     languages: tuple[str, ...]
@@ -58,9 +74,10 @@ class RepoScan:
     source_dirs: tuple[str, ...] = ()
     candidate_pure_dirs: tuple[str, ...] = ()
     candidate_shell_dirs: tuple[str, ...] = ()
+    findings: FindingScan = field(default_factory=FindingScan)
 
 
-# [L1] Walk The Repo Once For Languages, Frameworks, Zones, Source Dirs, And Boundary Hints
+# [L0] Walk The Repo Once For Languages, Frameworks, Zones, Source Dirs, Boundary Hints, Findings
 def scan_repo_layout(root_dir: Path) -> RepoScan:
     langs: set[str] = set()
     frameworks: set[str] = set()
@@ -70,7 +87,7 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
         if not path.is_file() or path.name.lower().endswith(".d.ts"):
             continue
         rel_parts = path.relative_to(root_dir).parts
-        if any(part in SKIP_DIRS for part in rel_parts):
+        if any(is_skipped_dir_name(part) for part in rel_parts[:-1]):
             continue
         lang, framework, is_ui = classify_source_path(path)
         if lang is not None:
@@ -102,6 +119,58 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
         source_dirs=dirs,
         candidate_pure_dirs=tuple(name for name in dirs if hint_of(name) == "pure"),
         candidate_shell_dirs=tuple(name for name in dirs if hint_of(name) == "shell"),
+        findings=scan_findings(root_dir),
+    )
+
+
+# [L1] Run The Rule Engine Over The Discovered Sources (Same File Set As check)
+def scan_findings(root_dir: Path) -> FindingScan:
+    session, _error = scan_paths([str(root_dir)])
+    if session is None:
+        return FindingScan()
+    counts = Counter(
+        RuleSpec(entry.rule, entry.category).key for entry in evaluate_session(session)
+    )
+    root_rel = tuple(
+        relative_posix(Path(parsed.abs_path_str), root_dir) for parsed in session.parsed
+    )
+    test_paths = tuple(rel for rel in root_rel if is_test_path(rel, session.config))
+    code_lines = sum(_code_lines_of(parsed) for parsed in session.parsed)
+    return FindingScan(
+        file_count=len(root_rel),
+        test_file_count=len(test_paths),
+        test_dirs=test_dirs_of(test_paths),
+        kloc=code_lines / 1000,
+        counts=dict(counts),
+    )
+
+
+# [L2] Levels Proposed For This Repo From Its Scan (Dense Block Rules Warn, Plain TODOs Off)
+def proposed_levels(scan: RepoScan) -> dict[str, str]:
+    findings = scan.findings
+    return propose_levels(
+        findings.counts,
+        findings.kloc,
+        has_plain_todos=findings.counts.get(UNLINKED_TODO_KEY, 0) > 0,
+    )
+
+
+# [L3] Parent Directories Of The Test-Classified Files, Sorted And De-Duplicated
+def test_dirs_of(test_paths: Sequence[str]) -> tuple[str, ...]:
+    return tuple(sorted({PurePosixPath(path).parent.as_posix() for path in test_paths}))
+
+
+# [L2] Non-Blank, Non-Comment Lines Across One Parsed File's Blocks
+def _code_lines_of(parsed: ParsedFile) -> int:
+    return sum(_block_code_lines(block) for block in parsed.blocks)
+
+
+# [L3] Non-Blank, Non-Comment Lines Of One Parsed Block
+def _block_code_lines(block: ParsedBlock) -> int:
+    return sum(
+        1
+        for line_no, text in enumerate(block.raw_lines, start=1)
+        if line_no not in block.comment_lines and text.strip()
     )
 
 
