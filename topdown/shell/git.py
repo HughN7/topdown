@@ -9,7 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from topdown.shell.rename_match import moved_source
+
 GIT_TIMEOUT_SECONDS = 30
+MAX_MOVE_CANDIDATES = 50
 HeadStatus = Literal["tracked", "untracked", "no-head", "not-git", "error"]
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -69,6 +72,8 @@ def head_blob(path: Path, ref: str = "HEAD") -> HeadBlob:
     if not listed_ok:
         return HeadBlob("error")
     head_path = rel_posix if in_head else _renamed_from(git_root, rel_posix, ref)
+    if head_path is None and not in_head:
+        head_path = _moved_from(git_root, path, rel_posix, ref)
     if head_path is None:
         return HeadBlob("untracked")
     out, rc = _run_git(git_root, ("show", f"{ref}:{head_path}"))
@@ -117,6 +122,32 @@ def _renamed_from(git_root: Path, rel_posix: str, ref: str) -> str | None:
         return None
     entries = [entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00")]
     return _rename_source(entries, rel_posix)
+
+
+# [L1] HEAD Path An Untracked File Was Plain-`mv`d From (None Without A Matching Deleted File)
+def _moved_from(git_root: Path, path: Path, rel_posix: str, ref: str) -> str | None:
+    deleted, listed_ok = _deleted_paths(git_root, ref)
+    if not listed_ok or not deleted:
+        return None
+    try:
+        new_text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    texts: dict[str, str] = {}
+    for old_rel in deleted[:MAX_MOVE_CANDIDATES]:
+        out, rc = _run_git(git_root, ("show", f"{ref}:{old_rel}"))
+        if out is not None and rc == 0:
+            texts[old_rel] = out.decode("utf-8", errors="replace")
+    return moved_source(rel_posix, new_text, texts)
+
+
+# [L2] Tracked Paths The Working Copy Deleted Since The Ref (Second Value False On A Git Failure)
+def _deleted_paths(git_root: Path, ref: str) -> tuple[tuple[str, ...], bool]:
+    out, rc = _run_git(git_root, ("diff", "--name-only", "--diff-filter=D", "-z", ref))
+    if out is None or rc != 0:
+        return (), False
+    names = (entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00"))
+    return tuple(name for name in names if name), True
 
 
 # [L2] Old Path Of The Rename Whose New Path Is rel_posix, From `--name-status -z` Entries
