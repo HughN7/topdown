@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from topdown.core.config import TopdownConfig
 from topdown.core.graph.tarjan import compute_tarjan_sccs
 from topdown.core.models import (
     MAX_BUSINESS_DEPTH,
+    CallGraph,
     FnKey,
+    FunctionEntry,
     ParsedBlock,
     RuleOutcome,
     RuleSpec,
     Violation,
 )
+from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.rules.canon01_order import order_violations
 from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
-from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth
+from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth, deepest_chain
 from topdown.core.rules.canon01_types import type_band_violations
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 
@@ -88,35 +93,49 @@ def _type_findings(
     )
 
 
-# [L1] Call Chains Deeper Than L0->L1->L2 Plus One Leaf; Mutual-Recursion Cycles Are Exempt
+# [L1] Call Chains Deeper Than L0->L1->L2 Plus One Leaf, Free Functions And Type Members
 def depth_violations(block: ParsedBlock) -> list[Violation]:
-    found: list[Violation] = []
-    limit = MAX_BUSINESS_DEPTH + 1
-    recursive = frozenset().union(*mutual_recursion_groups(block))
-    for entry in block.top_functions:
-        key: FnKey = (entry.name, entry.start_line)
-        if key in recursive:
-            continue
-        depth, leaf_calls_local = compute_chain_depth(key, block.call_graph)
-        if depth > limit or (depth == limit and leaf_calls_local):
-            message = (
-                f"'{entry.name}' reaches call depth {depth} (max L0->L1->L2 + L3 leaf) "
-                "-> flatten pass-through calls."
-            )
-            found.append(
-                Violation(block.file_path, entry.start_line, "CANON-01", message, "call-depth")
-            )
+    found = _graph_depth_violations(block.file_path, block.top_functions, block.call_graph)
+    for graph in member_tier_graphs(block):
+        found.extend(_graph_depth_violations(block.file_path, graph.members, graph.call_graph))
     return found
 
 
-# [L2] Mutual-Recursion Cycles: Each Strongly Connected Component Of Two Or More Functions
+# [L2] Depth Check Of One Call Graph; Mutual-Recursion Cycles Are Exempt
+def _graph_depth_violations(
+    file_path: str, functions: Sequence[FunctionEntry], call_graph: CallGraph
+) -> list[Violation]:
+    found: list[Violation] = []
+    limit = MAX_BUSINESS_DEPTH + 1
+    keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
+    recursive = frozenset().union(*recursion_groups(keys, call_graph))
+    for entry, key in zip(functions, keys, strict=True):
+        if key in recursive:
+            continue
+        depth, leaf_calls_local = compute_chain_depth(key, call_graph)
+        if depth > limit or (depth == limit and leaf_calls_local):
+            path = " -> ".join(step[0] for step in deepest_chain(key, call_graph))
+            message = (
+                f"'{entry.name}' reaches call depth {depth} ({path}; max L0->L1->L2 + L3 leaf) "
+                f"-> call these steps from '{entry.name}' instead of chaining them."
+            )
+            found.append(Violation(file_path, entry.start_line, "CANON-01", message, "call-depth"))
+    return found
+
+
+# [L2] Mutual-Recursion Cycles Among The Free Functions
 def mutual_recursion_groups(block: ParsedBlock) -> tuple[frozenset[FnKey], ...]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
+    return recursion_groups(keys, block.call_graph)
+
+
+# [L3] Mutual-Recursion Cycles: Each Strongly Connected Component Of Two Or More Functions
+def recursion_groups(keys: Sequence[FnKey], call_graph: CallGraph) -> tuple[frozenset[FnKey], ...]:
     index_text = {key: str(position) for position, key in enumerate(keys)}
     key_of_text = {text: key for key, text in index_text.items()}
     deps: dict[str, tuple[str, ...]] = {}
     for key in keys:
-        callees = block.call_graph.get(key, set())
+        callees = call_graph.get(key, set())
         deps[index_text[key]] = tuple(
             index_text[callee] for callee in callees if callee in index_text
         )

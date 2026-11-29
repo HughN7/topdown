@@ -253,6 +253,21 @@ def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, b
     return max_depth, deepest_has_local_call
 
 
+# [L3] Longest Simple Call Path From One Function (Callees In Sorted Order; Strictly Longer Wins)
+def deepest_chain(start_key: FnKey, call_graph: CallGraph) -> tuple[FnKey, ...]:
+    best: tuple[FnKey, ...] = (start_key,)
+    stack: list[tuple[FnKey, ...]] = [best]
+    while stack:
+        path = stack.pop()
+        if len(path) > len(best):
+            best = path
+        callees = call_graph.get(path[-1], set())
+        stack.extend(
+            path + (callee,) for callee in sorted(callees, reverse=True) if callee not in path
+        )
+    return best
+
+
 # [L3] Minimum Tier Implied By Tagged Ancestors
 def _ancestor_lower_bounds(
     key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, *, is_adapter: bool
