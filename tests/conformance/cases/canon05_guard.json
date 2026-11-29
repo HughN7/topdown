@@ -1,0 +1,74 @@
+{
+  "suite": "canon05_guard",
+  "cases": [
+    {
+      "id": "c-canon05-guard-else-after-return-warns",
+      "description": "CANON-05/guard-clause (warn): an else after a branch that always returns is a warn finding at the else; exit 0 because warn never changes the exit code.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/a.py": "def choose(enabled):\n    if enabled:\n        return 1\n    else:\n        return 2\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/a.py",
+              "line": 4,
+              "rule": "CANON-05",
+              "category": "guard-clause"
+            }
+          ],
+          "rules_exact": ["CANON-05/guard-clause"]
+        }
+      ]
+    },
+    {
+      "id": "c-canon05-guard-wrapping-if-go-warns",
+      "description": "CANON-05/guard-clause (warn): a Go function whose whole body is one if with two statements is a warn finding at that if; exit 0.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/a.go": "package a\n\nfunc Run(x int) {\n\tif x > 0 {\n\t\tstep(x)\n\t\tstep(x)\n\t}\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/a.go",
+              "line": 4,
+              "rule": "CANON-05",
+              "category": "guard-clause"
+            }
+          ],
+          "rules_exact": ["CANON-05/guard-clause"]
+        }
+      ]
+    },
+    {
+      "id": "c-canon05-guard-strict-promotes",
+      "description": "CANON-05/guard-clause is promotable: --strict turns the same else-after-return warn into a block finding and exits 1.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/a.py": "def choose(enabled):\n    if enabled:\n        return 1\n    else:\n        return 2\n"
+      },
+      "steps": [
+        {
+          "argv": ["--strict", "--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "src/a.py",
+              "line": 4,
+              "rule": "CANON-05",
+              "category": "guard-clause"
+            }
+          ],
+          "rules_exact": ["CANON-05/guard-clause"]
+        }
+      ]
+    }
+  ]
+}

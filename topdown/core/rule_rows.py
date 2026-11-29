@@ -200,6 +200,14 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         languages=("python", "typescript", "tsx", "javascript", "rust", "swift"),
     ),
     RuleRow(
+        "CANON-05/guard-clause",
+        "warn",
+        "checked",
+        "else after a branch that always exits, or a function body that is one wrapping if with "
+        "no else; else-if chains are not checked.",
+        languages=ALL_LANGUAGES,
+    ),
+    RuleRow(
         "CANON-08/missing-reason",
         "block",
         "checked",

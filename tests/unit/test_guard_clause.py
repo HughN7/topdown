@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import unittest
 
-from tests.unit._oracle import parse
+from tests.unit._oracle import check_source, parse
+from topdown.core.rule_table import ROWS_BY_KEY
 from topdown.core.rules.canon05_guard import else_after_exit_lines, wrapping_if_findings
 
 
@@ -143,6 +144,37 @@ class TestWrappingIf(unittest.TestCase):
     def test_two_statements_not_wrapping(self) -> None:
         source = "def f(x):\n    if x:\n        g(x)\n    return 1\n"
         self.assertEqual(self._findings(source, "a.py"), [])
+
+
+class TestGuardRule(unittest.TestCase):
+    def _guard_findings(self, source: str, path: str) -> list:
+        return [
+            entry
+            for entry in check_source(source, path)
+            if entry.rule == "CANON-05" and entry.category == "guard-clause"
+        ]
+
+    def test_check_source_reports_warn(self) -> None:
+        source = "def f(x):\n    if x:\n        return 1\n    else:\n        return 2\n"
+        findings = self._guard_findings(source, "a.py")
+        self.assertEqual([entry.line for entry in findings], [4])
+        self.assertEqual(findings[0].level, "warn")
+        self.assertEqual(
+            findings[0].message,
+            "else after a branch that always exits (return/throw/break/continue) -> drop the else and un-indent its body.",
+        )
+
+    def test_swift_wrap_message_says_guard(self) -> None:
+        source = "func f(x: Int?) {\n    if let y = x {\n        g(y)\n        h(y)\n    }\n}\n"
+        findings = self._guard_findings(source, "a.swift")
+        self.assertEqual(len(findings), 1)
+        self.assertIn("guard", findings[0].message)
+        self.assertIn("'f' wraps its whole body", findings[0].message)
+
+    def test_row_is_promotable_warn(self) -> None:
+        row = ROWS_BY_KEY["CANON-05/guard-clause"]
+        self.assertEqual(row.default_level, "warn")
+        self.assertIs(row.promotable, True)
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ class LanguageAdapter:
     arity_remedy: str = "group extras into a struct or named inputs"
     escape_bag_remedy: str = "use a named domain type"
     outline_members: bool = False
+    guard_remedy: str = "invert the condition, return early and un-indent the body"
 
 
 _JS_ENTRY_STATEMENTS = frozenset(
@@ -154,6 +155,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         arity_remedy="group extras into a struct or builder",
         escape_bag_remedy="use a struct or enum (serde_json::Value for open JSON)",
         outline_members=True,
+        guard_remedy="return early (let ... else { return } for an if let) and un-indent the body",
     ),
     "swift": LanguageAdapter(
         name="swift",
@@ -171,6 +173,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         arity_remedy="group extras into a struct",
         escape_bag_remedy="use a struct, enum or protocol (Codable for decoded payloads)",
         outline_members=True,
+        guard_remedy="use guard ... else { return } and un-indent the body",
     ),
     "go": LanguageAdapter(
         name="go",

@@ -6,7 +6,7 @@ Topdown only verifies and advises; you make every edit. Labels: `[checked]` the 
 - Load-Calibrated Flat Code: start boring and local; reuse existing helpers; make the smallest complete change. [taught]
 - Pre-Code Gate: run `topdown check --outline` before adding helpers. [taught]
 - Newspaper order, callers above callees, `# [L0]..[L3]` tier tags. `CANON-01/order` [checked]
-- Early returns and guard clauses; aim for nesting 2. [taught]
+- Early returns and guard clauses; aim for nesting 2. `CANON-05/guard-clause` [checked]
 - Pure core, I/O in the shell. `CANON-02/io-import` [checked]
 - Explicit domain types, no parallel lifecycle booleans. `CANON-03/escape-bag` [checked]
 - Never mutate arguments; units in names. `CANON-04` [taught]

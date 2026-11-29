@@ -1,4 +1,4 @@
-"""CANON-05/guard-clause detectors (pure; not registered in the rule table yet).
+"""CANON-05/guard-clause: the warn rule over two detectors (pure; BLOCK_RULES registers it).
 
 Two shapes make "early returns strongly preferred" checkable:
 
@@ -17,28 +17,62 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from topdown.core.models import FunctionEntry, ParsedBlock
+from topdown.core.lang_adapters import adapter_for
+from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.guards import GUARD_SHAPES, GuardShape
 from topdown.core.roles.statements import JUMP_STATEMENT, PAYLOAD_CAPTURE
+from topdown.core.rules.rule_types import PlainBlockRule
 from topdown.core.ts_node import TreeSitterNode
 
 # Python's elif is a clause beside the if's else, so an if holding one is an else-if chain.
 CHAIN_CLAUSES = frozenset({"elif_clause"})
 DOCSTRING_LANGUAGE = "python"
+ELSE_MESSAGE = (
+    "else after a branch that always exits (return/throw/break/continue) "
+    "-> drop the else and un-indent its body."
+)
 
 
-# [L0] Lines Of Plain Elses After An Always-Exiting Consequence, Statement-Position Ifs Only
+# [L0] CANON-05/guard-clause: An Else After An Always-Exiting Branch, Or A Body That Is One If
+def check_guard_clause(block: ParsedBlock) -> RuleOutcome:
+    remedy = adapter_for(block.spec.name).guard_remedy
+    found = [
+        Violation(block.file_path, line, "CANON-05", ELSE_MESSAGE, "guard-clause")
+        for line in else_after_exit_lines(block)
+    ]
+    found.extend(
+        Violation(
+            block.file_path,
+            line,
+            "CANON-05",
+            f"'{name}' wraps its whole body in one if -> {remedy}.",
+            "guard-clause",
+        )
+        for line, name in wrapping_if_findings(block)
+    )
+    return RuleOutcome(tuple(sorted(found, key=lambda entry: entry.line)), frozenset())
+
+
+BLOCK_RULES: tuple[PlainBlockRule, ...] = (
+    PlainBlockRule(RuleSpec("CANON-05", "guard-clause"), check_guard_clause),
+)
+
+
+# [L1] Lines Of Plain Elses After An Always-Exiting Consequence, Statement-Position Ifs Only
 def else_after_exit_lines(block: ParsedBlock) -> list[int]:
     shape = GUARD_SHAPES.get(block.spec.name)
     if shape is None:
         return []
-    anchors = [
-        _exit_else_anchor(block, shape, node) for node in _statement_ifs(block.root_node, shape)
-    ]
-    return sorted(anchor.start_point[0] + 1 for anchor in anchors if anchor is not None)
+    lines: list[int] = []
+    for node in _statement_ifs(block.root_node, shape):
+        anchor = _plain_else(block, shape, node)
+        consequence = _consequence(node, shape)
+        if anchor is not None and consequence is not None and _exits(block, shape, consequence):
+            lines.append(anchor.start_point[0] + 1)
+    return sorted(lines)
 
 
-# [L0] (Line, Name) Of Each Function Whose Body Is One Wrapping If With A Multi-Statement Body
+# [L1] (Line, Name) Of Each Function Whose Body Is One Wrapping If With A Multi-Statement Body
 def wrapping_if_findings(block: ParsedBlock) -> list[tuple[int, str]]:
     shape = GUARD_SHAPES.get(block.spec.name)
     if shape is None:
@@ -51,7 +85,7 @@ def wrapping_if_findings(block: ParsedBlock) -> list[tuple[int, str]]:
     return sorted(found)
 
 
-# [L1] If Nodes In Statement Position: Their Parent Is A Statement Sequence Or A Statement Wrapper
+# [L2] If Nodes In Statement Position: Their Parent Is A Statement Sequence Or A Statement Wrapper
 def _statement_ifs(root: TreeSitterNode, shape: GuardShape) -> list[TreeSitterNode]:
     positions = shape.sequence_nodes | shape.statement_wrappers
     found: list[TreeSitterNode] = []
@@ -65,32 +99,27 @@ def _statement_ifs(root: TreeSitterNode, shape: GuardShape) -> list[TreeSitterNo
     return found
 
 
-# [L1] The Else Anchor Of A Statement-Position If Whose Consequence Always Exits, Or None
-def _exit_else_anchor(
-    block: ParsedBlock, shape: GuardShape, node: TreeSitterNode
-) -> TreeSitterNode | None:
-    anchor = _plain_else(block, shape, node)
-    consequence = _consequence(node, shape)
-    if anchor is None or consequence is None or not _exits(block, shape, consequence):
-        return None
-    return anchor
-
-
-# [L1] Line Of A Function's Wrapping If, Or None When Its Body Is Not One Wrapping If
+# [L2] Line Of A Function's Wrapping If, Or None When Its Body Is Not One Wrapping If
 def _wrapping_if_line(block: ParsedBlock, shape: GuardShape, entry: FunctionEntry) -> int | None:
     body = entry.node.child_by_field_name("body")
     if body is None:
         return None
-    statements = _body_statements(block, shape, body)
+    statements = _without_docstring(
+        block.spec.name, _statements(body, shape, block.spec.comment_nodes)
+    )
     if len(statements) != 1:
         return None
     node = _unwrap(statements[0], shape)
     if node.type not in shape.if_nodes or _has_else(node, shape):
         return None
     consequence = _consequence(node, shape)
-    if consequence is None or not _holds_wrapped_work(block, shape, consequence):
+    if consequence is None:
         return None
-    return node.start_point[0] + 1
+    inner = _statements(consequence, shape, block.spec.comment_nodes)
+    holds_work = len(inner) >= 2 or (
+        len(inner) == 1 and _unwrap(inner[0], shape).type in shape.if_nodes
+    )
+    return node.start_point[0] + 1 if holds_work else None
 
 
 # [L2] The Anchor Of An If's Plain Else (Not An Else-If, Elif Chain Or Capture), Or None
@@ -109,7 +138,7 @@ def _plain_else(
     return anchor
 
 
-# [L2] The If's Consequence: The Shape's Named Field, Else The First Sequence Child Before Its Else
+# [L3] The If's Consequence: The Shape's Named Field, Else The First Sequence Child Before Its Else
 def _consequence(node: TreeSitterNode, shape: GuardShape) -> TreeSitterNode | None:
     if shape.consequence_field is not None:
         return node.child_by_field_name(shape.consequence_field)
@@ -130,20 +159,9 @@ def _exits(block: ParsedBlock, shape: GuardShape, consequence: TreeSitterNode) -
     return _unwrap(statements[-1], shape).type in jumps
 
 
-# [L2] Whether A Consequence Holds Two Or More Statements, Or One Statement That Is An If
-def _holds_wrapped_work(block: ParsedBlock, shape: GuardShape, consequence: TreeSitterNode) -> bool:
-    statements = _statements(consequence, shape, block.spec.comment_nodes)
-    if len(statements) >= 2:
-        return True
-    return len(statements) == 1 and _unwrap(statements[0], shape).type in shape.if_nodes
-
-
-# [L2] A Function Body's Statements, Without A Leading Python Docstring
-def _body_statements(
-    block: ParsedBlock, shape: GuardShape, body: TreeSitterNode
-) -> list[TreeSitterNode]:
-    statements = _statements(body, shape, block.spec.comment_nodes)
-    if block.spec.name != DOCSTRING_LANGUAGE or not statements:
+# [L3] A Function Body's Statements Without A Leading Python Docstring
+def _without_docstring(language: str, statements: list[TreeSitterNode]) -> list[TreeSitterNode]:
+    if language != DOCSTRING_LANGUAGE or not statements:
         return statements
     first = statements[0]
     is_docstring = first.type == "expression_statement" and [
@@ -152,7 +170,7 @@ def _body_statements(
     return statements[1:] if is_docstring else statements
 
 
-# [L2] Whether An If Has Any Else: An Alternative Field, Or An Else Clause Or Marker Child
+# [L3] Whether An If Has Any Else: An Alternative Field, Or An Else Clause Or Marker Child
 def _has_else(node: TreeSitterNode, shape: GuardShape) -> bool:
     if node.child_by_field_name("alternative") is not None:
         return True
