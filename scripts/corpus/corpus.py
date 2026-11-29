@@ -7,6 +7,7 @@ Subcommands:
   compare            exit 1 when a non-taste rate exceeds its ceiling (ceilings.json) or
                      drops below its recall floor (floors.json)
 
+Every subcommand takes --include-locked; without it, pins marked `locked = true` are skipped.
 Corpus repos are analysed as data: Topdown parses them, nothing from them is built or run.
 """
 
@@ -28,7 +29,7 @@ from corpus_limits import (
     under_floor,
     validate_ceilings,
 )
-from corpus_pins import LANGUAGE_EXTENSIONS, Pin, load_pins
+from corpus_pins import LANGUAGE_EXTENSIONS, Pin, load_all_pins, load_pins
 from corpus_scan import (
     CORPUS_ENV,
     DEFAULT_CORPUS_DIR,
@@ -79,34 +80,43 @@ def main(argv: Sequence[str] | None = None) -> int:
 # [L2] Subcommand Parser; Each Subcommand Stores Its Handler In `handler`
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="corpus", description="Topdown corpus harness.")
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument(
+        "--include-locked",
+        action="store_true",
+        help="also use locked pins (controller and final judge only)",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("fetch", help="shallow-fetch pinned repos").set_defaults(handler=cmd_fetch)
-    measure = commands.add_parser("measure", help="findings per kloc by rule and language")
+    fetch = commands.add_parser("fetch", parents=[shared], help="shallow-fetch pinned repos")
+    fetch.set_defaults(handler=cmd_fetch)
+    measure = commands.add_parser(
+        "measure", parents=[shared], help="findings per kloc by rule and language"
+    )
     measure.add_argument("--json", dest="as_json", action="store_true", help="JSON output")
     measure.set_defaults(handler=cmd_measure)
-    sample = commands.add_parser("sample", help="random findings for one rule")
+    sample = commands.add_parser("sample", parents=[shared], help="random findings for one rule")
     sample.add_argument("--rule", required=True, help="rule key, e.g. CANON-03/arity")
     sample.add_argument("--n", dest="count", type=int, default=20, help="findings to draw")
     sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="sampling seed")
     sample.set_defaults(handler=cmd_sample)
     compare = commands.add_parser(
-        "compare", help="fail when a rate leaves its floor-to-ceiling band"
+        "compare", parents=[shared], help="fail when a rate leaves its floor-to-ceiling band"
     )
     compare.set_defaults(handler=cmd_compare)
     return parser
 
 
-# [L1] `fetch`: Make Every Pinned Repo Available At Its SHA Under The Corpus Root
+# [L0] `fetch`: Make Every Pinned Repo Available At Its SHA Under The Corpus Root
 def cmd_fetch(arguments: argparse.Namespace) -> int:
     root = corpus_root()
-    for pin in load_pins(PINS_PATH):
+    for pin in pins_for(arguments):
         print(fetch_pin(pin, root))
     return 0
 
 
 # [L0] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
 def cmd_measure(arguments: argparse.Namespace) -> int:
-    tuning, held_out = split_scans(scan_all(load_pins(PINS_PATH), corpus_root()))
+    tuning, held_out = split_scans(scan_all(pins_for(arguments), corpus_root()))
     main_part, held_part = measured(tuning), measured(held_out)
     if arguments.as_json:
         payload = report_payload(*main_part)
@@ -123,7 +133,7 @@ def cmd_measure(arguments: argparse.Namespace) -> int:
 
 # [L0] `sample --rule KEY --n N`: Random Findings For One Rule, Written To samples/<rule>.jsonl
 def cmd_sample(arguments: argparse.Namespace) -> int:
-    scans = scan_all(load_pins(PINS_PATH), corpus_root())
+    scans = scan_all(pins_for(arguments), corpus_root())
     picked = pick_sample(scans, arguments.rule, arguments.count, arguments.seed)
     records = [sample_record(row) for row in attach_snippets(picked)]
     target = SAMPLES_DIR / f"{arguments.rule.replace('/', '_')}.jsonl"
@@ -134,7 +144,7 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
 
 # [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
-    tuning, _held_out = split_scans(scan_all(load_pins(PINS_PATH), corpus_root()))
+    tuning, _held_out = split_scans(scan_all(pins_for(arguments), corpus_root()))
     totals, rates = measured(tuning)
     breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
     breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
@@ -146,6 +156,22 @@ def cmd_compare(arguments: argparse.Namespace) -> int:
         return 1
     print("all non-taste rates within floors and ceilings")
     return 0
+
+
+# [L1] The Pins A Subcommand Works On: Locked Pins Are Dropped (Named On stderr) Unless Asked For
+def pins_for(arguments: argparse.Namespace) -> list[Pin]:
+    pins = load_all_pins(PINS_PATH)
+    # A Namespace built by hand without the shared flag keeps locked pins out.
+    if getattr(arguments, "include_locked", False):
+        return pins
+    locked = [pin.name for pin in pins if pin.locked]
+    if locked:
+        print(
+            f"skipped {len(locked)} locked pin(s): {', '.join(locked)}; "
+            "locked pins are for the controller and the final judge only (--include-locked)",
+            file=sys.stderr,
+        )
+    return [pin for pin in pins if not pin.locked]
 
 
 # [L2] Up To `count` Findings For One Rule Across All Pins, Chosen Reproducibly By Seed
