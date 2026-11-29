@@ -563,5 +563,277 @@
       ],
       "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; weightA is the first occurrence (the reference) and is never flagged."
     }
+  },
+  "rust": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.rs:8",
+        "core/discounts.rs:9",
+        "core/pricing.rs:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.rs:3",
+        "core/pricing.rs:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.rs:5",
+        "core/pricing.rs:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.rs:14",
+        "app/service.rs:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/service.rs:11",
+        "app/util.rs:15",
+        "core/pricing.rs:9"
+      ],
+      "missed": [
+        "app/service.rs:77",
+        "app/service.rs:82"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/handlers.rs:26",
+        "core/pricing.rs:33"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.rs:132",
+        "app/service.rs:100"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/handlers.rs:22",
+        "core/pricing.rs:29"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/pricing.rs:9",
+        "core/pricing.rs:13"
+      ],
+      "why": "check_type_laundering returns early unless the block is typescript/tsx, so Rust cast chains (downcast, transmute) are never examined."
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/handlers.rs:19",
+        "app/service.rs:39"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.rs:88",
+        "app/service.rs:42"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/handlers.rs:8",
+        "app/service.rs:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.rs:34",
+        "app/handlers.rs:45"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.rs:56",
+        "app/handlers.rs:72",
+        "app/service.rs:42"
+      ],
+      "missed": [
+        "app/service.rs:86"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.rs:30",
+        "app/service.rs:15"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.rs:145",
+        "core/pricing.rs:38"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/service.rs:34",
+        "app/util.rs:11",
+        "core/discounts.rs:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.rs:30",
+        "core/pricing.rs:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/handlers.rs:151",
+        "core/discounts.rs:8"
+      ],
+      "missed": [
+        "app/service.rs:67"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/util.rs:36",
+        "app/util.rs:37"
+      ],
+      "missed": [
+        "app/service.rs:72"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "LLM-02/panic-unwrap": {
+      "sites": [
+        "app/util.rs:41",
+        "app/util.rs:45",
+        "core/pricing.rs:10"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.rs:129",
+        "app/handlers.rs:19",
+        "app/service.rs:114"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.rs:111",
+        "app/util.rs:55"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.rs:161",
+        "app/handlers.rs:169"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.rs:129",
+        "app/service.rs:126"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/handlers.rs:14",
+        "core/discounts.rs:17",
+        "core/pricing.rs:37"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/handlers.rs:177",
+        "app/service.rs:129",
+        "core/discounts.rs:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.rs:181",
+        "app/service.rs:133",
+        "app/util.rs:31"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [
+        "app/handlers.rs:155",
+        "app/util.rs:20"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.rs:100",
+        "app/util.rs:54",
+        "core/pricing.rs:49"
+      ],
+      "missed": [
+        "app/service.rs:138"
+      ],
+      "why": "LLM-08/duplicate-function reports only the later member of an identical pair in path order (app/service.rs sorts first and is the reference), so that copy is never flagged."
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "core/pricing.rs:66"
+      ],
+      "missed": [
+        "core/pricing.rs:49"
+      ],
+      "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; clean_rows is the first occurrence (the reference) and is never flagged."
+    }
   }
 }
