@@ -19,7 +19,7 @@ from collections.abc import Sequence
 
 from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.roles.guards import GUARD_SHAPES, GuardShape
-from topdown.core.roles.statements import JUMP_STATEMENT
+from topdown.core.roles.statements import JUMP_STATEMENT, PAYLOAD_CAPTURE
 from topdown.core.ts_node import TreeSitterNode
 
 # Python's elif is a clause beside the if's else, so an if holding one is an else-if chain.
@@ -69,7 +69,7 @@ def _statement_ifs(root: TreeSitterNode, shape: GuardShape) -> list[TreeSitterNo
 def _exit_else_anchor(
     block: ParsedBlock, shape: GuardShape, node: TreeSitterNode
 ) -> TreeSitterNode | None:
-    anchor = _plain_else(node, shape)
+    anchor = _plain_else(block, shape, node)
     consequence = _consequence(node, shape)
     if anchor is None or consequence is None or not _exits(block, shape, consequence):
         return None
@@ -93,26 +93,32 @@ def _wrapping_if_line(block: ParsedBlock, shape: GuardShape, entry: FunctionEntr
     return node.start_point[0] + 1
 
 
-# [L2] The Anchor Of An If's Plain Else (Not An Else-If Or An Elif Chain), Or None
-def _plain_else(node: TreeSitterNode, shape: GuardShape) -> TreeSitterNode | None:
+# [L2] The Anchor Of An If's Plain Else (Not An Else-If, Elif Chain Or Capture), Or None
+def _plain_else(
+    block: ParsedBlock, shape: GuardShape, node: TreeSitterNode
+) -> TreeSitterNode | None:
     if any(child.type in CHAIN_CLAUSES for child in node.named_children):
         return None
     found = _else_branch(node, shape)
     if found is None:
         return None
     anchor, branch = found
-    if any(child.type in shape.if_nodes for child in branch):
+    captures = PAYLOAD_CAPTURE.get(block.spec.name, frozenset())
+    if any(child.type in shape.if_nodes or child.type in captures for child in branch):
         return None
     return anchor
 
 
-# [L2] The If's Consequence Node: The Shape's Named Field, Else Its First Sequence Child
+# [L2] The If's Consequence: The Shape's Named Field, Else The First Sequence Child Before Its Else
 def _consequence(node: TreeSitterNode, shape: GuardShape) -> TreeSitterNode | None:
     if shape.consequence_field is not None:
         return node.child_by_field_name(shape.consequence_field)
-    return next(
-        (child for child in node.named_children if child.type in shape.sequence_nodes), None
-    )
+    for child in node.children:
+        if child.type == shape.else_marker:
+            return None
+        if child.type in shape.sequence_nodes:
+            return child
+    return None
 
 
 # [L2] Whether A Consequence Always Exits: Its Last Statement, Unwrapped, Is A Jump

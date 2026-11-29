@@ -81,6 +81,28 @@ class TestElseAfterExit(unittest.TestCase):
         self.assertEqual(else_after_exit_lines(block), [])
         self.assertEqual(wrapping_if_findings(block), [])
 
+    def test_ts_inline_else_after_return_flags(self) -> None:
+        source = "function f(x) {\n  if (x) return 1; else g();\n}\n"
+        self.assertEqual(self._lines(source, "a.ts"), [2])
+
+    def test_swift_empty_then_block_not_flagged(self) -> None:
+        commented = "func f() {\n    if case .loaded = state {\n        // already loaded\n    } else {\n        reload()\n        return\n    }\n    g()\n}\n"
+        bare = (
+            "func f(c: Bool) {\n    if c {\n    } else {\n        g()\n        return\n    }\n}\n"
+        )
+        self.assertEqual(self._lines(commented, "a.swift"), [])
+        self.assertEqual(self._lines(bare, "a.swift"), [])
+
+    def test_zig_else_with_error_capture_not_flagged(self) -> None:
+        capture_else = "fn f() !i32 {\n    if (r()) |v| {\n        return v;\n    } else |err| {\n        log(err);\n    }\n    return 0;\n}\n"
+        both_exit = "fn f() !i32 {\n    if (r()) |v| {\n        return v;\n    } else |err| {\n        return handle(err);\n    }\n}\n"
+        self.assertEqual(self._lines(capture_else, "a.zig"), [])
+        self.assertEqual(self._lines(both_exit, "a.zig"), [])
+
+    def test_zig_optional_capture_plain_else_still_flagged(self) -> None:
+        source = "fn f(o: ?i32) i32 {\n    if (o) |v| {\n        return v;\n    } else {\n        g();\n    }\n    return 0;\n}\n"
+        self.assertEqual(self._lines(source, "a.zig"), [4])
+
 
 class TestWrappingIf(unittest.TestCase):
     def _findings(self, source: str, path: str) -> list[tuple[int, str]]:
@@ -101,6 +123,14 @@ class TestWrappingIf(unittest.TestCase):
     def test_rust_method_body(self) -> None:
         source = "struct S;\nimpl S {\n    fn f(&self, x: bool) {\n        if x {\n            g();\n            h();\n        }\n    }\n}\n"
         self.assertEqual(self._findings(source, "a.rs"), [(4, "f")])
+
+    def test_go_wrapping_if_flags(self) -> None:
+        source = "package a\nfunc f(x int) {\n\tif x > 0 {\n\t\tg()\n\t\th()\n\t}\n}\n"
+        self.assertEqual(self._findings(source, "a.go"), [(3, "f")])
+
+    def test_c_wrapping_if_flags(self) -> None:
+        source = "void f(int x) {\n    if (x > 0) {\n        g();\n        h();\n    }\n}\n"
+        self.assertEqual(self._findings(source, "a.c"), [(2, "f")])
 
     def test_single_statement_guard_not_flagged(self) -> None:
         source = "def walk(node):\n    if node.child:\n        walk(node.child)\n"
