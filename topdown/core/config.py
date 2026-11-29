@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from topdown.core.bands import BAND_SOURCE_KEYS, BandConfig, default_bands, parse_bands
+from topdown.core.config_merge import merge_raw
 from topdown.core.hook_config import HookConfig, parse_hook_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
@@ -87,9 +88,9 @@ class TopdownConfig:
     hook: HookConfig = field(default_factory=HookConfig)
 
 
-# [L0] Parse topdown.toml Text Into Effective Config
+# [L0] Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under It)
 def load_config_from_toml(
-    toml_text: str | None, root_posix: str
+    toml_text: str | None, root_posix: str, workspace: Mapping[str, object] | None = None
 ) -> tuple[TopdownConfig, str | None]:
     base = TopdownConfig(root_posix=root_posix)
     if toml_text is None:
@@ -98,6 +99,8 @@ def load_config_from_toml(
         raw = tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
         return base, f"Invalid topdown.toml: {exc}"
+    if workspace is not None:
+        raw = merge_raw(workspace, raw)
     list_error = _list_setting_error(raw)
     if list_error is not None:
         return base, f"Invalid topdown.toml: {list_error}"
