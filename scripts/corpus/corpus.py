@@ -7,6 +7,8 @@ Subcommands:
   compare            exit 1 when a non-taste rate exceeds its ceiling (ceilings.json) or
                      drops below its recall floor (floors.json)
   init-config        write the config `topdown init --yes` makes for one pinned checkout
+  limits [--keys K,..] [--write]
+                     propose ceilings and floors from tuning rates (never locked or held-out pins)
 
 Every subcommand takes --include-locked; without it, pins marked `locked = true` are skipped.
 measure, sample and compare take --pin-config NAME=PATH to scan a pin under that config file
@@ -27,11 +29,18 @@ from corpus_config import init_config_text, parse_pin_configs
 from corpus_limits import (
     TASTE_RULES,
     _ceiling_limits,
+    changed_limits,
+    limit_keys,
     load_ceilings,
     load_floors,
+    merged_limits,
     over_ceiling,
+    propose_ceiling,
+    propose_floor,
+    rule_languages,
     under_floor,
     validate_ceilings,
+    write_limits,
 )
 from corpus_pins import LANGUAGE_EXTENSIONS, Pin, load_all_pins, load_pins
 from corpus_scan import (
@@ -126,6 +135,12 @@ def build_parser() -> argparse.ArgumentParser:
     init_config.add_argument("--pin", required=True, help="pin name, as in pins.toml")
     init_config.add_argument("--out", required=True, type=Path, help="file to write")
     init_config.set_defaults(handler=cmd_init_config)
+    limits = commands.add_parser(
+        "limits", parents=[shared], help="propose ceilings and floors from tuning rates"
+    )
+    limits.add_argument("--keys", help="comma-separated rule keys (default: every key in a file)")
+    limits.add_argument("--write", action="store_true", help="save both limit files")
+    limits.set_defaults(handler=cmd_limits)
     return parser
 
 
@@ -190,6 +205,24 @@ def cmd_compare(arguments: argparse.Namespace) -> int:
         print(f"{len(breaches)} rate(s) outside their floor/ceiling band", file=sys.stderr)
         return 1
     print("all non-taste rates within floors and ceilings")
+    return 0
+
+
+# [L0] `limits [--keys K1,K2] [--write]`: Propose Ceilings And Floors From The Tuning Rates
+def cmd_limits(arguments: argparse.Namespace) -> int:
+    ceilings, floors = load_ceilings(CEILINGS_PATH), load_floors(FLOORS_PATH)
+    keys = limit_keys(arguments.keys, ceilings, floors)
+    languages = rule_languages(keys)
+    tuning = [pin for pin in load_all_pins(PINS_PATH) if not (pin.held_out or pin.locked)]
+    _totals, rates = measured(scan_all(tuning, corpus_root()))
+    new_ceilings = merged_limits(ceilings, rates, keys, languages, propose=propose_ceiling)
+    new_floors = merged_limits(floors, rates, keys, languages, propose=propose_floor)
+    changes = changed_limits("ceilings.json", ceilings, new_ceilings)
+    changes += changed_limits("floors.json", floors, new_floors)
+    print("\n".join(changes) or "no limit changes")
+    if arguments.write:
+        write_limits(CEILINGS_PATH, new_ceilings)
+        write_limits(FLOORS_PATH, new_floors)
     return 0
 
 

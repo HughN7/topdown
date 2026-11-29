@@ -1,9 +1,13 @@
-"""Harness part: the taste-rule set and the ceiling and floor files that gate the non-taste rates."""
+"""Harness part: the taste-rule set, the ceiling and floor files, and limits proposed from rates."""
 
 from __future__ import annotations
 
 import json
+import math
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
+
+from topdown.core.rule_table import ROWS_BY_KEY
 
 TASTE_RULES = frozenset(
     {
@@ -15,6 +19,10 @@ TASTE_RULES = frozenset(
         "CANON-01/file-target",
     }
 )
+CEILING_HEADROOM = 1.1  # a proposed ceiling sits this far above the tuning rate
+FLOOR_SHARE = 0.5  # a proposed recall floor is this share of the tuning rate
+MIN_CEILING = 0.1
+MIN_FLOOR = 0.01
 
 
 # [L2] Rules Whose Measured Rate Exceeds Their Ceiling; Taste Rules And Unlisted Rules Never Count
@@ -75,3 +83,91 @@ def _ceiling_limits(language: str, limits: object, name: str) -> dict[str, float
         if isinstance(ceiling, bool) or not isinstance(ceiling, int | float):
             raise ValueError(f"{name}: {language}/{rule_key} must be a number")
     return {key: float(value) for key, value in limits.items()}
+
+
+# [L1] Proposed Ceiling For A Measured Rate: Headroom Above It, Rounded Up To 0.1, Never Below 0.1
+def propose_ceiling(rate: float) -> float:
+    return max(MIN_CEILING, math.ceil(round(rate * CEILING_HEADROOM * 10, 6)) / 10)
+
+
+# [L1] Proposed Recall Floor For A Measured Rate: Its Share Rounded Down To 0.01; None Below 0.01
+def propose_floor(rate: float) -> float | None:
+    floor = math.floor(round(rate * FLOOR_SHARE * 100, 6)) / 100
+    return floor if floor >= MIN_FLOOR else None
+
+
+# [L2] Current Limits With Each Listed Key Re-Proposed For The Measured Languages It Applies To
+def merged_limits(
+    current: Mapping[str, Mapping[str, float]],
+    rates: Mapping[str, Mapping[str, float]],
+    keys: Iterable[str],
+    languages_of: Mapping[str, tuple[str, ...]],
+    *,
+    propose: Callable[[float], float | None],
+) -> dict[str, dict[str, float]]:
+    merged = {language: dict(entries) for language, entries in current.items()}
+    for key in keys:
+        measured = [language for language in languages_of[key] if language in rates]
+        for language in measured:
+            _set_limit(merged, language, key, propose(rates[language].get(key, 0.0)))
+    return {language: dict(sorted(merged[language].items())) for language in sorted(merged)}
+
+
+# [L3] Set One Limit To Its Proposal, Or Remove It When The Proposal Is None
+def _set_limit(
+    merged: dict[str, dict[str, float]], language: str, key: str, value: float | None
+) -> None:
+    if value is not None:
+        merged.setdefault(language, {})[key] = value
+    elif language in merged:
+        merged[language].pop(key, None)
+
+
+# [L2] Rule Keys To Propose Limits For: The `--keys` List When Given, Else Every Key In Either File
+def limit_keys(
+    text: str | None,
+    ceilings: Mapping[str, Mapping[str, float]],
+    floors: Mapping[str, Mapping[str, float]],
+) -> list[str]:
+    if text is not None:
+        return [key.strip() for key in text.split(",") if key.strip()]
+    names: set[str] = set()
+    for table in (ceilings, floors):
+        for entries in table.values():
+            names.update(entries)
+    return sorted(names)
+
+
+# [L2] The Languages Each Rule Key Applies To, From The Rule Table; Unknown Keys Are A RuntimeError
+def rule_languages(keys: Sequence[str]) -> dict[str, tuple[str, ...]]:
+    unknown = sorted(set(keys) - set(ROWS_BY_KEY))
+    if unknown:
+        raise RuntimeError(f"no such rule key(s) in the rule table: {unknown}")
+    return {key: ROWS_BY_KEY[key].languages for key in keys}
+
+
+# [L2] One `NAME: language key old -> new` Line Per Changed Limit; `none` Marks An Absent Limit
+def changed_limits(
+    name: str, old: Mapping[str, Mapping[str, float]], new: Mapping[str, Mapping[str, float]]
+) -> list[str]:
+    pairs: set[tuple[str, str]] = set()
+    for table in (old, new):
+        for language, entries in table.items():
+            pairs.update((language, key) for key in entries)
+    lines: list[str] = []
+    for language, key in sorted(pairs):
+        before = old.get(language, {}).get(key)
+        after = new.get(language, {}).get(key)
+        if before != after:
+            lines.append(f"{name}: {language} {key} {_shown(before)} -> {_shown(after)}")
+    return lines
+
+
+# [L3] A Limit As Printed: Its Number, Or `none` When The Limit Is Absent
+def _shown(value: float | None) -> str:
+    return "none" if value is None else str(value)
+
+
+# [L2] Save A Limits File As `--write` Does: Sorted Keys, Two-Space Indent, Final Newline
+def write_limits(path: Path, limits: Mapping[str, Mapping[str, float]]) -> None:
+    path.write_text(json.dumps(limits, indent=2, sort_keys=True) + "\n", encoding="utf-8")
