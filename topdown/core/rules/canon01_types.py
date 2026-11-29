@@ -89,7 +89,11 @@ def _band_verdict(unit: TypeUnit, band: Band) -> tuple[str, str] | None:
     if unit.code_lines > band.max:
         return "type-lines", _lines_message(unit.name, unit.code_lines, band.max)
     if unit.code_lines > band.target:
-        return "type-target", _target_message(unit.name, unit.code_lines, band.target)
+        message = (
+            f"Type '{unit.name}' is {unit.code_lines} code lines (target {band.target}). "
+            "No change needed for this alone."
+        )
+        return "type-target", message
     return None
 
 
@@ -99,13 +103,6 @@ def _lines_message(name: str, count: int, cap: int) -> str:
         f"Type '{name}' is {count} code lines (cap {cap}). "
         "Split by responsibility: move one cohesive group of members into its own type "
         "or extension named for what it does."
-    )
-
-
-# [L3] type-target Copy (Fixed Wording): Warn Only, No Change Needed For This Alone
-def _target_message(name: str, count: int, target: int) -> str:
-    return (
-        f"Type '{name}' is {count} code lines (target {target}). No change needed for this alone."
     )
 
 
@@ -218,7 +215,7 @@ def _structural_lines(block: ParsedBlock) -> frozenset[int]:
     stack: list[TreeSitterNode] = [block.root_node]
     while stack:
         node = stack.pop()
-        if _is_attribute(node) and _starts_line(block, node):
+        if _is_whole_line_attribute(block, node):
             lines.update(range(node.start_point[0] + 1, node.end_point[0] + 2))
         body = node.child_by_field_name("body") if node.type in _DOCSTRING_OWNERS else None
         if body is not None:
@@ -227,17 +224,14 @@ def _structural_lines(block: ParsedBlock) -> frozenset[int]:
     return frozenset(lines)
 
 
-# [L3] Attribute Node Kinds: Decorators, Rust Attribute Items, And Swift Attributes In Modifiers
-def _is_attribute(node: TreeSitterNode) -> bool:
+# [L3] Whether A Node Is An Attribute That Starts Its Own Line (Only Whitespace Precedes It)
+def _is_whole_line_attribute(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "attribute":
-        return node.parent is not None and node.parent.type == "modifiers"
-    return node.type in _ATTRIBUTE_NODES
-
-
-# [L3] True When Only Whitespace Precedes A Node On Its First Line (A Whole-Line Attribute)
-def _starts_line(block: ParsedBlock, node: TreeSitterNode) -> bool:
+        is_attribute = node.parent is not None and node.parent.type == "modifiers"
+    else:
+        is_attribute = node.type in _ATTRIBUTE_NODES
     line_start = node.start_byte - node.start_point[1]
-    return not block.source_bytes[line_start : node.start_byte].strip()
+    return is_attribute and not block.source_bytes[line_start : node.start_byte].strip()
 
 
 # [L2] Code Lines Per Owning Unit Index (Non-Blank, Non-Comment, Not Excluded)
