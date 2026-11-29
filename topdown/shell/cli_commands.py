@@ -42,7 +42,9 @@ class SetupTarget(NamedTuple):
 @COMMANDS.command("config")
 def config_command(
     action: str = typer.Argument(..., help="show | enable | disable | set | reset"),
-    key: str | None = typer.Argument(None, help="Rule id, rule/category, or setting key."),
+    key: str | None = typer.Argument(
+        None, help="Rule id, rule/category, or setting key; for `show`, a file path."
+    ),
     value: str | None = typer.Argument(None, help="Value for `set`."),
     config: Path | None = typer.Option(None, "--config", help=CONFIG_HELP),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable `show` output."),

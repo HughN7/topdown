@@ -9,12 +9,19 @@ from pathlib import Path
 
 from topdown.core.bands import band_payload
 from topdown.core.config import TopdownConfig, mutate_rule_config
+from topdown.core.config_overrides import config_for_path, matching_overrides
 from topdown.shell.hook import is_lock_enabled
-from topdown.shell.runner import CONFIG_FILENAME, find_config_path, load_effective_config
+from topdown.shell.runner import (
+    CONFIG_FILENAME,
+    find_config_path,
+    load_effective_config,
+    relative_posix,
+)
+from topdown.shell.workspace_config import workspace_root_for
 
 ACTIONS = ("show", "enable", "disable", "set", "reset")
 USAGE = (
-    "Usage: topdown config show [--json] | enable <rule> | disable <rule> | "
+    "Usage: topdown config show [--json] [<path>] | enable <rule> | disable <rule> | "
     "set <key> <value> | reset <rule>"
 )
 
@@ -32,7 +39,7 @@ def run_config(
         print(f"Unknown config action '{action}'. {USAGE}", file=sys.stderr)
         return 2
     if action == "show":
-        return show_config(config_path, as_json=as_json)
+        return show_config(config_path, as_json=as_json, target=key)
     if is_lock_enabled():
         print(
             f"Topdown config lock (TOPDOWN_LOCK_CONFIGS=1): Refusing 'topdown config {action}'. "
@@ -47,8 +54,10 @@ def run_config(
     return edit_config(action, key, value, config_path=config_path)
 
 
-# [L1] Print The Effective Merged Config (Defaults + topdown.toml Overrides)
-def show_config(config_path: Path | None, *, as_json: bool) -> int:
+# [L1] Print The Effective Merged Config (Defaults + topdown.toml Overrides), Or One Path's Config
+def show_config(config_path: Path | None, *, as_json: bool, target: str | None = None) -> int:
+    if target is not None:
+        return show_path_config(Path(target), config_path, as_json=as_json)
     config, error = load_effective_config(Path.cwd(), config_path)
     if error is not None:
         print(error, file=sys.stderr)
@@ -57,6 +66,52 @@ def show_config(config_path: Path | None, *, as_json: bool) -> int:
     payload = config_payload(config, source)
     print(json.dumps(payload, indent=2) if as_json else format_config_text(payload))
     return 0
+
+
+# [L2] Effective Config One File Gets: Its Governing topdown.toml, Workspace And Matching Overrides
+def show_path_config(target: Path, config_path: Path | None, *, as_json: bool) -> int:
+    if not target.exists():
+        print(f"Path not found: {target}", file=sys.stderr)
+        return 2
+    start = target if target.is_dir() else target.parent
+    config, error = load_effective_config(start, config_path)
+    if error is not None:
+        print(error, file=sys.stderr)
+        return 2
+    governing = config_path.resolve() if config_path is not None else find_config_path(start)
+    rel_posix = relative_posix(target, Path(config.root_posix))
+    payload = config_payload(config_for_path(config, rel_posix), governing)
+    payload |= path_payload(config, rel_posix, governing)
+    if as_json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"{format_path_header(payload)}\n{format_config_text(payload)}")
+    return 0
+
+
+# [L3] What `config show <path>` Adds: Governing File, Its Workspace File, And Applied Globs
+def path_payload(
+    config: TopdownConfig, rel_posix: str, governing: Path | None
+) -> dict[str, object]:
+    workspace = workspace_root_for(governing) if governing is not None else None
+    applied = [glob for entry in matching_overrides(config, rel_posix) for glob in entry.globs]
+    return {
+        "governing": str(governing) if governing is not None else None,
+        "workspace": str(workspace / CONFIG_FILENAME) if workspace is not None else None,
+        "overrides_applied": applied,
+    }
+
+
+# [L3] `config show <path>` Header: The Governing File, Then Inherits And Overrides Lines When Set
+def format_path_header(payload: dict[str, object]) -> str:
+    governing = payload["governing"] or "defaults: no topdown.toml found"
+    lines = [f"governed by: {governing}"]
+    if payload["workspace"]:
+        lines.append(f"inherits: {payload['workspace']}")
+    applied = payload["overrides_applied"]
+    if isinstance(applied, list) and applied:
+        lines.append(f"overrides: {', '.join(str(glob) for glob in applied)}")
+    return "\n".join(lines)
 
 
 # [L1] Apply One Mutation To topdown.toml (Unknown Rule/Key Exits 2 Without Writing)

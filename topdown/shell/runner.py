@@ -9,6 +9,7 @@ from functools import partial
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.config_overrides import config_for_path
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.parser_loader import GrammarFacts
 from topdown.core.models import ParsedFile, Violation
@@ -220,11 +221,12 @@ def _config_excludes(path: Path, *, root: Path, exclude_dirs: tuple[str, ...]) -
     return any(rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in exclude_dirs)
 
 
-# [L0] Run The Rule Registry Over Every Cached ParsedFile
+# [L0] Run The Rule Registry Over Every Cached ParsedFile, Each Under Its Path's Effective Config
 def evaluate_session(session: ScanSession) -> tuple[Violation, ...]:
     found: list[Violation] = []
     for parsed in session.parsed:
-        found.extend(evaluate_parsed_file(parsed, session.config))
+        config = config_for_path(session.config, parsed.rel_posix_path)
+        found.extend(evaluate_parsed_file(parsed, config))
     return tuple(found)
 
 

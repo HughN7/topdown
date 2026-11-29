@@ -494,6 +494,63 @@
         ]
       }
     ]
+  },
+  {
+   "id": "cfg-overrides-svelte-levels",
+   "description": "A path-scoped [[overrides]] entry sets CANON-01/order to warn for *.svelte.ts only: the svelte file reports warn, the plain .ts keeps the default block, and the exit code follows the block finding.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n\n[[overrides]]\npaths = [\"**/*.svelte.ts\"]\nrules = { \"CANON-01/order\" = \"warn\" }\n",
+    "src/a.svelte.ts": "function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n",
+    "src/a.ts": "function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/a.svelte.ts",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": "order"
+      },
+      {
+       "path": "src/a.ts",
+       "line": 5,
+       "rule": "CANON-01",
+       "category": "order"
+      }
+     ],
+     "violation_count": 2,
+     "rules_exact": [
+      "CANON-01/order"
+     ],
+     "json": {
+      "violations": [
+       {
+        "path": "src/a.svelte.ts",
+        "level": "warn"
+       },
+       {
+        "path": "src/a.ts",
+        "level": "block"
+       }
+      ]
+     }
+    },
+    {
+     "argv": [
+      "."
+     ],
+     "exit_code": 1,
+     "stdout_regex": [
+      "a\\.svelte\\.ts:5: \\[CANON-01/order\\].*\\[warn\\]"
+     ]
+    }
+   ]
   }
  ]
 }

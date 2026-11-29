@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig
+from topdown.core.config_overrides import config_for_path
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
@@ -62,7 +63,11 @@ def evaluate_hook_target(
     if is_excluded(rel_posix, config) or not is_supported_source(target):
         return HookOutcome(0, "")
     return analyze_and_report(
-        target, config, rel_posix, block_rules=block_rules, file_rules=file_rules
+        target,
+        config_for_path(config, rel_posix),
+        rel_posix,
+        block_rules=block_rules,
+        file_rules=file_rules,
     )
 
 
