@@ -80,7 +80,10 @@ class Llm02ErrorsTests(unittest.TestCase):
             "    return errors\n"
         )
         self.assertEqual(_keys(_run(swallow_pass, "s1.py", rules)), [(4, "LLM-02", "empty-catch")])
-        self.assertEqual(_keys(_run(swallow_none, "s2.py", rules)), [(4, "LLM-02", "empty-catch")])
+        # `return None` in a catch-all is a typed default: a default-fallback warning (H5), not block
+        self.assertEqual(
+            _keys(_run(swallow_none, "s2.py", rules)), [(4, "LLM-02", "default-fallback")]
+        )
         self.assertEqual(_keys(_run(aliased, "s3.py", rules)), [(4, "LLM-02", "empty-catch")])
         for source in (clean, narrow_pass, cleanup_ok):
             self.assertEqual(_run(source, "ok.py", rules), ())
@@ -99,7 +102,9 @@ class Llm02ErrorsTests(unittest.TestCase):
             "        except Exception:\n"
             "            pass\n"
         )
-        unguarded = guarded.replace("__exit__", "refresh")
+        # The unguarded twin calls a non-cleanup method, so only the cleanup-scope rule is tested here
+        # (a lone `close()` body is a single cleanup call, which is exempt on its own).
+        unguarded = guarded.replace("__exit__", "refresh").replace("close()", "flush()")
         self.assertEqual(_run(guarded, "pool.py", rules), ())
         self.assertEqual(_keys(_run(unguarded, "pool.py", rules)), [(5, "LLM-02", "empty-catch")])
 
@@ -112,10 +117,11 @@ class Llm02ErrorsTests(unittest.TestCase):
         )
         silent = "function parse(raw: string): number | null {\n  try {\n    return Number(raw);\n  } catch {\n    return null;\n  }\n}\n"
         good = "function parse(raw: string): number {\n  try {\n    return Number(raw);\n  } catch (err) {\n    throw err;\n  }\n}\n"
-        for source in (bad, silent):
-            self.assertEqual(
-                [entry.category for entry in _run(source, "c.ts", rules)], ["empty-catch"]
-            )
+        self.assertEqual([entry.category for entry in _run(bad, "c.ts", rules)], ["empty-catch"])
+        # H5: a catch-all whose only statement is `return null` is a typed default (warn)
+        self.assertEqual(
+            [entry.category for entry in _run(silent, "c.ts", rules)], ["default-fallback"]
+        )
         # R10b: a comment-only catch is exempt only when its comment states intent. `// ignored` is a
         # stoplist token, so it stays silent; a sentence that explains the fallback is intent.
         self.assertEqual(
@@ -1115,11 +1121,17 @@ class LegacyOracleExtrasTests(unittest.TestCase):
 
     def test_python_silent_returns_cover_empty_literals_and_ignore_nested_logging(self) -> None:
         rules = _rules_of("llm02_errors")
-        for literal in ('""', "[]", "{}", "()", "None"):
+        # Quiet empty literals stay empty-catch; typed defaults (`[]`, `{}`, `None`) are H5 sentinels
+        expected = {
+            '""': "empty-catch",
+            "()": "empty-catch",
+            "[]": "default-fallback",
+            "{}": "default-fallback",
+            "None": "default-fallback",
+        }
+        for literal, category in expected.items():
             source = f"def f() -> object:\n    try:\n        return g()\n    except Exception:\n        return {literal}\n"
-            self.assertEqual(
-                _keys(_run(source, "f.py", rules)), [(4, "LLM-02", "empty-catch")], literal
-            )
+            self.assertEqual(_keys(_run(source, "f.py", rules)), [(4, "LLM-02", category)], literal)
         logged = (
             "def f() -> object:\n    try:\n        return g()\n"
             "    except Exception:\n        log()\n        return None\n"

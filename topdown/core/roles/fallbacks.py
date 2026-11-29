@@ -30,7 +30,14 @@ Roles:
 - ENV_VAR: Rust `env::var(..)`. `env::var(..).ok()` chains treat a missing variable as the default.
 - DECODER_DEFAULT (Swift): `(try? container.decode(..)) ?? <literal>` inside `init(from:)`.
 - AWAITED_VALUE (Swift): `_ = try? await <x>.value` discards a finished task's value on purpose.
-- INTENT (R10b): the word count and stoplist that make a handler's comment explain intent.
+- INTENT (R10b): the word count and stoplist that make a handler's comment explain intent. A
+  comment directly before the `catch` keyword counts too.
+- CATCH_ALL (H5): a catch-all handler is one with no specific error type. Swift names its specific
+  error types in a pattern (`catch is X`); SWIFT_CATCH_ALL_TYPES still catch every error.
+- CLEANUP_CALL (H5): best-effort cleanup callees. A try whose body is one such call, with an empty
+  catch, is exempt.
+- SENTINEL (H5): typed defaults. A catch-all whose only statement returns one is a default
+  fallback (warn), not an empty swallow (block).
 """
 
 from __future__ import annotations
@@ -61,6 +68,16 @@ INTENT_STOPLIST = frozenset(
         "silent",
     }
 )
+# CLEANUP_CALL: best-effort cleanup callees, matched on the final segment of the callee (`fs.rm`,
+# `FileManager.default.removeItem(at:)`, `conn.close`). A failed cleanup is ignored on purpose.
+CLEANUP_CALLS = frozenset(
+    {"rm", "rmSync", "unlink", "rmdir", "close", "kill", "removeItem", "remove_file"}
+)
+# SENTINEL: typed defaults, spelled per language (null/undefined, nil, None/False, false, and the
+# empty collections). A catch-all whose only statement returns one is a default fallback.
+SENTINEL_RETURNS = frozenset({"null", "undefined", "nil", "None", "false", "False", "[]", "{}"})
+# CATCH_ALL (Swift): error types that still catch every error when named in a `catch` pattern.
+SWIFT_CATCH_ALL_TYPES = frozenset({"Error"})
 
 
 @dataclass(frozen=True)

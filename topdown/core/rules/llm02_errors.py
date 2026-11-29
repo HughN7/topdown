@@ -24,9 +24,10 @@ from topdown.core.rules.llm02_fallback import (
 )
 from topdown.core.rules.llm02_silence import (
     in_cleanup_scope,
+    in_single_cleanup_try,
     in_sleep_guard,
     in_test_fail_guard,
-    is_silent_handler,
+    silent_handler_kind,
 )
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.testing_scope import is_test_item, is_test_path
@@ -52,15 +53,17 @@ SWIFT_TRY_MESSAGE = (
     "Swift try? swallows the error (value discarded or defaulted with ??) in non-test code -> "
     "use do/catch and handle the error, or propagate with try instead of masking the failure."
 )
+SENTINEL_MESSAGE = (
+    "Catch-all handler returns a typed default (null/undefined/nil/None/false/[]/{}) that hides "
+    "the error -> handle or log the error, or propagate it, instead of returning a default."
+)
 CATCH_SPEC = RuleSpec("LLM-02", "empty-catch")
 UNWRAP_SPEC = RuleSpec("LLM-02", "panic-unwrap")
 DEFAULT_SPEC = RuleSpec("LLM-02", "default-fallback")
 
 
-# [L0] LLM-02/empty-catch Over Python, TS/JS, And Swift Handlers
+# [L0] LLM-02/empty-catch Over Python, TS/JS, And Swift Catch-All Handlers With No Typed Default
 def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    handlers = [node for node in iter_nodes(block.root_node) if node.type in HANDLER_TYPES]
-    test_file = is_test_path(block.file_path, config)
     found = tuple(
         violation_at(
             block,
@@ -69,11 +72,7 @@ def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             message=SWALLOW_MESSAGE,
             confidence="review-candidate",
         )
-        for node in handlers
-        if is_silent_handler(block, node)
-        and not in_cleanup_scope(block, node)
-        and not in_sleep_guard(block, node)
-        and not (test_file and in_test_fail_guard(block, node))
+        for node in _flagged_handlers(block, config, "empty")
     )
     return RuleOutcome(found, frozenset())
 
@@ -90,11 +89,39 @@ def check_panic_unwrap(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     )
 
 
-# [L0] LLM-02/default-fallback For Rust Result Fallbacks And Swift `try?` Swallows Outside Tests
+# [L0] LLM-02/default-fallback For Rust Result Fallbacks, Swift `try?` Swallows, And Catch-All
+# Handlers That Return A Typed Default (warn, review candidate)
 def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name == "swift":
-        return _swift_try_fallbacks(block, config)
-    return _rust_result_fallbacks(block, config)
+        primary = _swift_try_fallbacks(block, config)
+    else:
+        primary = _rust_result_fallbacks(block, config)
+    sentinels = tuple(
+        violation_at(
+            block,
+            line_of(node),
+            DEFAULT_SPEC,
+            message=SENTINEL_MESSAGE,
+            confidence="review-candidate",
+        )
+        for node in _flagged_handlers(block, config, "sentinel")
+    )
+    return RuleOutcome(primary.violations + sentinels, frozenset())
+
+
+# [L1] Catch-All Handlers Whose Silence Kind ("empty" or "sentinel") No Exemption Clears
+def _flagged_handlers(block: ParsedBlock, config: TopdownConfig, kind: str) -> list[TreeSitterNode]:
+    test_file = is_test_path(block.file_path, config)
+    return [
+        node
+        for node in iter_nodes(block.root_node)
+        if node.type in HANDLER_TYPES
+        and silent_handler_kind(block, node) == kind
+        and not in_cleanup_scope(block, node)
+        and not in_sleep_guard(block, node)
+        and not (test_file and in_test_fail_guard(block, node))
+        and not (kind == "empty" and in_single_cleanup_try(block, node))
+    ]
 
 
 # [L1] Rust `.unwrap_or_default()` / `.unwrap_or(..)` Whose Receiver Is A Result, Outside Tests

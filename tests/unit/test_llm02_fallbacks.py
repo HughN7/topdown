@@ -706,7 +706,9 @@ class IntentCommentCatchTests(unittest.TestCase):
         )
         self.assertEqual(_lines(trailing, "src/nls.ts", "empty-catch"), [])
         self.assertEqual(_lines(leading, "src/load.ts", "empty-catch"), [])
-        self.assertEqual(_lines(plain, "src/load.ts", "empty-catch"), [4])
+        # H5: a catch-all that only returns `undefined` is a typed default (warn), not an empty swallow
+        self.assertEqual(_lines(plain, "src/load.ts", "empty-catch"), [])
+        self.assertEqual(_lines(plain, "src/load.ts", "default-fallback"), [4])
 
     def test_swift_trailing_comment_on_a_bare_return_catch_states_intent(self) -> None:
         commented = (
@@ -796,6 +798,236 @@ class ExpectedThrowGuardTests(unittest.TestCase):
         )
         self.assertEqual(_lines(guarded, "tests/run_test.swift", "empty-catch"), [])
         self.assertEqual(_lines(guarded, "Sources/App/Run.swift", "empty-catch"), [5])
+
+
+class CatchAllScopeTests(unittest.TestCase):
+    def test_truly_empty_catch_all_around_real_work_still_blocks_in_each_language(self) -> None:
+        typescript = (
+            "export async function save(path: string): Promise<void> {\n"
+            "  try {\n"
+            "    await write(path);\n"
+            "    await commit(path);\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        swift = (
+            "func save(path: String) throws {\n"
+            "    do {\n"
+            "        try write(path)\n"
+            "        try commit(path)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        python = (
+            "def save(path: str) -> None:\n"
+            "    try:\n"
+            "        write(path)\n"
+            "        commit(path)\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(typescript, "src/save.ts", "empty-catch"), [5])
+        self.assertEqual(_lines(swift, "Sources/App/Save.swift", "empty-catch"), [5])
+        self.assertEqual(_lines(python, "src/save.py", "empty-catch"), [5])
+
+    def test_specific_error_type_catches_are_exempt_and_catch_alls_still_flag(self) -> None:
+        source = (
+            "func tick() async {\n"
+            "    do {\n"
+            "        try await op()\n"
+            "    } catch is CancellationError {\n"
+            "        return\n"
+            "    } catch let error as URLError {\n"
+            "    } catch let error {\n"
+            "    } catch let error as Error {\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "Sources/App/Tick.swift", "empty-catch"), [7, 8, 9])
+
+    def test_specific_python_except_is_exempt_even_when_it_returns_a_default(self) -> None:
+        source = (
+            "def load() -> object:\n"
+            "    try:\n"
+            "        return read()\n"
+            "    except ValueError:\n"
+            "        return None\n"
+        )
+        self.assertEqual(_lines(source, "src/load.py", "empty-catch"), [])
+        self.assertEqual(_lines(source, "src/load.py", "default-fallback"), [])
+
+
+class TypedSentinelTests(unittest.TestCase):
+    def test_catch_all_returning_a_typed_default_is_a_default_fallback_warning(self) -> None:
+        typescript = (
+            "export function load(path: string): unknown {\n"
+            "  try {\n"
+            "    return read(path);\n"
+            "  } catch {\n"
+            "    return {value};\n"
+            "  }\n"
+            "}\n"
+        )
+        for value in ("null", "undefined", "false", "[]", "{}"):
+            with self.subTest(value=value):
+                source = typescript.replace("{value}", value)
+                self.assertEqual(_lines(source, "src/load.ts", "empty-catch"), [])
+                self.assertEqual(_lines(source, "src/load.ts", "default-fallback"), [4])
+        swift = (
+            "func load(path: String) -> Int? {\n"
+            "    do {\n"
+            "        return try read(path)\n"
+            "    } catch {\n"
+            "        return nil\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(swift, "Sources/App/Load.swift", "empty-catch"), [])
+        self.assertEqual(_lines(swift, "Sources/App/Load.swift", "default-fallback"), [4])
+        python = (
+            "def load() -> object:\n"
+            "    try:\n"
+            "        return read()\n"
+            "    except:\n"
+            "        return False\n"
+        )
+        self.assertEqual(_lines(python, "src/load.py", "empty-catch"), [])
+        self.assertEqual(_lines(python, "src/load.py", "default-fallback"), [4])
+
+    def test_quiet_empty_returns_and_bare_returns_stay_empty_catch(self) -> None:
+        empty_string = (
+            "export function load(path: string): string {\n"
+            "  try {\n"
+            "    return read(path);\n"
+            "  } catch {\n"
+            "    return '';\n"
+            "  }\n"
+            "}\n"
+        )
+        bare = (
+            "export function save(path: string): void {\n"
+            "  try {\n"
+            "    write(path);\n"
+            "  } catch {\n"
+            "    return;\n"
+            "  }\n"
+            "}\n"
+        )
+        for source in (empty_string, bare):
+            with self.subTest(source=source):
+                self.assertEqual(_lines(source, "src/io.ts", "empty-catch"), [4])
+                self.assertEqual(_lines(source, "src/io.ts", "default-fallback"), [])
+
+
+class CleanupCallTryTests(unittest.TestCase):
+    def test_single_cleanup_call_with_an_empty_catch_is_exempt(self) -> None:
+        typescript = (
+            "export async function clear(dir: string, file: string): Promise<void> {\n"
+            "  try {\n"
+            "    await fs.promises.rm(dir, { recursive: true });\n"
+            "  } catch {}\n"
+            "  try {\n"
+            "    fs.rmSync(file);\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        swift = (
+            "func clear(url: URL) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(at: url)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        python = (
+            "def tidy(conn: object, path: str) -> None:\n"
+            "    try:\n"
+            "        conn.close()\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "    try:\n"
+            "        os.unlink(path)\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(typescript, "src/clear.ts", "empty-catch"), [])
+        self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "empty-catch"), [])
+        self.assertEqual(_lines(python, "src/tidy.py", "empty-catch"), [])
+
+    def test_cleanup_with_other_work_or_a_non_cleanup_call_is_still_flagged(self) -> None:
+        two_statements = (
+            "export async function purge(dir: string): Promise<void> {\n"
+            "  try {\n"
+            "    await rm(dir, { recursive: true });\n"
+            "    await commit(dir);\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        not_cleanup = (
+            "export function purge(dir: string): void {\n"
+            "  try {\n"
+            "    write(dir);\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(two_statements, "src/purge.ts", "empty-catch"), [5])
+        self.assertEqual(_lines(not_cleanup, "src/purge.ts", "empty-catch"), [4])
+
+
+class PrecedingIntentCommentTests(unittest.TestCase):
+    def test_intent_comment_directly_before_the_catch_keyword_counts(self) -> None:
+        typescript = (
+            "export function load(path: string): void {\n"
+            "  try {\n"
+            "    write(path);\n"
+            "  }\n"
+            "  // the file is optional, so a miss is fine\n"
+            "  catch {}\n"
+            "}\n"
+        )
+        swift = (
+            "func load(path: String) {\n"
+            "    do {\n"
+            "        try write(path)\n"
+            "    }\n"
+            "    // the file is optional, so a miss is fine\n"
+            "    catch {}\n"
+            "}\n"
+        )
+        python = (
+            "def load(path: str) -> None:\n"
+            "    try:\n"
+            "        write(path)\n"
+            "        # the file is optional, so a miss is fine\n"
+            "    except Exception:\n"
+            "        pass\n"
+        )
+        self.assertEqual(_lines(typescript, "src/load.ts", "empty-catch"), [])
+        self.assertEqual(_lines(swift, "Sources/App/Load.swift", "empty-catch"), [])
+        self.assertEqual(_lines(python, "src/load.py", "empty-catch"), [])
+
+    def test_stoplist_or_distant_comments_do_not_count_before_the_catch(self) -> None:
+        stoplist = (
+            "export function load(path: string): void {\n"
+            "  try {\n"
+            "    write(path);\n"
+            "  }\n"
+            "  // ignore\n"
+            "  catch {}\n"
+            "}\n"
+        )
+        distant = (
+            "export function load(path: string): void {\n"
+            "  // the file is optional, so a miss is fine\n"
+            "  try {\n"
+            "    write(path);\n"
+            "  } catch {}\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(stoplist, "src/load.ts", "empty-catch"), [6])
+        self.assertEqual(_lines(distant, "src/load.ts", "empty-catch"), [5])
 
 
 class RustEnvVarAndDroppedEntityTests(unittest.TestCase):
