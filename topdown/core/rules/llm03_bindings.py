@@ -7,6 +7,8 @@ from collections.abc import Callable
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.loop_bindings import (
     closure_of_params,
+    is_continuation_closure,
+    is_indexed_loop_element,
     is_iterator_closure,
     is_loop_head,
     is_loop_let_condition,
@@ -165,7 +167,8 @@ def _js_bindings(node: TreeSitterNode) -> list[Binding]:
     if kind == "catch_clause":
         return _flag(_pattern_idents(node.child_by_field_name("parameter")))
     if kind == "variable_declarator":
-        return _flag(_js_plain_identifier(node.child_by_field_name("name")))
+        leaves = _js_plain_identifier(node.child_by_field_name("name"))
+        return _flag(leaves, exempt=is_indexed_loop_element(node))
     return []
 
 
@@ -194,7 +197,8 @@ def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
         names = [child for child in node.named_children if child.type == "simple_identifier"]
         return _flag(names[-1:])
     if node.type == "lambda_parameter":
-        exempt = is_iterator_closure(closure_of_params(node))
+        closure = closure_of_params(node)
+        exempt = is_iterator_closure(closure) or is_continuation_closure(closure)
         return _flag(_pattern_idents(node.child_by_field_name("name")), exempt=exempt)
     if node.type == "property_declaration":
         return _flag(_pattern_idents(node.child_by_field_name("name")))

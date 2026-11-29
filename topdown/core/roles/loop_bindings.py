@@ -2,8 +2,8 @@
 
 A loop-scoped binding is one a loop head introduces: for-in/for-of targets, Python `for` and
 comprehension targets, Rust `for pat in` and `while let` patterns, Swift `for x in`, Go
-`for key, value := range`, and the parameters of a closure passed to an iterator method (map,
-filter, forEach, ...).
+`for key, value := range`, the parameters of a closure passed to an iterator method (map,
+filter, forEach, ForEach, ...), and a TypeScript element `const x = a[i]` in a C-style `for` body.
 Function-level locals and returns are not loop-scoped. The data below names each grammar's node
 types; the rule code asks only the role functions and never branches on a language for this
 exemption.
@@ -54,9 +54,15 @@ CALL_NODES = frozenset({"call_expression", "call"})
 ARGUMENT_WRAPPERS = frozenset(
     {"arguments", "argument_list", "value_arguments", "value_argument", "call_suffix"}
 )
+# SwiftUI `ForEach(items) { item in` iterates its data like an iterator method does
 ITERATOR_METHODS = frozenset(
-    {"map", "filter", "forEach", "flatMap", "compactMap", "reduce", "each"}
+    {"map", "filter", "forEach", "flatMap", "compactMap", "reduce", "each", "ForEach"}
 )
+# Swift framework closures whose parameter is the continuation the framework hands over
+CONTINUATION_CALLS = frozenset({"withCheckedContinuation", "withCheckedThrowingContinuation"})
+# C-style `for (init; test; update)` loops: their body walks an index, so an element bound there
+# is a loop binding (TypeScript and JavaScript; the for-in and for-of loops are not indexed)
+INDEXED_LOOP_NODES = frozenset({"for_statement"})
 
 
 # [L1] Whether A Node Is A Loop Head Of This Language That Binds A Pattern (role LOOP_BINDING)
@@ -89,6 +95,28 @@ def is_iterator_closure(closure: TreeSitterNode | None) -> bool:
     if closure is None or closure.type not in CLOSURE_NODES:
         return False
     return _receiving_method_name(closure) in ITERATOR_METHODS
+
+
+# [L1] Whether A Closure Is Passed To A Swift Continuation Call (its parameter is the continuation)
+def is_continuation_closure(closure: TreeSitterNode | None) -> bool:
+    if closure is None or closure.type not in CLOSURE_NODES:
+        return False
+    return _receiving_method_name(closure) in CONTINUATION_CALLS
+
+
+# [L1] Whether A Variable Declarator Takes One Indexed Element Inside A C-Style Loop Body
+# (`const item = this._items[index]` in `for (...; ...; ...) { }`)
+def is_indexed_loop_element(declarator: TreeSitterNode) -> bool:
+    value = declarator.child_by_field_name("value")
+    if value is None or value.type != "subscript_expression":
+        return False
+    current = declarator.parent
+    while current is not None:
+        body = current.child_by_field_name("body") if current.type in INDEXED_LOOP_NODES else None
+        if body is not None and body.start_byte <= declarator.start_byte < body.end_byte:
+            return True
+        current = current.parent
+    return False
 
 
 # [L2] Last Segment Of The Callee Of The Call That Directly Receives A Closure Argument
