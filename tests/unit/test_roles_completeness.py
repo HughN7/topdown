@@ -326,6 +326,9 @@ class RoleTableCompletenessTests(unittest.TestCase):
             "statements.STATEMENT",
             "nesting.GNU_ELVIS_NODES",
             "fallbacks.SLEEP_GUARDS",
+            "members.UI_ELEMENT_MEMBER_NAMES",
+            "members.COMPUTED_PROPERTY_NODES",
+            "members.RECEIVER_PARAMETER_NODES",
         ):
             self.assertIn(expected, self.tables)
 
