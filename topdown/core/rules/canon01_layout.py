@@ -92,7 +92,7 @@ def _type_findings(
 def depth_violations(block: ParsedBlock) -> list[Violation]:
     found: list[Violation] = []
     limit = MAX_BUSINESS_DEPTH + 1
-    recursive = _mutually_recursive_keys(block)
+    recursive = frozenset().union(*mutual_recursion_groups(block))
     for entry in block.top_functions:
         key: FnKey = (entry.name, entry.start_line)
         if key in recursive:
@@ -109,10 +109,11 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
     return found
 
 
-# [L2] Keys Of Functions In A Mutual-Recursion Cycle (Strongly Connected Component Of Two Or More)
-def _mutually_recursive_keys(block: ParsedBlock) -> frozenset[FnKey]:
+# [L2] Mutual-Recursion Cycles: Each Strongly Connected Component Of Two Or More Functions
+def mutual_recursion_groups(block: ParsedBlock) -> tuple[frozenset[FnKey], ...]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
     index_text = {key: str(position) for position, key in enumerate(keys)}
+    key_of_text = {text: key for key, text in index_text.items()}
     deps = {
         index_text[key]: tuple(
             index_text[callee]
@@ -121,8 +122,10 @@ def _mutually_recursive_keys(block: ParsedBlock) -> frozenset[FnKey]:
         )
         for key in keys
     }
-    cycle_ids = compute_tarjan_sccs(tuple(index_text.values()), deps).cycle_ids
-    return frozenset(key for key in keys if cycle_ids[index_text[key]] is not None)
+    tarjan = compute_tarjan_sccs(tuple(index_text.values()), deps)
+    return tuple(
+        frozenset(key_of_text[text] for text in group) for group in tarjan.sccs if len(group) > 1
+    )
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

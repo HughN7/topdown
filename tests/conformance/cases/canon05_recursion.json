@@ -1,0 +1,73 @@
+{
+  "suite": "canon05_recursion",
+  "cases": [
+    {
+      "id": "c-canon05-recursion-direct-warns",
+      "description": "CANON-05/recursion: a function that calls itself with no depth or limit parameter is a warn finding at its declaration; exit 0 because warn never changes the exit code.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/walk.py": "def walk(node):\n    if node.child:\n        walk(node.child)\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/walk.py",
+              "line": 1,
+              "rule": "CANON-05",
+              "category": "recursion"
+            }
+          ],
+          "rules_exact": ["CANON-05/recursion"]
+        }
+      ]
+    },
+    {
+      "id": "c-canon05-recursion-mutual-warns-each-function",
+      "description": "CANON-05/recursion: two functions that call each other form a cycle; each declaration is its own warn finding.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/cycle.ts": "export function ping(node: Node): void {\n  pong(node);\n}\n\nexport function pong(node: Node): void {\n  ping(node);\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/cycle.ts",
+              "line": 1,
+              "rule": "CANON-05",
+              "category": "recursion"
+            },
+            {
+              "path": "src/cycle.ts",
+              "line": 5,
+              "rule": "CANON-05",
+              "category": "recursion"
+            }
+          ],
+          "rules_exact": ["CANON-05/recursion"]
+        }
+      ]
+    },
+    {
+      "id": "c-canon05-recursion-depth-parameter-silent",
+      "description": "CANON-05/recursion: a recursive call that reads a depth parameter documents the bound and is not flagged; an iterative version is not flagged either.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/bounded.py": "def walk(node, depth):\n    if depth > 0:\n        walk(node.child, depth - 1)\n\n\ndef scan(node):\n    stack = [node]\n    while stack:\n        stack.pop()\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    }
+  ]
+}

@@ -1189,8 +1189,17 @@
       "src"
      ],
      "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "violations": [
+      {
+       "path": "src/rec.py",
+       "line": 7,
+       "rule": "CANON-05",
+       "category": "recursion"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/recursion"
+     ]
     }
    ]
   },
@@ -1266,8 +1275,23 @@
       "."
      ],
      "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "violations": [
+      {
+       "path": "src/cycle.py",
+       "line": 1,
+       "rule": "CANON-05",
+       "category": "recursion"
+      },
+      {
+       "path": "src/cycle.py",
+       "line": 5,
+       "rule": "CANON-05",
+       "category": "recursion"
+      }
+     ],
+     "rules_exact": [
+      "CANON-05/recursion"
+     ]
     }
    ]
   },
@@ -1291,11 +1315,24 @@
        "line": 1,
        "rule": "CANON-01",
        "category": "call-depth"
+      },
+      {
+       "path": "src/caller.py",
+       "line": 5,
+       "rule": "CANON-05",
+       "category": "recursion"
+      },
+      {
+       "path": "src/caller.py",
+       "line": 9,
+       "rule": "CANON-05",
+       "category": "recursion"
       }
      ],
-     "violation_count": 1,
+     "violation_count": 3,
      "rules_exact": [
-      "CANON-01/call-depth"
+      "CANON-01/call-depth",
+      "CANON-05/recursion"
      ]
     }
    ]
