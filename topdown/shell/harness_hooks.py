@@ -12,31 +12,49 @@ ANTIGRAVITY_MATCHER = (
 )
 CLAUDE_MATCHER = "Edit|Write|MultiEdit"
 TOPDOWN_HOOK_COMMAND = "topdown hook"
+TOPDOWN_STOP_COMMAND = "topdown hook --event stop"
 LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
 
 
-# [L1]
+# [L0]
 def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
-    """Idempotently merge or remove Topdown's PostToolUse entry in Claude settings."""
+    """Idempotently merge or remove Topdown's PostToolUse and Stop entries in Claude settings."""
     updated = copy.deepcopy(payload)
     hooks_raw = updated.get("hooks")
     hooks_map: JsonMap = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
     post_raw = hooks_map.get("PostToolUse")
+    stop_raw = hooks_map.get("Stop")
     post_list = list(post_raw) if isinstance(post_raw, list) else []
+    stop_list = list(stop_raw) if isinstance(stop_raw, list) else []
     if uninstall:
-        cleaned = uninstall_claude_post_tool_use(post_list)
-        if cleaned:
-            hooks_map["PostToolUse"] = cleaned
-        else:
-            hooks_map.pop("PostToolUse", None)
+        _set_or_drop(hooks_map, "PostToolUse", uninstall_claude_post_tool_use(post_list))
+        _set_or_drop(hooks_map, "Stop", uninstall_claude_post_tool_use(stop_list))
         if hooks_map:
             updated["hooks"] = hooks_map
         else:
             updated.pop("hooks", None)
         return updated
     hooks_map["PostToolUse"] = install_claude_post_tool_use(post_list)
+    hooks_map["Stop"] = install_claude_stop(stop_list)
     updated["hooks"] = hooks_map
     return updated
+
+
+# [L3]
+def _set_or_drop(hooks_map: JsonMap, key: str, entries: list[object]) -> None:
+    """Store a hook list under its event key, or remove the key when nothing is left."""
+    if entries:
+        hooks_map[key] = entries
+    else:
+        hooks_map.pop(key, None)
+
+
+# [L1]
+def install_claude_stop(stop_list: list[object]) -> list[object]:
+    """Insert or upgrade Topdown's Claude `Stop` hook without duplicates or touching others."""
+    cleaned = uninstall_claude_post_tool_use(stop_list)
+    stop_cmd: JsonMap = {"type": "command", "command": TOPDOWN_STOP_COMMAND}
+    return [*cleaned, {"hooks": [stop_cmd]}]
 
 
 # [L2]
@@ -151,7 +169,9 @@ def validate_parsed_json_shape(agent: str, target_path: Path, parsed: object) ->
 def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> str | None:
     """Per-agent check of the nested `hooks` object's container types."""
     if agent == "claude":
-        return validate_claude_post_tool_use(target_path, hooks_obj.get("PostToolUse"))
+        return validate_claude_post_tool_use(
+            target_path, hooks_obj.get("PostToolUse")
+        ) or validate_claude_post_tool_use(target_path, hooks_obj.get("Stop"), event="Stop")
     after_edit = hooks_obj.get("afterFileEdit")
     if agent == "cursor" and after_edit is not None and not isinstance(after_edit, list):
         return f"Invalid 'hooks.afterFileEdit' array in {target_path}."
@@ -159,18 +179,20 @@ def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> st
 
 
 # [L3]
-def validate_claude_post_tool_use(target_path: Path, post_tool_use: object) -> str | None:
-    """Validate Claude `hooks.PostToolUse` list and entry hook containers."""
+def validate_claude_post_tool_use(
+    target_path: Path, post_tool_use: object, event: str = "PostToolUse"
+) -> str | None:
+    """Validate a Claude `hooks.<event>` list (PostToolUse or Stop) and entry hook containers."""
     if post_tool_use is None:
         return None
     if not isinstance(post_tool_use, list):
-        return f"Invalid 'hooks.PostToolUse' array in {target_path}."
+        return f"Invalid 'hooks.{event}' array in {target_path}."
     for entry in post_tool_use:
         if not isinstance(entry, dict):
-            return f"Invalid entry in 'hooks.PostToolUse' in {target_path}: expected object."
+            return f"Invalid entry in 'hooks.{event}' in {target_path}: expected object."
         nested_hooks = entry.get("hooks")
         if nested_hooks is not None and not isinstance(nested_hooks, list):
-            return f"Invalid 'hooks' array inside 'PostToolUse' entry in {target_path}."
+            return f"Invalid 'hooks' array inside '{event}' entry in {target_path}."
     return None
 
 

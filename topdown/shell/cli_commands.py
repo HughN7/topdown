@@ -6,7 +6,9 @@ and raises `typer.Exit` with its exit code; `cli.py` registers them on the app.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
+from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -20,6 +22,7 @@ from topdown.shell.hook import run_hook_payload
 from topdown.shell.init_cmd import InitOptions, run_init
 from topdown.shell.report_cmd import ReportOptions, run_report
 from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
+from topdown.shell.stop_check import run_stop_check
 from topdown.shell.triage_cmd import TriageOptions, run_triage
 
 EXIT_ERROR = 2
@@ -29,6 +32,13 @@ CONFIG_HELP = "Path to topdown.toml."
 AGENT_HELP = "Harness(es); comma-separated or repeated."
 TIER_TAGS_HELP = "Turn off [L0]-[L3] tier-tag comments (writes require_tier_tags = false)."
 COMMANDS = typer.Typer(add_completion=False)
+
+
+class HookEvent(str, Enum):
+    """`topdown hook --event` values."""
+
+    EDIT = "edit"
+    STOP = "stop"
 
 
 class SetupTarget(NamedTuple):
@@ -179,8 +189,14 @@ def uninstall_command(
 @COMMANDS.command("hook")
 def hook_command(
     always: bool = typer.Option(False, "--always", help="Run even without a topdown.toml."),
+    event: HookEvent = typer.Option(
+        HookEvent.EDIT, "--event", help="edit (post-edit, default) or stop (end-of-turn check)."
+    ),
 ) -> None:
-    """Post-edit hook: exit 2 blocks on violations, 0 is silent-safe."""
+    """Harness hook: exit 2 blocks on new violations, 0 is silent-safe."""
+    if event is HookEvent.STOP:
+        raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+        raise typer.Exit(run_stop_check(raw_input))
     raise typer.Exit(run_hook_payload(always=always))
 
 

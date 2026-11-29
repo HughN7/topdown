@@ -7,6 +7,7 @@ from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 
 EDIT_EVENT = "edit"
+STOP_EVENT = "stop"
 # Every reported finding is judged "new" by the verdict (`_verdict` treats blocking and context as
 # fresh); a touched-but-pre-existing finding in `block_on = "touched"` is listed the same way.
 REPORTED_NEW = True
@@ -57,6 +58,23 @@ def edit_event(
         ],
         "legacy": legacy,  # pre-existing (HEAD-matched) findings, not shown by the hook
         "skipped": list(verdict.skipped),
+        "ms": ms,
+        "topdown": version,
+    }
+
+
+# [L2] One End-Of-Turn Check's Event Record: Decision, Rule Keys, Files Judged, Timing (No Text)
+def stop_event(
+    *, ts: str, outcome: str, verdict: HookVerdict, files: int, ms: int, version: str
+) -> dict[str, object]:
+    return {
+        "ts": ts,
+        "event": STOP_EVENT,
+        "outcome": outcome,
+        "new_block": [_rule_key(entry) for entry in verdict.blocking],
+        "warn": [_rule_key(entry) for entry in verdict.context],
+        "files": files,
+        "legacy": verdict.preexisting,
         "ms": ms,
         "topdown": version,
     }

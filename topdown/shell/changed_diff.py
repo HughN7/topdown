@@ -34,14 +34,21 @@ class _FileJudgement(NamedTuple):
 
 
 # [L0] One Group's Findings Reduced To Those New Since The Ref, Plus Syntax-Error Notices
-def evaluate_changed(session: runner.ScanSession, ref: str) -> ChangedOutcome:
+def evaluate_changed(
+    session: runner.ScanSession, ref: str, *, only: frozenset[Path] | None = None
+) -> ChangedOutcome:
+    """Judge every scanned file, or only the `only` paths (the full set still feeds LLM-08)."""
     found = runner.evaluate_session(session)
     paths = {parsed.rel_posix_path for parsed in session.parsed}
     kept: list[Violation] = [entry for entry in found if entry.path not in paths]
     notices: list[str] = []
     preexisting = 0
     syntax_blocked = False
+    if only is not None:
+        kept.extend(_duplicates_naming_changed(found, session.parsed, only))
     for parsed in session.parsed:
+        if only is not None and Path(parsed.abs_path_str).resolve() not in only:
+            continue
         own = tuple(entry for entry in found if entry.path == parsed.rel_posix_path)
         judged = _judge_file(session, parsed, own, ref)
         kept.extend(judged.kept)
@@ -51,6 +58,26 @@ def evaluate_changed(session: runner.ScanSession, ref: str) -> ChangedOutcome:
         notices.extend(verdict.notices)
         syntax_blocked = syntax_blocked or verdict.syntax_blocked
     return ChangedOutcome(tuple(kept), preexisting, tuple(notices), syntax_blocked)
+
+
+# [L2] Duplicate Findings Landing On An Unchanged File That Name A Changed File As The Original
+def _duplicates_naming_changed(
+    found: Sequence[Violation], parsed_files: Sequence[ParsedFile], only: frozenset[Path]
+) -> list[Violation]:
+    changed: list[str] = []
+    unchanged: set[str] = set()
+    for parsed in parsed_files:
+        if Path(parsed.abs_path_str).resolve() in only:
+            changed.append(parsed.rel_posix_path)
+        else:
+            unchanged.add(parsed.rel_posix_path)
+    kept: list[Violation] = []
+    for entry in found:
+        if entry.path not in unchanged or not _is_cross_file(entry):
+            continue
+        if any(f"{name}:" in entry.message for name in changed):
+            kept.append(entry)
+    return kept
 
 
 # [L1] One File's Findings Compared With Its Version At The Ref

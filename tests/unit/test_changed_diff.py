@@ -117,6 +117,24 @@ class ChangedDiffTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("pre-existing syntax error", err)
 
+    def test_changed_with_write_baseline_is_a_usage_error(self) -> None:
+        self._write("a.py", ORDER_GOOD)
+        self._commit_all()
+        env = {**os.environ, "PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"}
+        command = ["check", "--changed", "--write-baseline", "b.json", "."]
+        result = subprocess.run(
+            [sys.executable, "-m", "topdown", *command],
+            cwd=str(self.root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--changed cannot be combined with --write-baseline", result.stderr)
+        self.assertFalse((self.root / "b.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
