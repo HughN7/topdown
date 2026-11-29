@@ -38,6 +38,12 @@ class WaiverGateTests(unittest.TestCase):
         parsed = parse(W + NESTED, "src/m.py")
         self.assertEqual(pending_waiver_lines(parsed, base), ())
 
+    def test_form_feed_on_first_line_does_not_shift_directive_lines(self) -> None:
+        # str.splitlines() treats \f as a line break, which would move the waiver off line 2.
+        source = "\f\n" + W + NESTED
+        parsed = parse(source, "src/m.py")
+        self.assertEqual(pending_waiver_lines(parsed, source), ())
+
     def test_second_identical_directive_is_pending(self) -> None:
         current = W + NESTED + "\n\n" + W + NESTED.replace("f(", "g(")
         parsed = parse(current, "src/m.py")

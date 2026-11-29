@@ -18,7 +18,7 @@ def pending_waiver_lines(parsed: ParsedFile, base_text: str | None) -> tuple[int
     if base_text is None:
         return tuple(sorted(lines))
     remaining = _base_key_counts(base_text)
-    current = parsed.raw_source.splitlines()
+    current = parsed.raw_source.split("\n")
     pending: list[int] = []
     for line in sorted(lines):
         key = waiver_key(current[line - 1])
@@ -41,7 +41,7 @@ def without_waivers(parsed: ParsedFile, lines: Collection[int]) -> ParsedFile:
 # [L2] Multiset Of Waiver Keys Over Every Line Of The Base Text
 def _base_key_counts(base_text: str) -> Counter[str]:
     counts: Counter[str] = Counter()
-    for line in base_text.splitlines():
+    for line in base_text.split("\n"):
         key = waiver_key(line)
         if key is not None:
             counts[key] += 1
