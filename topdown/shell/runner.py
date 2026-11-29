@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
@@ -12,6 +13,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.parser_loader import GrammarFacts
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.rules.registry import evaluate_parsed_file
+from topdown.core.specs import SVELTE_PARTIAL_SCOPE, is_svelte_path
 from topdown.shell.discovery import (
     SKIP_DIRS,
     ScanTargets,
@@ -22,6 +24,8 @@ from topdown.shell.git import collect_git_churn, resolve_changed_paths
 from topdown.shell.grammar_probe import probe_grammar_facts
 
 CONFIG_FILENAME = "topdown.toml"
+# Per start directory: (nearest topdown.toml or None, its config, its load error)
+DirConfigs = dict[Path, tuple[Path | None, TopdownConfig, str | None]]
 __all__ = [
     "CONFIG_FILENAME",
     "SKIP_DIRS",
@@ -31,13 +35,18 @@ __all__ = [
     "find_config_path",
     "load_effective_config",
     "relative_posix",
+    "scan_grouped",
     "scan_paths",
 ]
 
 
 @dataclass(frozen=True)
 class ScanSession:
-    """Everything one scan read: config, discovered targets, and the cached ParsedFile batch."""
+    """One governing config's scan: config, its targets, and the cached ParsedFile batch.
+
+    Run-wide discovery tallies (excluded and unsupported counts) are carried by the first session
+    of a grouped scan, so summing the sessions' coverage counts each of them once.
+    """
 
     config: TopdownConfig
     config_root: Path
@@ -51,7 +60,7 @@ class ScanSession:
         return tuple(error for parsed in self.parsed for error in parsed.parse_errors)
 
 
-# [L0] Discover, Read Once, And Parse Every Target Into The IR
+# [L0] Scan Every Target Through One Config: The --config File, Else The First Path's Nearest
 def scan_paths(
     raw_paths: Sequence[str],
     *,
@@ -61,25 +70,156 @@ def scan_paths(
     first = Path(raw_paths[0]) if raw_paths else Path(".")
     if not first.exists():
         return None, f"Path not found: {first}"
+    sessions, error = _scan_one_root(raw_paths, first, config_path, changed_ref)
+    return (sessions[0] if sessions else None), error
+
+
+# [L0] Discover Every Target And Scan Each Nearest-Config Group Once (One Config When Forced)
+def scan_grouped(
+    raw_paths: Sequence[str],
+    *,
+    config_path: Path | None = None,
+    changed_ref: str | None = None,
+    single_root: bool = False,
+) -> tuple[tuple[ScanSession, ...], str | None]:
+    first = Path(raw_paths[0]) if raw_paths else Path(".")
+    if not first.exists():
+        return (), f"Path not found: {first}"
+    if config_path is not None or single_root:
+        return _scan_one_root(raw_paths, first, config_path, changed_ref)
+    return _scan_nearest(raw_paths, first, changed_ref)
+
+
+# [L1] One Config Governs Every Target: The --config File, Else The First Path's Nearest
+def _scan_one_root(
+    raw_paths: Sequence[str], first: Path, config_path: Path | None, changed_ref: str | None
+) -> tuple[tuple[ScanSession, ...], str | None]:
     config, config_error = load_effective_config(_start_dir_for(first), config_path)
     if config_error is not None:
-        return None, config_error
+        return (), config_error
     config_root = Path(config.root_posix)
-    targets, target_error = collect_supported_files(
-        raw_paths, exclude_dirs=config.exclude_dirs, exclude_root=config_root
-    )
+    excludes = partial(_config_excludes, root=config_root, exclude_dirs=config.exclude_dirs)
+    targets, target_error = collect_supported_files(raw_paths, is_excluded=excludes)
     if target_error is not None:
-        return None, target_error
+        return (), target_error
     targets, changed_error = _apply_changed_filter(targets, first, changed_ref)
     if changed_error is not None:
-        return None, changed_error
+        return (), changed_error
     facts = probe_grammar_facts()
     parsed = tuple(_parse_file(path, config_root, facts) for path in targets.files)
     warnings = (*_root_warnings(raw_paths, config_root, config_path), *config.notices)
-    return ScanSession(config, config_root, targets, parsed, changed_ref, warnings), None
+    session = ScanSession(config, config_root, targets, parsed, changed_ref, warnings)
+    return (session,), None
 
 
-# [L3] Run The Rule Registry Over Every Cached ParsedFile
+# [L1] Each File's Nearest topdown.toml Governs It (CWD Default When None); One Session Per Group
+def _scan_nearest(
+    raw_paths: Sequence[str], first: Path, changed_ref: str | None
+) -> tuple[tuple[ScanSession, ...], str | None]:
+    cache: DirConfigs = {}
+    targets, target_error = collect_supported_files(
+        raw_paths, is_excluded=partial(_excluded_by_nearest, cache=cache)
+    )
+    if target_error is not None:
+        return (), target_error
+    targets, changed_error = _apply_changed_filter(targets, first, changed_ref)
+    if changed_error is not None:
+        return (), changed_error
+    facts = probe_grammar_facts()
+    sessions: list[ScanSession] = []
+    for position, files in enumerate(_group_by_config(targets.files, first)):
+        _key, config, config_error = _governing(files[0] if files else first, cache)
+        if config_error is not None:
+            return (), config_error
+        config_root = Path(config.root_posix)
+        group = _group_targets(targets, files, carries_run_tallies=position == 0)
+        parsed = tuple(_parse_file(path, config_root, facts) for path in files)
+        sessions.append(
+            ScanSession(config, config_root, group, parsed, changed_ref, config.notices)
+        )
+    return tuple(sessions), None
+
+
+# [L0] Discovery Predicate: True When The File's Nearest topdown.toml Excludes It
+def _excluded_by_nearest(path: Path, *, cache: DirConfigs) -> bool:
+    _key, config, _error = _governing(path, cache)
+    return _config_excludes(path, root=Path(config.root_posix), exclude_dirs=config.exclude_dirs)
+
+
+# [L2] Files Grouped By Their Nearest topdown.toml (None For No Ancestor), In First-Seen Order
+def _group_by_config(files: Sequence[Path], fallback: Path) -> list[tuple[Path, ...]]:
+    keys_by_dir: dict[Path, Path | None] = {}
+    grouped: dict[Path | None, list[Path]] = {}
+    for path in files:
+        start = _start_dir_for(path)
+        if start not in keys_by_dir:
+            keys_by_dir[start] = find_config_path(start)
+        grouped.setdefault(keys_by_dir[start], []).append(path)
+    if not grouped:
+        grouped[find_config_path(_start_dir_for(fallback))] = []
+    return [tuple(members) for members in grouped.values()]
+
+
+# [L2] Nearest topdown.toml Governing One File (Its Config And Load Error), Cached Per Directory
+def _governing(path: Path, cache: DirConfigs) -> tuple[Path | None, TopdownConfig, str | None]:
+    start = _start_dir_for(path)
+    if start not in cache:
+        key = find_config_path(start)
+        config, error = _read_config(key) if key is not None else _cwd_default()
+        cache[start] = (key, config, error)
+    return cache[start]
+
+
+# [L3] Apply The --changed Filter When A Ref Was Requested
+def _apply_changed_filter(
+    targets: ScanTargets, first: Path, changed_ref: str | None
+) -> tuple[ScanTargets, str | None]:
+    if changed_ref is None:
+        return targets, None
+    changed, error = resolve_changed_paths(first.resolve(), changed_ref)
+    if error is not None or changed is None:
+        return targets, error or "Failed to resolve git changed paths."
+    return filter_targets_to_changed(targets, changed), None
+
+
+# [L2] Read One File Once And Build Its ParsedFile
+def _parse_file(path: Path, config_root: Path, facts: Mapping[str, GrammarFacts]) -> ParsedFile:
+    rel_posix = relative_posix(path, config_root)
+    source = _read_source(path)
+    if source is None:
+        abs_path = str(path.resolve())
+        return ParsedFile(rel_posix, abs_path, "", (), (f"{rel_posix}: unreadable source file.",))
+    return build_parsed_file(source, rel_posix, str(path.resolve()), facts)
+
+
+# [L3] One Group's ScanTargets; Run-Wide Discovery Tallies Are Carried Only By The First Group
+def _group_targets(
+    run: ScanTargets, files: tuple[Path, ...], *, carries_run_tallies: bool
+) -> ScanTargets:
+    partial_count = sum(1 for path in files if is_svelte_path(path.as_posix()))
+    tallies = run if carries_run_tallies else ScanTargets(files=())
+    return ScanTargets(
+        files=files,
+        partial_files=partial_count,
+        partial_scopes=(SVELTE_PARTIAL_SCOPE,) if partial_count > 0 else (),
+        excluded_count=tallies.excluded_count,
+        unsupported_files=tallies.unsupported_files,
+        unsupported_extensions=tallies.unsupported_extensions,
+    )
+
+
+# [L3] True When A File Under The Governing Root Falls Under One Of That Config's exclude_dirs
+def _config_excludes(path: Path, *, root: Path, exclude_dirs: tuple[str, ...]) -> bool:
+    if not exclude_dirs:
+        return False
+    try:
+        rel_posix = path.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return False
+    return any(rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in exclude_dirs)
+
+
+# [L0] Run The Rule Registry Over Every Cached ParsedFile
 def evaluate_session(session: ScanSession) -> tuple[Violation, ...]:
     found: list[Violation] = []
     for parsed in session.parsed:
@@ -87,7 +227,7 @@ def evaluate_session(session: ScanSession) -> tuple[Violation, ...]:
     return tuple(found)
 
 
-# [L1] Load topdown.toml (Explicit Path Or Nearest Ancestor); root_posix Is The Governing Root
+# [L2] Load topdown.toml (Explicit Path Or Nearest Ancestor); root_posix Is The Governing Root
 def load_effective_config(
     start_dir: Path, explicit_config: Path | None
 ) -> tuple[TopdownConfig, str | None]:
@@ -98,7 +238,17 @@ def load_effective_config(
         ), f"Config file not found: {explicit_config}"
     config_path = explicit_config if explicit_config is not None else find_config_path(start)
     if config_path is None:
-        return load_config_from_toml(None, Path.cwd().resolve().as_posix())
+        return _cwd_default()
+    return _read_config(config_path)
+
+
+# [L3] Built-In Defaults Rooted At The CWD, For Files No topdown.toml Governs
+def _cwd_default() -> tuple[TopdownConfig, str | None]:
+    return load_config_from_toml(None, Path.cwd().resolve().as_posix())
+
+
+# [L3] One topdown.toml Parsed Into Its Config; Its Directory Is The Governing Root
+def _read_config(config_path: Path) -> tuple[TopdownConfig, str | None]:
     root_posix = config_path.resolve().parent.as_posix()
     try:
         text = config_path.read_text(encoding="utf-8")
@@ -107,7 +257,7 @@ def load_effective_config(
     return load_config_from_toml(text, root_posix)
 
 
-# [L2] Warn When Targets Resolve To Different topdown.toml Roots (Only The First Path Governs)
+# [L2] Warn On Different topdown.toml Roots (Single-Root Modes Only; Grouped Scans Do Not)
 def _root_warnings(
     raw_paths: Sequence[str], config_root: Path, explicit_config: Path | None
 ) -> tuple[str, ...]:
@@ -139,28 +289,6 @@ def find_config_path(start_dir: Path) -> Path | None:
 def _start_dir_for(first: Path) -> Path:
     resolved = first.resolve()
     return resolved if resolved.is_dir() else resolved.parent
-
-
-# [L3] Apply The --changed Filter When A Ref Was Requested
-def _apply_changed_filter(
-    targets: ScanTargets, first: Path, changed_ref: str | None
-) -> tuple[ScanTargets, str | None]:
-    if changed_ref is None:
-        return targets, None
-    changed, error = resolve_changed_paths(first.resolve(), changed_ref)
-    if error is not None or changed is None:
-        return targets, error or "Failed to resolve git changed paths."
-    return filter_targets_to_changed(targets, changed), None
-
-
-# [L1] Read One File Once And Build Its ParsedFile
-def _parse_file(path: Path, config_root: Path, facts: Mapping[str, GrammarFacts]) -> ParsedFile:
-    rel_posix = relative_posix(path, config_root)
-    source = _read_source(path)
-    if source is None:
-        abs_path = str(path.resolve())
-        return ParsedFile(rel_posix, abs_path, "", (), (f"{rel_posix}: unreadable source file.",))
-    return build_parsed_file(source, rel_posix, str(path.resolve()), facts)
 
 
 # [L3] Root-Relative POSIX Path; Outside The Root It Is Relative With `..` (Absolute Off-Drive)

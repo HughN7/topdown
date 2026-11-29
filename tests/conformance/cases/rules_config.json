@@ -415,6 +415,85 @@
      ]
     }
    ]
+  },
+  {
+    "id": "check-nested-package-config",
+    "description": "Each file is governed by its nearest topdown.toml: pkg/ keeps LLM-03 on while the root turns it off; finding paths are relative to the governing root and carry it as root.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n[rules]\n\"LLM-03\" = \"off\"\n",
+      "pkg/topdown.toml": "",
+      "pkg/a.py": {
+        "generate": {
+          "header": "def run(data: int) -> int:\n",
+          "line": "    _ = {i}\n",
+          "count": 16,
+          "footer": "    return data\n"
+        }
+      },
+      "b.py": {
+        "generate": {
+          "header": "def run(data: int) -> int:\n",
+          "line": "    _ = {i}\n",
+          "count": 16,
+          "footer": "    return data\n"
+        }
+      }
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [
+          {
+            "path": "a.py",
+            "line": 1,
+            "rule": "LLM-03",
+            "category": "vague-name"
+          }
+        ],
+        "violation_count": 1,
+        "paths_exact": [
+          "a.py"
+        ],
+        "rules_exact": [
+          "LLM-03/vague-name"
+        ],
+        "json": {
+          "violations": [
+            {
+              "path": "a.py",
+              "root": "pkg"
+            }
+          ]
+        }
+      },
+      {
+        "argv": [
+          "."
+        ],
+        "exit_code": 0,
+        "stdout_contains": [
+          "pkg/a.py:1: [LLM-03/vague-name]"
+        ],
+        "stdout_not_contains": [
+          "b.py:1:"
+        ]
+      },
+      {
+        "argv": [
+          "--write-baseline",
+          "base.json",
+          "."
+        ],
+        "exit_code": 2,
+        "stderr_contains": [
+          "--baseline needs a single governing topdown.toml"
+        ]
+      }
+    ]
   }
  ]
 }

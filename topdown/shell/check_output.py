@@ -5,19 +5,32 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
+from typing import NamedTuple
 
 import typer
 
 from topdown.core.ir.parser_loader import SVELTE_GRAMMAR, GrammarInfo, grammar_info
-from topdown.core.models import ParsedFile, Violation, format_rule_label
+from topdown.core.models import CcHotspot, ParsedFile, Violation, format_rule_label
 from topdown.core.report.coverage import CoverageStats, format_coverage_summary
 from topdown.core.report.outline import outline_payload, render_outline_text
+from topdown.core.report.receipt import ReceiptStats, count_waivers
+from topdown.core.report.surface import FileSurface, collect_file_surface
 from topdown.core.report.xray import format_xray_text, xray_payload
+from topdown.core.rules.canon05_flow import collect_cc_hotspots
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.discovery import ScanTargets
 from topdown.shell.grammar_probe import probe_grammar_facts
+from topdown.shell.runner import ScanSession
 
 SYNTAX_ERROR_SCOPE = "syntax-error"
+
+
+class _Row(NamedTuple):
+    """One finding ready to print: its path as shown, its governing root, and the violation."""
+
+    shown: str
+    root: str | None
+    violation: Violation
 
 
 # [L0] Print Violations As Text (stdout) With A Coverage Summary (stderr) Or As A JSON Envelope
@@ -29,18 +42,20 @@ def emit_violations(
     changed_filter: str | None = None,
     baseline_suppressed: int | None = None,
     parsed: Sequence[ParsedFile] = (),
+    roots: Sequence[str] | None = None,
 ) -> None:
+    rows = _ordered_rows(violations, roots)
     if as_json:
         envelope = _envelope(coverage, changed_filter, baseline_suppressed)
-        envelope["violations"] = violation_rows(violations)
+        envelope["violations"] = violation_rows(rows)
         envelope["parse_errors"] = [error for unit in parsed for error in unit.parse_errors]
         envelope["grammars"] = grammar_rows(grammars_for_scan(parsed))
         typer.echo(json.dumps(envelope, indent=2))
         return
-    for entry in violations:
-        label = format_rule_label(entry.rule, entry.category)
-        suffix = " [warn]" if entry.level == "warn" else ""
-        typer.echo(f"{entry.path}:{entry.line}: {label} {entry.message}{suffix}")
+    for row in rows:
+        label = format_rule_label(row.violation.rule, row.violation.category)
+        suffix = " [warn]" if row.violation.level == "warn" else ""
+        typer.echo(f"{row.shown}:{row.violation.line}: {label} {row.violation.message}{suffix}")
     summary = format_coverage_summary(
         coverage,
         violation_count=len(violations),
@@ -48,6 +63,23 @@ def emit_violations(
         baseline_suppressed=baseline_suppressed,
     )
     typer.echo(summary, err=True)
+
+
+# [L2] Findings With Their Printed Path And Root, Ordered By Printed Path Then Line
+def _ordered_rows(violations: Sequence[Violation], roots: Sequence[str] | None) -> list[_Row]:
+    labels: Sequence[str | None] = roots if roots is not None else [None] * len(violations)
+    rows = [
+        _Row(_printed_path(entry.path, label), label, entry)
+        for entry, label in zip(violations, labels, strict=True)
+    ]
+    return sorted(rows, key=lambda row: (row.shown, row.violation.line))
+
+
+# [L3] Path As Printed: Prefixed With Its Governing Root Dir Only When Several Roots Ran
+def _printed_path(path: str, root: str | None) -> str:
+    if root is None or root == ".":
+        return path
+    return f"{root}/{path}"
 
 
 # [L0] Print `--outline` Output (JSON array or text blocks) Plus The Coverage Summary
@@ -86,6 +118,54 @@ def emit_xray(
     if files:
         typer.echo(format_xray_text(files))
     typer.echo(format_coverage_summary(coverage, changed_filter=changed_filter), err=True)
+
+
+# [L0] Receipt Inputs Summed Over Every Scan Group (Files, Waivers, Boundaries, Surfaces, Hotspots)
+def receipt_stats(
+    sessions: Sequence[ScanSession], *, changed_ref: str | None, suppressed: int | None
+) -> ReceiptStats:
+    return ReceiptStats(
+        files_checked=sum(len(session.targets.files) for session in sessions),
+        waivers=sum(count_waivers(session.parsed) for session in sessions),
+        boundaries_enabled=_boundaries_enabled(sessions),
+        pure_dirs_count=sum(len(session.config.boundaries.pure_dirs) for session in sessions),
+        coverage=merge_coverage(
+            [coverage_of(session.targets, session.parsed) for session in sessions]
+        ),
+        changed_filter=changed_ref,
+        surfaces=_surfaces_of(sessions),
+        cc_hotspots=_hotspots_of(sessions),
+        baseline_suppressed=suppressed,
+        parse_errors=tuple(error for session in sessions for error in session.parse_errors),
+    )
+
+
+# [L1] Whether Any Scan Group's Config Turns Boundary Checks On
+def _boundaries_enabled(sessions: Sequence[ScanSession]) -> bool:
+    return any(
+        bool(session.config.boundaries.pure_dirs) or session.config.boundaries.exhaustive_dirs
+        for session in sessions
+    )
+
+
+# [L1] File Surfaces Of Every Scan Group's Parsed Files
+def _surfaces_of(sessions: Sequence[ScanSession]) -> tuple[FileSurface, ...]:
+    return tuple(
+        collect_file_surface(parsed, session.config)
+        for session in sessions
+        for parsed in session.parsed
+    )
+
+
+# [L1] CC Hotspots Of Every Scan Group Whose Complexity Mode Is Not off
+def _hotspots_of(sessions: Sequence[ScanSession]) -> tuple[CcHotspot, ...]:
+    return tuple(
+        spot
+        for session in sessions
+        if session.config.thresholds.complexity_mode != "off"
+        for parsed in session.parsed
+        for spot in collect_cc_hotspots(parsed, session.config)
+    )
 
 
 # [L3] Coverage Counts From The Scan Targets; Files With Parse Errors Count As Partial
@@ -130,21 +210,41 @@ def _languages_of(unit: ParsedFile) -> set[str]:
     return names
 
 
-# [L3] JSON Rows For Violations (Stable Keys)
-def violation_rows(violations: Sequence[Violation]) -> list[dict[str, object]]:
-    return [
-        {
-            "path": entry.path,
-            "line": entry.line,
-            "rule": entry.rule,
-            "category": entry.category,
-            "message": entry.message,
-            "confidence": entry.confidence,
-            "level": entry.level,
-            "symbol": entry.symbol,
-        }
-        for entry in violations
-    ]
+# [L3] Run-Level Coverage: Each Scan Group's CoverageStats Summed Into One
+def merge_coverage(parts: Sequence[CoverageStats]) -> CoverageStats:
+    scopes = dict.fromkeys(scope for part in parts for scope in part.partial_scopes)
+    extensions = {ext for part in parts for ext in part.unsupported_extensions}
+    return CoverageStats(
+        files_checked=sum(part.files_checked for part in parts),
+        files_partial=sum(part.files_partial for part in parts),
+        partial_scopes=tuple(scopes),
+        files_excluded=sum(part.files_excluded for part in parts),
+        files_unsupported=sum(part.files_unsupported for part in parts),
+        unsupported_extensions=tuple(sorted(extensions)),
+    )
+
+
+# [L2] JSON Rows For Violations (Stable Keys); A "root" Key Appears Only In Multi-Root Runs
+def violation_rows(rows: Sequence[_Row]) -> list[dict[str, object]]:
+    return [_violation_row(row) for row in rows]
+
+
+# [L3] One JSON Row: Path Relative To Its Governing Root, Plus That Root When Several Ran
+def _violation_row(row: _Row) -> dict[str, object]:
+    entry = row.violation
+    body: dict[str, object] = {
+        "path": entry.path,
+        "line": entry.line,
+        "rule": entry.rule,
+        "category": entry.category,
+        "message": entry.message,
+        "confidence": entry.confidence,
+        "level": entry.level,
+        "symbol": entry.symbol,
+    }
+    if row.root is not None:
+        body["root"] = row.root
+    return body
 
 
 # [L3] Envelope Header Shared By JSON Modes: backend, coverage, optional filters
