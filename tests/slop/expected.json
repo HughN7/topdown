@@ -1121,5 +1121,207 @@
       "missed": [],
       "why": ""
     }
+  },
+  "go": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.go:11",
+        "core/discounts.go:12"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.go:5",
+        "core/pricing.go:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.go:7",
+        "core/pricing.go:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.go:13",
+        "app/service.go:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/service.go:9",
+        "app/util.go:13",
+        "core/pricing.go:10"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/handlers.go:21",
+        "core/pricing.go:36"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.go:96",
+        "app/service.go:95"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [],
+      "missed": [
+        "app/handlers.go:17",
+        "core/pricing.go:32"
+      ],
+      "why": "Go has no tuple_type node: a multi-value result parses as a parameter_list, so measure_type (which only widens on tuple_type) never sees a wide tuple."
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/pricing.go:11",
+        "core/pricing.go:15"
+      ],
+      "why": "check_type_laundering returns early unless the block is typescript/tsx, so Go type-assertion chains are never examined."
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.go:48",
+        "app/service.go:28"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.go:130",
+        "app/handlers.go:141"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.go:32",
+        "app/service.go:28"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.go:25",
+        "app/service.go:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.go:112",
+        "core/pricing.go:41"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/service.go:24",
+        "app/util.go:9",
+        "core/discounts.go:16"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.go:20",
+        "core/pricing.go:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/util.go:27",
+        "app/util.go:28"
+      ],
+      "missed": [
+        "core/discounts.go:11",
+        "app/handlers.go:121"
+      ],
+      "why": "_go_discards only flags an assignment that blanks every target; `data, _ := f()` keeps a live target and is a short_var_declaration, so the partial discard is never reported."
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.go:89",
+        "app/service.go:5",
+        "core/pricing.go:43"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.go:71",
+        "app/util.go:32"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/service.go:70",
+        "app/service.go:78"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.go:153",
+        "app/service.go:92"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.go:125",
+        "app/service.go:86",
+        "app/util.go:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.go:95",
+        "app/util.go:31"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "core/pricing.go:62"
+      ],
+      "missed": [
+        "core/pricing.go:47"
+      ],
+      "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; CleanRows is the first occurrence (the reference) and is never flagged."
+    }
   }
 }
