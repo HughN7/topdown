@@ -71,7 +71,7 @@ class BandConfigTests(unittest.TestCase):
         bands, _, error = parse_bands({"max_arity": 6, "go": {"max_arity": 3}})
         self.assertIsNone(error)
         self.assertEqual(arity_limit(bands, "python"), 6)
-        self.assertEqual(arity_limit(bands, "c"), 5)
+        self.assertEqual(arity_limit(bands, "c"), 6)
         self.assertEqual(arity_limit(bands, "go"), 3)
 
 
@@ -107,3 +107,21 @@ class LegacyMirrorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExplicitOverrideTests(unittest.TestCase):
+    def test_legacy_key_overrides_builtin_language_bands(self) -> None:
+        config, _ = load_config_from_toml("max_module_code_lines = 300\n", "")
+        self.assertEqual(band_for(config.thresholds.bands, "file_lines", "go"), Band(300, 800))
+
+    def test_universal_table_overrides_builtin_and_language_table_still_wins(self) -> None:
+        text = "[thresholds]\nfile_lines = { target = 300, max = 350 }\n"
+        config, _ = load_config_from_toml(text, "")
+        self.assertEqual(band_for(config.thresholds.bands, "file_lines", "rust"), Band(300, 350))
+        text += "[thresholds.rust]\nfile_lines = { target = 10, max = 20 }\n"
+        config, _ = load_config_from_toml(text, "")
+        self.assertEqual(band_for(config.thresholds.bands, "file_lines", "rust"), Band(10, 20))
+
+    def test_universal_arity_overrides_c_default(self) -> None:
+        config, _ = load_config_from_toml("[thresholds]\nmax_arity = 3\n", "")
+        self.assertEqual(arity_limit(config.thresholds.bands, "c"), 3)
