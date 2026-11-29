@@ -12,7 +12,7 @@ import typer
 from topdown.core.config_overrides import config_for_path
 from topdown.core.ir.parser_loader import SVELTE_GRAMMAR, GrammarInfo, grammar_info
 from topdown.core.models import CcHotspot, ParsedFile, Violation, format_rule_label
-from topdown.core.report.coverage import CoverageStats, format_coverage_summary
+from topdown.core.report.coverage import CoverageStats, FindingCounts, format_coverage_summary
 from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.receipt import ReceiptStats, count_waivers
 from topdown.core.report.surface import FileSurface, collect_file_surface
@@ -63,7 +63,10 @@ def emit_violations(
         typer.echo(f"{row.shown}:{row.violation.line}: {label} {row.violation.message}{suffix}")
     summary = format_coverage_summary(
         coverage,
-        violation_count=len(violations),
+        counts=FindingCounts(
+            sum(1 for entry in violations if entry.level == "block"),
+            sum(1 for entry in violations if entry.level != "block"),
+        ),
         changed_filter=changed_filter,
         baseline_suppressed=baseline_suppressed,
     )

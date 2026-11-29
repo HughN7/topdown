@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
+from tests.unit._oracle import run_cli
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.graph.local_imports import build_local_import_graph
 from topdown.core.graph.plan_builder import (
@@ -18,7 +21,7 @@ from topdown.core.graph.plan_builder import (
 from topdown.core.graph.tarjan import compute_tarjan_sccs
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import CcHotspot, ParsedFile, Violation
-from topdown.core.report.coverage import CoverageStats, format_coverage_summary
+from topdown.core.report.coverage import CoverageStats, FindingCounts, format_coverage_summary
 from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.receipt import ReceiptStats, count_waivers, format_verification_receipt
 from topdown.core.report.refactor_plan_fmt import format_refactor_plan_text
@@ -337,6 +340,33 @@ class TestOutlineXrayReceipt(unittest.TestCase):
             "topdown [tree-sitter]: 1 checked, 0 excluded, 0 unsupported, 2 violations "
             "(changed filter: HEAD); structural-only (behavioral/async paths unverified)",
         )
+
+
+class TestFindingCountsSummary(unittest.TestCase):
+    def test_counts_render_blocking_and_advisory(self) -> None:
+        text = format_coverage_summary(
+            CoverageStats(1, 0, (), 0, 0, ()), counts=FindingCounts(1, 37)
+        )
+        self.assertIn("1 checked, 0 excluded, 0 unsupported, 1 blocking, 37 advisory", text)
+        self.assertNotIn("violations", text)
+
+    def test_counts_take_precedence_over_violation_count(self) -> None:
+        text = format_coverage_summary(
+            CoverageStats(1, 0, (), 0, 0, ()), violation_count=99, counts=FindingCounts(1, 2)
+        )
+        self.assertIn("1 blocking, 2 advisory", text)
+        self.assertNotIn("99", text)
+
+    def test_warn_only_run_is_zero_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+            (root / "src").mkdir()
+            (root / "src" / "a.py").write_text("def f(x):\n    return x\n", encoding="utf-8")
+            proc = run_cli("src/a.py", cwd=root)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertRegex(proc.stderr, r"0 blocking, [1-9]\d* advisory")
+        self.assertNotIn("violations", proc.stderr)
 
 
 if __name__ == "__main__":

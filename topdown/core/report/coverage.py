@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from topdown.core.specs import NOT_STATICALLY_PROVEN
 
@@ -18,6 +19,11 @@ class CoverageStats:
     not_proven: tuple[str, ...] = NOT_STATICALLY_PROVEN
 
 
+class FindingCounts(NamedTuple):
+    blocking: int
+    advisory: int
+
+
 # [L1] One-Line Coverage Summary For Stderr
 def format_coverage_summary(
     coverage: CoverageStats,
@@ -25,16 +31,21 @@ def format_coverage_summary(
     violation_count: int | None = None,
     changed_filter: str | None = None,
     baseline_suppressed: int | None = None,
+    counts: FindingCounts | None = None,
 ) -> str:
     details = format_coverage_details(coverage)
     scope_note = f" (changed filter: {changed_filter})" if changed_filter is not None else ""
-    if violation_count is None:
+    if counts is not None:
+        findings = f"{counts.blocking} blocking, {counts.advisory} advisory"
+    elif violation_count is not None:
+        findings = f"{violation_count} violations"
+    else:
         return f"topdown [tree-sitter]: {details}{scope_note}"
     baseline_note = (
         f", {baseline_suppressed} baseline-suppressed" if baseline_suppressed is not None else ""
     )
     return (
-        f"topdown [tree-sitter]: {details}, {violation_count} violations"
+        f"topdown [tree-sitter]: {details}, {findings}"
         f"{baseline_note}{scope_note}; structural-only (behavioral/async paths unverified)"
     )
 
