@@ -5,6 +5,7 @@ from __future__ import annotations
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.binding_scope import declared_text, is_indirect_binding, type_word
 from topdown.core.roles.byte_buffers import BYTE_BUFFER_NOUNS, is_byte_buffer_type
+from topdown.core.roles.math_names import MATH_NAMES, is_math_scope
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
 from topdown.core.rules.llm03_bindings import (
     collect_bindings,
@@ -52,7 +53,8 @@ def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
             name in VAGUE_NOUNS
             and (_bound_by_role(block, node, name) or vague_scope_exempt(block, prefix, node))
         )
-        if _category_of(name, exempt) == category:
+        math = name in MATH_NAMES and is_math_scope(block.spec.name, node)
+        if _category_of(name, exempt, math) == category:
             hits.append(_violation(block, line_of(node), name=name, category=category))
     return tuple(hits)
 
@@ -79,12 +81,13 @@ def _bound_by_role(block: ParsedBlock, node: TreeSitterNode, name: str) -> bool:
     return is_callback_context(block, node, declared) or value_names_binding(block, node, name)
 
 
-# [L3] Category Of One Name Given Its Vague-Name Exemption (None When Not Flagged)
-def _category_of(name: str, exempt_vague: bool) -> str | None:
+# [L3] Category Of One Name Given Its Vague-Name And Math-Scope Exemptions (None: not flagged).
+# Only the coordinate names x/y/z/w/u/v are math-exempt; loop indexes stay flagged
+def _category_of(name: str, exempt_vague: bool, math_exempt: bool) -> str | None:
     if name in EXEMPT_NAMES:
         return None
     if len(name) == 1:
-        return "single-char"
+        return None if math_exempt else "single-char"
     return "vague-name" if name in VAGUE_NOUNS and not exempt_vague else None
 
 

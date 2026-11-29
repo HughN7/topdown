@@ -56,8 +56,9 @@ class SingleCharFlaggedTests(unittest.TestCase):
         self.assertIn("'i'", found[0].message)
         self.assertEqual([entry.level for entry in found], ["warn"])
 
-    def test_param_x_flagged(self) -> None:
-        self.assertEqual(len(single_char_of(PY_X_PARAM, "sq.py")), 1)
+    def test_param_x_in_numeric_function_is_math_exempt(self) -> None:
+        # `square(x: int)` is math-shaped (its typed parameters are numeric), so U3 exempts x
+        self.assertEqual(single_char_of(PY_X_PARAM, "sq.py"), [])
 
     def test_comparator_a_b_flagged(self) -> None:
         self.assertEqual(len(single_char_of(TS_COMPARATOR, "sort.ts")), 2)

@@ -131,13 +131,16 @@ class TestingScopeTests(unittest.TestCase):
         self.assertFalse(_has(found, "LLM-02", "panic-unwrap"))
 
     def test_rust_test_item_vague_names_exempt(self) -> None:
+        # The #[test] fn is 19 code lines, past the 15-line scope gate, so only the test-item
+        # exemption can clear its `data` (line 2). The plain fn `f` is flagged at line 21.
+        padding = "    let _ = 0;\n" * 16
         source = (
-            "#[test]\nfn t(data: i32) {\n    assert!(data > 0);\n}\n"
-            "fn f(data: i32) -> i32 {\n" + "    let _ = 0;\n" * 16 + "    data\n}\n"
+            "#[test]\nfn t(data: i32) {\n    assert!(data > 0);\n" + padding + "}\n"
+            "fn f(data: i32) -> i32 {\n" + padding + "    data\n}\n"
         )
         found = self._check(source, "src/lib.rs")
         vague = [v.line for v in found if v.rule == "LLM-03" and v.category == "vague-name"]
-        self.assertEqual(vague, [5])
+        self.assertEqual(vague, [21])
 
     def test_rust_test_item_skips_llm07_branching(self) -> None:
         body = "{\n    if cfg!(test) {\n        x();\n    }\n}\n"
