@@ -7,6 +7,7 @@ from pathlib import Path
 
 from topdown.shell.assets import SKILL_NAMES
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, topdown_path_warning
+from topdown.shell.init_toml import TIER_TAG_QUESTION
 from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
 from topdown.shell.setup_support import SetupOptions, detect_harnesses
 
@@ -19,8 +20,10 @@ AGENT_CHOICES: tuple[tuple[str, str], ...] = (
 SKILLS_PROMPT = f"Install Topdown skills ({', '.join(SKILL_NAMES)})?"
 
 
-# [L2] Interactive Prompts For Harness, Scope, Hooks, And Skills
-def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOptions | None:
+# [L2] Interactive Prompts For Harness, Scope, Hooks, Skills, And The Tier-Tag Requirement
+def prompt_interactive_setup(
+    options: SetupOptions, repo_root: Path, *, ask_tiers: bool = True
+) -> SetupOptions | None:
     detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
     agents = ask_checkbox("Select harnesses to configure:", AGENT_CHOICES, defaults=detected)
     if not agents:
@@ -43,6 +46,12 @@ def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOpt
     if _is_cancelled(scope, hooks, skills):
         print("Setup cancelled; no changes made.")
         return None
+    tier_tags = options.tier_tags
+    if ask_tiers and tier_tags is None:
+        tier_tags = ask_confirm(TIER_TAG_QUESTION)
+        if tier_tags is None:
+            print("Setup cancelled; no changes made.")
+            return None
     return replace(
         options,
         target_dir=repo_root,
@@ -50,6 +59,7 @@ def prompt_interactive_setup(options: SetupOptions, repo_root: Path) -> SetupOpt
         agents=agents,
         install_hooks=hooks,
         install_skills=skills,
+        tier_tags=tier_tags,
     )
 
 

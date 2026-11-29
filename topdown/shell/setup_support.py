@@ -37,6 +37,7 @@ class SetupOptions:
     keep_agents_block: bool = False
     remove_config: bool = False
     full_uninstall: bool = False
+    tier_tags: bool | None = None  # None leaves topdown.toml's require_tier_tags alone
 
 
 # [L3] Validate Option Values Before Any Prompt Or Write

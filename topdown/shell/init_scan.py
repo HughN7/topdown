@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+import tomllib
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -49,6 +52,9 @@ SHELL_HINTS = frozenset(
     {"adapters", "adapter", "api", "cli", "shell", "infra", "infrastructure", "io", "server"}
     | {"routes", "handlers", "scripts", "prototypes", "cmd"}
 )
+
+
+WORKSPACE_ITEM = re.compile(r"""^\s*-\s*["']?([^"'\s#]+)["']?\s*(#.*)?$""")
 
 
 @dataclass(frozen=True)
@@ -206,3 +212,116 @@ def normalize_dirs(raw_dirs: Sequence[str]) -> tuple[str, ...]:
     slashed = [part.strip().replace("\\", "/").removesuffix("/**") for part in parts]
     cleaned = [entry.strip("/").removeprefix("./") for entry in slashed]
     return tuple(dict.fromkeys(entry for entry in cleaned if entry))
+
+
+# [L1] Package Dirs Declared By package.json, pnpm-workspace.yaml, Or Cargo.toml (Existing Only)
+def detect_workspace_packages(root_dir: Path) -> tuple[str, ...]:
+    patterns = (
+        *_package_json_globs(root_dir),
+        *_yaml_list_items(_read_text_or_none(root_dir / "pnpm-workspace.yaml"), "packages"),
+        *_cargo_member_globs(root_dir),
+    )
+    return _expand_workspace_globs(root_dir, patterns)
+
+
+# [L2] Globs From package.json "workspaces" (A Plain List, Or An Object With "packages")
+def _package_json_globs(root_dir: Path) -> list[str]:
+    manifest = _parse_json_object(_read_text_or_none(root_dir / "package.json"))
+    workspaces = manifest.get("workspaces")
+    if isinstance(workspaces, dict):
+        workspaces = workspaces.get("packages")
+    return _string_items(workspaces)
+
+
+# [L2] Globs From Cargo.toml [workspace] members
+def _cargo_member_globs(root_dir: Path) -> list[str]:
+    cargo = _parse_toml_object(_read_text_or_none(root_dir / "Cargo.toml"))
+    workspace = cargo.get("workspace")
+    members = workspace.get("members") if isinstance(workspace, dict) else None
+    return _string_items(members)
+
+
+# [L2] Existing Directories Matched By The Workspace Globs (A "!" Pattern Removes Its Matches)
+def _expand_workspace_globs(root_dir: Path, patterns: Sequence[str]) -> tuple[str, ...]:
+    found: set[str] = set()
+    excluded: set[str] = set()
+    for raw in patterns:
+        negated = raw.strip().startswith("!")
+        usable = _usable_glob(raw.strip().removeprefix("!"))
+        if usable is None:
+            continue
+        target = excluded if negated else found
+        target.update(_matching_package_dirs(root_dir, usable))
+    return tuple(sorted(found - excluded))
+
+
+# [L3] Text Of One File, Or None When It Is Missing Or Not UTF-8
+def _read_text_or_none(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+# [L3] Top-Level JSON Object From File Text (Empty When Missing, Malformed, Or Not An Object)
+def _parse_json_object(text: str | None) -> dict[str, object]:
+    if text is None:
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+# [L3] Top-Level TOML Table From File Text (Empty When Missing Or Malformed)
+def _parse_toml_object(text: str | None) -> dict[str, object]:
+    if text is None:
+        return {}
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return {}
+
+
+# [L3] Only The String Entries Of A Parsed List (Anything Else Yields Nothing)
+def _string_items(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+# [L3] Items Of A Block-Style "- glob" List Under One Top-Level Key (Simple pnpm Form)
+def _yaml_list_items(text: str | None, key: str) -> list[str]:
+    if text is None:
+        return []
+    items: list[str] = []
+    in_block = False
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            in_block = line.rstrip() == f"{key}:"
+            continue
+        match = WORKSPACE_ITEM.match(line)
+        if in_block and match:
+            items.append(match.group(1))
+    return items
+
+
+# [L3] Trimmed Glob Relative To The Repo Root, Or None For Absolute Or Parent Paths
+def _usable_glob(pattern: str) -> str | None:
+    cleaned = pattern.strip().rstrip("/")
+    if not cleaned or Path(cleaned).anchor or ".." in cleaned.split("/"):
+        return None
+    return cleaned
+
+
+# [L3] Relative Posix Paths Of The Directories One Glob Matches (Skipped Directory Names Excluded)
+def _matching_package_dirs(root_dir: Path, pattern: str) -> list[str]:
+    dirs: list[str] = []
+    for match in root_dir.glob(pattern):
+        rel_parts = match.relative_to(root_dir).parts
+        if match.is_dir() and not any(is_skipped_dir_name(part) for part in rel_parts):
+            dirs.append("/".join(rel_parts))
+    return dirs

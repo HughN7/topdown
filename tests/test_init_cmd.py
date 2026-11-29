@@ -1001,6 +1001,131 @@ class TestInitLevelProposals(unittest.TestCase):
             self.assertEqual(manifest["scan"]["files"], 1)
 
 
+class TestInitTierTagsAndWorkspace(unittest.TestCase):
+    def test_no_tier_tags_flag_writes_false_and_default_stays_on(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        from topdown.shell import cli
+
+        for flags, expected in ((["--no-tier-tags"], "false"), ([], "true")):
+            with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home:
+                root = Path(repo_tmp)
+                (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+                argv = ["topdown", "init", str(root), "--yes", "--no-hooks", "--home", home, *flags]
+                with mock.patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
+                    self.assertEqual(cli.main_entry(), 0)
+                toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
+                self.assertIn(f"require_tier_tags = {expected}", toml_text)
+
+    def test_propose_settings_asks_tier_question_unless_flag_answers_it(self) -> None:
+        from unittest import mock
+
+        from topdown.shell.init_propose import propose_settings
+        from topdown.shell.init_scan import scan_repo_layout
+        from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
+
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            scan = scan_repo_layout(root)
+            with (
+                mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True) as asked,
+                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+            ):
+                settings = propose_settings(scan, StarterSettings(), force=False)
+            self.assertIn(TIER_TAG_QUESTION, [call.args[0] for call in asked.call_args_list])
+            self.assertTrue(settings.require_tier_tags)
+            with (
+                mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True) as asked,
+                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+            ):
+                flagged = propose_settings(
+                    scan, StarterSettings(require_tier_tags=False), force=False, tier_tags=False
+                )
+            self.assertNotIn(TIER_TAG_QUESTION, [call.args[0] for call in asked.call_args_list])
+            self.assertFalse(flagged.require_tier_tags)
+
+    def test_set_tier_tags_text_turns_off_inserts_table_and_keeps_other_text(self) -> None:
+        from topdown.shell.init_toml import set_tier_tags_text
+
+        self.assertEqual(
+            set_tier_tags_text("", enabled=False), "[thresholds]\nrequire_tier_tags = false\n"
+        )
+        self.assertEqual(
+            set_tier_tags_text(
+                "[thresholds]\nrequire_tier_tags = true\n[rules]\nx = 1\n", enabled=False
+            ),
+            "[thresholds]\nrequire_tier_tags = false\n[rules]\nx = 1\n",
+        )
+        self.assertEqual(
+            set_tier_tags_text("[rules]\nx = 1\n", enabled=False),
+            "[rules]\nx = 1\n\n[thresholds]\nrequire_tier_tags = false\n",
+        )
+        unchanged = "[rules]\nx = 1\n"
+        self.assertEqual(set_tier_tags_text(unchanged, enabled=True), unchanged)
+
+    def test_scopes_bun_workspaces(self) -> None:
+        from topdown.shell.init_scan import detect_workspace_packages
+
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            workspaces = {"packages": ["packages/*", "!packages/skip"]}
+            (root / "package.json").write_text(json.dumps({"workspaces": workspaces}), "utf-8")
+            for name in ("a", "b", "skip"):
+                (root / "packages" / name).mkdir(parents=True)
+            self.assertEqual(detect_workspace_packages(root), ("packages/a", "packages/b"))
+
+    def test_scopes_cargo_members(self) -> None:
+        from topdown.shell.init_scan import detect_workspace_packages
+
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*"]\n', "utf-8")
+            for name in ("core", "cli"):
+                (root / "crates" / name).mkdir(parents=True)
+            self.assertEqual(detect_workspace_packages(root), ("crates/cli", "crates/core"))
+
+    def test_scopes_pnpm_workspace_globs_and_drops_missing_dirs(self) -> None:
+        from topdown.shell.init_scan import detect_workspace_packages
+
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "pnpm-workspace.yaml").write_text(
+                'packages:\n  - "apps/*"\n  - \'libs/core\' # shared\n  - "missing/*"\n', "utf-8"
+            )
+            (root / "apps" / "web").mkdir(parents=True)
+            (root / "libs" / "core").mkdir(parents=True)
+            self.assertEqual(detect_workspace_packages(root), ("apps/web", "libs/core"))
+
+    def test_init_writes_workspace_table_for_detected_packages(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        from topdown.shell import cli
+
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home:
+            root = Path(repo_tmp)
+            (root / "package.json").write_text(
+                json.dumps({"workspaces": ["packages/*"]}), encoding="utf-8"
+            )
+            (root / "packages" / "a").mkdir(parents=True)
+            (root / "packages" / "a" / "mod.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            out = io.StringIO()
+            argv = ["topdown", "init", str(root), "--yes", "--no-hooks", "--home", home]
+            with mock.patch.object(sys, "argv", argv), redirect_stdout(out):
+                self.assertEqual(cli.main_entry(), 0)
+            toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
+            self.assertIn('[workspace]\npackages = ["packages/a"]\ninherit = true\n', toml_text)
+            self.assertIn(
+                "Package configs: add pkg/topdown.toml only where a package differs", out.getvalue()
+            )
+
+
 def _order_violation_source() -> str:
     """Ten callers defined below their callees (CANON-01/order), padded to about one kloc."""
     pairs = "".join(

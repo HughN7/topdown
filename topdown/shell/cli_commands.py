@@ -25,6 +25,7 @@ SCOPES = frozenset({"local", "global"})
 UNINSTALL_SCOPES = frozenset({"local", "global", "all"})
 CONFIG_HELP = "Path to topdown.toml."
 AGENT_HELP = "Harness(es); comma-separated or repeated."
+TIER_TAGS_HELP = "Turn off [L0]-[L3] tier-tag comments (writes require_tier_tags = false)."
 COMMANDS = typer.Typer(add_completion=False)
 
 
@@ -71,6 +72,7 @@ def init_command(
     baseline: bool = typer.Option(
         False, "--baseline", help="Write .topdown-baseline.json for the CI ratchet."
     ),
+    no_tier_tags: bool = typer.Option(False, "--no-tier-tags", help=TIER_TAGS_HELP),
 ) -> None:
     """Create topdown.toml and optionally wire agent harnesses."""
     agents, error = _parse_agents(agent)
@@ -98,6 +100,7 @@ def init_command(
         pure_dirs=tuple(pure_dirs),
         shell_dirs=tuple(shell_dirs),
         baseline=baseline,
+        tier_tags=False if no_tier_tags else None,
     )
     raise typer.Exit(run_init(options))
 
@@ -115,6 +118,7 @@ def setup_command(
     yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
     home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
+    no_tier_tags: bool = typer.Option(False, "--no-tier-tags", help=TIER_TAGS_HELP),
 ) -> None:
     """Install (or with --uninstall remove) harness hooks and skills."""
     allowed = UNINSTALL_SCOPES if uninstall else SCOPES
@@ -130,6 +134,7 @@ def setup_command(
         dry_run=dry_run,
         yes=yes,
         as_json=as_json,
+        tier_tags=False if no_tier_tags else None,
     )
     runner_fn = run_uninstall if uninstall else run_setup
     raise typer.Exit(runner_fn(options))
