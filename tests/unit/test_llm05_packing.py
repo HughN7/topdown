@@ -243,6 +243,35 @@ class BlockOpenerConditionTests(unittest.TestCase):
                 "src/z.zig",
                 "pub fn f(x: i64) void {\n    if (x <= 10) runtime: {\n        h();\n    }\n}\n",
             ),
+        ]
+        for language, path, source in cases:
+            with self.subTest(language=language, source=source):
+                self.assertEqual(packed_lines(source, path), [])
+
+
+class ElseBranchBlockTests(unittest.TestCase):
+    """An else branch's own block on the condition line does not exempt the inline consequence."""
+
+    def test_inline_consequence_before_an_else_block_is_flagged(self) -> None:
+        cases = [
+            (
+                "typescript",
+                "src/t.ts",
+                "function f(flag: boolean): void {\n"
+                "  if (flag) foo(); else {\n    bar();\n  }\n}\n",
+            ),
+            (
+                "javascript",
+                "src/j.js",
+                "function f(flag) {\n  if (flag) foo(); else {\n    bar();\n  }\n}\n",
+            ),
+            ("c", "src/c.c", "void f(int flag) {\n  if (flag) foo(); else {\n    bar();\n  }\n}\n"),
+            (
+                "zig",
+                "src/z.zig",
+                "pub fn f(flag: bool) void {\n"
+                "    if (flag) foo() else {\n        bar();\n    }\n}\n",
+            ),
             (
                 "zig",
                 "src/z.zig",
@@ -252,7 +281,40 @@ class BlockOpenerConditionTests(unittest.TestCase):
         ]
         for language, path, source in cases:
             with self.subTest(language=language, source=source):
+                self.assertEqual(packed_lines(source, path), [2])
+
+    def test_braced_consequence_before_an_else_block_is_not_flagged(self) -> None:
+        cases = [
+            (
+                "typescript",
+                "src/t.ts",
+                "function f(flag: boolean): void {\n"
+                "  if (flag) { foo(); } else {\n    bar();\n  }\n}\n",
+            ),
+            (
+                "javascript",
+                "src/j.js",
+                "function f(flag) {\n  if (flag) { foo(); } else {\n    bar();\n  }\n}\n",
+            ),
+            (
+                "c",
+                "src/c.c",
+                "void f(int flag) {\n  if (flag) { foo(); } else {\n    bar();\n  }\n}\n",
+            ),
+            (
+                "zig",
+                "src/z.zig",
+                "pub fn f(flag: bool) void {\n"
+                "    if (flag) { foo(); } else {\n        bar();\n    }\n}\n",
+            ),
+        ]
+        for language, path, source in cases:
+            with self.subTest(language=language, source=source):
                 self.assertEqual(packed_lines(source, path), [])
+
+    def test_else_if_chain_flags_its_inline_consequence_only(self) -> None:
+        source = "function f(a, b) {\n  if (a) foo(); else if (b) {\n    bar();\n  }\n}\n"
+        self.assertEqual(packed_lines(source, "src/j.js"), [2])
 
     def test_inline_body_on_a_line_that_does_not_open_a_block_still_flags(self) -> None:
         # A literal's `{` (Python dict, Zig `.{`) opens no block, so its inline body still flags.

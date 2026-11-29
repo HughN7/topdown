@@ -19,6 +19,7 @@ from topdown.core.roles.statements import (
     BLOCK_OPENER,
     CONDITIONAL_STATEMENT,
     DECLARATION_STATEMENT,
+    ELSE_BRANCH,
     FORMATTER_INLINE_IF_OK,
     FORMATTER_OPEN_CALL,
     FUNCTION_BODY,
@@ -144,6 +145,7 @@ def _inline_body_lines(
 ) -> list[int]:
     jumps = JUMP_STATEMENT.get(block.spec.name, frozenset())
     captures = PAYLOAD_CAPTURE.get(block.spec.name, frozenset())
+    branches = ELSE_BRANCH.get(block.spec.name, frozenset())
     condition = clause.child_by_field_name("condition")
     if condition is None:
         anchor, bodies = clause.start_point[0] + 1, list(clause.named_children)
@@ -156,6 +158,7 @@ def _inline_body_lines(
         body.start_point[0] + 1
         for body in bodies
         if body.type not in conditionals
+        and body.type not in branches
         and body.type not in captures
         and body.type not in block.spec.comment_nodes
         and body.start_point[0] + 1 == anchor
@@ -175,13 +178,27 @@ def _is_exempt_clause(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -
     single_line = clause.start_point[0] == clause.end_point[0]
     if single_line and block.spec.name in FORMATTER_INLINE_IF_OK:
         return True
+    return _opens_block_on(clause, anchor, block)
+
+
+# [L3] Whether The Clause Opens A Braced Block On The Anchor Line That Runs Past It. The Else
+# Branch Is Searched No Further: Its Block Belongs To The Branch, So It Does Not Exempt The Body
+def _opens_block_on(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -> bool:
     openers = BLOCK_OPENER.get(block.spec.name, frozenset())
-    return any(
-        node.type in openers
-        and node.start_point[0] + 1 == anchor
-        and node.end_point[0] + 1 > anchor
-        for node in _named_nodes(clause)
-    )
+    branches = ELSE_BRANCH.get(block.spec.name, frozenset())
+    stack = list(clause.named_children)
+    while stack:
+        node = stack.pop()
+        if node.type in branches:
+            continue
+        if (
+            node.type in openers
+            and node.start_point[0] + 1 == anchor
+            and node.end_point[0] + 1 > anchor
+        ):
+            return True
+        stack.extend(node.named_children)
+    return False
 
 
 # [L3] A Body That Is Exactly One Jump, Bare Or As The Only Statement Of A Wrapper (Python's block)

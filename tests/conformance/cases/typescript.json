@@ -601,6 +601,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "ts-llm05-inline-consequence-before-else-block-flagged",
+   "description": "LLM-05/line-packing: an inline consequence before an else block on the condition's line still flags; the else block does not exempt it (P10).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/branch.ts": "export function pick(flag: boolean): void {\n  if (flag) emit(1); else {\n    emit(2);\n  }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/branch.ts",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
   }
  ]
 }

@@ -263,10 +263,10 @@
 
   {
    "id": "zig-llm05-block-opener-condition-exempt",
-   "description": "LLM-05/line-packing: a Zig condition line that opens a labeled block or a capture block is not packing.",
+   "description": "LLM-05/line-packing: a Zig condition line that opens a labeled block or a braced capture block is not packing.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/guard.zig": "pub fn run(value: i64) void {\n    if (value <= 10) runtime: {\n        tick();\n    }\n    if (spawn(value)) |thr| thr.detach() else |err| {\n        log(err);\n    }\n}\n"
+    "src/guard.zig": "pub fn run(value: i64) void {\n    if (value <= 10) runtime: {\n        tick();\n    }\n    if (spawn(value)) |thr| {\n        thr.detach();\n    } else |err| {\n        log(err);\n    }\n}\n"
    },
    "steps": [
     {
@@ -281,6 +281,34 @@
    ]
   },
 
+  {
+   "id": "zig-llm05-inline-consequence-before-capture-else-flagged",
+   "description": "LLM-05/line-packing: an inline Zig consequence before a capture else block on the condition's line still flags; the else block does not exempt it (P10).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guard.zig": "pub fn run(value: i64) void {\n    if (spawn(value)) |thr| thr.detach() else |err| {\n        log(err);\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/guard.zig",
+       "line": 2,
+       "rule": "LLM-05",
+       "category": "line-packing"
+      }
+     ],
+     "rules_exact": [
+      "LLM-05/line-packing"
+     ]
+    }
+   ]
+  },
   {
    "id": "zig-llm05-open-call-arguments-exempt",
    "description": "LLM-05/line-packing: a Zig call whose arguments continue on the following lines is zig fmt's form, not packing.",
