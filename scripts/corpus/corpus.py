@@ -198,7 +198,10 @@ def scan_pin(pin: Pin, root: Path) -> PinScan:
     checkout = (root / pin.repo_dir).resolve()
     paths = [checkout / sub for sub in pin.paths]
     extensions = LANGUAGE_EXTENSIONS[pin.language]
-    run = run_topdown(paths)
+    with tempfile.TemporaryDirectory() as scratch:
+        # Topdown reports paths relative to the config's directory, so resolve them in there.
+        config_dir = Path(scratch)
+        run = read_envelope(run_topdown(paths, config_dir), config_dir)
     rows = [
         {**row, "pin": pin.name, "path": Path(str(row["file"])).relative_to(checkout).as_posix()}
         for row in run.rows
@@ -300,59 +303,48 @@ def write_jsonl(target: Path, records: Iterable[Mapping[str, object]]) -> None:
     target.write_text(text, encoding="utf-8")
 
 
-# [L3] Run Topdown's JSON Check On Paths With A Neutral Config; Return Rows And Parse Errors
-def run_topdown(paths: Sequence[Path]) -> TopdownRun:
-    with tempfile.TemporaryDirectory() as scratch:
-        # Topdown reports paths relative to the config's directory, so resolve them in here.
-        config_dir = Path(scratch)
-        (config_dir / "topdown.toml").write_text(NEUTRAL_CONFIG, encoding="utf-8")
-        command = [
-            sys.executable,
-            "-m",
-            "topdown",
-            "check",
-            "--json",
-            "--config",
-            str(config_dir / "topdown.toml"),
-            *map(str, paths),
-        ]
-        env = {**os.environ, "PYTHONPATH": str(TOPDOWN_ROOT)}
-        done = subprocess.run(
-            command,
-            cwd=TOPDOWN_ROOT,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-        if not done.stdout.strip():
-            raise RuntimeError(f"topdown printed no JSON (exit {done.returncode}): {done.stderr}")
-        return read_envelope(done.stdout, config_dir)
-
-
-# [L3] Parse A Topdown Parse-Error Message's Leading Path (`path:line: ...` Or `path: ...`)
-def parse_error_path(message: str) -> str:
-    match = PARSE_ERROR_PATH.match(message)
-    if match is None:
-        raise RuntimeError(f"unrecognised Topdown parse-error message: {message!r}")
-    return match.group("path")
+# [L3] Run Topdown's JSON Check On Paths With A Neutral Config In config_dir; Return Its stdout
+def run_topdown(paths: Sequence[Path], config_dir: Path) -> str:
+    (config_dir / "topdown.toml").write_text(NEUTRAL_CONFIG, encoding="utf-8")
+    command = [
+        sys.executable,
+        "-m",
+        "topdown",
+        "check",
+        "--json",
+        "--config",
+        str(config_dir / "topdown.toml"),
+        *map(str, paths),
+    ]
+    env = {**os.environ, "PYTHONPATH": str(TOPDOWN_ROOT)}
+    done = subprocess.run(
+        command,
+        cwd=TOPDOWN_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if not done.stdout.strip():
+        raise RuntimeError(f"topdown printed no JSON (exit {done.returncode}): {done.stderr}")
+    return done.stdout
 
 
 # [L3] Split Topdown's JSON Envelope Into Violation Rows And Unparsed Files (Absolute Paths)
 def read_envelope(stdout: str, base: Path) -> TopdownRun:
     envelope = json.loads(stdout)
     rows = [
-        {**row, "file": absolute_under(base, str(row["path"]))} for row in envelope["violations"]
+        {**row, "file": str((base / str(row["path"])).resolve())} for row in envelope["violations"]
     ]
-    messages = envelope.get("parse_errors", [])
-    unparsed = list(dict.fromkeys(absolute_under(base, parse_error_path(str(m))) for m in messages))
-    return TopdownRun(rows, unparsed)
-
-
-# [L3] Absolute, Resolved Path Of A Path Topdown Reported Relative To The Config Directory
-def absolute_under(base: Path, relative: str) -> str:
-    return str((base / relative).resolve())
+    unparsed: list[str] = []
+    for message in envelope.get("parse_errors", []):
+        # Parse-error text starts with `path:line: ...` or `path: ...`; the path is the group.
+        match = PARSE_ERROR_PATH.match(str(message))
+        if match is None:
+            raise RuntimeError(f"unrecognised Topdown parse-error message: {message!r}")
+        unparsed.append(str((base / match.group("path")).resolve()))
+    return TopdownRun(rows, list(dict.fromkeys(unparsed)))
 
 
 # [L3] Non-Blank Lines, In Thousands, Of Every File Topdown Scans With One Of The Extensions
@@ -408,24 +400,26 @@ def load_pins(path: Path) -> list[Pin]:
     return pins
 
 
-# [L3] Per-Language Ceilings From ceilings.json; A Missing Entry Means The Rule Is Not Gated
+# [L1] Per-Language Ceilings From ceilings.json; A Missing Entry Means The Rule Is Not Gated
 def load_ceilings(path: Path) -> dict[str, dict[str, float]]:
     return validate_ceilings(json.loads(path.read_text(encoding="utf-8")))
 
 
-# [L3] Check ceilings.json Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
+# [L2] Check ceilings.json Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
 def validate_ceilings(raw: object) -> dict[str, dict[str, float]]:
     if not isinstance(raw, dict):
         raise ValueError("ceilings.json must be an object of {language: {rule_key: ceiling}}")
-    ceilings: dict[str, dict[str, float]] = {}
-    for language, limits in raw.items():
-        if not isinstance(limits, dict):
-            raise ValueError(f"ceilings.json: {language!r} must map rule keys to numbers")
-        for rule_key, ceiling in limits.items():
-            if isinstance(ceiling, bool) or not isinstance(ceiling, int | float):
-                raise ValueError(f"ceilings.json: {language}/{rule_key} must be a number")
-        ceilings[language] = {key: float(value) for key, value in limits.items()}
-    return ceilings
+    return {language: _ceiling_limits(language, limits) for language, limits in raw.items()}
+
+
+# [L3] One Language's Rule Keys Mapped To Float Ceilings; A Non-Dict Or Non-Number Is A ValueError
+def _ceiling_limits(language: str, limits: object) -> dict[str, float]:
+    if not isinstance(limits, dict):
+        raise ValueError(f"ceilings.json: {language!r} must map rule keys to numbers")
+    for rule_key, ceiling in limits.items():
+        if isinstance(ceiling, bool) or not isinstance(ceiling, int | float):
+            raise ValueError(f"ceilings.json: {language}/{rule_key} must be a number")
+    return {key: float(value) for key, value in limits.items()}
 
 
 # [L2] Findings Per Kloc For Every Language, As Language -> Rule Key -> Rate
