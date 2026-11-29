@@ -219,6 +219,7 @@ class RuleTableLevelTests(unittest.TestCase):
                 "CANON-03/arity",
                 "CANON-03/escape-bag",
                 "CANON-03/type-laundering",
+                "LLM-06/dead-param",
                 "LLM-06/dead-private",
             },
         )
