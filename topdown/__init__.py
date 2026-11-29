@@ -1,3 +1,3 @@
 """Topdown: tree-sitter architecture checker (pure core plus I/O shell)."""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

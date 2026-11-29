@@ -1,0 +1,195 @@
+# Changelog
+
+## 0.7.0
+
+### Rules
+
+- `CANON-05/recursion` (warn): flags direct and mutually recursive functions; a depth or limit parameter that the recursive path decrements or compares silences it.
+- `CANON-05/complex-comprehension` (warn): flags Python comprehensions with more than one `for`, more than one `if`, a nested comprehension, or an inner conditional; flags Rust, TS, JS and Swift iterator chains of five or more adapter calls.
+- `CANON-05/complexity` (warn above 15): cognitive complexity per function; `else if`, ternaries and labeled jumps add to it.
+- `CANON-05/nested-ternary`: a flat `else` chain holds at most two conditions; a third flags.
+- `CANON-05/nesting-max`: warns at depth 3, blocks at 4; SwiftUI and GPUI builder closures add no nesting.
+- `CANON-05` line-packing: inline bodies flag in all languages, except single-jump guards (`if (x) return;`) and Zig single-line `if`.
+- `CANON-01` bands: function 60 target / 80 max; test function 80 / 150; type 300 / 500 (Rust and Zig 400 / 700); file 400 / 800, warn only; `<module>` over 80 top-level code lines blocks.
+- `CANON-01` categories split into `fn-lines`, `type-lines`, `file-lines` and their `*-target` rows; bare `CANON-01` and `CANON-05` labels are still accepted.
+- `CANON-02/io-call`: flags I/O in pure code, matched on the callee path, one finding per call; Swift `Date()` and `Date.now`, Rust `Instant::now`, `print!`, `dbg!` and `eprintln!` count; dynamic `import` does not.
+- `CANON-03` arity: 4 positional parameters (5 for C); keyword-only Python parameters are not counted.
+- `CANON-03` escape-bag and type-laundering: erasure types (`Any`, `any`, `interface{}`, `void*`, `dyn Any`, `AnyObject`, `object`) flag, including as type arguments; chained `as unknown as` casts in TS and TSX flag.
+- `CANON-07/edit-narration` (warn): flags comments that narrate the edit ("previously", "now").
+- `LLM-01/trampoline` (warn): a function that only forwards to one project function with the same parameters.
+- `LLM-01/single-use-tiny` (warn): one-caller fragments of three code lines or fewer; helpers returning UI elements are exempt (pending user confirmation).
+- `LLM-02/quiet-fallback` (warn): swallowed errors and silent defaults; CLI error exits (non-zero literal, `sys.exit`, `process.exit`, `exit`) are exempt.
+- `LLM-02/default-fallback` (warn): flags only swallowed Results; `try? Task.sleep`, Rust `env::var(..).ok()` and saturating `try_into().unwrap_or(CONST)` are exempt.
+- `LLM-02/discarded-error` (warn): Rust `let _ = fallible();` and `.ok();`, Go `_ = f()` on an error-returning call, Zig `catch {}`; common idioms are exempt.
+- `LLM-02/empty-catch`: catch-all handlers only; specific error types are exempt; an intent comment of three or more words makes a catch non-silent.
+- `LLM-03` vague names (`data`, `item`, `result` and similar): flagged only in scopes past 15 code lines; loop-scoped bindings are exempt.
+- `LLM-03` single-character names: flagged in all languages except `_` and the `self`, `cls` and `this` receivers; `x`, `y`, `z`, `w`, `u` and `v` are allowed only in math-shaped scopes.
+- `LLM-05/gaming-name`: helper-suffixed names flag only one-caller helpers of five lines or fewer.
+- `LLM-06/dead-param` (warn): unused parameters; Rust inline format arguments and Swift conformance declared on the main type count as reads.
+- `LLM-06/dead-private`: Python module-level `_name` is warn only.
+- `LLM-07`: test-branching fires on reads of test environment flags, not on assignments.
+- `LLM-08/duplicate-function` (warn, cross-file, `check` and `stop` only).
+- Test code: test containers (XCTestCase subclasses, `@Suite` types, Rust `#[cfg(test)]` modules) are exempt from the type band; Rust test attributes match any name ending in `test`; `*Test.swift` is no longer a test glob.
+- Generated files are skipped when a generated marker sits in the leading header comment; explicitly named generated files are still checked.
+- `*.docc` documentation bundles are skipped by discovery.
+
+### Hook
+
+- `[hook] block_on`: `new` (default) blocks only findings absent at `HEAD`; `touched` blocks block-level findings in edited units; `all` blocks every finding in the file.
+- `[hook] budget_ms` (default 1500): an overrun prints a "partial check" notice instead of a false clean pass.
+- A syntax error introduced by an edit blocks with exit 2 and `path:line`; one already present at `HEAD` gives a non-blocking notice. A syntax error never reports green.
+- Renamed files resolve their `HEAD` path; a plain `mv` of an untracked file counts as a rename when at least half its unit fingerprints match a deleted file.
+- Deletion-only edits are attributed to the unit that contains the deletion point.
+- Git failures other than "path not in HEAD" report "could not check" rather than "untracked".
+- `topdown setup --agent claude` registers a `Stop` hook running `topdown hook --event stop`, an end-of-turn check that includes cross-file duplicate-function.
+- The stop check scans from the governing config root (or the git root), not from the payload working directory.
+- Non-blocking output is `systemMessage` JSON on exit 0; an internal crash exits 0 with a "Topdown stop check crashed" message.
+- Reinstalling the Stop entry keeps user-added fields such as `timeout`.
+- Events append to the git-ignored `.topdown/events.jsonl`; event and triage logs always end each record on its own line.
+
+### CLI
+
+- `topdown triage [--sample N] [--rule KEY]`: samples findings into `.topdown/triage.jsonl` for `tp`, `fp` or `meh` verdicts.
+- `topdown report [--json]`: aggregates scan, event and triage data into block rate, hook timing, per-rule triage rates and promote or demote thresholds; never recommends promoting a `*-target` row.
+- `topdown rules [--list | --table [--json]]`: prints each rule with its default level.
+- `topdown doctor`: grammar provenance and ABI checks; `--prefetch` downloads grammars; diagnostics never download.
+- `topdown check --changed`: reports only findings new since the ref; `duplicate-function` runs over the full scan set.
+- `topdown check --strict`: promotes warn findings to block, except `*-target` rules.
+- `--changed` with `--write-baseline` is a usage error (exit 2).
+- Exit codes: `0` clean or warn-only; `1` block violations; `2` usage, config, parse or internal errors, including parse errors alongside warn-only findings.
+- Baselines: v2 keys (`path`, `rule`, `category`, `symbol`); v1 baselines still read; moved files are not growth; one baseline spans nested configs; a corrupt baseline blocks the write (exit 2).
+- `topdown init`: proposes rule levels from a brownfield scan; never overwrites an existing `topdown.toml`; `--no-tier-tags` edits that file in place; `--baseline` works in monorepos.
+- `topdown config show <path>`: effective config for one file, with `[[overrides]]` from each layer and their origin.
+
+### Config
+
+- `[rules]` levels accept `block`, `warn`, `off`, `default` or booleans; booleans resolve at lookup, and `config show` echoes the value as written.
+- `[[overrides]]` globs resolve relative to the config that declares them; package overrides append after inherited ones, so later entries win.
+- `[workspace]` inheritance merges per key, with `extend_` list keys; the search stops at the repository root.
+- Legacy spellings (`complexity_mode`, `max_module_code_lines`, `max_nesting_depth`, `max_function_lines`, `max_arity`, `[thresholds] file_lines`) normalize to canonical keys in each layer before merging.
+- Explicit size settings override the built-in per-language bands.
+- `require_tier_tags = false` is honored; the tier-tag rule is excluded from init proposals and governed only by that setting.
+- Setting a bare `RULE` to any level clears its `RULE/*` children, as `disable` does.
+- `[hook]` accepts `block_on`, `budget_ms` and `log`.
+- `config show --json` no longer reports `max_module_code_lines` or `max_module_functions`; it reports bands instead.
+
+### Calibration
+
+- Precision waves against the calibration corpus removed false positives with evidence-based exemptions; heuristics that could silence a block rule on a guess now demote to warn.
+- Imposed signatures are recognized per language: Rust `extern "C"` and `#[no_mangle]`, Swift `@objc` and framework superclass overrides, Go `//go:linkname`, Zig `export fn` and `callconv(.c)`, and same-file Python and TS overrides.
+- Escape-bag and type-laundering skip JavaScript, which has no type annotations.
+- Calibrated limits: arity 4 (C 5), cognitive complexity 15, vague-name gate 15 code lines.
+- A dodge suite of 153 minimal violation and gaming snippets runs per block rule and language.
+- Recall floors per language (`floors.json`); held-out pins for Rust, TypeScript and Swift measure but never gate.
+- The corpus harness is committed as scripts and pinned metadata only; no corpus source enters the repository.
+
+### Docs
+
+- `core/base.md` reworked with checked, partial and taught labels per rule.
+- Language packs aligned with engine behaviour: nesting, arity, generic depth, ternary and default-fallback wording.
+- README and guides synced to the current behaviour.
+- Self-check gate names the cognitive-complexity limit of 15.
+- Tests fail if rule labels in the docs drift from the rule table.
+
+### Rulings
+
+User rulings:
+
+- (user) No single-letter idioms: every single-letter binding flags, including Go receivers and module-scope bindings; only `_`, `self`, `cls` and `this` are exempt; generic type parameters are not bindings.
+- (user) `x`, `y`, `z`, `w` (and `u`, `v`) are exempt only in math-shaped scopes (numeric-typed parameters or bindings, or vector, point or matrix names); loop indexes still flag.
+- (user) Vague-name exemptions cover loop-scoped bindings: for-in variables, iterator closure parameters, Rust `while let`, Go range variables and Zig captures.
+- (user) The vague-name 15-line gate is kept.
+- (user) Recursion is discouraged, not banned: `CANON-05/recursion` warns, its message leads with "rewrite as a loop with an explicit stack or queue", and a depth parameter silences it.
+- (user) Complex comprehensions are discouraged: one `for` and at most one `if`; the message suggests an explicit loop or a named helper.
+- (user) `single-use-tiny` flags only bodies of three code lines or fewer, with one caller and no branch.
+- (user) A flat `else` chain may hold at most two conditions; a third flags with a switch, match or lookup-table suggestion.
+- (user) Early returns and guards are strongly preferred: C one-line jump guards are exempt in all languages, and Swift `guard` adds no cognitive complexity.
+- (user) Topdown never edits source; it reports and explains only.
+- (user) `complexity_mode` maps to the `CANON-05/complexity` level: advisory warns, error blocks, off is silent.
+- (user) Cognitive complexity is a current rule in the docs, not a stale one.
+
+Bands, order and scope:
+
+- `<module>` over 80 top-level code lines blocks, so one-shot scripts over 80 lines now exit 1; flagged for review.
+- Test containers are exempt from the type band entirely, helpers included; a production type with a test-gated member is not exempt.
+- The signature line counts toward the function band only when code follows the opener.
+- A waiver naming a band's max category also covers its target category.
+- Same-name overloads are one order unit; the test-path order exemption applies to method domains only, so free functions in test files are still order-checked.
+- Zig test blocks take the test function band; Swift local computed properties count as nested functions (warn).
+- Nested-function counting includes only named declarations; nested functions are off in C; C `?:` is not nesting; `#[cfg(...)]` platform shims are exempt.
+- Legacy `max_nesting_depth = N` maps to the band max, so it blocks at N+1; explicit user settings override built-in per-language bands.
+
+Arity and escape-bag:
+
+- Swift caller-context defaults (`#file`, `#line`, `#function` and similar) are not counted toward arity.
+- Escape-bag exempts `printf`-style variadics and stdlib-mandated method names (Go `Error`, `String`, `MarshalJSON`; TS `toJSON`; Swift Apple delegate methods).
+- Metatypes (`Any.Type`, `AnyClass`) are not erasure; an `Any` parameter opened in its body (`as?`, `as!`, `Mirror(reflecting:)`, `type(of:)`) demotes to warn; one finding per parameter.
+- Escape-bag targets erasure only: typed dynamic-data sums such as `serde_json::Value` are not escape bags; Rust `dyn Any` parameters are exempt only in `as_any` and `into_any` downcast helpers.
+- `Record<K, unknown>` and index-signature `unknown` stay exempt; `any` as a type argument flags (`Array<any>`, `list[Any]`).
+- `as unknown as T` where `T` is an enclosing type parameter demotes to warn; type-guard functions, `===` and `!==` operands and `typeof` feature checks are exempt; TS feature-detect casts on `globalThis`, `window` and `navigator` are exempt; test files are exempt.
+- Swift bare `Any` and `AnyObject` parameters flag.
+- Python keyword-only parameters do not count toward arity; one arity finding per function.
+
+Imposed signatures and callbacks:
+
+- A function name counts as a callback reference only with real evidence: passed as an argument, or placed in a literal or registration call; bare assignment, member access and shadowed names do not count.
+- A signature family needs three or more same-container siblings with identical parameters, at least one of them callback-referenced.
+- Unresolved supertypes (not declared in the file) demote findings to warn rather than silencing them.
+- A Python override is exempt only if its parameters do not widen the base's; Python protocol dunders are stdlib-mandated.
+- Same-file TS and JS overrides are exempt; Swift conformance declared on the main type uses the protocol's members when the protocol is in the file.
+- Imposed signatures also cover Swift `@objc` methods, framework superclass overrides (`NS*`, `UI*`, `WK*`, `AV*`), Go `//go:linkname`, Zig `export fn` and `callconv(.c)`, Python abstract methods that only raise `NotImplementedError`, and Rust `extern "C"` and `#[no_mangle]` functions.
+- Accepted gap: C prototypes declared only in a header are not seen in single-file mode, so callers above their callees are flagged; a local forward declaration fixes it.
+- Accepted gap: Rust descendant-module references are not resolved in `check` and `stop`, so `dead-private` may miss helpers in those files; resolving them is deferred.
+
+Line packing and cognitive complexity:
+
+- Single-jump guards (`if x: return`, `if (x) break;`, `if (err) return err;`) are not packing in any language; a C macro-invocation statement block is not packing.
+- Zig single-line `if (c) stmt;` is exempt as canonical `zig fmt` output.
+- A block-opener condition line and a payload-capture-only line are not packed bodies; C attribute and macro declarations are not packed statements.
+- `if (flag) foo(); else {` flags; the else block does not exempt the inline consequence.
+- Flat `? :` else-chains are not nested; nesting in a condition or consequence is, reported once per outermost ternary.
+- Cognitive complexity: `ELSE_IF`, `TERNARY` and `LABELED_JUMP` add; Swift `guard`, Rust `?` and Zig `catch` add nothing; branches inside Swift result-builder closures add 1 each; Swift View bodies at 16 to 19 are accepted as warn.
+
+Vague names, bindings and fallbacks:
+
+- A binding named after its type (`handler: http.Handler`, `info: DropInfo`) is exempt; `data` typed as a byte buffer is exempt; `item` bound from a `.item()` call is exempt.
+- Parameters of imposed-signature functions are exempt; signature-only parameters (abstract methods, function types, overload stubs) are not flagged; type parameters such as `T` are exempt.
+- Vague names fire at module and class scope (warn), accepted.
+- Zig `if` and `switch` payload captures stay exempt from vague-name; TS labeled tuple elements (`[start: number, end: number]`) are exempt.
+- Empty-catch: a comment must explain intent (three or more words, not a bare stoplist word such as `ignore`, `todo` or `noop`); `// ignore` still flags.
+- Empty-catch exempts a catch after `assert.fail` or `fail(` or after an expected-throw guard in tests, and cleanup-only try blocks (`rm`, `unlink`, `close`, `removeItem`) as best-effort cleanup.
+- A catch whose body only returns a typed sentinel (`null`, `undefined`, `false`, `nil`, `[]`, `{}`) moves to default-fallback at warn.
+- Default-fallback covers TS, TSX, JS and Python as well as Rust, Swift and Zig; the dropped-entity exemption needs a closure argument in `.update(..)` or `.read_with(..)`.
+- Swift `(try? decode) ?? literal` inside `init(from:)` and `_ = try? await x.value` are exempt; Python sleep-only catches require `CancelledError` (accepted).
+- Discarded-error exemptions: channel sends, metrics recording, wakeup and render nudges, thread naming, stderr print and flush, defer and deinit cleanup, `madvise`, a secondary error while returning a primary, and `rand.Read` with a comment.
+- Quiet-fallback exempts handlers ending in a non-zero integer literal or an exit call; default-fallback exemptions apply inside test items.
+- Format-string inline arguments (`format!("{name}")`) count as reads for dead-param.
+- Trampoline applies only when the callee is a project function called with exactly the same parameters, with no receiver object, and is not builtin or stdlib; the gaming-name rule does not suppress it.
+- Dynamic import (`importlib.import_module`, `__import__`) is not an io-call; import policing stays with `CANON-02/io-import`.
+- Gaming-name: `_impl` is not a gaming suffix; the helper needs one caller and at most five lines; C `rc_is_bit_0_helper` is a true positive by policy.
+- Swift `Date(...)` with arguments is not I/O; `Date()` and `Date.now` are.
+- Edit-narration matches narration leads at word boundaries only.
+- `single-use-tiny` exempts helpers returning UI elements: `some View`, `AnyView`, `some Scene`, `impl IntoElement`, `impl Element`, `AnyElement`, `JSX.Element`, `ReactNode`, `React.ReactElement` (pending user confirmation).
+- Bare `CANON-01` and `CANON-05` labels are kept for back-compatibility (accepted deviation).
+
+Hook, config and discovery:
+
+- A syntax error after an edit blocks when `HEAD` parsed clean or the file is untracked; a `HEAD` that already had parse errors gives a non-blocking partial notice; a budget overrun or unreadable `HEAD` gives "could not fully check", never a silent pass.
+- Symbol leaf names split on `::` and `.`, so Rust module renames and trait-impl renames stay pre-existing.
+- Moving a file is not baseline growth: findings match on symbol, rule and fingerprint before path.
+- Nested package configs may use `--baseline` and `--write-baseline`; the baseline lives at the invocation root and stores paths relative to its own directory; nested configs affect only levels and thresholds.
+- The `[workspace]` search stops at the repository root; a broken ancestor config reports Invalid (accepted); an override band replaces the all-language band (accepted).
+- The setup tier-tag prompt defaults to the current value, so an existing `require_tier_tags = false` defaults to No.
+- `init --yes` on an existing `topdown.toml` never overwrites it, prints "proposals NOT applied" and exits 0.
+- A tier-tag proposal of warn on untagged brownfield code is correct; the tier-tag rule is excluded from other init level proposals.
+- A corrupt baseline blocks the write (exit 2), accepted.
+- A stop-check crash exits 0 with a `systemMessage` rather than blocking the stop; the trade line is always shown.
+- A parse error alongside warn-only findings exits 2.
+- Generated markers must sit in the leading header comment and are read from the first 1 KB; markers inside string literals do not count; JSDoc `*` continuation lines count.
+- `doctor` keeps per-language grammar wheels for the core languages (offline reproducibility) and keeps the parse-time pack fallback, so the first check of a C or Zig file may download.
+- A prefetch failure with a working installed wheel warns, since the grammar still loads.
+
+Corpus:
+
+- Corpus compare fails when a pin parses zero files or a whole-language grammar fails with exit 2.
+- Taste-target rows (`*-target`) are never ceiling-gated.
