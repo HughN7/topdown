@@ -11,7 +11,13 @@ from typing import NamedTuple
 from topdown.core.config import load_config_from_toml
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import propose_settings
-from topdown.shell.init_scan import LANG_PACK_PATHS, RepoScan, normalize_dirs, scan_repo_layout
+from topdown.shell.init_scan import (
+    LANG_PACK_PATHS,
+    RepoScan,
+    normalize_dirs,
+    proposed_levels,
+    scan_repo_layout,
+)
 from topdown.shell.init_toml import (
     StarterSettings,
     apply_starter_toml,
@@ -253,7 +259,7 @@ def validate_init_options(options: InitOptions) -> str | None:
     return f"Directories cannot be both pure and shell: {', '.join(sorted(both))}" if both else None
 
 
-# [L3] Starter Settings From CLI Flags And Scan Hints (Explicit Dir Flags Activate Boundaries)
+# [L1] Starter Settings From CLI Flags And Scan Hints (Explicit Dir Flags Activate Boundaries)
 def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettings:
     return StarterSettings(
         exclude_dirs=scan.suggested_excludes,
@@ -261,7 +267,15 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         shell_dirs=normalize_dirs(options.shell_dirs),
         candidate_pure_dirs=scan.candidate_pure_dirs,
         candidate_shell_dirs=scan.candidate_shell_dirs,
+        rule_levels=accepted_levels(options, scan),
     )
+
+
+# [L2] Proposed Rule Levels Are Written Only When --yes Accepts Them (Other Runs Just Print Them)
+def accepted_levels(options: InitOptions, scan: RepoScan) -> tuple[tuple[str, str], ...]:
+    if not options.yes:
+        return ()
+    return tuple(sorted(proposed_levels(scan).items()))
 
 
 # [L3] AGENTS.md, Or CLAUDE.md When It Is The Only Agent Doc (Unless --agents-file Is Given)

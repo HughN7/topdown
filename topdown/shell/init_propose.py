@@ -1,27 +1,25 @@
-"""Interactive boundary, threshold, and rule-family proposals for `topdown init`."""
+"""Interactive boundary, threshold, and proposed-rule-level confirmations for `topdown init`."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import NamedTuple
 
-from topdown.core.config import KNOWN_RULE_KEYS
-from topdown.shell.init_scan import RepoScan
+from topdown.shell.init_scan import RepoScan, proposed_levels
 from topdown.shell.init_toml import StarterSettings
 from topdown.shell.prompts import ask_checkbox, ask_confirm
 
-RULE_FAMILIES = tuple(sorted(key for key in KNOWN_RULE_KEYS if "/" not in key))
-
 
 class ToggleAnswers(NamedTuple):
-    """Answers to the three yes/no style questions asked after the directory choices."""
+    """Answers to the yes/no questions asked after the directory choices; None means cancelled."""
 
     exhaustive: bool | None
     tiers: bool | None
-    disabled: tuple[str, ...] | None
+    levels: tuple[tuple[str, str], ...] | None
 
 
-# [L0] Interactive Boundary/Threshold/Rule Proposals (Detected Dirs Are Defaults, Never Silent)
+# [L0] Interactive Boundary/Tier/Level Proposals (Detected Dirs Are Defaults, Never Silent)
 def propose_settings(
     scan: RepoScan, settings: StarterSettings, *, force: bool
 ) -> StarterSettings | None:
@@ -31,7 +29,7 @@ def propose_settings(
     shell = _ask_shell_dirs(scan, settings, pure)
     if pure is None or shell is None:
         return None
-    answers = _ask_toggles(has_dirs=bool(pure or shell))
+    answers = _ask_toggles(has_dirs=bool(pure or shell), proposals=proposed_levels(scan))
     if None in answers:
         return None
     return replace(
@@ -40,7 +38,7 @@ def propose_settings(
         shell_dirs=shell,
         exhaustive_dirs=bool(answers.exhaustive),
         require_tier_tags=bool(answers.tiers),
-        disabled_rules=answers.disabled or (),
+        rule_levels=answers.levels or (),
     )
 
 
@@ -70,23 +68,28 @@ def _ask_shell_dirs(
     )
 
 
-# [L2] exhaustive_dirs, Tier-Tag Requirement, And Rule Families To Opt Out Of
-def _ask_toggles(*, has_dirs: bool) -> ToggleAnswers:
+# [L2] exhaustive_dirs, Tier-Tag Requirement, And Acceptance Of The Proposed Rule Levels
+def _ask_toggles(*, has_dirs: bool, proposals: Mapping[str, str]) -> ToggleAnswers:
     exhaustive = (
         ask_confirm("Require every source dir to be mapped (exhaustive_dirs)?")
         if has_dirs
         else True
     )
     tiers = ask_confirm("Require [L0]-[L3] tier tags on every function?")
-    disabled = ask_checkbox("Opt out of any rule families? (default: none)", _rule_choices())
-    return ToggleAnswers(exhaustive, tiers, disabled)
+    levels = _ask_levels(proposals)
+    return ToggleAnswers(exhaustive, tiers, levels)
+
+
+# [L3] One Confirmation For All Proposed Levels (Nothing Proposed Means Nothing Is Asked)
+def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | None:
+    if not proposals:
+        return ()
+    accepted = ask_confirm("Write these proposed rule levels to [rules]?")
+    if accepted is None:
+        return None
+    return tuple(sorted(proposals.items())) if accepted else ()
 
 
 # [L3] (value, label) Choices For Every Detected Source Directory
 def _dir_choices(scan: RepoScan) -> tuple[tuple[str, str], ...]:
     return tuple((name, name) for name in scan.source_dirs)
-
-
-# [L3] Checkbox Choices For Opting Out Of Rule Families
-def _rule_choices() -> tuple[tuple[str, str], ...]:
-    return tuple((rule, rule) for rule in RULE_FAMILIES)

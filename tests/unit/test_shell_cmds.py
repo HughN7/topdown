@@ -322,7 +322,7 @@ class InitTests(unittest.TestCase):
         with temp_repo() as root:
             self._seed_repo(root)
             plan_options = InitOptions(target_dir=root, interactive=True, install_skills=False)
-            picks = [("src/core",), ("src/adapters",), ("LLM-03",)]
+            picks = [("src/core",), ("src/adapters",)]
             confirm = mock.Mock(side_effect=[True, True, None])
             with (
                 mock.patch.object(init_propose, "ask_checkbox", side_effect=picks) as checkbox,
@@ -337,7 +337,7 @@ class InitTests(unittest.TestCase):
             self.assertIsNone(err)
             self.assertEqual(cfg.boundaries.pure_dirs, ("src/core",))
             self.assertEqual(cfg.boundaries.shell_dirs, ("src/adapters",))
-            self.assertEqual(cfg.rules.overrides, {"LLM-03": False})
+            self.assertEqual(cfg.rules.overrides, {})
 
 
 class SetupTests(unittest.TestCase):
