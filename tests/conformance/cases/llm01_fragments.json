@@ -1,0 +1,97 @@
+{
+  "suite": "llm01_fragments",
+  "cases": [
+    {
+      "id": "ts-llm01-trampoline",
+      "description": "LLM-01/trampoline: an exported function whose body only forwards its parameters to one callee is flagged (warn, exit 0).",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/forward.ts": "export function forward(alpha: number, beta: number): number {\n  return impl(alpha, beta);\n}\n\nexport function impl(alpha: number, beta: number): number {\n  return alpha + beta;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/forward.ts",
+              "line": 1,
+              "rule": "LLM-01",
+              "category": "trampoline"
+            }
+          ],
+          "rules_exact": ["LLM-01/trampoline"]
+        }
+      ]
+    },
+    {
+      "id": "ts-llm01-single-use-tiny",
+      "description": "LLM-01/single-use-tiny: a non-exported helper of at most three lines with exactly one caller is flagged; the exported caller is not.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/render.ts": "export function render(value: number): string {\n  const line = formatLine(value);\n  return line.toUpperCase();\n}\n\nfunction formatLine(value: number): string {\n  const text = value.toFixed(2);\n  return text + \"!\";\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/render.ts",
+              "line": 6,
+              "rule": "LLM-01",
+              "category": "single-use-tiny"
+            }
+          ],
+          "rules_exact": ["LLM-01/single-use-tiny"]
+        }
+      ]
+    },
+    {
+      "id": "py-llm01-single-use-tiny",
+      "description": "LLM-01/single-use-tiny: a private Python helper with one caller and a three-line body is flagged; the caller itself is not a trampoline.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/render.py": "def render(value):\n    line = _format_line(value)\n    return line.upper()\n\ndef _format_line(value):\n    text = str(value)\n    return text + '!'\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/render.py",
+              "line": 5,
+              "rule": "LLM-01",
+              "category": "single-use-tiny"
+            }
+          ],
+          "rules_exact": ["LLM-01/single-use-tiny"]
+        }
+      ]
+    },
+    {
+      "id": "py-llm01-helper-gaming-not-double-reported",
+      "description": "A `_helper` with one caller and a body of at most five lines is an LLM-05/gaming-name hit only; LLM-01/single-use-tiny does not also fire.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/build.py": "def build(value):\n    line = _render_helper(value)\n    return line.upper()\n\ndef _render_helper(value):\n    return str(value) + '!'\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "src/build.py",
+              "line": 5,
+              "rule": "LLM-05",
+              "category": "gaming-name"
+            }
+          ],
+          "rules_exact": ["LLM-05/gaming-name"]
+        }
+      ]
+    }
+  ]
+}

@@ -737,7 +737,7 @@
    "description": "CANON-03/escape-bag: a free Swift function whose Any parameter is never opened (only passed to print) still blocks.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Load.swift": "func load(value: Any) {\n    print(value)\n}\n"
+    "src/Load.swift": "func load(value: Any) {\n    print(value, terminator: \"\")\n}\n"
    },
    "steps": [
     {

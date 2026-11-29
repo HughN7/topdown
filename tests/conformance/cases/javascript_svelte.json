@@ -6,7 +6,7 @@
    "description": "Well-formed tiered JS module is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.js": "// [L0] Entry\nexport function entry(count) {\n  return helper(count);\n}\n\n// [L3] Leaf\nfunction helper(count) {\n  return count + 1;\n}\n"
+    "src/clean.js": "// [L0] Entry\nexport function entry(count) {\n  return helper(count) + 1;\n}\n\n// [L3] Leaf\nexport function helper(count) {\n  return count + 1;\n}\n"
    },
    "steps": [
     {
@@ -25,7 +25,7 @@
    "description": "CANON-01 order in JS.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/order.js": "function leaf() {\n  return 1;\n}\n\nexport function caller() {\n  return leaf();\n}\n"
+    "src/order.js": "export function leaf() {\n  return 1;\n}\n\nexport function caller() {\n  return leaf();\n}\n"
    },
    "steps": [
     {
@@ -137,7 +137,7 @@
    "description": "Well-formed tiered Svelte <script> is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Clean.svelte": "<script lang=\"ts\">\n  // [L0] Entry\n  function entry(count: number): number {\n    return helper(count);\n  }\n\n  // [L3] Leaf\n  function helper(count: number): number {\n    return count + 1;\n  }\n</script>\n\n<p>{entry(1)}</p>\n"
+    "src/Clean.svelte": "<script lang=\"ts\">\n  // [L0] Entry\n  function entry(count: number): number {\n    return helper(count) + 1;\n  }\n\n  // [L3] Leaf\n  export function helper(count: number): number {\n    return count + 1;\n  }\n</script>\n\n<p>{entry(1)}</p>\n"
    },
    "steps": [
     {
@@ -156,7 +156,7 @@
    "description": "CANON-01 order inside a Svelte instance <script>; lines are file-relative.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Order.svelte": "<script lang=\"ts\">\n  function leaf(): number {\n    return 1;\n  }\n\n  function caller(): number {\n    return leaf();\n  }\n</script>\n\n<p>{caller()}</p>\n"
+    "src/Order.svelte": "<script lang=\"ts\">\n  export function leaf(): number {\n    return 1;\n  }\n\n  function caller(): number {\n    return leaf();\n  }\n</script>\n\n<p>{caller()}</p>\n"
    },
    "steps": [
     {

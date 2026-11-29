@@ -6,7 +6,7 @@
    "description": "Well-formed tiered Go file is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.go": "package clean\n\n// [L0] Entry\nfunc Entry(count int) int {\n\treturn helper(count)\n}\n\n// [L3] Leaf\nfunc helper(count int) int {\n\treturn count + 1\n}\n"
+    "src/clean.go": "package clean\n\n// [L0] Entry\nfunc Entry(count int) int {\n\treturn Increment(count) + 1\n}\n\n// [L3] Leaf\nfunc Increment(count int) int {\n\treturn count + 1\n}\n"
    },
    "steps": [
     {
@@ -25,7 +25,7 @@
    "description": "CANON-01 order in Go.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/order.go": "package order\n\nfunc leaf() int {\n\treturn 1\n}\n\nfunc caller() int {\n\treturn leaf()\n}\n"
+    "src/order.go": "package order\n\nfunc Leaf() int {\n\treturn 1\n}\n\nfunc caller() int {\n\treturn Leaf()\n}\n"
    },
    "steps": [
     {
@@ -165,7 +165,7 @@
    "description": "Well-formed tiered Swift file is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Clean.swift": "// [L0] Entry\nfunc entry(count: Int) -> Int {\n    return helper(count: count)\n}\n\n// [L3] Leaf\nfunc helper(count: Int) -> Int {\n    return count + 1\n}\n"
+    "src/Clean.swift": "// [L0] Entry\nfunc entry(count: Int) -> Int {\n    return helper(count: count) + 1\n}\n\n// [L3] Leaf\nfunc helper(count: Int) -> Int {\n    return count + 1\n}\n"
    },
    "steps": [
     {
@@ -514,7 +514,7 @@
    "description": "LLM-02/discarded-error: `_ = f()` where f returns error is flagged; a blank assignment of a non-error call is exempt.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "main.go": "package main\n\n// [L0] Entry\nfunc run() {\n\t_ = save()\n\t_ = count()\n}\n\n// [L3] Leaf\nfunc save() error { return nil }\n\n// [L3] Leaf\nfunc count() int { return 1 }\n"
+    "main.go": "package main\n\n// [L0] Entry\nfunc run() {\n\t_ = Save()\n\t_ = Count()\n}\n\n// [L3] Leaf\nfunc Save() error { return nil }\n\n// [L3] Leaf\nfunc Count() int { return 1 }\n"
    },
    "steps": [
     {

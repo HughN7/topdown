@@ -40,7 +40,7 @@
    "description": "Well-formed tiered Rust module is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.rs": "// [L0] Entry\npub fn entry(count: i32) -> i32 {\n    helper(count)\n}\n\n// [L3] Leaf\nfn helper(count: i32) -> i32 {\n    count + 1\n}\n"
+    "src/clean.rs": "// [L0] Entry\npub fn entry(count: i32) -> i32 {\n    helper(count) + 1\n}\n\n// [L3] Leaf\npub fn helper(count: i32) -> i32 {\n    count + 1\n}\n"
    },
    "steps": [
     {
@@ -59,7 +59,7 @@
    "description": "CANON-01 order in Rust.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/order.rs": "fn leaf() -> i32 {\n    1\n}\n\npub fn caller() -> i32 {\n    leaf()\n}\n"
+    "src/order.rs": "pub fn leaf() -> i32 {\n    1\n}\n\npub fn caller() -> i32 {\n    leaf()\n}\n"
    },
    "steps": [
     {
@@ -376,7 +376,7 @@
    "description": "CANON-01: two inherent impl blocks of one type form one ordering domain.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/lib.rs": "pub struct Gauge;\n\nimpl Gauge {\n    fn helper(&self) -> i32 {\n        1\n    }\n}\n\nimpl Gauge {\n    pub fn run(&self) -> i32 {\n        self.helper()\n    }\n}\n"
+    "src/lib.rs": "pub struct Gauge;\n\nimpl Gauge {\n    pub fn helper(&self) -> i32 {\n        1\n    }\n}\n\nimpl Gauge {\n    pub fn run(&self) -> i32 {\n        self.helper()\n    }\n}\n"
    },
    "steps": [
     {

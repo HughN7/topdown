@@ -63,11 +63,14 @@ WAVE7_CATEGORIES = frozenset(
         "CANON-02/io-call",
         "LLM-08/duplicate-function",
         "LLM-02/quiet-fallback",
+        "LLM-01/trampoline",
+        "LLM-01/single-use-tiny",
     }
 )
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
+        "LLM-01",
         "CANON-02",
         "CANON-03",
         "CANON-05",
@@ -121,6 +124,8 @@ WARN_KEYS = frozenset(
         "CANON-05/nested-fn",
         "CANON-05/nesting-depth",
         "CANON-05/recursion",
+        "LLM-01/trampoline",
+        "LLM-01/single-use-tiny",
         "LLM-02/panic-unwrap",
         "LLM-02/default-fallback",
         "LLM-03/vague-name",
