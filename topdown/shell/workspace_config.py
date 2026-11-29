@@ -47,7 +47,10 @@ def workspace_root_for(config_path: Path) -> Path | None:
 
 # [L2] Nearest Directory At Or Above The Start That Holds A .git Entry (None Outside Repositories)
 def _repo_root(start: Path) -> Path | None:
-    return next((folder for folder in (start, *start.parents) if (folder / ".git").exists()), None)
+    for folder in (start, *start.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
 
 
 # [L2] True When A topdown.toml Has A [workspace] Table Not Set To inherit = false

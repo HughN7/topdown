@@ -277,7 +277,9 @@ def scan_summary_text(scan: dict[str, object]) -> str:
 def _dirs_text(dirs: list[object]) -> str:
     shown = ", ".join(map(str, dirs[:TEST_DIRS_SHOWN]))
     extra = len(dirs) - TEST_DIRS_SHOWN
-    return f"{shown} +{extra} more" if extra > 0 else shown
+    if extra <= 0:
+        return shown
+    return f"{shown} +{extra} more"
 
 
 # [L1] Write require_tier_tags Into topdown.toml (Created If Missing); Returns The Status Word
@@ -331,8 +333,9 @@ def _top_level_tier_line(lines: list[str]) -> int | None:
 # [L3] Text Plus A New [thresholds] Table Holding The Given Line (Existing Text Is Kept)
 def _with_thresholds_table(toml_text: str, value_line: str) -> str:
     base = toml_text.rstrip("\n")
-    prefix = f"{base}\n\n" if base else ""
-    return f"{prefix}[thresholds]\n{value_line}\n"
+    if not base:
+        return f"[thresholds]\n{value_line}\n"
+    return f"{base}\n\n[thresholds]\n{value_line}\n"
 
 
 # [L3] Why The Tier-Tag Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted thresholds)
