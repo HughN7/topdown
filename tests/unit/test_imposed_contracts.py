@@ -31,6 +31,17 @@ SWIFT_OTHER_SUPERCLASS = (
     "class Coordinator: BaseCoordinator {\n    func pick(payload: [String: Any]) {}\n}\n"
 )
 SWIFT_PREFIX_LOOKALIKE = "class Mixer: AVoidable {\n    func pick(payload: [String: Any]) {}\n}\n"
+SWIFT_EXTENSION_OF_FRAMEWORK_SUBCLASS = (
+    "final class Cmd: NSScriptCommand {\n}\n"
+    "extension Cmd {\n    static func parse(payload: [String: Any]?) {}\n}\n"
+)
+SWIFT_EXTENSION_OF_OTHER_CLASS = (
+    "final class Cmd: BaseCommand {\n}\n"
+    "extension Cmd {\n    static func parse(payload: [String: Any]?) {}\n}\n"
+)
+SWIFT_EXTENSION_UNRESOLVED = (
+    "extension Cmd {\n    static func parse(payload: [String: Any]?) {}\n}\n"
+)
 GO_LINKNAME_WITH_DOC = (
     "package x\n\n"
     "// transport is documented.\n"
@@ -143,6 +154,14 @@ class SwiftContractTests(unittest.TestCase):
     def test_framework_prefix_needs_an_uppercase_boundary(self) -> None:
         self.assertEqual(lines_of(escape_of(SWIFT_PREFIX_LOOKALIKE, "Mixer.swift")), [2])
 
+    def test_extension_of_same_file_framework_subclass_exempt(self) -> None:
+        # ScriptKeyEventCommand.swift: the class names NSScriptCommand, its extension adds `parse`.
+        self.assertEqual(escape_of(SWIFT_EXTENSION_OF_FRAMEWORK_SUBCLASS, "Cmd.swift"), [])
+
+    def test_extension_of_other_or_unresolved_class_still_flagged(self) -> None:
+        self.assertEqual(lines_of(escape_of(SWIFT_EXTENSION_OF_OTHER_CLASS, "Cmd.swift")), [4])
+        self.assertEqual(lines_of(escape_of(SWIFT_EXTENSION_UNRESOLVED, "Cmd.swift")), [2])
+
 
 class GoLinknameTests(unittest.TestCase):
     def test_linkname_directive_above_doc_comment_exempt_and_plain_comment_flagged(self) -> None:
@@ -180,6 +199,54 @@ class PythonContractTests(unittest.TestCase):
 
     def test_free_function_that_raises_not_implemented_still_flagged(self) -> None:
         self.assertEqual(lines_of(escape_of(PY_FREE_STUB, "load.py")), [2])
+
+
+ZIG_FAMILY_OF_THREE = (
+    "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
+    "pub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
+    "pub fn drawC(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
+)
+ZIG_FAMILY_OF_TWO = ZIG_FAMILY_OF_THREE.splitlines(keepends=True)[1:]
+ZIG_FAMILY_RENAMED_PARAM = (
+    "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
+    "pub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
+    "pub fn drawC(code: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {}\n"
+)
+PY_FAMILY_WITH_OUTLIER = (
+    "from typing import Any\n"
+    "def handle_a(first: Any, second: str) -> None:\n"
+    "    return None\n"
+    "def handle_b(first: Any, second: str) -> None:\n"
+    "    return None\n"
+    "def handle_c(first: Any, second: str) -> None:\n"
+    "    return None\n"
+    "def handle_d(first: Any) -> None:\n"
+    "    return None\n"
+)
+PY_FAMILY_OF_TWO = (
+    "from typing import Any\n"
+    "def handle_a(first: Any, second: str) -> None:\n"
+    "    return None\n"
+    "def handle_b(first: Any, second: str) -> None:\n"
+    "    return None\n"
+)
+
+
+class SignatureFamilyTests(unittest.TestCase):
+    def test_three_functions_sharing_a_parameter_list_are_a_table_and_exempt(self) -> None:
+        self.assertEqual(arity_of(ZIG_FAMILY_OF_THREE, "draw.zig"), [])
+
+    def test_two_functions_sharing_a_parameter_list_still_count(self) -> None:
+        self.assertEqual(lines_of(arity_of("".join(ZIG_FAMILY_OF_TWO), "draw.zig")), [1, 2])
+
+    def test_same_types_with_one_renamed_parameter_are_not_a_family(self) -> None:
+        self.assertEqual(lines_of(arity_of(ZIG_FAMILY_RENAMED_PARAM, "draw.zig")), [1, 2, 3])
+
+    def test_family_members_exempt_and_the_outlier_still_flagged(self) -> None:
+        self.assertEqual(lines_of(escape_of(PY_FAMILY_WITH_OUTLIER, "handlers.py")), [8])
+
+    def test_two_python_functions_sharing_a_list_still_flag_their_any(self) -> None:
+        self.assertEqual(lines_of(escape_of(PY_FAMILY_OF_TWO, "handlers.py")), [2, 4])
 
 
 if __name__ == "__main__":

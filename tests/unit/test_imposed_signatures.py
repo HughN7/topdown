@@ -98,7 +98,8 @@ SWIFT_INHERITED_PROTOCOL = (
     "extension Shape: Drawable {\n"
     "    func load(payload: [String: Any]) {}\n"
     "    func draw(payload: [String: Any]) {}\n"
-    "    func extra(payload: [String: Any]) {}\n"
+    # Distinct list: three identical-list functions in one file would be a SIGNATURE_FAMILY (S3).
+    "    func extra(payload: [String: Any], count: Int) {}\n"
     "}\n"
 )
 SWIFT_UNRESOLVED_PARENT = (

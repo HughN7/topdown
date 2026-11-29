@@ -61,11 +61,32 @@ def _attribute_name(block: ParsedBlock, attr: TreeSitterNode) -> str:
     return node_text(block.source_bytes, attr).lstrip("@").split("(", 1)[0].strip()
 
 
-# [L1] Method Of A Swift Class Whose Inheritance Names An Apple Framework Type
+# [L0] Method Of A Swift Class Whose Inheritance Names An Apple Framework Type, Directly Or Through
+# An Extension Of That Class Declared In This File
 def _is_framework_subclass_method(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     container = nearest_ancestor(fn_node, frozenset({SWIFT_CLASS}))
-    if container is None or _declaration_kind(container) != "class":
+    if container is None:
         return False
+    if _declaration_kind(container) == "extension":
+        return _extends_framework_class(block, container)
+    return _declaration_kind(container) == "class" and _has_framework_inheritance(block, container)
+
+
+# [L1] Whether An Extension Names A Same-File Class Whose Inheritance Names A Framework Type
+def _extends_framework_class(block: ParsedBlock, extension: TreeSitterNode) -> bool:
+    extended = next((kid for kid in extension.named_children if kid.type == "user_type"), None)
+    if extended is None:
+        return False
+    name = node_text(block.source_bytes, extended).rsplit(".", 1)[-1].strip()
+    classes = _declarations_by_name(block.root_node, block.source_bytes, SWIFT_CLASS)
+    return any(
+        _declaration_kind(decl) == "class" and _has_framework_inheritance(block, decl)
+        for decl in classes.get(name, ())
+    )
+
+
+# [L2] Whether A Class Declaration's Inheritance Names An Apple Framework Type
+def _has_framework_inheritance(block: ParsedBlock, container: TreeSitterNode) -> bool:
     return any(
         _names_framework_type(block, spec)
         for spec in container.named_children
@@ -119,7 +140,7 @@ def _overrides_same_file_base(block: ParsedBlock, fn_node: TreeSitterNode) -> bo
     if owner is None:
         return False
     name = extract_node_name(fn_node, block.source_bytes)
-    classes = _python_classes(block.root_node, block.source_bytes)
+    classes = _declarations_by_name(block.root_node, block.source_bytes, PY_CLASS)
     return _inherits_method(block, classes, _base_names(block, owner), name)
 
 
@@ -229,19 +250,19 @@ def _raised_name(block: ParsedBlock, raise_node: TreeSitterNode) -> str | None:
     return node_text(block.source_bytes, raised)
 
 
-# One file's class index is built once: the rules ask for each method in turn.
+# One file's index is built once per node type: the rules ask for each member in turn.
 # Holding the last root node keeps only that tree alive; a new file parses to a new root.
 @functools.lru_cache(maxsize=1)
-# [L2] Class Declarations Of One File Keyed By Name (Same-Named Classes Are All Kept)
-def _python_classes(
-    root_node: TreeSitterNode, source_bytes: bytes
+# [L2] Declarations Of One Node Type In One File Keyed By Name (Same-Named Ones Are All Kept)
+def _declarations_by_name(
+    root_node: TreeSitterNode, source_bytes: bytes, node_type: str
 ) -> dict[str, tuple[TreeSitterNode, ...]]:
     found: dict[str, list[TreeSitterNode]] = {}
     pending = [root_node]
     while pending:
         node = pending.pop()
         pending.extend(node.named_children)
-        name = node.child_by_field_name("name") if node.type == PY_CLASS else None
+        name = node.child_by_field_name("name") if node.type == node_type else None
         if name is not None:
             found.setdefault(node_text(source_bytes, name), []).append(node)
     return {key: tuple(nodes) for key, nodes in found.items()}

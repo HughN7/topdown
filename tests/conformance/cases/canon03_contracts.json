@@ -132,6 +132,41 @@
           "rules_exact": []
         }
       ]
+    },
+    {
+      "id": "canon03-zig-function-table-family-exempt",
+      "description": "CANON-03 SIGNATURE_FAMILY role: three Zig functions in one file sharing a five-parameter list form a function table and are exempt from arity.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/draw.zig": "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawC(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-zig-two-functions-not-a-family-counts",
+      "description": "CANON-03 SIGNATURE_FAMILY role: two Zig functions sharing a five-parameter list are not a table (three is the minimum) and still count against arity.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/draw.zig": "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {"path": "src/draw.zig", "line": 1, "rule": "CANON-03", "category": "arity"},
+            {"path": "src/draw.zig", "line": 5, "rule": "CANON-03", "category": "arity"}
+          ],
+          "rules_exact": ["CANON-03/arity"]
+        }
+      ]
     }
   ]
 }
