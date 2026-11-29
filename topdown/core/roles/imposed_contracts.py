@@ -2,8 +2,8 @@
 
 Each predicate reads one grammar's declaration form; CONTRACT_CHECKS dispatches per language. The
 spellings a predicate matches (framework prefixes, the linkname directive, ABI keywords, stub
-exception names) are data in `lane1.py`. A function matching one of these forms is not the author's
-signature to change, so CANON-03/arity and CANON-03/escape-bag exempt it.
+exception names) are data in `contract_forms.py`. A function matching one of these forms is not the
+author's signature to change, so CANON-03/arity and CANON-03/escape-bag exempt it.
 
 Python is resolved in this file only: a base class imported from another module is not seen, so
 its overrides stay checked (a known gap, the same as a supertype declared in another file).
@@ -18,7 +18,7 @@ from typing import Protocol, cast
 from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
-from topdown.core.roles.lane1 import (
+from topdown.core.roles.contract_forms import (
     GO_LINKNAME_DIRECTIVE,
     PYTHON_STUB_EXCEPTIONS,
     SWIFT_FRAMEWORK_PREFIXES,
@@ -84,7 +84,7 @@ def _extends_framework_class(block: ParsedBlock, extension: TreeSitterNode) -> b
     if extended is None:
         return False
     name = node_text(block.source_bytes, extended).rsplit(".", 1)[-1].strip()
-    classes = _declarations_by_name(block.root_node, block.source_bytes, SWIFT_CLASS)
+    classes = declarations_by_name(block.root_node, block.source_bytes, frozenset({SWIFT_CLASS}))
     return any(
         _declaration_kind(decl) == "class" and _has_framework_inheritance(block, decl)
         for decl in classes.get(name, ())
@@ -146,7 +146,7 @@ def _overrides_same_file_base(block: ParsedBlock, fn_node: TreeSitterNode) -> bo
     if owner is None:
         return False
     name = extract_node_name(fn_node, block.source_bytes)
-    classes = _declarations_by_name(block.root_node, block.source_bytes, PY_CLASS)
+    classes = declarations_by_name(block.root_node, block.source_bytes, frozenset({PY_CLASS}))
     base_counts = _inherited_param_counts(block, classes, _base_names(block, owner), name)
     own = len(parameter_nodes(fn_node))
     return any(own <= count for count in base_counts)
@@ -256,19 +256,20 @@ def _raised_name(block: ParsedBlock, raise_node: TreeSitterNode) -> str | None:
     return node_text(block.source_bytes, raised)
 
 
-# One file's index is built once per node type: the rules ask for each member in turn.
-# Holding the last root node keeps only that tree alive; a new file parses to a new root.
-@functools.lru_cache(maxsize=1)
-# [L2] Declarations Of One Node Type In One File Keyed By Name (Same-Named Ones Are All Kept)
-def _declarations_by_name(
-    root_node: TreeSitterNode, source_bytes: bytes, node_type: str
+# One file's index is built once per declaration-type set: the rules ask for each member in turn,
+# and a Swift file asks for two sets (classes and protocols) in turn. Holding the last two root
+# nodes keeps only the current file's tree alive; a new file parses to a new root.
+@functools.lru_cache(maxsize=2)
+# [L2] Declarations Of The Given Node Types In One File Keyed By Name (Same-Named Ones Are All Kept)
+def declarations_by_name(
+    root_node: TreeSitterNode, source_bytes: bytes, declaration_types: frozenset[str]
 ) -> dict[str, tuple[TreeSitterNode, ...]]:
     found: dict[str, list[TreeSitterNode]] = {}
     pending = [root_node]
     while pending:
         node = pending.pop()
         pending.extend(node.named_children)
-        name = node.child_by_field_name("name") if node.type == node_type else None
+        name = node.child_by_field_name("name") if node.type in declaration_types else None
         if name is not None:
             found.setdefault(node_text(source_bytes, name), []).append(node)
     return {key: tuple(nodes) for key, nodes in found.items()}

@@ -1,7 +1,7 @@
-"""Task 0.27d lane 1 roles: language-specific spellings of the imposed-signature contracts.
+"""Role IMPOSED_SIGNATURE data: language-specific spellings of the contract forms.
 
-Predicates live in `imposed_contracts.py` and `imposed_signatures.py`; the framework prefixes,
-directive spellings, ABI keywords and family size they match are data here.
+Predicates live in `imposed_contracts.py`; the framework prefixes, directive spellings, ABI
+keywords and stub exception names they match are data here.
 """
 
 from __future__ import annotations
@@ -20,6 +20,3 @@ ZIG_EXPORT_KEYWORD = "export"
 ZIG_CALLING_CONVENTION_NODE = "calling_convention"
 # Python: a method whose whole body is `raise <name>` for one of these is an abstract contract.
 PYTHON_STUB_EXCEPTIONS: frozenset[str] = frozenset({"NotImplementedError"})
-# Role SIGNATURE_FAMILY: this many or more functions in one file sharing an identical parameter
-# list are a function table, so the shared signature is the table's, not the author's.
-SIGNATURE_FAMILY_MIN_SIZE = 3

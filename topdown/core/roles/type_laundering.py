@@ -1,14 +1,10 @@
-"""Task 0.27c lane 4 roles: exemption data for call-depth, dead-private and type-laundering.
+"""Role TYPE_LAUNDERING exemptions: a cast whose value is a host object, a type guard or a probe.
 
-Predicates live in the rule modules; the language-specific names they match are data here.
+Predicates live in `canon03_types.py`; the host global names, grammar node types and operator
+spellings they match are data here.
 """
 
 from __future__ import annotations
-
-# Role PACKAGE_PRIVATE_BY_CONVENTION: languages whose leading-underscore module-level names are
-# package-private by convention and may be imported by sibling modules. A single-file scan cannot
-# see those imports, so LLM-06/dead-private skips them until the Phase 3 workspace pass.
-PACKAGE_PRIVATE_BY_CONVENTION: frozenset[str] = frozenset({"python"})
 
 # Role PLATFORM_GLOBAL_ROOT: identifiers naming a host-provided global object. A type cast whose
 # value is reached from one of these is a binding to the host, not an untyped value.
