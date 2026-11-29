@@ -5,8 +5,10 @@ spellings a predicate matches (framework prefixes, the linkname directive, ABI k
 exception names) are data in `contract_forms.py`. A function matching one of these forms is not the
 author's signature to change, so CANON-03/arity and CANON-03/escape-bag exempt it.
 
-Python is resolved in this file only: a base class imported from another module is not seen, so
-its overrides stay checked (a known gap, the same as a supertype declared in another file).
+Rust `extern "C"` and `#[no_mangle]` functions have the C ABI, so their signatures are fixed too.
+Same-file base classes are resolved in this file only (Python, TypeScript, TSX, JavaScript): a base
+class imported from another module is not seen, so its overrides stay checked (a known gap, the
+same as a supertype declared in another file).
 """
 
 from __future__ import annotations
@@ -18,19 +20,26 @@ from typing import Protocol, cast
 from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
+from topdown.core.roles import contract_forms
 from topdown.core.roles.contract_forms import (
     GO_LINKNAME_DIRECTIVE,
     PYTHON_STUB_EXCEPTIONS,
+    RUST_ATTRIBUTE_ITEM,
+    RUST_C_ABI_SPELLINGS,
+    RUST_EXTERN_KEYWORD,
+    RUST_EXTERN_MODIFIER,
+    RUST_FUNCTION_MODIFIERS,
+    RUST_NO_MANGLE_ATTRIBUTES,
     SWIFT_FRAMEWORK_PREFIXES,
     SWIFT_OBJC_ATTRIBUTE,
     ZIG_CALLING_CONVENTION_NODE,
     ZIG_EXPORT_KEYWORD,
+    BaseClassForm,
 )
 from topdown.core.roles.parameters import parameter_nodes
 from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_CLASS = "class_declaration"
-PY_CLASS = "class_definition"
 Check = Callable[[ParsedBlock, TreeSitterNode], bool]
 
 
@@ -140,25 +149,63 @@ def _is_abi_function(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     )
 
 
-# [L0] Python Method Overriding A Same-File Base Method Without Widening Its Parameter List
+# [L1] Rust Function With A C ABI: an `extern` modifier with no ABI string or `"C"`, or a
+# `#[no_mangle]` attribute above it. Either fixes the symbol that C callers bind to.
+def _is_c_abi_rust_function(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return _has_c_extern_modifier(block, fn_node) or _has_no_mangle_attribute(block, fn_node)
+
+
+# [L2] Whether A Rust Function's Modifiers Include An `extern` With The C ABI (Bare Or `"C"`)
+def _has_c_extern_modifier(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return any(
+        _extern_abi(block, modifier) in RUST_C_ABI_SPELLINGS
+        for modifiers in fn_node.named_children
+        if modifiers.type == RUST_FUNCTION_MODIFIERS
+        for modifier in modifiers.named_children
+        if modifier.type == RUST_EXTERN_MODIFIER
+    )
+
+
+# [L3] The ABI Spelling After `extern` In One Extern Modifier: "" for a bare `extern`, `"C"` quoted
+def _extern_abi(block: ParsedBlock, modifier: TreeSitterNode) -> str:
+    return node_text(block.source_bytes, modifier).removeprefix(RUST_EXTERN_KEYWORD).strip()
+
+
+# [L2] Whether A Rust Function Has `#[no_mangle]` Above It, Past Other Attributes And Comments
+def _has_no_mangle_attribute(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    sibling = cast(_SiblingNode, fn_node).prev_named_sibling
+    while sibling is not None and _is_attribute_or_comment(block, sibling):
+        if "".join(node_text(block.source_bytes, sibling).split()) in RUST_NO_MANGLE_ATTRIBUTES:
+            return True
+        sibling = sibling.prev_named_sibling
+    return False
+
+
+# [L3] Whether A Node Is An Outer Attribute Or A Comment (Both Sit Above A Rust Item)
+def _is_attribute_or_comment(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    return node.type == RUST_ATTRIBUTE_ITEM or node.type in block.spec.comment_nodes
+
+
+# [L0] Method Overriding A Same-File Base Method Without Widening Its Parameter List (P4), in
+# Python, TypeScript, TSX and JavaScript. A constructor is never an override (`never_overrides`).
 def _overrides_same_file_base(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    owner = _method_owner(fn_node)
-    if owner is None:
+    form = contract_forms.BASE_CLASS_FORMS.get(block.spec.name)
+    owner = _method_owner(block, fn_node)
+    if form is None or owner is None:
         return False
     name = extract_node_name(fn_node, block.source_bytes)
-    classes = declarations_by_name(block.root_node, block.source_bytes, frozenset({PY_CLASS}))
-    base_counts = _inherited_param_counts(block, classes, _base_names(block, owner), name)
+    if name in form.never_overrides:
+        return False
+    base_counts = _inherited_param_counts(block, form, _base_names(block, form, owner), name)
     own = len(parameter_nodes(fn_node))
     return any(own <= count for count in base_counts)
 
 
 # [L1] Parameter Counts Of Every Same-Named Method On A Same-File Base Or Any Base Behind Them
 def _inherited_param_counts(
-    block: ParsedBlock,
-    classes: dict[str, tuple[TreeSitterNode, ...]],
-    pending: list[str],
-    name: str | None,
+    block: ParsedBlock, form: BaseClassForm, pending: list[str], name: str | None
 ) -> list[int]:
+    classes = declarations_by_name(block.root_node, block.source_bytes, form.class_types)
     counts: list[int] = []
     seen: set[str] = set()
     while pending:
@@ -169,16 +216,16 @@ def _inherited_param_counts(
         for decl in classes.get(base, ()):
             counts.extend(
                 len(parameter_nodes(method))
-                for method in _methods_of(block, decl)
+                for method in _methods_of(block, form, decl)
                 if extract_node_name(method, block.source_bytes) == name
             )
-            pending.extend(_base_names(block, decl))
+            pending.extend(_base_names(block, form, decl))
     return counts
 
 
 # [L1] Python Abstract Method: Its Body Is Only `raise NotImplementedError` (Docstring Allowed)
 def _is_abstract_stub(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    if _method_owner(fn_node) is None:
+    if _method_owner(block, fn_node) is None:
         return False
     statements = _body_statements(block, fn_node)
     if len(statements) != 1 or statements[0].type != "raise_statement":
@@ -186,42 +233,58 @@ def _is_abstract_stub(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return _raised_name(block, statements[0]) in PYTHON_STUB_EXCEPTIONS
 
 
-# [L2] The Class A Python Method Is Defined In (Decorators Skipped); None For A Free Function
-def _method_owner(fn_node: TreeSitterNode) -> TreeSitterNode | None:
+# [L2] The Class A Method Is Defined In (A Wrapper Such As A Decorator Is Skipped); None For A Free
+# Function, Or For A Grammar Without A Same-File Base Form
+def _method_owner(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode | None:
+    form = contract_forms.BASE_CLASS_FORMS.get(block.spec.name)
     holder = fn_node.parent
-    if holder is not None and holder.type == "decorated_definition":
-        holder = holder.parent
-    if holder is None or holder.type != "block" or holder.parent is None:
+    if form is None or holder is None:
         return None
-    return holder.parent if holder.parent.type == PY_CLASS else None
+    if holder.type in form.wrapper_types:
+        holder = holder.parent
+    if holder is None or holder.type not in form.body_types or holder.parent is None:
+        return None
+    return holder.parent if holder.parent.type in form.class_types else None
 
 
-# [L2] Bare Base Names In A Class's Argument List (`Base` yes; `mod.Base` and keywords no)
-def _base_names(block: ParsedBlock, class_node: TreeSitterNode) -> list[str]:
-    arguments = next(
-        (kid for kid in class_node.named_children if kid.type == "argument_list"), None
-    )
-    if arguments is None:
-        return []
+# [L2] Bare Identifier Base Names Of A Class (`Base` yes; `mod.Base`, type arguments, keywords no)
+def _base_names(block: ParsedBlock, form: BaseClassForm, class_node: TreeSitterNode) -> list[str]:
     return [
-        node_text(block.source_bytes, kid)
-        for kid in arguments.named_children
-        if kid.type == "identifier"
+        node_text(block.source_bytes, part)
+        for heritage in class_node.named_children
+        if heritage.type in form.heritage_types
+        for part in _heritage_parts(heritage, form)
+        if part.type == "identifier"
     ]
 
 
-# [L2] Methods Defined Directly In A Class Body (Decorated Ones Included)
-def _methods_of(block: ParsedBlock, class_node: TreeSitterNode) -> list[TreeSitterNode]:
+# [L3] The Parts Of One Heritage Node That Name Bases: its own children, or the children of its
+# clauses when the grammar wraps them (TypeScript `extends_clause`, which leaves `implements` out)
+def _heritage_parts(heritage: TreeSitterNode, form: BaseClassForm) -> list[TreeSitterNode]:
+    if not form.base_clause_types:
+        return list(heritage.named_children)
+    return [
+        part
+        for clause in heritage.named_children
+        if clause.type in form.base_clause_types
+        for part in clause.named_children
+    ]
+
+
+# [L2] Methods Defined Directly In A Class Body (Wrapped Members Such As Decorated Ones Included)
+def _methods_of(
+    block: ParsedBlock, form: BaseClassForm, class_node: TreeSitterNode
+) -> list[TreeSitterNode]:
     body = class_node.child_by_field_name("body")
     if body is None:
         return []
-    functions = [_definition_of(member) for member in body.named_children]
-    return [fn for fn in functions if fn is not None and fn.type == "function_definition"]
+    functions = [_definition_of(member, form) for member in body.named_children]
+    return [fn for fn in functions if fn is not None and fn.type in form.method_types]
 
 
-# [L3] The Definition A Class-Body Statement Wraps (A Decorated Definition Is Unwrapped)
-def _definition_of(member: TreeSitterNode) -> TreeSitterNode | None:
-    if member.type == "decorated_definition":
+# [L3] The Definition A Class-Body Statement Wraps (A Wrapper Such As A Decorator Is Unwrapped)
+def _definition_of(member: TreeSitterNode, form: BaseClassForm) -> TreeSitterNode | None:
+    if member.type in form.wrapper_types:
         return member.child_by_field_name("definition")
     return member
 
@@ -280,7 +343,11 @@ CONTRACT_CHECKS: dict[str, tuple[Check, ...]] = {
     "swift": (_is_objc_method,),
     "go": (_is_linknamed,),
     "zig": (_is_abi_function,),
+    "rust": (_is_c_abi_rust_function,),
     "python": (_overrides_same_file_base, _is_abstract_stub),
+    "typescript": (_overrides_same_file_base,),
+    "tsx": (_overrides_same_file_base,),
+    "javascript": (_overrides_same_file_base,),
 }
 
 
