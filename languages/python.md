@@ -4,7 +4,7 @@
 
 | Rule | Python 3.12+ Idiom |
 |---|---|
-| `CANON-01` | Format first with `ruff format`, then measure the 60–80 line cap. |
+| `CANON-01` | Format first with `ruff format`, then measure the function size: target 60 body lines, 80 is the cap. |
 | `CANON-02` | Keep I/O (`pathlib`, `sqlite3`, `httpx`, `datetime.now`) in `L0` or thin `fetch_*`/`save_*` adapters; keep `L1`/`L2`/`L3` pure. |
 | `CANON-03` / `LLM-04` | Use `@dataclass(frozen=True)` or `TypedDict` at boundaries—never raw `dict[str, Any]`. Model mutually exclusive lifecycle states with `Enum` or `Literal["idle", "loading", "ready", "error"]` unions rather than parallel booleans (`CANON-03/state-candidate`, keeping orthogonal facts separate). Use `*` keyword-only arguments beyond 4 positional params on project-owned APIs (`CANON-03/arity`); keep fixed external callback signatures intact via category-scoped waiver. |
 | `CANON-04` | Prefer `@dataclass(frozen=True)`, `tuple`, and `frozenset` over mutating caller lists/dicts. |
