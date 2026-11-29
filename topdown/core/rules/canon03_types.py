@@ -4,9 +4,26 @@ from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, TypeComplexity, Violation
-from topdown.core.roles.lane4 import GLOBAL_CHAIN_OPERANDS, PLATFORM_GLOBAL_ROOTS
+from topdown.core.roles.lane4 import (
+    FEATURE_PROBE_EQUALITY_OPERATOR,
+    FEATURE_PROBE_LITERALS,
+    FEATURE_PROBE_PASS_THROUGH,
+    FEATURE_PROBE_TYPEOF_OPERATOR,
+    GLOBAL_CHAIN_OPERANDS,
+    IDENTITY_COMPARISON_OPERATORS,
+    PLATFORM_GLOBAL_ROOTS,
+    TYPE_GUARD_RETURN_NODES,
+)
 from topdown.core.rules.canon03_measure import collect_type_nodes, measure_type
-from topdown.core.rules.canon03_walk import block_functions, iter_nodes, line_of, violation_at
+from topdown.core.rules.canon03_walk import (
+    FUNCTION_LIKE,
+    block_functions,
+    code_children,
+    iter_nodes,
+    line_of,
+    text_of,
+    violation_at,
+)
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_path
 from topdown.core.ts_node import TreeSitterNode
@@ -57,7 +74,8 @@ def check_generic_depth(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(found, frozenset())
 
 
-# [L0] CANON-03/type-laundering For `x as unknown as T` And `<T><any>x` Chains (TS/TSX, Not Tests)
+# [L0] CANON-03/type-laundering For `x as unknown as T` And `<T><any>x` Chains (TS/TSX, Not Tests
+# Or Exempt Shapes: Type Guards, Identity Operands, Feature Probes)
 def check_type_laundering(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name not in {"typescript", "tsx"} or is_test_path(block.file_path, config):
         return RuleOutcome((), frozenset())
@@ -70,7 +88,8 @@ def check_type_laundering(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
         if inner is None:
             continue
         hidden.add((inner.start_byte, inner.end_byte))
-        found.append(violation_at(block, line_of(node), LAUNDER_SPEC, message=LAUNDER_MESSAGE))
+        if not _is_exempt_launder(block, node):
+            found.append(violation_at(block, line_of(node), LAUNDER_SPEC, message=LAUNDER_MESSAGE))
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -137,6 +156,118 @@ def _cast_target(cast: TreeSitterNode) -> TreeSitterNode | None:
     if args is None or args.type != "type_arguments" or not args.named_children:
         return None
     return args.named_children[0]
+
+
+# [L1] Whether A Laundering Cast Is A Runtime Type Test, An Identity Operand, Or A Feature Probe
+def _is_exempt_launder(block: ParsedBlock, cast: TreeSitterNode) -> bool:
+    return (
+        _inside_type_guard(cast)
+        or _is_identity_operand(cast)
+        or _is_inline_probe(block, cast)
+        or _is_bound_probe(block, cast)
+    )
+
+
+# [L2] Whether The Nearest Enclosing Function Declares A Type-Predicate Return (`x is T`)
+def _inside_type_guard(cast: TreeSitterNode) -> bool:
+    owner = _enclosing_function(cast)
+    returns = owner.child_by_field_name("return_type") if owner is not None else None
+    return returns is not None and returns.type in TYPE_GUARD_RETURN_NODES
+
+
+# [L2] Whether The Cast, Through Parentheses, Is An Operand Of `===` Or `!==`
+def _is_identity_operand(cast: TreeSitterNode) -> bool:
+    holder = _outermost_parentheses(cast).parent
+    if holder is None or holder.type != "binary_expression":
+        return False
+    return any(child.type in IDENTITY_COMPARISON_OPERATORS for child in holder.children)
+
+
+# [L2] Whether The Cast Sits inside the operand of a `typeof <operand> === 'function'` check
+def _is_inline_probe(block: ParsedBlock, cast: TreeSitterNode) -> bool:
+    return any(
+        operand.start_byte <= cast.start_byte and cast.end_byte <= operand.end_byte
+        for operand in _function_probe_operands(block, block.root_node)
+    )
+
+
+# [L2] Whether The Cast's bound name is probed with `typeof <name> === 'function'` right after
+def _is_bound_probe(block: ParsedBlock, cast: TreeSitterNode) -> bool:
+    declarator = _initialized_declarator(cast)
+    if declarator is None:
+        return False
+    name = declarator.child_by_field_name("name")
+    following = _next_statement(block, declarator.parent)
+    if name is None or name.type != "identifier" or following is None:
+        return False
+    bound = text_of(block, name)
+    return any(
+        operand.type == "identifier" and text_of(block, operand) == bound
+        for operand in _function_probe_operands(block, following)
+    )
+
+
+# [L3] Nearest Ancestor That Is A Function-Like Node, Or None
+def _enclosing_function(node: TreeSitterNode) -> TreeSitterNode | None:
+    current = node.parent
+    while current is not None and current.type not in FUNCTION_LIKE:
+        current = current.parent
+    return current
+
+
+# [L3] The Outermost Parenthesized Wrapper Around A Node (The Node Itself When Not Parenthesized)
+def _outermost_parentheses(node: TreeSitterNode) -> TreeSitterNode:
+    current = node
+    while current.parent is not None and current.parent.type == "parenthesized_expression":
+        current = current.parent
+    return current
+
+
+# [L3] The variable_declarator This Cast Initializes (Through Pass-Through Wrappers), Or None
+def _initialized_declarator(cast: TreeSitterNode) -> TreeSitterNode | None:
+    top = cast
+    while top.parent is not None and top.parent.type in FEATURE_PROBE_PASS_THROUGH:
+        top = top.parent
+    holder = top.parent
+    if holder is None or holder.type != "variable_declarator":
+        return None
+    value = holder.child_by_field_name("value")
+    if value is None or (value.start_byte, value.end_byte) != (top.start_byte, top.end_byte):
+        return None
+    return holder
+
+
+# [L3] The Named Statement After This One In Its Parent (Comments Skipped), Or None
+def _next_statement(block: ParsedBlock, statement: TreeSitterNode | None) -> TreeSitterNode | None:
+    if statement is None or statement.parent is None:
+        return None
+    siblings = code_children(block, statement.parent)
+    for index, sibling in enumerate(siblings[:-1]):
+        if sibling.start_byte == statement.start_byte:
+            return siblings[index + 1]
+    return None
+
+
+# [L3] Argument Of Every `typeof <argument> === 'function'` Check In A Subtree (Either Side)
+def _function_probe_operands(block: ParsedBlock, root: TreeSitterNode) -> list[TreeSitterNode]:
+    comparisons = [
+        node.named_children
+        for node in iter_nodes(root)
+        if node.type == "binary_expression"
+        and FEATURE_PROBE_EQUALITY_OPERATOR in {child.type for child in node.children}
+        and any(
+            side.type == "string" and text_of(block, side) in FEATURE_PROBE_LITERALS
+            for side in node.named_children
+        )
+    ]
+    return [
+        side.named_children[0]
+        for sides in comparisons
+        for side in sides
+        if side.type == "unary_expression"
+        and side.children[0].type == FEATURE_PROBE_TYPEOF_OPERATOR
+        and side.named_children
+    ]
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

@@ -22,3 +22,23 @@ GLOBAL_CHAIN_OPERANDS: dict[str, str | None] = {
     "parenthesized_expression": None,
     "non_null_expression": None,
 }
+
+# Role TYPE_GUARD_RETURN: the grammar node under a function's `return_type` field for `x is T`.
+# A cast inside such a function is the body of a runtime type test, not an untyped value.
+TYPE_GUARD_RETURN_NODES: frozenset[str] = frozenset({"type_predicate_annotation"})
+
+# Role IDENTITY_COMPARISON: equality operators that compare two values by identity or shape of the
+# same reference. A cast that is one operand names the object it is compared with, nothing more.
+IDENTITY_COMPARISON_OPERATORS: frozenset[str] = frozenset({"===", "!=="})
+
+# Role FEATURE_PROBE: `typeof <value> === 'function'` asks whether a host object offers a member.
+# The probed value is the operand of the `typeof` operator, compared with one of these literals.
+FEATURE_PROBE_TYPEOF_OPERATOR = "typeof"
+FEATURE_PROBE_EQUALITY_OPERATOR = "==="
+FEATURE_PROBE_LITERALS: frozenset[str] = frozenset({"'function'", '"function"'})
+
+# Role FEATURE_PROBE_PASS_THROUGH: wrappers whose value is their single value operand, walked from a
+# cast up to the expression that probes it (`typeof (x as T).member`, `const f = (x as T).member`).
+FEATURE_PROBE_PASS_THROUGH: frozenset[str] = frozenset(
+    {"parenthesized_expression", "member_expression", "non_null_expression"}
+)
