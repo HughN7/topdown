@@ -59,6 +59,7 @@ LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
 NEUTRAL_CONFIG = "require_tier_tags = false\n"
 DEFAULT_SEED = 11
 SNIPPET_LIMIT = 200
+HELD_OUT_KEY = "held_out"  # `measure --json` section holding the ungated held-out pins
 # Topdown's parse-error text starts with `path:line: ...` or `path: ...`; the path is the group.
 PARSE_ERROR_PATH = re.compile(r"^(?P<path>.+?)(?::\d+)?: ")
 
@@ -70,6 +71,7 @@ class Pin:
     sha: str
     paths: tuple[str, ...]
     language: str
+    held_out: bool = False
 
     # [L3] Checkout Directory Name Taken From The Repository URL (zed, ghostty, linux...)
     @property
@@ -83,6 +85,7 @@ class PinScan(NamedTuple):
     rows: list[dict[str, object]]
     kloc: float
     unparsed: list[str]  # repo-relative files Topdown only partly parsed; kept in kloc and findings
+    held_out: bool = False  # measured and reported, never gates or feeds ceilings/floors
 
 
 class Measure(NamedTuple):
@@ -136,12 +139,18 @@ def cmd_fetch(arguments: argparse.Namespace) -> int:
 
 # [L0] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
 def cmd_measure(arguments: argparse.Namespace) -> int:
-    totals = totals_by_language(scan_all(load_pins(PINS_PATH), corpus_root()))
-    rates = language_rates(totals)
+    tuning, held_out = split_scans(scan_all(load_pins(PINS_PATH), corpus_root()))
+    main_part, held_part = measured(tuning), measured(held_out)
     if arguments.as_json:
-        print(json.dumps(report_payload(totals, rates), indent=2, sort_keys=True))
-    else:
-        print(format_table(totals, rates))
+        payload = report_payload(*main_part)
+        payload[HELD_OUT_KEY] = report_payload(*held_part)
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+    print(format_table(*main_part))
+    if held_part[0]:
+        print()
+        print(f"{HELD_OUT_KEY} (measured only, never gated):")
+        print(format_table(*held_part))
     return 0
 
 
@@ -158,7 +167,8 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
 
 # [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
-    totals = totals_by_language(scan_all(load_pins(PINS_PATH), corpus_root()))
+    tuning, _held_out = split_scans(scan_all(load_pins(PINS_PATH), corpus_root()))
+    totals = totals_by_language(tuning)
     rates = language_rates(totals)
     breaches = over_ceiling(rates, load_ceilings(CEILINGS_PATH), TASTE_RULES)
     breaches += under_floor(rates, load_floors(FLOORS_PATH), TASTE_RULES)
@@ -227,7 +237,19 @@ def scan_pin(pin: Pin, root: Path) -> PinScan:
             f"{pin.name}: 0 of {total_files} {pin.language} files parsed "
             "(grammar failure?); refusing to report rates measured on nothing"
         )
-    return PinScan(pin.name, pin.language, rows, kloc, unparsed)
+    return PinScan(pin.name, pin.language, rows, kloc, unparsed, pin.held_out)
+
+
+# [L2] Split Scans Into (Tuning, Held-Out); Only Tuning Scans Feed Ceilings, Floors And compare
+def split_scans(scans: Sequence[PinScan]) -> tuple[list[PinScan], list[PinScan]]:
+    tuning = [scan for scan in scans if not scan.held_out]
+    return tuning, [scan for scan in scans if scan.held_out]
+
+
+# [L1] Totals And Per-Kloc Rates For A Group Of Scans
+def measured(scans: Sequence[PinScan]) -> tuple[dict[str, Measure], dict[str, dict[str, float]]]:
+    totals = totals_by_language(scans)
+    return totals, language_rates(totals)
 
 
 # [L2] Sum Findings And Kloc Across Pins That Share A Language (Swift = ghostty, IceCubes, isowords)
@@ -257,24 +279,13 @@ def over_ceiling(
     ceilings: dict[str, dict[str, float]],
     taste: frozenset[str],
 ) -> list[str]:
-    breaches: list[str] = []
-    for language in sorted(measured):
-        limits = ceilings.get(language, {})
-        breaches.extend(_language_breaches(language, measured[language], limits, taste))
-    return breaches
-
-
-# [L3] Breach Lines For One Language: Rate Strictly Above A Listed, Non-Taste Ceiling
-def _language_breaches(
-    language: str,
-    rates: dict[str, float],
-    limits: dict[str, float],
-    taste: frozenset[str],
-) -> list[str]:
     return [
-        f"{language} {rule_key}: {rate:.2f} > ceiling {limits[rule_key]:.2f}"
+        f"{language} {rule_key}: {rate:.2f} > ceiling {ceilings[language][rule_key]:.2f}"
+        for language, rates in sorted(measured.items())
         for rule_key, rate in sorted(rates.items())
-        if rule_key not in taste and rule_key in limits and rate > limits[rule_key]
+        if rule_key not in taste
+        and rule_key in ceilings.get(language, {})
+        and rate > ceilings[language][rule_key]
     ]
 
 
@@ -284,26 +295,12 @@ def under_floor(
     floors: dict[str, dict[str, float]],
     taste: frozenset[str],
 ) -> list[str]:
-    breaches: list[str] = []
-    for language in sorted(floors):
-        rates = measured.get(language)
-        if rates is None:
-            continue  # language not measured in this run (pin removed): nothing to compare
-        breaches.extend(_language_floor_breaches(language, rates, floors[language], taste))
-    return breaches
-
-
-# [L3] Breach Lines For One Language: Rate Strictly Below A Listed, Non-Taste Floor
-def _language_floor_breaches(
-    language: str,
-    rates: dict[str, float],
-    limits: dict[str, float],
-    taste: frozenset[str],
-) -> list[str]:
     return [
-        f"{language} {rule_key}: {rates.get(rule_key, 0.0):.2f} < floor {floor:.2f}"
-        for rule_key, floor in sorted(limits.items())
-        if rule_key not in taste and rates.get(rule_key, 0.0) < floor
+        f"{language} {rule_key}: {measured[language].get(rule_key, 0.0):.2f} < floor {floor:.2f}"
+        for language in sorted(floors)
+        if language in measured  # language not measured in this run (pin removed): skip
+        for rule_key, floor in sorted(floors[language].items())
+        if rule_key not in taste and measured[language].get(rule_key, 0.0) < floor
     ]
 
 
@@ -438,7 +435,14 @@ def corpus_root() -> Path:
 def load_pins(path: Path) -> list[Pin]:
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     pins = [
-        Pin(row["name"], row["url"], row["sha"], tuple(row["paths"]), row["language"])
+        Pin(
+            row["name"],
+            row["url"],
+            row["sha"],
+            tuple(row["paths"]),
+            row["language"],
+            row.get("held_out", False) is True,
+        )
         for row in raw["repo"]
     ]
     unknown = sorted({pin.language for pin in pins} - set(LANGUAGE_EXTENSIONS))

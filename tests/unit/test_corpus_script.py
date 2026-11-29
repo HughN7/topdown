@@ -3,7 +3,10 @@
 No network, no corpus checkout, no subprocess: the harness is loaded by file path.
 """
 
+import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -277,6 +280,56 @@ class HeldOutPinTests(unittest.TestCase):
             pins_file.write_text(entry, encoding="utf-8")
             pins = corpus.load_pins(pins_file)
         self.assertEqual([(pin.name, pin.language) for pin in pins], [("held", "rust")])
+        self.assertTrue(pins[0].held_out)
+
+    def test_load_pins_defaults_held_out_to_false(self):
+        pins = corpus.load_pins(corpus.PINS_PATH)
+        self.assertEqual(
+            sorted(pin.language for pin in pins if pin.held_out), ["rust", "swift", "typescript"]
+        )
+        self.assertTrue(any(not pin.held_out for pin in pins))
+
+
+class HeldOutGatingTests(unittest.TestCase):
+    def scan(self, name, count, *, held_out):
+        rows = [{"rule": "CANON-03", "category": "arity"}] * count
+        return corpus.PinScan(name, "rust", rows, 1.0, [], held_out)
+
+    def test_split_scans_separates_held_out(self):
+        tuning, held = corpus.split_scans(
+            [self.scan("a", 1, held_out=False), self.scan("b", 9, held_out=True)]
+        )
+        self.assertEqual([s.pin_name for s in tuning], ["a"])
+        self.assertEqual([s.pin_name for s in held], ["b"])
+
+    def test_held_out_findings_do_not_move_gated_rates(self):
+        tuning, _ = corpus.split_scans(
+            [self.scan("a", 2, held_out=False), self.scan("b", 50, held_out=True)]
+        )
+        rates = corpus.language_rates(corpus.totals_by_language(tuning))
+        self.assertEqual(rates["rust"]["CANON-03/arity"], 2.0)
+        ceilings = {"rust": {"CANON-03/arity": 2.0}}
+        self.assertEqual(corpus.over_ceiling(rates, ceilings, corpus.TASTE_RULES), [])
+
+    def test_held_out_only_language_is_not_gated_or_floored(self):
+        tuning, held = corpus.split_scans([self.scan("b", 50, held_out=True)])
+        self.assertEqual(corpus.totals_by_language(tuning), {})
+        self.assertIn("rust", corpus.totals_by_language(held))
+        self.assertEqual(corpus.under_floor({}, {"rust": {"CANON-03/arity": 1.0}}, set()), [])
+
+    def test_measure_json_reports_held_out_in_separate_section(self):
+        scans = [self.scan("a", 2, held_out=False), self.scan("b", 5, held_out=True)]
+        with (
+            mock.patch.object(corpus, "load_pins", return_value=[]),
+            mock.patch.object(corpus, "corpus_root", return_value=Path(".")),
+            mock.patch.object(corpus, "scan_all", return_value=scans),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = corpus.cmd_measure(argparse.Namespace(as_json=True))
+        payload = json.loads(out.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["rust"]["findings"], {"CANON-03/arity": 2})
+        self.assertEqual(payload["held_out"]["rust"]["findings"], {"CANON-03/arity": 5})
 
 
 class CeilingsShapeTests(unittest.TestCase):

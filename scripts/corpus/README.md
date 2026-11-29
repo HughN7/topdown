@@ -33,7 +33,7 @@ Each `[[repo]]` table in `pins.toml` has these keys:
 
 A held-out pin is a slice that was never used for tuning. Its findings are measured and judged, but they never feed an exemption: no role mapping, rule exemption or silencing edit may be derived from them. `held_out = true` is the only marker. The field is parsed from `pins.toml`, and `tests/unit/test_corpus_script.py` checks that it parses as a boolean and that one held-out pin exists for each of Rust, Swift and TypeScript.
 
-Held-out pins are not measured separately. `measure` and `compare` sum every pin of a language, so a held-out pin moves that language's rates and can breach its ceiling or floor. Do not raise `ceilings.json` or lower `floors.json` to accommodate a held-out pin's findings; a breach caused by one is a finding to judge, not a limit to move. Separating held-out pins from the aggregates is a follow-up for `corpus.py`.
+Held-out pins are measured but never gate. `compare` and the ceilings and floors derive only from non-held-out (tuning) pins; `measure` prints the held-out pins in a separate section (`held_out` key in `--json`) and never sums them into the tuning rates. Judge their findings; do not move a limit for them.
 
 ## Recall floors
 
