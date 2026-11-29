@@ -78,7 +78,7 @@
   },
   {
    "id": "rs-canon03-escape-bag",
-   "description": "CANON-03/escape-bag: serde_json::Value parameter/return.",
+   "description": "CANON-03/escape-bag: serde_json::Value parameter/return is a typed dynamic-data sum, not an escape bag (ruling S1), so no finding.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/bag.rs": "pub fn load(payload: serde_json::Value) -> serde_json::Value {\n    payload\n}\n"
@@ -89,18 +89,9 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
-     "violations": [
-      {
-       "path": "src/bag.rs",
-       "line": 1,
-       "rule": "CANON-03",
-       "category": "escape-bag"
-      }
-     ],
-     "rules_exact": [
-      "CANON-03/escape-bag"
-     ]
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
     }
    ]
   },

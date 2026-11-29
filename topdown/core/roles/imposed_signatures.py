@@ -4,8 +4,13 @@ Shared by CANON-03/arity and CANON-03/escape-bag, so both rules agree on which s
 author cannot change. Grammar node names appear only in the data tables and the predicates below.
 
 A function is imposed when it carries an override modifier, when its container names a supertype
-(Rust trait impl, Swift extension conformance, TypeScript `implements`), or when its name is used as
-a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`). A conformance imposes only the
+(Rust trait impl, Swift extension conformance, TypeScript `implements`), when its name is used as
+a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`), or when a contract form fixes it
+(Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`, Python
+overrides of a same-file base and `raise NotImplementedError` stubs; see `imposed_contracts.py`),
+or when it is a function-table member (SIGNATURE_FAMILY: at least three functions in this file
+share its parameter list, names and types alike).
+A conformance imposes only the
 member names its supertype declares. Matching is by name, so an overload of a declared name is also
 exempt. A supertype declared in another file cannot be resolved here, so every member of that
 container stays exempt; this is a known gap, not a proof of intent.
@@ -20,10 +25,14 @@ import functools
 from collections.abc import Callable
 from typing import NamedTuple
 
+from topdown.core.ir.c_declarators import c_function_parts
 from topdown.core.ir.nodes import node_text
 from topdown.core.ir.symbols import extract_node_name
+from topdown.core.ir.zig_nodes import zig_parameters
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.callbacks import is_callback_reference
+from topdown.core.roles.imposed_contracts import is_contract_imposed, nearest_ancestor
+from topdown.core.roles.lane1 import SIGNATURE_FAMILY_MIN_SIZE
 from topdown.core.ts_node import TreeSitterNode
 
 SWIFT_OVERRIDE = "override"
@@ -57,6 +66,8 @@ class ImposingContainer(NamedTuple):
 def is_imposed_signature(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if _has_override(block, fn_node) or is_callback_reference(block, fn_node):
         return True
+    if is_contract_imposed(block, fn_node) or is_signature_family(block, fn_node):
+        return True
     imposing = IMPOSING_CONTAINERS.get(block.spec.name)
     if imposing is None:
         return False
@@ -82,12 +93,40 @@ def is_stdlib_mandated(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return extract_node_name(fn_node, block.source_bytes) in mandated.names
 
 
-# [L1] Closest Ancestor Whose Type Is In The Given Set (Impl, Class, Extension Bodies Included)
-def nearest_ancestor(node: TreeSitterNode, node_types: frozenset[str]) -> TreeSitterNode | None:
-    current = node.parent
-    while current is not None and current.type not in node_types:
-        current = current.parent
-    return current
+# [L1] Whether A Function Is A Function-Table Member (Role SIGNATURE_FAMILY): Its Parameter List Is
+# Shared, Names And Types Alike, By At Least SIGNATURE_FAMILY_MIN_SIZE Functions In This File
+def is_signature_family(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    functions = tuple(entry.node for entry in (*block.top_functions, *block.member_functions))
+    sizes = _family_sizes(functions, block.source_bytes)
+    return sizes.get(_parameter_key(block.source_bytes, fn_node), 0) >= SIGNATURE_FAMILY_MIN_SIZE
+
+
+# One file's family sizes are built once per function list: the rules ask for each function in turn.
+# Holding the last tuple keeps only that file's nodes alive; a new file parses to new nodes.
+@functools.lru_cache(maxsize=1)
+# [L2] How Many Of One File's Functions Share Each Parameter List
+def _family_sizes(
+    functions: tuple[TreeSitterNode, ...], source_bytes: bytes
+) -> dict[tuple[str, ...], int]:
+    sizes: dict[tuple[str, ...], int] = {}
+    for fn_node in functions:
+        key = _parameter_key(source_bytes, fn_node)
+        sizes[key] = sizes.get(key, 0) + 1
+    return sizes
+
+
+# [L3] A Function's Parameter List As Whitespace-Free Text, One Entry Per Parameter
+def _parameter_key(source_bytes: bytes, fn_node: TreeSitterNode) -> tuple[str, ...]:
+    container = (
+        fn_node.child_by_field_name("parameters")
+        or c_function_parts(fn_node)[1]
+        or zig_parameters(fn_node)
+    )
+    if container is None:
+        params = [kid for kid in fn_node.named_children if kid.type == "parameter"]
+    else:
+        params = [kid for kid in container.named_children if not kid.type.endswith("comment")]
+    return tuple("".join(node_text(source_bytes, kid).split()) for kid in params)
 
 
 # [L1] Member Carries An `override` Modifier: Swift On Its Modifiers Node, TypeScript As A Child

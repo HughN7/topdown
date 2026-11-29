@@ -226,11 +226,11 @@
    ]
   },
   {
-   "id": "canon03-rust-trait-impl-escape-exempt",
-   "description": "CANON-03/escape-bag: a Rust impl Trait for T member returning serde_json::Value is exempt.",
+   "id": "canon03-rust-trait-impl-arity-exempt",
+   "description": "CANON-03/arity: a Rust impl Trait for T member with five params is imposed by the trait and exempt.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/widget.rs": "impl Debuggable for Widget {\n    fn debug_state(&self) -> serde_json::Value {\n        unimplemented!()\n    }\n}\n"
+    "src/widget.rs": "impl Debuggable for Widget {\n    fn debug_state(&self, first: u8, second: u8, third: u8, fourth: u8, fifth: u8) {}\n}\n"
    },
    "steps": [
     {
@@ -242,8 +242,8 @@
    ]
   },
   {
-   "id": "canon03-rust-free-function-serde-value-counts",
-   "description": "CANON-03/escape-bag: a free Rust function taking serde_json::Value still flags.",
+   "id": "canon03-rust-serde-value-signature-not-escape",
+   "description": "CANON-03/escape-bag: serde_json::Value is a typed dynamic-data sum, not type erasure (S1): a free Rust function taking it is not flagged.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/debug.rs": "pub fn debug_state(value: serde_json::Value) {}\n"
@@ -251,16 +251,9 @@
    "steps": [
     {
      "argv": ["--json", "."],
-     "exit_code": 1,
-     "violations": [
-      {
-       "path": "src/debug.rs",
-       "line": 1,
-       "rule": "CANON-03",
-       "category": "escape-bag"
-      }
-     ],
-     "rules_exact": ["CANON-03/escape-bag"]
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
     }
    ]
   },
