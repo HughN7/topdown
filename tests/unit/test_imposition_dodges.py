@@ -122,9 +122,44 @@ class SignatureFamilyEvidenceTests(unittest.TestCase):
         source = "".join(f"def {name}({SEVEN_PARAMS}):\n    return alpha\n" for name in "abc")
         self.assertEqual(blocking_lines(arity_of(source, "copies.py")), [1, 3, 5])
 
-    def test_three_copies_with_a_table_entry_are_a_table(self) -> None:
+    def test_three_copies_with_a_table_entry_warn(self) -> None:
         source = "".join(f"def fn_{name}({SEVEN_PARAMS}):\n    return alpha\n" for name in "abc")
-        self.assertEqual(arity_of(source + 'TABLE = {"a": fn_a}\n', "table.py"), [])
+        found = arity_of(source + 'TABLE = {"a": fn_a}\n', "table.py")
+        self.assertEqual(warning_lines(found), [1, 3, 5])
+        self.assertEqual(blocking_lines(found), [])
+
+    def test_stub_family_dodge_warns_in_every_language(self) -> None:
+        sevens = {
+            "python": ("mod.py", "def {n}(a, b, c, d, e, f, g):\n    return 0\n", "T = [h2]\n"),
+            "rust": (
+                "mod.rs",
+                "fn {n}(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32) {{}}\n",
+                "fn run() {{\n    register(h2);\n}}\n",
+            ),
+            "typescript": (
+                "mod.ts",
+                "function {n}(a: number, b: number, c: number, d: number, e: number, "
+                "f: number, g: number): void {{}}\n",
+                "export const H = [h2];\n",
+            ),
+            "go": (
+                "mod.go",
+                "func {n}(a, b, c, d, e, f, g int) {{}}\n",
+                "var t = []func(int, int, int, int, int, int, int){{h2}}\n",
+            ),
+            "swift": (
+                "mod.swift",
+                "func {n}(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) {{}}\n",
+                "register(h2)\n",
+            ),
+        }
+        for language, (path, template, tail) in sevens.items():
+            header = "package mod\n\n" if language == "go" else ""
+            body = "".join(template.format(n=name) for name in ("handle", "h2", "h3"))
+            found = arity_of(header + body + tail.replace("{{", "{").replace("}}", "}"), path)
+            with self.subTest(language=language):
+                self.assertEqual(blocking_lines(found), [])
+                self.assertEqual(len(warning_lines(found)), 3)
 
     def test_escape_bag_copies_without_a_table_all_flag(self) -> None:
         source = "from typing import Any\n" + "".join(
