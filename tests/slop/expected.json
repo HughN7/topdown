@@ -1323,5 +1323,159 @@
       ],
       "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; CleanRows is the first occurrence (the reference) and is never flagged."
     }
+  },
+  "c": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.c:6",
+        "core/discounts.c:7",
+        "core/pricing.c:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.c:2",
+        "core/pricing.c:2"
+      ],
+      "missed": [
+        "core/discounts.c:1",
+        "core/pricing.c:1"
+      ],
+      "why": "parse_import_targets matches only quoted include paths (QUOTED_IMPORT_PATTERN), so the angle-bracket system includes <fcntl.h> and <stdio.h> yield no import target; the same headers written as quoted includes fire"
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.c:3",
+        "core/pricing.c:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.c:91",
+        "app/service.c:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.c:124",
+        "app/service.c:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/service.c:44",
+        "app/service.c:47"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.c:102",
+        "app/handlers.c:113"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.c:34",
+        "app/service.c:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.c:95",
+        "app/service.c:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.c:13",
+        "core/pricing.c:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.c:14",
+        "core/pricing.c:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.c:7",
+        "app/handlers.c:8",
+        "core/pricing.c:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/util.c:25",
+        "app/util.c:27"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.c:18",
+        "app/util.c:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/service.c:60",
+        "app/service.c:62"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.c:3",
+        "app/util.c:20"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.c:50",
+        "app/util.c:49"
+      ],
+      "missed": [
+        "core/pricing.c:50"
+      ],
+      "why": "function_skeleton_hash does not alpha-rename C local declarations (init_declarator names), so a copy with renamed locals (build_invoice) hashes differently from build_summary; with the same local names it fires"
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/handlers.c:71",
+        "app/handlers.c:81",
+        "core/pricing.c:38"
+      ],
+      "missed": [],
+      "why": ""
+    }
   }
 }
