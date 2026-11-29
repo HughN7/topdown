@@ -1052,7 +1052,7 @@
   },
   {
    "id": "py-llm06-dead-private",
-   "description": "LLM-06/dead-private (R8): a module-level _name is package-private by convention and exempt until Phase 3.",
+   "description": "LLM-06/dead-private: an unused module-level _name is a warn (review candidate), not a block.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/dead.py": "def _unused() -> int:\n    return 1\n\n\ndef used() -> int:\n    return 2\n"
@@ -1064,8 +1064,11 @@
       "."
      ],
      "exit_code": 0,
-     "violations": [],
-     "rules_exact": []
+     "violations": [
+      {"path": "src/dead.py", "line": 1, "rule": "LLM-06", "category": "dead-private"}
+     ],
+     "json": {"violations": [{"rule": "LLM-06", "category": "dead-private", "level": "warn"}]},
+     "rules_exact": ["LLM-06/dead-private"]
     }
    ]
   },

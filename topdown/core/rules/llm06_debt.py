@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
@@ -55,13 +56,10 @@ def check_unlinked_todos(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
 # [L0] LLM-06/dead-private: Private Top-Level Function Nothing In The Module References
 def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     spec = block.spec
-    # A Python module-level `_name` is package-private by convention and sibling modules may import
-    # it, which one file cannot prove unused. Exempt until the Phase 3 workspace pass restores this.
     # Class-private methods are not candidates here (top_functions only), so they stay unchecked.
     if (
         not block.top_functions
         or spec.name == "go"
-        or spec.name in PACKAGE_PRIVATE_BY_CONVENTION
         or is_test_path(block.file_path, config)
         or declares_child_module_files(block)
     ):
@@ -78,6 +76,7 @@ def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     ]
     names = {entry.name for entry in candidates}
     used = _used_names(block, names)
+    confidence = _confidence(spec.name)
     found = [
         Violation(
             block.file_path,
@@ -86,11 +85,18 @@ def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
             f"Private helper '{entry.name}' appears unused in this module "
             "-> delete it or reference it directly.",
             category="dead-private",
+            confidence=confidence,
         )
         for entry in candidates
         if entry.name not in used
     ]
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L3] Package-Private Languages Yield Review Candidates, Which The Row Demotes To warn
+def _confidence(language: str) -> Literal["structural", "review-candidate"]:
+    # A sibling module may import a module-level `_name`, which one file cannot prove unused.
+    return "review-candidate" if language in PACKAGE_PRIVATE_BY_CONVENTION else "structural"
 
 
 # [L1] Candidate Names Referenced By Calls, Identifiers Outside Their Own Span, Or Siblings
