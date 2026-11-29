@@ -850,5 +850,68 @@ class SwiftDecoderDefaultTests(unittest.TestCase):
         self.assertEqual(_lines(source, "Sources/App/Drain.swift", "default-fallback"), [3, 4])
 
 
+class DiscardedErrorTests(unittest.TestCase):
+    def test_rust_discards_are_flagged_and_non_fallible_ones_exempt(self) -> None:
+        source = (
+            "pub fn run(tx: Sender, text: &str, guard: Guard) {\n"
+            "    let _ = tx.send(1);\n"
+            "    text.parse::<i64>().ok();\n"
+            "    match text.parse::<i64>() {\n"
+            "        Err(_) => {}\n"
+            "        Ok(_) => {}\n"
+            "    }\n"
+            "    let _ = guard;\n"
+            "    drop(tx);\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "discarded-error"), [2, 3, 5])
+
+    def test_rust_test_paths_and_non_empty_err_arms_are_skipped(self) -> None:
+        source = (
+            "pub fn run(text: &str) {\n"
+            "    match text.parse::<i64>() {\n"
+            "        Err(_) => { log(); }\n"
+            "        Ok(_) => {}\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "discarded-error"), [])
+        flagged = "pub fn run(tx: Sender) {\n    let _ = tx.send(1);\n}\n"
+        self.assertEqual(_lines(flagged, "tests/it.rs", "discarded-error"), [])
+
+    def test_go_blank_assignment_needs_error_evidence(self) -> None:
+        source = (
+            "package main\n\nfunc save() error { return nil }\n\nfunc count() int { return 1 }\n\n"
+            "func run() {\n\t_ = save()\n\t_ = count()\n\t_, _ = os.Open(p)\n\t_ = os.Remove(p)\n}\n"
+        )
+        self.assertEqual(_lines(source, "main.go", "discarded-error"), [8, 11])
+
+    def test_zig_empty_catch_is_flagged_and_handled_catch_exempt(self) -> None:
+        source = (
+            "fn run() void {\n"
+            "    work() catch {};\n"
+            "    work() catch |_| {};\n"
+            "    work() catch |err| handle(err);\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/main.zig", "discarded-error"), [2, 3])
+
+
+class DroppedEntityClosureTests(unittest.TestCase):
+    def test_update_without_a_closure_argument_is_not_exempt(self) -> None:
+        source = (
+            "struct Db;\n"
+            "impl Db {\n"
+            "    pub fn update(&self, row: i64) -> Result<usize, String> { Ok(1) }\n"
+            "}\n"
+            "pub fn store(db: &Db, handle: &Handle, cx: &mut Cx) -> usize {\n"
+            "    let a = db.update(1).unwrap_or_default();\n"
+            "    let b = handle.update(cx, |value, _| *value).unwrap_or_default();\n"
+            "    a + b\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(source, "src/lib.rs", "default-fallback"), [6])
+
+
 if __name__ == "__main__":
     unittest.main()

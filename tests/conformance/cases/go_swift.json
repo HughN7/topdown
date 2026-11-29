@@ -428,6 +428,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "go-llm02-discarded-error",
+   "description": "LLM-02/discarded-error: `_ = f()` where f returns error is flagged; a blank assignment of a non-error call is exempt.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "main.go": "package main\n\n// [L0] Entry\nfunc run() {\n\t_ = save()\n\t_ = count()\n}\n\n// [L3] Leaf\nfunc save() error { return nil }\n\n// [L3] Leaf\nfunc count() int { return 1 }\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "main.go",
+       "line": 5,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/discarded-error"
+     ]
+    }
+   ]
   }
  ]
 }

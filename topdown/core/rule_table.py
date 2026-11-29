@@ -230,6 +230,13 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "on a Result, or Swift try? discarded or defaulted, outside tests. Option is not flagged.",
     ),
     RuleRow(
+        "LLM-02/discarded-error",
+        "warn",
+        "checked",
+        "Fallible result thrown away: Rust let _ = <Result>, <Result>.ok(); and Err(_) => {}, "
+        "Go _ = f() where f returns error, Zig catch {}. Outside tests.",
+    ),
+    RuleRow(
         "LLM-03/vague-name",
         "warn",
         "checked",

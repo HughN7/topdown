@@ -6,6 +6,7 @@ import re
 
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.fallbacks import (
+    RUST_CLOSURE_NODES,
     RUST_DROPPED_ENTITY_METHODS,
     RUST_ENV_VAR_PATHS,
     RUST_RESULT_ADAPTERS,
@@ -215,7 +216,7 @@ def _in_dropped_entity_chain(block: ParsedBlock, receiver: TreeSitterNode | None
         callee = _rust_callee(current) if current.type == "call_expression" else None
         if callee is None or callee.type != "field_expression":
             return False
-        if _callee_name(block, callee) in RUST_DROPPED_ENTITY_METHODS:
+        if _is_dropped_entity_call(current, _callee_name(block, callee)):
             return True
         current = callee.child_by_field_name("value")
     return False
@@ -237,7 +238,7 @@ def _is_result_call(
         return False
     name = _callee_name(block, callee)
     if callee.type == "field_expression":
-        if name in RUST_DROPPED_ENTITY_METHODS:
+        if _is_dropped_entity_call(expression, name):
             return False
         if name == RUST_RESULT_TO_OPTION:
             # A missing environment variable is the default case, so `env::var(..).ok()` is exempt
@@ -277,6 +278,17 @@ def _is_const_operand(block: ParsedBlock, call: TreeSitterNode) -> bool:
         return False
     last_segment = text_of(block, operands[0]).rsplit("::", 1)[-1]
     return RUST_CONST_NAME.fullmatch(last_segment) is not None
+
+
+# [L3] Whether A Method Call Is The gpui dropped-entity shape: a dropped-entity method `name` AND a
+# closure argument (`handle.update(cx, |..| ..)`). A bare `db.update(row)` is an ordinary call.
+def _is_dropped_entity_call(call: TreeSitterNode, name: str | None) -> bool:
+    if name not in RUST_DROPPED_ENTITY_METHODS:
+        return False
+    arguments = call.child_by_field_name("arguments")
+    return arguments is not None and any(
+        kid.type in RUST_CLOSURE_NODES for kid in arguments.named_children
+    )
 
 
 # [L3] Callee Node Of A Rust Call, With Turbofish Wrappers (`f::<T>`) Removed
