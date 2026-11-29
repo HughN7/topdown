@@ -182,6 +182,22 @@ class PinScanTests(unittest.TestCase):
         self.assertAlmostEqual(scan.kloc, 0.002)
 
 
+class WholeLanguageFailureTests(unittest.TestCase):
+    def test_scan_fails_when_no_file_parsed(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            source = (Path(scratch) / "repo").resolve() / "src"
+            source.mkdir(parents=True)
+            (source / "main.c").write_text("int main(void);\n", encoding="utf-8")
+            run = corpus.TopdownRun([], [str(source / "main.c")])
+            pin = corpus.Pin("c-pin", "https://github.com/x/repo", "c" * 40, ("src",), "c")
+            with (
+                mock.patch.object(corpus, "run_topdown", return_value="{}"),
+                mock.patch.object(corpus, "read_envelope", return_value=run),
+                self.assertRaisesRegex(RuntimeError, "0 of 1"),
+            ):
+                corpus.scan_pin(pin, Path(scratch))
+
+
 class PinsFileTests(unittest.TestCase):
     def test_pins_have_full_shas_and_known_languages(self):
         pins = corpus.load_pins(corpus.PINS_PATH)
