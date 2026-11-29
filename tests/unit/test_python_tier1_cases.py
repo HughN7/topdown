@@ -1254,7 +1254,7 @@ class TestCheckPython(unittest.TestCase):
             "    try:\n"
             "        return int(raw_text)\n"
             "    except:\n"
-            "        return None\n"
+            "        pass\n"
         )
         catch_viols = check_python.check_source(empty_catch_src, "catch_cat.py")
         self.assertEqual([v.line for v in catch_viols], [4, 11], msg=str(catch_viols))

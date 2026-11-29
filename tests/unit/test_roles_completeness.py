@@ -28,6 +28,23 @@ def _all_but(language: str, reason: str) -> dict[str, str]:
     return {name: reason for name in sorted(SUPPORTED_LANGUAGES - {language})}
 
 
+# The LLM-02/discarded-error role tables are read only where that rule runs.
+_DISCARDED_ERROR_SCOPE = "discarded-error is implemented for rust, go and zig only"
+_OUT_OF_DISCARDED_ERROR = {
+    language: _DISCARDED_ERROR_SCOPE
+    for language in ("c", "javascript", "python", "swift", "tsx", "typescript")
+}
+# A language with no #[cfg(..)] attribute node (CFG_ATTRIBUTE_NODES lists rust only).
+_NO_CFG_ATTRIBUTE = {
+    "c": "C has no #[cfg(..)] attribute; platform gating is #ifdef and C has no nested functions",
+    "go": "Go has no attribute syntax and no nested func declarations; build tags are file-level",
+    "javascript": "JavaScript decorators are not platform gates; there is no #[cfg(..)] attribute",
+    "python": "Python decorators are not platform gates; a shim is an `if sys.platform` block",
+    "tsx": "TypeScript decorators are not platform gates; there is no #[cfg(..)] attribute",
+    "typescript": "TypeScript decorators are not platform gates; there is no #[cfg(..)] attribute",
+    "zig": "Zig has no attribute syntax; platform gating is a comptime if on builtin.os",
+}
+
 # Table ("module.NAME") -> language -> reason the construct does not exist there.
 NOT_APPLICABLE: dict[str, dict[str, str]] = {
     "complexity.LABEL_NODES": {
@@ -121,6 +138,41 @@ NOT_APPLICABLE: dict[str, dict[str, str]] = {
         "c": "C has no Any type to open",
         "zig": "Zig has no Any type to open",
     },
+    "nesting.CFG_ATTRIBUTE_NODES": dict(_NO_CFG_ATTRIBUTE),
+    "nesting.CFG_TRANSPARENT_NODES": dict(_NO_CFG_ATTRIBUTE),
+    "discards.CALLEE_SHAPE": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.CHANNEL_SEND_METHODS": {
+        **_OUT_OF_DISCARDED_ERROR,
+        "go": "a Go channel send is a send statement with no result, so no Err to discard",
+        "zig": "Zig has no channel send in the language; channels are library types",
+    },
+    "discards.BUFFER_MARKERS": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.STREAM_WRITE_METHODS": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.RETURN_NODES": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.DEFER_NODES": {
+        **_OUT_OF_DISCARDED_ERROR,
+        "rust": "Rust has no defer statement; teardown runs in Drop (TRAIT_IMPL_NODES)",
+    },
+    "discards.NUDGE_METHODS": {
+        **_OUT_OF_DISCARDED_ERROR,
+        "go": "Go wakeup and notify calls (sync.Cond.Signal, runtime.Gosched) return no error",
+        "rust": "Rust wakeup and notify calls (Condvar::notify_one, Thread::unpark) return ()",
+    },
+    "discards.DROPPED_ENTITY_METHODS": {
+        **_OUT_OF_DISCARDED_ERROR,
+        "go": "a gpui-style entity handle whose Err means the app was dropped is a Rust API",
+        "zig": "a gpui-style entity handle whose Err means the app was dropped is a Rust API",
+    },
+    "discards.TRAIT_IMPL_NODES": {
+        **_OUT_OF_DISCARDED_ERROR,
+        "go": "Go has no trait or impl blocks; teardown is defer or an explicit Close",
+        "zig": "Zig has no trait or impl blocks; teardown is defer or errdefer (DEFER_NODES)",
+    },
+    "discards.PAYLOAD_NODES": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.HANDLER_BLOCK_NODES": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.HANDLER_NODES": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.METRIC_SINK_MARKERS": dict(_OUT_OF_DISCARDED_ERROR),
+    "discards.METRIC_RECORD_METHODS": dict(_OUT_OF_DISCARDED_ERROR),
 }
 
 # Table -> language -> the gap and why it looks like a missing rule. Open questions. Probed: Zig
@@ -138,6 +190,42 @@ SUSPECTED_GAPS: dict[str, dict[str, str]] = {
         "tsx": "instanceof and typeof narrowing open an any value; still blocks",
         "rust": "downcast_ref on a dyn Any opens the value; still blocks",
         "go": "a type assertion x.(T) or a type switch opens an any value; still blocks",
+    },
+    "nesting.CFG_ATTRIBUTE_NODES": {
+        "swift": "Swift gates platform code with #if os(...), not an attribute node; H9 misses it",
+    },
+    "nesting.CFG_TRANSPARENT_NODES": {
+        "swift": "Swift #if os(...) is not an attribute node; no cfg run to keep intact",
+    },
+    "discards.BUFFER_MARKERS": {
+        "rust": "a write into an in-function Vec or String cannot fail; no rust buffer markers yet",
+    },
+    "discards.STREAM_WRITE_METHODS": {
+        "rust": "write or flush on io::stderr or io::stdout is diagnostic; no rust methods yet",
+    },
+    "discards.RETURN_NODES": {
+        "go": "go `if err != nil { _ = f(); return err }` has the same shape; unmodeled",
+        "rust": "rust `Err(e) => { let _ = f(); return Err(e) }`: same shape, unmodeled",
+    },
+    "discards.PAYLOAD_NODES": {
+        "go": "go `if err != nil { _ = f(); return err }` has the same shape; unmodeled",
+        "rust": "rust `Err(e) => { let _ = f(); return Err(e) }`: same shape, unmodeled",
+    },
+    "discards.HANDLER_NODES": {
+        "go": "go `if err != nil { _ = f(); return err }` has the same shape; unmodeled",
+        "rust": "rust `Err(e) => { let _ = f(); return Err(e) }`: same shape, unmodeled",
+    },
+    "discards.HANDLER_BLOCK_NODES": {
+        "go": "go `if err != nil { _ = f(); return err }` has the same shape; unmodeled",
+        "rust": "rust `Err(e) => { let _ = f(); return Err(e) }`: same shape, unmodeled",
+    },
+    "discards.METRIC_SINK_MARKERS": {
+        "go": "a metric record that errors when its sink is dropped has no go marker list yet",
+        "zig": "a metric record that errors when its sink is dropped has no zig marker list yet",
+    },
+    "discards.METRIC_RECORD_METHODS": {
+        "go": "a metric record that errors when its sink is dropped has no go method list yet",
+        "zig": "a metric record that errors when its sink is dropped has no zig method list yet",
     },
 }
 

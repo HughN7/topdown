@@ -288,8 +288,10 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "warn",
         "checked",
         "Result error swallowed by a default fallback: Rust .unwrap_or_default() / .unwrap_or(..) "
-        "on a Result, or Swift try? discarded or defaulted, outside tests. Option is not flagged.",
-        languages=("rust", "swift"),
+        "on a Result, Swift try? discarded or defaulted, or a catch-all whose only statement "
+        "returns a typed sentinel (null/undefined/nil/None/false/[]/{}), outside tests. "
+        "Option is not flagged.",
+        languages=("rust", "swift", "python", "typescript", "tsx", "javascript"),
     ),
     RuleRow(
         "LLM-02/discarded-error",
