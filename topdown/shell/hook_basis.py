@@ -39,7 +39,7 @@ class HookBasis:
 
 # [L0] The Approved And On-Disk Configs For One Edited File, Each Resolved For Its Own Path
 def basis_for(target: Path, disk: TopdownConfig) -> HookBasis:
-    base = _base_ref(target.parent)
+    base = base_ref_for(target.parent)
     found = base_config_for(target.parent, base, disk)
     rel_current = relative_posix(target, Path(disk.root_posix))
     rel_base = relative_posix(target, Path(found.config.root_posix))
@@ -54,7 +54,7 @@ def basis_for(target: Path, disk: TopdownConfig) -> HookBasis:
 
 
 # [L1] Base Ref From The Root Trust Commit; A Trust File That Fails Validation Means No Base
-def _base_ref(probe: Path) -> BaseRef:
+def base_ref_for(probe: Path) -> BaseRef:
     record = root_trust(probe)
     base = resolve_base_ref(probe, record.commit if record else None)
     if base.source in ("remote", "none"):

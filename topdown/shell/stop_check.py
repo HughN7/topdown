@@ -10,24 +10,24 @@ from time import monotonic
 from typing import NamedTuple
 
 import topdown
-from topdown.core.balance_trade import trade_line
-from topdown.core.ir.builder import build_parsed_file
-from topdown.core.models import ParsedFile, Violation
-from topdown.core.report.balance import BalanceTally, balance_of, merge_tallies, tally_balance
+from topdown.core.config import TopdownConfig
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
-from topdown.shell import runner
-from topdown.shell.changed_diff import ChangedOutcome, evaluate_changed
+from topdown.core.specs import is_svelte_path, spec_for_path
+from topdown.shell import runner, stop_judge
 from topdown.shell.event_log import append_event, utc_timestamp
-from topdown.shell.git import head_blob, resolve_changed_paths
-from topdown.shell.grammar_probe import probe_grammar_facts
+from topdown.shell.git import changed_since_base, memoized_git_roots
+from topdown.shell.hook_basis import base_ref_for
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
-from topdown.shell.runner import ScanSession, find_config_path
+from topdown.shell.runner import CONFIG_FILENAME, find_config_path
 
 HEADER = "Topdown end-of-turn check:"
-BASE_REF = "HEAD"
+CONFIG_BLOCK = (
+    "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
+)
 MAX_WARN_LINES = 3
 EXIT_OK, EXIT_BLOCK = 0, 2
+_EMPTY = HookVerdict((), (), ())
 
 
 class _Judged(NamedTuple):
@@ -44,12 +44,13 @@ def run_stop_check(raw_input: str) -> int:
     if payload.get("stop_hook_active") is True:
         return EXIT_OK  # Why: the stop already blocked once this turn; never loop the agent.
     try:
-        return _check(payload)
+        with memoized_git_roots():
+            return _check(payload)
     except Exception as exc:  # Why: our own bug must never block the agent from finishing.
         return _say([f"Topdown stop check crashed: {type(exc).__name__}: {exc}"])
 
 
-# [L1] Scan The Governing Config Root, Judge Changed Files Against HEAD, And Report
+# [L1] Judge Changed Files Against The Base Under The Stricter Config, And Report
 def _check(payload: dict[str, object]) -> int:
     start = monotonic()
     raw_cwd = payload.get("cwd")
@@ -58,64 +59,45 @@ def _check(payload: dict[str, object]) -> int:
     if config_path is None:
         return EXIT_OK
     root = config_path.parent  # Why: the agent's cwd follows its `cd`; the config governs the repo.
-    sessions, error = runner.scan_grouped([str(root)])
-    if not sessions:
-        return _quiet(error)
-    changed, change_error = resolve_changed_paths(root.resolve(), BASE_REF)
+    config, config_error = runner.load_effective_config(root, config_path)
+    if config_error is not None:
+        return _config_block(config_error)
+    base = base_ref_for(root)
+    changed, change_error = changed_since_base(root.resolve(), base)
     if changed is None:
         return _quiet(change_error)
-    judged = _judge(sessions, changed)
-    return _emit(judged, _log(sessions[0], judged, start))
-
-
-# [L2] Judge Every Group's Changed Files Against HEAD, Folding Verdicts And The Balance Trade
-def _judge(sessions: Sequence[ScanSession], changed: frozenset[Path]) -> _Judged:
-    outcomes: list[ChangedOutcome] = []
-    before: list[BalanceTally] = []
-    after: list[BalanceTally] = []
-    files = 0
-    for session in sessions:
-        outcomes.append(evaluate_changed(session, BASE_REF, only=changed, syntax_blocks=False))
-        touched = tuple(
-            parsed for parsed in session.parsed if Path(parsed.abs_path_str).resolve() in changed
-        )
-        files += len(touched)
-        after.append(tally_balance(touched, session.config))
-        before.append(tally_balance(_head_parsed(touched), session.config))
-    trade = trade_line(balance_of(merge_tallies(before)), balance_of(merge_tallies(after)))
-    return _Judged(_verdict(outcomes), trade, files)
-
-
-# [L3] One Verdict For All Groups: block Findings Block, warn Findings Are Context
-def _verdict(outcomes: Sequence[ChangedOutcome]) -> HookVerdict:
-    found: list[Violation] = []
-    notices: list[str] = []
-    for outcome in outcomes:
-        found.extend(outcome.violations)
-        notices.extend(outcome.notices)
-    return HookVerdict(
-        blocking=tuple(entry for entry in found if entry.level == "block"),
-        context=tuple(entry for entry in found if entry.level == "warn"),
-        notices=tuple(notices),
-        preexisting=sum(outcome.preexisting for outcome in outcomes),
-        syntax_blocked=any(outcome.syntax_blocked for outcome in outcomes),
-        partial=any(outcome.partial for outcome in outcomes),
+    bad = _changed_config_error(changed)
+    if bad is not None:
+        return _config_block(bad)
+    sources = frozenset(
+        path
+        for path in changed
+        if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
     )
+    if not sources:
+        return _emit(_Judged(_EMPTY, "", 0), _log(config, root, _EMPTY, files=0, start=start))
+    judgement, reason = stop_judge.judge_changed(root.resolve(), base, sources)
+    if judgement is None:
+        return _quiet(reason)
+    judged = _Judged(judgement.verdict, judgement.trade, judgement.files)
+    return _emit(judged, _log(config, root, judged.verdict, files=judged.files, start=start))
 
 
-# [L3] The HEAD Version Of Each File That Has One (Untracked And Unreadable Files Have None)
-def _head_parsed(touched: Sequence[ParsedFile]) -> tuple[ParsedFile, ...]:
-    rows: list[ParsedFile] = []
-    for parsed in touched:
-        blob = head_blob(Path(parsed.abs_path_str), BASE_REF)
-        if blob.status != "tracked":
+# [L3] The First Load Error Among The Changed topdown.toml Files (None When Every One Parses)
+def _changed_config_error(changed: frozenset[Path]) -> str | None:
+    for path in sorted(changed):
+        if path.name != CONFIG_FILENAME or not path.is_file():
             continue
-        rows.append(
-            build_parsed_file(
-                blob.text, parsed.rel_posix_path, parsed.abs_path_str, probe_grammar_facts()
-            )
-        )
-    return tuple(rows)
+        _, error = runner.load_effective_config(path.parent, path)
+        if error is not None:
+            return error
+    return None
+
+
+# [L2] An Unreadable Project Config Blocks The Turn: Nothing could be judged under it
+def _config_block(error: str) -> int:
+    print(CONFIG_BLOCK.format(error=error.rstrip()), file=sys.stderr)
+    return EXIT_BLOCK
 
 
 # [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
@@ -132,20 +114,20 @@ def _emit(judged: _Judged, extra: Sequence[str]) -> int:
 
 
 # [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
-def _log(session: ScanSession, judged: _Judged, start: float) -> list[str]:
-    if not session.config.hook.log:
+def _log(
+    config: TopdownConfig, root: Path, verdict: HookVerdict, *, files: int, start: float
+) -> list[str]:
+    if not config.hook.log:
         return []
-    verdict = judged.verdict
-    outcome = edit_outcome(verdict)
     event = stop_event(
         ts=utc_timestamp(),
-        outcome=outcome,
+        outcome=edit_outcome(verdict),
         verdict=verdict,
-        files=judged.files,
+        files=files,
         ms=int((monotonic() - start) * 1000),
         version=topdown.__version__,
     )
-    reason = append_event(session.config_root, event)
+    reason = append_event(root, event)
     if reason is None:
         return []
     return [f"Topdown stop check: event log not written ({reason})."]
