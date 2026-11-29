@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from unittest import mock
+
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.config import TopdownConfig, rule_level
 from topdown.core.config_tighten import same_rules
@@ -107,3 +109,70 @@ class BaseConfigTests(GitRepoCase):
         result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
         self.assertEqual(result.origin, "base")
         self.assertEqual(result.config.thresholds.max_nesting_depth, 3)
+
+    def test_empty_base_config_is_a_real_config(self) -> None:
+        self.write("topdown.toml", T + OFF)
+        self.write("src/strict/topdown.toml", "")
+        self.commit_all()
+        nested = self.write("src/strict/topdown.toml", OFF).parent
+        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
+        self.assertEqual(result.origin, "base")
+        self.assertEqual(self._level(result.config), "block")
+        self.assertEqual(result.config.root_posix, nested.resolve().as_posix())
+
+    def test_missing_target_dir_does_not_fall_to_same(self) -> None:
+        self.write("topdown.toml", T + BLOCK)
+        self.commit_all()
+        self.write("topdown.toml", T + OFF)
+        gone = self.root / "gone"
+        base = resolve_base_ref(gone)
+        result = base_config_for(gone, base, self._disk())
+        self.assertEqual(result.origin, "base")
+        self.assertEqual(self._level(result.config), "block")
+
+    def test_git_root_failure_fails_closed(self) -> None:
+        self.write("topdown.toml", T + OFF)
+        self.commit_all()
+        disk = self._disk()
+        with mock.patch("topdown.shell.base_config.git_root_of", return_value=None):
+            result = base_config_for(self.root, BaseRef("HEAD", "head", "HEAD"), disk)
+        self.assertEqual(result.origin, "defaults")
+        self.assertEqual(result.config, TopdownConfig(root_posix=disk.root_posix))
+
+    def test_tampered_trust_copy_is_absent(self) -> None:
+        self.write("README.md", "x")
+        self.commit_all()
+        self.write("topdown.toml", T + BLOCK)
+        write_trust(self.root)
+        trust = self.root / ".topdown" / "trust.toml"
+        text = trust.read_text(encoding="utf-8")
+        self.assertIn("block", text)
+        trust.write_text(text.replace("block", "off"), encoding="utf-8")
+        result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
+        self.assertEqual(result.origin, "defaults")
+
+    def test_nested_trust_file_is_ignored(self) -> None:
+        self.write("README.md", "x")
+        self.commit_all()
+        self.write("src/gen/topdown.toml", T + BLOCK)
+        gen = self.root / "src" / "gen"
+        write_trust(gen)
+        result = base_config_for(gen, resolve_base_ref(self.root), self._disk(gen))
+        self.assertEqual(result.origin, "defaults")
+
+    def test_new_nested_config_is_held_to_the_parent_level(self) -> None:
+        self.write("topdown.toml", T + BLOCK)
+        self.commit_all()
+        nested = self.write("src/new/topdown.toml", OFF).parent
+        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
+        self.assertEqual(self._level(result.config), "block")
+
+    def test_unparseable_nested_base_falls_to_parent(self) -> None:
+        self.write("topdown.toml", T + BLOCK)
+        self.write("src/bad/topdown.toml", "[[[")
+        self.commit_all()
+        nested = self.write("src/bad/topdown.toml", OFF).parent
+        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
+        self.assertEqual(result.origin, "base")
+        self.assertEqual(self._level(result.config), "block")
+        self.assertEqual(result.config.root_posix, self.root.resolve().as_posix())

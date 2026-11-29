@@ -8,8 +8,9 @@ from pathlib import Path, PurePosixPath
 from typing import Literal, NamedTuple
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
-from topdown.shell.git import BaseRef, blob_text, git_root_of, present_paths
-from topdown.shell.trust import find_trust_file, read_trust
+from topdown.core.trust_point import config_tree_hash, parse_trust
+from topdown.shell.git import BaseRef, blob_text, git_root_of, present_paths, probe_dir_of
+from topdown.shell.trust import TRUST_DIR, TRUST_NAME
 from topdown.shell.workspace_config import CONFIG_FILENAME, declares_inheritance
 
 BaseOrigin = Literal["base", "trust", "defaults", "same"]
@@ -22,37 +23,43 @@ class BaseConfig(NamedTuple):
 
 # [L0] Config At The Base Ref, Else The Trust-Point Copy, Else Built-In Defaults
 def base_config_for(target_dir: Path, base: BaseRef, disk: TopdownConfig) -> BaseConfig:
-    git_root = git_root_of(target_dir)
-    if base.source == "none" or git_root is None:
+    if base.source == "none":
         return BaseConfig(disk, "same")
-    if base.ref is not None:
-        rels = [_rel(folder) for folder in _folders(target_dir, git_root)]
-        present = present_paths(git_root, base.ref, rels)
-        texts = {rel: blob_text(git_root, base.ref, rel) for rel in rels if rel in (present or ())}
-        found = config_from_texts(
-            target_dir, git_root, {rel: text for rel, text in texts.items() if text}
-        )
-        if found is not None:
-            return BaseConfig(found, "base")
+    git_root = git_root_of(probe_dir_of(target_dir))
+    defaults = BaseConfig(TopdownConfig(root_posix=disk.root_posix), "defaults")
+    if git_root is None:
+        return defaults  # a base exists but git cannot be asked: fail closed, never "same"
+    found = _base_tree_config(target_dir, git_root, base)
+    if found is not None:
+        return BaseConfig(found, "base")
     trusted = _trust_config(target_dir, git_root)
-    if trusted is not None:
-        return BaseConfig(trusted, "trust")
-    return BaseConfig(TopdownConfig(root_posix=disk.root_posix), "defaults")
+    return defaults if trusted is None else BaseConfig(trusted, "trust")
 
 
-# [L1] Config From The Trust Point's Stored Copies (None Without A Usable Trust File)
-def _trust_config(target_dir: Path, git_root: Path) -> TopdownConfig | None:
-    probe = target_dir if target_dir.is_dir() else target_dir.parent
-    trust_file = find_trust_file(probe)
-    record = read_trust(probe)
-    if trust_file is None or record is None:
+# [L1] Config From The Base Ref's Tree (None When No Candidate Parses Or Git Fails)
+def _base_tree_config(target_dir: Path, git_root: Path, base: BaseRef) -> TopdownConfig | None:
+    if base.ref is None:
         return None
-    try:
-        prefix = trust_file.resolve().parent.parent.relative_to(git_root.resolve()).as_posix()
-    except ValueError:
-        return None
-    texts = {(rel if prefix == "." else f"{prefix}/{rel}"): text for rel, text in record.configs}
+    rels = [_rel(folder) for folder in _folders(target_dir, git_root)]
+    present = present_paths(git_root, base.ref, rels) or frozenset()
+    texts: dict[str, str] = {}
+    for rel in rels:
+        text = blob_text(git_root, base.ref, rel) if rel in present else None
+        if text is not None:  # "" is a real (empty) config; only None means absent
+            texts[rel] = text
     return config_from_texts(target_dir, git_root, texts)
+
+
+# [L1] Config From The Git Root's Trust Copies, Only When They Match The Recorded Hash
+def _trust_config(target_dir: Path, git_root: Path) -> TopdownConfig | None:
+    try:
+        text = (git_root / TRUST_DIR / TRUST_NAME).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    record = parse_trust(text)
+    if record is None or config_tree_hash(record.configs) != record.config_hash:
+        return None
+    return config_from_texts(target_dir, git_root, dict(record.configs))
 
 
 # [L2] Config From Git-Root-Relative Posix Texts: Nearest Parseable One, Workspace Merged Under It

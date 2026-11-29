@@ -52,7 +52,7 @@ def resolve_changed_paths(
 ) -> tuple[frozenset[Path] | None, str | None]:
     if is_option_like(base_ref):
         return None, f"Invalid git ref for --changed: '{base_ref}'."
-    git_root = _git_root(_probe_dir(repo_probe))
+    git_root = _git_root(probe_dir_of(repo_probe))
     if git_root is None:
         return None, "--changed requires a git repository (git rev-parse failed)."
     rel_paths, error = _changed_relative_paths(git_root, base_ref)
@@ -110,7 +110,7 @@ def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
 
 # [L0] The Base To Compare Against: Remote Default Merge-Base, Else Trust Point, Else HEAD
 def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
-    git_root = _git_root(_probe_dir(probe))
+    git_root = _git_root(probe_dir_of(probe))
     if git_root is None:
         return BaseRef("HEAD", "none")
     remote_ref = _remote_default_ref(git_root)
@@ -126,7 +126,7 @@ def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
 
 # [L0] Paths Changed Since The Base (Every Tracked Or Untracked File When The Base Ref Is None)
 def changed_since_base(probe: Path, base: BaseRef) -> tuple[frozenset[Path] | None, str | None]:
-    git_root = _git_root(_probe_dir(probe))
+    git_root = _git_root(probe_dir_of(probe))
     if git_root is None:
         return None, "--changed requires a git repository (git rev-parse failed)."
     if base.ref is None:
@@ -391,7 +391,7 @@ def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, in
 
 
 # [L3] Directory To Ask Git From: The Probe Itself When It Is A Directory, Else Its Parent
-def _probe_dir(probe: Path) -> Path:
+def probe_dir_of(probe: Path) -> Path:
     return probe if probe.is_dir() else probe.parent
 
 
