@@ -19,7 +19,11 @@ from topdown.core.roles.fragments import DECORATED_WRAPPER, DECORATOR_NODES
 from topdown.core.roles.imposed_contracts import is_contract_imposed
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon01_size import body_code_lines
-from topdown.core.rules.fragment_forwarding import forwarded_call, forwards_exactly_parameters
+from topdown.core.rules.fragment_forwarding import (
+    forwarded_call,
+    forwards_exactly_parameters,
+    is_project_callee,
+)
 from topdown.core.rules.fragment_tree import (
     all_functions,
     call_sites,
@@ -88,7 +92,7 @@ def _trampoline_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode
     call = forwarded_call(block, entry)
     if call is None or not forwards_exactly_parameters(block, entry, call):
         return None
-    return call
+    return call if is_project_callee(block, call) else None
 
 
 # [L1] Name Of The One Function (Or The Module) That Calls This Tiny Private Helper, Or None

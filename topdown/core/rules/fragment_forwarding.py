@@ -1,4 +1,14 @@
-"""Structural test for a forwarding body: one call whose arguments are exactly the parameters."""
+"""Structural test for a forwarding body: one call whose arguments are exactly the parameters.
+
+A trampoline must forward to a project function. That test is structural rather than a list of
+builtin names: a callee is a project function when it is a bare name defined in the same file or
+bound by an import that reaches project code, or when it is called through the receiver of the
+enclosing method (`self`, `this`). Every other callee is not: a builtin (`dict`, `Number`), a stdlib
+name, or a method on another receiver (`PATTERN.test`, `self.store.get`). A name list cannot cover
+stdlib imports or C libc, and a missing entry would flag a non-forwarder; the structural rule
+treats an unknown name as not a project function, so the rule errs toward silence. Stdlib module
+roots and receiver names are per-language role data in roles/fragments.py.
+"""
 
 from __future__ import annotations
 
@@ -14,8 +24,17 @@ from topdown.core.roles.fragments import (
     PARAMETER_FIELD_CHAIN,
     PARAMETER_NAME_FIELDS,
     PARAMETER_NODES,
+    RECEIVER_NAMES,
 )
-from topdown.core.rules.fragment_tree import container_of, significant, text_of
+from topdown.core.rules.fragment_tree import (
+    all_functions,
+    callee_node,
+    callee_receiver,
+    container_of,
+    project_import_names,
+    significant,
+    text_of,
+)
 from topdown.core.ts_node import TreeSitterNode
 
 
@@ -39,6 +58,16 @@ def forwards_exactly_parameters(
     if not params or args is None:
         return False
     return sorted(params) == sorted(args)
+
+
+# [L0] A Project Callee: Same-File Function, Name From A Non-Stdlib Import, Or The Receiver's Method
+def is_project_callee(block: ParsedBlock, call: TreeSitterNode) -> bool:
+    receiver = callee_receiver(block, call)
+    if receiver is not None:
+        return receiver in RECEIVER_NAMES[block.spec.name]
+    name = text_of(block, callee_node(call))
+    same_file = {entry.name for entry in all_functions(block)}
+    return name in same_file or name in project_import_names(block)
 
 
 # [L2] The Significant Statements Of A Body, Looking Through Single Sequence Wrappers (Go, Swift)
@@ -82,7 +111,7 @@ def _argument_names(block: ParsedBlock, call: TreeSitterNode) -> list[str] | Non
 def _parameter_names(block: ParsedBlock, entry: FunctionEntry) -> list[str]:
     names: list[str] = []
     for holder in _parameter_holders(block, entry):
-        name_node = _parameter_name_node(block, holder)
+        name_node = _parameter_name_node(holder)
         if name_node is None:
             return []
         name = text_of(block, name_node)
@@ -109,7 +138,7 @@ def _parameter_holders(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSit
 
 
 # [L3] The Identifier Binding A Parameter: The Holder, A Name Field, Or Its First Identifier
-def _parameter_name_node(block: ParsedBlock, holder: TreeSitterNode) -> TreeSitterNode | None:
+def _parameter_name_node(holder: TreeSitterNode) -> TreeSitterNode | None:
     if holder.type in IDENT_NODE_TYPES:
         return holder
     for field in PARAMETER_NAME_FIELDS:
@@ -124,11 +153,13 @@ def _carried_arguments(block: ParsedBlock, node: TreeSitterNode) -> list[TreeSit
     carriers = ARGUMENT_CARRIERS[block.spec.name]
     arguments = ARGUMENT_NODES[block.spec.name]
     found: list[TreeSitterNode] = []
-    for child in significant(block, node):
+    pending = list(reversed(significant(block, node)))
+    while pending:
+        child = pending.pop()
         if child.type in arguments:
             found.append(child)
         elif child.type in carriers:
-            found.extend(_carried_arguments(block, child))
+            pending.extend(reversed(significant(block, child)))
     return found
 
 

@@ -171,5 +171,220 @@ class GamingOverlapTests(unittest.TestCase):
         self.assertEqual(fragment_hits(source, "src/b.py", BOTH), [(5, "gaming-name")])
 
 
+# One builtin forwarder, one method-on-receiver forwarder, and one project forwarder per language.
+# Only the project forwarder is a trampoline; the builtin and receiver forwarders are never flagged.
+LANGUAGE_FORWARDERS: dict[str, tuple[str, str, str, str]] = {
+    "python": (
+        "src/fwd.py",
+        src("def as_dict(mapping):", "    return dict(mapping)"),
+        src(
+            "import re",
+            "PATTERN = re.compile('x')",
+            "",
+            "def matches(text):",
+            "    return PATTERN.match(text)",
+        ),
+        src("from .helpers import helper", "", "def wrap(value):", "    return helper(value)"),
+    ),
+    "typescript": (
+        "src/fwd.ts",
+        src("export function toNumber(value: string): number {", "  return Number(value);", "}"),
+        src(
+            "const PATTERN = /x/;",
+            "",
+            "export function matches(text: string): boolean {",
+            "  return PATTERN.test(text);",
+            "}",
+        ),
+        src(
+            "import { helper } from './helpers';",
+            "",
+            "export function wrap(value: number): number {",
+            "  return helper(value);",
+            "}",
+        ),
+    ),
+    "tsx": (
+        "src/fwd.tsx",
+        src("export function toNumber(value: string): number {", "  return Number(value);", "}"),
+        src(
+            "const PATTERN = /x/;",
+            "",
+            "export function matches(text: string): boolean {",
+            "  return PATTERN.test(text);",
+            "}",
+        ),
+        src(
+            "import { helper } from './helpers';",
+            "",
+            "export function wrap(value: number): number {",
+            "  return helper(value);",
+            "}",
+        ),
+    ),
+    "javascript": (
+        "src/fwd.js",
+        src("export function toNumber(value) {", "  return Number(value);", "}"),
+        src(
+            "const PATTERN = /x/;",
+            "",
+            "export function matches(text) {",
+            "  return PATTERN.test(text);",
+            "}",
+        ),
+        src(
+            "import { helper } from './helpers';",
+            "",
+            "export function wrap(value) {",
+            "  return helper(value);",
+            "}",
+        ),
+    ),
+    "rust": (
+        "src/fwd.rs",
+        src("fn wrap(value: i32) -> Option<i32> {", "    Some(value)", "}"),
+        src("fn matches(text: &str) -> bool {", "    PATTERN.is_match(text)", "}"),
+        src(
+            "use crate::helpers::helper;",
+            "",
+            "fn wrap(value: i32) -> i32 {",
+            "    helper(value)",
+            "}",
+        ),
+    ),
+    "go": (
+        "src/fwd.go",
+        src("package mod", "", "func Count(items []string) int {", "\treturn len(items)", "}"),
+        src(
+            "package mod",
+            "",
+            "func Matches(text string) bool {",
+            "\treturn pattern.MatchString(text)",
+            "}",
+        ),
+        src(
+            "package mod",
+            "",
+            "func Forward(alpha int, beta int) int {",
+            "\treturn impl(alpha, beta)",
+            "}",
+            "",
+            "func impl(alpha int, beta int) int {",
+            "\treturn alpha + beta",
+            "}",
+        ),
+    ),
+    "swift": (
+        "src/fwd.swift",
+        src("func text(value: Int) -> String {", "    return String(value)", "}"),
+        src("func matches(text: String) -> Bool {", "    return pattern.contains(text)", "}"),
+        src(
+            "func forward(alpha: Int, beta: Int) -> Int {",
+            "    return impl(alpha: alpha, beta: beta)",
+            "}",
+            "",
+            "func impl(alpha: Int, beta: Int) -> Int {",
+            "    return alpha + beta",
+            "}",
+        ),
+    ),
+    "c": (
+        "src/fwd.c",
+        src("#include <stdlib.h>", "", "int measure(int value) {", "    return abs(value);", "}"),
+        src("int scan_text(int text) {", "    return scanner.scan(text);", "}"),
+        src(
+            "int forward(int alpha, int beta) {",
+            "    return impl(alpha, beta);",
+            "}",
+            "",
+            "int impl(int alpha, int beta) {",
+            "    return alpha + beta;",
+            "}",
+        ),
+    ),
+    "zig": (
+        "src/fwd.zig",
+        src("fn root(value: f64) f64 {", "    return std.math.sqrt(value);", "}"),
+        src("fn lookup(key: u32) u32 {", "    return cache.get(key);", "}"),
+        src(
+            "fn forward(alpha: u32, beta: u32) u32 {",
+            "    return impl(alpha, beta);",
+            "}",
+            "",
+            "fn impl(alpha: u32, beta: u32) u32 {",
+            "    return alpha + beta;",
+            "}",
+        ),
+    ),
+}
+
+
+def categories(hits: list[tuple[int, str]]) -> list[str]:
+    return [category for _, category in hits]
+
+
+class ProjectCalleeTests(unittest.TestCase):
+    def test_builtin_and_receiver_forwarders_not_flagged(self) -> None:
+        for language, (path, builtin, receiver, _project) in LANGUAGE_FORWARDERS.items():
+            with self.subTest(language=language):
+                self.assertNotIn("trampoline", categories(llm01_hits(builtin, path)))
+                self.assertNotIn("trampoline", categories(llm01_hits(receiver, path)))
+
+    def test_project_forwarder_still_flagged(self) -> None:
+        for language, (path, _builtin, _receiver, project) in LANGUAGE_FORWARDERS.items():
+            with self.subTest(language=language):
+                self.assertEqual(categories(llm01_hits(project, path)).count("trampoline"), 1)
+
+    def test_self_method_forwarder_flagged(self) -> None:
+        source = src(
+            "class Box:",
+            "    def wrap(self, value):",
+            "        return self.scale(value)",
+            "",
+            "    def scale(self, value):",
+            "        return value * 2",
+        )
+        self.assertEqual(categories(llm01_hits(source, "src/box.py")).count("trampoline"), 1)
+
+    def test_this_method_forwarder_flagged(self) -> None:
+        source = src(
+            "export class Box {",
+            "  wrap(value: number): number {",
+            "    return this.scale(value);",
+            "  }",
+            "  scale(value: number): number {",
+            "    return value * 2;",
+            "  }",
+            "}",
+        )
+        self.assertEqual(categories(llm01_hits(source, "src/box.ts")).count("trampoline"), 1)
+
+    def test_self_attribute_receiver_not_flagged(self) -> None:
+        source = src(
+            "class Cache:",
+            "    def fetch(self, key):",
+            "        return self.store.get(key)",
+        )
+        self.assertNotIn("trampoline", categories(llm01_hits(source, "src/cache.py")))
+
+    def test_stdlib_import_forwarder_not_flagged(self) -> None:
+        python = src(
+            "from os.path import join",
+            "",
+            "def joined(left, right):",
+            "    return join(left, right)",
+        )
+        rust = src(
+            "use std::cmp::max;",
+            "",
+            "fn biggest(left: i32, right: i32) -> i32 {",
+            "    max(left, right)",
+            "}",
+        )
+        for language, source, path in (("python", python, "src/p.py"), ("rust", rust, "src/r.rs")):
+            with self.subTest(language=language):
+                self.assertNotIn("trampoline", categories(llm01_hits(source, path)))
+
+
 if __name__ == "__main__":
     unittest.main()
