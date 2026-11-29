@@ -48,7 +48,9 @@ def _block_violations(
     for node in _call_nodes(block):
         callee = _matched_callee(block, node, entries, aliases)
         if callee is not None:
-            found.append(_violation(block, node, callee))
+            message = MESSAGE.format(callee=callee)
+            line = node.start_point[0] + 1
+            found.append(Violation(block.file_path, line, RULE, message, CATEGORY))
     return found
 
 
@@ -200,12 +202,6 @@ def _callee_node(node: TreeSitterNode) -> TreeSitterNode | None:
         if callee is not None:
             return callee
     return node.named_children[0] if node.named_child_count else None
-
-
-# [L2] One CANON-02/io-call Violation At The Call's Line, Naming The Matched Spelling
-def _violation(block: ParsedBlock, node: TreeSitterNode, callee: str) -> Violation:
-    message = MESSAGE.format(callee=callee)
-    return Violation(block.file_path, node.start_point[0] + 1, RULE, message, CATEGORY)
 
 
 # [L3] Path Equals Or Lies Under One Of The Declared Pure Directories
