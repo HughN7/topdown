@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +13,10 @@ from topdown.core.report.level_proposal import findings_per_kloc
 from topdown.shell.init_scan import LANG_PACK_PATHS, FindingScan, RepoScan, proposed_levels
 
 TEST_DIRS_SHOWN = 3
+TIER_TAG_QUESTION = "Require tier-tag comments ([L0]..[L3]) above functions?"
+TIER_LINE = re.compile(r"^\s*require_tier_tags\s*=")
+THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
+TABLE_HEADER = re.compile(r"^\s*\[")
 SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
@@ -45,6 +51,7 @@ class StarterSettings:
     require_tier_tags: bool = True
     exhaustive_dirs: bool = True
     rule_levels: tuple[tuple[str, str], ...] = ()
+    workspace_packages: tuple[str, ...] = ()
 
 
 # [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
@@ -55,6 +62,7 @@ def build_starter_toml(settings: StarterSettings) -> str:
         "",
         f"exclude_dirs = {json.dumps(list(settings.exclude_dirs))}",
         "",
+        *workspace_lines(settings.workspace_packages),
         "[rules]",
         *(f'"{key}" = "{level}"' for key, level in settings.rule_levels),
         *RULE_QUICK_REFERENCE,
@@ -66,6 +74,13 @@ def build_starter_toml(settings: StarterSettings) -> str:
         *boundary_lines(settings),
     ]
     return "\n".join(lines) + "\n"
+
+
+# [L3] Root `[workspace]` Table For Detected Packages (Empty When The Repo Declares No Workspace)
+def workspace_lines(packages: tuple[str, ...]) -> list[str]:
+    if not packages:
+        return []
+    return ["[workspace]", f"packages = {json.dumps(list(packages))}", "inherit = true", ""]
 
 
 # [L2] Manifest Dict (JSON Output And Text Summary Source)
@@ -93,6 +108,7 @@ def build_init_manifest(
         "next_steps": build_next_steps(scan, packs, has_boundaries),
         "scan": scan_manifest(scan.findings),
         "proposed_levels": proposal_rows(scan),
+        "workspace_packages": list(settings.workspace_packages),
     }
     return manifest
 
@@ -193,6 +209,7 @@ def format_init_text(manifest: dict[str, object]) -> str:
         ("Detected frameworks", manifest.get("detected_frameworks"), ""),
         ("Recommended zones", manifest.get("recommended_zones"), ""),
         ("Recommended packs", manifest.get("recommended_packs"), ""),
+        ("Workspace packages", manifest.get("workspace_packages"), ""),
     )
     for label, value, empty in rows:
         text = ", ".join(map(str, value)) if isinstance(value, list) and value else empty
@@ -200,6 +217,7 @@ def format_init_text(manifest: dict[str, object]) -> str:
             lines.append(f"  {label + ':':<22}{text}")
     lines.extend(scan_text_lines(manifest))
     lines.append(f"  {'topdown.toml:':<22}{manifest['topdown_toml_status']}")
+    lines.extend(workspace_text_lines(manifest))
     if isinstance(manifest.get("agents_md_status"), str):
         doc_label = str(manifest.get("agents_md_file") or "AGENTS.md")
         lines.append(f"  {doc_label + ':':<22}{manifest['agents_md_status']}")
@@ -211,6 +229,15 @@ def format_init_text(manifest: dict[str, object]) -> str:
     step_items = steps if isinstance(steps, list) else []
     lines.extend(f"  {idx}. {step}" for idx, step in enumerate(step_items, start=1))
     return "\n".join(lines)
+
+
+# [L3] "Package configs" Hint Printed Only When The Root Config Declares Workspace Packages
+def workspace_text_lines(manifest: dict[str, object]) -> list[str]:
+    packages = manifest.get("workspace_packages")
+    if not isinstance(packages, list) or not packages:
+        return []
+    hint = "add pkg/topdown.toml only where a package differs (e.g. a strict pure core)."
+    return [f"  Package configs: {hint}"]
 
 
 # [L1] "Scan:" Summary Line And One Line Per Proposed Rule Level (Empty For Manifests Without Scan)
@@ -244,3 +271,55 @@ def _dirs_text(dirs: list[object]) -> str:
     shown = ", ".join(map(str, dirs[:TEST_DIRS_SHOWN]))
     extra = len(dirs) - TEST_DIRS_SHOWN
     return f"{shown} +{extra} more" if extra > 0 else shown
+
+
+# [L1] Write require_tier_tags Into topdown.toml (Created If Missing); Returns The Status Word
+def apply_tier_tags_file(toml_path: Path, *, enabled: bool, dry_run: bool) -> str:
+    existed = toml_path.is_file()
+    current = toml_path.read_text(encoding="utf-8") if existed else ""
+    updated = set_tier_tags_text(current, enabled=enabled)
+    if updated == current:
+        return "unchanged"
+    if dry_run:
+        return "would_update" if existed else "would_create"
+    toml_path.write_text(updated, encoding="utf-8")
+    return "updated" if existed else "created"
+
+
+# [L2] topdown.toml Text With require_tier_tags Set Under [thresholds] (True Only Replaces A Line)
+def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
+    value_line = f"require_tier_tags = {'true' if enabled else 'false'}"
+    lines = toml_text.splitlines()
+    header = next((idx for idx, row in enumerate(lines) if THRESHOLDS_HEADER.match(row)), None)
+    if header is None:
+        return toml_text if enabled else _with_thresholds_table(toml_text, value_line)
+    end = next(
+        (idx for idx in range(header + 1, len(lines)) if TABLE_HEADER.match(lines[idx])),
+        len(lines),
+    )
+    existing = next((idx for idx in range(header + 1, end) if TIER_LINE.match(lines[idx])), None)
+    if existing is not None:
+        lines[existing] = value_line
+    elif not enabled:
+        lines.insert(header + 1, value_line)
+    else:
+        return toml_text
+    return "\n".join(lines) + "\n"
+
+
+# [L3] Text Plus A New [thresholds] Table Holding The Given Line (Existing Text Is Kept)
+def _with_thresholds_table(toml_text: str, value_line: str) -> str:
+    base = toml_text.rstrip("\n")
+    prefix = f"{base}\n\n" if base else ""
+    return f"{prefix}[thresholds]\n{value_line}\n"
+
+
+# [L3] Error Message When An Existing topdown.toml Is Not Valid TOML (None When Fine Or Absent)
+def tier_tags_toml_error(toml_path: Path) -> str | None:
+    if not toml_path.is_file():
+        return None
+    try:
+        tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as exc:
+        return f"Invalid topdown.toml: {exc}"
+    return None

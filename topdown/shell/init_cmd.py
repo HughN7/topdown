@@ -14,6 +14,7 @@ from topdown.shell.init_propose import propose_settings
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
     RepoScan,
+    detect_workspace_packages,
     normalize_dirs,
     proposed_levels,
     scan_repo_layout,
@@ -51,6 +52,7 @@ class InitOptions:
     home_dir: Path | None = None
     pure_dirs: tuple[str, ...] = ()
     shell_dirs: tuple[str, ...] = ()
+    tier_tags: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -171,7 +173,9 @@ def run_init_interactive_mode(plan: InitPlan) -> int:
     if not (options.install_hooks or options.install_skills):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
         return 2
-    settings = propose_settings(plan.scan, plan.settings, force=options.force)
+    settings = propose_settings(
+        plan.scan, plan.settings, force=options.force, tier_tags=options.tier_tags
+    )
     if settings is None:
         print("Setup cancelled; no further changes made.")
         return 0
@@ -211,7 +215,7 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
         install_skills=options.install_skills,
         dry_run=options.dry_run,
     )
-    chosen = prompt_interactive_setup(base, plan.scan.root_dir)
+    chosen = prompt_interactive_setup(base, plan.scan.root_dir, ask_tiers=False)
     if chosen is None:
         return 0
     manifest, error = execute_setup(chosen, recommended_packs=packs)
@@ -268,6 +272,9 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         candidate_pure_dirs=scan.candidate_pure_dirs,
         candidate_shell_dirs=scan.candidate_shell_dirs,
         rule_levels=accepted_levels(options, scan),
+        # None (no flag) keeps the default on; only an explicit --no-tier-tags turns it off.
+        require_tier_tags=options.tier_tags is not False,
+        workspace_packages=detect_workspace_packages(scan.root_dir),
     )
 
 

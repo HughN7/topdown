@@ -253,6 +253,35 @@
      ]
     }
    ]
+  },
+  {
+   "id": "init-no-tier-tags-flag",
+   "description": "init --yes --no-tier-tags writes require_tier_tags = false under [thresholds]; the default keeps it on.",
+   "files": {
+    "src/domain/a.py": "def f() -> int:\n    return 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "init",
+      "--yes",
+      "--no-hooks",
+      "--no-tier-tags"
+     ],
+     "exit_code": 0,
+     "file_contains": {
+      "topdown.toml": [
+       "[thresholds]",
+       "require_tier_tags = false"
+      ]
+     },
+     "file_not_regex": {
+      "topdown.toml": [
+       "(?m)^require_tier_tags = true"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

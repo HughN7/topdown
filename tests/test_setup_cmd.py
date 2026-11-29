@@ -656,7 +656,9 @@ class TestSetupCmd(unittest.TestCase):
                         "topdown.shell.setup_prompts.ask_checkbox", return_value=("antigravity",)
                     ),
                     mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-                    mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
+                    mock.patch(
+                        "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, True]
+                    ),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -668,7 +670,9 @@ class TestSetupCmd(unittest.TestCase):
                         return_value=("antigravity", "cursor"),
                     ),
                     mock.patch("topdown.shell.setup_prompts.ask_select", return_value="global"),
-                    mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
+                    mock.patch(
+                        "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, True]
+                    ),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
@@ -697,6 +701,81 @@ class TestSetupCmd(unittest.TestCase):
                     self.assertEqual(run_uninstall_cli([str(repo_dir), "--home", str(home_dir)]), 0)
                     self.assertFalse((repo_dir / ".agents" / "hooks.json").exists())
                     self.assertTrue((home_dir / ".gemini" / "config" / "hooks.json").is_file())
+
+    def test_setup_no_tier_tags_writes_require_tier_tags_false(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            repo_dir = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            toml_path = repo_dir / "topdown.toml"
+            toml_path.write_text(
+                "[thresholds]\nmax_function_lines = 80\nrequire_tier_tags = true\n",
+                encoding="utf-8",
+            )
+            base_args = [str(repo_dir), "--yes", "--agent", "claude", "--home", str(home_dir)]
+            with mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(run_setup_cli([*base_args, "--no-tier-tags"]), 0)
+            text = toml_path.read_text(encoding="utf-8")
+            self.assertIn("require_tier_tags = false", text)
+            self.assertNotIn("require_tier_tags = true", text)
+            self.assertIn("max_function_lines = 80", text)
+
+            fresh_dir = repo_dir / "fresh"
+            fresh_dir.mkdir()
+            with mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(
+                    run_setup_cli(
+                        [
+                            str(fresh_dir),
+                            "--yes",
+                            "--agent",
+                            "claude",
+                            "--no-tier-tags",
+                            "--home",
+                            str(home_dir),
+                        ]
+                    ),
+                    0,
+                )
+            self.assertEqual(
+                (fresh_dir / "topdown.toml").read_text(encoding="utf-8"),
+                "[thresholds]\nrequire_tier_tags = false\n",
+            )
+
+    def test_setup_without_tier_tags_flag_leaves_config_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            repo_dir = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            with mock.patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(
+                    run_setup_cli(
+                        [str(repo_dir), "--yes", "--agent", "claude", "--home", str(home_dir)]
+                    ),
+                    0,
+                )
+            self.assertFalse((repo_dir / "topdown.toml").exists())
+
+    def test_setup_interactive_tier_tag_question_defaults_on_and_can_turn_off(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            repo_dir = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            with (
+                mock.patch("topdown.shell.setup_cmd.is_interactive_tty", return_value=True),
+                mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
+                mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
+                mock.patch(
+                    "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, False]
+                ) as confirm,
+                mock.patch("sys.stdout", new_callable=io.StringIO),
+            ):
+                self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
+            self.assertIn(
+                "Require tier-tag comments ([L0]..[L3]) above functions?",
+                [call.args[0] for call in confirm.call_args_list],
+            )
+            self.assertIn(
+                "require_tier_tags = false",
+                (repo_dir / "topdown.toml").read_text(encoding="utf-8"),
+            )
 
     def test_scoped_or_agent_narrowed_uninstall_preserves_local_repo_files(self) -> None:
         from topdown.shell.harness_configs import sync_hook_json_file

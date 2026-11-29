@@ -17,6 +17,7 @@ from topdown.shell.harness_configs import (
     sync_skill_directory,
     validate_json_targets,
 )
+from topdown.shell.init_toml import apply_tier_tags_file, tier_tags_toml_error
 from topdown.shell.managed_docs import (
     build_cursor_rule_mdc,
     remove_managed_agents_block,
@@ -104,9 +105,13 @@ def execute_setup(
     validation_err = prevalidate_setup_targets(
         options, targets, repo_root, validate_local_docs=include_extras
     )
+    validation_err = validation_err or tier_tags_error(options, repo_root)
     if validation_err is not None:
         return None, validation_err
     actions, notes = apply_harness_targets(options, targets, recommended_packs)
+    tier_row = tier_tags_row(options, repo_root)
+    if tier_row is not None:
+        actions.append(tier_row)
     if include_extras:
         actions.extend(apply_full_uninstall_extras(options, repo_root))
         notes.append(UNINSTALL_CLI_NOTE)
@@ -186,6 +191,24 @@ def apply_full_uninstall_extras(options: SetupOptions, repo_root: Path) -> list[
         status = "would_remove" if options.dry_run else "removed"
         actions.append(topdown_row("config", toml_path, status))
     return actions
+
+
+# [L3] Topdown.toml Action Row For The Tier-Tag Choice (None When Nothing Was Chosen On Install)
+def tier_tags_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
+    if options.uninstall or options.tier_tags is None:
+        return None
+    toml_path = repo_root / "topdown.toml"
+    status = apply_tier_tags_file(
+        toml_path, enabled=bool(options.tier_tags), dry_run=options.dry_run
+    )
+    return topdown_row("config", toml_path, status)
+
+
+# [L3] Error When The Repo's Existing topdown.toml Cannot Be Edited For The Tier-Tag Choice
+def tier_tags_error(options: SetupOptions, repo_root: Path) -> str | None:
+    if options.uninstall or options.tier_tags is None:
+        return None
+    return tier_tags_toml_error(repo_root / "topdown.toml")
 
 
 # [L3] True When No Flag Already Answers The Interactive Questions

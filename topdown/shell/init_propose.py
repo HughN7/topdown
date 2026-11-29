@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import NamedTuple
 
 from topdown.shell.init_scan import RepoScan, proposed_levels
-from topdown.shell.init_toml import StarterSettings
+from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
 from topdown.shell.prompts import ask_checkbox, ask_confirm
 
 
@@ -21,7 +21,7 @@ class ToggleAnswers(NamedTuple):
 
 # [L0] Interactive Boundary/Tier/Level Proposals (Detected Dirs Are Defaults, Never Silent)
 def propose_settings(
-    scan: RepoScan, settings: StarterSettings, *, force: bool
+    scan: RepoScan, settings: StarterSettings, *, force: bool, tier_tags: bool | None = None
 ) -> StarterSettings | None:
     if (scan.root_dir / "topdown.toml").exists() and not force:
         return settings
@@ -29,7 +29,9 @@ def propose_settings(
     shell = _ask_shell_dirs(scan, settings, pure)
     if pure is None or shell is None:
         return None
-    answers = _ask_toggles(has_dirs=bool(pure or shell), proposals=proposed_levels(scan))
+    answers = _ask_toggles(
+        has_dirs=bool(pure or shell), proposals=proposed_levels(scan), tier_tags=tier_tags
+    )
     if None in answers:
         return None
     return replace(
@@ -68,14 +70,16 @@ def _ask_shell_dirs(
     )
 
 
-# [L2] exhaustive_dirs, Tier-Tag Requirement, And Acceptance Of The Proposed Rule Levels
-def _ask_toggles(*, has_dirs: bool, proposals: Mapping[str, str]) -> ToggleAnswers:
+# [L2] exhaustive_dirs, Tier-Tag Requirement (Skipped When A Flag Already Chose It), And Rule Levels
+def _ask_toggles(
+    *, has_dirs: bool, proposals: Mapping[str, str], tier_tags: bool | None
+) -> ToggleAnswers:
     exhaustive = (
         ask_confirm("Require every source dir to be mapped (exhaustive_dirs)?")
         if has_dirs
         else True
     )
-    tiers = ask_confirm("Require [L0]-[L3] tier tags on every function?")
+    tiers = ask_confirm(TIER_TAG_QUESTION) if tier_tags is None else tier_tags
     levels = _ask_levels(proposals)
     return ToggleAnswers(exhaustive, tiers, levels)
 
