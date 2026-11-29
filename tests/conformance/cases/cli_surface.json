@@ -82,7 +82,7 @@
    "description": "Clean file: exit 0 and a '0 violations' summary on stderr.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {

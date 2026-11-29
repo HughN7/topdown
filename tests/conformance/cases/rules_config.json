@@ -29,7 +29,7 @@
    "id": "cfg-tier-tags-required-by-default",
    "description": "Default require_tier_tags = true: multi-tier module without signposts is flagged on each top-level function.",
    "files": {
-    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count)\n\n\ndef middle(count: int) -> int:\n    return helper(count)\n\n\ndef helper(count: int) -> int:\n    return count\n"
+    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count) + 1\n\n\ndef middle(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count\n"
    },
    "steps": [
     {
@@ -69,7 +69,7 @@
    "description": "[thresholds] require_tier_tags = false removes the signpost requirement.",
    "files": {
     "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n",
-    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count)\n\n\ndef middle(count: int) -> int:\n    return helper(count)\n\n\ndef helper(count: int) -> int:\n    return count\n"
+    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count) + 1\n\n\ndef middle(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count\n"
    },
    "steps": [
     {
@@ -317,7 +317,7 @@
    "files": {
     "topdown.toml": "require_tier_tags = false\nexclude_dirs = [\"gen\"]\n",
     "gen/bad.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
-    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -500,8 +500,8 @@
    "description": "A path-scoped [[overrides]] entry sets CANON-01/order to warn for *.svelte.ts only: the svelte file reports warn, the plain .ts keeps the default block, and the exit code follows the block finding.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n\n[[overrides]]\npaths = [\"**/*.svelte.ts\"]\nrules = { \"CANON-01/order\" = \"warn\" }\n",
-    "src/a.svelte.ts": "function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n",
-    "src/a.ts": "function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n"
+    "src/a.svelte.ts": "export function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n",
+    "src/a.ts": "export function callee(): number {\n  return 1;\n}\n\nexport function caller(): number {\n  return callee() + 1;\n}\n"
    },
    "steps": [
     {

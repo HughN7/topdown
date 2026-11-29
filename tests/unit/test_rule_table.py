@@ -52,10 +52,18 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-05/complexity",
     }
 )
-WAVE7_CATEGORIES = frozenset({"CANON-01/type-lines", "CANON-01/type-target"})
+WAVE7_CATEGORIES = frozenset(
+    {
+        "CANON-01/type-lines",
+        "CANON-01/type-target",
+        "LLM-01/trampoline",
+        "LLM-01/single-use-tiny",
+    }
+)
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
+        "LLM-01",
         "CANON-02",
         "CANON-03",
         "CANON-05",
@@ -105,6 +113,8 @@ WARN_KEYS = frozenset(
         "CANON-05/complexity",
         "CANON-05/nested-fn",
         "CANON-05/nesting-depth",
+        "LLM-01/trampoline",
+        "LLM-01/single-use-tiny",
         "LLM-02/panic-unwrap",
         "LLM-02/default-fallback",
         "LLM-03/vague-name",

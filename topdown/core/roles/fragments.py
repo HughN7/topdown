@@ -1,0 +1,143 @@
+"""Role data for LLM-01 fragments: how each grammar spells a forwarding body and its parameters.
+
+Every table is keyed by all nine supported languages (tests/unit/test_roles_completeness.py), so a
+language with no such construct carries an empty set rather than a silent gap. Node names were
+read from each grammar's parse tree; a construct missing here makes the detector decline to fire.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+_SCRIPT_RETURN = frozenset({"expression_statement", "return_statement"})
+_EXPRESSION_RETURN = frozenset({"expression_statement", "return_expression"})
+_NONE: frozenset[str] = frozenset()
+
+# Role FORWARD_WRAPPERS: statement nodes whose single significant child is the forwarded call.
+FORWARD_WRAPPERS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _SCRIPT_RETURN,
+        "typescript": _SCRIPT_RETURN,
+        "tsx": _SCRIPT_RETURN,
+        "javascript": _SCRIPT_RETURN,
+        "rust": _EXPRESSION_RETURN,
+        "go": frozenset({"return_statement", "expression_list"}),
+        "swift": frozenset({"control_transfer_statement"}),
+        "c": _SCRIPT_RETURN,
+        "zig": _EXPRESSION_RETURN,
+    }
+)
+
+# Role BODY_SEQUENCES: a single node that groups a body's statements one level down.
+BODY_SEQUENCES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": _NONE,
+        "go": frozenset({"statement_list"}),
+        "swift": frozenset({"statements"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
+# Role ARGUMENT_CARRIERS: wrappers between a call and its value arguments (Swift call_suffix).
+ARGUMENT_CARRIERS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": _NONE,
+        "go": _NONE,
+        "swift": frozenset({"call_suffix", "value_arguments"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
+# Role ARGUMENT_NODES: one node per call argument, when the call has no `arguments` field (Swift).
+ARGUMENT_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": _NONE,
+        "go": _NONE,
+        "swift": frozenset({"value_argument"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
+# Role PARAMETER_FIELD_CHAIN: field path from a function node to its parameter container.
+# An empty path means the parameters are direct children of the function (Swift).
+PARAMETER_FIELD_CHAIN: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "python": ("parameters",),
+        "typescript": ("parameters",),
+        "tsx": ("parameters",),
+        "javascript": ("parameters",),
+        "rust": ("parameters",),
+        "go": ("parameters",),
+        "swift": (),
+        "c": ("declarator", "parameters"),
+        "zig": (),
+    }
+)
+
+# Role PARAMETER_NODES: parameter nodes read as direct children when PARAMETER_FIELD_CHAIN is empty.
+PARAMETER_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": _NONE,
+        "go": _NONE,
+        "swift": frozenset({"parameter"}),
+        "c": _NONE,
+        "zig": frozenset({"parameter"}),
+    }
+)
+
+# Role PARAMETER_CONTAINERS: unlabeled wrapper nodes whose children are parameters (Zig).
+PARAMETER_CONTAINERS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": _NONE,
+        "go": _NONE,
+        "swift": _NONE,
+        "c": _NONE,
+        "zig": frozenset({"parameters"}),
+    }
+)
+
+# Role DECORATOR_NODES: decorator or attribute nodes that sit on a function (child or modifiers).
+DECORATOR_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": frozenset({"decorator"}),
+        "tsx": frozenset({"decorator"}),
+        "javascript": frozenset({"decorator"}),
+        "rust": frozenset({"attribute_item"}),
+        "go": _NONE,
+        "swift": frozenset({"attribute"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
+# Python wraps a decorated function in this node; the function is its child.
+DECORATED_WRAPPER = "decorated_definition"
+
+# Field names that hold a parameter's bound name, tried in order (TS/Rust pattern, Swift/Go/Zig
+# name, C declarator). A parameter with no such field falls back to its first identifier child.
+PARAMETER_NAME_FIELDS: tuple[str, ...] = ("pattern", "name", "declarator")

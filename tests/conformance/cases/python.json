@@ -467,7 +467,7 @@
    "description": "CANON-03/generic-depth: deeply nested generic annotation.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/generics.py": "def deep(value: dict[str, list[dict[str, list[int]]]]) -> int:\n    return len(value)\n"
+    "src/generics.py": "def deep(value: dict[str, list[dict[str, list[int]]]]) -> int:\n    return len(value) + 1\n"
    },
    "steps": [
     {
@@ -523,7 +523,7 @@
    "description": "CANON-03/escape-bag (new): dict[str, Any] parameter.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/bag.py": "from typing import Any\n\n\ndef load(payload: dict[str, Any]) -> int:\n    return len(payload)\n"
+    "src/bag.py": "from typing import Any\n\n\ndef load(payload: dict[str, Any]) -> int:\n    return len(payload) + 1\n"
    },
    "steps": [
     {
@@ -1161,7 +1161,7 @@
    "description": "Well-formed tiered module is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -1180,7 +1180,7 @@
    "description": "A self-recursive L3 leaf is not 'a leaf that calls a local function' (self edges are ignored): pins the Wave 6 call-graph semantics.",
    "files": {
     "topdown.toml": "",
-    "src/rec.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return walk(count)\n\n\n# [L3] Walk\ndef walk(count: int) -> int:\n    if count <= 0:\n        return 0\n    return walk(count - 1)\n"
+    "src/rec.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return walk(count) + 1\n\n\n# [L3] Walk\ndef walk(count: int) -> int:\n    if count <= 0:\n        return 0\n    return walk(count - 1)\n"
    },
    "steps": [
     {
@@ -1228,7 +1228,7 @@
    "description": "CANON-01/call-depth: call chain deeper than L0->L1->L2 plus one leaf.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/chain.py": "def entry(value: int) -> int:\n    return level_one(value)\n\n\ndef level_one(value: int) -> int:\n    return level_two(value)\n\n\ndef level_two(value: int) -> int:\n    return level_three(value)\n\n\ndef level_three(value: int) -> int:\n    return level_four(value)\n\n\ndef level_four(value: int) -> int:\n    return value\n"
+    "src/chain.py": "def entry(value: int) -> int:\n    return level_one(value) + 1\n\n\ndef level_one(value: int) -> int:\n    return level_two(value) + 1\n\n\ndef level_two(value: int) -> int:\n    return level_three(value) + 1\n\n\ndef level_three(value: int) -> int:\n    return level_four(value) + 1\n\n\ndef level_four(value: int) -> int:\n    return value\n"
    },
    "steps": [
     {
@@ -1257,7 +1257,7 @@
    "description": "CANON-01/call-depth (R7): functions in a mutual-recursion cycle are exempt from call-depth.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/cycle.py": "def ping(value: int) -> int:\n    return pong(value)\n\n\ndef pong(value: int) -> int:\n    if value <= 0:\n        return ping(value)\n    return step_one(value)\n\n\ndef step_one(value: int) -> int:\n    return step_two(value)\n\n\ndef step_two(value: int) -> int:\n    return step_three(value)\n\n\ndef step_three(value: int) -> int:\n    return value\n"
+    "src/cycle.py": "def ping(value: int) -> int:\n    return pong(value) + 1\n\n\ndef pong(value: int) -> int:\n    if value <= 0:\n        return ping(value)\n    return step_one(value)\n\n\ndef step_one(value: int) -> int:\n    return step_two(value) + 1\n\n\ndef step_two(value: int) -> int:\n    return step_three(value) + 1\n\n\ndef step_three(value: int) -> int:\n    return value\n"
    },
    "steps": [
     {
@@ -1276,7 +1276,7 @@
    "description": "CANON-01/call-depth (R7): a function outside the cycle that reaches it past the depth limit is still flagged.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/caller.py": "def entry(value: int) -> int:\n    return ping(value)\n\n\ndef ping(value: int) -> int:\n    return pong(value)\n\n\ndef pong(value: int) -> int:\n    if value <= 0:\n        return ping(value)\n    return step_one(value)\n\n\ndef step_one(value: int) -> int:\n    return step_two(value)\n\n\ndef step_two(value: int) -> int:\n    return step_three(value)\n\n\ndef step_three(value: int) -> int:\n    return value\n"
+    "src/caller.py": "def entry(value: int) -> int:\n    return ping(value) + 1\n\n\ndef ping(value: int) -> int:\n    return pong(value) + 1\n\n\ndef pong(value: int) -> int:\n    if value <= 0:\n        return ping(value)\n    return step_one(value)\n\n\ndef step_one(value: int) -> int:\n    return step_two(value) + 1\n\n\ndef step_two(value: int) -> int:\n    return step_three(value) + 1\n\n\ndef step_three(value: int) -> int:\n    return value\n"
    },
    "steps": [
     {

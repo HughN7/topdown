@@ -363,6 +363,20 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         scope="same file, leaf functions, exact shape",
         languages=ALL_LANGUAGES,
     ),
+    RuleRow(
+        "LLM-01/trampoline",
+        "warn",
+        "checked",
+        "Function whose body only forwards its own parameters to one callee.",
+        languages=ALL_LANGUAGES,
+    ),
+    RuleRow(
+        "LLM-01/single-use-tiny",
+        "warn",
+        "checked",
+        "Private fragment of at most three code lines with exactly one same-file caller.",
+        languages=("python", "typescript", "tsx", "javascript", "rust", "go", "swift"),
+    ),
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
