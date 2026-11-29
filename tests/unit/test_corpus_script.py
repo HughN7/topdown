@@ -16,6 +16,8 @@ from pathlib import Path
 from unittest import mock
 
 CORPUS_PATH = Path(__file__).resolve().parents[2] / "scripts" / "corpus" / "corpus.py"
+# Spec §7 lists call-depth and tier-tag as taste. R8 makes call-depth count methods, a deliberate
+# rate change rather than drift, so both are reported and never gated or floored.
 TASTE = frozenset(
     {
         "CANON-01/order",
@@ -24,6 +26,8 @@ TASTE = frozenset(
         "CANON-01/fn-target",
         "CANON-01/type-target",
         "CANON-01/file-target",
+        "CANON-01/call-depth",
+        "CANON-01/tier-tag",
     }
 )
 ENVELOPE_BASE = Path(__file__).resolve().parent
@@ -154,6 +158,16 @@ def absolute(relative):
 class TasteSetTests(unittest.TestCase):
     def test_taste_set_matches_controller_ruling(self):
         self.assertEqual(corpus.TASTE_RULES, TASTE)
+
+    def test_limit_files_hold_no_taste_keys(self):
+        limit_files = (
+            corpus.load_ceilings(corpus.CEILINGS_PATH),
+            corpus.load_drift_floors(corpus.DRIFT_FLOORS_PATH),
+        )
+        for limits in limit_files:
+            for language, rules in limits.items():
+                with self.subTest(language=language):
+                    self.assertFalse(set(rules) & TASTE)
 
 
 class EnvelopeTests(unittest.TestCase):

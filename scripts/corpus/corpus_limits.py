@@ -17,6 +17,8 @@ TASTE_RULES = frozenset(
         "CANON-01/fn-target",
         "CANON-01/type-target",
         "CANON-01/file-target",
+        "CANON-01/call-depth",
+        "CANON-01/tier-tag",
     }
 )
 CEILING_HEADROOM = 1.1  # a proposed ceiling sits this far above the tuning rate
