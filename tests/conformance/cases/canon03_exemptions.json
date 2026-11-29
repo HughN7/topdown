@@ -463,6 +463,91 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "canon03-ts-launder-type-guard-exempt",
+   "description": "CANON-03/type-laundering: a double cast inside a type-guard function (`x is T` return) is a runtime type test, not laundering.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/guards.ts": "export const isBox = (value: unknown): value is Box => (value as unknown as Box).kind === 'box';\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-identity-operand-exempt",
+   "description": "CANON-03/type-laundering: a double cast that is an operand of ===/!== is an identity comparison, not laundering.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/lifecycle.ts": "export function isSelf(candidate: unknown, owner: Owner): boolean {\n  return (candidate as unknown as Owner) === owner;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-feature-probe-exempt",
+   "description": "CANON-03/type-laundering: a double cast probed by `typeof ... === 'function'` (inline, or on the very next statement) is a feature check.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/buffer.ts": "export function decodeHex(hex: string): Uint8Array {\n  const fromHex = (Uint8Array as unknown as Hex).fromHex;\n  if (typeof fromHex === 'function') {\n    return fromHex.call(Uint8Array, hex);\n  }\n  return new Uint8Array();\n}\n\nexport function ready(host: unknown): boolean {\n  return typeof (host as unknown as Hook).onReady === 'function';\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-outside-guard-counts",
+   "description": "CANON-03/type-laundering: a plain `x as unknown as T` in a function that is not a type guard still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/box.ts": "export function asBox(value: unknown): Box {\n  return value as unknown as Box;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/box.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/type-laundering"
+     ]
+    }
+   ]
   }
  ]
 }
