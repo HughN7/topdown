@@ -144,16 +144,11 @@ def _step(node: TreeSitterNode, depth: int, *, source_bytes: bytes, spec: Langua
     if node.type == "tuple_type":
         elems = [kid for kid in node.named_children if kid.type != "comment"]
         nxt = depth + 1 if elems else depth
-        width = 0 if _is_named_tuple(elems) else len(elems)
+        width = 0 if all(kid.type in NAMED_TUPLE_ELEMENT_NODES for kid in elems) else len(elems)
         return Step(nxt, width, [(kid, nxt) for kid in elems])
     if node.type in CONTAINER_TYPES:
         return Step(depth + 1, 0, [(kid, depth + 1) for kid in node.named_children])
     return Step(depth, 0, [(kid, depth) for kid in node.named_children])
-
-
-# [L2] Whether Every Element Of A Tuple Type Is Labeled (`[start: number, end: number]`)
-def _is_named_tuple(elems: list[TreeSitterNode]) -> bool:
-    return bool(elems) and all(kid.type in NAMED_TUPLE_ELEMENT_NODES for kid in elems)
 
 
 # [L2] Generic/User Type Node: depth bump unless transparent, plus Python tuple width
@@ -162,17 +157,14 @@ def _generic_step(
 ) -> Step:
     named = node.named_children
     has_args = any(kid.type in TYPE_ARG_NODES for kid in named)
-    base = _base_name(named[0], source_bytes) if named else ""
+    base = ""
+    if named:
+        raw = node_text(source_bytes, named[0])
+        base = raw.rsplit("::", 1)[-1].rsplit(".", 1)[-1].strip()
     bumps = (node.type == "generic_type" or has_args) and base not in TRANSPARENT_WRAPPERS
     nxt = depth + 1 if bumps else depth
     width = _python_tuple_width(node, base, source_bytes) if spec.name == "python" else 0
     return Step(nxt, width, [(kid, nxt) for kid in named[1:]])
-
-
-# [L3] Final Path Segment Of A Generic Base Type Name
-def _base_name(base: TreeSitterNode, source_bytes: bytes) -> str:
-    raw = node_text(source_bytes, base)
-    return raw.rsplit("::", 1)[-1].rsplit(".", 1)[-1].strip()
 
 
 # [L3] Element Count Of `tuple[...]` / `Tuple[...]` (0 for variadic `tuple[X, ...]`)

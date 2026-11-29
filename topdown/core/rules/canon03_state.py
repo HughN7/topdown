@@ -84,7 +84,7 @@ def _function_flags(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     if block.spec.name == "python":
         return function_flags(block, fn_node)
     declared = [declared_flags(block, node) for node in _owned_nodes(fn_node)]
-    return list(dict.fromkeys(name for names in declared for name in names))
+    return _unique_flags(declared)
 
 
 # [L1] Scopes For Classes/Interfaces/Structs, Plus The Svelte Component Script
@@ -106,7 +106,7 @@ def _container_scope(block: ParsedBlock, node: TreeSitterNode) -> Scope:
     wrapped = node.type in {"class_body", "struct_type", "interface_body"} and owner is not None
     anchor = owner if wrapped and owner is not None else node
     declared = [declared_flags(block, owned) for owned in _owned_nodes(node)]
-    flags = list(dict.fromkeys(name for names in declared for name in names))
+    flags = _unique_flags(declared)
     return Scope(anchor, f"{_kind_word(node)} {_name_of(block, anchor)}".strip(), flags)
 
 
@@ -115,8 +115,17 @@ def _script_scope(block: ParsedBlock) -> Scope:
     declared = [(node, declared_flags(block, node)) for node in _owned_nodes(block.root_node)]
     hits = [(node, names) for node, names in declared if names]
     anchor = hits[0][0] if hits else block.root_node
-    flags = list(dict.fromkeys(name for _, names in hits for name in names))
+    flags = _unique_flags([names for _, names in hits])
     return Scope(anchor, "component script", flags)
+
+
+# [L3] Flag Names Across Several Declarations, Each Once, In First-Seen Order
+def _unique_flags(groups: list[list[str]]) -> list[str]:
+    unique: dict[str, None] = {}
+    for names in groups:
+        for name in names:
+            unique[name] = None
+    return list(unique)
 
 
 # [L3] Descendants Of A Scope Root Without Crossing Into Nested Scopes
