@@ -13,9 +13,11 @@ Helpers of four or more lines are small named steps and stay clean.
 
 from __future__ import annotations
 
+import re
+
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.roles.fragments import DECORATED_WRAPPER, DECORATOR_NODES
+from topdown.core.roles.fragments import DECORATED_WRAPPER, DECORATOR_NODES, UI_ELEMENT_RETURN_TYPES
 from topdown.core.roles.imposed_contracts import is_contract_imposed
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon01_size import body_code_lines
@@ -127,6 +129,8 @@ def _is_shape_candidate(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if _is_decorated(block, entry) or body_code_lines(block, entry) > SINGLE_USE_MAX_CODE_LINES:
         return False
     body = entry.node.child_by_field_name("body")
+    if body is not None and _returns_ui_element(block, entry, body):
+        return False
     return body is not None and not contains_type(body, block.spec.control_nodes)
 
 
@@ -135,6 +139,14 @@ def _is_imposed(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if imposition_of(block, entry.node) is not Imposition.NONE:
         return True
     return is_contract_imposed(block, entry.node)
+
+
+# [L3] Whether The Declared Return Type (Between The Parameters And The Body) Is A UI Element Type
+def _returns_ui_element(block: ParsedBlock, entry: FunctionEntry, body: TreeSitterNode) -> bool:
+    types = UI_ELEMENT_RETURN_TYPES[block.spec.name]
+    header = block.source_bytes[entry.node.start_byte : body.start_byte].decode("utf-8", "replace")
+    tail = header.rsplit(")", 1)[-1]
+    return any(re.search(rf"[:>]\s*{re.escape(name)}(?!\w)", tail) for name in types)
 
 
 # [L3] Not Exported: Python `_name` (not in __all__), TS/JS, Rust (not pub), Swift private

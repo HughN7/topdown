@@ -47,17 +47,16 @@ def duplicate_function_outcome(
     parsed_files: Sequence[ParsedFile], config: TopdownConfig
 ) -> CrossFileOutcome:
     by_path = {parsed.rel_posix_path: parsed for parsed in parsed_files}
-    kept: list[Violation] = []
-    consumed: set[tuple[str, int]] = set()
+    pending: dict[int, tuple[ParsedBlock, list[Violation]]] = {}
     for members in _groups_by_hash(parsed_files).values():
         if len({member.path for member in members}) < 2:
             continue
         ordered = sorted(members, key=lambda member: (member.path, member.line))
         for member in ordered[1:]:
-            found, lines = _finding_for(member, ordered[0], by_path[member.path], config)
-            kept.extend(found)
-            consumed.update((member.path, line) for line in lines)
-    return CrossFileOutcome(tuple(sorted(kept, key=_sort_key)), frozenset(consumed))
+            pending.setdefault(id(member.block), (member.block, []))[1].append(
+                _violation(member, ordered[0])
+            )
+    return _judged(pending, by_path, config)
 
 
 # [L2] Hashed Top-Level Functions Of Every File, Grouped By Shape
@@ -69,14 +68,25 @@ def _groups_by_hash(parsed_files: Sequence[ParsedFile]) -> dict[str, list[Member
     return groups
 
 
-# [L2] One Duplicate Member's Finding After Its File's Level, Rule Toggle, And Waivers
-def _finding_for(
-    member: Member, first: Member, parsed: ParsedFile, config: TopdownConfig
-) -> tuple[tuple[Violation, ...], frozenset[int]]:
-    file_config = config_for_path(config, member.path)
-    leveled = apply_levels([_violation(member, first)], file_config.rules.overrides)
-    kept, used = filter_suppressed_with_hits(leveled, member.block)
-    return attach_symbols(kept, parsed), used
+# [L2] Each Block's Violations After Level, Rule Toggle And Waivers; Symbols Once Per File
+def _judged(
+    pending: dict[int, tuple[ParsedBlock, list[Violation]]],
+    by_path: dict[str, ParsedFile],
+    config: TopdownConfig,
+) -> CrossFileOutcome:
+    kept_by_path: dict[str, list[Violation]] = {}
+    consumed: set[tuple[str, int]] = set()
+    for block, violations in pending.values():
+        path = violations[0].path
+        file_config = config_for_path(config, path)
+        leveled = apply_levels(violations, file_config.rules.overrides)
+        kept, used = filter_suppressed_with_hits(leveled, block)
+        kept_by_path.setdefault(path, []).extend(kept)
+        consumed.update((path, line) for line in used)
+    found: list[Violation] = []
+    for path, kept in kept_by_path.items():
+        found.extend(attach_symbols(kept, by_path[path]))
+    return CrossFileOutcome(tuple(sorted(found, key=_sort_key)), frozenset(consumed))
 
 
 # [L3] Add Each Non-Entry Top-Level Function Above The Statement Floor To Its Shape Group

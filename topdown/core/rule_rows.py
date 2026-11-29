@@ -334,6 +334,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "not count as reads; `_`-prefixed names, receivers, imposed signatures, methods of a class "
         "with a base, decorated functions and stub bodies are exempt.",
         scope="unread params of one function body; signature-fixed functions exempt",
+        demote_review_candidates=True,
         languages=("python", "typescript", "tsx", "javascript", "rust", "swift"),
     ),
     RuleRow(

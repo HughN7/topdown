@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import unittest
 
 from tests.unit._oracle import parse
@@ -91,6 +92,20 @@ class DuplicateFunctionTests(unittest.TestCase):
             '[rules]\n"LLM-08/duplicate-function" = "off"\n',
         )
         self.assertEqual(found, ())
+
+    def test_many_duplicates_in_big_files_stay_fast(self) -> None:
+        def source(prefix: str) -> str:
+            return "\n".join(
+                SIX_STATEMENTS.format(name=f"{prefix}{index}", arg="value") + "\n"
+                for index in range(300)
+            )
+
+        parsed = [parse(source("alpha"), "a.py"), parse(source("beta"), "b.py")]
+        self.assertGreaterEqual(len(source("alpha").splitlines()), 2600)
+        start = time.perf_counter()
+        found = duplicate_function_findings(parsed, _config())
+        self.assertLess(time.perf_counter() - start, 2.0)
+        self.assertGreaterEqual(len(found), 300)
 
     def test_hook_does_not_run_it(self) -> None:
         config = _config()

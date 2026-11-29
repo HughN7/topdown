@@ -1,3 +1,4 @@
+# ruff: noqa: E501 -- one-line source snippets are the data; wrapping them would hide the shape
 """LLM-06/dead-param: a named parameter that its function body never reads (warn)."""
 
 from __future__ import annotations
@@ -5,7 +6,7 @@ from __future__ import annotations
 import unittest
 
 from tests.unit._oracle import check_source
-from topdown.core.rule_table import default_level
+from topdown.core.rule_table import ROWS_BY_KEY, default_level
 
 MESSAGE = (
     "Parameter '{name}' of '{fn}' is never read -> delete it "
@@ -102,6 +103,28 @@ class DeadParamTests(unittest.TestCase):
     def test_swift_override_exempt(self) -> None:
         source = "class K: P {\n  override func m(q: Int) -> Int {\n    return 1\n  }\n}\n"
         self.assertEqual(dead_params(source, "m.swift"), [])
+
+    def test_rust_inline_format_args_are_reads(self) -> None:
+        source = (
+            'pub fn describe(name: &str, count: usize) -> String {\n    format!("{name} has {count}")\n}\n'
+            'pub fn pad(value: i32) -> String {\n    format!("{value:>8}")\n}\n'
+            'pub fn dead(extra: i32) -> String {\n    format!("{{extra}}")\n}\n'
+        )
+        found = dead_params(source, "m.rs")
+        self.assertEqual(found, [(7, MESSAGE.format(name="extra", fn="dead"))])
+
+    def test_swift_declared_conformance_exempts_protocol_witnesses(self) -> None:
+        source = (
+            'struct Bold: ViewModifier {\n    func body(content: Content) -> some View { Text("x") }\n}\n'
+            "struct Key: PreferenceKey {\n    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = 1 }\n}\n"
+            "struct Wrapper: UIViewRepresentable {\n    func makeUIView(context: Context) -> UITextField { UITextField() }\n}\n"
+            "final class Coordinator: NSObject, UITextFieldDelegate {\n"
+            '    func textFieldDidBeginEditing(_ textField: UITextField) { print("began") }\n}\n'
+        )
+        self.assertEqual(dead_params(source, "m.swift"), [])
+
+    def test_dead_param_row_demotes_review_candidates(self) -> None:
+        self.assertTrue(ROWS_BY_KEY["LLM-06/dead-param"].demote_review_candidates)
 
     def test_receiver_exempt(self) -> None:
         self.assertEqual(dead_params("class C:\n    def m(self):\n        return 1\n", "m.py"), [])
