@@ -67,6 +67,21 @@ SWIFT_NON_READ_PARENTS = frozenset(
 )
 
 
+SWIFT_OPERATOR_EXPRESSIONS = frozenset(
+    {
+        "additive_expression",
+        "multiplicative_expression",
+        "infix_expression",
+        "nil_coalescing_expression",
+        "comparison_expression",
+        "equality_expression",
+        "conjunction_expression",
+        "disjunction_expression",
+        "range_expression",
+    }
+)
+
+
 class OrderDomain(NamedTuple):
     """One ordering domain: a name and its members in file order."""
 
@@ -292,7 +307,11 @@ def _callee_node(node: TreeSitterNode, language: str) -> TreeSitterNode | None:
     if node.type not in CALL_TYPES:
         return None
     if language == "swift":
-        return node.named_children[0] if node.named_children else None
+        callee = node.named_children[0] if node.named_children else None
+        while callee is not None and callee.type in SWIFT_OPERATOR_EXPRESSIONS:
+            # swift grammar: `a + f(x)` is a call of `a + f`; the last operand is the callee
+            callee = callee.named_children[-1] if callee.named_children else None
+        return callee
     return node.child_by_field_name("function")
 
 
