@@ -28,6 +28,8 @@ SKIP_DIRS = frozenset(
         ".codex",
     }
 )
+# Directory-name suffixes of documentation bundles whose sources are snippets, not project code
+SKIP_DIR_SUFFIXES: tuple[str, ...] = (".docc",)
 
 
 @dataclass(frozen=True)
@@ -111,16 +113,21 @@ def _scan_directory(
             _add_supported(tally, path)
 
 
-# [L3] Regular Files Under A Directory; SKIP_DIRS Are Pruned In Place Before Descending
+# [L2] Regular Files Under A Directory; Skipped Directories Are Pruned In Place Before Descending
 def _walk_regular_files(target_dir: Path) -> list[Path]:
     found: list[Path] = []
     for dir_path, dir_names, file_names in os.walk(target_dir):
-        dir_names[:] = [name for name in dir_names if name not in SKIP_DIRS]
+        dir_names[:] = [name for name in dir_names if not is_skipped_dir_name(name)]
         base = Path(dir_path)
         found.extend(
             base / name for name in file_names if name not in SKIP_DIRS and (base / name).is_file()
         )
     return found
+
+
+# [L3] Whether A Directory Name Is Skipped: A SKIP_DIRS Name, Or A SKIP_DIR_SUFFIXES Bundle
+def is_skipped_dir_name(name: str) -> bool:
+    return name in SKIP_DIRS or name.lower().endswith(SKIP_DIR_SUFFIXES)
 
 
 # [L3] Whether A Supported File Carries A Generated-Code Marker Or Generated Name
