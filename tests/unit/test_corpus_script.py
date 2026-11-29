@@ -263,9 +263,34 @@ class HeldOutPinTests(unittest.TestCase):
             with self.subTest(pin=repo["name"]):
                 self.assertIsInstance(repo.get("held_out", False), bool)
 
-    def test_one_held_out_pin_for_each_of_rust_swift_typescript(self):
-        held_out = [repo["language"] for repo in self.raw_repos() if repo.get("held_out") is True]
-        self.assertCountEqual(held_out, ["rust", "swift", "typescript"])
+    def test_held_out_pins_are_exactly_the_locked_pins(self):
+        pins = corpus.load_all_pins(corpus.PINS_PATH)
+        self.assertEqual(
+            {pin.name for pin in pins if pin.held_out}, {pin.name for pin in pins if pin.locked}
+        )
+        self.assertEqual(sorted(pin.language for pin in pins if pin.locked), ["rust", "swift"])
+        for pin in pins:
+            if pin.locked:
+                with self.subTest(pin=pin.name):
+                    self.assertEqual(pin.config, "init")
+
+    def test_former_held_out_pins_are_tuning_pins(self):
+        pins = {pin.name: pin for pin in corpus.load_all_pins(corpus.PINS_PATH)}
+        for name in ("ripgrep-crates", "swift-composable-architecture-core", "vitest-src"):
+            with self.subTest(pin=name):
+                self.assertIs(pins[name].held_out, False)
+                self.assertIs(pins[name].locked, False)
+
+    def test_default_load_has_no_locked_pins(self):
+        self.assertTrue(all(not pin.locked for pin in corpus.load_pins(corpus.PINS_PATH)))
+
+    def test_readme_does_not_call_tuned_pins_held_out(self):
+        readme = (CORPUS_PATH.parent / "README.md").read_text(encoding="utf-8")
+        self.assertFalse(
+            any("ripgrep" in line and "held-out" in line for line in readme.splitlines())
+        )
+        self.assertIn("locked = true", readme)
+        self.assertIn("--include-locked", readme)
 
     def test_load_pins_accepts_held_out_field(self):
         sha = "d" * 40
@@ -287,13 +312,6 @@ class HeldOutPinTests(unittest.TestCase):
             pins = corpus.load_pins(pins_file)
         self.assertEqual([(pin.name, pin.language) for pin in pins], [("held", "rust")])
         self.assertTrue(pins[0].held_out)
-
-    def test_load_pins_defaults_held_out_to_false(self):
-        pins = corpus.load_pins(corpus.PINS_PATH)
-        self.assertEqual(
-            sorted(pin.language for pin in pins if pin.held_out), ["rust", "swift", "typescript"]
-        )
-        self.assertTrue(any(not pin.held_out for pin in pins))
 
 
 class HeldOutGatingTests(unittest.TestCase):

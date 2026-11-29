@@ -5,6 +5,9 @@
 # is a Topdown language name (rust, swift, zig, c, typescript, python, go).
 # Pins marked study-only are calibration slices for TypeScript, Python and Go: study only,
 # never copied into Topdown. Java, Kotlin and C# have no adapter yet, so they have no pin.
+# `held_out = true` marks a held-out pin: never tuned on, measured and judged only. `locked = true`
+# (which needs held_out) also hides the pin from every subcommand unless --include-locked is given.
+# See scripts/corpus/README.md, "Held-out and locked pins".
 
 [[repo]]
 name = "zed-gpui-editor-project-panel"
@@ -72,7 +75,7 @@ sha = "3fabb12ed4319bf21867d5ad5ff0032b9f21c8b1"
 paths = ["src/net/http"]
 language = "go"
 
-# held-out (`held_out = true`): never used for tuning; measured and judged only (see README).
+# tuning pin (was held out until Wave 7, then tuned on in 0.31; relabelled in Wave 8)
 # Rust slice: ripgrep crates (default branch HEAD at pin time)
 [[repo]]
 name = "ripgrep-crates"
@@ -80,22 +83,43 @@ url = "https://github.com/BurntSushi/ripgrep"
 sha = "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
 paths = ["crates"]
 language = "rust"
-held_out = true
 
-# held-out: Swift slice, The Composable Architecture core (default branch HEAD at pin time)
+# tuning pin (was held out until Wave 7, then tuned on in 0.31; relabelled in Wave 8)
+# Swift slice: The Composable Architecture core (default branch HEAD at pin time)
 [[repo]]
 name = "swift-composable-architecture-core"
 url = "https://github.com/pointfreeco/swift-composable-architecture"
 sha = "bf66bd83f3165fe4f5fdb9a6c99249276505723e"
 paths = ["Sources/ComposableArchitecture"]
 language = "swift"
-held_out = true
 
-# held-out: TypeScript slice, Vitest runner source (default branch HEAD at pin time)
+# tuning pin (was held out until Wave 7, then tuned on in 0.31; relabelled in Wave 8)
+# TypeScript slice: Vitest runner source (default branch HEAD at pin time)
 [[repo]]
 name = "vitest-src"
 url = "https://github.com/vitest-dev/vitest"
 sha = "c08e4db58db1bfbcdb2f9a46a33ba02b3ea158ad"
 paths = ["packages/vitest/src"]
 language = "typescript"
+
+# locked held-out (Wave 8): never tuned on; only the controller and final judge read its findings
+[[repo]]
+name = "codeedit-app"
+url = "https://github.com/CodeEditApp/CodeEdit"
+sha = "fa2aebd86373211c78626074b53ab75010767575"
+paths = ["CodeEdit"]
+language = "swift"
 held_out = true
+locked = true
+config = "init"
+
+# locked held-out (Wave 8): never tuned on; only the controller and final judge read its findings
+[[repo]]
+name = "gpui-component-story"
+url = "https://github.com/longbridge/gpui-component"
+sha = "b65991d73f2ed90dea2072d1a2ee15f464c61a6c"
+paths = ["crates/story", "crates/kit"]
+language = "rust"
+held_out = true
+locked = true
+config = "init"

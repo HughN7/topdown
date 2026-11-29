@@ -9,9 +9,9 @@ Subcommands:
                      drops below its recall floor (floors.json)
   init-config        write the config `topdown init --yes` makes for one pinned checkout
   limits [--keys K,..] [--write]
-                     propose ceilings and floors from tuning rates (never locked or held-out pins)
+                     propose ceilings and floors from tuning rates (always skips held-out and locked pins)
 
-Every subcommand takes --include-locked; without it, pins marked `locked = true` are skipped.
+Every subcommand but `limits` skips locked pins unless --include-locked is given; limits ignores it.
 measure, sample and compare take --pin-config NAME=PATH to scan a pin under that config file
 (a pin with `config = "init"` needs one; write it with init-config).
 Corpus repos are analysed as data: Topdown parses them, nothing from them is built or run.

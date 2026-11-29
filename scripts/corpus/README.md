@@ -10,11 +10,16 @@ Corpus code is data, never code. Clones are shallow, checked out at pinned SHAs,
     .venv/Scripts/python.exe scripts/corpus/corpus.py measure [--json]
     .venv/Scripts/python.exe scripts/corpus/corpus.py sample --rule CANON-03/arity --n 20
     .venv/Scripts/python.exe scripts/corpus/corpus.py compare
+    .venv/Scripts/python.exe scripts/corpus/corpus.py init-config --pin NAME --out FILE
+    .venv/Scripts/python.exe scripts/corpus/corpus.py limits [--keys K1,K2] [--write]
 
 - `fetch`: shallow-fetches each pin at its full SHA. Skipped when the checkout is already there.
-- `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords + swift-composable-architecture-core). Each pin counts only files of its own language (for example a Zig pin never counts `.py` or `.h` findings). The vscode `typescript` pin and the `python` and `go` pins are study-only calibration slices; held-out pins are described under Held-out pins.
+- `measure`: findings per kloc by rule key and language. Pins of the same language are summed (Swift = ghostty macOS + IceCubesApp + isowords + swift-composable-architecture-core; the locked CodeEdit pin is never summed). Each pin counts only files of its own language (for example a Zig pin never counts `.py` or `.h` findings). The vscode `typescript` pin and the `python` and `go` pins are study-only calibration slices; held-out and locked pins are described under Held-out and locked pins.
 - `sample`: writes `samples/<rule>.jsonl` with `pin`, `path`, `line`, `rule`, `level`, `message`, `snippet`, `verdict`. `--rule all` writes one file per rule key present; `--pin NAME` samples one pin only (a locked name needs `--include-locked`); `--level LEVEL` keeps findings at one level; `--out DIR` changes the directory. The `samples/` directory is git-ignored; fill in `verdict` by hand.
 - `compare`: exits 1 when a non-taste rule's rate exceeds `ceilings.json[language][rule]`, or drops below `floors.json[language][rule]` (recall floor, see below). A rule with no entry is not gated. The taste rules `CANON-01/order`, `CANON-01/fn-lines`, `CANON-01/type-lines`, `CANON-01/fn-target`, `CANON-01/type-target` and `CANON-01/file-target` are never gated. A language without a `ceilings.json` entry is measured but not gated. Files Topdown only partly parses are counted as `parse-error files`; they stay in both the findings numerator and the kloc denominator.
+- `init-config --pin NAME --out FILE`: writes the config `topdown init --yes` makes for one pinned checkout. A pin with `config = "init"` is scanned under such a file: `measure`, `sample` and `compare` take `--pin-config NAME=PATH` (repeatable) to scan that pin under the file. Writing the file for a locked pin needs `--include-locked`.
+- `limits [--keys K1,K2] [--write]`: proposes each limit from the tuning pins' current rates (ceiling: 1.1 x the rate, rounded up to 0.1, at least 0.1; floor: 0.5 x the rate, rounded down to 0.01, removed below 0.01). It prints the changes and writes `ceilings.json` and `floors.json` only with `--write`. It always skips held-out and locked pins, so `--include-locked` has no effect on it. `--keys` re-proposes only the listed keys and keeps every other key's limits, but a listed key that a language's tuning pins never trigger is reset to the minimum ceiling (0.1) and loses its floor. Refreeze with `--write` and no `--keys`, then run `compare` again; a partial run is not a refreeze.
+- `--include-locked` (every subcommand except `limits`): without it, locked pins are skipped and their names are printed on stderr. Only the controller and the final judge pass it.
 
 The harness runs Topdown with a generated config that sets `require_tier_tags = false`. Only `pins.toml` (metadata), this README, the scripts and aggregate numbers in `ceilings.json` are committed.
 
@@ -28,12 +33,20 @@ Each `[[repo]]` table in `pins.toml` has these keys:
 - `paths`: repo-relative directories to analyse.
 - `language`: a Topdown language name with extensions in `LANGUAGE_EXTENSIONS` (`corpus.py`).
 - `held_out` (optional, boolean, default `false`): `true` marks a held-out pin.
+- `locked` (optional, boolean, default `false`): `true` also hides the pin from every subcommand unless `--include-locked` is given. It needs `held_out = true`.
+- `config` (optional, `neutral` or `init`, default `neutral`): how the pin is scanned. `neutral` uses the generated config that sets `require_tier_tags = false`; `init` uses the config `topdown init --yes` writes for the pin (`init-config`, `--pin-config`).
 
-## Held-out pins
+## Held-out and locked pins
 
-A held-out pin is a slice that was never used for tuning. Its findings are measured and judged, but they never feed an exemption: no role mapping, rule exemption or silencing edit may be derived from them. `held_out = true` is the only marker. The field is parsed from `pins.toml`, and `tests/unit/test_corpus_script.py` checks that it parses as a boolean and that one held-out pin exists for each of Rust, Swift and TypeScript.
+A held-out pin is a slice that is never used for tuning. Its findings are measured and judged, but they never feed an exemption: no role mapping, rule exemption or silencing edit may be derived from them. `held_out = true` is the only marker. The field is parsed from `pins.toml`, and `tests/unit/test_corpus_script.py` checks that the held-out pins are exactly the locked pins, that the locked pins are one Swift and one Rust pin with `config = "init"`, and that the former held-out pins are tuning pins.
 
-Held-out pins are measured but never gate. `compare` and the ceilings and floors derive only from non-held-out (tuning) pins; `measure` prints the held-out pins in a separate section (`held_out` key in `--json`) and never sums them into the tuning rates. Judge their findings; do not move a limit for them.
+A locked pin (`locked = true`, which needs `held_out = true`) goes further. Every subcommand skips it unless `--include-locked` is passed, and its findings and files go only to the controller and the final judge. It is measured under the config `topdown init --yes` writes for it (`config = "init"`: write that file with `init-config`, then pass it with `--pin-config`). Lane agents and implementers never read, measure, sample or tune on a locked pin.
+
+Wave 8 locks two fresh pins: `codeedit-app` (Swift) and `gpui-component-story` (Rust).
+
+Relabelled in Wave 8: the Swift Composable Architecture core, `ripgrep-crates` and `vitest-src` were held out until Wave 7, then tuned on (0.31). They are tuning pins now.
+
+Held-out pins are measured but never gate. `compare` and the ceilings and floors derive only from tuning pins (neither held-out nor locked); `measure` prints held-out pins in a separate section (`held_out` key in `--json`) and never sums them into the tuning rates. Judge their findings; do not move a limit for them.
 
 ## Recall floors
 
