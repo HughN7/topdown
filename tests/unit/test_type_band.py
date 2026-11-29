@@ -13,8 +13,8 @@ from topdown.core.rules.canon01_types import TypeUnit, collect_type_units, type_
 from ._oracle import check_source
 
 DEFAULT = TopdownConfig()
-WAIVER = '# topdown-ignore(CANON-01/type-lines, reason="generated table")\n'
-SLASH_WAIVER = '// topdown-ignore(CANON-01/type-lines, reason="generated table")\n'
+WAIVER = '# topdown-ignore(CANON-01/type-lines, reason="generated table for tests")\n'
+SLASH_WAIVER = '// topdown-ignore(CANON-01/type-lines, reason="generated table for tests")\n'
 _TYPE_BAND_KEYS = frozenset(
     {"CANON-01/type-lines", "CANON-01/type-target", "CANON-08/stale-waiver"}
 )
@@ -261,12 +261,12 @@ class TypeBandWaiverPlacementTests(unittest.TestCase):
         self.assertEqual(_type_band_keys(_big_python_class(header), "pkg/big.py"), [])
 
     def test_waiver_above_rust_attribute_is_honored(self) -> None:
-        header = '// topdown-ignore(CANON-01/type-lines, reason="generated table")\n'
+        header = '// topdown-ignore(CANON-01/type-lines, reason="generated table for tests")\n'
         header += "#[derive(Debug)]\n"
         self.assertEqual(_type_band_keys(_big_rust_struct(header), "src/big.rs"), [])
 
     def test_type_target_waiver_covers_350_line_class(self) -> None:
-        waiver = '# topdown-ignore(CANON-01/type-target, reason="generated table")\n'
+        waiver = '# topdown-ignore(CANON-01/type-target, reason="generated table for tests")\n'
         self.assertEqual(
             _type_band_keys(_big_python_class("", 350), "pkg/big.py"), ["CANON-01/type-target"]
         )

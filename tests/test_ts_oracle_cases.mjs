@@ -97,7 +97,7 @@ test("strings, template literals, and comments do not trigger false positives", 
 
 test("topdown-ignore with reason suppresses and without reason flags CANON-08", async () => {
   const { checkSource } = await import("./support/topdown_ts.mjs");
-  const suppressed = '// topdown-ignore(CANON-05, reason="legacy")\nconst label = a ? (b ? "x" : "y") : "z";\n';
+  const suppressed = '// topdown-ignore(CANON-05, reason="legacy for tests")\nconst label = a ? (b ? "x" : "y") : "z";\n';
   const missingReason = '// topdown-ignore(CANON-05)\nconst label = a ? (b ? "x" : "y") : "z";\n';
   assert.deepEqual(checkSource(suppressed, "ig1.ts"), []);
   assert.ok(checkSource(missingReason, "ig2.ts").some((entry) => entry.rule === "CANON-08"));
@@ -345,7 +345,7 @@ test("stacked topdown-ignore above [L0] and JSDoc suppresses in heuristic and AS
     "}",
   ].join("\n");
   const noAdjacentLeak = [
-    'export function first(): number { return 1; } // topdown-ignore(CANON-05, reason="only first")',
+    'export function first(): number { return 1; } // topdown-ignore(CANON-05, reason="only first for tests")',
     "export function second(a: boolean, b: boolean, c: boolean): number {",
     "  if (a) {",
     "    if (b) {",
@@ -397,7 +397,7 @@ test("same-line close and open function avoids false CANON-03, CANON-05, and ign
     "}",
   ].join("\n");
   const ignoreBleedNesting = [
-    '// topdown-ignore(CANON-05, reason="only first")',
+    '// topdown-ignore(CANON-05, reason="only first for tests")',
     "export function first(): boolean {",
     "  return true;",
     "} export function second(flagA: boolean, flagB: boolean, flagC: boolean): boolean {",
@@ -412,7 +412,7 @@ test("same-line close and open function avoids false CANON-03, CANON-05, and ign
     "}",
   ].join("\n");
   const ignoreBleedState = [
-    '// topdown-ignore(CANON-03, reason="only first")',
+    '// topdown-ignore(CANON-03, reason="only first for tests")',
     "export function first(): boolean {",
     "  return true;",
     "} export function second(): boolean {",
@@ -597,7 +597,7 @@ test("decorated TS methods and multi-line @Decorator({...}) headers suppress in 
   const betweenDecorators = [
     "export class Handler {",
     "  @autobind",
-    '  // topdown-ignore(CANON-05, reason="legacy nesting")',
+    '  // topdown-ignore(CANON-05, reason="legacy nesting for tests")',
     "  @Decorator({",
     '    path: "a)b}c]", // trailing ] ) }',
     "    items: [1, 2],",
@@ -619,7 +619,7 @@ test("decorated TS methods and multi-line @Decorator({...}) headers suppress in 
     "  first(): number {",
     "    return 1;",
     "  }",
-    '  // topdown-ignore(CANON-05, reason="legacy handler")',
+    '  // topdown-ignore(CANON-05, reason="legacy handler for tests")',
     "  @Route({",
     '    method: "POST",',
     "  })",
@@ -702,7 +702,7 @@ test("LLM-08 detects duplicate TS AST leaves and avoids false positives across s
 
   const suppressed = renamedDups.replace(
     "export const normalizeBeta",
-    '// topdown-ignore(LLM-08, reason="separate domain")\nexport const normalizeBeta',
+    '// topdown-ignore(LLM-08, reason="separate domain for tests")\nexport const normalizeBeta',
   );
   assert.deepEqual(
     mod.checkSourceAll(suppressed, "supp.ts", tsMod).filter((e) => e.rule === "LLM-08"),
@@ -1031,7 +1031,7 @@ test("CANON-01 module size ceiling, preamble waiver, and LLM-05 horizontal packi
   }).join("\n");
   assert.equal(mod.checkSourceAll(monolith, "src/big.ts").filter((v) => v.rule === "CANON-01" && v.line === 1).length, 1);
   assert.equal(mod.checkSourceAll(monolith, "tests/big.test.ts").filter((v) => v.rule === "CANON-01" && v.line === 1).length, 0);
-  const waived = `// topdown-ignore(CANON-01, reason="standalone CLI")\n${monolith}`;
+  const waived = `// topdown-ignore(CANON-01, reason="standalone CLI for tests")\n${monolith}`;
   assert.equal(mod.checkSourceAll(waived, "src/big.ts").filter((v) => v.rule === "CANON-01" && v.line === 1).length, 0);
 
   const packed = [
@@ -1420,7 +1420,7 @@ test("malformed category tokens do not promote to rule-wide waivers", async () =
 
   for (const token of malformedTokens) {
     const src = [
-      `// topdown-ignore(${token}, reason="malformed category")`,
+      `// topdown-ignore(${token}, reason="malformed category for tests")`,
       "export function badState(rawText: string): number {",
       "  const isLoading = true;",
       "  const hasError = false;",
@@ -1451,20 +1451,20 @@ test("malformed category tokens do not promote to rule-wide waivers", async () =
   }
 
   const validSrc = [
-    '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma")',
+    '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma for tests")',
     "export function waivedState(): boolean {",
     "  const isLoading = true;",
     "  const hasError = false;",
     "  return isLoading || hasError;",
     "}",
-    '// topdown-ignore(reason="valid space", LLM-02/empty-catch CANON-03/state-candidate)',
+    '// topdown-ignore(reason="valid space for tests", LLM-02/empty-catch CANON-03/state-candidate)',
     "export function waivedSpace(rawText: string): number {",
     "  const isLoading = true;",
     "  const hasError = false;",
     "  try { return isLoading && hasError ? Number(rawText) : 1; } catch (err) {}",
     "  return 0;",
     "}",
-    '// topdown-ignore(reason="valid paren", (CANON-03/state-candidate))',
+    '// topdown-ignore(reason="valid paren for tests", (CANON-03/state-candidate))',
     "export function waivedParenState(): boolean {",
     "  const isLoading = true;",
     "  const hasError = false;",

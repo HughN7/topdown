@@ -74,7 +74,7 @@ class DuplicateFunctionTests(unittest.TestCase):
         self.assertEqual(found, ())
 
     def test_waiver_on_target_suppresses(self) -> None:
-        waived = '# topdown-ignore(LLM-08/duplicate-function, reason="vendored copy")\n'
+        waived = '# topdown-ignore(LLM-08/duplicate-function, reason="vendored copy for tests")\n'
         found = _found(
             {
                 "a.py": SIX_STATEMENTS.format(name="alpha", arg="value"),

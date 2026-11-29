@@ -31,7 +31,7 @@ PY_SOURCE = (
     "\n"
     "# [L3] Leaf\n"
     "def helper() -> int:\n"
-    '    # topdown-ignore(LLM-03, reason="demo")\n'
+    '    # topdown-ignore(LLM-03, reason="demo for tests")\n'
     "    return 1\n"
     "\n"
     "\n"
@@ -209,7 +209,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual([v.line for v in result], [16])
 
     def test_unused_waiver_reports_stale(self) -> None:
-        source = '# topdown-ignore(LLM-03, reason="x")\nvalue = 1\n'
+        source = '# topdown-ignore(LLM-03, reason="x for tests")\nvalue = 1\n'
         parsed = _build(source, "a.py")
         result = evaluate_parsed_file(parsed, _config(), block_rules=self.block_rules)
         self.assertEqual(
@@ -217,7 +217,7 @@ class RegistryTests(unittest.TestCase):
         )
 
     def test_stale_waiver_disabled_by_config(self) -> None:
-        parsed = _build('# topdown-ignore(LLM-03, reason="x")\nvalue = 1\n', "a.py")
+        parsed = _build('# topdown-ignore(LLM-03, reason="x for tests")\nvalue = 1\n', "a.py")
         cfg = _config('[rules]\n"CANON-08/stale-waiver" = false\n')
         self.assertEqual(evaluate_parsed_file(parsed, cfg, block_rules=self.block_rules), ())
 
@@ -236,7 +236,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual([(v.rule, v.line) for v in result], [("CANON-02", 1)])
 
     def test_decorated_function_header_waiver(self) -> None:
-        source = '# topdown-ignore(LLM-03, reason="x")\n@decorator\ndef fn():\n    return 1\n'
+        source = (
+            '# topdown-ignore(LLM-03, reason="x for tests")\n@decorator\ndef fn():\n    return 1\n'
+        )
         parsed = _build(source, "a.py")
 
         def at_body(block: ParsedBlock, _cfg: object) -> RuleOutcome:

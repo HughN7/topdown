@@ -236,11 +236,11 @@ class TestDebtChecks(unittest.TestCase):
 
     def test_stale_waiver_strict_scoping_and_boundary_order(self) -> None:
         stale_py = (
-            '# topdown-ignore(CANON-01, reason="small file")\n'
-            '# topdown-ignore(CANON-05, reason="old")\n'
+            '# topdown-ignore(CANON-01, reason="small file for tests")\n'
+            '# topdown-ignore(CANON-05, reason="old for tests")\n'
             "def clean_fn(x: int) -> int:\n"
             "    return x + 1\n\n"
-            '# topdown-ignore(LLM-08, reason="old")\n'
+            '# topdown-ignore(LLM-08, reason="old for tests")\n'
             "def other_fn(x: int) -> int:\n"
             "    return x + 2\n"
         )
@@ -255,13 +255,13 @@ class TestDebtChecks(unittest.TestCase):
         )
 
         unscoped_py = (
-            '# topdown-ignore(CANON-03, reason="manual")\n'
-            '# topdown-ignore(CANON-03/arity, reason="manual")\n'
-            '# topdown-ignore(LLM-02, reason="manual")\n'
-            '# topdown-ignore(LLM-03, reason="manual")\n'
-            '# topdown-ignore(LLM-07, reason="manual")\n'
-            '# topdown-ignore(CANON-02/bogus, reason="manual")\n'
-            '# topdown-ignore(reason="wildcard")\n'
+            '# topdown-ignore(CANON-03, reason="manual for tests")\n'
+            '# topdown-ignore(CANON-03/arity, reason="manual for tests")\n'
+            '# topdown-ignore(LLM-02, reason="manual for tests")\n'
+            '# topdown-ignore(LLM-03, reason="manual for tests")\n'
+            '# topdown-ignore(LLM-07, reason="manual for tests")\n'
+            '# topdown-ignore(CANON-02/bogus, reason="manual for tests")\n'
+            '# topdown-ignore(reason="wildcard for tests")\n'
             "def clean_fn(q: int) -> int:\n"
             "    return q + 1\n"
         )
@@ -282,10 +282,10 @@ class TestDebtChecks(unittest.TestCase):
         pure_file = "src/domain/calc.py"
         shell_file = "src/adapters/io.py"
         other_file = "src/misc/helper.py"
-        benign_pure = '# topdown-ignore(CANON-02, reason="benign")\nimport math\n'
-        active_pure = '# topdown-ignore(CANON-02, reason="adapter")\nimport httpx\n'
-        bogus_pure = '# topdown-ignore(CANON-02/bogus, reason="bogus")\nimport math\n'
-        outside_src = '# topdown-ignore(CANON-02, reason="outside pure")\nimport math\n'
+        benign_pure = '# topdown-ignore(CANON-02, reason="benign for tests")\nimport math\n'
+        active_pure = '# topdown-ignore(CANON-02, reason="adapter for tests")\nimport httpx\n'
+        bogus_pure = '# topdown-ignore(CANON-02/bogus, reason="bogus for tests")\nimport math\n'
+        outside_src = '# topdown-ignore(CANON-02, reason="outside pure for tests")\nimport math\n'
 
         benign_viols = check_file_boundaries(benign_pure, pure_file, boundary_toml)
         self.assertEqual(
@@ -325,11 +325,15 @@ class TestDebtChecks(unittest.TestCase):
         self.assertEqual(
             [(v.line, v.rule, v.category) for v in rogue], [(1, "CANON-02", "unmapped-dir")]
         )
-        waived_dir = '# topdown-ignore(CANON-02/unmapped-dir, reason="legacy")\n' + clean_fn
+        waived_dir = (
+            '# topdown-ignore(CANON-02/unmapped-dir, reason="legacy for tests")\n' + clean_fn
+        )
         self.assertEqual(check_file_boundaries(waived_dir, "src/rogue/waived.py", ex_toml), [])
-        waived_rule = '# topdown-ignore(CANON-02, reason="legacy")\n' + clean_fn
+        waived_rule = '# topdown-ignore(CANON-02, reason="legacy for tests")\n' + clean_fn
         self.assertEqual(check_file_boundaries(waived_rule, "src/rogue/w_rule.py", ex_toml), [])
-        stale_mapped = '# topdown-ignore(CANON-02/unmapped-dir, reason="stale")\n' + clean_fn
+        stale_mapped = (
+            '# topdown-ignore(CANON-02/unmapped-dir, reason="stale for tests")\n' + clean_fn
+        )
         stale = check_file_boundaries(stale_mapped, "src/domain/stale_unmapped.py", ex_toml)
         self.assertEqual(
             [(v.line, v.rule, v.category) for v in stale], [(1, "CANON-08", "stale-waiver")]

@@ -268,7 +268,7 @@
    "description": "A topdown-ignore waiver inside a Svelte <script> suppresses the targeted rule at its padded line; the identical unwaived component is reported at the right file line.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Waived.svelte": "<script lang=\"ts\">\n  // topdown-ignore(LLM-03, reason=\"legacy\")\n  export function waived(i: number): number {\n    return i;\n  }\n</script>\n<p>hi</p>\n",
+    "src/Waived.svelte": "<script lang=\"ts\">\n  // topdown-ignore(LLM-03, reason=\"legacy for tests\")\n  export function waived(i: number): number {\n    return i;\n  }\n</script>\n<p>hi</p>\n",
     "src/Plain.svelte": "<script lang=\"ts\">\n  export function plain(i: number): number {\n    return i;\n  }\n</script>\n<p>hi</p>\n"
    },
    "steps": [

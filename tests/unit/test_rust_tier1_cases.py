@@ -371,7 +371,8 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         no_adjacent_leak = (
-            'pub fn first() -> i64 { 1 } // topdown-ignore(CANON-05, reason="only first")\n'
+            "pub fn first() -> i64 { 1 } "
+            '// topdown-ignore(CANON-05, reason="only first for tests")\n'
             "pub fn second(a: bool, b: bool, c: bool) -> i64 {\n"
             "    if a {\n"
             "        if b {\n"
@@ -410,7 +411,7 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         ignore_bleed_canon05 = (
-            '// topdown-ignore(CANON-05, reason="only first")\n'
+            '// topdown-ignore(CANON-05, reason="only first for tests")\n'
             "pub fn first() -> bool {\n"
             "    true\n"
             "} pub fn second(a: bool, b: bool, c: bool) -> bool {\n"
@@ -425,7 +426,7 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         ignore_bleed_canon03 = (
-            '// topdown-ignore(CANON-03, reason="only first")\n'
+            '// topdown-ignore(CANON-03, reason="only first for tests")\n'
             "pub fn first() -> bool {\n"
             "    true\n"
             "} pub fn second() -> bool {\n"
@@ -481,7 +482,7 @@ class TestCheckRust(unittest.TestCase):
     def test_tail_expression_resets_pending_start(self) -> None:
         tail_leak = (
             "pub fn first(x: i64) -> i64 {\n"
-            '    x + 1 // topdown-ignore(CANON-03, reason="x")\n'
+            '    x + 1 // topdown-ignore(CANON-03, reason="x for tests")\n'
             "}\n"
             "pub fn second() -> bool {\n"
             "    let is_loading = true;\n"
@@ -491,7 +492,7 @@ class TestCheckRust(unittest.TestCase):
         )
         top_stmt_leak = (
             "const LIMIT: i64 =\n"
-            '    1; // topdown-ignore(CANON-03, reason="const")\n'
+            '    1; // topdown-ignore(CANON-03, reason="const for tests")\n'
             "pub struct FlagBag {\n"
             "    pub is_loading: bool,\n"
             "    pub is_error: bool,\n"
@@ -663,7 +664,7 @@ class TestCheckRust(unittest.TestCase):
 
     def test_multiline_rust_attribute_header_walk(self) -> None:
         suppressed_fn = (
-            '// topdown-ignore(CANON-05, reason="legacy nesting")\n'
+            '// topdown-ignore(CANON-05, reason="legacy nesting for tests")\n'
             "#[cfg_attr(\n"
             '    all(feature = "a]b", feature = "c(d"), // trailing ] ) }\n'
             "    inline,\n"
@@ -680,7 +681,7 @@ class TestCheckRust(unittest.TestCase):
             "}\n"
         )
         suppressed_struct = (
-            '// topdown-ignore(CANON-03, reason="ffi layout")\n'
+            '// topdown-ignore(CANON-03, reason="ffi layout for tests")\n'
             "#[derive(\n"
             "    Debug,\n"
             "    Clone,\n"
@@ -774,7 +775,7 @@ class TestCheckRust(unittest.TestCase):
             ),
             0,
         )
-        waived = '// topdown-ignore(CANON-01, reason="standalone CLI")\n' + monolith
+        waived = '// topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
         self.assertEqual(
             len(
                 [
@@ -825,7 +826,7 @@ class TestCheckRust(unittest.TestCase):
         unwrap_default = (
             "pub fn pick(first: Option<i64>, second: &str) -> i64 {\n"
             "    // topdown-ignore(LLM-02/default-fallback, "
-            'reason="preserve LLM-02/panic-unwrap")\n'
+            'reason="preserve LLM-02/panic-unwrap for tests")\n'
             "    first.unwrap() + second.parse::<i64>().unwrap_or_default()\n}\n"
         )
         waived = [(v.line, v.category) for v in check_rust.check_source(unwrap_default, "w.rs")]
@@ -833,8 +834,8 @@ class TestCheckRust(unittest.TestCase):
         self.assertEqual(waived, [(3, "panic-unwrap")])
 
         (block,) = parse(
-            '// topdown-ignore(LLM-02/default-fallback, reason="x")\n'
-            '// topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            '// topdown-ignore(LLM-02/default-fallback, reason="x for tests")\n'
+            '// topdown-ignore(CANON-03/bogus, reason="unknown category for tests")\n'
             "pub fn noop() {}\n",
             "lib.rs",
         ).blocks
@@ -943,7 +944,7 @@ class TestCheckRust(unittest.TestCase):
         )
         for token in malformed_tokens:
             src = (
-                f'// topdown-ignore({token}, reason="malformed category")\n'
+                f'// topdown-ignore({token}, reason="malformed category for tests")\n'
                 "pub struct BadState {\n"
                 "    pub is_loading: bool,\n"
                 "    pub is_error: bool,\n"
@@ -960,7 +961,8 @@ class TestCheckRust(unittest.TestCase):
             )
 
         valid_src = (
-            '// topdown-ignore(CANON-03, CANON-03/state-candidate, reason="valid comma")\n'
+            "// topdown-ignore(CANON-03, CANON-03/state-candidate, "
+            'reason="valid comma for tests")\n'
             "pub struct First {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n"
             '// topdown-ignore(reason="valid space and paren", '
             "(CANON-03 CANON-03/state-candidate))\n"

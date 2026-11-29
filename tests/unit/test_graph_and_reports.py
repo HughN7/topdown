@@ -279,7 +279,9 @@ class TestOutlineXrayReceipt(unittest.TestCase):
 
     def test_receipt_counts_waivers_from_ast_not_regex(self) -> None:
         waived = (
-            '# topdown-ignore(LLM-03/vague-name, reason="api")\ndef data() -> int:\n    return 1\n'
+            '# topdown-ignore(LLM-03/vague-name, reason="api for tests")\n'
+            "def data() -> int:\n"
+            "    return 1\n"
         )
         in_string = 'TEXT = "# topdown-ignore(LLM-03, reason=x)"\n'
         parsed = _parse({"a.py": waived, "b.py": in_string, "c.py": "X = 1\n"})

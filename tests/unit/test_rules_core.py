@@ -149,7 +149,7 @@ class ModuleCeilingTests(unittest.TestCase):
         self.assertEqual(run(comments), [])
 
     def test_preamble_waiver_with_reason_is_consumed_without_stale_report(self) -> None:
-        waiver = '# topdown-ignore(CANON-01, reason="generated table")\n'
+        waiver = '# topdown-ignore(CANON-01, reason="generated table for tests")\n'
         self.assertEqual(run(waiver + self.lines(460)), [])
         bare = "# topdown-ignore(CANON-01)\n"
         self.assertTrue(run(bare + self.lines(460)))
@@ -215,7 +215,7 @@ class Canon05FlowTests(unittest.TestCase):
 
     def test_nested_ternary_waiver_is_honored(self) -> None:
         source = (
-            '# topdown-ignore(CANON-05/nested-ternary, reason="table lookup")\n'
+            '# topdown-ignore(CANON-05/nested-ternary, reason="table lookup for tests")\n'
             "value = (1 if a else 2) if b else 3\n"
         )
         self.assertEqual(run(source), [])
@@ -540,11 +540,11 @@ class Canon02BoundaryTests(unittest.TestCase):
         self.assertEqual([v.line for v in found], [2])
 
     def test_waiver_on_the_line_above_suppresses_and_is_not_stale(self) -> None:
-        source = '# topdown-ignore(CANON-02, reason="bootstrap")\nimport subprocess\n'
+        source = '# topdown-ignore(CANON-02, reason="bootstrap for tests")\nimport subprocess\n'
         self.assertEqual(self.run_file(source, "core/a.py", self.config()), [])
 
     def test_unused_canon02_waiver_is_reported_stale(self) -> None:
-        source = '# topdown-ignore(CANON-02, reason="old")\nimport json\n'
+        source = '# topdown-ignore(CANON-02, reason="old for tests")\nimport json\n'
         found = self.run_file(source, "core/a.py", self.config())
         self.assertEqual(keys(found), ["CANON-08/stale-waiver"])
 
@@ -571,7 +571,7 @@ class Canon02BoundaryTests(unittest.TestCase):
         self.assertEqual(self.run_file("x = 1\n", "misc/a.py", off), [])
 
     def test_unmapped_dir_waiver_on_line_one(self) -> None:
-        source = '# topdown-ignore(CANON-02/unmapped-dir, reason="scratch")\nx = 1\n'
+        source = '# topdown-ignore(CANON-02/unmapped-dir, reason="scratch for tests")\nx = 1\n'
         cfg = self.config(exhaustive_dirs=True)
         self.assertEqual(self.run_file(source, "misc/a.py", cfg), [])
 

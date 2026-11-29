@@ -62,10 +62,10 @@ class IrParityTests(unittest.TestCase):
 
     def test_directive_parsing_variants(self) -> None:
         source = (
-            '# topdown-ignore(LLM-03, CANON-05/nested-fn, reason="why")\n'
+            '# topdown-ignore(LLM-03, CANON-05/nested-fn, reason="why for tests")\n'
             "# topdown-ignore(LLM-03)\n"
-            '# topdown-ignore(reason="all")\n'
-            '# topdown-ignore(CANON-03/bogus_Token, reason="x")\n'
+            '# topdown-ignore(reason="all for tests")\n'
+            '# topdown-ignore(CANON-03/bogus_Token, reason="x for tests")\n'
             "value = 1\n"
         )
         (block,) = _build(source, "d.py").blocks
@@ -80,16 +80,16 @@ class IrParityTests(unittest.TestCase):
 
     def test_suppression_hits_and_stale_waivers(self) -> None:
         source = (
-            '# topdown-ignore(LLM-03, reason="used")\n'
+            '# topdown-ignore(LLM-03, reason="used for tests")\n'
             "x = 1\n"
-            '# topdown-ignore(LLM-03, reason="stale")\n'
+            '# topdown-ignore(LLM-03, reason="stale for tests")\n'
             "y = 2\n"
         )
         result = evaluate_parsed_file(_build(source, "s.py"), _config(), block_rules=(_rule_at(2),))
         self.assertEqual([(v.category, v.line) for v in result], [("stale-waiver", 3)])
 
     def test_waiver_above_decorator_covers_function_body_line(self) -> None:
-        source = '# topdown-ignore(LLM-03, reason="x")\n@deco\ndef f():\n    return 1\n'
+        source = '# topdown-ignore(LLM-03, reason="x for tests")\n@deco\ndef f():\n    return 1\n'
         result = evaluate_parsed_file(_build(source, "f.py"), _config(), block_rules=(_rule_at(3),))
         self.assertEqual(result, ())
 

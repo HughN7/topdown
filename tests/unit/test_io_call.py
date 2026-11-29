@@ -143,7 +143,7 @@ class IoCallTests(unittest.TestCase):
         )
 
     def test_waiver_with_reason_suppresses(self) -> None:
-        source = 'def load():\n    # topdown-ignore(CANON-02/io-call, reason="adapter boundary")\n    return open("x")\n'
+        source = 'def load():\n    # topdown-ignore(CANON-02/io-call, reason="adapter boundary for tests")\n    return open("x")\n'
         self.assertEqual(io_findings(source, "src/domain/calc.py"), [])
 
 

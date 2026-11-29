@@ -127,12 +127,14 @@ class CarryOverTests(unittest.TestCase):
             self.assertIn("CANON-01", err.getvalue())
 
     def test_unmapped_dir_waiver_is_not_stale_when_exhaustive_dirs_is_off(self) -> None:
-        source = '# topdown-ignore(CANON-02/unmapped-dir, reason="legacy dir")\nVALUE = 1\n'
+        source = (
+            '# topdown-ignore(CANON-02/unmapped-dir, reason="legacy dir for tests")\nVALUE = 1\n'
+        )
         self.assertEqual(_rules(source, "pkg/mod.py", "require_tier_tags = false\n"), [])
         exhaustive = EXHAUSTIVE_CONFIG
         self.assertEqual(
             _rules(
-                '# topdown-ignore(CANON-02/unmapped-dir, reason="x")\nVALUE = 1\n',
+                '# topdown-ignore(CANON-02/unmapped-dir, reason="x for tests")\nVALUE = 1\n',
                 "core/a.py",
                 exhaustive,
             ),

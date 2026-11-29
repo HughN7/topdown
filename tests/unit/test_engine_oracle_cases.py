@@ -332,7 +332,8 @@ class TestUniversalEngine(unittest.TestCase):
             analyze_source(rust_stacked_ignore, "ok.rs", toml_text=LEGACY_NAMING_TOML), []
         )
         rust_adjacent_leak = (
-            'pub fn first() -> i32 { 1 } // topdown-ignore(CANON-05, reason="only first")\n'
+            "pub fn first() -> i32 { 1 } "
+            '// topdown-ignore(CANON-05, reason="only first for tests")\n'
             "pub fn second(a: bool, b: bool, c: bool) -> i32 {\n"
             "    if a { if b { if c { return 1; } } }\n"
             "    0\n"
@@ -558,7 +559,7 @@ class TestUniversalEngine(unittest.TestCase):
         ts_between_decorators = (
             "export class Handler {\n"
             "  @autobind\n"
-            '  // topdown-ignore(CANON-05, reason="legacy nesting")\n'
+            '  // topdown-ignore(CANON-05, reason="legacy nesting for tests")\n'
             "  @Decorator({\n"
             '    path: "a)b}c]", // trailing ] ) }\n'
             "    items: [1, 2],\n"
@@ -599,7 +600,7 @@ class TestUniversalEngine(unittest.TestCase):
             "}\n"
         )
         same_line_close_no_leak = (
-            '// topdown-ignore(CANON-05, reason="only first")\n'
+            '// topdown-ignore(CANON-05, reason="only first for tests")\n'
             "export function first(flagA: boolean, flagB: boolean, flagC: boolean): number {\n"
             "  if (flagA) { if (flagB) { if (flagC) { return 1; } } }\n"
             "} export function second(flagA: boolean, flagB: boolean, flagC: boolean): number {\n"
@@ -612,14 +613,14 @@ class TestUniversalEngine(unittest.TestCase):
             "# [L0] Entry\n"
             "def run() -> int: return foo_part1()\n"
             "# [L1] Leaf\n"
-            '# topdown-ignore(LLM-05, reason="ok")\n'
+            '# topdown-ignore(LLM-05, reason="ok for tests")\n'
             "def foo_part1() -> int: return 1\n"
         )
         single_line_preceded = (
             "# [L0] Entry\n"
             "def alpha() -> int: return beta_part2()\n"
             "# [L1] Leaf\n"
-            '# topdown-ignore(LLM-05, reason="ok")\n'
+            '# topdown-ignore(LLM-05, reason="ok for tests")\n'
             "def beta_part2() -> int: return 2\n"
         )
         self.assertEqual(analyze_source(ts_between_decorators, "dec.ts"), [])
@@ -926,7 +927,7 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(rust_viols[0].line, 10)
         rust_suppressed = rust_dups.replace(
             "pub fn format_beta",
-            '// topdown-ignore(LLM-08, reason="separate domain")\npub fn format_beta',
+            '// topdown-ignore(LLM-08, reason="separate domain for tests")\npub fn format_beta',
         )
         self.assertEqual(
             [v for v in analyze_source(rust_suppressed, "supp.rs") if v.rule == "LLM-08"], []
@@ -1336,13 +1337,13 @@ class TestUniversalEngine(unittest.TestCase):
         from topdown.core.report.receipt import count_waivers
 
         python_sample = (
-            '# topdown-ignore(CANON-01, reason="C ABI")\n'
+            '# topdown-ignore(CANON-01, reason="C ABI for tests")\n'
             'note = "# topdown-ignore inside string"\n'
             'url = "https://example.com/topdown-ignore"\n'
         )
         rust_sample = (
             'const NOTE: &str = "// topdown-ignore inside string";\n'
-            'pub fn alpha() -> i32 { 1 } // topdown-ignore(CANON-05, reason="inline")\n'
+            'pub fn alpha() -> i32 { 1 } // topdown-ignore(CANON-05, reason="inline for tests")\n'
             'const URL: &str = "https://example.com/topdown-ignore";\n'
         )
         # Waivers are counted from AST comment nodes, never from text inside string literals.
@@ -1393,7 +1394,7 @@ class TestUniversalEngine(unittest.TestCase):
             failing_file = root / "failing.py"
             failing_file.write_text(
                 "# [L3] Legacy guard\n"
-                '# topdown-ignore(CANON-05, reason="legacy guard")\n'
+                '# topdown-ignore(CANON-05, reason="legacy guard for tests")\n'
                 "def legacy_check(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n"
                 "    if flag_a:\n"
                 "        if flag_b:\n"
@@ -1493,7 +1494,7 @@ class TestUniversalEngine(unittest.TestCase):
                 ") -> tuple[int, int, int, int]:\n"
                 "    local_wide: tuple[str, int, bool, float] = ('a', 1, True, 2.0)\n"
                 "    return (1, 2, 3, 4)\n\n"
-                '# topdown-ignore(CANON-03, reason="wire format")\n'
+                '# topdown-ignore(CANON-03, reason="wire format for tests")\n'
                 "def waived_fn() -> tuple[int, int, int, int]:\n"
                 "    return (1, 2, 3, 4)\n\n"
                 "def clean_fn(items: Optional[dict[str, list[int]]]) -> list[tuple[str, int]]:\n"
@@ -1594,7 +1595,7 @@ class TestUniversalEngine(unittest.TestCase):
             ),
             0,
         )
-        waived = '# topdown-ignore(CANON-01, reason="standalone CLI")\n' + monolith
+        waived = '# topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
         self.assertEqual(
             len(
                 [
@@ -1732,10 +1733,10 @@ class TestUniversalEngine(unittest.TestCase):
         )
 
         ignored_py = (
-            '# topdown-ignore(CANON-01, reason="legacy pipeline")\n'
+            '# topdown-ignore(CANON-01, reason="legacy pipeline for tests")\n'
             "def orchestrate(amount_cents: int) -> int:\n"
             "    return apply_step(amount_cents + 1)\n\n"
-            '# topdown-ignore(CANON-01, reason="legacy helper")\n'
+            '# topdown-ignore(CANON-01, reason="legacy helper for tests")\n'
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
         )
@@ -2108,16 +2109,16 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(format_rule_label("CANON-03", "tuple-width"), "[CANON-03/tuple-width]")
 
         source = (
-            '# topdown-ignore(CANON-03/arity, reason="preserve CANON-03/tuple-width")\n'
+            '# topdown-ignore(CANON-03/arity, reason="preserve CANON-03/tuple-width for tests")\n'
             "def waived_arity() -> None:\n"
             "    pass\n\n"
-            '# topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            '# topdown-ignore(CANON-03/bogus, reason="unknown category for tests")\n'
             "def bogus_waiver() -> None:\n"
             "    pass\n\n"
-            '# topdown-ignore(CANON-03, reason="rule-level waiver")\n'
+            '# topdown-ignore(CANON-03, reason="rule-level waiver for tests")\n'
             "def rule_waiver() -> None:\n"
             "    pass\n\n"
-            '# topdown-ignore(reason="wildcard")\n'
+            '# topdown-ignore(reason="wildcard for tests")\n'
             "def wildcard_waiver() -> None:\n"
             "    pass\n\n"
             "# topdown-ignore(CANON-03/arity)\n"
@@ -2141,15 +2142,15 @@ class TestUniversalEngine(unittest.TestCase):
         )
         wide = "-> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n"
         routed = (
-            '# topdown-ignore(CANON-03/tuple-width, reason="category scoped")\n'
+            '# topdown-ignore(CANON-03/tuple-width, reason="category scoped for tests")\n'
             f"def waived_tuple() {wide}"
-            '# topdown-ignore(CANON-03/arity, reason="wrong category")\n'
+            '# topdown-ignore(CANON-03/arity, reason="wrong category for tests")\n'
             f"def wrong_category() {wide}"
-            '# topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            '# topdown-ignore(CANON-03/bogus, reason="unknown category for tests")\n'
             f"def bogus_category() {wide}"
-            '# topdown-ignore(CANON-03, reason="rule level")\n'
+            '# topdown-ignore(CANON-03, reason="rule level for tests")\n'
             f"def rule_level() {wide}"
-            '# topdown-ignore(reason="wildcard")\n'
+            '# topdown-ignore(reason="wildcard for tests")\n'
             f"def wildcard() {wide}"
             "# topdown-ignore(CANON-03/tuple-width)\n"
             f"def no_reason() {wide}"
@@ -2210,8 +2211,12 @@ class TestUniversalEngine(unittest.TestCase):
                 extra_io_imports=(),
                 use_default_io_imports=True,
             )
-            bogus_bound = '# topdown-ignore(CANON-02/bogus, reason="unknown")\nimport httpx\n'
-            valid_bound = '# topdown-ignore(CANON-02, reason="allowed adapter")\nimport httpx\n'
+            bogus_bound = (
+                '# topdown-ignore(CANON-02/bogus, reason="unknown for tests")\nimport httpx\n'
+            )
+            valid_bound = (
+                '# topdown-ignore(CANON-02, reason="allowed adapter for tests")\nimport httpx\n'
+            )
             self.assertEqual(len(check_file_boundaries(bogus_bound, domain_file, cfg)), 1)
             self.assertEqual(check_file_boundaries(valid_bound, domain_file, cfg), [])
 
@@ -2222,7 +2227,7 @@ class TestUniversalEngine(unittest.TestCase):
             "build_matrix(matrix: "
             "dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n"
             "    return ('ok', len(matrix), True, 1.0)\n\n"
-            '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
+            '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple for tests")\n'
             "def keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) "
             "-> tuple[int, int, int, int]:\n"
             "    return (len(matrix), 2, 3, 4)\n"
@@ -2392,7 +2397,7 @@ class TestUniversalEngine(unittest.TestCase):
         )
         for token in malformed_tokens:
             src = (
-                f'# topdown-ignore({token}, reason="malformed token")\n'
+                f'# topdown-ignore({token}, reason="malformed token for tests")\n'
                 "def keep_tuple() -> tuple[int, int, int, int]:\n"
                 "    return (1, 2, 3, 4)\n"
             )
@@ -2407,7 +2412,7 @@ class TestUniversalEngine(unittest.TestCase):
             )
 
         valid_src = (
-            '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma")\n'
+            '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma for tests")\n'
             "def waived_tuple() -> tuple[int, int, int, int]:\n"
             "    return (1, 2, 3, 4)\n\n"
             '# topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/tuple-width))\n'

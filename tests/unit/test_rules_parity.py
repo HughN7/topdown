@@ -349,7 +349,7 @@ class Llm03NamesTests(unittest.TestCase):
         )
         got = evaluate_parsed_file(parsed, cfg, block_rules=rules)
         self.assertEqual(_keys(got), [(1, "LLM-03", "vague-name")])
-        waived = '# topdown-ignore(LLM-03, reason="math notation")\ndef f(q: int) -> int:\n    return q\n'
+        waived = '# topdown-ignore(LLM-03, reason="math notation for tests")\ndef f(q: int) -> int:\n    return q\n'
         self.assertEqual(_run(waived, "a.py", rules), ())
 
 
@@ -586,14 +586,14 @@ class Canon03StateTests(unittest.TestCase):
         stacked = (
             "from dataclasses import dataclass\n\n"
             "@dataclass(frozen=True)\n"
-            '# topdown-ignore(CANON-03, reason="legacy schema")\n'
+            '# topdown-ignore(CANON-03, reason="legacy schema for tests")\n'
             "class LegacyState:\n"
             "    is_loading: bool = False\n"
             "    is_error: bool = False\n"
         )
         above_decorator = (
             "from dataclasses import dataclass\n\n"
-            '# topdown-ignore(CANON-03, reason="legacy schema")\n'
+            '# topdown-ignore(CANON-03, reason="legacy schema for tests")\n'
             "@dataclass(frozen=True)\n"
             "class LegacyState:\n"
             "    is_loading: bool = False\n"
@@ -669,7 +669,7 @@ class Canon03StateTests(unittest.TestCase):
             "        self.has_error = bool(err)\n"
         )
         waived = (
-            '# topdown-ignore(CANON-03/state-candidate, reason="orthogonal facts")\n'
+            '# topdown-ignore(CANON-03/state-candidate, reason="orthogonal facts for tests")\n'
             "def collect_facts(first: int) -> int:\n"
             "    is_loading = True\n"
             "    has_error = False\n"
@@ -727,7 +727,7 @@ class Canon03StateTests(unittest.TestCase):
             "export class OrderStore {\n"
             "  isLoading = false;\n"
             "  isError = false;\n"
-            '  // topdown-ignore(CANON-03, reason="method only")\n'
+            '  // topdown-ignore(CANON-03, reason="method only for tests")\n'
             "  compute(a: number): number {\n"
             "    return a;\n"
             "  }\n"
@@ -815,7 +815,7 @@ class Canon03TypesTests(unittest.TestCase):
             [(1, "CANON-03", "generic-depth"), (1, "CANON-03", "tuple-width")],
         )
         waived = (
-            '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple")\n'
+            '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple for tests")\n'
             "def keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[int, int, int, int]:\n"
             "    return (1, 2, 3, 4)\n"
         )
@@ -1167,7 +1167,7 @@ class LegacyOracleExtrasTests(unittest.TestCase):
         parsed = build_parsed_file(source, "src/a.py", "/src/a.py")
         self.assertEqual(evaluate_parsed_file(parsed, cfg, block_rules=rules), ())
         stale = (
-            '# topdown-ignore(CANON-03/escape-bag, reason="boundary decoder")\n'
+            '# topdown-ignore(CANON-03/escape-bag, reason="boundary decoder for tests")\n'
             "def a(payload: dict[str, object]) -> int:\n    return 1\n"
         )
         got = _run(stale, "src/a.py", rules)

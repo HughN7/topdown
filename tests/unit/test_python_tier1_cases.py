@@ -410,7 +410,7 @@ class TestCheckPython(unittest.TestCase):
         stacked_decorator_ignore = (
             "from dataclasses import dataclass\n\n"
             "@dataclass(frozen=True)\n"
-            '# topdown-ignore(CANON-03, reason="legacy schema")\n'
+            '# topdown-ignore(CANON-03, reason="legacy schema for tests")\n'
             "class LegacyState:\n"
             "    is_loading: bool = False\n"
             "    is_error: bool = False\n"
@@ -534,7 +534,8 @@ class TestCheckPython(unittest.TestCase):
             "CANON-01", [v.rule for v in check_python.check_source(l1_calling_l0, "l1_l0.py")]
         )
         no_adjacent_start_leak = (
-            'def first() -> int: return 1  # topdown-ignore(CANON-05, reason="only first")\n'
+            "def first() -> int: return 1  "
+            '# topdown-ignore(CANON-05, reason="only first for tests")\n'
             "def second(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n"
             "    if flag_a:\n"
             "        if flag_b:\n"
@@ -1099,7 +1100,7 @@ class TestCheckPython(unittest.TestCase):
             ],
             [],
         )
-        waived = '# topdown-ignore(CANON-01, reason="standalone CLI")\n' + monolith
+        waived = '# topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
         self.assertEqual(
             [
                 v
@@ -1142,11 +1143,11 @@ class TestCheckPython(unittest.TestCase):
 
         wide = "-> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n"
         source = (
-            '# topdown-ignore(CANON-03/tuple-width, reason="preserve CANON-03/arity")\n'
+            '# topdown-ignore(CANON-03/tuple-width, reason="preserve CANON-03/arity for tests")\n'
             f"def waived_tuple() {wide}\n"
-            '# topdown-ignore(CANON-03/bogus, reason="unknown category")\n'
+            '# topdown-ignore(CANON-03/bogus, reason="unknown category for tests")\n'
             f"def bogus_waiver() {wide}\n"
-            '# topdown-ignore(CANON-03, reason="rule-level")\n'
+            '# topdown-ignore(CANON-03, reason="rule-level for tests")\n'
             f"def rule_waiver() {wide}"
         )
         found = [(v.line, v.rule, v.category) for v in check_source(source, "app.py")]
@@ -1155,7 +1156,7 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(found, [(6, "CANON-03", "tuple-width")])
 
         arity_src = (
-            '# topdown-ignore(CANON-03/arity, reason="positional signature")\n'
+            '# topdown-ignore(CANON-03/arity, reason="positional signature for tests")\n'
             "def many(first: int, second: int, third: int, fourth: int, fifth: int) "
             "-> tuple[int, int, int, int]:\n"
             "    return (first, second, third, fourth + fifth)\n"
@@ -1280,7 +1281,7 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(check_python.check_source(cleanup_ok, "cleanup.py"), [])
 
         non_bleed_state = (
-            '# topdown-ignore(CANON-03/state-candidate, reason="orthogonal facts")\n'
+            '# topdown-ignore(CANON-03/state-candidate, reason="orthogonal facts for tests")\n'
             "def collect_facts(first: int, second: int, third: int, fourth: int, "
             "fifth: int) -> int:\n"
             "    is_loading = True\n"
@@ -1340,7 +1341,7 @@ class TestCheckPython(unittest.TestCase):
         )
         for token in malformed_tokens:
             src = (
-                f'# topdown-ignore({token}, reason="malformed category")\n'
+                f'# topdown-ignore({token}, reason="malformed category for tests")\n'
                 "def keep_tuple() -> tuple[int, int, int, int]:\n"
                 "    return (1, 2, 3, 4)\n"
             )
@@ -1355,7 +1356,7 @@ class TestCheckPython(unittest.TestCase):
             )
 
         valid_src = (
-            '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma")\n'
+            '# topdown-ignore(CANON-03, CANON-03/tuple-width, reason="valid comma for tests")\n'
             "def waived_tuple() -> tuple[int, int, int, int]:\n"
             "    return (1, 2, 3, 4)\n\n"
             '# topdown-ignore(reason="valid space and paren", (CANON-03 CANON-03/tuple-width))\n'

@@ -165,15 +165,15 @@ class BandWaiverCoverageTests(unittest.TestCase):
     """A max-category waiver also covers its band's target; a target waiver never covers max."""
 
     def test_file_lines_waiver_covers_file_target_module(self) -> None:
-        waiver = '# topdown-ignore(CANON-01/file-lines, reason="generated table")\n'
+        waiver = '# topdown-ignore(CANON-01/file-lines, reason="generated table for tests")\n'
         self.assertEqual(_band_keys(waiver + _module(500)), [])
 
     def test_fn_lines_waiver_covers_fn_target_function(self) -> None:
-        waiver = '# topdown-ignore(CANON-01/fn-lines, reason="dispatch table")\n'
+        waiver = '# topdown-ignore(CANON-01/fn-lines, reason="dispatch table for tests")\n'
         self.assertEqual(_band_keys(waiver + _python_fn("f", 70)), [])
 
     def test_file_target_waiver_does_not_cover_file_lines(self) -> None:
-        waiver = '# topdown-ignore(CANON-01/file-target, reason="generated table")\n'
+        waiver = '# topdown-ignore(CANON-01/file-target, reason="generated table for tests")\n'
         self.assertEqual(
             _band_keys(waiver + _module(900)), ["CANON-01/file-lines", "CANON-08/stale-waiver"]
         )
@@ -315,7 +315,7 @@ class ModuleAndSwiftUnitTests(unittest.TestCase):
         )
 
     def test_module_fn_lines_waiver_covers_module(self) -> None:
-        waiver = '# topdown-ignore(CANON-01/fn-lines, reason="generated script")\n'
+        waiver = '# topdown-ignore(CANON-01/fn-lines, reason="generated script for tests")\n'
         script = "".join(f"print({index})\n" for index in range(90))
         self.assertEqual(_band_keys(waiver + script, "pkg/gen.py"), [])
         self.assertEqual(_band_keys(script, "pkg/gen.py"), ["CANON-01/fn-lines"])

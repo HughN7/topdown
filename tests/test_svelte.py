@@ -327,10 +327,11 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         svelte_source = self._build_multi_script_svelte_source()
         suppressed_source = svelte_source.replace(
             "  function helperLeaf",
-            '  // topdown-ignore(CANON-01, reason="legacy order")\n  function helperLeaf',
+            '  // topdown-ignore(CANON-01, reason="legacy order for tests")\n  function helperLeaf',
         ).replace(
             "  export function submitForm",
-            '  // topdown-ignore(CANON-01, reason="legacy order")\n  export function submitForm',
+            '  // topdown-ignore(CANON-01, reason="legacy order for tests")\n'
+            "  export function submitForm",
         )
         self.assertEqual(analyze_source(suppressed_source, "src/domain/Widget.svelte"), [])
 
@@ -384,7 +385,7 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         inline_waived = (
             "<script "
             'lang="ts">import '
-            'fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock")</script>'
+            'fs from "node:fs"; // topdown-ignore(CANON-02, reason="mock for tests")</script>'
         )
         self.assertEqual(check_file_boundaries(inline_waived, inline_io_path), [])
         self.assertEqual(check_file_boundaries(markup_only, inline_io_path), [])
