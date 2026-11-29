@@ -52,13 +52,12 @@ def _built_in_test_path(rel_posix: str) -> bool:
 def _rust_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
     if entry.start_line in block.cfg_test_lines:
         return True
-    names = (_attr_name(node) for node in _rust_attr_nodes(entry.node))
-    return any(_is_rust_test_name(name, adapter.test_item_attrs) for name in names)
-
-
-# [L2] Rust Test Attribute Name: Last Path Segment Ends With "test", Or Is A Named Attribute
-def _is_rust_test_name(name: str | None, attrs: tuple[str, ...]) -> bool:
-    return name is not None and (name.endswith("test") or name in attrs)
+    for node in _rust_attr_nodes(entry.node):
+        name = _attr_name(node)
+        # The last path segment ends with "test", or the name is a configured test attribute.
+        if name is not None and (name.endswith("test") or name in adapter.test_item_attrs):
+            return True
+    return False
 
 
 # [L1] Swift Test Item: Preceded By @Test/@Suite, Or Enclosing Type Inherits XCTestCase/@Suite
@@ -68,7 +67,10 @@ def _swift_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: Language
     container = _enclosing_type(entry.node)
     if container is None:
         return False
-    if _type_header_words(block.source_bytes, container) & set(adapter.test_container_bases):
+    # Identifier words of the type's header (the text before its body brace).
+    header = block.source_bytes[container.start_byte : container.end_byte].split(b"{", 1)[0]
+    header_words = set(_WORD.findall(header.decode("utf-8", errors="replace")))
+    if header_words & set(adapter.test_container_bases):
         return True
     return _has_test_attr(_swift_attr_nodes(container), adapter.test_item_attrs)
 
@@ -87,12 +89,6 @@ def _enclosing_type(node: TreeSitterNode) -> TreeSitterNode | None:
     while current is not None and current.type != "class_declaration":
         current = current.parent
     return current
-
-
-# [L2] Identifier Words Of A Type Declaration's Header (Text Before Its Body Brace)
-def _type_header_words(source_bytes: bytes, node: TreeSitterNode) -> set[str]:
-    header = source_bytes[node.start_byte : node.end_byte].split(b"{", 1)[0]
-    return set(_WORD.findall(header.decode("utf-8", errors="replace")))
 
 
 # [L2] Does Any Attribute Node Carry One Of The Named Test Attributes
@@ -126,13 +122,11 @@ class _SiblingNode(TreeSitterNode, Protocol):
 
 # [L2] Swift Attribute Nodes In A Declaration's Modifiers (@Test, @Suite, @MainActor, ...)
 def _swift_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
-    return [
-        attr
-        for modifiers in node.named_children
-        if modifiers.type == "modifiers"
-        for attr in modifiers.named_children
-        if attr.type == "attribute"
-    ]
+    attrs: list[TreeSitterNode] = []
+    for modifiers in node.named_children:
+        if modifiers.type == "modifiers":
+            attrs.extend(attr for attr in modifiers.named_children if attr.type == "attribute")
+    return attrs
 
 
 # [L3] Attribute Name Of An attribute_item Or Swift attribute Node (`tokio::test(...)` Gives test)

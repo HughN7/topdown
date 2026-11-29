@@ -31,9 +31,10 @@ def _overlay(base: Leaves, over: Leaves) -> Leaves:
     merged = dict(base)
     for path, value in over.items():
         if not _is_extension(path):
-            merged[path] = _combine(base.get(path), value, over.get(_extension_of(path)))
+            extension_path = (*path[:-1], f"{EXTEND_PREFIX}{path[-1]}")
+            merged[path] = _combine(base.get(path), value, over.get(extension_path))
     for path, extension in over.items():
-        target = _base_of(path)
+        target = (*path[:-1], path[-1].removeprefix(EXTEND_PREFIX))
         if _is_extension(path) and target not in over and isinstance(extension, list):
             merged[target] = _combine(base.get(target), [], extension)
     return merged
@@ -90,31 +91,17 @@ def _set_path(nested: dict[str, object], path: KeyPath, value: object) -> None:
 def _without_shadowed(inherited: Leaves, own: Leaves) -> Leaves:
     restated = {path[0] for path in own if len(path) == 1}
     bare_rules = {path[1] for path in own if len(path) == 2 and path[0] == "rules"}
-    return {
-        path: value
-        for path, value in inherited.items()
-        if not _shadowed(path, restated) and not _under_bare_rule(path, bare_rules)
-    }
-
-
-# [L2] True For An Inherited [rules] RULE/category Entry Whose Bare RULE The Package Sets
-def _under_bare_rule(path: KeyPath, bare_rules: set[str]) -> bool:
-    return len(path) == 2 and path[0] == "rules" and path[1].split("/")[0] in bare_rules
-
-
-# [L2] True For A Direct Entry Of A Table That The Package Restates Top-Level (Legacy Spelling)
-def _shadowed(path: KeyPath, restated: set[str]) -> bool:
-    return len(path) == 2 and path[0] in TABLE_KEYS and path[1] in restated
-
-
-# [L3] Dotted-Key Path Of The extend_ Key That Belongs To A Key
-def _extension_of(path: KeyPath) -> KeyPath:
-    return (*path[:-1], f"{EXTEND_PREFIX}{path[-1]}")
-
-
-# [L3] Dotted-Key Path Of The Key An extend_ Key Appends To (Unchanged For Other Keys)
-def _base_of(path: KeyPath) -> KeyPath:
-    return (*path[:-1], path[-1].removeprefix(EXTEND_PREFIX))
+    kept: Leaves = {}
+    for path, value in inherited.items():
+        # A direct entry of a table the package restates top-level (legacy spelling).
+        shadowed = len(path) == 2 and path[0] in TABLE_KEYS and path[1] in restated
+        # An inherited [rules] RULE/category entry whose bare RULE the package sets.
+        under_bare_rule = (
+            len(path) == 2 and path[0] == "rules" and path[1].split("/")[0] in bare_rules
+        )
+        if not shadowed and not under_bare_rule:
+            kept[path] = value
+    return kept
 
 
 # [L3] True When The Leaf's Own name Is An extend_ Key

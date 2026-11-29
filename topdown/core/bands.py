@@ -99,19 +99,23 @@ def parse_bands(
 def _merge_defaults(
     raw: Mapping[str, object], user_languages: dict[str, dict[str, Band]]
 ) -> dict[str, dict[str, Band]]:
-    universal = {name for name in BAND_NAMES if name in raw or _legacy_key_for(name) in raw}
-    merged = {
-        lang: {name: band for name, band in bands.items() if name not in universal}
-        for lang, bands in DEFAULT_LANGUAGE_BANDS.items()
-    }
+    universal = _universal_bands(raw)
+    merged: dict[str, dict[str, Band]] = {}
+    for lang, bands in DEFAULT_LANGUAGE_BANDS.items():
+        merged[lang] = {name: band for name, band in bands.items() if name not in universal}
     for lang, bands in user_languages.items():
         merged.setdefault(lang, {}).update(bands)
     return merged
 
 
-# [L3] Legacy Integer Key That Feeds A Band Name (Empty When None Does)
-def _legacy_key_for(name: str) -> str:
-    return next((legacy for legacy, target in LEGACY_BANDS.items() if target == name), "")
+# [L3] Band Names The User Set Universally, By Bare Name Or By Its Legacy Integer Key
+def _universal_bands(raw: Mapping[str, object]) -> set[str]:
+    universal: set[str] = set()
+    for name in BAND_NAMES:
+        legacy_key = next((legacy for legacy, target in LEGACY_BANDS.items() if target == name), "")
+        if name in raw or legacy_key in raw:
+            universal.add(name)
+    return universal
 
 
 # [L0] Built-In Bands: Universal Base, Rust/Zig/C/Go Overrides, And max_arity

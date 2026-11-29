@@ -50,10 +50,15 @@ def apply_levels(
 
 # [L0] Promote Every warn Finding To block Unless Its Table Row Is Not promotable (--strict)
 def promote_strict(violations: Sequence[Violation]) -> tuple[Violation, ...]:
-    return tuple(
-        replace(entry, level="block") if entry.level == "warn" and _promotable(entry) else entry
-        for entry in violations
-    )
+    promoted: list[Violation] = []
+    for entry in violations:
+        row = ROWS_BY_KEY.get(RuleSpec(entry.rule, entry.category).key)
+        promotable = row is None or row.promotable
+        if entry.level == "warn" and promotable:
+            promoted.append(replace(entry, level="block"))
+        else:
+            promoted.append(entry)
+    return tuple(promoted)
 
 
 # [L0] True When Any Finding Is block (only block findings change an exit code)
@@ -95,9 +100,3 @@ def _demoted(entry: Violation, overrides: Mapping[str, RuleValue]) -> bool:
     if not row.demote_review_candidates:
         return False
     return key not in overrides and entry.rule not in overrides
-
-
-# [L2] A warn Finding Can Be Promoted Unless Its Table Row Says promotable = False
-def _promotable(entry: Violation) -> bool:
-    row = ROWS_BY_KEY.get(RuleSpec(entry.rule, entry.category).key)
-    return row is None or row.promotable

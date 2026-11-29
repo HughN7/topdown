@@ -43,7 +43,9 @@ def _kept_lines(lines: list[str], first: int, end: int, *, drop: frozenset[str])
     kept: list[str] = []
     index = first
     while index < end:
-        stop = _value_end(lines, index, end) if _key_of_line(lines[index]) in drop else None
+        key_match = KEY_PATTERN.match(lines[index])
+        line_key = (key_match.group(1) or key_match.group(2)) if key_match else None
+        stop = _value_end(lines, index, end) if line_key in drop else None
         if stop is None:
             kept.append(lines[index])
         index = (stop or index) + 1
@@ -62,12 +64,6 @@ def _section_bounds(lines: list[str], section: str) -> tuple[int, int] | None:
         if start is None and match and match.group(1) == section:
             start = index
     return None if start is None else (start, len(lines))
-
-
-# [L3] Extract The Assigned Key Name From A TOML Line
-def _key_of_line(line: str) -> str | None:
-    match = KEY_PATTERN.match(line)
-    return (match.group(1) or match.group(2)) if match else None
 
 
 # [L3] Index Of The Last Line Of A (possibly multi-line) TOML Value Starting At `start`

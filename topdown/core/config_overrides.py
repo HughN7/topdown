@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from types import MappingProxyType
 
-from topdown.core.bands import BAND_NAMES, LEGACY_BANDS, BandConfig, parse_bands
+from topdown.core.bands import BAND_NAMES, LEGACY_BANDS, Band, BandConfig, parse_bands
 from topdown.core.config import (
     OVERRIDE_SCALAR_KEYS,
     PathOverride,
@@ -31,7 +31,9 @@ WINDOWS_DRIVE = re.compile(r"[A-Za-z]:")
 def config_for_path(config: TopdownConfig, rel_posix: str) -> TopdownConfig:
     effective = config
     for entry in matching_overrides(config, rel_posix):
-        effective = _apply(effective, entry)
+        rules = RuleConfig(_with_rules(effective.rules.overrides, entry.rules))
+        thresholds = _with_thresholds(effective.thresholds, entry.thresholds)
+        effective = replace(effective, rules=rules, thresholds=thresholds)
     return effective
 
 
@@ -39,36 +41,26 @@ def config_for_path(config: TopdownConfig, rel_posix: str) -> TopdownConfig:
 def matching_overrides(config: TopdownConfig, rel_posix: str) -> tuple[PathOverride, ...]:
     if rel_posix == ".." or rel_posix.startswith(("../", "/")) or WINDOWS_DRIVE.match(rel_posix):
         return ()
-    return tuple(
-        entry
-        for entry in config.overrides
-        if any(glob_match(pattern, _under_base(entry, rel_posix)) for pattern in entry.globs)
-    )
-
-
-# [L2] The Path As The Entry's Own Root Sees It (A Workspace Entry Reads Repo-Root Paths)
-def _under_base(entry: PathOverride, rel_posix: str) -> str:
-    return f"{entry.base}/{rel_posix}" if entry.base else rel_posix
-
-
-# [L1] One Entry Applied On Top Of An Effective Config (Rules, Then Thresholds)
-def _apply(config: TopdownConfig, entry: PathOverride) -> TopdownConfig:
-    rules = RuleConfig(_with_rules(config.rules.overrides, entry.rules))
-    thresholds = _with_thresholds(config.thresholds, entry.thresholds)
-    return replace(config, rules=rules, thresholds=thresholds)
+    matched: list[PathOverride] = []
+    for entry in config.overrides:
+        # The path as the entry's own root sees it (a workspace entry reads repo-root paths).
+        under_base = f"{entry.base}/{rel_posix}" if entry.base else rel_posix
+        if any(glob_match(pattern, under_base) for pattern in entry.globs):
+            matched.append(entry)
+    return tuple(matched)
 
 
 # [L2] Entry Levels Replace Earlier Ones; A Bare RULE Also Clears Its RULE/category Children
 def _with_rules(
     current: Mapping[str, RuleValue], added: Mapping[str, RuleValue]
 ) -> Mapping[str, RuleValue]:
-    kept = {key: value for key, value in current.items() if not _replaced(key, added)}
+    kept: dict[str, RuleValue] = {}
+    for key, value in current.items():
+        # A newer entry replaces the same rule key, or a child of a bare rule it names.
+        replaced = any(key == name or key.startswith(f"{name}/") for name in added)
+        if not replaced:
+            kept[key] = value
     return MappingProxyType({**kept, **added})
-
-
-# [L3] True When A Newer Entry Replaces An Earlier Rule Key (Same Key, Or Child Of A Bare Rule)
-def _replaced(key: str, added: Mapping[str, RuleValue]) -> bool:
-    return any(key == name or key.startswith(f"{name}/") for name in added)
 
 
 # [L2] Entry Scalars And Bands Replace The Effective Ones (A Band Replaces Every Language's Entry)
@@ -88,9 +80,9 @@ def _with_bands(bands: BandConfig, table: Mapping[str, object]) -> BandConfig:
         return bands
     chosen, _notices, _error = parse_bands(table)
     base = {**bands.base, **{name: chosen.base[name] for name in named}}
-    per_language = {
-        language: {name: band for name, band in entries.items() if name not in named}
-        for language, entries in bands.per_language.items()
-    }
-    kept = {language: entries for language, entries in per_language.items() if entries}
-    return replace(bands, base=base, per_language=kept)
+    per_language: dict[str, dict[str, Band]] = {}
+    for language, entries in bands.per_language.items():
+        kept_entries = {name: band for name, band in entries.items() if name not in named}
+        if kept_entries:
+            per_language[language] = kept_entries
+    return replace(bands, base=base, per_language=per_language)
