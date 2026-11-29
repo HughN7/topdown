@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.conformance.test_conformance import GIT_IDENTITY
+from topdown.shell import git as git_module
 from topdown.shell.git import diff_hunks, head_blob
 
 FIVE_LINES = "one\ntwo\nthree\nfour\nfive\n"
@@ -89,3 +90,52 @@ class TestHeadBlob(unittest.TestCase):
     def test_diff_hunks_outside_git_is_empty(self) -> None:
         path = self._write("loose.txt", "a\n")
         self.assertEqual(diff_hunks(path), ())
+
+    def test_git_mv_keeps_head_blob_via_rename_detection(self) -> None:
+        old_path = self._init_with_commit("old.py", FIVE_LINES)
+        self._git("mv", "old.py", "sub_new.py")
+        new_path = self.repo / "sub_new.py"
+        new_path.write_bytes((FIVE_LINES + "six\n").encode("utf-8"))
+        blob = head_blob(new_path)
+        self.assertFalse(old_path.exists())
+        self.assertEqual(blob.status, "tracked")
+        self.assertEqual(blob.text, FIVE_LINES)
+        self.assertEqual(blob.rename_from, "old.py")
+
+    def test_renamed_file_diff_hunks_use_the_head_path(self) -> None:
+        self._init_with_commit("old.py", FIVE_LINES)
+        self._git("mv", "old.py", "moved.py")
+        moved = self.repo / "moved.py"
+        moved.write_bytes("one\ntwo\nCHANGED\nfour\nfive\n".encode("utf-8"))
+        blob = head_blob(moved)
+        self.assertEqual(diff_hunks(moved, blob.rename_from), ((3, 3),))
+
+    def test_new_file_that_is_not_a_rename_stays_untracked(self) -> None:
+        self._init_with_commit("keep.py", FIVE_LINES)
+        fresh = self._write("fresh.py", "completely different\ncontent\n")
+        self._git("add", "fresh.py")
+        self.assertEqual(head_blob(fresh).status, "untracked")
+
+    def test_git_show_failure_is_error_not_untracked(self) -> None:
+        path = self._init_with_commit("mod.py", FIVE_LINES)
+        real_run = git_module._run_git
+
+        def failing_show(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, int]:
+            if git_args[0] == "show":
+                return None, 1
+            return real_run(cwd_dir, git_args)
+
+        with mock.patch.object(git_module, "_run_git", failing_show):
+            self.assertEqual(head_blob(path).status, "error")
+
+    def test_git_listing_failure_is_error_not_untracked(self) -> None:
+        path = self._init_with_commit("mod.py", FIVE_LINES)
+        real_run = git_module._run_git
+
+        def failing_listing(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, int]:
+            if git_args[0] == "ls-tree":
+                return b"", 128
+            return real_run(cwd_dir, git_args)
+
+        with mock.patch.object(git_module, "_run_git", failing_listing):
+            self.assertEqual(head_blob(path).status, "error")

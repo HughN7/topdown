@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 GIT_TIMEOUT_SECONDS = 30
-HeadStatus = Literal["tracked", "untracked", "no-head", "not-git"]
+HeadStatus = Literal["tracked", "untracked", "no-head", "not-git", "error"]
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -18,6 +18,7 @@ _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 class HeadBlob:
     status: HeadStatus
     text: str = ""
+    rename_from: str = ""
 
 
 # [L0] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)
@@ -63,21 +64,70 @@ def head_blob(path: Path) -> HeadBlob:
         return HeadBlob("not-git")
     if not _has_head(git_root):
         return HeadBlob("no-head")
-    out, rc = _run_git(git_root, ("show", f"HEAD:{rel_posix}"))
-    if out is None or rc != 0:
+    in_head, listed_ok = _in_head(git_root, rel_posix)
+    if not listed_ok:
+        return HeadBlob("error")
+    head_path = rel_posix if in_head else _renamed_from(git_root, rel_posix)
+    if head_path is None:
         return HeadBlob("untracked")
-    return HeadBlob("tracked", out.decode("utf-8", errors="replace"))
+    out, rc = _run_git(git_root, ("show", f"HEAD:{head_path}"))
+    if out is None or rc != 0:
+        return HeadBlob("error")
+    return HeadBlob(
+        "tracked",
+        out.decode("utf-8", errors="replace"),
+        rename_from="" if in_head else head_path,
+    )
 
 
 # [L0] Added, Changed Or Deletion-Point Line Ranges Of The Working Copy vs HEAD (Empty On Error)
-def diff_hunks(path: Path) -> tuple[tuple[int, int], ...]:
-    out, rc = _run_git(
-        path.parent, ("diff", "--no-color", "--no-ext-diff", "-U0", "HEAD", "--", path.name)
-    )
+def diff_hunks(path: Path, rename_from: str = "") -> tuple[tuple[int, int], ...]:
+    out, rc = _run_git(path.parent, _diff_args(path, rename_from))
     if out is None or rc != 0:
         return ()
     spans = (_hunk_span(line) for line in out.decode("utf-8", errors="replace").splitlines())
     return tuple(span for span in spans if span is not None)
+
+
+# [L1] `git diff` Arguments For One File; A Renamed File Is Diffed Against Its HEAD Path
+def _diff_args(path: Path, rename_from: str) -> tuple[str, ...]:
+    base = ("diff", "--no-color", "--no-ext-diff", "-U0")
+    if not rename_from:
+        return (*base, "HEAD", "--", path.name)
+    git_root = _git_root(path.parent)
+    rel_posix = _repo_relative_posix(git_root, path) if git_root is not None else None
+    if rel_posix is None:
+        return (*base, "HEAD", "--", path.name)
+    return (*base, "-M", "HEAD", "--", f":(top){rel_posix}", f":(top){rename_from}")
+
+
+# [L1] Whether HEAD Lists The Path (Second Value False When Git Itself Failed)
+def _in_head(git_root: Path, rel_posix: str) -> tuple[bool, bool]:
+    out, rc = _run_git(git_root, ("ls-tree", "--name-only", "-z", "HEAD", "--", rel_posix))
+    if out is None or rc != 0:
+        return False, False
+    return bool(out.strip(b"\x00")), True
+
+
+# [L1] The HEAD Path A Renamed Working-Copy File Came From (None When It Is Not A Rename)
+def _renamed_from(git_root: Path, rel_posix: str) -> str | None:
+    out, rc = _run_git(git_root, ("diff", "-M", "--name-status", "-z", "HEAD"))
+    if out is None or rc != 0:
+        return None
+    entries = [entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00")]
+    return _rename_source(entries, rel_posix)
+
+
+# [L2] Old Path Of The Rename Whose New Path Is rel_posix, From `--name-status -z` Entries
+def _rename_source(entries: list[str], rel_posix: str) -> str | None:
+    position = 0
+    while position < len(entries) and entries[position]:
+        width = 3 if entries[position][0] in "RC" else 2
+        record = entries[position : position + width]
+        if width == 3 and len(record) == 3 and record[0][0] == "R" and record[2] == rel_posix:
+            return record[1]
+        position += width
+    return None
 
 
 # [L1] Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
