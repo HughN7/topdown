@@ -1,7 +1,8 @@
 """Path-scoped [[overrides]]: the config one file gets from the entries whose globs match it (pure).
 
 Entries apply after workspace inheritance, in file order, so a later matching entry wins. Globs
-match the root-relative path that findings use; a file outside the governing root matches none.
+match the path relative to the root that wrote the entry (a workspace entry's root is the
+workspace root); a file outside the governing root matches none.
 """
 
 from __future__ import annotations
@@ -41,8 +42,13 @@ def matching_overrides(config: TopdownConfig, rel_posix: str) -> tuple[PathOverr
     return tuple(
         entry
         for entry in config.overrides
-        if any(glob_match(pattern, rel_posix) for pattern in entry.globs)
+        if any(glob_match(pattern, _under_base(entry, rel_posix)) for pattern in entry.globs)
     )
+
+
+# [L2] The Path As The Entry's Own Root Sees It (A Workspace Entry Reads Repo-Root Paths)
+def _under_base(entry: PathOverride, rel_posix: str) -> str:
+    return f"{entry.base}/{rel_posix}" if entry.base else rel_posix
 
 
 # [L1] One Entry Applied On Top Of An Effective Config (Rules, Then Thresholds)

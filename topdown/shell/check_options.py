@@ -100,7 +100,9 @@ def _growth_refusal(baseline_path: Path, violations: tuple[Violation, ...]) -> s
         return None
     recorded, error = load_baseline(baseline_path)
     if recorded is None:
-        return error or f"Invalid baseline file: {baseline_path}"
+        return (
+            f"{error or f'Invalid baseline file: {baseline_path}'} Pass --accept-new to rewrite it."
+        )
     grown = grown_keys(recorded, count_violations(violations))
     return growth_message(grown) if grown else None
 

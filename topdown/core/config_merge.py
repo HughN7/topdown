@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from topdown.core.config_layer import canonical_layer
+
 WORKSPACE_KEY = "workspace"
 EXTEND_PREFIX = "extend_"
 TABLE_KEYS = ("thresholds", "boundaries", "paths")
@@ -19,8 +21,8 @@ Leaves = dict[KeyPath, object]
 
 # [L0] Merge A Workspace Topdown Mapping Under A Package Mapping (Package Wins Per Key)
 def merge_raw(workspace: Mapping[str, object], package: Mapping[str, object]) -> dict[str, object]:
-    inherited = _overlay({}, _leaves(_without_workspace(workspace)))
-    own = _leaves(_without_workspace(package))
+    inherited = _overlay({}, _leaves(canonical_layer(_without_workspace(workspace))))
+    own = _leaves(canonical_layer(_without_workspace(package)))
     return _nest(_overlay(_without_shadowed(inherited, own), own))
 
 
@@ -84,10 +86,20 @@ def _set_path(nested: dict[str, object], path: KeyPath, value: object) -> None:
     table[path[-1]] = value
 
 
-# [L1] Drop Inherited Table Entries The Package Restates As A Top-Level Key (Package Wins)
+# [L1] Drop Inherited Entries The Package Restates: Top-Level Key Over Table Entry, RULE Over RULE/x
 def _without_shadowed(inherited: Leaves, own: Leaves) -> Leaves:
     restated = {path[0] for path in own if len(path) == 1}
-    return {path: value for path, value in inherited.items() if not _shadowed(path, restated)}
+    bare_rules = {path[1] for path in own if len(path) == 2 and path[0] == "rules"}
+    return {
+        path: value
+        for path, value in inherited.items()
+        if not _shadowed(path, restated) and not _under_bare_rule(path, bare_rules)
+    }
+
+
+# [L2] True For An Inherited [rules] RULE/category Entry Whose Bare RULE The Package Sets
+def _under_bare_rule(path: KeyPath, bare_rules: set[str]) -> bool:
+    return len(path) == 2 and path[0] == "rules" and path[1].split("/")[0] in bare_rules
 
 
 # [L2] True For A Direct Entry Of A Table That The Package Restates Top-Level (Legacy Spelling)

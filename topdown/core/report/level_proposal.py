@@ -8,13 +8,19 @@ from topdown.core.rule_table import ROWS_BY_KEY, default_level
 
 PROPOSAL_DENSITY_PER_KLOC = 5.0
 UNLINKED_TODO_KEY = "LLM-06/unlinked-todo"
+# Governed only by the tier-tag choice itself: the new-only hook keeps brownfield from flooding
+TIER_TAG_KEY = "CANON-01/tier-tag"
 
 
-# [L0] Proposed Level Per Rule Key For An Existing Repo: Dense Block Rules Warn, Plain TODOs Off
+# [L0] Proposed Level Per Rule Key For An Existing Repo: Dense Block Rules Warn, TODOs Off
 def propose_levels(
     counts: Mapping[str, int], kloc: float, *, has_plain_todos: bool
 ) -> dict[str, str]:
-    proposed = {key: "warn" for key, count in counts.items() if is_dense_block(key, count, kloc)}
+    proposed = {
+        key: "warn"
+        for key, count in counts.items()
+        if key != TIER_TAG_KEY and is_dense_block(key, count, kloc)
+    }
     if has_plain_todos:
         proposed[UNLINKED_TODO_KEY] = "off"
     return proposed

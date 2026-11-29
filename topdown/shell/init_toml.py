@@ -17,6 +17,9 @@ TIER_TAG_QUESTION = "Require tier-tag comments ([L0]..[L3]) above functions?"
 TIER_LINE = re.compile(r"^\s*require_tier_tags\s*=")
 THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
 TABLE_HEADER = re.compile(r"^\s*\[")
+THRESHOLDS_KEY = re.compile(r"^\s*thresholds\s*[.=]")
+EXISTS_STATUS = "exists (kept; pass --force to overwrite)"
+NOT_APPLIED_LINE = "topdown.toml exists; proposals NOT applied (edit it manually or rerun --force)"
 SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
@@ -108,6 +111,7 @@ def build_init_manifest(
         "next_steps": build_next_steps(scan, packs, has_boundaries),
         "scan": scan_manifest(scan.findings),
         "proposed_levels": proposal_rows(scan),
+        "proposals_applied": not toml_status.startswith("exists"),
         "workspace_packages": list(settings.workspace_packages),
     }
     return manifest
@@ -167,7 +171,7 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
 def apply_starter_toml(toml_path: Path, content: str, *, dry_run: bool, force: bool) -> str:
     existed = toml_path.exists()
     if existed and not force:
-        return "exists (kept; pass --force to overwrite)"
+        return EXISTS_STATUS
     if dry_run:
         return "would_overwrite" if existed else "would_create"
     toml_path.write_text(content, encoding="utf-8")
@@ -247,7 +251,10 @@ def scan_text_lines(manifest: dict[str, object]) -> list[str]:
     if not isinstance(scan, dict) or not isinstance(proposals, dict):
         return []
     lines = [f"  Scan: {scan_summary_text(scan)}"]
-    if proposals:
+    if proposals and manifest.get("proposals_applied") is False:
+        lines.append(f"  {NOT_APPLIED_LINE}")
+        lines.append("  Proposed rule levels (not written):")
+    elif proposals:
         lines.append("  Proposed rule levels (accepted by --yes or the prompt):")
     for key, row in proposals.items():
         lines.append(f'    "{key}" = "{row["level"]}"  # {row["per_kloc"]}/kloc in this repo')
@@ -292,6 +299,10 @@ def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
     lines = toml_text.splitlines()
     header = next((idx for idx, row in enumerate(lines) if THRESHOLDS_HEADER.match(row)), None)
     if header is None:
+        legacy = _top_level_tier_line(lines)
+        if legacy is not None:
+            lines[legacy] = value_line
+            return "\n".join(lines) + "\n"
         return toml_text if enabled else _with_thresholds_table(toml_text, value_line)
     end = next(
         (idx for idx in range(header + 1, len(lines)) if TABLE_HEADER.match(lines[idx])),
@@ -307,6 +318,16 @@ def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
+# [L3] Index Of A Wave 6 Top-Level require_tier_tags Line (Before Any Table Header), Or None
+def _top_level_tier_line(lines: list[str]) -> int | None:
+    for index, row in enumerate(lines):
+        if TABLE_HEADER.match(row):
+            return None
+        if TIER_LINE.match(row):
+            return index
+    return None
+
+
 # [L3] Text Plus A New [thresholds] Table Holding The Given Line (Existing Text Is Kept)
 def _with_thresholds_table(toml_text: str, value_line: str) -> str:
     base = toml_text.rstrip("\n")
@@ -314,12 +335,18 @@ def _with_thresholds_table(toml_text: str, value_line: str) -> str:
     return f"{prefix}[thresholds]\n{value_line}\n"
 
 
-# [L3] Error Message When An Existing topdown.toml Is Not Valid TOML (None When Fine Or Absent)
+# [L3] Why The Tier-Tag Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted thresholds)
 def tier_tags_toml_error(toml_path: Path) -> str | None:
     if not toml_path.is_file():
         return None
     try:
-        tomllib.loads(toml_path.read_text(encoding="utf-8"))
+        text = toml_path.read_text(encoding="utf-8")
+        parsed = tomllib.loads(text)
     except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as exc:
         return f"Invalid topdown.toml: {exc}"
+    if "thresholds" in parsed and any(THRESHOLDS_KEY.match(row) for row in text.splitlines()):
+        return (
+            "topdown.toml writes thresholds as an inline table or dotted keys; "
+            "set require_tier_tags there by hand."
+        )
     return None

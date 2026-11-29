@@ -257,10 +257,10 @@ def _read_config(config_path: Path) -> tuple[TopdownConfig, str | None]:
         text = config_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return TopdownConfig(root_posix=root_posix), f"Invalid config {config_path}: {exc}"
-    workspace, workspace_error = workspace_raw_for(config_path)
-    if workspace_error is not None:
-        return TopdownConfig(root_posix=root_posix), workspace_error
-    return load_config_from_toml(text, root_posix, workspace)
+    workspace = workspace_raw_for(config_path)
+    if workspace.error is not None:
+        return TopdownConfig(root_posix=root_posix), workspace.error
+    return load_config_from_toml(text, root_posix, workspace.raw, workspace.base)
 
 
 # [L2] Warn On Different topdown.toml Roots (Single-Root Modes Only; Grouped Scans Do Not)

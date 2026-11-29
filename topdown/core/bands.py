@@ -164,13 +164,13 @@ def _apply_legacy(raw: Mapping[str, object], base: dict[str, Band], notices: lis
         if name in raw:
             notices.append(f"{legacy} ignored: {name} is set.")
         else:
-            base[name] = _legacy_band(legacy, value)
+            base[name] = legacy_band(legacy, value)
     if MODULE_FUNCTIONS_KEY in raw:
         notices.append(MODULE_FUNCTIONS_NOTICE)
 
 
 # [L2] Legacy Integer To Band (max_function_lines Target Is 75 Percent Of max, Rounded To 5)
-def _legacy_band(legacy: str, value: int) -> Band:
+def legacy_band(legacy: str, value: int) -> Band:
     if legacy == "max_function_lines":
         # round(0.75 * value / 5) * 5 in integer math, ties up; never above value
         return Band(min(value, 5 * ((3 * value + 10) // 20)), value)

@@ -488,9 +488,9 @@
           "base.json",
           "."
         ],
-        "exit_code": 2,
+        "exit_code": 0,
         "stderr_contains": [
-          "--baseline needs a single governing topdown.toml"
+          "Wrote 1 baseline entries to base.json"
         ]
       }
     ]
