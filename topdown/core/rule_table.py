@@ -256,6 +256,15 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         languages=("python", "typescript", "tsx", "javascript", "swift", "c"),
     ),
     RuleRow(
+        "CANON-05/complex-comprehension",
+        "warn",
+        "checked",
+        "Python comprehension with more than one for or if clause, or nested in another; "
+        "Rust, TypeScript, JavaScript or Swift iterator chain of 5 or more adapter calls "
+        "(map, filter, fold, ...) in one expression.",
+        languages=("python", "typescript", "tsx", "javascript", "rust", "swift"),
+    ),
+    RuleRow(
         "CANON-08/missing-reason",
         "block",
         "checked",
