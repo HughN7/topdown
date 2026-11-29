@@ -8,7 +8,7 @@
 | Rule | Override | Guardrail |
 |---|---|---|
 | **`CANON-01`** *(Relax — Function Size)* | Raise the per-function soft cap from 60–80 lines to **100–120 lines** while iterating on throwaway prototypes. | Split or delete before graduating the spike into production; keep `CANON-05` flat control flow intact. |
-| **`CANON-03`** *(Relax — Boundary Types & Params)* | Allow untyped maps and `> 3` positional arguments inside prototype-only files while interfaces are still shifting. | Define explicit domain types and named parameters before moving logic into `src/core/**` or `src/domain/**`. |
+| **`CANON-03`** *(Relax — Boundary Types & Params)* | Allow untyped maps and `> 4` positional arguments inside prototype-only files while interfaces are still shifting. | Define explicit domain types and named parameters before moving logic into `src/core/**` or `src/domain/**`. |
 | **`CANON-02`** *(Tighten — One-Way Import Boundary)* | Production modules (`src/core/**`, `src/domain/**`) must **never** import from prototype directories. | Prototype code may depend on production modules, never the reverse; treat prototype modules as disposable shells. |
 
 ## Enforcement Note

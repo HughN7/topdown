@@ -26,7 +26,7 @@ Topdown only verifies and advises; you make every edit. Labels: `[checked]` the 
 - Vague names (`data`, `item`, `result`) past a 15-line scope. `LLM-03/vague-name` [checked]
 - Swallowed errors: empty catch-all, discarded errors, quiet fallbacks. `LLM-02/empty-catch` [checked]
 - Pass-through trampolines. `LLM-01/trampoline` [checked]
-- Dead code: `LLM-06/dead-private` [partial: unused private functions in one file]; unlinked TODOs `LLM-06/unlinked-todo` [checked]
+- Dead code: `LLM-06/dead-private` [partial: unused private functions in one file; Rust files with `mod x;` skipped]; unlinked TODOs `LLM-06/unlinked-todo` [checked]
 - Duplicates: `LLM-08/duplicate-leaf` [partial: same file, leaf functions, exact shape]
 - Test-runner branching in production. `LLM-07/test-branching` [checked]
 - Overrides need `topdown-ignore(RULE, reason="...")`; with the escape-hatch workflow installed (`topdown doctor` reports it), a human signs off. `CANON-08/missing-reason` [checked]
