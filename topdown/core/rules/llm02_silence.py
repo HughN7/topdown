@@ -7,10 +7,13 @@ import re
 from topdown.core.ir.symbols import extract_node_name
 from topdown.core.models import ParsedBlock
 from topdown.core.roles.fallbacks import (
+    CLEANUP_CALLS,
     INTENT_STOPLIST,
     LOOP_CONTROL_WORDS,
     MIN_INTENT_WORDS,
+    SENTINEL_RETURNS,
     SLEEP_GUARDS,
+    SWIFT_CATCH_ALL_TYPES,
     TEST_FAIL_CALLS,
     SleepGuardRoles,
 )
@@ -18,8 +21,9 @@ from topdown.core.rules.canon03_walk import FUNCTION_LIKE, code_children, iter_n
 from topdown.core.ts_node import TreeSitterNode
 
 BROAD_PY_TYPES = frozenset({"Exception", "BaseException"})
-EMPTY_LITERALS = frozenset({'""', "''", "[]", "{}", "()"})
-EMPTY_RETURN_TEXTS = frozenset({"null", "undefined", "nil", "None"})
+# Returned text that is a quiet give-up rather than a typed default: a bare return, `""`, `''`, `()`
+EMPTY_RETURN_VALUES = frozenset({"", '""', "''", "()"})
+CLOSING_GAP = re.compile(r"[\s}]*")
 CLEANUP_NAME = re.compile(
     r"_*(?:a?exit|del|deinit|drop|dispose|destroy|close|cleanup|clean_up|teardown|tear_down"
     r"|shutdown|finalize|release)(?:_|$)"
@@ -28,19 +32,51 @@ CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 WORD_PATTERN = re.compile(r"[a-z]+(?:-[a-z]+)*")
 
 
-# [L0] Whether A Python/TS/JS/Swift Handler Node Silently Swallows Errors. A comment inside the
-# handler (on any line, trailing a return included) that states intent makes it not silent (R10b).
-def is_silent_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    if _has_intent_comment(block, node):
-        return False
+# [L0] How A Python/TS/JS/Swift Handler Silently Swallows Errors: "empty" (no statement, `pass`,
+# or a bare/empty-literal return), "sentinel" (only `return <typed default>`), or None when not
+# silent. An intent comment inside the handler, or directly before its keyword, makes it not silent
+# (R10b).
+# A specific error-type handler (Swift `catch is X`) is never silent.
+def silent_handler_kind(block: ParsedBlock, node: TreeSitterNode) -> str | None:
+    if _has_intent_comment(block, node) or _has_intent_comment_before(block, node):
+        return None
     if node.type in {"except_clause", "except_group_clause"}:
-        return _is_silent_python(block, node)
+        return _silent_python_kind(block, node)
     if node.type == "catch_clause":
-        return _is_silent_body(block, node.child_by_field_name("body"))
+        return _silent_body_kind(block, node.child_by_field_name("body"))
+    if _is_specific_swift_catch(block, node):
+        return None
     statements = next((kid for kid in node.named_children if kid.type == "statements"), None)
-    if statements is None:
-        return True
-    return _is_silent_body(block, statements)
+    return "empty" if statements is None else _silent_body_kind(block, statements)
+
+
+# [L0] Whether A Handler's Try/Do Body Is Exactly One Cleanup Call (a best-effort cleanup)
+def in_single_cleanup_try(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
+    guarded = _guarded_body(block, catch_node)
+    if guarded is None:
+        return False
+    roles, _owner, body = guarded
+    statements = code_children(block, body)
+    return len(statements) == 1 and _is_cleanup_statement(block, statements[0], roles)
+
+
+# [L1] Whether A Statement Is One Cleanup Call, Possibly awaited or wrapped in a Swift `try`
+def _is_cleanup_statement(
+    block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles
+) -> bool:
+    expression = _unwrap_statement(block, statement, roles)
+    operand = _awaited_operand(block, expression, roles)
+    call = expression if operand is None else operand
+    return call.type in roles.call_nodes and _callee_leaf(block, call) in CLEANUP_CALLS
+
+
+# [L3] The Last Name Segment Of A Call's Callee: `fs.promises.rm` gives `rm`. A Swift argument
+# label such as `removeItem(at:)` is not part of the callee, so it gives `removeItem`.
+def _callee_leaf(block: ParsedBlock, call: TreeSitterNode) -> str:
+    callees = code_children(block, call)
+    if not callees:
+        return ""
+    return text_of(block, callees[0]).replace("::", ".").rsplit(".", 1)[-1].strip()
 
 
 # [L0] Handler Sitting Inside A Cleanup/Teardown Function (isolation guard)
@@ -261,28 +297,85 @@ def _clause_names(block: ParsedBlock, clause: TreeSitterNode) -> frozenset[str]:
     return frozenset(part.split(" as ")[0].strip() for part in raw.split(","))
 
 
-# [L1] Python Broad Handler Whose Body Is `pass` Or An Empty Return, With No Intent Comment
-def _is_silent_python(block: ParsedBlock, clause: TreeSitterNode) -> bool:
+# [L1] Python Broad Handler Whose Body Is Quiet (`pass`, an empty return, or a typed default)
+def _silent_python_kind(block: ParsedBlock, clause: TreeSitterNode) -> str | None:
     kids = code_children(block, clause)
     if not kids or kids[-1].type != "block":
-        return False
+        return None
     caught = kids[:-1]
     if caught and not _is_broad_python(block, caught[0]):
-        return False
-    return _is_silent_body(block, kids[-1])
+        return None
+    return _silent_body_kind(block, kids[-1])
 
 
-# [L2] Body With No Statements, Or One Statement That Quietly Gives Up. The caller has already
-# ruled out an intent comment anywhere in the handler.
-def _is_silent_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
+# [L2] Kind Of A Body That Quietly Gives Up: "empty" for no statement, `pass`, a bare return or an
+# empty-literal return; "sentinel" for one lone return of a typed default; None otherwise. The
+# caller has already ruled out an intent comment anywhere in the handler.
+def _silent_body_kind(block: ParsedBlock, body: TreeSitterNode | None) -> str | None:
     if body is None:
-        return False
+        return None
     statements = code_children(block, body)
     if not statements:
-        return True
+        return "empty"
     if len(statements) != 1:
+        return None
+    if statements[0].type == "pass_statement":
+        return "empty"
+    value = _returned_text(block, statements[0])
+    if value is None:
+        return None
+    if value in SENTINEL_RETURNS:
+        return "sentinel"
+    return "empty" if value in EMPTY_RETURN_VALUES else None
+
+
+# [L2] Whether A Comment Directly Before A Handler's Keyword States Intent (R10b): the nearest
+# comment ends before the keyword, and only whitespace or closing braces lie between them
+def _has_intent_comment_before(block: ParsedBlock, handler: TreeSitterNode) -> bool:
+    owner = handler.parent
+    if owner is None:
         return False
-    return statements[0].type == "pass_statement" or _is_empty_return(block, statements[0])
+    comment = _nearest_comment_before(block, owner, handler.start_byte)
+    if comment is None or not _states_intent(text_of(block, comment)):
+        return False
+    gap = block.source_bytes[comment.end_byte : handler.start_byte].decode("utf-8", "replace")
+    return CLOSING_GAP.fullmatch(gap) is not None
+
+
+# [L3] The Comment Under `owner` That Ends Latest At Or Before `offset`; None When There Is None
+def _nearest_comment_before(
+    block: ParsedBlock, owner: TreeSitterNode, offset: int
+) -> TreeSitterNode | None:
+    earlier = [
+        kid
+        for kid in iter_nodes(owner)
+        if kid.type in block.spec.comment_nodes and kid.end_byte <= offset
+    ]
+    return max(earlier, key=lambda kid: kid.end_byte, default=None)
+
+
+# [L2] Whether A Swift `catch` Names A Specific Error Type (`catch is X`, `catch let e as X`). A
+# catch with no pattern, or a binding with no type, catches every error, and so does `Error`.
+def _is_specific_swift_catch(block: ParsedBlock, handler: TreeSitterNode) -> bool:
+    if handler.type != "catch_block":
+        return False
+    pattern = next((kid for kid in handler.named_children if kid.type == "pattern"), None)
+    if pattern is None:
+        return False
+    return any(
+        kid.type == "user_type" and text_of(block, kid) not in SWIFT_CATCH_ALL_TYPES
+        for kid in iter_nodes(pattern)
+    )
+
+
+# [L3] The Text After `return` In A Return Statement (empty for a bare return), or None for others
+def _returned_text(block: ParsedBlock, statement: TreeSitterNode) -> str | None:
+    if statement.type not in {"return_statement", "control_transfer_statement"}:
+        return None
+    text = text_of(block, statement).strip().rstrip(";").strip()
+    if not text.startswith("return"):
+        return None
+    return text.removeprefix("return").strip()
 
 
 # [L2] Whether A Handler Holds A Comment That States Intent Anywhere In It. Trailing comments
@@ -307,14 +400,3 @@ def _states_intent(comment: str) -> bool:
 def _is_broad_python(block: ParsedBlock, caught: TreeSitterNode) -> bool:
     target = caught.named_children[0] if caught.type == "as_pattern" else caught
     return target.type == "identifier" and text_of(block, target) in BROAD_PY_TYPES
-
-
-# [L3] `return`, `return None/null/undefined/nil`, or an empty literal return
-def _is_empty_return(block: ParsedBlock, statement: TreeSitterNode) -> bool:
-    if statement.type not in {"return_statement", "control_transfer_statement"}:
-        return False
-    text = text_of(block, statement).strip().rstrip(";").strip()
-    if not text.startswith("return"):
-        return False
-    value = text.removeprefix("return").strip()
-    return not value or value in EMPTY_RETURN_TEXTS or value in EMPTY_LITERALS

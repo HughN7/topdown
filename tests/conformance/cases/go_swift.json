@@ -326,6 +326,34 @@
    ]
   },
   {
+   "id": "swift-llm02-typed-catch-exempt",
+   "description": "LLM-02/empty-catch: a catch naming a specific error type (`catch is CancellationError { return }`) is exempt; the sibling catch-all is still flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Effect.swift": "func run() async {\n    do {\n        try await op()\n    } catch is CancellationError {\n        return\n    } catch {\n    }\n}\n\nfunc op() async throws {\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Effect.swift",
+       "line": 6,
+       "rule": "LLM-02",
+       "category": "empty-catch"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/empty-catch"
+     ]
+    }
+   ]
+  },
+  {
    "id": "swift-llm06-unlinked-todo",
    "description": "LLM-06/unlinked-todo in Swift.",
    "files": {
