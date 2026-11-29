@@ -4,7 +4,7 @@
 
 | Rule | Rust Idiom |
 |---|---|
-| `CANON-01` | Format first with `rustfmt`, then measure the 60–80 line cap. |
+| `CANON-01` | Format first with `rustfmt`, then measure the function size: target 60 body lines, 80 is the cap. |
 | `CANON-02` | Keep I/O (`std::fs`, DB, HTTP, `SystemTime`) in `L0` or thin adapter functions; keep `L1`/`L2`/`L3` pure. |
 | `CANON-03` / `LLM-04` | Prefer concrete types over `serde_json::Value` (a typed sum is not flagged, but a known shape should get a struct or enum); ban parallel lifecycle `bool` fields (`is_loading` + `is_error`, flagged as `CANON-03/state-candidate` with `[scope: struct/block]`); unify genuinely mutually exclusive lifecycle phases into payload-carrying `enum` variants while keeping orthogonal facts separate. Prefer borrowing (`&T`, `&[T]`) over `.clone()` spam; use an options/input struct for 4–6 params. |
 | `CANON-04` | Take `&T` and return owned values; reserve `&mut` for `zones/systems-hotpath.md`. |
