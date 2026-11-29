@@ -6,8 +6,21 @@ import unittest
 
 from tests.unit._oracle import check_source
 from topdown.core import models, rule_table
+from topdown.core.config import KNOWN_RULE_KEYS
+from topdown.core.rule_levels import parse_rule_levels
 from topdown.core.rule_table import ROWS_BY_KEY, RULE_CATEGORIES, RULE_IDS, RULE_TABLE, RuleRow
 from topdown.core.rules import registry
+
+# Rows with a checker: the registry, config and RULE_IDS are derived from these only.
+CHECKED_TABLE = tuple(row for row in RULE_TABLE if row.checker)
+# Taught rows (Task 2.4): principles with no checker of their own; LLM-01 is partial through
+# its checked categories. None of them is a config key or a registry key.
+TAUGHT_LABELS = {
+    "CANON-04": "taught",
+    "CANON-06": "taught",
+    "LLM-04": "taught",
+    "LLM-01": "partial",
+}
 
 WAVE6_CATEGORIES = frozenset(
     {
@@ -145,12 +158,12 @@ class RuleTableKeyTests(unittest.TestCase):
     def test_table_keys_equal_wave6_split_and_type_band(self) -> None:
         expected = WAVE6_CATEGORIES | SPLIT_CATEGORIES | WAVE7_CATEGORIES
         self.assertEqual(RULE_CATEGORIES, expected)
-        self.assertEqual(len(RULE_TABLE), len(expected))
-        self.assertEqual(len(ROWS_BY_KEY), len(RULE_TABLE))
+        self.assertEqual(len(CHECKED_TABLE), len(expected))
+        self.assertEqual(len(ROWS_BY_KEY), len(CHECKED_TABLE))
 
     def test_rule_ids_are_row_rules_plus_bare_ids(self) -> None:
         self.assertEqual(RULE_IDS, WAVE6_IDS)
-        self.assertEqual(RULE_IDS, {row.rule for row in RULE_TABLE} | {"CANON-01", "CANON-05"})
+        self.assertEqual(RULE_IDS, {row.rule for row in CHECKED_TABLE} | {"CANON-01", "CANON-05"})
 
     def test_registry_matches_table(self) -> None:
         registered = {rule.spec.key for rule in (*registry.BLOCK_RULES, *registry.FILE_RULES)}
@@ -235,11 +248,46 @@ class RuleTableLevelTests(unittest.TestCase):
                 "LLM-06/dead-param": (
                     "unread params of one function body; signature-fixed functions exempt"
                 ),
+                "LLM-01": (
+                    "trampoline and single-use-tiny functions only; wrapper classes and "
+                    "factories are not checked"
+                ),
             },
         )
         for row in RULE_TABLE:
             if row.label == "checked":
                 self.assertEqual(row.scope, "", row.key)
+
+
+class TaughtRowTests(unittest.TestCase):
+    def test_unchecked_rows_are_the_taught_principles(self) -> None:
+        # CANON-07 (3.1), LLM-01 trampoline (3.3) and CANON-05/recursion (3.14) have checkers,
+        # so they get no taught row of their own.
+        unchecked = {row.key: row.label for row in RULE_TABLE if not row.checker}
+        self.assertEqual(unchecked, TAUGHT_LABELS)
+        for key in TAUGHT_LABELS:
+            with self.subTest(key=key):
+                row = ROWS_BY_KEY.get(key)
+                self.assertIsNone(row)
+                self.assertEqual(rule_table.default_level(key), "block")
+
+    def test_taught_rows_are_off_and_have_no_scope_unless_partial(self) -> None:
+        for row in RULE_TABLE:
+            if row.checker:
+                continue
+            with self.subTest(key=row.key):
+                self.assertEqual(row.default_level, "off")
+                self.assertFalse(row.demote_review_candidates)
+                if row.label == "taught":
+                    self.assertEqual(row.scope, "")
+
+    def test_taught_rows_not_config_keys(self) -> None:
+        for key in ("CANON-04", "CANON-06", "LLM-04"):
+            with self.subTest(key=key):
+                self.assertNotIn(key, KNOWN_RULE_KEYS)
+        _, error = parse_rule_levels({"CANON-04": "warn"}, KNOWN_RULE_KEYS)
+        self.assertIsNotNone(error)
+        self.assertIn("CANON-04", error or "")
 
 
 class AnnotatedLanguageRowTests(unittest.TestCase):

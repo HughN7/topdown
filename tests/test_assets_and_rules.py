@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import tempfile
@@ -141,6 +142,36 @@ class TestAssetsAndRules(unittest.TestCase):
                 bad_proc.returncode, 2, msg=f"args={bad_args!r} stdout={bad_proc.stdout!r}"
             )
             self.assertTrue(bad_proc.stderr.strip(), msg=f"Expected stderr for {bad_args!r}")
+
+    def test_rules_table_cli(self) -> None:
+        from topdown.core.rule_table import RULE_TABLE
+
+        def run_rules(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [sys.executable, "-m", "topdown", "rules", *args],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+
+        table_proc = run_rules("--table")
+        self.assertEqual(table_proc.returncode, 0, msg=table_proc.stderr + table_proc.stdout)
+        self.assertIn("CANON-01/fn-lines  block  [checked]", table_proc.stdout)
+        self.assertIn("CANON-04  off  [taught]", table_proc.stdout)
+        self.assertIn("LLM-01  off  [partial: trampoline and single-use-tiny", table_proc.stdout)
+        self.assertEqual(len(table_proc.stdout.splitlines()), len(RULE_TABLE))
+
+        json_proc = run_rules("--table", "--json")
+        self.assertEqual(json_proc.returncode, 0, msg=json_proc.stderr + json_proc.stdout)
+        rows = {row["key"]: row for row in json.loads(json_proc.stdout)}
+        self.assertEqual(set(rows), {row.key for row in RULE_TABLE})
+        self.assertFalse(rows["CANON-04"]["checker"])
+        self.assertTrue(rows["CANON-01/fn-lines"]["checker"])
+
+        for bad_args in (("--table", "python"), ("--json",)):
+            with self.subTest(args=bad_args):
+                self.assertEqual(run_rules(*bad_args).returncode, 2)
 
     def test_copy_skill_bundle_and_frontmatter(self) -> None:
         from topdown.shell import assets

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path, PurePosixPath
+
+from topdown.core.rule_table import RULE_TABLE, format_rule_line, rule_row_dicts
 
 ASSET_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides", "skills")
 RULE_PACK_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides")
@@ -13,9 +16,11 @@ SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review", "topdown-refactor")
 
 # [L0]
 def run_rules_cli(raw_args: list[str]) -> int:
+    if "--table" in raw_args:
+        return run_rule_table_cli(raw_args)
     parsed = parse_rules_args(raw_args)
     if parsed is None:
-        print("Usage: topdown rules [--list] [<pack> ...]", file=sys.stderr)
+        print("Usage: topdown rules [--list | --table [--json]] [<pack> ...]", file=sys.stderr)
         return 2
     list_mode, pack_args = parsed
     if list_mode:
@@ -34,6 +39,19 @@ def run_rules_cli(raw_args: list[str]) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     print("\n---\n".join(contents))
+    return 0
+
+
+# [L1] `topdown rules --table [--json]`: one line per rule-table row, or the rows as a JSON list
+def run_rule_table_cli(raw_args: list[str]) -> int:
+    flags = set(raw_args)
+    if flags not in ({"--table"}, {"--table", "--json"}):
+        print("Usage: topdown rules --table [--json]", file=sys.stderr)
+        return 2
+    if "--json" in flags:
+        print(json.dumps(rule_row_dicts(RULE_TABLE), indent=2))
+        return 0
+    print("\n".join(format_rule_line(row) for row in RULE_TABLE))
     return 0
 
 
