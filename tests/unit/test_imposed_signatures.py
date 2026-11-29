@@ -152,7 +152,7 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
         self.assertEqual(lines_of(escape_of(SWIFT_FREE_FUNCTION, "launch.swift")), [1])
 
     def test_rust_trait_impl_exempt_and_inherent_impl_flagged(self) -> None:
-        # Arity is the probe: Rust has no escape-bag target left (serde_json::Value is S1-exempt).
+        # Arity is the probe: these fixtures have no `dyn Any`, so an escape-bag probe would pass.
         self.assertEqual(arity_of(RUST_TRAIT_IMPL, "widget.rs"), [])
         self.assertEqual(lines_of(arity_of(RUST_INHERENT_IMPL, "widget.rs")), [2])
 

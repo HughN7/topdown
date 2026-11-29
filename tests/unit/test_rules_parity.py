@@ -959,7 +959,8 @@ class Canon03EscapeBagTests(unittest.TestCase):
             "export function d(x: unknown, y: Record<string, number>): Promise<void> {}\n"
             "export function e(): any { return 1; }\n"
         )
-        self.assertEqual([entry.line for entry in _run(source, "src/api.ts", rules)], [1, 2, 3, 5])
+        # Line 2 (`Record<string, unknown>`) is the typed alternative (T3a), so it is no longer flagged.
+        self.assertEqual([entry.line for entry in _run(source, "src/api.ts", rules)], [1, 3, 5])
 
     def test_rust_go_swift_escape_bags(self) -> None:
         rules = _rules_of("canon03_escape")

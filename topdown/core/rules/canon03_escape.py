@@ -1,9 +1,12 @@
 """CANON-03/escape-bag: untyped map/wildcard types in function parameter and return annotations.
 
-Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any|unknown>`/
-`{ [k: string]: any }`, Go `any`/`interface{}`/`map[string]any`, Swift `[String: Any]`. Allowed:
-`dict[str, object]`, `TreeSitterNode`-style protocols, `unknown`. Only type erasure is an escape
-bag: a typed dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1).
+Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any>`/
+`{ [k: string]: any }`, Go `any`/`interface{}`/`map[string]any`, Swift `[String: Any]`, Rust
+`dyn Any` in a parameter (`&dyn Any`, `Box<dyn Any>`). Allowed: `dict[str, object]`,
+`TreeSitterNode`-style protocols, `unknown`, `Record<K, unknown>` (T3a: `unknown` is the typed
+alternative). Only type erasure is an escape bag: a typed dynamic-data sum (Rust
+`serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust `dyn Any` return types are
+the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any` are exempt (T3b).
 Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
@@ -18,7 +21,7 @@ Exempt by shape: a printf-style variadic (`format string, args ...any`, `*args: 
 from __future__ import annotations
 
 from topdown.core.config import TopdownConfig
-from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.imposed_signatures import is_imposed_signature, is_stdlib_mandated
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
@@ -34,7 +37,12 @@ from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "escape-bag")
 WILDCARD_VALUES = frozenset({"any", "unknown"})
+# `Record<K, unknown>` is the typed alternative (T3a): only an `any` value erases the record.
+RECORD_ERASED_VALUES = frozenset({"any"})
 PY_BARE_MAPS = frozenset({"dict", "Dict"})
+# Rust downcast accessors (T3b): their `dyn Any` signatures are the point of the method.
+RUST_DOWNCAST_ACCESSORS = frozenset({"as_any", "as_any_mut", "into_any"})
+RUST_TRAIT_NODES = frozenset({"type_identifier", "scoped_type_identifier"})
 FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
 ADVICE = (
     "-> use a dataclass/TypedDict/interface/struct, or dict[str, object] with explicit narrowing; "
@@ -49,7 +57,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     typed = [
         (entry.name, type_node)
         for entry in block_functions(block)
-        if not is_imposed_signature(block, entry.node) and not is_stdlib_mandated(block, entry.node)
+        if not _is_exempt_function(block, entry)
         for type_node in _signature_types(block, entry.node)
     ]
     snippets = [(name, node, _escape_snippet(block, node)) for name, node in typed]
@@ -59,6 +67,14 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         if snippet
     )
     return RuleOutcome(found, frozenset())
+
+
+# [L2] Whether A Function's Signature Is Not The Author's To Change: supertype-imposed,
+# stdlib-mandated, or a Rust downcast accessor (`as_any`, `as_any_mut`, `into_any`)
+def _is_exempt_function(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    if is_imposed_signature(block, entry.node) or is_stdlib_mandated(block, entry.node):
+        return True
+    return block.spec.name == "rust" and entry.name in RUST_DOWNCAST_ACCESSORS
 
 
 # [L3] Violation For One Offending Signature Type
@@ -142,8 +158,11 @@ def _swift_param_types(param: TreeSitterNode) -> list[TreeSitterNode]:
     return [kid for kid in param.named_children if kid.type != "simple_identifier"][-1:]
 
 
-# [L3] Return type node (Swift: the named child right after `->`)
+# [L3] Return type node (Swift: the named child right after `->`). Rust returns are not checked:
+# a `dyn Any` return is the downcast idiom (T3b), so only parameters can be escape bags there.
 def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode | None:
+    if block.spec.name == "rust":
+        return None
     if block.spec.name != "swift":
         return fn_node.child_by_field_name("return_type") or fn_node.child_by_field_name("result")
     kids = list(fn_node.children)
@@ -177,7 +196,7 @@ def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return name in PY_BARE_MAPS and not is_base
 
 
-# [L2] TS: any, Record<string, any|unknown>, or an index signature valued any/unknown
+# [L2] TS: any, Record<K, any>, or an index signature valued any/unknown
 def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "predefined_type":
         return text_of(block, node) == "any" and not _is_type_argument(node)
@@ -191,7 +210,7 @@ def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if name is None or args is None or text_of(block, name) != "Record":
         return False
     parts = args.named_children
-    return len(parts) == 2 and text_of(block, parts[1]) in WILDCARD_VALUES
+    return len(parts) == 2 and text_of(block, parts[1]) in RECORD_ERASED_VALUES
 
 
 # [L3] `any` As A Generic Type Argument (`IObservable<any>`) Is The Generic's Choice, Not A Bag
@@ -213,12 +232,21 @@ def _is_swift_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return text_of(block, node.named_children[-1]) in {"Any", "AnyObject"}
 
 
+# [L2] Rust: a `dyn Any` trait object (`&dyn Any`, `Box<dyn Any + Send>`, `Arc<dyn std::any::Any>`)
+def _is_rust_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if node.type != "dynamic_type":
+        return False
+    trait = next((kid for kid in node.named_children if kid.type in RUST_TRAIT_NODES), None)
+    return trait is not None and text_of(block, trait).rsplit("::", 1)[-1] == "Any"
+
+
 _DETECTORS = {
     "python": _is_python_escape,
     "typescript": _is_ts_escape,
     "tsx": _is_ts_escape,
     "go": _is_go_escape,
     "swift": _is_swift_escape,
+    "rust": _is_rust_escape,
 }
 
 BLOCK_RULES: tuple[BlockRule, ...] = (BlockRule(SPEC, check_escape_bag),)
