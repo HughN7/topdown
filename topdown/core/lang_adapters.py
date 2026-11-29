@@ -33,6 +33,8 @@ class LanguageAdapter:
     ui_builder_calls: frozenset[str] = frozenset()
     ui_builder_attrs: frozenset[str] = frozenset()
     lifecycle_names: frozenset[str] = frozenset()
+    arity_remedy: str = "group extras into a struct or named inputs"
+    escape_bag_remedy: str = "use a named domain type"
 
 
 _JS_ENTRY_STATEMENTS = frozenset(
@@ -98,24 +100,34 @@ ADAPTERS: dict[str, LanguageAdapter] = {
             }
         ),
         lifecycle_names=frozenset({"__init__", "__new__", "__del__", "__post_init__"}),
+        arity_remedy="use keyword-only '*' or named inputs",
+        escape_bag_remedy=(
+            "use a dataclass or TypedDict, or dict[str, object] with explicit narrowing"
+        ),
     ),
     "typescript": LanguageAdapter(
         name="typescript",
         io_calls=_JS_IO_CALLS,
         entry_statement_nodes=_JS_ENTRY_STATEMENTS,
         lifecycle_names=frozenset({"constructor"}),
+        arity_remedy="group extras into a destructured options object",
+        escape_bag_remedy="use an interface or type alias, or unknown with explicit narrowing",
     ),
     "tsx": LanguageAdapter(
         name="tsx",
         io_calls=_JS_IO_CALLS,
         entry_statement_nodes=_JS_ENTRY_STATEMENTS,
         lifecycle_names=frozenset({"constructor"}),
+        arity_remedy="group extras into a destructured options object",
+        escape_bag_remedy="use an interface or type alias, or unknown with explicit narrowing",
     ),
     "javascript": LanguageAdapter(
         name="javascript",
         io_calls=_JS_IO_CALLS,
         entry_statement_nodes=_JS_ENTRY_STATEMENTS,
         lifecycle_names=frozenset({"constructor"}),
+        arity_remedy="group extras into a destructured options object",
+        escape_bag_remedy="use an interface or type alias, or unknown with explicit narrowing",
     ),
     "rust": LanguageAdapter(
         name="rust",
@@ -138,6 +150,8 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         test_item_attrs=("test", "bench"),
         ui_builder_calls=frozenset({"when", "when_some", "map"}),
         lifecycle_names=frozenset({"new", "default", "drop"}),
+        arity_remedy="group extras into a struct or builder",
+        escape_bag_remedy="use a struct or enum (serde_json::Value for open JSON)",
     ),
     "swift": LanguageAdapter(
         name="swift",
@@ -152,10 +166,14 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         test_container_bases=("XCTestCase",),
         ui_builder_attrs=frozenset({"ViewBuilder", "resultBuilder"}),
         lifecycle_names=frozenset({"init", "deinit"}),
+        arity_remedy="group extras into a struct",
+        escape_bag_remedy="use a struct, enum or protocol (Codable for decoded payloads)",
     ),
     "go": LanguageAdapter(
         name="go",
         io_calls=("os.*", "http.*", "time.Now", "fmt.Print*", "rand.*"),
+        arity_remedy="group extras into an options struct",
+        escape_bag_remedy="use a struct or a small interface",
     ),
     "c": LanguageAdapter(
         name="c",

@@ -1187,8 +1187,8 @@ class TestCheckPython(unittest.TestCase):
             [(v.line, v.rule, v.category, v.confidence) for v in arity_pos_viols],
             [(1, "CANON-03", "arity", "structural")],
         )
-        self.assertIn("project-owned", arity_pos_viols[0].message)
-        self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_pos_viols[0].message)
+        self.assertIn("-> use keyword-only '*' or named inputs.", arity_pos_viols[0].message)
+        self.assertNotIn("topdown-ignore", arity_pos_viols[0].message)
 
         arity_total_src = (
             "def "
@@ -1203,8 +1203,8 @@ class TestCheckPython(unittest.TestCase):
             [(v.line, v.rule, v.category, v.confidence) for v in arity_total_viols],
             [(1, "CANON-03", "arity", "structural")],
         )
-        self.assertIn("project-owned", arity_total_viols[0].message)
-        self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', arity_total_viols[0].message)
+        self.assertIn("-> use keyword-only '*' or named inputs.", arity_total_viols[0].message)
+        self.assertNotIn("topdown-ignore", arity_total_viols[0].message)
 
         type_src = (
             "def "

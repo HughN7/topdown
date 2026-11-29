@@ -22,12 +22,7 @@ __all__ = ["ArityCount", "counted_params", "parameter_names"]
 
 MAX_TOTAL = 6
 SPEC = RuleSpec("CANON-03", "arity")
-WAIVER_HINT = (
-    'keep fixed external callbacks intact with topdown-ignore(CANON-03/arity, reason="...").'
-)
 REVIEW_CANDIDATE_NODES = frozenset({"init_declaration"})
-PY_ADVICE = {"positional": "use keyword-only '*' or named inputs"}
-OTHER_ADVICE = "group extras into a destructured options object or named inputs"
 
 
 # [L0] CANON-03/arity For Every Function Over The Calibrated Parameter Limits
@@ -77,13 +72,12 @@ def _exceeded(block: ParsedBlock, count: ArityCount, limit: int) -> list[tuple[s
     return []
 
 
-# [L1] Human-Readable Arity Message With The Waiver Hint
+# [L1] Human-Readable Arity Message Naming The Language's Remedy
 def _message(block: ParsedBlock, entry: FunctionEntry, *, kind: str, size: int, limit: int) -> str:
-    advice = PY_ADVICE[kind] if block.spec.name == "python" else OTHER_ADVICE
-    return (
-        f"'{entry.name}' has {size} {_noun(block.spec.name, kind)} (max {limit}) -> {advice} "
-        f"for project-owned APIs; {WAIVER_HINT}"
-    )
+    noun = _noun(block.spec.name, kind)
+    remedy = adapter_for(block.spec.name).arity_remedy
+    finding = f"'{entry.name}' has {size} {noun} (max {limit})"
+    return f"{finding} -> {remedy}."
 
 
 # [L2] Count Noun For A Message: Python args, Swift unlabeled params, otherwise params

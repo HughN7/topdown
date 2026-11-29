@@ -1218,8 +1218,8 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   assert.equal(arityViols[0].rule, "CANON-03");
   assert.equal(arityViols[0].category, "arity");
   assert.equal(arityViols[0].confidence, "structural");
-  assert.match(arityViols[0].message, /project-owned/);
-  assert.match(arityViols[0].message, /topdown-ignore\(CANON-03\/arity/);
+  assert.match(arityViols[0].message, /-> group extras into a destructured options object\./);
+  assert.doesNotMatch(arityViols[0].message, /topdown-ignore/);
 
   const fixedCallbackWithWideTupleAndDeepGeneric = [
     '// topdown-ignore(CANON-03/arity, reason="fixed IPC callback signature")',
