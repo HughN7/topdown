@@ -922,7 +922,7 @@ class TypedSentinelTests(unittest.TestCase):
 
 
 class CleanupCallTryTests(unittest.TestCase):
-    def test_single_cleanup_call_with_an_empty_catch_is_exempt(self) -> None:
+    def test_single_cleanup_call_with_an_empty_catch_warns_not_blocks(self) -> None:
         typescript = (
             "export async function clear(dir: string, file: string): Promise<void> {\n"
             "  try {\n"
@@ -955,6 +955,48 @@ class CleanupCallTryTests(unittest.TestCase):
         self.assertEqual(_lines(typescript, "src/clear.ts", "empty-catch"), [])
         self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "empty-catch"), [])
         self.assertEqual(_lines(python, "src/tidy.py", "empty-catch"), [])
+        self.assertEqual(_lines(typescript, "src/clear.ts", "discarded-error"), [4, 7])
+        self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "discarded-error"), [4])
+        self.assertEqual(_lines(python, "src/tidy.py", "discarded-error"), [4, 8])
+
+    def test_cleanup_discard_level_is_warn(self) -> None:
+        swift = (
+            "func clear(url: URL) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(at: url)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        found = [
+            v for v in _run(swift, "Sources/App/Clear.swift") if v.category == "discarded-error"
+        ]
+        self.assertTrue(found)
+        self.assertTrue(all(v.level == "warn" for v in found))
+
+    def test_cleanup_scope_function_stays_silent(self) -> None:
+        swift = (
+            "func tearDown(url: URL) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(at: url)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "discarded-error"), [])
+
+    def test_audit_remove_item_repro(self) -> None:
+        swift = (
+            "import Foundation\n"
+            "func run(path: String) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(atPath: path)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(swift, "Sources/App/E.swift", "discarded-error"), [5])
+        self.assertEqual(_lines(swift, "Sources/App/E.swift", "empty-catch"), [])
 
     def test_cleanup_with_other_work_or_a_non_cleanup_call_is_still_flagged(self) -> None:
         two_statements = (

@@ -243,8 +243,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "warn",
         "checked",
         "Fallible result thrown away: Rust let _ = <Result>, <Result>.ok(); and Err(_) => {}, "
-        "Go _ = f() where f returns error, Zig catch {}. Outside tests.",
-        languages=("rust", "go", "zig"),
+        "Go _ = f() where f returns error, Zig catch {}. Outside tests. An empty catch around "
+        "one best-effort cleanup call (rm, unlink, close, removeItem) is also reported here.",
+        languages=("rust", "go", "zig", "python", "typescript", "tsx", "javascript", "swift"),
     ),
     RuleRow(
         "LLM-02/quiet-fallback",

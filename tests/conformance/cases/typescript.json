@@ -380,7 +380,7 @@
   },
   {
    "id": "ts-llm02-cleanup-and-sentinel",
-   "description": "LLM-02: a single cleanup call with an empty catch is best-effort (exempt); a catch-all returning null is a default-fallback warning; an empty catch around real work still blocks.",
+   "description": "LLM-02: a single cleanup call with an empty catch warns as discarded-error rather than blocking; a catch-all returning null is a default-fallback warning; an empty catch around real work still blocks.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/clean.ts": "export async function clear(dir: string): Promise<void> {\n  try {\n    await rm(dir, { recursive: true });\n  } catch {}\n}\n\nexport function load(path: string): string | null {\n  try {\n    return read(path);\n  } catch {\n    return null;\n  }\n}\n\nexport function save(path: string): void {\n  try {\n    write(path);\n  } catch {}\n}\n"
@@ -393,6 +393,12 @@
      ],
      "exit_code": 1,
      "violations": [
+      {
+       "path": "src/clean.ts",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "discarded-error"
+      },
       {
        "path": "src/clean.ts",
        "line": 10,
@@ -408,6 +414,7 @@
      ],
      "rules_exact": [
       "LLM-02/default-fallback",
+      "LLM-02/discarded-error",
       "LLM-02/empty-catch"
      ]
     }

@@ -70,6 +70,11 @@ SENTINEL_MESSAGE = (
     "Catch-all handler returns a typed default (null/undefined/nil/None/false/[]/{}) that hides "
     "the error -> handle or log the error, or propagate it, instead of returning a default."
 )
+CLEANUP_DISCARD_MESSAGE = (
+    "Cleanup error swallowed by an empty catch -> handle the not-found case explicitly, "
+    "or log the failure."
+)
+CLEANUP_DISCARD_LANGUAGES = frozenset({"python", "typescript", "tsx", "javascript", "swift"})
 QUIET_MESSAGE = "Handler logs and continues -> handle the error, return it, or let it propagate."
 CATCH_SPEC = RuleSpec("LLM-02", "empty-catch")
 UNWRAP_SPEC = RuleSpec("LLM-02", "panic-unwrap")
@@ -208,6 +213,36 @@ def _is_quiet_tail(block: ParsedBlock, text: str) -> bool:
 
 # [L1] Catch-All Handlers Whose Silence Kind ("empty" or "sentinel") No Exemption Clears
 def _flagged_handlers(block: ParsedBlock, config: TopdownConfig, kind: str) -> list[TreeSitterNode]:
+    return [
+        node
+        for node in _candidate_handlers(block, config, kind)
+        if not (kind == "empty" and in_single_cleanup_try(block, node))
+    ]
+
+
+# [L0] LLM-02/discarded-error Over Discarded Errors, Plus An Empty Catch Around One Cleanup Call
+def check_discards_and_cleanup(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    base = check_discarded_error(block, config)
+    if block.spec.name not in CLEANUP_DISCARD_LANGUAGES or is_test_path(block.file_path, config):
+        return base
+    cleanups = tuple(
+        violation_at(
+            block,
+            line_of(node),
+            DISCARD_SPEC,
+            message=CLEANUP_DISCARD_MESSAGE,
+            confidence="review-candidate",
+        )
+        for node in _candidate_handlers(block, config, "empty")
+        if in_single_cleanup_try(block, node)
+    )
+    return RuleOutcome(base.violations + cleanups, base.used_directive_lines)
+
+
+# [L2] Catch-All Handlers Of One Silence Kind That Survive Every Exemption But The Cleanup Try
+def _candidate_handlers(
+    block: ParsedBlock, config: TopdownConfig, kind: str
+) -> list[TreeSitterNode]:
     test_file = is_test_path(block.file_path, config)
     return [
         node
@@ -217,7 +252,6 @@ def _flagged_handlers(block: ParsedBlock, config: TopdownConfig, kind: str) -> l
         and not in_cleanup_scope(block, node)
         and not in_sleep_guard(block, node)
         and not (test_file and in_test_fail_guard(block, node))
-        and not (kind == "empty" and in_single_cleanup_try(block, node))
     ]
 
 
@@ -327,6 +361,6 @@ BLOCK_RULES: tuple[BlockRule, ...] = (
     BlockRule(CATCH_SPEC, check_empty_catch),
     BlockRule(UNWRAP_SPEC, check_panic_unwrap),
     BlockRule(DEFAULT_SPEC, check_default_fallback),
-    BlockRule(DISCARD_SPEC, check_discarded_error),
+    BlockRule(DISCARD_SPEC, check_discards_and_cleanup),
     BlockRule(QUIET_SPEC, check_quiet_fallback),
 )
