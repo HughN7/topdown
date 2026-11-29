@@ -177,7 +177,11 @@ test("depth-2 else and catch blocks do not false-positive as depth 3", async () 
     "  return 0;",
     "}",
   ].join("\n");
-  assert.deepEqual(checkSource(source, "else_catch.ts"), []);
+  // guard-clause flags the else after `return 1` by design; this case pins depth false positives only.
+  const violations = checkSource(source, "else_catch.ts").filter(
+    (entry) => entry.category !== "guard-clause",
+  );
+  assert.deepEqual(violations, []);
 });
 
 test("bare topdown-ignore, parens in reason, and ignore inside string literal", async () => {
