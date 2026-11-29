@@ -35,6 +35,7 @@ from topdown.core.rules.llm02_fallback import (
     rust_saturating_fallback,
     swift_try_swallows,
 )
+from topdown.core.rules.llm02_force import swift_force_unwraps
 from topdown.core.rules.llm02_silence import (
     in_cleanup_scope,
     in_single_cleanup_try,
@@ -97,8 +98,10 @@ def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(found, frozenset())
 
 
-# [L0] LLM-02/panic-unwrap For Rust .unwrap() Outside Tests
+# [L0] LLM-02/panic-unwrap For Rust .unwrap() And Swift try!/force-unwrap Outside Tests
 def check_panic_unwrap(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    if block.spec.name == "swift":
+        return swift_force_unwraps(block, config)
     return _rust_method_calls(
         block,
         UNWRAP_SPEC,

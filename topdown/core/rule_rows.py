@@ -225,8 +225,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "LLM-02/panic-unwrap",
         "warn",
         "checked",
-        "Rust .unwrap() outside tests.",
-        languages=("rust",),
+        "Rust .unwrap() outside tests; Swift try! and force-unwrap ! outside tests "
+        "(a force-unwrap of an all-literal call is a static invariant).",
+        languages=("rust", "swift"),
     ),
     RuleRow(
         "LLM-02/default-fallback",
