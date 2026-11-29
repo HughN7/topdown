@@ -81,11 +81,11 @@ def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
         "claude": (repo_root / ".claude", repo_root / "CLAUDE.md", home_dir / ".claude"),
         "cursor": (repo_root / ".cursor", repo_root / ".cursorrules", home_dir / ".cursor"),
     }
-    return tuple(
-        agent
-        for agent, paths in markers.items()
-        if any(marker_path.exists() for marker_path in paths)
-    )
+    found: list[str] = []
+    for agent, paths in markers.items():
+        if any(marker.exists() for marker in paths):
+            found.append(agent)
+    return tuple(found)
 
 
 # [L3] One Setup Action Row For A Harness Target

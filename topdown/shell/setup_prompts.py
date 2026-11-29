@@ -67,7 +67,9 @@ def prompt_interactive_setup(
 # [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default On When There Is None)
 def _current_tier_tags(repo_root: Path) -> bool:
     config, error = load_effective_config(repo_root, None)
-    return config.thresholds.require_tier_tags if error is None else True
+    if error is not None:
+        return True
+    return config.thresholds.require_tier_tags
 
 
 # [L3] True When Any Answer Was Cancelled Or Neither Hooks Nor Skills Were Chosen
