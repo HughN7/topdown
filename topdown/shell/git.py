@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from topdown.shell.git_refs import is_full_commit_id, is_option_like
 from topdown.shell.rename_match import moved_source
 
 GIT_TIMEOUT_SECONDS = 30
@@ -49,13 +50,11 @@ class BaseRef:
 def resolve_changed_paths(
     repo_probe: Path, base_ref: str
 ) -> tuple[frozenset[Path] | None, str | None]:
-    if base_ref.startswith("-"):
+    if is_option_like(base_ref):
         return None, f"Invalid git ref for --changed: '{base_ref}'."
-    probe_dir = repo_probe if repo_probe.is_dir() else repo_probe.parent
-    top_out, top_rc = _run_git(probe_dir, ("rev-parse", "--show-toplevel"))
-    if top_out is None or top_rc != 0:
+    git_root = _git_root(_probe_dir(repo_probe))
+    if git_root is None:
         return None, "--changed requires a git repository (git rev-parse failed)."
-    git_root = Path(top_out.decode("utf-8", errors="replace").rstrip("\r\n")).resolve()
     rel_paths, error = _changed_relative_paths(git_root, base_ref)
     if rel_paths is None:
         return None, error
@@ -132,6 +131,8 @@ def changed_since_base(probe: Path, base: BaseRef) -> tuple[frozenset[Path] | No
         return None, "--changed requires a git repository (git rev-parse failed)."
     if base.ref is None:
         rel_paths, error = _every_relative_path(git_root)
+    elif is_option_like(base.ref):
+        return None, f"Invalid git ref for --changed: '{base.ref}'."
     else:
         rel_paths, error = _changed_relative_paths(git_root, base.ref)
     if rel_paths is None:
@@ -149,6 +150,8 @@ def _every_relative_path(git_root: Path) -> tuple[set[str] | None, str | None]:
 
 # [L0] Which Of The Given Repo-Relative Paths Exist At A Ref (None On A Git Failure)
 def present_paths(git_root: Path, ref: str, rel_paths: Sequence[str]) -> frozenset[str] | None:
+    if is_option_like(ref):
+        return None
     if not rel_paths:
         return frozenset()
     out, rc = _run_git(git_root, ("ls-tree", "--name-only", "-z", ref, "--", *rel_paths))
@@ -159,6 +162,8 @@ def present_paths(git_root: Path, ref: str, rel_paths: Sequence[str]) -> frozens
 
 # [L0] Text Of A Repo-Relative File At A Ref (None When Git Cannot Show It)
 def blob_text(git_root: Path, ref: str, rel_posix: str) -> str | None:
+    if is_option_like(ref):
+        return None
     out, rc = _run_git(git_root, ("show", f"{ref}:{rel_posix}"))
     if out is None or rc != 0:
         return None
@@ -183,11 +188,11 @@ def _remote_base(git_root: Path, remote_ref: str) -> BaseRef | None:
     return BaseRef(sha, "remote", remote_ref)
 
 
-# [L1] Merge-Base With A Trust Point (Empty Means No Base; A Missing Commit Falls Back To HEAD)
+# [L1] Merge-Base With A Trust Point (Empty: No Base; Not A Full Commit Id Or Missing: HEAD)
 def _trust_base(git_root: Path, trust_commit: str) -> BaseRef:
     if not trust_commit:
         return BaseRef(None, "trust", "trust point")
-    commit = _verified_commit(git_root, trust_commit)
+    commit = _verified_commit(git_root, trust_commit) if is_full_commit_id(trust_commit) else None
     sha = _merge_base(git_root, "HEAD", commit) if commit is not None else None
     if sha is None:
         notice = TRUST_MISSING_NOTICE.format(commit=trust_commit[:12])
@@ -197,7 +202,7 @@ def _trust_base(git_root: Path, trust_commit: str) -> BaseRef:
 
 # [L2] Full Sha Of A Revision That Names An Existing Commit (None When Missing Or Not A Commit)
 def _verified_commit(git_root: Path, rev: str) -> str | None:
-    if rev.startswith("-"):
+    if is_option_like(rev):
         return None
     out, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"))
     if out is None or rc != 0:
@@ -343,9 +348,7 @@ def _changed_relative_paths(git_root: Path, base_ref: str) -> tuple[set[str] | N
         out, rc = _run_git(git_root, git_args)
         if out is None or rc != 0:
             return None, f"Failed to query git changed files for '{base_ref}'."
-        rel_paths.update(
-            entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00") if entry
-        )
+        rel_paths.update(_z_entries(out))
     return rel_paths, None
 
 

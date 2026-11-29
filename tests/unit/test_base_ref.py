@@ -22,6 +22,7 @@ from topdown.shell.git import (
     present_paths,
     resolve_base_ref,
 )
+from topdown.shell.git_refs import is_full_commit_id
 
 
 class BaseRefTests(GitRepoCase):
@@ -218,6 +219,56 @@ class BaseRefTests(GitRepoCase):
             resolve_base_ref(self.root, trust_commit=""),
             BaseRef(None, "trust", "trust point", ""),
         )
+
+    def test_symbolic_trust_commit_is_not_trusted(self) -> None:
+        sha_a = self._commit_a()
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        for trust in ("HEAD", "main", sha_a[:7]):
+            with self.subTest(trust_commit=trust):
+                self.assertEqual(
+                    resolve_base_ref(self.root, trust_commit=trust),
+                    BaseRef("HEAD", "head", "HEAD", TRUST_MISSING_NOTICE.format(commit=trust[:12])),
+                )
+
+    def test_full_commit_id_trust_point_is_trusted(self) -> None:
+        sha_a = self._commit_a()
+        self.write("a.py", "A = 2\n")
+        self.commit_all("b")
+        self.assertEqual(len(sha_a), 40)
+        for trust in (sha_a, sha_a.upper()):
+            with self.subTest(trust_commit=trust):
+                self.assertEqual(
+                    resolve_base_ref(self.root, trust_commit=trust),
+                    BaseRef(sha_a, "trust", "trust point", ""),
+                )
+
+    def test_option_like_refs_are_refused(self) -> None:
+        self._commit_a()
+        self.assertIsNone(blob_text(self.root, "--format=%H", "a.py"))
+        self.assertIsNone(present_paths(self.root, "--format=%H", ["a.py"]))
+        changed, error = changed_since_base(self.root, BaseRef("--format=%H", "trust"))
+        self.assertIsNone(changed)
+        self.assertIn("Invalid git ref", error or "")
+
+
+class FullCommitIdTests(unittest.TestCase):
+    def test_only_a_full_hex_id_is_a_commit_id(self) -> None:
+        for value in ("a" * 40, "A" * 40, "0" * 64, "f" * 64):
+            self.assertTrue(is_full_commit_id(value), value)
+        for value in (
+            "",
+            "HEAD",
+            "main",
+            "a" * 7,
+            "a" * 39,
+            "a" * 41,
+            "a" * 63,
+            "g" * 40,
+            "a" * 40 + "\n",
+            "-" + "a" * 39,
+        ):
+            self.assertFalse(is_full_commit_id(value), value)
 
 
 if __name__ == "__main__":
