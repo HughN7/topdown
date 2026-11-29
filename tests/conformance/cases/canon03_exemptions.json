@@ -10,7 +10,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -26,7 +29,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [
       {
@@ -36,7 +42,9 @@
        "category": "arity"
       }
      ],
-     "rules_exact": ["CANON-03/arity"]
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
     }
    ]
   },
@@ -49,7 +57,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -65,7 +76,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 1,
      "violations": [
       {
@@ -75,7 +89,9 @@
        "category": "arity"
       }
      ],
-     "rules_exact": ["CANON-03/arity"]
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
     }
    ]
   },
@@ -88,7 +104,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -104,7 +123,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 1,
      "violations": [
       {
@@ -114,7 +136,9 @@
        "category": "arity"
       }
      ],
-     "rules_exact": ["CANON-03/arity"]
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
     }
    ]
   },
@@ -127,7 +151,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -143,7 +170,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 1,
      "violations": [
       {
@@ -159,7 +189,10 @@
        "category": "escape-bag"
       }
      ],
-     "rules_exact": ["CANON-03/arity", "CANON-03/escape-bag"]
+     "rules_exact": [
+      "CANON-03/arity",
+      "CANON-03/escape-bag"
+     ]
     }
    ]
   },
@@ -172,7 +205,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 1,
      "violations": [
       {
@@ -182,7 +218,9 @@
        "category": "arity"
       }
      ],
-     "rules_exact": ["CANON-03/arity"]
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
     }
    ]
   },
@@ -195,7 +233,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -211,7 +252,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 1,
      "violations": [
       {
@@ -221,7 +265,9 @@
        "category": "escape-bag"
       }
      ],
-     "rules_exact": ["CANON-03/escape-bag"]
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
     }
    ]
   },
@@ -234,7 +280,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -250,7 +299,10 @@
    },
    "steps": [
     {
-     "argv": ["--json", "."],
+     "argv": [
+      "--json",
+      "."
+     ],
      "exit_code": 0,
      "violations": [],
      "rules_exact": []
@@ -587,126 +639,238 @@
    ]
   },
   {
-    "id": "canon03-swift-caller-context-defaults-not-counted",
-    "description": "CANON-03/arity role CALLER_CONTEXT_PARAM: `#fileID`/`#filePath`/`#line`/`#column` defaults are not counted, so 3 real params plus 4 caller-location params pass.",
-    "files": {
-      "topdown.toml": "require_tier_tags = false\n",
-      "src/Reducer.swift": "public func forEach(\n    _ toState: WritableKeyPath<State, Child>,\n    action toAction: CaseKeyPath<Action, ChildAction>,\n    @ReducerBuilder<State, Action> element: () -> Element,\n    fileID: StaticString = #fileID,\n    filePath: StaticString = #filePath,\n    line: UInt = #line,\n    column: UInt = #column\n) {}\n"
-    },
-    "steps": [
-      {
-        "argv": [
-          "--json",
-          "."
-        ],
-        "exit_code": 0,
-        "violations": [],
-        "rules_exact": []
-      }
-    ]
+   "id": "canon03-swift-caller-context-defaults-not-counted",
+   "description": "CANON-03/arity role CALLER_CONTEXT_PARAM: `#fileID`/`#filePath`/`#line`/`#column` defaults are not counted, so 3 real params plus 4 caller-location params pass.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Reducer.swift": "public func forEach(\n    _ toState: WritableKeyPath<State, Child>,\n    action toAction: CaseKeyPath<Action, ChildAction>,\n    @ReducerBuilder<State, Action> element: () -> Element,\n    fileID: StaticString = #fileID,\n    filePath: StaticString = #filePath,\n    line: UInt = #line,\n    column: UInt = #column\n) {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
   },
   {
-    "id": "canon03-swift-seven-labeled-params-still-block",
-    "description": "CANON-03/arity: seven labeled Swift params with no caller-context default still exceed the total of 6 and block.",
-    "files": {
-      "topdown.toml": "require_tier_tags = false\n",
-      "src/Configure.swift": "func configure(one: Int, two: Int, three: Int, four: Int, five: Int, six: Int, seven: Int) {}\n"
-    },
-    "steps": [
+   "id": "canon03-swift-seven-labeled-params-still-block",
+   "description": "CANON-03/arity: seven labeled Swift params with no caller-context default still exceed the total of 6 and block.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Configure.swift": "func configure(one: Int, two: Int, three: Int, four: Int, five: Int, six: Int, seven: Int) {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
       {
-        "argv": [
-          "--json",
-          "."
-        ],
-        "exit_code": 1,
-        "violations": [
-          {
-            "path": "src/Configure.swift",
-            "line": 1,
-            "rule": "CANON-03",
-            "category": "arity"
-          }
-        ],
-        "rules_exact": [
-          "CANON-03/arity"
-        ]
+       "path": "src/Configure.swift",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity"
       }
-    ]
+     ],
+     "rules_exact": [
+      "CANON-03/arity"
+     ]
+    }
+   ]
   },
   {
-    "id": "canon03-swift-metatype-params-exempt",
-    "description": "CANON-03/escape-bag role METATYPE_SUFFIX: `Any.Type`, `any P.Type`, `AnyClass` and `[Any.Type]` name type objects, not erased values.",
-    "files": {
-      "topdown.toml": "require_tier_tags = false\n",
-      "src/TypeName.swift": "func typeName(_ type: Any.Type, _ box: any Box.Type, _ cls: AnyClass) {}\nfunc types(_ all: [Any.Type]) {}\n"
-    },
-    "steps": [
-      {
-        "argv": [
-          "--json",
-          "."
-        ],
-        "exit_code": 0,
-        "violations": [],
-        "rules_exact": []
-      }
-    ]
+   "id": "canon03-swift-metatype-params-exempt",
+   "description": "CANON-03/escape-bag role METATYPE_SUFFIX: `Any.Type`, `any P.Type`, `AnyClass` and `[Any.Type]` name type objects, not erased values.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/TypeName.swift": "func typeName(_ type: Any.Type, _ box: any Box.Type, _ cls: AnyClass) {}\nfunc types(_ all: [Any.Type]) {}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
   },
   {
-    "id": "canon03-swift-opened-any-warns",
-    "description": "CANON-03/escape-bag: a free Swift function that casts its Any parameter (`as?`) opens it, so the finding is a review candidate and warns.",
-    "files": {
-      "topdown.toml": "require_tier_tags = false\n",
-      "src/Unwrap.swift": "func unwrap(value: Any) -> Int? {\n    return value as? Int\n}\n"
-    },
-    "steps": [
+   "id": "canon03-swift-opened-any-warns",
+   "description": "CANON-03/escape-bag: a free Swift function that casts its Any parameter (`as?`) opens it, so the finding is a review candidate and warns.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Unwrap.swift": "func unwrap(value: Any) -> Int? {\n    return value as? Int\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
       {
-        "argv": [
-          "--json",
-          "."
-        ],
-        "exit_code": 0,
-        "violations": [
-          {
-            "path": "src/Unwrap.swift",
-            "line": 1,
-            "rule": "CANON-03",
-            "category": "escape-bag"
-          }
-        ],
-        "rules_exact": [
-          "CANON-03/escape-bag"
-        ]
+       "path": "src/Unwrap.swift",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
       }
-    ]
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
   },
   {
-    "id": "canon03-swift-unopened-any-still-blocks",
-    "description": "CANON-03/escape-bag: a free Swift function whose Any parameter is never opened (only passed to print) still blocks.",
-    "files": {
-      "topdown.toml": "require_tier_tags = false\n",
-      "src/Load.swift": "func load(value: Any) {\n    print(value)\n}\n"
-    },
-    "steps": [
+   "id": "canon03-swift-unopened-any-still-blocks",
+   "description": "CANON-03/escape-bag: a free Swift function whose Any parameter is never opened (only passed to print) still blocks.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Load.swift": "func load(value: Any) {\n    print(value)\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
       {
-        "argv": [
-          "--json",
-          "."
-        ],
-        "exit_code": 1,
-        "violations": [
-          {
-            "path": "src/Load.swift",
-            "line": 1,
-            "rule": "CANON-03",
-            "category": "escape-bag"
-          }
-        ],
-        "rules_exact": [
-          "CANON-03/escape-bag"
-        ]
+       "path": "src/Load.swift",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "escape-bag"
       }
-    ]
+     ],
+     "rules_exact": [
+      "CANON-03/escape-bag"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-labeled-tuple-exempt",
+   "description": "CANON-03/tuple-width: a TypeScript tuple whose elements are all labeled is a named type, not an anonymous tuple.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/span.ts": "export function span(): [start: number, end: number, unit: string, live: boolean] {\n  return [0, 1, 'ms', true];\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-unlabeled-wide-tuple-counts",
+   "description": "CANON-03/tuple-width: an unlabeled four-element TypeScript tuple still flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/pair.ts": "export function pair(): [number, number, number, number] {\n  return [1, 2, 3, 4];\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/pair.ts",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/tuple-width"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-type-parameter-warns",
+   "description": "CANON-03/type-laundering (H6): `x as unknown as T` where T is a type parameter of the enclosing function is a review candidate and warns.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/unwrap.ts": "export function unwrap<T>(value: unknown): T {\n  return value as unknown as T;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/unwrap.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "json": {
+      "violations": [
+       {
+        "rule": "CANON-03",
+        "category": "type-laundering",
+        "level": "warn"
+       }
+      ]
+     },
+     "rules_exact": [
+      "CANON-03/type-laundering"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "canon03-ts-launder-concrete-in-generic-blocks",
+   "description": "CANON-03/type-laundering (H6): `x as unknown as Box` in a generic function still blocks when Box is not a type parameter.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/box.ts": "export function unwrapBox<T>(value: unknown): Box {\n  return value as unknown as Box;\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/box.ts",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "type-laundering"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/type-laundering"
+     ]
+    }
+   ]
   }
  ]
 }

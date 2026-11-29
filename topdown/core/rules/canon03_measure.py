@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from topdown.core.ir.nodes import node_text
 from topdown.core.models import TypeComplexity
+from topdown.core.roles.type_laundering import NAMED_TUPLE_ELEMENT_NODES
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -143,10 +144,16 @@ def _step(node: TreeSitterNode, depth: int, *, source_bytes: bytes, spec: Langua
     if node.type == "tuple_type":
         elems = [kid for kid in node.named_children if kid.type != "comment"]
         nxt = depth + 1 if elems else depth
-        return Step(nxt, len(elems), [(kid, nxt) for kid in elems])
+        width = 0 if _is_named_tuple(elems) else len(elems)
+        return Step(nxt, width, [(kid, nxt) for kid in elems])
     if node.type in CONTAINER_TYPES:
         return Step(depth + 1, 0, [(kid, depth + 1) for kid in node.named_children])
     return Step(depth, 0, [(kid, depth) for kid in node.named_children])
+
+
+# [L2] Whether Every Element Of A Tuple Type Is Labeled (`[start: number, end: number]`)
+def _is_named_tuple(elems: list[TreeSitterNode]) -> bool:
+    return bool(elems) and all(kid.type in NAMED_TUPLE_ELEMENT_NODES for kid in elems)
 
 
 # [L2] Generic/User Type Node: depth bump unless transparent, plus Python tuple width

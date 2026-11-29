@@ -13,10 +13,14 @@ from topdown.core.roles.type_laundering import (
     IDENTITY_COMPARISON_OPERATORS,
     PLATFORM_GLOBAL_ROOTS,
     TYPE_GUARD_RETURN_NODES,
+    TYPE_PARAMETER_NAME_FIELD,
+    TYPE_PARAMETER_NODE,
+    TYPE_PARAMETERS_FIELD,
 )
 from topdown.core.rules.canon03_measure import collect_type_nodes, measure_type
 from topdown.core.rules.canon03_walk import (
     FUNCTION_LIKE,
+    Confidence,
     block_functions,
     code_children,
     iter_nodes,
@@ -89,7 +93,15 @@ def check_type_laundering(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
             continue
         hidden.add((inner.start_byte, inner.end_byte))
         if not _is_exempt_launder(block, node):
-            found.append(violation_at(block, line_of(node), LAUNDER_SPEC, message=LAUNDER_MESSAGE))
+            found.append(
+                violation_at(
+                    block,
+                    line_of(node),
+                    LAUNDER_SPEC,
+                    message=LAUNDER_MESSAGE,
+                    confidence=_launder_confidence(block, node),
+                )
+            )
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -104,6 +116,38 @@ def _measured_types(block: ParsedBlock) -> list[tuple[int, TypeComplexity]]:
         (line_of(root), measure_type(root, block.source_bytes, block.spec))
         for root in roots.values()
     ]
+
+
+# [L1] Review-Candidate When The Cast Targets A Type Parameter Of An Enclosing Function Or Class
+def _launder_confidence(block: ParsedBlock, cast: TreeSitterNode) -> Confidence:
+    target = _cast_target(cast)
+    if target is None or target.type != "type_identifier":
+        return "structural"
+    names = _enclosing_type_parameters(block, cast)
+    return "review-candidate" if text_of(block, target) in names else "structural"
+
+
+# [L2] Names Declared As Type Parameters By The Ancestors Of A Node (Functions, Methods, Classes)
+def _enclosing_type_parameters(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
+    names: set[str] = set()
+    current = node.parent
+    while current is not None:
+        names.update(_declared_type_parameters(block, current))
+        current = current.parent
+    return names
+
+
+# [L3] Names Of The Type Parameters One Node Declares Under Its `type_parameters` Field
+def _declared_type_parameters(block: ParsedBlock, owner: TreeSitterNode) -> list[str]:
+    params = owner.child_by_field_name(TYPE_PARAMETERS_FIELD)
+    if params is None:
+        return []
+    declared = [
+        param.child_by_field_name(TYPE_PARAMETER_NAME_FIELD)
+        for param in params.named_children
+        if param.type == TYPE_PARAMETER_NODE
+    ]
+    return [text_of(block, name) for name in declared if name is not None]
 
 
 # [L1] Inner cast of `(operand as unknown/any) as T` when it targets unknown/any, else None

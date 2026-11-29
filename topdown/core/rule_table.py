@@ -202,6 +202,9 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Chained casts through unknown or any (x as unknown as T, <T><any>x).",
+        # Ruling H6 (Task 0.31): a cast whose target is a type parameter of an enclosing function or
+        # class is a review-candidate and warns; a concrete target stays structural and blocks.
+        demote_review_candidates=True,
         languages=ANNOTATED_LANGUAGES,
     ),
     RuleRow(

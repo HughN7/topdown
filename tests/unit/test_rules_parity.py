@@ -916,6 +916,24 @@ class Canon03TypesTests(unittest.TestCase):
         python_src = "def f(raw: object) -> int:\n    return raw  # as unknown as int\n"
         self.assertEqual(_run(python_src, "p.py", rules), ())
 
+    def test_typescript_labeled_tuple_elements_are_named_not_anonymous(self) -> None:
+        rules = _rules_of("canon03_types")
+        named = (
+            "export function span(range: [start: number, end: number, unit: string, live: boolean])"
+            ": [start: number, end: number, unit: string, live: boolean] {\n"
+            "  return range;\n"
+            "}\n"
+        )
+        self.assertEqual(_run(named, "src/span.ts", rules), ())
+        anonymous = (
+            "export function pair(): [number, number, number, number] {\n"
+            "  return [1, 2, 3, 4];\n"
+            "}\n"
+        )
+        self.assertEqual(
+            _keys(_run(anonymous, "src/pair.ts", rules)), [(1, "CANON-03", "tuple-width")]
+        )
+
 
 class Canon03EscapeBagTests(unittest.TestCase):
     def test_python_flags_any_bare_dict_and_dict_any_but_allows_object_values(self) -> None:

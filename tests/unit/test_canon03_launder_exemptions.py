@@ -18,6 +18,7 @@ HAS_TREE_SITTER = (
 from topdown.core.config import load_config_from_toml  # noqa: E402
 from topdown.core.ir.builder import build_parsed_file  # noqa: E402
 from topdown.core.models import Violation  # noqa: E402
+from topdown.core.rule_levels import apply_levels  # noqa: E402
 from topdown.core.rules.registry import evaluate_parsed_file  # noqa: E402
 
 
@@ -28,6 +29,19 @@ def laundering_lines(source: str, path: str) -> list[int]:
     assert error is None, error
     found: list[Violation] = list(evaluate_parsed_file(parsed, config))
     return [entry.line for entry in found if entry.category == "type-laundering"]
+
+
+def laundering_levels(source: str, path: str) -> list[tuple[int, str]]:
+    parsed = build_parsed_file(source, path, "/repo/" + path)
+    assert not parsed.parse_errors, parsed.parse_errors
+    config, error = load_config_from_toml("require_tier_tags = false\n", "/repo")
+    assert error is None, error
+    found = [
+        entry
+        for entry in evaluate_parsed_file(parsed, config)
+        if entry.category == "type-laundering"
+    ]
+    return [(entry.line, entry.level) for entry in apply_levels(found, {})]
 
 
 @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
@@ -140,6 +154,41 @@ class FeatureProbeLaunderingTests(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(laundering_lines(source, "src/hex.ts"), [2])
+
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TypeParameterLaunderingTests(unittest.TestCase):
+    def test_double_cast_to_an_enclosing_type_parameter_warns(self) -> None:
+        source = (
+            "export function unwrap<T>(value: unknown): T {\n"
+            "  return value as unknown as T;\n"
+            "}\n"
+            "export class Holder<T> {\n"
+            "  public open(raw: unknown): T {\n"
+            "    return <T><any>raw;\n"
+            "  }\n"
+            "}\n"
+        )
+        self.assertEqual(laundering_levels(source, "src/holder.ts"), [(2, "warn"), (6, "warn")])
+
+    def test_double_cast_to_a_concrete_type_still_blocks_in_a_generic_function(self) -> None:
+        source = (
+            "export function unwrapBox<T>(value: unknown): Box {\n"
+            "  return value as unknown as Box;\n"
+            "}\n"
+        )
+        self.assertEqual(laundering_levels(source, "src/box.ts"), [(2, "block")])
+
+    def test_type_parameter_of_another_declaration_does_not_apply(self) -> None:
+        source = (
+            "export function first<T>(items: T[]): T {\n"
+            "  return items[0];\n"
+            "}\n"
+            "export function asT(value: unknown): T {\n"
+            "  return value as unknown as T;\n"
+            "}\n"
+        )
+        self.assertEqual(laundering_levels(source, "src/first.ts"), [(5, "block")])
 
 
 if __name__ == "__main__":
