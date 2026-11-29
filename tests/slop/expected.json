@@ -835,5 +835,291 @@
       ],
       "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; clean_rows is the first occurrence (the reference) and is never flagged."
     }
+  },
+  "swift": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/Discounts.swift:8",
+        "core/Discounts.swift:9",
+        "core/Pricing.swift:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/Discounts.swift:3",
+        "core/Pricing.swift:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/Discounts.swift:4",
+        "core/Pricing.swift:4"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/Service.swift:233",
+        "app/Service.swift:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/Service.swift:323",
+        "app/Service.swift:327",
+        "app/Service.swift:9"
+      ],
+      "missed": [
+        "core/Pricing.swift:6",
+        "app/Service.swift:120",
+        "app/Service.swift:117"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/Service.swift:124",
+        "core/Pricing.swift:28"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/Service.swift:177",
+        "app/Service.swift:268"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/Service.swift:237",
+        "core/Pricing.swift:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/Pricing.swift:8",
+        "app/Service.swift:323",
+        "app/Service.swift:327"
+      ],
+      "why": "check_type_laundering returns early unless the block is typescript/tsx, so Swift casts (as!, unsafeBitCast) are never examined."
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/Service.swift:242",
+        "app/Service.swift:33"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/Service.swift:331",
+        "app/Service.swift:363"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/Service.swift:18",
+        "app/Service.swift:246"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/Service.swift:53",
+        "app/Service.swift:57"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/Service.swift:146",
+        "app/Service.swift:157"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/Service.swift:252",
+        "app/Service.swift:36"
+      ],
+      "missed": [
+        "app/Service.swift:124"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/Service.swift:313",
+        "app/Service.swift:318"
+      ],
+      "missed": [
+        "app/Service.swift:306",
+        "app/Service.swift:13"
+      ],
+      "why": "direct self-calls are not detected in Swift: only mutual recursion fires today."
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/Util.swift:24",
+        "core/Pricing.swift:33"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/Service.swift:28",
+        "app/Util.swift:8",
+        "core/Discounts.swift:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/Service.swift:24",
+        "core/Pricing.swift:16"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/Service.swift:291",
+        "app/Service.swift:80"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/empty-catch": {
+      "sites": [
+        "app/Service.swift:63",
+        "app/Service.swift:71",
+        "app/Service.swift:86"
+      ],
+      "missed": [
+        "app/Service.swift:93",
+        "app/Service.swift:102"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "LLM-02/panic-unwrap": {
+      "sites": [],
+      "missed": [
+        "app/Service.swift:107",
+        "app/Service.swift:112"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "LLM-02/quiet-fallback": {
+      "sites": [
+        "app/Service.swift:171",
+        "app/Service.swift:284"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/Service.swift:126",
+        "app/Service.swift:127",
+        "app/Service.swift:128"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/Util.swift:40",
+        "app/Util.swift:85"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/Service.swift:194",
+        "app/Service.swift:202"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/Service.swift:191",
+        "app/Service.swift:295"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/Service.swift:331",
+        "app/Service.swift:363",
+        "core/Discounts.swift:17"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/Service.swift:384",
+        "core/Discounts.swift:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/Service.swift:388",
+        "app/Util.swift:29"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [],
+      "missed": [
+        "tests/OrdersTests.swift:4",
+        "tests/OrdersTests.swift:13"
+      ],
+      "why": "probed: no test-branching finding fires on branching inside XCTestCase test methods."
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/Util.swift:73",
+        "core/Pricing.swift:76"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/Service.swift:363",
+        "app/Util.swift:84",
+        "core/Pricing.swift:60"
+      ],
+      "missed": [],
+      "why": ""
+    }
   }
 }
