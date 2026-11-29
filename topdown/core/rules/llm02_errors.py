@@ -36,6 +36,7 @@ from topdown.core.rules.llm02_fallback import (
     swift_try_swallows,
 )
 from topdown.core.rules.llm02_force import swift_force_unwraps
+from topdown.core.rules.llm02_rust_arms import rust_default_err_arms
 from topdown.core.rules.llm02_silence import (
     in_cleanup_scope,
     in_single_cleanup_try,
@@ -119,7 +120,7 @@ def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOut
         primary = _swift_try_fallbacks(block, config)
     else:
         primary = _rust_result_fallbacks(block, config)
-    sentinels = tuple(
+    sentinels = _rust_err_arm_defaults(block, config) + tuple(
         violation_at(
             block,
             line_of(node),
@@ -286,6 +287,24 @@ def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOut
             )
         )
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] Rust `Err(_) => <default>` Arms Outside Tests
+def _rust_err_arm_defaults(block: ParsedBlock, config: TopdownConfig) -> tuple[Violation, ...]:
+    if block.spec.name != "rust" or is_test_path(block.file_path, config):
+        return ()
+    test_lines = _test_lines(block)
+    return tuple(
+        violation_at(
+            block,
+            line_of(node),
+            DEFAULT_SPEC,
+            message=DEFAULT_MESSAGE,
+            confidence="review-candidate",
+        )
+        for node in rust_default_err_arms(block)
+        if line_of(node) not in test_lines
+    )
 
 
 # [L1] Swift `try?` Whose Optional Is Discarded Or Defaulted, Outside Tests And Cleanup Scopes

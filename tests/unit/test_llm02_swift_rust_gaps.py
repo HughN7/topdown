@@ -69,5 +69,64 @@ class SwiftForceUnwrapTests(unittest.TestCase):
         self.assertEqual(found(source, "Sources/App/F.swift", "panic-unwrap"), [(2, "warn")])
 
 
+def _arm(value: str, ret: str = "String", err: str = "Err(_)") -> str:
+    return (
+        f"fn run(path: &str) -> {ret} {{\n    match std::fs::read_to_string(path) {{\n"
+        f"        Ok(text) => text,\n        {err} => {value},\n    }}\n}}\n"
+    )
+
+
+class RustErrArmTests(unittest.TestCase):
+    # [L0] The audit repro reports the default arm
+    def test_err_arm_default_string(self) -> None:
+        got = found(_arm("String::new()"), "src/e.rs", "default-fallback")
+        self.assertEqual(got, [(4, "warn")])
+
+    # [L0] A literal and Default::default() are defaults too
+    def test_err_arm_literal_and_default_call(self) -> None:
+        for source in (_arm("0", "i32"), _arm("Default::default()", "i32", "Err(..)")):
+            self.assertEqual(found(source, "src/e.rs", "default-fallback"), [(4, "warn")])
+
+    # [L0] An arm that reads the error is handling it
+    def test_err_arm_that_uses_the_error_is_ok(self) -> None:
+        source = _arm("{ log(error); String::new() }", err="Err(error)")
+        self.assertEqual(found(source, "src/e.rs", "default-fallback"), [])
+
+    # [L0] A None arm is an Option, not a Result
+    def test_none_arm_is_option_not_flagged(self) -> None:
+        source = (
+            "fn run(map: &Map, key: &str) -> String {\n    match map.get(key) {\n"
+            "        Some(v) => v.clone(),\n        None => String::new(),\n    }\n}\n"
+        )
+        self.assertEqual(found(source, "src/e.rs", "default-fallback"), [])
+
+    # [L0] Returning the error is propagation
+    def test_err_arm_returning_an_error_is_ok(self) -> None:
+        source = _arm("return Err(Missing)")
+        self.assertEqual(found(source, "src/e.rs", "default-fallback"), [])
+
+    # [L0] The audit repro for an empty if-let
+    def test_if_let_err_empty_is_discarded(self) -> None:
+        source = "fn run(path: &str) {\n    if let Err(_) = std::fs::remove_dir(path) {}\n}\n"
+        self.assertEqual(found(source, "src/e.rs", "discarded-error"), [(2, "warn")])
+
+    # [L0] Handling the error or an else branch is fine
+    def test_if_let_err_with_handling_or_else_ok(self) -> None:
+        handled = "fn run(path: &str) {\n    if let Err(e) = remove_dir(path) { log(e); }\n}\n"
+        with_else = (
+            "fn run(path: &str) {\n    if let Err(_) = remove_dir(path) {} else { done(); }\n}\n"
+        )
+        for source in (handled, with_else):
+            self.assertEqual(found(source, "src/e.rs", "discarded-error"), [])
+
+    # [L0] Test items are skipped
+    def test_test_item_skipped(self) -> None:
+        source = (
+            '#[test]\nfn t() {\n    let _s = match read("p") {\n        Ok(text) => text,\n'
+            "        Err(_) => String::new(),\n    };\n}\n"
+        )
+        self.assertEqual(found(source, "src/e.rs", "default-fallback"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

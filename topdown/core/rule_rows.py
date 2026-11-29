@@ -235,7 +235,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "checked",
         "Result error swallowed by a default fallback: Rust .unwrap_or_default() / .unwrap_or(..) "
         "on a Result, Swift try? discarded or defaulted, or a catch-all whose only statement "
-        "returns a typed sentinel (null/undefined/nil/None/false/[]/{}), outside tests. "
+        "returns a typed sentinel (null/undefined/nil/None/false/[]/{}), or a Rust match arm "
+        "`Err(_) => <default>`, outside tests. "
         "Option is not flagged.",
         languages=("rust", "swift", "python", "typescript", "tsx", "javascript"),
     ),
@@ -244,6 +245,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "warn",
         "checked",
         "Fallible result thrown away: Rust let _ = <Result>, <Result>.ok(); and Err(_) => {}, "
+        "if let Err(_) = … {}, "
         "Go _ = f() where f returns error, Zig catch {}. Outside tests. An empty catch around "
         "one best-effort cleanup call (rm, unlink, close, removeItem) is also reported here.",
         languages=("rust", "go", "zig", "python", "typescript", "tsx", "javascript", "swift"),

@@ -50,6 +50,7 @@ from topdown.core.rules.llm02_fallback import (
     rust_receiver_is_result,
     rust_result_fn_names,
 )
+from topdown.core.rules.llm02_rust_arms import rust_empty_err_if_lets
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -89,15 +90,17 @@ def check_discarded_error(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
     return RuleOutcome(found, frozenset())
 
 
-# [L1] Rust `let _ = <fallible>;`, `<Result>.ok();` statements and empty `Err(_) => {}` arms
+# [L1] Rust `let _ = <fallible>;`, `<Result>.ok();` statements, empty `Err(_) => {}` arms
+# and empty `if let Err(_) = .. {}`
 def _rust_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     result_fns = rust_result_fn_names(block)
     vetoed_fns = rust_non_result_fn_names(block)
-    return [
+    found = [
         node
         for node in iter_nodes(block.root_node)
         if _is_rust_discard(block, node, result_fns, vetoed_fns)
     ]
+    return found + rust_empty_err_if_lets(block)
 
 
 # [L2] Whether A Rust Node Is A `let _ =` of a fallible value, a `.ok();` statement or an empty
