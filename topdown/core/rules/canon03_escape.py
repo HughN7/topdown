@@ -3,10 +3,11 @@
 Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any>`/
 `{ [k: string]: any }`, Go `any`/`interface{}`/`map[string]any`, Swift `[String: Any]`, Rust
 `dyn Any` in a parameter (`&dyn Any`, `Box<dyn Any>`). Allowed: `dict[str, object]`,
-`TreeSitterNode`-style protocols, `unknown`, `Record<K, unknown>` (T3a: `unknown` is the typed
-alternative). Only type erasure is an escape bag: a typed dynamic-data sum (Rust
-`serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust `dyn Any` return types are
-the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any` are exempt (T3b).
+`TreeSitterNode`-style protocols, `unknown`, `Record<K, unknown>` and `{ [k: string]: unknown }`
+(T3a: `unknown` is the typed alternative). Only type erasure is an escape bag: a typed
+dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust
+`dyn Any` return types are the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any`
+are exempt (T3b).
 Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
@@ -36,9 +37,9 @@ from topdown.core.testing_scope import is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "escape-bag")
-WILDCARD_VALUES = frozenset({"any", "unknown"})
-# `Record<K, unknown>` is the typed alternative (T3a): only an `any` value erases the record.
-RECORD_ERASED_VALUES = frozenset({"any"})
+# `Record<K, unknown>` and `{ [k: string]: unknown }` are the typed alternative (T3a): only an `any`
+# value erases a TS record or index signature.
+TS_ERASED_VALUES = frozenset({"any"})
 PY_BARE_MAPS = frozenset({"dict", "Dict"})
 # Rust downcast accessors (T3b): their `dyn Any` signatures are the point of the method.
 RUST_DOWNCAST_ACCESSORS = frozenset({"as_any", "as_any_mut", "into_any"})
@@ -196,13 +197,13 @@ def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return name in PY_BARE_MAPS and not is_base
 
 
-# [L2] TS: any, Record<K, any>, or an index signature valued any/unknown
+# [L2] TS: any, Record<K, any>, or an index signature valued any
 def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "predefined_type":
         return text_of(block, node) == "any" and not _is_type_argument(node)
     if node.type == "index_signature":
         value = node.child_by_field_name("type")
-        return value is not None and text_of(block, value).lstrip(": ") in WILDCARD_VALUES
+        return value is not None and text_of(block, value).lstrip(": ") in TS_ERASED_VALUES
     if node.type != "generic_type":
         return False
     name = node.child_by_field_name("name")
@@ -210,7 +211,7 @@ def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if name is None or args is None or text_of(block, name) != "Record":
         return False
     parts = args.named_children
-    return len(parts) == 2 and text_of(block, parts[1]) in RECORD_ERASED_VALUES
+    return len(parts) == 2 and text_of(block, parts[1]) in TS_ERASED_VALUES
 
 
 # [L3] `any` As A Generic Type Argument (`IObservable<any>`) Is The Generic's Choice, Not A Bag

@@ -15,6 +15,7 @@ TS_RECORD_GENERIC_KEY = (
 TS_RECORD_ANY_PARAM = "export function load(payload: Record<string, any>): void {}\n"
 TS_ANY_PARAM = "export function load(payload: any): void {}\n"
 TS_INDEX_SIGNATURE_ANY = "export function load(payload: { [key: string]: any }): void {}\n"
+TS_INDEX_SIGNATURE_UNKNOWN = "export function load(payload: { [key: string]: unknown }): void {}\n"
 
 RUST_DYN_ANY_PARAMS = (
     "use std::any::Any;\n"
@@ -51,6 +52,12 @@ class TypeScriptRecordUnknownTests(unittest.TestCase):
     def test_record_with_unknown_value_is_exempt(self) -> None:
         self.assertEqual(escape_lines(TS_RECORD_UNKNOWN_PARAM, "src/bag.ts"), [])
         self.assertEqual(escape_lines(TS_RECORD_GENERIC_KEY, "src/store.ts"), [])
+
+    def test_index_signature_with_unknown_value_is_exempt(self) -> None:
+        self.assertEqual(escape_lines(TS_INDEX_SIGNATURE_UNKNOWN, "src/bag.ts"), [])
+
+    def test_index_signature_with_any_value_still_flags(self) -> None:
+        self.assertEqual(escape_lines(TS_INDEX_SIGNATURE_ANY, "src/bag.ts"), [1])
 
     def test_record_with_any_value_and_bare_any_still_flag(self) -> None:
         self.assertEqual(escape_lines(TS_RECORD_ANY_PARAM, "src/bag.ts"), [1])
