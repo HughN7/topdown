@@ -1,8 +1,9 @@
 """CANON-03/escape-bag: untyped map/wildcard types in function parameter and return annotations.
 
 Flagged: Python `Any`/bare `dict`/`dict[..., Any]`, TS `any`/`Record<string, any|unknown>`/
-`{ [k: string]: any }`, Rust `serde_json::Value`, Go `any`/`interface{}`/`map[string]any`, Swift
-`[String: Any]`. Allowed: `dict[str, object]`, `TreeSitterNode`-style protocols, `unknown`.
+`{ [k: string]: any }`, Go `any`/`interface{}`/`map[string]any`, Swift `[String: Any]`. Allowed:
+`dict[str, object]`, `TreeSitterNode`-style protocols, `unknown`. Only type erasure is an escape
+bag: a typed dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1).
 Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
@@ -15,8 +16,6 @@ Exempt by shape: a printf-style variadic (`format string, args ...any`, `*args: 
 """
 
 from __future__ import annotations
-
-import re
 
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
@@ -34,7 +33,6 @@ from topdown.core.testing_scope import is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("CANON-03", "escape-bag")
-SERDE_VALUE_IMPORT = re.compile(r"serde_json::(?:Value\b|\{[^}]*\bValue\b)")
 WILDCARD_VALUES = frozenset({"any", "unknown"})
 PY_BARE_MAPS = frozenset({"dict", "Dict"})
 FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
@@ -201,17 +199,6 @@ def _is_type_argument(node: TreeSitterNode) -> bool:
     return node.parent is not None and node.parent.type == "type_arguments"
 
 
-# [L2] Rust: serde_json::Value (qualified, or bare `Value` when imported from serde_json)
-def _is_rust_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
-    if node.type == "scoped_type_identifier":
-        return text_of(block, node).replace(" ", "") == "serde_json::Value"
-    if node.type != "type_identifier" or text_of(block, node) != "Value":
-        return False
-    if node.parent is not None and node.parent.type == "scoped_type_identifier":
-        return False
-    return any(SERDE_VALUE_IMPORT.search(text) for _, text in block.imports)
-
-
 # [L2] Go: any, interface{}
 def _is_go_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "type_identifier":
@@ -230,7 +217,6 @@ _DETECTORS = {
     "python": _is_python_escape,
     "typescript": _is_ts_escape,
     "tsx": _is_ts_escape,
-    "rust": _is_rust_escape,
     "go": _is_go_escape,
     "swift": _is_swift_escape,
 }

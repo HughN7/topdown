@@ -15,19 +15,16 @@ SWIFT_BARE_EXTENSION = "extension Shape {\n    func draw(payload: [String: Any])
 SWIFT_FREE_FUNCTION = "func launch(options: [String: Any]) {}\n"
 RUST_TRAIT_IMPL = (
     "impl Debuggable for Widget {\n"
-    "    fn debug_state(&self) -> serde_json::Value {\n"
-    "        unimplemented!()\n"
-    "    }\n"
+    "    fn debug_state(&self, first: u8, second: u8, third: u8, fourth: u8, fifth: u8) {}\n"
     "}\n"
 )
 RUST_INHERENT_IMPL = (
     "impl Widget {\n"
-    "    fn debug_state(&self) -> serde_json::Value {\n"
-    "        unimplemented!()\n"
-    "    }\n"
+    "    fn debug_state(&self, first: u8, second: u8, third: u8, fourth: u8, fifth: u8) {}\n"
     "}\n"
 )
-RUST_FREE_FUNCTION = "fn debug_state(value: serde_json::Value) {}\n"
+# serde_json::Value is a typed dynamic-data sum, not type erasure (ruling S1): never an escape bag.
+RUST_SERDE_VALUE_FUNCTION = "fn debug_state(value: serde_json::Value) -> serde_json::Value {}\n"
 TS_IMPLEMENTS = (
     "export interface Store {\n"
     "  load(key: string): any;\n"
@@ -124,9 +121,17 @@ SWIFT_INIT_REQUIREMENT = (
 
 
 # [L0] Escape-Bag Findings (CANON-03/escape-bag) For One Source
-def escape_of(source: str, path: str) -> list[Violation]:
+def findings_of(source: str, path: str, category: str) -> list[Violation]:
     found = check_source(source, path)
-    return [entry for entry in found if (entry.rule, entry.category) == ("CANON-03", "escape-bag")]
+    return [entry for entry in found if (entry.rule, entry.category) == ("CANON-03", category)]
+
+
+def escape_of(source: str, path: str) -> list[Violation]:
+    return findings_of(source, path, "escape-bag")
+
+
+def arity_of(source: str, path: str) -> list[Violation]:
+    return findings_of(source, path, "arity")
 
 
 def lines_of(found: list[Violation]) -> list[int]:
@@ -146,11 +151,12 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
         self.assertEqual(lines_of(escape_of(SWIFT_FREE_FUNCTION, "launch.swift")), [1])
 
     def test_rust_trait_impl_exempt_and_inherent_impl_flagged(self) -> None:
-        self.assertEqual(escape_of(RUST_TRAIT_IMPL, "widget.rs"), [])
-        self.assertEqual(lines_of(escape_of(RUST_INHERENT_IMPL, "widget.rs")), [2])
+        # Arity is the probe: Rust has no escape-bag target left (serde_json::Value is S1-exempt).
+        self.assertEqual(arity_of(RUST_TRAIT_IMPL, "widget.rs"), [])
+        self.assertEqual(lines_of(arity_of(RUST_INHERENT_IMPL, "widget.rs")), [2])
 
-    def test_rust_free_function_with_serde_value_still_flagged(self) -> None:
-        self.assertEqual(lines_of(escape_of(RUST_FREE_FUNCTION, "debug.rs")), [1])
+    def test_rust_serde_value_signature_is_not_an_escape_bag(self) -> None:
+        self.assertEqual(escape_of(RUST_SERDE_VALUE_FUNCTION, "debug.rs"), [])
 
     def test_typescript_implements_member_exempt_and_plain_class_flagged(self) -> None:
         self.assertEqual(escape_of(TS_IMPLEMENTS, "store.ts"), [])
