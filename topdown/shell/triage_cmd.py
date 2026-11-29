@@ -41,14 +41,18 @@ def run_triage(options: TriageOptions) -> int:
     usage_error = _usage_error(options)
     if usage_error is not None:
         return _fail(usage_error)
-    config, config_error = runner.load_effective_config(_start_dir(options.path), None)
+    # The nearest topdown.toml governs PATH itself, or its parent when PATH is a file.
+    resolved = options.path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    config, config_error = runner.load_effective_config(start, None)
     if config_error is not None:
         return _fail(config_error)
     root = Path(config.root_posix)
     snippets, scan_error = _candidate_snippets(root, options.path)
     if scan_error is not None:
         return _fail(scan_error)
-    judged, _skipped = parse_triage_lines(_read_lines(root / LOG_DIR / TRIAGE_FILE))
+    triage_text = _read_source(root / LOG_DIR / TRIAGE_FILE)
+    judged, _skipped = parse_triage_lines(triage_text.splitlines())
     picked = sample_candidates(
         tuple(snippets),
         existing=existing_identities(judged),
@@ -74,12 +78,6 @@ def _usage_error(options: TriageOptions) -> str | None:
     if not options.path.exists():
         return f"Path not found: {options.path}"
     return None
-
-
-# [L3] The Directory Whose Nearest topdown.toml Governs PATH (PATH itself, or its parent for a file)
-def _start_dir(path: Path) -> Path:
-    resolved = path.resolve()
-    return resolved if resolved.is_dir() else resolved.parent
 
 
 # [L1] Each Candidate With Its Snippet: The Event Log's Findings, Else A Fresh Scan Of PATH
@@ -115,11 +113,6 @@ def _scanned_snippets(sessions: Sequence[runner.ScanSession]) -> dict[TriageCand
             source = sources.get(violation.path, "")
             snippets.setdefault(candidate, snippet_around(source, violation.line))
     return snippets
-
-
-# [L2] A Triage File's Lines; Empty When It Does Not Exist Yet
-def _read_lines(path: Path) -> list[str]:
-    return _read_source(path).splitlines()
 
 
 # [L3] A File's Text For Snippets; Empty When It Cannot Be Read Or Does Not Exist
