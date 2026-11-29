@@ -21,9 +21,11 @@ from tree_sitter import Language
 from topdown.core.config import load_config_from_toml
 from topdown.core.ir import parser_loader
 from topdown.core.ir.builder import build_parsed_file
-from topdown.core.models import Violation
+from topdown.core.models import ParsedFile, Violation
 from topdown.core.rules.registry import evaluate_parsed_file
+from topdown.shell.check_output import coverage_of
 from topdown.shell.cli import main_entry
+from topdown.shell.discovery import ScanTargets
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import run_hook_payload
 
@@ -396,6 +398,44 @@ class PrefetchHintTests(unittest.TestCase):
             "[FAIL] grammar python: Tree-sitter grammar 'python' is unavailable "
             "(wheel: ValueError: bad)",
         )
+
+
+class TestCoverageScopeNames(unittest.TestCase):
+    """A missing grammar and a syntax error are two partial scopes in the coverage line."""
+
+    MISSING_NOTE = (
+        "Tree-sitter grammar 'zig' is unavailable (tree-sitter-language-pack is not installed); "
+        "run `topdown doctor` for grammar installation guidance."
+    )
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _file(self, name: str, note: str) -> tuple[Path, ParsedFile]:
+        path = self.root / name
+        path.write_text("", "utf-8")
+        return path, ParsedFile(name, str(path.resolve()), "", (), parse_errors=(note,))
+
+    def test_missing_grammar_is_grammar_unavailable(self) -> None:
+        path, parsed = self._file("a.zig", self.MISSING_NOTE)
+        coverage = coverage_of(ScanTargets(files=(path,)), [parsed])
+        self.assertEqual(coverage.partial_scopes, ("grammar-unavailable",))
+        self.assertEqual(coverage.files_partial, 1)
+
+    def test_syntax_error_keeps_its_scope(self) -> None:
+        path, parsed = self._file("a.zig", "syntax error in a.zig:3")
+        coverage = coverage_of(ScanTargets(files=(path,)), [parsed])
+        self.assertEqual(coverage.partial_scopes, ("syntax-error",))
+
+    def test_both_kinds_listed_once_each(self) -> None:
+        gap_path, gap = self._file("a.zig", self.MISSING_NOTE)
+        bad_path, bad = self._file("b.zig", "syntax error in b.zig:3")
+        targets = ScanTargets(files=(gap_path, bad_path))
+        coverage = coverage_of(targets, [gap, bad])
+        self.assertEqual(coverage.partial_scopes, ("syntax-error", "grammar-unavailable"))
+        self.assertEqual(coverage.files_partial, 2)
 
 
 if __name__ == "__main__":

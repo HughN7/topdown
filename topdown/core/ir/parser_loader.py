@@ -179,6 +179,10 @@ def _pack_language(lang_name: str) -> Language:
     return pack.get_language(lang_name)
 
 
+# Text that marks a parse note as a missing grammar (see `_unavailable`); coverage keys on it
+UNAVAILABLE_MARK = " is unavailable ("
+
+
 # [L3] Structured Load Failure Naming The Grammar And What Was Tried
 def _unavailable(lang_name: str, reason: str) -> str:
-    return f"Tree-sitter grammar '{lang_name}' is unavailable ({reason}); {DOCTOR_HINT}."
+    return f"Tree-sitter grammar '{lang_name}'{UNAVAILABLE_MARK}{reason}); {DOCTOR_HINT}."
