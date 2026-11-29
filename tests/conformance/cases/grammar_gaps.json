@@ -1,0 +1,29 @@
+{
+ "suite": "grammar_gaps",
+ "cases": [
+
+  {
+   "id": "syntax-error-line-swift-whole-file-error",
+   "description": "A Swift file whose function b() is never closed: the whole file is one ERROR root, and the reported syntax-error line is b()'s start (line 5), the first broken construct, not line 1 (the root). The check exits 2 (never green).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/unclosed.swift": "func a() -> Int {\n    return 1\n}\n\nfunc b() -> Int {\n    let x = 2\n    return x\n\nfunc c() -> Int {\n    return 3\n}\nfunc d() {}\nlet z = 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "check",
+      "--json",
+      "src/unclosed.swift"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "src/unclosed.swift:5",
+      "syntax error in swift"
+     ]
+    }
+   ]
+  }
+
+ ]
+}

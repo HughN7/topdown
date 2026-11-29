@@ -129,12 +129,23 @@ def _reject_duplicate_kinds(blocks: list[SvelteScriptBlock], file_path: str) -> 
         seen.add(block.kind)
 
 
-# [L3] Return 1-Based Line Of First Syntax Error Or Missing Node
+# [L2] 1-Based Line Of The First Syntax Error (First ERROR Or MISSING Node In Pre-Order)
 def find_first_error_line(root_node: TreeSitterNode) -> int:
     stack: list[TreeSitterNode] = [root_node]
     while stack:
         node = stack.pop()
         if node.is_error or node.is_missing:
-            return node.start_point[0] + 1
+            return _error_line(node, root_node)
         stack.extend(reversed(node.children))
     return root_node.start_point[0] + 1
+
+
+# [L3] MISSING At EOF: The Unclosed Parent; Root ERROR: Its First Broken Child; Else The Node
+def _error_line(node: TreeSitterNode, root_node: TreeSitterNode) -> int:
+    parent = node.parent
+    if node.is_missing and parent is not None and node.start_byte >= root_node.end_byte:
+        return parent.start_point[0] + 1
+    if node.is_error and parent is None:
+        broken = next((kid for kid in node.children if kid.has_error or not kid.is_named), node)
+        return broken.start_point[0] + 1
+    return node.start_point[0] + 1
