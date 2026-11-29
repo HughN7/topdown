@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
 
 from topdown.core.models import Violation
@@ -60,7 +60,47 @@ def build_baseline_payload(violations: Sequence[Violation]) -> dict[str, object]
     return {"version": BASELINE_VERSION, "generated_by": "topdown", "entries": entries}
 
 
-# [L0] Suppress Up To The Recorded Count Per Key: Symbol Pass, Message Pass, v1 Legacy Pass
+# [L0] Multiset Counts Of Violations Under Their Stable Keys
+def count_violations(violations: Sequence[Violation]) -> BaselineCounts:
+    counts: BaselineCounts = {}
+    for violation in violations:
+        key = baseline_key(violation)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+# [L0] Keys Whose New Occurrences The Recorded Counts Cannot Absorb, Under The Same Three Passes
+def grown_keys(old: BaselineCounts, new: Mapping[BaselineKey, int]) -> tuple[BaselineKey, ...]:
+    probes = [probe for key, count in sorted(new.items()) for probe in [_probe_for(key)] * count]
+    unmatched = filter_with_baseline(probes, old).remaining
+    return tuple(dict.fromkeys(baseline_key(probe) for probe in unmatched))
+
+
+# [L1] Refusal Text For A Rewrite That Would Grow The Baseline, Naming The First Grown Entry
+def growth_message(grown: Sequence[BaselineKey]) -> str:
+    path, rule, category, ident = grown[0]
+    unit = _symbol_of_ident(ident) or _message_of_ident(ident)
+    return (
+        f"Baseline may only shrink: {len(grown)} new entries "
+        f"(first: {path} {rule}/{category} in {unit}). Fix them or pass --accept-new."
+    )
+
+
+# [L2] Stand-In Violation Rebuilt From A Key, So The Ordinary Passes Can Match It
+def _probe_for(key: BaselineKey) -> Violation:
+    path, rule, category, ident = key
+    symbol_slot, message_slot = _split_ident(ident)
+    return Violation(
+        path,
+        0,
+        rule,
+        message_slot.removeprefix(MESSAGE_PREFIX),
+        category,
+        symbol=symbol_slot.removeprefix(SYMBOL_PREFIX),
+    )
+
+
+# [L1] Suppress Up To The Recorded Count Per Key: Symbol Pass, Message Pass, v1 Legacy Pass
 def filter_with_baseline(
     violations: Sequence[Violation], baseline_counts: BaselineCounts
 ) -> BaselineFilterResult:
@@ -77,7 +117,7 @@ def filter_with_baseline(
     return BaselineFilterResult(remaining, len(matched))
 
 
-# [L1] Spend Budget For Each Still-Unmatched Violation Via One Lookup; Positions Newly Matched
+# [L2] Spend Budget For Each Still-Unmatched Violation Via One Lookup; Positions Newly Matched
 def _spend_pass(
     violations: Sequence[Violation],
     matched: set[int],
@@ -95,7 +135,7 @@ def _spend_pass(
     return spent
 
 
-# [L1] Index Entry Keys By Their Symbol Slot And By Their Message Slot
+# [L2] Index Entry Keys By Their Symbol Slot And By Their Message Slot
 def _index_entries(
     budget: BaselineCounts,
 ) -> tuple[dict[BaselineKey, list[BaselineKey]], dict[BaselineKey, list[BaselineKey]]]:
@@ -109,13 +149,19 @@ def _index_entries(
     return by_symbol, by_message
 
 
-# [L1] Entries Recorded Under The Violation's Own Symbol (None When It Has No Symbol)
+# [L2] Entries Recorded Under The Violation's Own Symbol (Empty When It Has No Symbol)
 def _symbol_candidates(
     violation: Violation, by_symbol: dict[BaselineKey, list[BaselineKey]]
 ) -> Sequence[BaselineKey]:
     if not violation.symbol:
         return ()
-    return by_symbol.get(_key_for(violation, by_symbol=True), ())
+    slot = (
+        normalize_baseline_path(violation.path),
+        violation.rule,
+        violation.category or "",
+        f"{SYMBOL_PREFIX}{violation.symbol}",
+    )
+    return by_symbol.get(slot, ())
 
 
 # [L2] v1 Entries Of A Split Rule (CANON-01/CANON-05): Same Path And Rule, Named Unit First
@@ -217,6 +263,11 @@ def _parse_entry(
 # [L2] Unit Symbol Recorded In A Key Identity, Empty For Message-Only Keys
 def _symbol_of_ident(ident: str) -> str:
     return _split_ident(ident)[0].removeprefix(SYMBOL_PREFIX)
+
+
+# [L2] Normalized Message Recorded In A Key Identity
+def _message_of_ident(ident: str) -> str:
+    return _split_ident(ident)[1].removeprefix(MESSAGE_PREFIX)
 
 
 # [L3] Symbol And Message Slots Of A Key Identity (Symbol Slot Empty For Message-Only Keys)

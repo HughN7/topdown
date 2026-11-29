@@ -4,12 +4,22 @@ from __future__ import annotations
 
 import ast
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 from topdown.core.models import Violation
 from topdown.core.report import baseline
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+ORDER_ONE = "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+ORDER_TWO = (
+    ORDER_ONE
+    + "\n\ndef leaf_two() -> int:\n    return 2\n"
+    + "\n\ndef caller_two() -> int:\n    return leaf_two()\n"
+)
 ORDER = (
     "'run' calls 'load' defined above it (line {n}) -> move 'load' below 'run' for top-down order."
 )
@@ -273,3 +283,145 @@ class V1CompatibilityTests(unittest.TestCase):
         self.assertEqual(result.suppressed_count, 2)
         self.assertEqual(len(result.remaining), 1)
         self.assertIn("other", result.remaining[0].message)
+
+
+def recorded_counts(violations: list[Violation]) -> baseline.BaselineCounts:
+    counts, error = baseline.parse_baseline_counts(baseline.build_baseline_payload(violations))
+    assert error is None and counts is not None
+    return counts
+
+
+def run_topdown(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "topdown", *args],
+        cwd=str(ROOT_DIR),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+class GrownKeysTests(unittest.TestCase):
+    def test_grown_keys(self) -> None:
+        recorded = [order_violation(10, 3)]
+        old = recorded_counts(recorded)
+        self.assertEqual(baseline.grown_keys(old, baseline.count_violations(recorded)), ())
+        doubled = [order_violation(10, 3), order_violation(20, 3)]
+        self.assertEqual(
+            baseline.grown_keys(old, baseline.count_violations(doubled)),
+            (baseline.baseline_key(recorded[0]),),
+        )
+        added = Violation("pkg/a.py", 4, "CANON-05", "'deep' depth 5 (cap 3)", "nesting-max")
+        grown = baseline.grown_keys(old, baseline.count_violations([*recorded, added]))
+        self.assertEqual(grown, (baseline.baseline_key(added),))
+
+    def test_shrinking_is_never_growth(self) -> None:
+        old = recorded_counts([order_violation(10, 3), order_violation(20, 3)])
+        current = baseline.count_violations([order_violation(10, 3)])
+        self.assertEqual(baseline.grown_keys(old, current), ())
+
+    def test_renamed_message_under_same_symbol_is_not_growth(self) -> None:
+        old = recorded_counts(
+            [Violation("a.py", 4, "CANON-01", ORDER.format(n=3), "order", symbol="A.f")]
+        )
+        renamed = Violation(
+            "a.py", 40, "CANON-01", ORDER.format(n=9) + " more", "order", symbol="A.f"
+        )
+        self.assertEqual(baseline.grown_keys(old, baseline.count_violations([renamed])), ())
+
+    def test_renamed_symbol_with_same_message_is_not_growth(self) -> None:
+        old = recorded_counts(
+            [Violation("a.py", 4, "CANON-01", ORDER.format(n=3), "order", symbol="A.f")]
+        )
+        moved = Violation("a.py", 4, "CANON-01", ORDER.format(n=3), "order", symbol="A.g")
+        self.assertEqual(baseline.grown_keys(old, baseline.count_violations([moved])), ())
+
+    def test_v1_legacy_entries_absorb_split_rule_findings(self) -> None:
+        payload = {
+            "version": 1,
+            "entries": [
+                {
+                    "path": "a.py",
+                    "rule": "CANON-01",
+                    "category": "",
+                    "message": "'helper' 92 lines (max 80) -> extract.",
+                    "count": 1,
+                }
+            ],
+        }
+        old, error = baseline.parse_baseline_counts(payload)
+        assert error is None and old is not None
+        renamed = Violation(
+            "a.py", 3, "CANON-01", "'helper' 91 body lines (cap 80).", "fn-lines", symbol="helper"
+        )
+        self.assertEqual(baseline.grown_keys(old, baseline.count_violations([renamed])), ())
+
+    def test_growth_message_names_the_first_grown_entry(self) -> None:
+        key = baseline.baseline_key(Violation("pkg\\a.py", 3, "CANON-01", "x", "order", symbol="f"))
+        self.assertEqual(
+            baseline.growth_message((key,)),
+            "Baseline may only shrink: 1 new entries (first: pkg/a.py CANON-01/order in f). "
+            "Fix them or pass --accept-new.",
+        )
+
+
+class RatchetCliTests(unittest.TestCase):
+    @staticmethod
+    def make_repo(root: Path, source: str) -> Path:
+        (root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+        src = root / "src"
+        src.mkdir()
+        (src / "order.py").write_text(source, encoding="utf-8")
+        return src
+
+    def test_write_refuses_growth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = self.make_repo(root, ORDER_ONE)
+            baseline_file = root / "bl.json"
+            first = run_topdown("--write-baseline", str(baseline_file), str(src))
+            self.assertEqual(first.returncode, 0, msg=first.stderr)
+            recorded = baseline_file.read_text(encoding="utf-8")
+            (src / "order.py").write_text(ORDER_TWO, encoding="utf-8")
+            refused = run_topdown("--write-baseline", str(baseline_file), str(src))
+            self.assertEqual(refused.returncode, 2, msg=refused.stdout + refused.stderr)
+            self.assertIn("Baseline may only shrink: 1 new entries", refused.stderr)
+            self.assertIn("Fix them or pass --accept-new.", refused.stderr)
+            self.assertEqual(baseline_file.read_text(encoding="utf-8"), recorded)
+
+    def test_accept_new_allows_growth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = self.make_repo(root, ORDER_ONE)
+            baseline_file = root / "bl.json"
+            run_topdown("--write-baseline", str(baseline_file), str(src))
+            (src / "order.py").write_text(ORDER_TWO, encoding="utf-8")
+            allowed = run_topdown("--write-baseline", str(baseline_file), "--accept-new", str(src))
+            self.assertEqual(allowed.returncode, 0, msg=allowed.stderr)
+            payload = json.loads(baseline_file.read_text(encoding="utf-8"))
+            self.assertEqual(sum(entry["count"] for entry in payload["entries"]), 2)
+
+    def test_accept_new_requires_write_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self.make_repo(Path(tmp), ORDER_ONE)
+            proc = run_topdown("--accept-new", str(src))
+            self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+            self.assertIn("--accept-new requires --write-baseline.", proc.stderr)
+
+
+class InitBaselineTests(unittest.TestCase):
+    def test_init_baseline_writes_the_ci_ratchet_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "src" / "order.py").write_text(ORDER_ONE, encoding="utf-8")
+            proc = run_topdown("init", str(root), "--baseline")
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertTrue((root / ".topdown-baseline.json").is_file())
+            self.assertIn("CI: topdown check --baseline .topdown-baseline.json .", proc.stderr)
+            self.assertIn(
+                "Violations an agent commits become legacy for the hook; "
+                "the CI ratchet is what catches them.",
+                proc.stderr,
+            )

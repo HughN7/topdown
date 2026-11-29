@@ -88,6 +88,9 @@ def check(
     write_baseline: Path | None = typer.Option(
         None, "--write-baseline", help="Write current violations as a baseline file."
     ),
+    accept_new: bool = typer.Option(
+        False, "--accept-new", help="Let --write-baseline add entries (default: refuse growth)."
+    ),
     strict: bool = typer.Option(
         False,
         "--strict",
@@ -107,6 +110,7 @@ def check(
         churn=churn,
         baseline_path=baseline,
         write_baseline=write_baseline,
+        accept_new=accept_new,
         strict=strict,
     )
     raise typer.Exit(run_check(options))

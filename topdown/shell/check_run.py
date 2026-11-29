@@ -182,7 +182,7 @@ def _write_baseline(options: CheckOptions, violations: Sequence[Violation]) -> i
     target = options.write_baseline
     if target is None:
         return EXIT_ERROR
-    count, error = write_baseline_file(target, tuple(violations))
+    count, error = write_baseline_file(target, tuple(violations), accept_new=options.accept_new)
     if error is not None:
         return _fail(error)
     typer.echo(f"Wrote {count} baseline entries to {target}", err=True)

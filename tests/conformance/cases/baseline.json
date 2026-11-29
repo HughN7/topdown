@@ -273,6 +273,67 @@
      ]
     }
    ]
+  },
+  {
+   "id": "baseline-ratchet-refuses-growth",
+   "description": "--write-baseline over an existing file refuses new entries (exit 2, file kept); --accept-new allows them.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 1 baseline entries"
+     ]
+    },
+    {
+     "write_files": {
+      "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n\n\ndef leaf_two() -> int:\n    return 2\n\n\ndef caller_two() -> int:\n    return leaf_two()\n"
+     }
+    },
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "src"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "Baseline may only shrink: 1 new entries",
+      "Fix them or pass --accept-new."
+     ],
+     "file_json": {
+      "bl.json": {
+       "entries": [
+        {
+         "path": "src/order.py",
+         "rule": "CANON-01",
+         "count": 1
+        }
+       ]
+      }
+     }
+    },
+    {
+     "argv": [
+      "--write-baseline",
+      "bl.json",
+      "--accept-new",
+      "src"
+     ],
+     "exit_code": 0,
+     "stderr_contains": [
+      "Wrote 2 baseline entries"
+     ]
+    }
+   ]
   }
  ]
 }

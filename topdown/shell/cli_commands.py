@@ -68,6 +68,9 @@ def init_command(
     home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
     pure_dirs: list[str] = typer.Option([], "--pure-dirs", help="Pure (no-I/O) dirs, repeatable."),
     shell_dirs: list[str] = typer.Option([], "--shell-dirs", help="Shell (I/O) dirs, repeatable."),
+    baseline: bool = typer.Option(
+        False, "--baseline", help="Write .topdown-baseline.json for the CI ratchet."
+    ),
 ) -> None:
     """Create topdown.toml and optionally wire agent harnesses."""
     agents, error = _parse_agents(agent)
@@ -94,6 +97,7 @@ def init_command(
         home_dir=home_dir,
         pure_dirs=tuple(pure_dirs),
         shell_dirs=tuple(shell_dirs),
+        baseline=baseline,
     )
     raise typer.Exit(run_init(options))
 
