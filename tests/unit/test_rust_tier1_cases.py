@@ -654,13 +654,7 @@ class TestCheckRust(unittest.TestCase):
             [v.rule for v in check_rust.check_source(multiline_if_let_struct_state, "mlet03.rs")],
         )
         self.assertEqual(check_rust.check_source(multiline_let_else_flat, "let_else.rs"), [])
-        # guard-clause flags these wrapping ifs by design; this case pins CANON-03/05 only.
-        non_guard = [
-            v
-            for v in check_rust.check_source(non_rust_keywords, "nonrust.rs")
-            if v.category != "guard-clause"
-        ]
-        self.assertEqual(non_guard, [])
+        self.assertEqual(check_rust.check_source(non_rust_keywords, "nonrust.rs"), [])
         self.assertIn(
             "CANON-05",
             [v.rule for v in check_rust.check_source(other_multiline_controls, "other_ctrl.rs")],

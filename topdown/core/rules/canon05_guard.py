@@ -10,7 +10,9 @@ Two shapes make "early returns strongly preferred" checkable:
   one nested if. Comments and a leading Python docstring are not statements.
 
 The node shapes come from roles/guards.py (GUARD_SHAPES) and roles/statements.py (JUMP_STATEMENT).
-A language absent from GUARD_SHAPES returns no findings.
+A language absent from GUARD_SHAPES returns no findings. Code the parser could not read is not
+checked: an if with an ERROR node inside it, or a function whose tree has one, is skipped (the
+has_error gate of canon05_flow.check_nested_fn).
 """
 
 from __future__ import annotations
@@ -65,6 +67,9 @@ def else_after_exit_lines(block: ParsedBlock) -> list[int]:
         return []
     lines: list[int] = []
     for node in _statement_ifs(block.root_node, shape):
+        # has_error reaches the if's consequence and else branch, so one check covers both.
+        if node.has_error:
+            continue
         anchor = _plain_else(block, shape, node)
         consequence = _consequence(node, shape)
         if anchor is not None and consequence is not None and _exits(block, shape, consequence):
@@ -80,7 +85,8 @@ def wrapping_if_findings(block: ParsedBlock) -> list[tuple[int, str]]:
     found = [
         (line, entry.name)
         for entry in (*block.top_functions, *block.member_functions)
-        if (line := _wrapping_if_line(block, shape, entry)) is not None
+        # A has_error function is a partial tree; error recovery can wrap a clean body in one if.
+        if not entry.node.has_error and (line := _wrapping_if_line(block, shape, entry)) is not None
     ]
     return sorted(found)
 

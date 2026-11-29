@@ -171,6 +171,32 @@ class TestGuardRule(unittest.TestCase):
         self.assertIn("guard", findings[0].message)
         self.assertIn("'f' wraps its whole body", findings[0].message)
 
+    def test_error_tree_if_not_flagged(self) -> None:
+        # The parser could not read switch/try/catch here: ERROR nodes sit inside the if, so neither
+        # detector reports on it (as canon05_flow.check_nested_fn skips a has_error entry).
+        non_rust_keywords = (
+            "pub fn non_rust_ctrl(a: bool, b: bool) -> i64 {\n"
+            "    if a {\n"
+            "        if b {\n"
+            "            switch {\n"
+            "                try {\n"
+            "                    catch {\n"
+            "                        return 1;\n"
+            "                    }\n"
+            "                }\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "    0\n"
+            "}\n"
+        )
+        error_else = "pub fn f(x: bool) -> i64 {\n    if x {\n        return 1;\n    } else {\n        switch {\n            try {\n        }\n    }\n    0\n}\n"
+        self.assertEqual(self._guard_findings(non_rust_keywords, "nonrust.rs"), [])
+        self.assertEqual(self._guard_findings(error_else, "error_else.rs"), [])
+        # Control: the same wrapping shape on valid Rust still flags.
+        valid_wrap = "pub fn f(c: bool) {\n    if c {\n        g();\n        h();\n    }\n}\n"
+        self.assertEqual([entry.line for entry in self._guard_findings(valid_wrap, "ok.rs")], [2])
+
     def test_row_is_promotable_warn(self) -> None:
         row = ROWS_BY_KEY["CANON-05/guard-clause"]
         self.assertEqual(row.default_level, "warn")
