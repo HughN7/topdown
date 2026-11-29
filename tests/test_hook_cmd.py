@@ -21,6 +21,13 @@ def run_cli_hook_subprocess(
     cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     merged_env = dict(os.environ if env is None else env)
+    for forcing in (
+        "GITHUB_ACTIONS",
+        "FORCE_COLOR",
+        "PY_COLORS",
+    ):  # typer forces rich color under CI
+        merged_env.pop(forcing, None)
+    merged_env["NO_COLOR"] = "1"
     existing_pp = merged_env.get("PYTHONPATH", "")
     merged_env["PYTHONPATH"] = (
         f"{ROOT_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(ROOT_DIR)

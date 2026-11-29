@@ -130,6 +130,12 @@ def subprocess_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env["PYTHONPATH"] = f"{ROOT_DIR}{os.pathsep}{existing}" if existing else str(ROOT_DIR)
     env["PYTHONIOENCODING"] = "utf-8"
     env["NO_COLOR"] = "1"
+    for forcing in (
+        "GITHUB_ACTIONS",
+        "FORCE_COLOR",
+        "PY_COLORS",
+    ):  # typer forces rich color under CI
+        env.pop(forcing, None)
     env["COLUMNS"] = "200"
     env.pop("TERM", None)
     return env
