@@ -34,25 +34,16 @@ def check_recursion(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return RuleOutcome((), frozenset())
     groups = mutual_recursion_groups(block)
-    found = tuple(
-        _finding(block, entry)
-        for entry in (*block.top_functions, *block.member_functions)
-        if not is_test_item(block, entry) and _unbounded(block, entry, groups)
-    )
-    return RuleOutcome(found, frozenset())
-
-
-# [L1] Whether A Function Recurses And No Recursive Call Reads One Of Its Depth Parameters
-def _unbounded(
-    block: ParsedBlock, entry: FunctionEntry, groups: tuple[frozenset[FnKey], ...]
-) -> bool:
-    calls = _recursive_calls(block, entry, groups)
-    return bool(calls) and not _bounded_by_parameter(block, entry, calls)
-
-
-# [L1] The Finding For One Recursive Function, Anchored At Its Declaration
-def _finding(block: ParsedBlock, entry: FunctionEntry) -> Violation:
-    return Violation(block.file_path, entry.start_line, "CANON-05", MESSAGE, "recursion")
+    found: list[Violation] = []
+    for entry in (*block.top_functions, *block.member_functions):
+        if is_test_item(block, entry):
+            continue
+        calls = _recursive_calls(block, entry, groups)
+        if calls and not _bounded_by_parameter(block, entry, calls):
+            found.append(
+                Violation(block.file_path, entry.start_line, "CANON-05", MESSAGE, "recursion")
+            )
+    return RuleOutcome(tuple(found), frozenset())
 
 
 # [L2] Calls In The Body That Re-enter This Function: Itself, Or A Member Of Its Cycle
@@ -61,9 +52,13 @@ def _recursive_calls(
 ) -> list[TreeSitterNode]:
     language = block.spec.name
     is_member = entry in block.member_functions
-    if is_member and _is_overloaded(block, entry):
+    if is_member and sum(1 for other in block.member_functions if other.name == entry.name) > 1:
         return []
-    names = set() if is_member else {entry.name} | _cycle_names(entry, groups)
+    names: set[str] = set()
+    if not is_member:
+        key: FnKey = (entry.name, entry.start_line)
+        cycle = next((group for group in groups if key in group), frozenset())
+        names = {entry.name} | {name for name, _line in cycle}
     return [
         call
         for call in _body_calls(block, entry.node)
@@ -86,26 +81,12 @@ def _bounded_by_parameter(
     return body is not None and bool(depth_names & compared_names(language, body))
 
 
-# [L3] Whether Another Member Shares This Name (A Same-Name Call May Reach A Different Overload)
-def _is_overloaded(block: ParsedBlock, entry: FunctionEntry) -> bool:
-    return sum(1 for other in block.member_functions if other.name == entry.name) > 1
-
-
-# [L3] Names Of The Other Functions In The Cycle That Holds This One (Empty Outside A Cycle)
-def _cycle_names(entry: FunctionEntry, groups: tuple[frozenset[FnKey], ...]) -> set[str]:
-    key: FnKey = (entry.name, entry.start_line)
-    cycle = next((group for group in groups if key in group), frozenset())
-    return {name for name, _line in cycle}
-
-
 # [L3] Depth Or Limit Parameter Names A Function Declares
 def _depth_parameters(language: str, fn_node: TreeSitterNode) -> set[str]:
-    return {
-        name
-        for param in parameter_nodes(fn_node)
-        for name in declared_names(language, param)
-        if is_depth_name(name)
-    }
+    depth_names: set[str] = set()
+    for param in parameter_nodes(fn_node):
+        depth_names.update(name for name in declared_names(language, param) if is_depth_name(name))
+    return depth_names
 
 
 # [L3] Call Nodes Anywhere In One Function's Body, Nested Calls Included

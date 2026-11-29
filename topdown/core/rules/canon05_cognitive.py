@@ -78,7 +78,8 @@ def _score(visit: _Visit, source_bytes: bytes, language: str, result_builder: bo
         return _Step(0, _same_level(node, visit.nest))
     if role in NESTING_ROLES:
         cost = 0 if role is Role.NESTING_SCOPE else 1 + visit.nest
-        return _Step(cost, _deeper(node, visit.nest))
+        deeper = [_Visit(child, visit.nest + 1, False) for child in node.named_children]
+        return _Step(cost, deeper)
     if role is Role.BOOL_OP:
         return _Step(_bool_cost(node, source_bytes, language), _same_level(node, visit.nest))
     if role is Role.JUMP or (role is Role.LABELED_JUMP and _names_label(node, language)):
@@ -144,11 +145,6 @@ def _if_child(
     return _Step(1, [_Visit(node, nest + 1, False) for node in inner])
 
 
-# [L3] Every Named Child One Nesting Level Deeper
-def _deeper(node: TreeSitterNode, nest: int) -> list[_Visit]:
-    return [_Visit(child, nest + 1, False) for child in node.named_children]
-
-
 # [L3] Every Named Child At The Same Nesting Level
 def _same_level(node: TreeSitterNode, nest: int) -> list[_Visit]:
     return [_Visit(child, nest, False) for child in node.named_children]
@@ -156,7 +152,9 @@ def _same_level(node: TreeSitterNode, nest: int) -> list[_Visit]:
 
 # [L3] A break/continue that names a label (its first token is the keyword, a label node follows)
 def _names_label(node: TreeSitterNode, language: str) -> bool:
-    first = node.children[0].type if node.children else ""
+    if not node.children:
+        return False
+    first = node.children[0].type
     labels = LABEL_NODES.get(language, frozenset())
     return first in JUMP_KEYWORDS and any(child.type in labels for child in node.named_children)
 
