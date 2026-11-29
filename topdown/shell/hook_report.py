@@ -15,6 +15,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
+from topdown.core.report.warn_select import finding_line, warn_lines
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule, evaluate_parsed_file
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
@@ -22,7 +23,6 @@ from topdown.shell.hook_diff import SYNTAX_MARK, judge_edit, with_syntax_verdict
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
-MAX_WARN_LINES = 3
 MAX_PER_RULE = 3
 OVERFLOW = "... (+more violations omitted; run checker directly for full output)"
 JOINER = chr(10)
@@ -165,9 +165,9 @@ def context_text(verdict: HookVerdict, target: Path) -> str:
     return JOINER.join(tail_lines(verdict, target))
 
 
-# [L2] Up To MAX_WARN_LINES Context Lines, The Pre-Existing Count Line, And Notices
+# [L2] One Context Line Per Distinct Warn Rule (Then A Count Line), The Pre-Existing Count, Notices
 def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
-    lines = per_rule_lines(verdict.context)[:MAX_WARN_LINES]
+    lines = warn_lines(verdict.context)
     if verdict.preexisting:
         lines.append(
             f"{verdict.preexisting} pre-existing findings in this file not shown; "
@@ -184,7 +184,7 @@ def per_rule_lines(findings: Sequence[Violation]) -> list[str]:
         label = format_rule_label(entry.rule, entry.category)
         shown[label] = shown.get(label, 0) + 1
         if shown[label] <= MAX_PER_RULE:
-            lines.append(f"{entry.level} {entry.path}:{entry.line}: {label} {entry.message}")
+            lines.append(finding_line(entry))
     for label, count in shown.items():
         if count > MAX_PER_RULE:
             lines.append(f"{label} +{count - MAX_PER_RULE} more of the same")

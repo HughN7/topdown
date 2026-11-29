@@ -16,6 +16,7 @@ from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.balance import BalanceTally, balance_of, merge_tallies, tally_balance
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
+from topdown.core.report.warn_select import warn_lines
 from topdown.shell import runner
 from topdown.shell.changed_diff import ChangedOutcome, evaluate_changed
 from topdown.shell.event_log import append_event, utc_timestamp
@@ -26,7 +27,6 @@ from topdown.shell.runner import ScanSession, find_config_path
 
 HEADER = "Topdown end-of-turn check:"
 BASE_REF = "HEAD"
-MAX_WARN_LINES = 3
 EXIT_OK, EXIT_BLOCK = 0, 2
 
 
@@ -121,7 +121,7 @@ def _head_parsed(touched: Sequence[ParsedFile]) -> tuple[ParsedFile, ...]:
 # [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
 def _emit(judged: _Judged, extra: Sequence[str]) -> int:
     verdict = judged.verdict
-    warns = per_rule_lines(verdict.context)[:MAX_WARN_LINES]  # Why: the trade line is never cut.
+    warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
     tail = [*warns, *trade, *verdict.notices, *extra]
     if verdict.blocking or verdict.syntax_blocked:
