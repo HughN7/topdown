@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from itertools import chain
 from pathlib import Path
 from typing import Protocol
 
@@ -53,8 +54,25 @@ def _set_or_drop(hooks_map: JsonMap, key: str, entries: list[object]) -> None:
 def install_claude_stop(stop_list: list[object]) -> list[object]:
     """Insert or upgrade Topdown's Claude `Stop` hook without duplicates or touching others."""
     cleaned = uninstall_claude_post_tool_use(stop_list)
-    stop_cmd: JsonMap = {"type": "command", "command": TOPDOWN_STOP_COMMAND}
+    hook_objects = chain.from_iterable(_hook_objects(entry) for entry in stop_list)
+    installed = next(
+        (hook for hook in hook_objects if hook.get("command") == TOPDOWN_STOP_COMMAND), {}
+    )
+    stop_cmd: JsonMap = {
+        **installed,
+        "type": "command",
+        "command": TOPDOWN_STOP_COMMAND,
+    }
     return [*cleaned, {"hooks": [stop_cmd]}]
+
+
+# [L3]
+def _hook_objects(entry: object) -> list[JsonMap]:
+    """The hook objects inside one settings entry (empty when it has none)."""
+    hooks = entry.get("hooks") if isinstance(entry, dict) else None
+    if not isinstance(hooks, list):
+        return []
+    return [hook_obj for hook_obj in hooks if isinstance(hook_obj, dict)]
 
 
 # [L2]
