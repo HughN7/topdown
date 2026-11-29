@@ -122,7 +122,8 @@ def discover_node_knip_command(
     parsed: dict[str, object],
     scripts: dict[str, object],
 ) -> str | None:
-    if _is_nonempty_str(scripts.get("knip")):
+    knip_script = scripts.get("knip")
+    if isinstance(knip_script, str) and knip_script.strip():
         return "npm run knip"
     if _knip_in_verify_scripts(scripts):
         return None
@@ -130,14 +131,12 @@ def discover_node_knip_command(
 
 
 # [L3]
-def _is_nonempty_str(value: object) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-# [L3]
 def _knip_in_verify_scripts(scripts: dict[str, object]) -> bool:
-    commands = (scripts.get(key) for key in NODE_VERIFY_SCRIPT_KEYS)
-    return any(isinstance(cmd, str) and KNIP_COMMAND_PATTERN.search(cmd) for cmd in commands)
+    for key in NODE_VERIFY_SCRIPT_KEYS:
+        command = scripts.get(key)
+        if isinstance(command, str) and KNIP_COMMAND_PATTERN.search(command):
+            return True
+    return False
 
 
 # [L3]

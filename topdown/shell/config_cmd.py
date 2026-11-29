@@ -95,8 +95,13 @@ def path_payload(
 ) -> dict[str, object]:
     workspace = workspace_root_for(governing) if governing is not None else None
     matched = matching_overrides(config, rel_posix)
-    applied = [glob for entry in matched for glob in entry.globs]
-    origins = ["workspace" if entry.base else "package" for entry in matched for _ in entry.globs]
+    applied: list[str] = []
+    origins: list[str] = []
+    for entry in matched:
+        origin = "workspace" if entry.base else "package"
+        for glob in entry.globs:
+            applied.append(glob)
+            origins.append(origin)
     return {
         "governing": str(governing) if governing is not None else None,
         "workspace": str(workspace / CONFIG_FILENAME) if workspace is not None else None,

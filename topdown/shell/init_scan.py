@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from topdown.core.models import ParsedBlock, ParsedFile, RuleSpec
+from topdown.core.models import ParsedBlock, RuleSpec
 from topdown.core.report.level_proposal import UNLINKED_TODO_KEY, propose_levels
 from topdown.core.testing_scope import is_test_path
 from topdown.shell.discovery import is_skipped_dir_name
@@ -141,7 +141,9 @@ def scan_findings(root_dir: Path) -> FindingScan:
         relative_posix(Path(parsed.abs_path_str), root_dir) for parsed in session.parsed
     )
     test_paths = tuple(rel for rel in root_rel if is_test_path(rel, session.config))
-    code_lines = sum(_code_lines_of(parsed) for parsed in session.parsed)
+    code_lines = 0
+    for parsed in session.parsed:
+        code_lines += sum(block_code_lines(block) for block in parsed.blocks)
     return FindingScan(
         file_count=len(root_rel),
         test_file_count=len(test_paths),
@@ -164,11 +166,6 @@ def proposed_levels(scan: RepoScan) -> dict[str, str]:
 # [L3] Parent Directories Of The Test-Classified Files, Sorted And De-Duplicated
 def test_dirs_of(test_paths: Sequence[str]) -> tuple[str, ...]:
     return tuple(sorted({PurePosixPath(path).parent.as_posix() for path in test_paths}))
-
-
-# [L2] Non-Blank, Non-Comment Lines Across One Parsed File's Blocks
-def _code_lines_of(parsed: ParsedFile) -> int:
-    return sum(block_code_lines(block) for block in parsed.blocks)
 
 
 # [L3] Non-Blank, Non-Comment Lines Of One Parsed Block
@@ -208,7 +205,9 @@ def hint_of(rel_dir: str) -> str:
 
 # [L3] Comma-Split, Slash-Normalized, Glob-Stripped, De-Duplicated Directory List
 def normalize_dirs(raw_dirs: Sequence[str]) -> tuple[str, ...]:
-    parts = [part for raw in raw_dirs for part in raw.split(",")]
+    parts: list[str] = []
+    for raw in raw_dirs:
+        parts.extend(raw.split(","))
     slashed = [part.strip().replace("\\", "/").removesuffix("/**") for part in parts]
     cleaned = [entry.strip("/").removeprefix("./") for entry in slashed]
     return tuple(dict.fromkeys(entry for entry in cleaned if entry))

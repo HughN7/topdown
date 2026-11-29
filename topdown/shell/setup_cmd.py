@@ -78,7 +78,8 @@ def run_resolved_options(options: SetupOptions) -> int:
 def resolve_execution_options(options: SetupOptions) -> tuple[SetupOptions | None, str | None]:
     repo_root = options.target_dir.resolve()
     explicit = bool(options.agents) or options.scope is not None
-    if _may_prompt(options) and is_interactive_tty():
+    answered = options.yes or options.dry_run or options.as_json or explicit
+    if not answered and is_interactive_tty():
         prompt = prompt_interactive_uninstall if options.uninstall else prompt_interactive_setup
         return prompt(options, repo_root), None
     guard_err = non_interactive_guard(options, explicit=explicit)
@@ -97,11 +98,12 @@ def execute_setup(
     scope, agents = _scope_and_agents(options, repo_root, full=full)
     scopes = ("local", "global") if scope == "all" else (scope,)
     include_extras = full and scope in {"local", "all"} and set(agents) == set(SUPPORTED_AGENTS)
-    targets = [
-        resolve_harness_targets(agent, name, repo_root=repo_root, home_dir=options.home_dir)
-        for name in scopes
-        for agent in agents
-    ]
+    targets: list[HarnessTargets] = []
+    for name in scopes:
+        for agent in agents:
+            targets.append(
+                resolve_harness_targets(agent, name, repo_root=repo_root, home_dir=options.home_dir)
+            )
     validation_err = prevalidate_setup_targets(
         options, targets, repo_root, validate_local_docs=include_extras
     )
@@ -209,12 +211,6 @@ def tier_tags_error(options: SetupOptions, repo_root: Path) -> str | None:
     if options.uninstall or options.tier_tags is None:
         return None
     return tier_tags_toml_error(repo_root / "topdown.toml")
-
-
-# [L3] True When No Flag Already Answers The Interactive Questions
-def _may_prompt(options: SetupOptions) -> bool:
-    answered = options.yes or options.dry_run or options.as_json or bool(options.agents)
-    return not (answered or options.scope is not None)
 
 
 # [L3] Effective Scope And Agents (Explicit Flags, Else Full-Uninstall Or Detected Defaults)

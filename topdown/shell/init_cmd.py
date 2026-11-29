@@ -132,7 +132,8 @@ def write_ci_baseline(root_dir: Path) -> int:
 def run_init_apply_mode(plan: InitPlan) -> int:
     options = plan.options
     has_setup_target = options.yes or bool(options.agents) or options.scope is not None
-    if has_setup_target and not _installs_anything(options):
+    installs_anything = options.install_hooks or options.install_skills
+    if has_setup_target and not installs_anything:
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
         return 2
     block, packs = build_repo_managed_block(plan)
@@ -352,11 +353,6 @@ def setup_options_for(plan: InitPlan) -> SetupOptions:
         yes=True,
         as_json=options.as_json,
     )
-
-
-# [L3] True When At Least One Of Hooks Or Skills Will Be Installed
-def _installs_anything(options: InitOptions) -> bool:
-    return options.install_hooks or options.install_skills
 
 
 # [L3] Starter Config Write; An Existing File Is Kept, Except An Explicit Tier-Tag Flag Edits It

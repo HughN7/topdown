@@ -53,7 +53,7 @@ def emit_violations(
             envelope["since"] = changed_filter
             envelope["preexisting"] = preexisting
         envelope["violations"] = violation_rows(rows)
-        envelope["parse_errors"] = [error for unit in parsed for error in unit.parse_errors]
+        envelope["parse_errors"] = _parse_errors_of(parsed)
         envelope["grammars"] = grammar_rows(grammars_for_scan(parsed))
         typer.echo(json.dumps(envelope, indent=2))
         return
@@ -90,6 +90,14 @@ def _printed_path(path: str, root: str | None) -> str:
     if root is None or root == ".":
         return path
     return f"{root}/{path}"
+
+
+# [L1] Parse Errors Of Every Parsed File, In Scan Order
+def _parse_errors_of(parsed: Sequence[ParsedFile]) -> list[str]:
+    errors: list[str] = []
+    for unit in parsed:
+        errors.extend(unit.parse_errors)
+    return errors
 
 
 # [L0] Print `--outline` Output (JSON array or text blocks) Plus The Coverage Summary
@@ -146,7 +154,7 @@ def receipt_stats(
         surfaces=_surfaces_of(sessions),
         cc_hotspots=_hotspots_of(sessions),
         baseline_suppressed=suppressed,
-        parse_errors=tuple(error for session in sessions for error in session.parse_errors),
+        parse_errors=_session_parse_errors(sessions),
     )
 
 
@@ -160,24 +168,31 @@ def _boundaries_enabled(sessions: Sequence[ScanSession]) -> bool:
 
 # [L1] File Surfaces Of Every Scan Group's Parsed Files
 def _surfaces_of(sessions: Sequence[ScanSession]) -> tuple[FileSurface, ...]:
-    return tuple(
-        collect_file_surface(parsed, session.config)
-        for session in sessions
-        for parsed in session.parsed
-    )
+    surfaces: list[FileSurface] = []
+    for session in sessions:
+        for parsed in session.parsed:
+            surfaces.append(collect_file_surface(parsed, session.config))
+    return tuple(surfaces)
 
 
 # [L1] CC Hotspots Of Every Scan Group Whose Complexity Mode Is Not off
 def _hotspots_of(sessions: Sequence[ScanSession]) -> tuple[CcHotspot, ...]:
-    return tuple(
-        spot
-        for session in sessions
-        if session.config.thresholds.complexity_mode != "off"
-        for parsed in session.parsed
-        for spot in collect_cc_hotspots(
-            parsed, config_for_path(session.config, parsed.rel_posix_path)
-        )
-    )
+    spots: list[CcHotspot] = []
+    for session in sessions:
+        if session.config.thresholds.complexity_mode == "off":
+            continue
+        for parsed in session.parsed:
+            config = config_for_path(session.config, parsed.rel_posix_path)
+            spots.extend(collect_cc_hotspots(parsed, config))
+    return tuple(spots)
+
+
+# [L1] Parse Errors Of Every Scan Group, In Scan Order
+def _session_parse_errors(sessions: Sequence[ScanSession]) -> tuple[str, ...]:
+    errors: list[str] = []
+    for session in sessions:
+        errors.extend(session.parse_errors)
+    return tuple(errors)
 
 
 # [L3] Coverage Counts From The Scan Targets; Files With Parse Errors Count As Partial
@@ -199,9 +214,11 @@ def coverage_of(targets: ScanTargets, parsed: Sequence[ParsedFile] = ()) -> Cove
 
 # [L2] Grammar Provenance For Every Language Present In The Scanned Files
 def grammars_for_scan(parsed: Sequence[ParsedFile]) -> dict[str, GrammarInfo]:
-    names = sorted({name for unit in parsed for name in _languages_of(unit)})
+    names: set[str] = set()
+    for unit in parsed:
+        names.update(_languages_of(unit))
     facts = probe_grammar_facts()
-    return {name: grammar_info(name, facts[name]) for name in names}
+    return {name: grammar_info(name, facts[name]) for name in sorted(names)}
 
 
 # [L3] JSON Map Of Grammar Provenance (`source` and `version`) By Language
@@ -224,8 +241,12 @@ def _languages_of(unit: ParsedFile) -> set[str]:
 
 # [L3] Run-Level Coverage: Each Scan Group's CoverageStats Summed Into One
 def merge_coverage(parts: Sequence[CoverageStats]) -> CoverageStats:
-    scopes = dict.fromkeys(scope for part in parts for scope in part.partial_scopes)
-    extensions = {ext for part in parts for ext in part.unsupported_extensions}
+    scopes: dict[str, None] = {}
+    extensions: set[str] = set()
+    for part in parts:
+        for scope in part.partial_scopes:
+            scopes[scope] = None
+        extensions.update(part.unsupported_extensions)
     return CoverageStats(
         files_checked=sum(part.files_checked for part in parts),
         files_partial=sum(part.files_partial for part in parts),

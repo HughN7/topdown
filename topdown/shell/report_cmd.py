@@ -42,7 +42,10 @@ class FieldReport:
 def run_report(options: ReportOptions) -> int:
     if not options.path.exists():
         return _fail(f"Path not found: {options.path}")
-    config, config_error = runner.load_effective_config(_start_dir(options.path), None)
+    # The nearest topdown.toml governs PATH itself, or its parent when PATH is a file.
+    resolved = options.path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    config, config_error = runner.load_effective_config(start, None)
     if config_error is not None:
         return _fail(config_error)
     sessions, scan_error = runner.scan_grouped([str(options.path)])
@@ -61,7 +64,8 @@ def _field_report(
     triage, _skipped_triage = parse_triage_lines(_read_triage_lines(root / LOG_DIR / TRIAGE_FILE))
     scan_counts = _scan_counts(sessions)
     files = _scanned_files(sessions)
-    kloc = _kloc(files)
+    blocks = chain.from_iterable(parsed.blocks for parsed in files)
+    kloc = sum(block_code_lines(block) for block in blocks) / CODE_LINES_PER_KLOC
     stats = compute_field_stats(
         events=events,
         triage=triage,
@@ -132,23 +136,16 @@ def _scanned_files(sessions: Sequence[runner.ScanSession]) -> tuple[ParsedFile, 
     return tuple(files)
 
 
-# [L2] Code Kloc Of The Scanned Files (Zero Without Files, So Per-kloc Rates Stay Finite)
-def _kloc(files: Sequence[ParsedFile]) -> float:
-    blocks = chain.from_iterable(parsed.blocks for parsed in files)
-    return sum(block_code_lines(block) for block in blocks) / CODE_LINES_PER_KLOC
-
-
 # [L2] Effective Level Of Every Key With A [rules] Value Or A Finding (Table Default When Unset)
 def _effective_levels(
     overrides: Mapping[str, RuleValue], scan_counts: Mapping[str, int]
 ) -> dict[str, str]:
-    return {key: _level_of(key, overrides) for key in {*overrides, *scan_counts}}
-
-
-# [L3] One Key's Effective Level; rule_level takes RULE and category apart, so split the key
-def _level_of(key: str, overrides: Mapping[str, RuleValue]) -> str:
-    rule, _separator, category = key.partition("/")
-    return rule_level(rule, category or None, overrides)
+    levels: dict[str, str] = {}
+    for key in {*overrides, *scan_counts}:
+        # rule_level takes RULE and category apart, so the key is split first.
+        rule, _separator, category = key.partition("/")
+        levels[key] = rule_level(rule, category or None, overrides)
+    return levels
 
 
 # [L3] Rule Rows To Show: Those With A Finding Or A Triage Verdict (Config-only Keys Are Left Out)
@@ -159,12 +156,6 @@ def _active_rules(rules: Sequence[RuleStats]) -> tuple[RuleStats, ...]:
 # [L3] A Share As A One-decimal Percentage (n/a When Nothing Was Triaged Or Counted)
 def _pct(share: float | None) -> str:
     return "n/a" if share is None else f"{share * 100:.1f}%"
-
-
-# [L3] The Directory Whose Nearest topdown.toml Governs PATH (PATH itself, or its parent for a file)
-def _start_dir(path: Path) -> Path:
-    resolved = path.resolve()
-    return resolved if resolved.is_dir() else resolved.parent
 
 
 # [L3] A Triage File's Lines; Empty When It Does Not Exist Yet Or Cannot Be Read
