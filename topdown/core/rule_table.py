@@ -363,6 +363,15 @@ RULE_TABLE: tuple[RuleRow, ...] = (
         scope="same file, leaf functions, exact shape",
         languages=ALL_LANGUAGES,
     ),
+    RuleRow(
+        "CANON-07/edit-narration",
+        "warn",
+        "partial",
+        "Comment that narrates the edit ('now uses', 'changed X to Y', 'added for') instead of "
+        "why the code is this way.",
+        scope="comments that narrate the edit",
+        languages=ALL_LANGUAGES,
+    ),
 )
 
 ROWS_BY_KEY: dict[str, RuleRow] = {row.key: row for row in RULE_TABLE}
