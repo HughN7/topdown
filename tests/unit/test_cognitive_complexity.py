@@ -4,10 +4,27 @@
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 
+from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
-from topdown.core.rules.canon05_flow import measure_function_complexity
+from topdown.core.rules import canon05_complexity
+from topdown.core.rules.canon05_flow import measure_file_functions, measure_function_complexity
+from topdown.core.rules.registry import evaluate_parsed_file
+
+# A method of a class declared inside `outer`: `go` scores 6 (for 1, if 2, if 3); `outer` scores 0.
+LOCAL_METHOD_SOURCE = (
+    "def outer(items, flag):\n"
+    "    class Worker:\n"
+    "        def go(self, rows):\n"
+    "            for row in rows:\n"
+    "                if row:\n"
+    "                    if flag:\n"
+    "                        return 1\n"
+    "            return 0\n"
+    "    return Worker().go(items)\n"
+)
 
 ARM_COUNT = 30
 
@@ -141,6 +158,34 @@ class CognitiveComplexityTests(unittest.TestCase):
     def test_nested_function_is_measured_apart(self) -> None:
         source = "def f(a):\n    def inner(b):\n        if b:\n            pass\n    return a\n"
         self.assertEqual(_measure(source, "m.py"), 0)
+
+    def test_method_of_class_declared_in_a_function_is_measured_on_its_own(self) -> None:
+        parsed = build_parsed_file(LOCAL_METHOD_SOURCE, "m.py", "/repo/m.py")
+        rows = measure_file_functions(parsed)
+        self.assertEqual(sorted((row.name, row.cc) for row in rows), [("go", 6), ("outer", 0)])
+
+    def test_complexity_rule_reports_a_method_of_a_class_declared_in_a_function(self) -> None:
+        parsed = build_parsed_file(LOCAL_METHOD_SOURCE, "m.py", "/repo/m.py")
+        defaults = TopdownConfig()
+        strict = dataclasses.replace(
+            defaults, thresholds=dataclasses.replace(defaults.thresholds, max_complexity=5)
+        )
+        found = evaluate_parsed_file(
+            parsed, strict, block_rules=canon05_complexity.BLOCK_RULES, file_rules=()
+        )
+        self.assertEqual([(entry.line, entry.category) for entry in found], [(3, "complexity")])
+        self.assertIn("'go' has cognitive complexity 6 (max 5)", found[0].message)
+
+    def test_swift_guard_costs_nothing(self) -> None:
+        # Early exits are the preferred style, so `guard` adds no cognitive complexity at all.
+        source = (
+            "func f(a: Int?, b: Int?, c: Int?) -> Int {\n"
+            " guard let x = a else { return 0 }\n"
+            " guard let y = b else { return 1 }\n"
+            " guard let z = c else { return 2 }\n"
+            " return x + y + z\n}\n"
+        )
+        self.assertEqual(_measure(source, "Mod.swift"), 0)
 
 
 if __name__ == "__main__":
