@@ -15,6 +15,7 @@ from topdown.core.report.fieldstats import (
 NESTING = "CANON-05/nesting-depth"
 VAGUE = "LLM-03/vague-name"
 ORDER = "CANON-01/order"
+FN_TARGET = "CANON-01/fn-target"
 
 
 def _records(key: str, verdict: str, count: int) -> list[TriageRecord]:
@@ -149,6 +150,23 @@ class PromoteTests(unittest.TestCase):
         stats = _stats(triage=_triage(VAGUE, tp=30))
         self.assertEqual(_rule(stats, VAGUE).level, "warn")
         self.assertEqual(_rule(stats, VAGUE).recommendation, "promote to block")
+
+
+class TargetRowTests(unittest.TestCase):
+    def test_target_row_is_never_promoted(self) -> None:
+        # fn-target is promotable = False: 30 clean triaged findings still get no promote.
+        stats = _stats(triage=_triage(FN_TARGET, tp=30), levels={FN_TARGET: "warn"})
+        rule = _rule(stats, FN_TARGET)
+        self.assertEqual(rule.triaged, 30)
+        self.assertEqual(rule.recommendation, "")
+
+    def test_target_row_can_still_be_demoted(self) -> None:
+        stats = _stats(triage=_triage(FN_TARGET, tp=15, fp=5), levels={FN_TARGET: "block"})
+        self.assertEqual(_rule(stats, FN_TARGET).recommendation, "demote to warn")
+
+    def test_target_row_can_still_be_cut(self) -> None:
+        stats = _stats(triage=_triage(FN_TARGET, tp=9, meh=11), levels={FN_TARGET: "warn"})
+        self.assertEqual(_rule(stats, FN_TARGET).recommendation, "cut or redesign")
 
 
 class CutTests(unittest.TestCase):

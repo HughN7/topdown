@@ -13,7 +13,7 @@ from typing import NamedTuple, TypedDict
 
 from topdown.core.report.events import EDIT_EVENT
 from topdown.core.report.level_proposal import findings_per_kloc
-from topdown.core.rule_table import default_level
+from topdown.core.rule_table import ROWS_BY_KEY, default_level
 
 PROMOTE_MIN_TRIAGED = 30
 PROMOTE_MAX_FP = 0.10
@@ -139,6 +139,7 @@ def _rule_stats(
             fp_rate=fp_rate,
             meh_rate=meh_rate,
             repeat_rate=repeat_rate,
+            promotable=_row_promotable(key),
         ),
     )
 
@@ -151,12 +152,13 @@ def _recommendation(
     fp_rate: float | None,
     meh_rate: float | None,
     repeat_rate: float | None,
+    promotable: bool,
 ) -> str:
     if level == "off":
         return ""
     if _meets_cut_threshold(triaged, meh_rate):
         return RECOMMEND_CUT
-    if level == "warn" and _meets_promote_threshold(triaged, fp_rate):
+    if level == "warn" and promotable and _meets_promote_threshold(triaged, fp_rate):
         return RECOMMEND_PROMOTE
     if level == "block" and _meets_demote_threshold(triaged, fp_rate, repeat_rate):
         return RECOMMEND_DEMOTE
@@ -252,6 +254,12 @@ def _demoted_keys(levels: Mapping[str, str]) -> tuple[str, ...]:
 def _is_below_default(key: str, level: str) -> bool:
     rank = LEVEL_RANK.get(level)
     return rank is not None and rank < LEVEL_RANK[default_level(key)]
+
+
+# [L3] Row May Be Promoted Unless Its Table Row Says promotable = False (*-target rows never are)
+def _row_promotable(key: str) -> bool:
+    row = ROWS_BY_KEY.get(key)
+    return row is None or row.promotable
 
 
 # [L3] Share Of A Total (None When Nothing Was Counted, So A Zero Denominator Never Divides)
