@@ -234,7 +234,7 @@ class RuleTableLevelTests(unittest.TestCase):
         self.assertEqual(
             partial,
             {
-                "LLM-08/duplicate-leaf": "same file, leaf functions, exact shape",
+                "LLM-08/duplicate-leaf": "same file, leaf functions and methods, exact shape",
                 "LLM-06/dead-private": (
                     "unused private functions in one file; Rust files with `mod x;` skipped"
                 ),
@@ -244,7 +244,7 @@ class RuleTableLevelTests(unittest.TestCase):
                     "callee names from lang_adapters.io_calls; calls only, not attribute reads"
                 ),
                 "LLM-08/duplicate-function": (
-                    "cross-file, top-level functions, exact shape; project calls stay named"
+                    "cross-file, functions and methods, exact shape; project calls stay named"
                 ),
                 "LLM-06/dead-param": (
                     "unread params of one function body; signature-fixed functions exempt"
