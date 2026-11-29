@@ -150,6 +150,37 @@ class CheckJsonGrammarTests(unittest.TestCase):
         )
         self.assertEqual(envelope["grammars"]["python"]["source"], "missing")
 
+    def test_one_missing_grammar_exits_2_and_the_other_language_is_still_reported(self) -> None:
+        # A TypeScript block finding would exit 1 (violations win over parse errors), so this
+        # file carries a warn-level debt marker: exit 2 still shows the missing grammar, and TS
+        # is still checked.
+        ts_source = "// TODO: drop the cast once the decoder lands\nexport const first = 1;\n"
+        ts_wheel = parser_loader.WHEEL_ENTRYPOINTS["typescript"][0]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            Path(tmp, "app.py").write_text(PY_SOURCE, "utf-8")
+            Path(tmp, "web.ts").write_text(ts_source, "utf-8")
+            with (
+                mock.patch(
+                    "topdown.shell.grammar_probe.module_available",
+                    side_effect=lambda name: name == ts_wheel,
+                ),
+                mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
+            ):
+                code, out, _ = _run("check", "--json", "app.py", "web.ts")
+        envelope = json.loads(out)
+        self.assertEqual(code, 2)
+        self.assertTrue(
+            any("app.py" in error and "unavailable" in error for error in envelope["parse_errors"])
+        )
+        self.assertEqual(envelope["grammars"]["python"]["source"], "missing")
+        self.assertEqual(envelope["grammars"]["typescript"]["source"], "wheel")
+        debt = [
+            (row["path"], row["line"], row["rule"], row["level"])
+            for row in envelope["violations"]
+            if row["category"] == "unlinked-todo"
+        ]
+        self.assertEqual(debt, [("web.ts", 1, "LLM-06", "warn")])
+
 
 class HookGrammarTests(unittest.TestCase):
     def setUp(self) -> None:
