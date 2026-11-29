@@ -1,0 +1,172 @@
+"""Every language-keyed role table covers every supported language, or says why it does not.
+
+A role table maps a language name to its per-grammar data. A lookup for a language the table does
+not name returns an empty set, so a gap is silent. Each (table, language) gap must appear below:
+NOT_APPLICABLE when the construct does not exist in that language (with a reason), or
+SUSPECTED_GAPS when it may be a missing exemption or rule. A suspected gap is an open question for
+the user: it is listed, not filled with invented data, and this test keeps it visible.
+"""
+
+from __future__ import annotations
+
+import importlib
+import pkgutil
+import unittest
+from collections.abc import Mapping
+
+import topdown.core.roles as roles_package
+from topdown.core.specs import NAME_TO_SPEC
+
+SUPPORTED_LANGUAGES: frozenset[str] = frozenset(
+    {"python", "typescript", "tsx", "javascript", "rust", "swift", "go", "c", "zig"}
+)
+
+
+def _all_but(language: str, reason: str) -> dict[str, str]:
+    """Entries for a table that only one language fills: every other supported language."""
+    return {name: reason for name in sorted(SUPPORTED_LANGUAGES - {language})}
+
+
+# Table ("module.NAME") -> language -> reason the construct does not exist there.
+NOT_APPLICABLE: dict[str, dict[str, str]] = {
+    "complexity.LABEL_NODES": {
+        "python": "Python has no labelled break or continue",
+        "c": "C break and continue take no label; goto is a JUMP, not a LABELED_JUMP",
+    },
+    "complexity.TRAILING_CLOSURE_HOLDERS": _all_but("swift", "Swift result-builder closures"),
+    "fallbacks.SLEEP_GUARDS": {
+        "go": "no try/catch around an awaited sleep: Go has no await and no catch",
+        "c": "no try/catch around an awaited sleep: C has neither",
+        "zig": "no try/catch around an awaited sleep: Zig has no await and catch is an error union",
+    },
+    "imposed_contracts.CONTRACT_CHECKS": {
+        "c": "no contract form spelled in C; a C callback is proven by CALLBACK_REFERENCE",
+    },
+    "imposed_contracts.UNRESOLVED_CHECKS": _all_but(
+        "swift", "only a Swift framework-prefix guess is unresolved"
+    ),
+    "imposed_signatures.IMPOSING_CONTAINERS": {
+        "python": "a same-file base is handled by CONTRACT_CHECKS, not a conformance container",
+        "javascript": "no implements clause; conformance is not named in the source",
+        "go": "Go interfaces are satisfied implicitly; no container names a supertype",
+        "c": "C has no classes and no conformance",
+        "zig": "Zig has no declared conformance; interfaces are structural",
+    },
+    "imposed_signatures.STDLIB_MANDATED_METHODS": {
+        "javascript": "no type annotations, so escape-bag never reads a mandated signature",
+        "rust": "trait impl members are imposed through IMPOSING_CONTAINERS (impl_item)",
+        "c": "C has no methods",
+        "zig": "Zig has no methods and no mandated interfaces",
+    },
+    "loop_bindings.LOOP_TARGET_FIELDS": {
+        "c": "C has no for-in loop; its index loops are INDEXED_LOOP_NODES",
+    },
+    "nesting.SOLO_TUPLE_NODES": _all_but("swift", "Swift parses `(x)` as a one-element tuple"),
+    "nesting.GNU_ELVIS_NODES": _all_but("c", "GNU C `a ?: b` extension"),
+    "statements.CONDITIONAL_STATEMENT": {
+        "rust": "braces around every body, so no inline conditional body",
+        "swift": "braces around every body, so no inline conditional body",
+        "go": "braces around every body, so no inline conditional body",
+    },
+    "statements.ELSE_BRANCH": {
+        "rust": "braces around every body, so no inline else branch",
+        "swift": "braces around every body, so no inline else branch",
+        "go": "braces around every body, so no inline else branch",
+    },
+    "statements.BLOCK_OPENER": {
+        "python": "Python's suite is not braced",
+        "rust": "no inline conditional body (CONDITIONAL_STATEMENT lists none)",
+        "swift": "no inline conditional body (CONDITIONAL_STATEMENT lists none)",
+        "go": "no inline conditional body (CONDITIONAL_STATEMENT lists none)",
+    },
+    "statements.MACRO_CALL": _all_but("c", "C macro invocation NAME(args) { ... }"),
+    "statements.MACRO_BLOCK": _all_but("c", "C macro invocation block"),
+    "statements.PAYLOAD_CAPTURE": _all_but("zig", "Zig payload capture |v|"),
+    "statements.DECLARATION_STATEMENT": _all_but(
+        "c", "tree-sitter-c splits a decorated declaration into two statements"
+    ),
+    "statements.ATTRIBUTE_MACRO": _all_but("c", "C kernel attribute tokens (__init, __aligned)"),
+    "statements.FORMATTER_OPEN_CALL": _all_but("zig", "zig fmt keeps this call form on one line"),
+    "statements.FUNCTION_BODY": _all_but("c", "tree-sitter-c declaration group on a body opener"),
+    "statements.MACRO_ERROR_OPEN": _all_but("c", "unparsed C macro call text"),
+}
+
+# Table -> language -> the gap and why it looks like a missing rule. Open questions, probed:
+# Rust `extern "C"` and TypeScript same-file overrides were not exempt in a probe (arity fired on
+# an ABI-fixed Rust fn and on a TS override that Python exempts); Python protocol methods were not
+# checked as mandated; Zig `for (xs) |item|` captures have no entry (vague-name stayed silent).
+SUSPECTED_GAPS: dict[str, dict[str, str]] = {
+    "imposed_contracts.CONTRACT_CHECKS": {
+        "rust": '#[no_mangle] / extern "C" fixes the signature like Zig export does',
+        "typescript": "same-file base-class override is exempt in Python only",
+        "tsx": "same-file base-class override is exempt in Python only",
+        "javascript": "same-file base-class override is exempt in Python only",
+    },
+    "imposed_signatures.STDLIB_MANDATED_METHODS": {
+        "python": "protocol dunders (__eq__, __getattr__) are mandated but unlisted",
+    },
+    "loop_bindings.LOOP_TARGET_FIELDS": {
+        "zig": "for (xs) |item| captures bind loop-scoped names but have no entry",
+    },
+}
+
+
+def _language_tables() -> dict[str, Mapping[str, object]]:
+    """Every public role-module constant that is a mapping keyed by at least one language."""
+    tables: dict[str, Mapping[str, object]] = {}
+    for info in pkgutil.iter_modules(roles_package.__path__):
+        module = importlib.import_module(f"{roles_package.__name__}.{info.name}")
+        for name, value in vars(module).items():
+            if name.startswith("_") or not isinstance(value, Mapping):
+                continue
+            if set(value) & SUPPORTED_LANGUAGES:
+                tables[f"{info.name}.{name}"] = value
+    return tables
+
+
+class RoleTableCompletenessTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tables = _language_tables()
+
+    def test_supported_languages_match_the_spec_registry(self) -> None:
+        self.assertEqual(SUPPORTED_LANGUAGES, frozenset(NAME_TO_SPEC))
+
+    def test_discovery_finds_the_known_language_tables(self) -> None:
+        for expected in (
+            "statements.STATEMENT",
+            "nesting.GNU_ELVIS_NODES",
+            "fallbacks.SLEEP_GUARDS",
+        ):
+            self.assertIn(expected, self.tables)
+
+    def test_every_table_key_is_a_supported_language(self) -> None:
+        for name, table in self.tables.items():
+            with self.subTest(table=name):
+                self.assertEqual(set(table) - SUPPORTED_LANGUAGES, set())
+
+    def test_every_missing_language_is_listed_with_a_reason(self) -> None:
+        for name, table in self.tables.items():
+            for language in sorted(SUPPORTED_LANGUAGES - set(table)):
+                with self.subTest(table=name, language=language):
+                    listed = NOT_APPLICABLE.get(name, {}).get(language) or SUSPECTED_GAPS.get(
+                        name, {}
+                    ).get(language)
+                    self.assertTrue(listed, f"{name} has no entry for {language} and no reason")
+
+    def test_listed_gaps_are_real_gaps(self) -> None:
+        for listing in (NOT_APPLICABLE, SUSPECTED_GAPS):
+            for name, by_language in listing.items():
+                self.assertIn(name, self.tables, f"stale table name {name}")
+                for language, reason in by_language.items():
+                    with self.subTest(table=name, language=language):
+                        self.assertIn(language, SUPPORTED_LANGUAGES)
+                        self.assertNotIn(language, self.tables[name])
+                        self.assertTrue(reason.strip(), "a gap needs a reason")
+
+    def test_a_gap_is_not_both_not_applicable_and_suspected(self) -> None:
+        for name, by_language in SUSPECTED_GAPS.items():
+            self.assertFalse(set(by_language) & set(NOT_APPLICABLE.get(name, {})), name)
+
+
+if __name__ == "__main__":
+    unittest.main()
