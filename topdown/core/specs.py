@@ -132,7 +132,7 @@ _RUST = LanguageSpec(
     extensions=(".rs",),
     function_nodes=frozenset({"function_item"}),
     wrapper_nodes=frozenset(),
-    container_nodes=frozenset({"impl_item", "declaration_list", "mod_item"}),
+    container_nodes=frozenset({"impl_item", "trait_item", "declaration_list", "mod_item"}),
     call_nodes=frozenset({"call_expression"}),
     control_nodes=frozenset(
         {

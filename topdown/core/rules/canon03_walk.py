@@ -15,6 +15,7 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.roles.members import REQUIREMENT_NODES, REQUIREMENT_OWNERS
+from topdown.core.rules.canon03_defaults import has_extension_default
 from topdown.core.ts_node import TreeSitterNode
 
 Confidence = Literal["structural", "review-candidate"]
@@ -79,7 +80,7 @@ def scope_waiver_line(
     return None
 
 
-# [L1] The Functions CANON-03 Judges: Block Functions Plus Protocol And Trait Requirement Signatures
+# [L0] The Functions CANON-03 Judges: Block Functions Plus Protocol And Trait Requirement Signatures
 def judged_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     merged = (*block_functions(block), *requirement_functions(block))
     return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
@@ -93,7 +94,7 @@ def block_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
 
 
-# [L2] Requirement Declarations In This File: Swift Protocol Functions, Rust Trait Signatures
+# [L1] Requirement Declarations In This File: Swift Protocol Functions, Rust Trait Signatures
 def requirement_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     node_types = REQUIREMENT_NODES[block.spec.name]
     if not node_types:
@@ -101,6 +102,8 @@ def requirement_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     found: list[FunctionEntry] = []
     for node in iter_nodes(block.root_node):
         if node.type not in node_types or not _inside_owner(node, block.spec.name):
+            continue
+        if has_extension_default(block, node):
             continue
         name_node = node.child_by_field_name("name")
         if name_node is not None:

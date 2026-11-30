@@ -1,6 +1,6 @@
 """R4 property-read exemption: reading a Swift computed property, or calling a tiny zero-argument
 accessor (Swift and Rust), creates no order edge. Normal Swift layout (a computed property above its
-user) is therefore not an order violation. is_accessor is language-neutral; R8 reuses it.
+user) is therefore not an order violation. has_accessor_shape is language-neutral; R8 reuses it.
 
 An accessor returns a value, changes no field of its receiver, and calls only other accessors of
 its type. accessor_keys works that out over one type's call edges, so a short method that changes
@@ -12,17 +12,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock
+from topdown.core.roles.accessor_shape import has_accessor_shape
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.roles.members import (
-    NO_VALUE_RETURN_TYPES,
     PROPERTY_READ_LANGUAGES,
-    declared_return_type,
-    has_mutable_receiver,
-    has_only_receiver_parameters,
-    has_value_return,
     is_computed_property,
     is_ui_element_member,
-    writes_receiver,
 )
 from topdown.core.rules.canon01_size import body_code_lines
 
@@ -66,8 +61,15 @@ def property_read_keys(
 def accessor_keys(
     block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
 ) -> frozenset[FnKey]:
-    shaped = {(entry.name, entry.start_line) for entry in members if is_accessor(block, entry)}
+    shaped = {(entry.name, entry.start_line) for entry in members if is_short_getter(block, entry)}
     return _least_callers_closed(shaped, edges)
+
+
+# [L2] Whether A Member Is Short And Shaped Like An Accessor (Its Calls Are Not Judged Here)
+def is_short_getter(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    return body_code_lines(block, entry) <= ACCESSOR_MAX_CODE_LINES and has_accessor_shape(
+        block, entry
+    )
 
 
 # [L2] The Least Set Of Shaped Keys Whose Every Callee Is Already In The Set (A Cycle Stays Out)
@@ -80,27 +82,6 @@ def _least_callers_closed(shaped: set[FnKey], edges: CallGraph) -> frozenset[FnK
         if not grown:
             return accessors
         accessors |= grown
-
-
-# [L2] Whether A Function Is An Accessor: Receiver-Only Parameters, Short Body, Value, No Writes
-def is_accessor(block: ParsedBlock, entry: FunctionEntry) -> bool:
-    return (
-        has_only_receiver_parameters(block, entry.node)
-        and body_code_lines(block, entry) <= ACCESSOR_MAX_CODE_LINES
-        and _returns_value(block, entry)
-        and not has_mutable_receiver(block, entry.node)
-        and not writes_receiver(block, entry.node)
-    )
-
-
-# [L3] Whether A Function Returns A Value: Computed Property, Non-Void Declared Type, Or A Return
-def _returns_value(block: ParsedBlock, entry: FunctionEntry) -> bool:
-    if is_computed_property(block, entry):
-        return True
-    declared = declared_return_type(entry.node)
-    if declared is not None:
-        return declared not in NO_VALUE_RETURN_TYPES
-    return has_value_return(block, entry.node)
 
 
 # [L2] Whether A Member Is Entered From Outside Its Type: Imposed, Or Unresolved And Never Called

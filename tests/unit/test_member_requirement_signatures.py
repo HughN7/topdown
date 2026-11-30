@@ -37,6 +37,28 @@ WIDE_RUST = (
     "    }\n"
     "}\n"
 )
+DEFAULT_SWIFT = (
+    "protocol Wide {\n"
+    f"    func configure({NINE_PARAMS}, iota: Any)\n"
+    "}\n"
+    "\n"
+    "extension Wide {\n"
+    f"    func configure({NINE_PARAMS}, iota: Any) {{\n"
+    "        _ = alpha\n"
+    "    }\n"
+    "}\n"
+)
+DEFAULT_RUST = (
+    f"trait Wide {{\n    fn configure(&self, {NINE_RUST}, iota: Box<dyn Any>) {{\n    }}\n}}\n"
+)
+DEEP_RUST = (
+    "trait Deep {\n"
+    "    fn go(&self, a: u32) -> u32 {\n"
+    "        if a > 1 { if a > 2 { if a > 3 { if a > 4 { if a > 5 { return a; } } } } }\n"
+    "        0\n"
+    "    }\n"
+    "}\n"
+)
 PLAIN_SWIFT = (
     "struct Plain {\n"
     f"    func configure({NINE_PARAMS}, iota: Any) {{\n"
@@ -72,7 +94,14 @@ class SwiftRequirementTests(unittest.TestCase):
 
     def test_implementation_stays_exempt(self) -> None:
         lines = _implementation_lines(WIDE_SWIFT, "Wide.swift")
-        self.assertNotIn(5, lines)
+        self.assertNotIn(6, lines)
+        self.assertEqual(lines, [2, 2])
+
+    def test_extension_default_of_a_requirement_is_flagged_once(self) -> None:
+        arity = findings(DEFAULT_SWIFT, "Wide.swift", "arity")
+        escape = findings(DEFAULT_SWIFT, "Wide.swift", "escape-bag")
+        self.assertEqual(len(arity), 1)
+        self.assertEqual(len(escape), 1)
 
     def test_same_signature_on_a_plain_struct_is_still_flagged(self) -> None:
         self.assertEqual([line for line, _ in findings(PLAIN_SWIFT, "Plain.swift", "arity")], [2])
@@ -89,7 +118,16 @@ class RustRequirementTests(unittest.TestCase):
 
     def test_trait_implementation_stays_exempt(self) -> None:
         lines = _implementation_lines(WIDE_RUST, "src/wide.rs")
-        self.assertNotIn(7, lines)
+        self.assertNotIn(8, lines)
+        self.assertEqual(lines, [2, 2])
+
+    def test_trait_default_method_is_flagged_once_at_the_trait(self) -> None:
+        self.assertEqual([n for n, _ in findings(DEFAULT_RUST, "src/wide.rs", "arity")], [2])
+        self.assertEqual([n for n, _ in findings(DEFAULT_RUST, "src/wide.rs", "escape-bag")], [2])
+
+    def test_trait_default_method_body_meets_the_other_rules(self) -> None:
+        cats = {v.category for v in check_source(DEEP_RUST, "src/deep.rs")}
+        self.assertIn("nesting-max", cats)
 
 
 if __name__ == "__main__":

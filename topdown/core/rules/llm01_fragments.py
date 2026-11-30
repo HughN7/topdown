@@ -20,6 +20,7 @@ from topdown.core.roles.fragments import DECORATED_WRAPPER, DECORATOR_NODES
 from topdown.core.roles.imposed_contracts import is_contract_imposed
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.roles.members import returns_ui_element
+from topdown.core.rules.canon01_member_graph import is_accessor_member
 from topdown.core.rules.canon01_size import body_code_lines
 from topdown.core.rules.fragment_forwarding import (
     forwarded_call,
@@ -38,7 +39,6 @@ from topdown.core.rules.fragment_tree import (
 )
 from topdown.core.rules.llm05_gaming import check_gaming_names
 from topdown.core.rules.llm06_private import extract_python_all_exports, is_private_function
-from topdown.core.rules.member_exemptions import is_accessor
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
@@ -108,7 +108,7 @@ def _trampoline_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode
 def _single_use_caller(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     if not _is_shape_candidate(block, entry) or _is_imposed(block, entry):
         return None
-    if _is_member(block, entry) and is_accessor(block, entry):
+    if _is_member(block, entry) and is_accessor_member(block, entry):
         return None
     sites = _counted_sites(block, entry)
     if len(sites) != 1 or is_referenced_as_value(block, entry, sites):

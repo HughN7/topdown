@@ -11,7 +11,7 @@ import unittest
 
 from tests.unit._oracle import check_source, parse
 from topdown.core.rules.canon01_order import member_call_edges, order_domains
-from topdown.core.rules.member_exemptions import accessor_keys, is_accessor
+from topdown.core.rules.member_exemptions import accessor_keys, is_short_getter
 
 SWIFT_CHAIN = (
     "final class Pipeline {\n"
@@ -149,37 +149,37 @@ class AccessorShapeTests(unittest.TestCase):
     def test_swift_stage_chain_members_are_not_accessors(self) -> None:
         block, _, members = type_members(SWIFT_CHAIN, "Pipeline.swift")
         for name in ("stageOne", "stageTwo", "stageThree", "stageFour", "stageFive"):
-            self.assertFalse(is_accessor(block, members[name]), name)
+            self.assertFalse(is_short_getter(block, members[name]), name)
 
     def test_rust_stage_chain_members_are_not_accessors(self) -> None:
         block, _, members = type_members(RUST_CHAIN, "src/pipeline.rs")
         for name in ("stage_one", "stage_two", "stage_three", "stage_four", "stage_five"):
-            self.assertFalse(is_accessor(block, members[name]), name)
+            self.assertFalse(is_short_getter(block, members[name]), name)
 
     def test_method_without_return_value_is_not_an_accessor(self) -> None:
         block, _, members = type_members(PY_BOX, "box.py")
-        self.assertFalse(is_accessor(block, members["reset"]))
+        self.assertFalse(is_short_getter(block, members["reset"]))
 
     def test_rust_mut_self_method_is_not_an_accessor(self) -> None:
         block, _, members = type_members(RUST_CALLS_WRITER, "src/bag.rs")
-        self.assertFalse(is_accessor(block, members["grow"]))
+        self.assertFalse(is_short_getter(block, members["grow"]))
 
     def test_python_getter_returning_a_value_is_an_accessor(self) -> None:
         block, _, members = type_members(PY_BOX, "box.py")
-        self.assertTrue(is_accessor(block, members["name"]))
+        self.assertTrue(is_short_getter(block, members["name"]))
 
     def test_python_getter_with_declared_return_is_an_accessor(self) -> None:
         block, _, members = type_members(PY_BOX, "box.py")
-        self.assertTrue(is_accessor(block, members["size"]))
+        self.assertTrue(is_short_getter(block, members["size"]))
 
     def test_rust_real_getters_are_accessors(self) -> None:
         block, _, members = type_members(RUST_GETTERS, "src/bag.rs")
-        self.assertTrue(is_accessor(block, members["len"]))
+        self.assertTrue(is_short_getter(block, members["len"]))
 
     def test_swift_real_computed_properties_are_accessors(self) -> None:
         block, _, members = type_members(SWIFT_GETTERS, "Person.swift")
-        self.assertTrue(is_accessor(block, members["name"]))
-        self.assertTrue(is_accessor(block, members["label"]))
+        self.assertTrue(is_short_getter(block, members["name"]))
+        self.assertTrue(is_short_getter(block, members["label"]))
 
 
 class AccessorGraphTests(unittest.TestCase):
