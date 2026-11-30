@@ -172,12 +172,81 @@ class DeadParamTests(unittest.TestCase):
                     for _line, message in dead_params(f"{head} {{\n    {go}\n}}\n", "m.swift")
                 ]
                 self.assertIn(MESSAGE.format(name="b", fn="go"), found)
-        hash_requirement = "struct S: Hashable {\n    func hash(into hasher: inout Hasher) {}\n}\n"
+        # A non-empty body: an empty `{}` is a stub, which is exempt even when the requirement table is empty.
+        hash_requirement = (
+            "struct S: Hashable {\n    func hash(into hasher: inout Hasher) { print(1) }\n}\n"
+        )
         self.assertEqual(dead_params(hash_requirement, "m.swift"), [])
+
+    def test_swift_stdlib_requirement_matches_full_signature(self) -> None:
+        # Each overload has the requirement's name but not its signature, so its unused parameter is reported.
+        cases = [
+            (
+                "extension S: Hashable {\n    func hash(seed: Int, extra: Int) -> Int { seed }\n}\n",
+                "hash",
+                "extra",
+            ),
+            (
+                "struct S: Hashable {\n    func hash(into hasher: inout Hasher, extra: Int) { hasher.combine(1) }\n}\n",
+                "hash",
+                "extra",
+            ),
+            (
+                "struct S: Encodable {\n    func encode(to encoder: Encoder, junk: Int) throws { print(encoder) }\n}\n",
+                "encode",
+                "junk",
+            ),
+            (
+                "struct S: Decodable {\n    init(from decoder: Decoder, junk: Int) { print(decoder) }\n}\n",
+                "init",
+                "junk",
+            ),
+            (
+                "struct S: Equatable {\n    static func == (lhs: S, rhs: S, extra: Int) -> Bool { print(lhs, rhs); return true }\n}\n",
+                "==",
+                "extra",
+            ),
+        ]
+        for source, fn, name in cases:
+            with self.subTest(fn=fn, name=name):
+                self.assertEqual(
+                    dead_params(source, "m.swift"), [(2, MESSAGE.format(name=name, fn=fn))]
+                )
+
+    def test_swift_stdlib_requirement_with_its_own_signature_stays_exempt(self) -> None:
+        cases = [
+            "struct S: Hashable {\n    func hash(into hasher: inout Hasher) { print(1) }\n}\n",
+            "struct S: Equatable {\n    static func == (lhs: S, rhs: S) -> Bool { print(lhs, rhs); return true }\n}\n",
+            "struct S: Comparable {\n    static func < (lhs: S, rhs: S) -> Bool { print(lhs, rhs); return true }\n}\n",
+            "struct S: Encodable {\n    func encode(to encoder: Encoder) throws { print(1) }\n}\n",
+            "struct S: Decodable {\n    init(from decoder: Decoder) throws { print(1) }\n}\n",
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(dead_params(source, "m.swift"), [])
+
+    def test_swift_stdlib_property_requirement_never_matches_a_method(self) -> None:
+        # A literal-only body is a constant-return stub (exempt), so the body prints before it returns.
+        source = 'struct S: CustomStringConvertible {\n    func description(x: Int) -> String { print(1); return "a" }\n}\n'
+        self.assertEqual(
+            dead_params(source, "m.swift"), [(2, MESSAGE.format(name="x", fn="description"))]
+        )
+
+    def test_swift_raw_value_enum_imposes_nothing(self) -> None:
+        for raw in ("String", "Int", "UInt8", "Double", "Character"):
+            with self.subTest(raw=raw):
+                source = f"enum E: {raw}, CaseIterable {{\n    case a\n    func f(x: Int, y: Int) -> Int {{ x }}\n}}\n"
+                self.assertEqual(
+                    dead_params(source, "m.swift"), [(3, MESSAGE.format(name="y", fn="f"))]
+                )
+
+    def test_swift_raw_value_enum_with_unknown_conformance_stays_exempt(self) -> None:
+        source = "enum E: String, View {\n    func f(x: Int, y: Int) -> Int { x }\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [])
 
     def test_swift_decodable_init_is_keyed_by_its_argument_label(self) -> None:
         source = (
-            "struct S: Decodable {\n    init(from decoder: Decoder) throws {}\n"
+            "struct S: Decodable {\n    init(from decoder: Decoder) throws { print(1) }\n"
             "    init(cards: Int, extra: Int) { print(cards) }\n}\n"
         )
         self.assertEqual(

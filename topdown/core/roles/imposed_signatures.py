@@ -14,13 +14,14 @@ A function-table member (SIGNATURE_FAMILY: at least three sibling functions of o
 its parameter list, names and types alike, and at least one of them is a CALLBACK_REFERENCE) is
 only UNRESOLVED: the reference need not point at the function being excused, so it is a guess.
 
-A conformance imposes only the member names its supertype declares. Matching is by name, so an
-overload of a declared name is also exempt. A well-known Swift standard-library protocol declared
-in no file here (`Sendable`, `Hashable`, ...) declares only the names in SWIFT_STDLIB_REQUIREMENTS,
-so when every out-of-file supertype is one of those, the other members are not imposed. A supertype
-declared in another file cannot be resolved here (nor can a Swift superclass known only by its
-framework prefix): that is a guess, so
-the function is UNRESOLVED, not exempt, and its findings are demoted to warn (P3).
+A conformance imposes only the member names its supertype declares. A supertype declared in this
+file matches by name, so an overload of a declared name is also exempt. A well-known Swift
+standard-library protocol declared in no file here (`Sendable`, `Hashable`, ...) declares only the
+signatures in SWIFT_STDLIB_REQUIREMENTS, matched by full name (`hash(into:)`, not `hash`), so when
+every out-of-file supertype is one of those, the other members are not imposed. An enum's raw type
+(`enum E: String`) is one of those with no requirements. A supertype declared in another file
+cannot be resolved here (nor can a Swift superclass known only by its framework prefix): that is a
+guess, so the function is UNRESOLVED, not exempt, and its findings are demoted to warn (P3).
 
 A name used as a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`) is likewise a
 guess: a registry's callback type is not checked here, so the function is UNRESOLVED and demotes
@@ -128,7 +129,7 @@ def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposi
     names = _names_declared_by(block, references, imposing.supertypes)
     if names is None:
         return Imposition.UNRESOLVED
-    keys = (_member_name(block, fn_node), _initializer_key(block, fn_node))
+    keys = (_member_name(block, fn_node), _full_name(block, fn_node))
     return Imposition.IMPOSED if any(key in names for key in keys) else Imposition.NONE
 
 
@@ -270,23 +271,32 @@ TYPESCRIPT_SUPERTYPES = SupertypeGrammar(
     parent_references=_typescript_parents,
     stdlib_requirements={},
 )
-# Role SWIFT_STDLIB_REQUIREMENTS: the names a well-known Swift standard-library protocol requires,
-# by bare name. A conformance to one of these, declared in no file here, imposes only these names;
-# an initializer requirement is keyed `init(label:)` by its first argument label. Data, not logic.
+# Raw types an enum declares (`enum E: String`): not protocols, so they require nothing. Data.
+SWIFT_RAW_TYPES = frozenset(
+    (
+        "Int Int8 Int16 Int32 Int64 UInt UInt8 UInt16 UInt32 UInt64 "
+        "Float Float16 Float80 Double String Character"
+    ).split()
+)
+# Role SWIFT_STDLIB_REQUIREMENTS: the signatures a well-known Swift standard-library protocol
+# requires, by full Swift name: `hash(into:)`, `encode(to:)`, `init(from:)`, and an operator with
+# `_` per operand (`==(_:_:)`). A property requirement is keyed `var name`, which no method's full
+# name can equal. A conformance to one of these, declared in no file here, imposes only these.
 SWIFT_STDLIB_REQUIREMENTS: dict[str, frozenset[str]] = {
+    **dict.fromkeys(SWIFT_RAW_TYPES, frozenset()),
     "Sendable": frozenset(),
-    "Equatable": frozenset({"=="}),
-    "Hashable": frozenset({"hash", "=="}),
-    "Comparable": frozenset({"<", "<=", ">", ">=", "=="}),
-    "Codable": frozenset({"encode", "init(from:)"}),
-    "Encodable": frozenset({"encode"}),
+    "Equatable": frozenset({"==(_:_:)"}),
+    "Hashable": frozenset({"hash(into:)", "==(_:_:)"}),
+    "Comparable": frozenset({"<(_:_:)", "<=(_:_:)", ">(_:_:)", ">=(_:_:)", "==(_:_:)"}),
+    "Codable": frozenset({"encode(to:)", "init(from:)"}),
+    "Encodable": frozenset({"encode(to:)"}),
     "Decodable": frozenset({"init(from:)"}),
-    "Identifiable": frozenset({"id"}),
-    "CustomStringConvertible": frozenset({"description"}),
-    "CustomDebugStringConvertible": frozenset({"debugDescription"}),
+    "Identifiable": frozenset({"var id"}),
+    "CustomStringConvertible": frozenset({"var description"}),
+    "CustomDebugStringConvertible": frozenset({"var debugDescription"}),
     "Error": frozenset(),
-    "CaseIterable": frozenset({"allCases"}),
-    "RawRepresentable": frozenset({"rawValue", "init(rawValue:)"}),
+    "CaseIterable": frozenset({"var allCases"}),
+    "RawRepresentable": frozenset({"var rawValue", "init(rawValue:)"}),
 }
 SWIFT_SUPERTYPES = SupertypeGrammar(
     declaration_types=frozenset({"protocol_declaration", "class_declaration"}),
@@ -339,6 +349,22 @@ def _names_declared_by(
     return frozenset(names)
 
 
+# [L2] A Member's Swift Full Name: Its Name, Then Each Argument Label And A Colon (`hash(into:)`,
+# `init(from:)`). An Operator Has No Argument Labels, So Each Operand Is `_` (`==(_:_:)`). A
+# Property Has No Parameter List, So Its Full Name Ends In `()` And Never Equals `var name`.
+def _full_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
+    name = _member_name(block, member)
+    if name is None:
+        return None
+    operator = not (name[:1].isalpha() or name.startswith("_"))
+    labels = []
+    for param in parameter_nodes(member):
+        label = param.child_by_field_name("external_name") or param.child_by_field_name("name")
+        labels.append("_" if operator or label is None else node_text(block.source_bytes, label))
+    colons = "".join(f"{label}:" for label in labels)
+    return f"{name}({colons})"
+
+
 # [L3] Name A Member Declares: A Swift Protocol Property Keeps Its Identifier Inside A Pattern
 def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     if member.type == SWIFT_PROTOCOL_PROPERTY:
@@ -347,15 +373,6 @@ def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
         identifier = next((kid for kid in identifiers if kid.type == "simple_identifier"), None)
         return None if identifier is None else node_text(block.source_bytes, identifier)
     return extract_node_name(member, block.source_bytes)
-
-
-# [L3] An Initializer's Key `init(label:)` From Its First Argument Label; Else None
-def _initializer_key(block: ParsedBlock, member: TreeSitterNode) -> str | None:
-    params = parameter_nodes(member) if member.type == "init_declaration" else []
-    if not params:
-        return None
-    label = params[0].child_by_field_name("external_name") or params[0].child_by_field_name("name")
-    return None if label is None else f"init({node_text(block.source_bytes, label)}:)"
 
 
 # [L3] Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)
