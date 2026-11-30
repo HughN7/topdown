@@ -154,9 +154,18 @@ def _is_remote_ref(words: list[str]) -> bool:
     return sub == "update-ref" and any(REMOTE_REFS in word for word in rest)
 
 
-# [L2] `git push` (Any Form)
+# [L2] `git push` (Any Form), `gh repo create --push`, `gh pr merge`
 def _is_push(words: list[str]) -> bool:
-    return _git_call(words)[0] == "push"
+    return _git_call(words)[0] == "push" or _is_gh_remote_move(words)
+
+
+# [L3] `gh repo create ... --push` or `gh pr merge` (Both Can Move The Remote Base)
+def _is_gh_remote_move(words: list[str]) -> bool:
+    programs = [word.rsplit("/", 1)[-1].removesuffix(".exe") for word in words]
+    if "gh" not in programs:
+        return False
+    rest = [word for word in words[programs.index("gh") + 1 :] if not word.startswith("-")]
+    return rest[:2] == ["pr", "merge"] or (rest[:2] == ["repo", "create"] and "--push" in words)
 
 
 # [L2] `git remote add|remove|rm|rename|set-url`

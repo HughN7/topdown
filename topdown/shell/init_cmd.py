@@ -12,6 +12,7 @@ from topdown.core.config import load_config_from_toml
 from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
 from topdown.shell.check_options import CheckOptions
 from topdown.shell.check_run import run_check
+from topdown.shell.git import git_root_of
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import propose_settings
 from topdown.shell.init_scan import (
@@ -40,6 +41,7 @@ from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_di
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
 from topdown.shell.trust import write_trust
+from topdown.shell.trust_ref import trust_point_known
 
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
 CI_BASELINE_NAME = ".topdown-baseline.json"
@@ -51,6 +53,7 @@ TRUST_UNCHANGED_MESSAGE = (
     "Trust point unchanged (topdown.toml was kept); "
     "a human runs `topdown trust` to approve the current state."
 )
+TRUST_KEPT_MESSAGE = "Topdown trust point kept; a human runs `topdown trust` to approve new code."
 
 
 @dataclass(frozen=True)
@@ -123,16 +126,20 @@ def run_init(options: InitOptions) -> int:
 def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
     if code != 0 or options.dry_run:
         return code
-    _record_trust_point(root_dir, toml_written)
+    _record_trust_point(root_dir, toml_written, options.force)
     if not options.baseline:
         return code
     return write_ci_baseline(root_dir)
 
 
-# [L2] Record The Trust Point Only When This Run Wrote topdown.toml; Otherwise Say So On Stderr
-def _record_trust_point(root_dir: Path, toml_written: bool) -> None:
+# [L2] Record The Trust Point Only On A First Setup (Or --force) That Wrote topdown.toml
+def _record_trust_point(root_dir: Path, toml_written: bool, force: bool) -> None:
     if not toml_written:
         print(TRUST_UNCHANGED_MESSAGE, file=sys.stderr)
+        return
+    git_top = git_root_of(root_dir)
+    if not force and git_top is not None and trust_point_known(git_top):
+        print(TRUST_KEPT_MESSAGE, file=sys.stderr)
         return
     record, reason = write_trust(root_dir)
     if record is None:

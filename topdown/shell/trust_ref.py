@@ -56,6 +56,13 @@ def trust_existed(git_top: Path, backup: str | None) -> bool:
     return backup is not None or _in_history(git_top, _TRUST_PATH)
 
 
+# [L1] Whether A Trust Point Exists Or Ever Existed: The File, Any Worktree's Backup Ref, Or History
+def trust_point_known(git_top: Path) -> bool:
+    out, rc = _run_git(git_top, ("for-each-ref", "--format=%(refname)", TRUST_REFS))
+    has_ref = rc == 0 and bool(out and out.strip())
+    return has_ref or (git_top / _TRUST_PATH).is_file() or _in_history(git_top, _TRUST_PATH)
+
+
 # [L1] The Backup Ref Name For This Worktree: First 12 Hex Of Sha1 Over Its Absolute Git Dir
 def trust_ref_for(git_top: Path) -> str:
     out, rc = _run_git(git_top, ("rev-parse", "--path-format=absolute", "--absolute-git-dir"))

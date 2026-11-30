@@ -23,7 +23,7 @@ NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
 DELETED = "trust point missing (it existed before)"
 CONFIG_REMOVED = (
     "topdown.toml was removed (git shows it existed before); "
-    "restore topdown.toml (or run topdown init), then a human runs topdown trust"
+    "restore topdown.toml from git (git checkout -- topdown.toml) or ask a human"
 )
 NO_BACKUP = "trust file has no git backup for this checkout"
 MISMATCH = "does not match its git backup"

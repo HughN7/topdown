@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -126,3 +127,52 @@ class InitEnforcementTests(GitRepoCase):
             (self.root / "topdown.toml").read_text(encoding="utf-8"), "# kept by hand\n"
         )
         self.assertFalse((self.root / TRUST_DIR / TRUST_NAME).exists())
+
+
+class InitNeverMovesTrustTests(GitRepoCase):
+    NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
+
+    def _init(self, *args: str) -> subprocess.CompletedProcess[str]:
+        home = str(self.tmp / "home")
+        return run_cli(
+            "init", *args, "--yes", "--scope", "local", "--agent", "claude", "--home", home,
+            cwd=self.root,
+        )  # fmt: skip
+
+    def test_first_setup_records_trust_and_is_not_blocked(self) -> None:
+        self.write("a.py", "x = 1\n")
+        result = self._init()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Topdown trust point recorded", result.stderr)
+        self.assertIsNotNone(root_trust(self.root))
+        self.assertEqual(self.stop().returncode, 0)
+
+    def test_init_in_a_subfolder_keeps_the_trust_point(self) -> None:
+        self.write("topdown.toml", "require_tier_tags = false\n")
+        self.write("a.py", "x = 1\n")
+        self.commit_all()
+        write_trust(self.root)
+        approved = (self.root / TRUST_DIR / TRUST_NAME).read_bytes()
+        self.write("a.py", self.NESTED)
+        self.commit_all("bad")
+        self.write("sub/b.py", "y = 1\n")
+        result = self._init("sub")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("trust point kept; a human runs `topdown trust`", result.stderr)
+        self.assertEqual((self.root / TRUST_DIR / TRUST_NAME).read_bytes(), approved)
+        self.assertEqual(self.stop().returncode, 2)
+
+    def test_init_after_git_clean_keeps_the_trust_point(self) -> None:
+        self.write("a.py", "x = 1\n")
+        self.commit_all()
+        self.write("topdown.toml", "require_tier_tags = false\n")
+        write_trust(self.root)  # the backup ref exists
+        self.write("a.py", self.NESTED)
+        self.git("add", "a.py")
+        self.git("commit", "-q", "-m", "bad")  # toml and trust file stay untracked
+        self.git("clean", "-fdq")
+        self.assertEqual(self.stop().returncode, 2)
+        result = self._init()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("trust point kept; a human runs `topdown trust`", result.stderr)
+        self.assertEqual(self.stop().returncode, 2)
