@@ -389,3 +389,29 @@ private func legacyPath(id: String) -> String {
 func shelfRows(rows: [String]) -> [String] {
     return rows
 }
+
+func describeOrder(_ order: String?) -> String {
+    if order == nil {
+        return "none"
+    } else {
+        return order ?? ""
+    }
+}
+
+func logOrder(_ id: String, qty: Int) {
+    if qty > 0 {
+        let label = id.count
+        print(label + qty)
+    }
+}
+
+func purgeStaleFile(at url: URL) {
+    do { try FileManager.default.removeItem(at: url) } catch { }
+}
+
+func purgeStaleCache(at url: URL) {
+    do {
+        try FileManager.default.removeItem(at: url)
+    } catch {
+    }
+}

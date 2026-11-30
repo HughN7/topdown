@@ -173,3 +173,27 @@ mod tests {
         }
     }
 }
+
+pub fn describe_order(order: Option<&str>) -> String {
+    if order.is_none() {
+        return String::from("none");
+    } else {
+        return order.unwrap_or("").to_string();
+    }
+}
+
+pub fn log_order(id: &str, qty: u32) -> usize {
+    if qty > 0 {
+        let label = id.trim();
+        return label.len();
+    }
+    0
+}
+
+pub fn wrap_order(id: &str, qty: u32) {
+    if qty > 0 {
+        let label = id.trim();
+        let size = label.len() + 1;
+        drop(size);
+    }
+}

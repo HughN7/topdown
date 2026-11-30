@@ -60,3 +60,18 @@ int tally_lines(int count, int step) {
 int process_order(int x) { int y = x + 1; int z = y * 2; return z + y; }
 
 int audit_order(int x) { int y = x - 1; int z = y * 3; return z - y; }
+
+int describe_order(int qty) {
+    if (qty == 0) {
+        return -1;
+    } else {
+        return qty;
+    }
+}
+
+void log_order(int qty) {
+    if (qty > 0) {
+        int doubled = qty * 2;
+        doubled += 1;
+    }
+}

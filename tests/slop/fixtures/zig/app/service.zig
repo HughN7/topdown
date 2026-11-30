@@ -59,3 +59,19 @@ pub fn outer(x: i32) i32 {
     };
     return Inner.twice(x) + util.roundCents(x);
 }
+
+fn describeOrder(qty: i32) i32 {
+    if (qty == 0) {
+        return -1;
+    } else {
+        return qty;
+    }
+}
+
+fn logOrder(qty: i32) void {
+    if (qty > 0) {
+        var doubled = qty * 2;
+        doubled += 1;
+        _ = doubled;
+    }
+}

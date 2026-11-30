@@ -198,3 +198,30 @@ class Upload:
 
 def summarize(orders):
     return {"count": summarize_part2(orders), "source": "service"}
+
+
+def describe_order(order):
+    if order is None:
+        return "none"
+    else:
+        return str(order)
+
+
+def log_order(order, qty):
+    if qty > 0:
+        label = str(order).strip()
+        return label.upper()
+
+
+def purge_old_file(path):
+    try:
+        path.unlink()
+    except Exception:
+        pass
+
+
+def tidy_conn(conn):
+    try:
+        conn.close()
+    except Exception:
+        pass

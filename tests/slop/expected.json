@@ -88,6 +88,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.py:206",
+        "app/service.py:211"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-05/nested-fn": {
       "sites": [
         "app/handlers.py:204",
@@ -158,6 +166,14 @@
       "sites": [
         "app/handlers.py:120",
         "app/service.py:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/service.py:219",
+        "app/service.py:226"
       ],
       "missed": [],
       "why": ""
@@ -369,6 +385,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.ts:225",
+        "app/service.ts:231"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-05/nested-fn": {
       "sites": [
         "app/handlers.ts:13",
@@ -453,6 +477,14 @@
         "app/service.ts:154"
       ],
       "why": "LLM-02/default-fallback for TypeScript flags a catch handler that returns a lone sentinel (null, undefined, [], {}, false); a '?? literal' default outside a catch is not modelled."
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/service.ts:240",
+        "app/service.ts:246"
+      ],
+      "missed": [],
+      "why": ""
     },
     "LLM-02/empty-catch": {
       "sites": [
@@ -602,13 +634,12 @@
       "sites": [
         "app/service.rs:11",
         "app/util.rs:15",
-        "core/pricing.rs:9"
-      ],
-      "missed": [
+        "core/pricing.rs:9",
         "app/service.rs:77",
         "app/service.rs:82"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "CANON-03/generic-depth": {
       "sites": [
@@ -658,6 +689,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.rs:180",
+        "app/service.rs:194"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-05/nested-fn": {
       "sites": [
         "app/handlers.rs:8",
@@ -678,12 +717,11 @@
       "sites": [
         "app/handlers.rs:56",
         "app/handlers.rs:72",
-        "app/service.rs:42"
-      ],
-      "missed": [
+        "app/service.rs:42",
         "app/service.rs:86"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "CANON-05/recursion": {
       "sites": [
@@ -721,22 +759,20 @@
     "LLM-02/default-fallback": {
       "sites": [
         "app/handlers.rs:151",
-        "core/discounts.rs:8"
-      ],
-      "missed": [
+        "core/discounts.rs:8",
         "app/service.rs:67"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "LLM-02/discarded-error": {
       "sites": [
         "app/util.rs:36",
-        "app/util.rs:37"
-      ],
-      "missed": [
+        "app/util.rs:37",
         "app/service.rs:72"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "LLM-02/panic-unwrap": {
       "sites": [
@@ -874,12 +910,12 @@
       "sites": [
         "app/Service.swift:323",
         "app/Service.swift:327",
-        "app/Service.swift:9"
+        "app/Service.swift:9",
+        "app/Service.swift:117"
       ],
       "missed": [
         "core/Pricing.swift:6",
-        "app/Service.swift:120",
-        "app/Service.swift:117"
+        "app/Service.swift:120"
       ],
       "why": "audit I9; Lane M closes it"
     },
@@ -932,6 +968,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/Service.swift:396",
+        "app/Service.swift:402"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-05/nested-fn": {
       "sites": [
         "app/Service.swift:18",
@@ -959,23 +1003,21 @@
     "CANON-05/nesting-max": {
       "sites": [
         "app/Service.swift:252",
-        "app/Service.swift:36"
-      ],
-      "missed": [
+        "app/Service.swift:36",
         "app/Service.swift:124"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "CANON-05/recursion": {
       "sites": [
         "app/Service.swift:313",
-        "app/Service.swift:318"
-      ],
-      "missed": [
+        "app/Service.swift:318",
         "app/Service.swift:306",
         "app/Service.swift:13"
       ],
-      "why": "direct self-calls are not detected in Swift: only mutual recursion fires today."
+      "missed": [],
+      "why": ""
     },
     "CANON-07/edit-narration": {
       "sites": [
@@ -1010,25 +1052,32 @@
       "missed": [],
       "why": ""
     },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/Service.swift:409",
+        "app/Service.swift:415"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "LLM-02/empty-catch": {
       "sites": [
         "app/Service.swift:63",
         "app/Service.swift:71",
-        "app/Service.swift:86"
-      ],
-      "missed": [
+        "app/Service.swift:86",
         "app/Service.swift:93",
         "app/Service.swift:102"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "LLM-02/panic-unwrap": {
-      "sites": [],
-      "missed": [
+      "sites": [
         "app/Service.swift:107",
         "app/Service.swift:112"
       ],
-      "why": "audit I9; Lane M closes it"
+      "missed": [],
+      "why": ""
     },
     "LLM-02/quiet-fallback": {
       "sites": [
@@ -1204,6 +1253,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.go:114",
+        "app/service.go:120"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-05/nesting-depth": {
       "sites": [
         "app/handlers.go:130",
@@ -1369,6 +1426,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.c:67",
+        "app/service.c:73"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-05/nested-ternary": {
       "sites": [
         "app/service.c:44",
@@ -1519,6 +1584,14 @@
       "sites": [
         "app/handlers.zig:33",
         "app/service.zig:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.zig:66",
+        "app/service.zig:72"
       ],
       "missed": [],
       "why": ""

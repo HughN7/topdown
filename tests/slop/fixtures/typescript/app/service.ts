@@ -218,3 +218,30 @@ export function weightB(values: number[]): number {
   }
   return sum;
 }
+
+export function describeOrder(order: { id: string } | null): string {
+  if (order === null) {
+    return "none";
+  } else {
+    return order.id;
+  }
+}
+
+export function logOrder(order: { id: string; qty: number }): void {
+  if (order.qty > 0) {
+    const label = order.id.trim();
+    console.log(label);
+  }
+}
+
+export function purgeStaleFile(files: { unlink(p: string): void }, path: string): void {
+  try {
+    files.unlink(path);
+  } catch (_error) {}
+}
+
+export function tidyHandle(handle: { close(): void }): void {
+  try {
+    handle.close();
+  } catch {}
+}

@@ -107,3 +107,18 @@ func CheckoutFlags2(lines int) string {
 	}
 	return "open"
 }
+
+func DescribeOrder(id string) string {
+	if id == "" {
+		return "none"
+	} else {
+		return id
+	}
+}
+
+func LogOrder(id string, qty int) {
+	if qty > 0 {
+		total := qty * 2
+		total++
+	}
+}
