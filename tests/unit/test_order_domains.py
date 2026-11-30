@@ -102,6 +102,17 @@ class MethodDomainTests(unittest.TestCase):
         )
         self.assertEqual(len(order_findings(source, "Box.swift")), 1)
 
+    def test_swift_nil_coalescing_and_prefix_callee_create_order_edges(self) -> None:
+        for expression in ("cached ?? format(n)", "-format(n)"):
+            with self.subTest(expression=expression):
+                source = (
+                    "struct Box {\n    func format(_ n: Int) -> Int {\n        return n\n"
+                    "    }\n\n"
+                    "    func title(_ n: Int, cached: Int) -> Int {\n"
+                    f"        return {expression}\n    }}\n}}\n"
+                )
+                self.assertEqual(len(order_findings(source, "Box.swift")), 1)
+
     def test_swift_protocol_extension_exempt(self) -> None:
         source = (
             "struct Box {}\nextension Box: Equatable {\n    func helper() {}\n"

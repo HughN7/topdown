@@ -15,6 +15,7 @@ from topdown.core.models import (
     OverloadSpan,
     Violation,
 )
+from topdown.core.roles.recursion import swift_tail_callee
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -137,6 +138,8 @@ def collect_local_calls(
         callee_node = node.child_by_field_name("function") or (
             node.named_children[0] if node.named_children else None
         )
+        if spec.name == "swift":
+            callee_node = swift_tail_callee(callee_node)
         if callee_node is not None:
             callee_text = source_bytes[callee_node.start_byte : callee_node.end_byte]
             callees.update(keys_by_name.get(callee_text.decode("utf-8", errors="replace"), ()))

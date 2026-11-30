@@ -13,12 +13,12 @@ from topdown.core.config import TopdownConfig
 from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.parameters import parameter_nodes
 from topdown.core.roles.recursion import (
-    BINARY_NODES,
     arithmetic_names,
     compared_names,
     declared_names,
     is_depth_name,
     is_self_call,
+    swift_tail_callee,
 )
 from topdown.core.rules.canon01_layout import mutual_recursion_groups
 from topdown.core.rules.rule_types import BlockRule
@@ -106,10 +106,8 @@ def _body_calls(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterN
 # [L3] Callee Text Of One Call (The `function` Field, Else The First Named Child)
 def _callee_name(language: str, call: TreeSitterNode) -> str:
     callee = call.child_by_field_name("function") or next(iter(call.named_children), None)
-    # tree-sitter-swift puts the call suffix on a whole `a * f` chain; the callee is its tail
-    operators = BINARY_NODES.get(language, frozenset()) | {"prefix_expression"}
-    while callee is not None and language == "swift" and callee.type in operators:
-        callee = callee.named_children[-1] if callee.named_children else None
+    if language == "swift":
+        callee = swift_tail_callee(callee)
     return "" if callee is None else (callee.text or b"").decode("utf-8", errors="replace")
 
 

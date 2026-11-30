@@ -311,3 +311,21 @@ class SwiftOperandRecursionTests(unittest.TestCase):
             "    return 1 + walk(node.next, depth: depth - 1)\n}\n"
         )
         self.assertEqual(recursion_lines(source, "Sources/Tree.swift"), [])
+
+    # [L1] Nil-Coalescing And Prefix Operands Hide No Recursive Call
+    def test_nil_coalescing_and_prefix_recursion_is_flagged(self) -> None:
+        for expression in ("cached ?? total(count)", "-total(count)", "ok && total(count) > 0"):
+            with self.subTest(expression=expression):
+                source = (
+                    "func total(_ count: Int, cached: Int?, ok: Bool) -> Int {\n"
+                    f"    return {expression}\n}}\n"
+                )
+                self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1])
+
+    # [L1] Mutual Recursion Through An Operator Operand Is Found
+    def test_mutual_recursion_through_an_operator_is_flagged(self) -> None:
+        source = (
+            "func first(_ count: Int) -> Int {\n    return count * second(count)\n}\n\n"
+            "func second(_ count: Int) -> Int {\n    return first(count)\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1, 5])

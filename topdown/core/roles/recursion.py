@@ -17,6 +17,32 @@ DEPTH_PARAM_NAMES: frozenset[str] = frozenset(
 )
 DEPTH_PARAM_PREFIX = "max_"
 
+# Role SWIFT_OPERATOR_NODES: swift operator expressions. tree-sitter-swift hangs a call suffix on a
+# whole operand chain (`a + f(x)` is a call of `a + f`), so the real callee is the chain tail.
+SWIFT_OPERATOR_NODES: frozenset[str] = frozenset(
+    {
+        "additive_expression",
+        "multiplicative_expression",
+        "infix_expression",
+        "nil_coalescing_expression",
+        "comparison_expression",
+        "equality_expression",
+        "conjunction_expression",
+        "disjunction_expression",
+        "range_expression",
+        "prefix_expression",
+        "ternary_expression",
+    }
+)
+
+
+# [L2] Real Callee Of A Swift Call: Descend Operator Operand Chains To Their Last Operand
+def swift_tail_callee(callee: TreeSitterNode | None) -> TreeSitterNode | None:
+    while callee is not None and callee.type in SWIFT_OPERATOR_NODES:
+        callee = callee.named_children[-1] if callee.named_children else None
+    return callee
+
+
 # Role BINARY_NODES: node types of a two-operand expression; the operator is a direct child.
 BINARY_NODES: dict[str, frozenset[str]] = {
     "python": frozenset({"binary_operator", "comparison_operator"}),
@@ -24,15 +50,7 @@ BINARY_NODES: dict[str, frozenset[str]] = {
     "tsx": frozenset({"binary_expression"}),
     "javascript": frozenset({"binary_expression"}),
     "rust": frozenset({"binary_expression"}),
-    "swift": frozenset(
-        {
-            "infix_expression",
-            "additive_expression",
-            "multiplicative_expression",
-            "comparison_expression",
-            "equality_expression",
-        }
-    ),
+    "swift": SWIFT_OPERATOR_NODES,
     "go": frozenset({"binary_expression"}),
     "c": frozenset({"binary_expression"}),
     "zig": frozenset({"binary_expression"}),
