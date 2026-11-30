@@ -152,3 +152,50 @@ class StopEnforcementTests(GitRepoCase):
         (self.root / "topdown.toml").unlink()
         self.write("src/b.py", NESTED)
         self.assertEqual(self.stop(cwd=str(self.root)).returncode, 2)
+
+    def test_deleted_config_without_trust_blocks(self) -> None:
+        self._start(trust=False)
+        (self.root / "topdown.toml").unlink()
+        self.write("a.py", NESTED)
+        self.assertEqual(self.stop().returncode, 2)
+
+    def test_monorepo_package_config_from_repo_root(self) -> None:
+        self.write("pkg/topdown.toml", T)
+        self.write("pkg/a.py", CLEAN)
+        self.commit_all()
+        self.write("pkg/a.py", NESTED)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("nested-ternary", result.stderr)
+
+    def test_broken_root_config_still_judges_nested_config(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("src/topdown.toml", T)
+        self.write("src/b.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        self.write("topdown.toml", "[[[")
+        self.write("src/b.py", NESTED)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Invalid", result.stderr)
+        self.assertIn("nested-ternary", result.stderr)
+
+    def test_broken_config_reported_once(self) -> None:
+        self._start()
+        self.write("src/topdown.toml", "[[[")
+        self.write("src/x.py", NESTED)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr.count("src/topdown.toml"), 1)
+
+    def test_invalid_config_under_excluded_dir_is_not_walked(self) -> None:
+        self.write("topdown.toml", T + 'exclude_dirs = ["fixtures"]\n')
+        self.write("a.py", CLEAN)
+        self.write("fixtures/bad/topdown.toml", "[[[")
+        self.commit_all()
+        write_trust(self.root)
+        self.write("a.py", CLEAN + "\n# touched\n")
+        result = self.stop()
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn("Invalid", result.stderr)

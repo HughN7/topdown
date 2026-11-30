@@ -20,7 +20,6 @@ from topdown.shell.git import changed_since_base, git_root_of, memoized_git_root
 from topdown.shell.hook_basis import base_ref_for
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.runner import find_config_path
-from topdown.shell.trust import root_trust
 
 HEADER = "Topdown end-of-turn check:"
 CONFIG_BLOCK = (
@@ -58,18 +57,15 @@ def _check(payload: dict[str, object]) -> int:
     cwd = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
     config_path = find_config_path(cwd)
     git_top = git_root_of(cwd)
-    if config_path is not None:
-        root = config_path.parent
-    elif git_top is not None and root_trust(git_top) is not None:
-        root = git_top  # Why: a deleted config is still approved by the trust copy.
-    else:
-        return EXIT_OK
-    config, config_error = runner.load_effective_config(root, config_path)
-    if config_error is not None:
-        print(CONFIG_BLOCK.format(error=config_error.rstrip()), file=sys.stderr)
-        return EXIT_BLOCK
+    if git_top is None:
+        return _quiet("not a git repository") if config_path is not None else EXIT_OK
+    root = (
+        git_top.resolve()
+    )  # Why: judge from the git root, like the edit hook (every governed file).
+    log_root = config_path.parent if config_path is not None else root
+    config, _ = runner.load_effective_config(log_root, config_path)  # a bad one is reported below
     base = base_ref_for(root)
-    changed, change_error = changed_since_base(root.resolve(), base)
+    changed, change_error = changed_since_base(root, base)
     if changed is None:
         return _quiet(change_error)
     sources = frozenset(
@@ -78,13 +74,13 @@ def _check(payload: dict[str, object]) -> int:
         if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
     )
     if not sources:
-        notes = _log(config, root, _EMPTY, files=0, start=start)
-        return _emit(_Judged(_EMPTY, "", 0), notes, tuple(stop_judge.config_errors(root.resolve())))
-    judgement, reason = stop_judge.judge_changed(root.resolve(), base, sources)
+        notes = _log(config, log_root, _EMPTY, files=0, start=start)
+        return _emit(_Judged(_EMPTY, "", 0), notes, tuple(stop_judge.config_errors(root)))
+    judgement, reason = stop_judge.judge_changed(root, base, sources)
     if judgement is None:
         return _quiet(reason)
     judged = _Judged(judgement.verdict, judgement.trade, judgement.files)
-    notes = _log(config, root, judged.verdict, files=judged.files, start=start)
+    notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
     return _emit(judged, notes, judgement.config_errors)
 
 
