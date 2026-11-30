@@ -168,7 +168,8 @@ def _emit(
     trade = [judged.trade] if judged.trade else []
     pending = pending_lines(judged.pending)
     tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
-    if verdict.blocking or verdict.syntax_blocked or config_errors:
+    incomplete = bool(judged.unchecked) and not report_only  # Why: never a silent pass
+    if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)

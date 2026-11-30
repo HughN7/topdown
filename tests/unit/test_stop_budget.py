@@ -51,6 +51,52 @@ class StopBudgetTests(GitRepoCase):
             self._stop(active=active)
         return seen
 
+    def test_over_budget_first_stop_blocks_and_names_the_count(self) -> None:
+        self._commit_new_files()
+        with mock.patch(BUDGET, 0.0):
+            code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "Topdown: stop check incomplete: 4 file(s) not checked yet; "
+            "they are checked first on the next stop.",
+            err,
+        )
+        self.assertIn("topdown check a.py b.py c.py z.py", err)
+        self.assertNotIn("--changed", err)
+
+    def test_unchecked_block_finding_is_reported_on_the_next_stop(self) -> None:
+        self._commit_new_files({"z.py": NESTED})
+        with mock.patch(BUDGET, 0.0):
+            first, _out, first_err = self._stop()
+        self.assertEqual(first, 2)
+        self.assertNotIn("nested-ternary", first_err)
+        code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn("nested-ternary", err)
+        self.assertNotIn("incomplete", err)
+
+    def test_loop_guard_passes_with_a_notice_naming_how_many_remain(self) -> None:
+        self._commit_new_files()
+        with mock.patch(BUDGET, 0.0):
+            code, out, _err = self._stop(active=True)
+        self.assertEqual(code, 0)
+        message = json.loads(out)["systemMessage"]
+        self.assertIn("4 file(s) not checked", message)
+        self.assertIn("run `topdown check a.py b.py c.py z.py`", message)
+
+    def test_leftovers_are_judged_first_on_the_next_stop(self) -> None:
+        self._commit_new_files()
+        real = stop_judge._over_total
+        calls = iter([False, False, True, True, True, True])
+        with mock.patch.object(stop_judge, "_over_total", lambda _start: next(calls, True)):
+            self.assertEqual(self._stop()[0], 2)
+        self.assertEqual(sorted(stop_judge.load_unjudged(self.root)), ["c.py", "z.py"])
+        self.assertTrue(callable(real))
+        self.write("a.py", CLEAN.replace("f(", "g("))  # an earlier file turns dirty again
+        order = self._judged_order()
+        self.assertEqual(order[0], "a.py")  # this turn's edit leads
+        self.assertEqual(order[1:3], ["c.py", "z.py"])  # then the files left over last time
+
     def test_files_differing_from_head_are_judged_first(self) -> None:
         self._commit_new_files()
         self.write("z.py", CLEAN.replace("f3(", "f9("))

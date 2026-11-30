@@ -97,11 +97,10 @@ class StopDirtyTests(GitRepoCase):
         self.write("a.py", NESTED)
         self.write("b.py", NESTED.replace("f(", "g("))
         with mock.patch("topdown.shell.stop_judge.STOP_TOTAL_BUDGET_S", 0.0):
-            code, out, _err = self._stop()
-        self.assertEqual(code, 0)
-        message = json.loads(out)["systemMessage"]
-        self.assertIn("stop check incomplete: 2 file(s) not checked yet", message)
-        self.assertIn("topdown check a.py b.py", message)
+            code, _out, err = self._stop()
+        self.assertEqual(code, 2)  # a first stop never passes with files unchecked
+        self.assertIn("stop check incomplete: 2 file(s) not checked yet", err)
+        self.assertIn("topdown check a.py b.py", err)
 
     def test_total_budget_keeps_blocks_found_so_far(self) -> None:
         self._start(T, {"a.py": CLEAN, "b.py": CLEAN.replace("f(", "g(")})
