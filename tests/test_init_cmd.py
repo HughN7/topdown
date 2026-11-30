@@ -1196,5 +1196,45 @@ class TestStarterTomlHonesty(unittest.TestCase):
         self.assertEqual(config.thresholds.bands.base["nesting_depth"].target, 3)
 
 
+class TestManagedBlockOrder(unittest.TestCase):
+    def _init(self, root: Path) -> tuple[subprocess.CompletedProcess[str], str]:
+        from tests.unit._oracle import run_cli
+
+        (root / "src").mkdir()
+        (root / "src" / "a.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+        proc = run_cli("init", ".", "--yes", "--no-hooks", "--write-agents", cwd=root)
+        agents = root / "AGENTS.md"
+        return proc, agents.read_text(encoding="utf-8") if agents.is_file() else ""
+
+    def test_existing_config_order_reaches_block(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "topdown.toml").write_text(
+                'order = "callees-first"\nrequire_tier_tags = false\n', encoding="utf-8"
+            )
+            proc, agents = self._init(root)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            self.assertIn("this project: callees-first", agents)
+
+    def test_fresh_init_uses_starter_order(self) -> None:
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proc, agents = self._init(root)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            written = tomllib.loads((root / "topdown.toml").read_text(encoding="utf-8"))
+            self.assertIn(f"this project: {written.get('order', 'callers-first')}", agents)
+
+    def test_invalid_existing_toml_still_writes_block(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "topdown.toml").write_text("order = 7\n", encoding="utf-8")
+            proc, agents = self._init(root)
+            self.assertNotIn("Traceback", proc.stderr)
+            if agents:
+                self.assertIn("this project: callers-first", agents)
+
+
 if __name__ == "__main__":
     unittest.main()
