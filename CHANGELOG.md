@@ -45,6 +45,16 @@
 
 - Eleven corpus bands refrozen for intended rule changes: arity (C, Python), escape-bag (Rust, Swift), nesting depth and max (Rust, Swift), single-use-tiny (Python, Rust), Swift dead-param.
 
+### Post-audit fixes
+
+- Setup health check: Stop blocks an unhealthy setup (missing or unreadable config, deleted trust point, a base it cannot find) with the exact problem line, and `topdown doctor` shows the same verdict.
+- The trust point is backed up in git per worktree. A deleted trust point blocks until a human re-approves it, and `topdown init` never moves an existing trust point.
+- Approve/deny prompt: in Claude Code, a PreToolUse "ask" now stops `topdown trust`, `init --force`, uninstall, removing Topdown state, `git push`, remote and ref changes, `gh repo create --push`, `gh pr merge`, and edits to `.claude/settings*.json` until the human answers. Rerun `topdown setup` on an older install to get it.
+- Stop speed: this turn's files are judged first, verdicts are cached, and one deadline sits under the hook timeout. A check that did not finish blocks instead of passing.
+- Member rules: an accessor is a single value expression that calls no other member and changes nothing. Protocol and trait requirements, and Rust trait default methods, are judged like any other method.
+- Framework closures (Swift concurrency and SwiftUI, GPUI methods on `cx` or `window`) start a fresh nesting count.
+- Agent-facing text never suggests an escape; changing rules or approving code is described as something a human does.
+
 
 ## 0.7.0
 
