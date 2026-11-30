@@ -19,6 +19,11 @@ This repository develops **Topdown** and strictly dogfoods every rule on its own
 - **Pre-Edit Layout:** Inspect existing module structure with `--outline` before adding helpers to avoid `LLM-08` duplicates.
 - **Copy & Casing:** Always use `Topdown` (brand) and `Antigravity` (agent harness).
 
+## Talking With The Maintainer
+
+- Explain everything at "Explain Like I'm a Junior Engineer" level: plain words, a short concrete example (code or before/after) for any rule or trade-off, and jargon defined the first time it appears.
+- Lead with the answer; when a decision is needed, give the options, what each costs, and a recommendation.
+
 ## Delivery Gate (Run Before Declaring Done)
 
 ```bash
