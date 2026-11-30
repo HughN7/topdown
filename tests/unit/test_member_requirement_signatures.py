@@ -100,8 +100,8 @@ class SwiftRequirementTests(unittest.TestCase):
     def test_extension_default_of_a_requirement_is_flagged_once(self) -> None:
         arity = findings(DEFAULT_SWIFT, "Wide.swift", "arity")
         escape = findings(DEFAULT_SWIFT, "Wide.swift", "escape-bag")
-        self.assertEqual(len(arity), 1)
-        self.assertEqual(len(escape), 1)
+        self.assertEqual([line for line, _ in arity], [6])
+        self.assertEqual([line for line, _ in escape], [6])
 
     def test_same_signature_on_a_plain_struct_is_still_flagged(self) -> None:
         self.assertEqual([line for line, _ in findings(PLAIN_SWIFT, "Plain.swift", "arity")], [2])

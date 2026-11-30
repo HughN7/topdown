@@ -6,6 +6,9 @@ without `self.`), no `++`/`--`, and no call of a mutating method such as `.appen
 Swift computed property is judged by its getter alone, so `set { _x = newValue }` and
 `set { self._x = newValue }` read the same. Whether the calls inside reach only other accessors of
 the type is the graph's question (member_exemptions.accessor_keys), not this module's.
+A Swift `&x` (inout) argument counts as a write. Known limit, left to agent and audit review: Rust
+interior-mutability calls (`.replace(`, `.take(`, `.fetch_add(`, `bump(&self.x)`) and a custom
+mutating method on a stored property are not recognised; the deny-list is not grown to chase them.
 """
 
 from __future__ import annotations
@@ -97,6 +100,9 @@ def _statements(entry: FunctionEntry, body: TreeSitterNode | None) -> list[TreeS
         if kid.type == "computed_getter":
             node = kid
     kids = [kid for kid in node.named_children if kid.type not in IGNORED_BODY_NODES]
+    docstring = kids[0].named_children if kids and kids[0].type == "expression_statement" else []
+    if len(docstring) == 1 and docstring[0].type == "string":
+        kids = kids[1:]
     while len(kids) == 1 and kids[0].type == "statements":
         kids = [kid for kid in kids[0].named_children if kid.type not in IGNORED_BODY_NODES]
     return kids
@@ -114,5 +120,7 @@ def _is_read_only(block: ParsedBlock, expression: TreeSitterNode) -> bool:
         current = stack.pop()
         if "assign" in current.type or current.type == "update_expression":
             return False
+        if current.type == "prefix_expression" and current.children[0].text == b"&":
+            return False  # Swift `&x`: an inout argument is a write
         stack.extend(current.children)
     return True

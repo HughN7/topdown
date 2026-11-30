@@ -9,7 +9,7 @@ import unittest
 
 from tests.unit._oracle import check_source, parse
 from topdown.core.rules.canon01_order import order_domains
-from topdown.core.rules.member_exemptions import is_short_getter
+from topdown.core.rules.member_exemptions import is_short_getter, tier_exempt_keys
 
 
 # [L0] A Six-Stage Swift Chain Whose Stages All Share One Body Template
@@ -40,7 +40,7 @@ def rust_chain(stage_body: str) -> str:
 
 # [L0] Categories Of The Default Rule Set's Findings For One Source
 def categories(source: str, path: str) -> set[str]:
-    return {violation.category for violation in check_source(source, path)}
+    return {violation.category for violation in check_source(source, path, None)}
 
 
 class ChainDodgeTests(unittest.TestCase):
@@ -68,6 +68,17 @@ class ChainDodgeTests(unittest.TestCase):
 
 
 class ShapeTests(unittest.TestCase):
+    def test_swift_inout_argument_is_a_write(self) -> None:
+        source = "final class C {\n    var n = 0\n    func f() -> Int { bump(&n) + 1 }\n}\n"
+        self.assertFalse(_shape(source, "C.swift", "f"))
+
+    def test_python_getter_with_a_docstring_is_an_accessor(self) -> None:
+        source = (
+            "class B:\n    def size(self):\n"
+            '        """How many."""\n        return len(self._items)\n'
+        )
+        self.assertTrue(_shape(source, "b.py", "size"))
+
     def test_discardable_result_bump_is_not_an_accessor(self) -> None:
         source = (
             "final class C {\n    var n = 0\n"
@@ -92,8 +103,9 @@ class ShapeTests(unittest.TestCase):
             self.assertTrue(_shape(source, "C.swift", "x"), setter)
 
     def test_swiftui_body_is_exempt_from_tier_tags(self) -> None:
-        source = 'struct V: View {\n    var body: some View {\n        Text("a")\n    }\n}\n'
+        source = 'struct V {\n    var body: some View {\n        Text("a")\n    }\n}\n'
         self.assertNotIn("tier-tag", categories(source, "V.swift"))
+        self.assertTrue(_exempt(source, "V.swift", "body"))
 
     def test_rust_real_getters_are_accessors(self) -> None:
         source = (
@@ -107,12 +119,20 @@ class ShapeTests(unittest.TestCase):
 
     def test_gpui_render_is_not_flagged(self) -> None:
         source = (
-            "struct V;\nimpl Render for V {\n"
+            "struct V;\nimpl V {\n"
             "    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>)"
             " -> impl IntoElement {\n"
             "        div()\n    }\n}\n"
         )
         self.assertNotIn("tier-tag", categories(source, "src/v.rs"))
+        self.assertTrue(_exempt(source, "src/v.rs", "render"))
+
+
+# [L0] Whether The Named Member Of The First Type Is In The Tier-Tag Exempt Keys
+def _exempt(source: str, path: str, name: str) -> bool:
+    block = parse(source, path).blocks[0]
+    keys = tier_exempt_keys(block, block.member_functions, {})
+    return any(key[0] == name for key in keys)
 
 
 # [L0] Whether The Named Member Of The First Type Has The Structural Accessor Shape
