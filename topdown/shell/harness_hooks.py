@@ -14,6 +14,8 @@ ANTIGRAVITY_MATCHER = (
 CLAUDE_MATCHER = "Edit|Write|MultiEdit"
 TOPDOWN_HOOK_COMMAND = "topdown hook"
 TOPDOWN_STOP_COMMAND = "topdown hook --event stop"
+TOPDOWN_PRE_TOOL_COMMAND = "topdown hook --pre-tool"
+PRE_TOOL_MATCHER = "Bash"
 LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
 
 
@@ -25,11 +27,14 @@ def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
     hooks_map: JsonMap = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
     post_raw = hooks_map.get("PostToolUse")
     stop_raw = hooks_map.get("Stop")
+    pre_raw = hooks_map.get("PreToolUse")
     post_list = list(post_raw) if isinstance(post_raw, list) else []
     stop_list = list(stop_raw) if isinstance(stop_raw, list) else []
+    pre_list = list(pre_raw) if isinstance(pre_raw, list) else []
     if uninstall:
         _set_or_drop(hooks_map, "PostToolUse", uninstall_claude_post_tool_use(post_list))
         _set_or_drop(hooks_map, "Stop", uninstall_claude_post_tool_use(stop_list))
+        _set_or_drop(hooks_map, "PreToolUse", uninstall_claude_post_tool_use(pre_list))
         if hooks_map:
             updated["hooks"] = hooks_map
         else:
@@ -37,6 +42,7 @@ def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
         return updated
     hooks_map["PostToolUse"] = install_claude_post_tool_use(post_list)
     hooks_map["Stop"] = install_claude_stop(stop_list)
+    hooks_map["PreToolUse"] = install_claude_pre_tool(pre_list)
     updated["hooks"] = hooks_map
     return updated
 
@@ -64,6 +70,14 @@ def install_claude_stop(stop_list: list[object]) -> list[object]:
         "command": TOPDOWN_STOP_COMMAND,
     }
     return [*cleaned, {"hooks": [stop_cmd]}]
+
+
+# [L1]
+def install_claude_pre_tool(pre_list: list[object]) -> list[object]:
+    """Insert Topdown's Bash `PreToolUse` guard once, leaving other PreToolUse hooks alone."""
+    cleaned = uninstall_claude_post_tool_use(pre_list)
+    guard: JsonMap = {"type": "command", "command": TOPDOWN_PRE_TOOL_COMMAND}
+    return [*cleaned, {"matcher": PRE_TOOL_MATCHER, "hooks": [guard]}]
 
 
 # [L3]
@@ -187,9 +201,13 @@ def validate_parsed_json_shape(agent: str, target_path: Path, parsed: object) ->
 def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> str | None:
     """Per-agent check of the nested `hooks` object's container types."""
     if agent == "claude":
-        return validate_claude_post_tool_use(
-            target_path, hooks_obj.get("PostToolUse")
-        ) or validate_claude_post_tool_use(target_path, hooks_obj.get("Stop"), event="Stop")
+        return (
+            validate_claude_post_tool_use(target_path, hooks_obj.get("PostToolUse"))
+            or validate_claude_post_tool_use(target_path, hooks_obj.get("Stop"), event="Stop")
+            or validate_claude_post_tool_use(
+                target_path, hooks_obj.get("PreToolUse"), event="PreToolUse"
+            )
+        )
     after_edit = hooks_obj.get("afterFileEdit")
     if agent == "cursor" and after_edit is not None and not isinstance(after_edit, list):
         return f"Invalid 'hooks.afterFileEdit' array in {target_path}."

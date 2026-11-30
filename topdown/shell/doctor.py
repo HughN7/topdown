@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+from itertools import chain
 from pathlib import Path
 from typing import NamedTuple
 
@@ -20,6 +21,7 @@ from topdown.core.ir.parser_loader import (
     prefetch_pack_grammar,
 )
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
+from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
 from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 from topdown.shell.runner import find_config_path
 
@@ -42,6 +44,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         check_tree_sitter(),
         *check_grammars(),
         check_path(),
+        check_pre_tool_hook(),
         check_config(config_path or find_config_path(Path.cwd())),
     ]
     return _emit(checks, as_json)
@@ -148,6 +151,36 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     if lang in WHEEL_ENTRYPOINTS:
         return "fail", f"{head}; run: {REINSTALL_COMMAND}"
     return "fail", f"{head}; check network or run `topdown doctor --prefetch` online"
+
+
+# [L2] The PreToolUse Guard That Makes Claude Code Ask A Human Before Trust Changes
+def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Check:
+    places = [(cwd or Path.cwd()) / ".claude", (home or Path.home()) / ".claude"]
+    if any(
+        TOPDOWN_PRE_TOOL_COMMAND in _pre_tool_commands(place / "settings.json") for place in places
+    ):
+        return Check("pre-tool hook", "ok", "Claude Code asks a human before `topdown trust`")
+    return Check(
+        "pre-tool hook",
+        "warn",
+        "not installed; run `topdown setup` so a human approves `topdown trust` and config moves",
+    )
+
+
+# [L3] The Commands Under `hooks.PreToolUse` In A Settings File (Empty When Unreadable)
+def _pre_tool_commands(settings_path: Path) -> list[object]:
+    try:
+        hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks")
+    except (OSError, ValueError, AttributeError):
+        return []
+    entries = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+    groups = (
+        [entry.get("hooks") for entry in entries if isinstance(entry, dict)]
+        if isinstance(entries, list)
+        else []
+    )
+    hook_objects = chain.from_iterable(group for group in groups if isinstance(group, list))
+    return [hook.get("command") for hook in hook_objects if isinstance(hook, dict)]
 
 
 # [L3] `topdown` Binary Visibility (Hooks Invoke It By Name)
