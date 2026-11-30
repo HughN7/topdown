@@ -298,13 +298,13 @@ class ClosureDepthTests(unittest.TestCase):
             "func run(rows: [[[[[[Int]]]]]]) {\n"
             "    rows.forEach { a in\n        a.forEach { b in\n            b.forEach { c in\n"
             "                c.forEach { d in\n                    d.forEach { e in\n"
-            "                        e.forEach { f in\n                            if f > 0 { print(f) }\n"
+            "                        e.forEach { f in\n                            print(f)\n"
             "                        }\n                    }\n                }\n"
             "            }\n        }\n    }\n}\n"
         )
         found = run(source, "Sources/App/Walk.swift")
         self.assertEqual(nesting(found), [("nesting-max", "block")])
-        self.assertIn("nesting depth 7", found[0].message)
+        self.assertIn("nesting depth 5", found[0].message)
 
     def test_rust_closures_count(self) -> None:
         source = (
@@ -371,7 +371,7 @@ class ClosureDepthTests(unittest.TestCase):
             "            total += row.iter().filter(|c| c.iter().any(|x| *x > 0)).count();\n"
             "        }\n    }\n}"
         )
-        self.assertEqual(nesting(run(source, "src/f.rs")), [])
+        self.assertEqual(nesting(run(source, "src/f.rs")), [("nesting-depth", "warn")])
 
     def test_gpui_div_helper_closures_stay_flat(self) -> None:
         source = (

@@ -64,14 +64,16 @@ def is_else_if(node: TreeSitterNode) -> bool:
     )
 
 
-# [L3] True When A Closure Body Holds A Control Node, Directly Or Through Nested Closures (Leaf
-# Closures And Closures Wrapping Only Leaf Closures, Such As `xs.filter { $0.ok }`, Add No Level)
+# [L3] True When A Closure Body Holds A Control Node Or Another Closure (A One-Expression Leaf
+# Closure such as `xs.filter { $0.ok }` adds no level)
 def _holds_nesting(closure: TreeSitterNode, spec: LanguageSpec) -> bool:
     stack = list(closure.named_children)
     while stack:
         node = stack.pop()
         if node.type in spec.function_nodes:
             continue
+        if is_depth_closure(node, spec.name):
+            return True
         if node.type in spec.control_nodes:
             return True
         stack.extend(node.named_children)
