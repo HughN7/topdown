@@ -1,4 +1,4 @@
-"""Harness part: the taste-rule set, the ceiling and floor files, and limits proposed from rates."""
+"""Harness part: taste rules, the ceiling and drift-floor files, and limits proposed from rates."""
 
 from __future__ import annotations
 
@@ -17,10 +17,23 @@ TASTE_RULES = frozenset(
         "CANON-01/fn-target",
         "CANON-01/type-target",
         "CANON-01/file-target",
+        "CANON-01/call-depth",
+        "CANON-01/tier-tag",
     }
 )
+PHASE3_RULES: tuple[str, ...] = (
+    "CANON-05/recursion",
+    "CANON-05/complex-comprehension",
+    "CANON-07/edit-narration",
+    "LLM-06/dead-param",
+    "LLM-01/trampoline",
+    "LLM-01/single-use-tiny",
+    "CANON-02/io-call",
+    "LLM-02/quiet-fallback",
+    "LLM-08/duplicate-function",
+)
 CEILING_HEADROOM = 1.1  # a proposed ceiling sits this far above the tuning rate
-FLOOR_SHARE = 0.5  # a proposed recall floor is this share of the tuning rate
+FLOOR_SHARE = 0.5  # a proposed drift floor is this share of the tuning rate
 MIN_CEILING = 0.1
 MIN_FLOOR = 0.01
 
@@ -41,8 +54,8 @@ def over_ceiling(
     return breaches
 
 
-# [L2] Rules Whose Measured Rate Fell Below Their Recall Floor; A Rule Absent From Measure Is 0
-def under_floor(
+# [L2] Rules Whose Measured Rate Fell Below Their Drift Floor; A Rule Absent From Measure Is 0
+def under_drift_floor(
     measured: dict[str, dict[str, float]],
     floors: dict[str, dict[str, float]],
     taste: frozenset[str],
@@ -51,7 +64,7 @@ def under_floor(
     # A floor for a language not measured in this run (pin removed) has nothing to check
     for language, rates in sorted(measured.items()):
         breaches.extend(
-            f"{language} {rule_key}: {rates.get(rule_key, 0.0):.2f} < floor {floor:.2f}"
+            f"{language} {rule_key}: {rates.get(rule_key, 0.0):.2f} < drift floor {floor:.2f}"
             for rule_key, floor in sorted(floors.get(language, {}).items())
             if rule_key not in taste and rates.get(rule_key, 0.0) < floor
         )
@@ -63,9 +76,9 @@ def load_ceilings(path: Path) -> dict[str, dict[str, float]]:
     return validate_ceilings(json.loads(path.read_text(encoding="utf-8")))
 
 
-# [L1] Per-Language Recall Floors From floors.json; A Missing Entry Means No Floor
-def load_floors(path: Path) -> dict[str, dict[str, float]]:
-    return validate_ceilings(json.loads(path.read_text(encoding="utf-8")), "floors.json")
+# [L1] Per-Language Drift Floors From drift_floors.json; A Missing Entry Means No Floor
+def load_drift_floors(path: Path) -> dict[str, dict[str, float]]:
+    return validate_ceilings(json.loads(path.read_text(encoding="utf-8")), "drift_floors.json")
 
 
 # [L2] Check A Rate File Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
@@ -90,7 +103,7 @@ def propose_ceiling(rate: float) -> float:
     return max(MIN_CEILING, math.ceil(round(rate * CEILING_HEADROOM * 10, 6)) / 10)
 
 
-# [L1] Proposed Recall Floor For A Measured Rate: Its Share Rounded Down To 0.01; None Below 0.01
+# [L1] Proposed Drift Floor For A Measured Rate: Its Share Rounded Down To 0.01; None Below 0.01
 def propose_floor(rate: float) -> float | None:
     floor = math.floor(round(rate * FLOOR_SHARE * 100, 6)) / 100
     return floor if floor >= MIN_FLOOR else None
@@ -123,14 +136,23 @@ def _set_limit(
         merged[language].pop(key, None)
 
 
-# [L2] Rule Keys To Propose Limits For: The `--keys` List When Given, Else Every Key In Either File
+# [L2] Rule Keys To Propose Limits For: `--keys` Or Every Key In Either File, Never Taste Rules
 def limit_keys(
     text: str | None,
     ceilings: Mapping[str, Mapping[str, float]],
     floors: Mapping[str, Mapping[str, float]],
 ) -> list[str]:
-    if text is not None:
-        return [key.strip() for key in text.split(",") if key.strip()]
+    if text is None:
+        keys = _keys_in_files(ceilings, floors)
+    else:
+        keys = [key.strip() for key in text.split(",") if key.strip()]
+    return [key for key in keys if key not in TASTE_RULES]
+
+
+# [L3] Every Rule Key Named In Either Limits Table, Sorted
+def _keys_in_files(
+    ceilings: Mapping[str, Mapping[str, float]], floors: Mapping[str, Mapping[str, float]]
+) -> list[str]:
     names: set[str] = set()
     for table in (ceilings, floors):
         for entries in table.values():

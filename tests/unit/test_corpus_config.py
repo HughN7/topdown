@@ -124,7 +124,7 @@ class CompareLockedTests(unittest.TestCase):
                 mock.patch.object(
                     corpus, "load_ceilings", return_value={"rust": {"CANON-03/arity": 2.0}}
                 ),
-                mock.patch.object(corpus, "load_floors", return_value={}),
+                mock.patch.object(corpus, "load_drift_floors", return_value={}),
                 contextlib.redirect_stdout(io.StringIO()),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
