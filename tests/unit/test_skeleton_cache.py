@@ -1,0 +1,85 @@
+"""Skeleton cache: blob or content keys, never stale, never failing."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest import mock
+
+from tests.unit._gitrepo import GitRepoCase
+from tests.unit.test_skeleton_index import CLEAN, DUP_a
+from topdown.core.hook_config import Deadline
+from topdown.shell.skeleton_cache import CACHE_PATH, file_keys, skeleton_index
+
+CHANGED = "def other(x):\n    return x + 1\n"
+
+
+class SkeletonCacheTests(GitRepoCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.a = self.write("a.py", DUP_a)
+        self.b = self.write("b.py", CLEAN)
+        self.commit_all()
+
+    def cache_file(self) -> Path:
+        return self.root.joinpath(*CACHE_PATH)
+
+    def index(self, deadline: Deadline | None = None):
+        return skeleton_index(self.root, self.root, [self.a, self.b], deadline=deadline)
+
+    def test_cold_then_warm(self) -> None:
+        cold = self.index()
+        self.assertEqual((cold.misses, cold.hits, cold.complete), (2, 0, True))
+        self.assertEqual(cold.rows["a.py"][0].name, "first_fn")
+        warm = self.index()
+        self.assertEqual((warm.hits, warm.misses), (2, 0))
+        self.assertEqual(warm.rows, cold.rows)
+
+    def test_changed_content_misses(self) -> None:
+        self.index()
+        self.write("b.py", CHANGED)
+        self.commit_all("edit")
+        again = self.index()
+        self.assertEqual((again.hits, again.misses), (1, 1))
+
+    def test_uncommitted_edit_is_rehashed(self) -> None:
+        self.index()
+        self.write("a.py", CHANGED)
+        again = self.index()
+        self.assertEqual((again.hits, again.misses), (1, 1))
+        self.assertEqual(again.rows["a.py"], ())
+
+    def test_untracked_uses_content_hash(self) -> None:
+        untracked = self.write("u.py", CLEAN)
+        self.assertTrue(file_keys(self.root, [untracked])[untracked].startswith("sha256:"))
+        self.assertTrue(file_keys(self.root, [self.a])[self.a].startswith("blob:"))
+
+    def test_corrupt_cache_recomputes(self) -> None:
+        self.index()
+        self.cache_file().write_text("{not json", encoding="utf-8")
+        self.assertEqual(self.index().misses, 2)
+        json.loads(self.cache_file().read_text(encoding="utf-8"))
+
+    def test_version_mismatch_drops_entries(self) -> None:
+        self.index()
+        data = json.loads(self.cache_file().read_text(encoding="utf-8"))
+        data["version"] = "0.0.0"
+        self.cache_file().write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.index().misses, 2)
+
+    def test_format_mismatch_drops_entries(self) -> None:
+        self.index()
+        data = json.loads(self.cache_file().read_text(encoding="utf-8"))
+        data["format"] = 0
+        self.cache_file().write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.index().misses, 2)
+
+    def test_unwritable_cache_never_fails(self) -> None:
+        with mock.patch("topdown.shell.skeleton_cache.os.replace", side_effect=OSError("denied")):
+            result = self.index()
+        self.assertEqual(result.rows["a.py"][0].name, "first_fn")
+
+    def test_deadline_stops_early(self) -> None:
+        with mock.patch("topdown.shell.skeleton_cache.monotonic", return_value=1.0):
+            result = self.index(Deadline(0.0, 0.0))
+        self.assertIs(result.complete, False)
