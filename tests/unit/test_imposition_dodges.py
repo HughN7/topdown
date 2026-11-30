@@ -208,12 +208,12 @@ SWIFT_WIDE = (
 class UnresolvedSupertypeTests(unittest.TestCase):
     def test_out_of_file_conformance_warns_instead_of_silencing(self) -> None:
         method = f"    func build({SWIFT_WIDE}) -> Int {{ return alpha }}\n"
-        found = arity_of("extension Foo: Equatable {\n" + method + "}\n", "Foo.swift")
+        found = arity_of("extension Foo: Renderable {\n" + method + "}\n", "Foo.swift")
         self.assertEqual(warning_lines(found), [2])
         self.assertEqual(blocking_lines(found), [])
 
     def test_out_of_file_conformance_escape_bag_warns(self) -> None:
-        source = "extension Foo: Equatable {\n    func build(payload: [String: Any]) {}\n}\n"
+        source = "extension Foo: Renderable {\n    func build(payload: [String: Any]) {}\n}\n"
         found = escape_of(source, "Foo.swift")
         self.assertEqual(warning_lines(found), [2])
         self.assertEqual(blocking_lines(found), [])

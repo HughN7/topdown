@@ -14,8 +14,11 @@ its parameter list, names and types alike, and at least one of them is a CALLBAC
 only UNRESOLVED: the reference need not point at the function being excused, so it is a guess.
 
 A conformance imposes only the member names its supertype declares. Matching is by name, so an
-overload of a declared name is also exempt. A supertype declared in another file cannot be
-resolved here (nor can a Swift superclass known only by its framework prefix): that is a guess, so
+overload of a declared name is also exempt. A well-known Swift standard-library protocol declared
+in no file here (`Sendable`, `Hashable`, ...) declares only the names in SWIFT_STDLIB_REQUIREMENTS,
+so when every out-of-file supertype is one of those, the other members are not imposed. A supertype
+declared in another file cannot be resolved here (nor can a Swift superclass known only by its
+framework prefix): that is a guess, so
 the function is UNRESOLVED, not exempt, and its findings are demoted to warn (P3).
 
 A name used as a value in its own file (CALLBACK_REFERENCE, see `callbacks.py`) is likewise a
@@ -30,7 +33,7 @@ interface mandates (Go `As(any) bool`, TypeScript `toJSON`, Python protocol dund
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
 from topdown.core.ir.nodes import node_text
@@ -63,11 +66,16 @@ FamilyIndex = dict[tuple[tuple[object, ...], tuple[str, ...]], tuple[int, bool]]
 
 
 class SupertypeGrammar(NamedTuple):
-    """Where one grammar declares supertypes in a file, and which body members name a member."""
+    """Where one grammar declares supertypes in a file, and which body members name a member.
+
+    `stdlib_requirements`: the names each well-known standard-library supertype requires, used for a
+    supertype this file does not declare (empty for a grammar with none).
+    """
 
     declaration_types: frozenset[str]
     member_types: frozenset[str]
     parent_references: Callable[[TreeSitterNode], list[TreeSitterNode]]
+    stdlib_requirements: Mapping[str, frozenset[str]]
 
 
 class ImposingContainer(NamedTuple):
@@ -119,7 +127,8 @@ def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposi
     names = _names_declared_by(block, references, imposing.supertypes)
     if names is None:
         return Imposition.UNRESOLVED
-    return Imposition.IMPOSED if _member_name(block, fn_node) in names else Imposition.NONE
+    keys = (_member_name(block, fn_node), _initializer_key(block, fn_node))
+    return Imposition.IMPOSED if any(key in names for key in keys) else Imposition.NONE
 
 
 # [L0] Whether A Method's Name Is One A Standard Library Interface Mandates (Escape-Bag Exemption)
@@ -258,7 +267,26 @@ TYPESCRIPT_SUPERTYPES = SupertypeGrammar(
     declaration_types=frozenset({"interface_declaration"}),
     member_types=frozenset({"method_signature", "property_signature"}),
     parent_references=_typescript_parents,
+    stdlib_requirements={},
 )
+# Role SWIFT_STDLIB_REQUIREMENTS: the names a well-known Swift standard-library protocol requires,
+# by bare name. A conformance to one of these, declared in no file here, imposes only these names;
+# an initializer requirement is keyed `init(label:)` by its first argument label. Data, not logic.
+SWIFT_STDLIB_REQUIREMENTS: dict[str, frozenset[str]] = {
+    "Sendable": frozenset(),
+    "Equatable": frozenset({"=="}),
+    "Hashable": frozenset({"hash", "=="}),
+    "Comparable": frozenset({"<", "<=", ">", ">=", "=="}),
+    "Codable": frozenset({"encode", "init(from:)"}),
+    "Encodable": frozenset({"encode"}),
+    "Decodable": frozenset({"init(from:)"}),
+    "Identifiable": frozenset({"id"}),
+    "CustomStringConvertible": frozenset({"description"}),
+    "CustomDebugStringConvertible": frozenset({"debugDescription"}),
+    "Error": frozenset(),
+    "CaseIterable": frozenset({"allCases"}),
+    "RawRepresentable": frozenset({"rawValue", "init(rawValue:)"}),
+}
 SWIFT_SUPERTYPES = SupertypeGrammar(
     declaration_types=frozenset({"protocol_declaration", "class_declaration"}),
     member_types=frozenset(
@@ -270,6 +298,7 @@ SWIFT_SUPERTYPES = SupertypeGrammar(
         }
     ),
     parent_references=_inheritance_specifiers,
+    stdlib_requirements=SWIFT_STDLIB_REQUIREMENTS,
 )
 
 
@@ -289,6 +318,9 @@ def _names_declared_by(
         if name in seen:
             continue
         seen.add(name)
+        if name not in declarations and name in grammar.stdlib_requirements:
+            names.update(grammar.stdlib_requirements[name])
+            continue
         found = declarations.get(name)
         if not found:
             return None
@@ -314,6 +346,15 @@ def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
         identifier = next((kid for kid in identifiers if kid.type == "simple_identifier"), None)
         return None if identifier is None else node_text(block.source_bytes, identifier)
     return extract_node_name(member, block.source_bytes)
+
+
+# [L3] An Initializer's Key `init(label:)` From Its First Argument Label; Else None
+def _initializer_key(block: ParsedBlock, member: TreeSitterNode) -> str | None:
+    params = parameter_nodes(member) if member.type == "init_declaration" else []
+    if not params:
+        return None
+    label = params[0].child_by_field_name("external_name") or params[0].child_by_field_name("name")
+    return None if label is None else f"init({node_text(block.source_bytes, label)}:)"
 
 
 # [L3] Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)

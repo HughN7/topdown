@@ -146,6 +146,33 @@ class DeadParamTests(unittest.TestCase):
         )
         self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [2, 6])
 
+    def test_swift_stdlib_marker_protocol_imposes_only_its_requirements(self) -> None:
+        go = "func go(a: Int, b: Int) -> Int { a }"
+        for head in ("struct S: Sendable", "struct S: Hashable"):
+            with self.subTest(head=head):
+                found = [
+                    message
+                    for _line, message in dead_params(f"{head} {{\n    {go}\n}}\n", "m.swift")
+                ]
+                self.assertIn(MESSAGE.format(name="b", fn="go"), found)
+        hash_requirement = "struct S: Hashable {\n    func hash(into hasher: inout Hasher) {}\n}\n"
+        self.assertEqual(dead_params(hash_requirement, "m.swift"), [])
+
+    def test_swift_decodable_init_is_keyed_by_its_argument_label(self) -> None:
+        source = (
+            "struct S: Decodable {\n    init(from decoder: Decoder) throws {}\n"
+            "    init(cards: Int, extra: Int) { print(cards) }\n}\n"
+        )
+        self.assertEqual(
+            dead_params(source, "m.swift"), [(3, MESSAGE.format(name="extra", fn="init"))]
+        )
+
+    def test_swift_other_out_of_file_conformance_stays_exempt(self) -> None:
+        go = "func go(a: Int, b: Int) -> Int { a }"
+        for head in ("struct V: View, Sendable", "class C: NSObject"):
+            with self.subTest(head=head):
+                self.assertEqual(dead_params(f"{head} {{\n    {go}\n}}\n", "m.swift"), [])
+
     def test_dead_param_row_demotes_review_candidates(self) -> None:
         self.assertTrue(ROWS_BY_KEY["LLM-06/dead-param"].demote_review_candidates)
 
