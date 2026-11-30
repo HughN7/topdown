@@ -33,6 +33,7 @@ def prefetched_blobs(git_root: Path, ref: str | None, rel_paths: Sequence[str]) 
 
 # [L1] `{path: text at ref}` For Every Path Present At The Ref ({} On Any Git Failure)
 def _batch_read(git_root: Path, ref: str, rel_paths: Sequence[str]) -> dict[str, str]:
+    rel_paths = [rel for rel in rel_paths if "\n" not in rel and "\r" not in rel]
     request = "".join(f"{ref}:{rel}\n" for rel in rel_paths).encode("utf-8")
     try:
         proc = subprocess.run(
@@ -48,19 +49,22 @@ def _batch_read(git_root: Path, ref: str, rel_paths: Sequence[str]) -> dict[str,
     return _parse_batch(proc.stdout, rel_paths) if proc.returncode == 0 else {}
 
 
-# [L2] The Batch Reply Read In Request Order: `<oid> blob <size>\n<bytes>\n` Or `<spec> missing\n`
+# [L2] The Batch Reply Read In Request Order; Only `blob` Replies Are Kept, Any Odd Header Aborts
 def _parse_batch(data: bytes, rel_paths: Sequence[str]) -> dict[str, str]:
     found: dict[str, str] = {}
     position = 0
     for rel in rel_paths:
         end = data.find(b"\n", position)
         if end < 0:
-            break
+            return {}
         fields = data[position:end].split()
         position = end + 1
-        if len(fields) != 3 or fields[1] != b"blob":
-            continue  # missing, or not a blob: the per-file path decides what that means
+        if len(fields) == 2 and fields[1] == b"missing":
+            continue
+        if len(fields) != 3 or not fields[2].isdigit():
+            return {}  # out of step: never guess which path a later reply belongs to
         size = int(fields[2])
-        found[rel] = data[position : position + size].decode("utf-8", errors="replace")
+        if fields[1] == b"blob":
+            found[rel] = data[position : position + size].decode("utf-8", errors="replace")
         position += size + 1
     return found

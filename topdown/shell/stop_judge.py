@@ -36,9 +36,10 @@ STOP_BUDGET_S = 20.0
 DUPLICATES_SKIPPED = "Topdown: cross-file duplicate check skipped: over time budget."
 STOP_TOTAL_BUDGET_S = 40.0  # fixed like STOP_BUDGET_S: a hook past 60 s is a silent pass
 UNCHECKED = (
-    "Topdown: stop check incomplete: {count} changed file(s) not checked (over time budget); "
-    "run `topdown check --changed` to see them."
+    "Topdown: stop check incomplete: {count} changed file(s) not checked (over time budget): "
+    "{names}; run `topdown check --changed` to see them."
 )
+UNCHECKED_LISTED = 5
 DUPLICATES_INCOMPLETE = (
     "Topdown: cross-file duplicate check incomplete: a file could not be read for the index."
 )
@@ -79,7 +80,7 @@ def judge_changed(
     notices: list[str] = []
     errors = config_errors(root)
     scanned: set[Path] = set()
-    unchecked = 0
+    unchecked: list[str] = []
     for session in sessions:
         mine = sorted(
             (
@@ -93,7 +94,7 @@ def judge_changed(
         scanned.update(_resolved(item) for item in mine)
         done, left = _judge_items(session, mine, start)
         judged.extend(done)
-        unchecked += left
+        unchecked.extend(left)
         if mine:
             found, notice = _duplicates_for(
                 session, base, frozenset(by_resolved), root=root, start=start
@@ -103,14 +104,14 @@ def judge_changed(
     rest = sorted(path for key, path in by_resolved.items() if key not in scanned)
     for position, path in enumerate(rest):
         if _over_total(start):
-            unchecked += len(rest) - position
+            unchecked.extend(runner.relative_posix(item, root) for item in rest[position:])
             break
         found, reason = _judge_unscanned(path, base, root)
         if reason is not None:
             errors.append(reason)
         judged.extend(found)
     if unchecked:
-        notices.append(UNCHECKED.format(count=unchecked))
+        notices.append(_unchecked_notice(unchecked))
     folded = _fold(judged, extra, base)
     return folded._replace(
         config_errors=tuple(dict.fromkeys(errors)), notices=tuple(dict.fromkeys(notices))
@@ -120,20 +121,23 @@ def judge_changed(
 # [L1] Each Governed Changed File Judged In Order Until The Whole-Stop Budget Is Spent
 def _judge_items(
     session: runner.ScanSession, items: Sequence[ParsedFile], start: float
-) -> tuple[list[_Judged], int]:
+) -> tuple[list[_Judged], list[str]]:
     judged: list[_Judged] = []
     for position, item in enumerate(items):
         if _over_total(start):
-            return judged, len(items) - position
+            return judged, [entry.rel_posix_path for entry in items[position:]]
         target = Path(item.abs_path_str)
         outcome = judge_target(target, item, basis_for(target, session.config))
         judged.append(_Judged(item, session.config, outcome))
-    return judged, 0
+    return judged, []
 
 
-# [L3] Whether The Whole-Stop Budget Is Spent (The Clock Is Read Here)
-def _over_total(start: float) -> bool:
-    return expired(Deadline(start, STOP_TOTAL_BUDGET_S), monotonic())
+# [L3] The Over-Budget Notice: How Many Files, And The First Few By Path
+def _unchecked_notice(paths: Sequence[str]) -> str:
+    shown = ", ".join(paths[:UNCHECKED_LISTED])
+    if len(paths) > UNCHECKED_LISTED:
+        shown += f", and {len(paths) - UNCHECKED_LISTED} more"
+    return UNCHECKED.format(count=len(paths), names=shown)
 
 
 # [L3] A Path Relative To The Git Root, POSIX Style ("" When It Lies Outside)
@@ -154,6 +158,8 @@ def _duplicates_for(
     start: float,
 ) -> tuple[tuple[Violation, ...], tuple[str, ...]]:
     deadline = Deadline(start, STOP_BUDGET_S)
+    if expired(deadline, monotonic()) or _over_total(start):
+        return (), (DUPLICATES_SKIPPED,)  # no point hashing every unchanged file
     unchanged = [path for path in session.targets.files if path.resolve() not in changed]
     index = skeleton_index(root, session.config_root, unchanged, deadline=deadline)
     if expired(deadline, monotonic()):
@@ -311,3 +317,8 @@ def _base_parsed(touched: Sequence[ParsedFile], base: BaseRef) -> tuple[ParsedFi
             )
         )
     return tuple(rows)
+
+
+# [L3] Whether The Whole-Stop Budget Is Spent (The Clock Is Read Here)
+def _over_total(start: float) -> bool:
+    return expired(Deadline(start, STOP_TOTAL_BUDGET_S), monotonic())
