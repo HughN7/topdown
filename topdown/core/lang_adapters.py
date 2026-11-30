@@ -17,6 +17,42 @@ ARITY_EXEMPT_DECORATORS: tuple[str, ...] = (
     "group",
     "tauri::command",
 )
+# Closures a framework requires. Each entry is `name` or `name:qualifier` (no qualifier = `any`).
+# The name matches the callee's last segment (a dotted name matches trailing segments, a trailing
+# `*` is a prefix). The qualifier is an extra test on the call's receiver, first argument or form
+# (tests in roles/nesting.py `_QUALIFIER_TESTS`), so an own API with the same name still counts.
+# A closure that passes the test starts a fresh nesting scope, like a nested function.
+_SWIFT_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
+    {
+        "Task",
+        "Task.detached",
+        "withTaskGroup",
+        "withThrowingTaskGroup",
+        "addTask",
+        "MainActor.run",
+        "withCheckedContinuation",
+        "withCheckedThrowingContinuation",
+        "async:queue",  # DispatchQueue.main.async, self.queue.async
+        "CommandGroup",
+        "CommandMenu",
+        "Section",
+        "ForEach",
+        "task:modifier",  # a method call only (`List {}.task {}`), never a bare `task { }`
+        "onAppear:modifier",
+    }
+)
+_RUST_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
+    {
+        "spawn:context",  # cx.spawn, std::thread::spawn, tokio::spawn
+        "background_spawn:context",
+        "defer:context",
+        "listener:context",
+        "open_window:context",
+        "update:update",  # cx.update(..), entity.update(cx, ..)
+        "update_in:update",
+        "on_*:builder",  # window.on_next_frame, div().id(..).on_click(..)
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -32,6 +68,7 @@ class LanguageAdapter:
     entry_statement_nodes: frozenset[str] = frozenset()
     ui_builder_calls: frozenset[str] = frozenset()
     ui_builder_attrs: frozenset[str] = frozenset()
+    framework_closure_calls: frozenset[str] = frozenset()
     lifecycle_names: frozenset[str] = frozenset()
     arity_remedy: str = "group extras into a struct or named inputs"
     escape_bag_remedy: str = "use a named domain type"
@@ -151,6 +188,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         test_path_globs=("**/*_test.rs", "**/*_tests.rs", "tests/**", "benches/**"),
         test_item_attrs=("test", "bench"),
         ui_builder_calls=frozenset({"when", "when_some", "map"}),
+        framework_closure_calls=_RUST_FRAMEWORK_CLOSURE_CALLS,
         lifecycle_names=frozenset({"new", "default", "drop"}),
         arity_remedy="group extras into a struct or builder",
         escape_bag_remedy="use a struct or enum (serde_json::Value for open JSON)",
@@ -169,6 +207,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         test_item_attrs=("Test", "Suite"),
         test_container_bases=("XCTestCase",),
         ui_builder_attrs=frozenset({"ViewBuilder", "resultBuilder"}),
+        framework_closure_calls=_SWIFT_FRAMEWORK_CLOSURE_CALLS,
         lifecycle_names=frozenset({"init", "deinit"}),
         arity_remedy="group extras into a struct",
         escape_bag_remedy="use a struct, enum or protocol (Codable for decoded payloads)",

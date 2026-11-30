@@ -7,8 +7,9 @@ missing from a role has no nodes in that role.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
+from typing import NamedTuple
 
 from topdown.core.ts_node import TreeSitterNode
 
@@ -90,7 +91,14 @@ DEPTH_CLOSURE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
 )
 # Wrapper nodes between a call and the closure argument it holds.
 CLOSURE_ARGUMENT_WRAPPERS = frozenset(
-    {"arguments", "value_argument", "value_arguments", "call_suffix", "annotated_lambda"}
+    {
+        "arguments",
+        "value_argument",
+        "value_arguments",
+        "call_suffix",
+        "annotated_lambda",
+        "constructor_suffix",
+    }
 )
 _LAST_IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 
@@ -188,17 +196,144 @@ def is_depth_closure(node: TreeSitterNode, language: str) -> bool:
     return node.type in DEPTH_CLOSURE_NODES.get(language, frozenset())
 
 
-# [L2] Role Test: A Closure Passed To A Known UI Builder Call (GPUI `div().when(b, |d| ..)`)
+# Runtime modules whose path segment makes a call a runtime call (`thread::spawn`, `tokio::spawn`).
+RUNTIME_RECEIVERS = frozenset({"thread", "tokio"})
+# Swift `Task<Void, Never> { }` parses as a constructor (a type plus a suffix), not as a call.
+CALL_NODE_TYPES = frozenset({"call_expression", "constructor_expression"})
+_GENERIC_ARGUMENTS = re.compile(r"<[^<>]*>")
+
+
+class _CallSite(NamedTuple):
+    """The facts a framework qualifier can ask about the call that takes a closure."""
+
+    names: list[str]  # callee path names, generic arguments stripped (`cx.spawn::<T>` -> cx, spawn)
+    receiver: str  # the receiver's last name segment, empty when there is none
+    receiver_is_context: bool  # the receiver is a GPUI context or a runtime module
+    receiver_is_call: bool  # a method on a call result (`div().id(1).on_click`)
+    first_argument_is_context: bool  # the first argument is `cx`, `&mut cx` or `window`
+    is_member_call: bool  # the callee is a member access (a Swift modifier: `view.onAppear {}`)
+
+
+# [L1] Role Test: A Closure Passed To A Known UI Builder Call (GPUI `div().when(b, |d| ..)`)
 def builder_call_closure(node: TreeSitterNode, builder_calls: frozenset[str]) -> bool:
+    site = _closure_call_site(node)
+    return site is not None and bool(site.names) and site.names[-1] in builder_calls
+
+
+# [L1] Role Test: A Closure Passed To A Framework Call That Requires It (Swift `Task { }`, GPUI
+# `cx.spawn(..)`): it starts a fresh nesting scope, like a nested function. An entry is `name` or
+# `name:qualifier`; the qualifier is an extra test on the call (see `_QUALIFIER_TESTS`)
+def framework_call_closure(node: TreeSitterNode, framework_calls: frozenset[str]) -> bool:
+    site = _closure_call_site(node)
+    if site is None:
+        return False
+    for entry in framework_calls:
+        name, _, qualifier = entry.partition(":")
+        test = _QUALIFIER_TESTS.get(qualifier or "any")
+        if test is not None and _name_matches(site.names, name) and test(site):
+            return True
+    return False
+
+
+# [L3] Role Test: A Framework Name Matches A Call Path. A Trailing `*` Is A Name Prefix (`on_*`);
+# A Dotted Name Must Match The Trailing Segments (`MainActor.run`); A Plain Name Matches The Last
+def _name_matches(names: list[str], name: str) -> bool:
+    if name.endswith("*"):
+        return bool(names) and names[-1].startswith(name[:-1])
+    parts = name.split(".")
+    return names[-len(parts) :] == parts
+
+
+# [L2] Role Test: The Call Site Of A Closure, Or None When The Closure Is Not A Call Argument
+def _closure_call_site(node: TreeSitterNode) -> _CallSite | None:
     call = node.parent
     while call is not None and call.type in CLOSURE_ARGUMENT_WRAPPERS:
         call = call.parent
-    if call is None or call.type != "call_expression":
-        return False
+    if call is None or call.type not in CALL_NODE_TYPES:
+        return None
     callee = call.child_by_field_name("function")
     if callee is None and call.named_children:
         callee = call.named_children[0]
     if callee is None:
+        return None
+    names = _callee_names(callee)
+    receiver = names[-2] if len(names) >= 2 else ""
+    return _CallSite(
+        names=names,
+        receiver=receiver,
+        receiver_is_context=receiver.endswith(("cx", "window")) or receiver in RUNTIME_RECEIVERS,
+        receiver_is_call=_receiver_is_call(callee),
+        first_argument_is_context=_first_argument_is_context(call),
+        is_member_call=callee.type == "navigation_expression",
+    )
+
+
+# [L3] Role Test: The Callee's Path Names With Generic Arguments Stripped (`cx.spawn::<T>` ->
+# cx, spawn; `Task<Void, Never>` -> Task), Stripping Nested Brackets Too
+def _callee_names(callee: TreeSitterNode) -> list[str]:
+    text = (callee.text or b"").decode("utf-8", errors="replace")
+    stripped = _GENERIC_ARGUMENTS.sub("", text)
+    while stripped != text:
+        text, stripped = stripped, _GENERIC_ARGUMENTS.sub("", stripped)
+    return _LAST_IDENTIFIER.findall(text)
+
+
+# [L3] Role Test: The Callee Is A Method On A Call Result (A Builder Chain: `div().id(1).on_click`)
+def _receiver_is_call(callee: TreeSitterNode) -> bool:
+    if callee.type != "field_expression":
         return False
-    names = _LAST_IDENTIFIER.findall((callee.text or b"").decode("utf-8", errors="replace"))
-    return bool(names) and names[-1] in builder_calls
+    value = callee.child_by_field_name("value")
+    return value is not None and value.type == "call_expression"
+
+
+# [L3] Role Test: The First Call Argument Is A Context Itself (`cx`, `&mut cx`, `window`), Not A
+# Closure Or Expression That Merely Ends In Those Letters
+def _first_argument_is_context(call: TreeSitterNode) -> bool:
+    args = call.child_by_field_name("arguments")
+    if args is None or not args.named_children:
+        return False
+    first = args.named_children[0]
+    text = (first.text or b"").decode("utf-8", errors="replace")
+    return text.replace("&", "").replace("*", "").replace("mut ", "").strip() in ("cx", "window")
+
+
+# [L3] Qualifier `any`: The Name Alone Is Enough (Framework Type And API Names)
+def _any_call(site: _CallSite) -> bool:
+    return True
+
+
+# [L3] Qualifier `context`: The Receiver Is A GPUI Context Or A Runtime Module
+def _context_call(site: _CallSite) -> bool:
+    return site.receiver_is_context
+
+
+# [L3] Qualifier `update`: The Receiver Is A Context, Or The First Argument Is One
+def _update_call(site: _CallSite) -> bool:
+    return site.receiver_is_context or site.first_argument_is_context
+
+
+# [L3] Qualifier `builder`: A Context Receiver, Or A Method On A Builder Call Chain
+def _builder_call(site: _CallSite) -> bool:
+    return site.receiver_is_context or site.receiver_is_call
+
+
+# [L3] Qualifier `modifier`: A Method Call On A View Expression, Never A Free Call
+def _modifier_call(site: _CallSite) -> bool:
+    return site.is_member_call
+
+
+# [L3] Qualifier `queue`: A DispatchQueue In The Path, Or A Receiver Named `...queue`
+def _queue_call(site: _CallSite) -> bool:
+    return "DispatchQueue" in site.names or site.receiver.lower().endswith("queue")
+
+
+_QUALIFIER_TESTS: Mapping[str, Callable[[_CallSite], bool]] = MappingProxyType(
+    {
+        "any": _any_call,
+        "context": _context_call,
+        "update": _update_call,
+        "builder": _builder_call,
+        "modifier": _modifier_call,
+        "queue": _queue_call,
+    }
+)
