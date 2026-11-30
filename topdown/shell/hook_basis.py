@@ -2,6 +2,8 @@
 
 R7: an unpushed config edit may only tighten. The approved config comes from the base ref
 (or the root trust copy); `stricter_hook` and `stricter_findings` keep the harder of the two.
+The order direction is not a strictness, so the hooks use the approved (base) value in place of
+the on-disk one.
 """
 
 from __future__ import annotations
@@ -86,7 +88,8 @@ def is_excluded(rel_posix: str, config: TopdownConfig) -> bool:
     )
 
 
-# [L1] One File's Gated Findings Under The Stricter Of The On-Disk And Approved Config
+# [L1] One File's Gated Findings Under The Stricter Of The On-Disk And Approved Config; The Order
+# Direction Is Not A Strictness, So The Approved (Base) Value Replaces The On-Disk One
 def evaluate_under(
     parsed: ParsedFile,
     basis: HookBasis,

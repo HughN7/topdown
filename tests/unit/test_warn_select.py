@@ -13,6 +13,7 @@ from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.warn_select import MAX_WARN_RULES, finding_line, warn_lines
 from topdown.shell import stop_check
 from topdown.shell.hook_report import tail_lines
+from topdown.shell.stop_report import StopState
 
 
 def warn(line: int, rule: str, category: str) -> Violation:
@@ -93,7 +94,13 @@ class TestHookAndStopUseSelection(unittest.TestCase):
         judged = stop_check._Judged(HookVerdict((), AUDIT_REPRO, ()), "", 1)
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
-            code = stop_check._emit(judged, ())
+            code = stop_check._emit(
+                judged,
+                (),
+                (),
+                stop_check._Report(Path("."), StopState("", ""), ()),
+                report_only=False,
+            )
         self.assertEqual(code, 0)
         message = json.loads(buffer.getvalue())["systemMessage"]
         self.assertIn("[LLM-01/trampoline]", message)

@@ -1,4 +1,8 @@
-"""HookBasis: hooks judge under the stricter of the base-ref and on-disk config (R7, I3)."""
+"""HookBasis: hooks judge under the stricter of the base-ref and on-disk config (R7, I3).
+
+The order direction is not a strictness, so the hooks use the approved (base) value in place of
+the on-disk one.
+"""
 
 from __future__ import annotations
 
