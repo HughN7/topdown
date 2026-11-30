@@ -338,7 +338,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "partial",
         "Named parameter its function body never reads. Discards, bare statements and `del` do "
         "not count as reads; `_`-prefixed names, receivers, imposed signatures, methods of a class "
-        "with a base, decorated functions and stub bodies are exempt.",
+        "with a base, decorated functions and stub bodies are exempt. "
+        "A Swift parameter that three or more sibling handlers declare identically at the same "
+        "position (a callback family) is exempt.",
         scope="unread params of one function body; signature-fixed functions exempt",
         demote_review_candidates=True,
         languages=("python", "typescript", "tsx", "javascript", "rust", "swift"),

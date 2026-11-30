@@ -2,13 +2,15 @@
 
 Exempt, because the signature is not the author's to shrink: `_`-prefixed names, receivers
 (`self`/`cls`/`this`), imposed signatures (trait and protocol impls, overrides, callback references,
-function-table members), methods of a class that names a base, attributed functions, and stub
+function-table members, Swift callback-family parameters that three or more siblings declare
+identically), methods of a class that names a base, attributed functions, and stub
 bodies. Discards, bare statements, `del`, and member names are not reads (roles/param_reads.py).
 """
 
 from __future__ import annotations
 
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.callback_families import shares_family_parameter
 from topdown.core.roles.callbacks import NAME_NODES
 from topdown.core.roles.imposed_contracts import nearest_ancestor
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
@@ -71,6 +73,7 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
         if _is_checked(name, index)
         and name not in inline_reads
         and not _is_read(block, body, name, grammar)
+        and not shares_family_parameter(block, fn_node, name)
     ]
 
 

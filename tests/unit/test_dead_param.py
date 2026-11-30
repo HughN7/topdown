@@ -156,5 +156,41 @@ class DeadParamTests(unittest.TestCase):
         self.assertEqual(default_level("LLM-06/dead-param"), "warn")
 
 
+FAMILY = (
+    "enum App {\n"
+    "    static func newTab(_ app: Int, target: Int) {\n        print(target)\n    }\n"
+    "    static func closeTab(_ app: Int, target: Int) {\n        print(target)\n    }\n"
+    "    static func undo(_ app: Int, target: Int, mode: Int) {\n        print(app + mode)\n    }\n"
+    "}\n"
+)
+
+
+class SwiftCallbackFamilyTests(unittest.TestCase):
+    def test_ghostty_style_handler_family_exempt(self) -> None:
+        self.assertEqual(dead_params(FAMILY, "m.swift"), [])
+
+    def test_two_siblings_are_not_a_family(self) -> None:
+        source = FAMILY.split("    static func undo")[0] + "}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [2, 5])
+
+    def test_unshared_parameter_still_flagged(self) -> None:
+        source = FAMILY.replace(
+            "newTab(_ app: Int, target: Int)", "newTab(_ app: Int, target: Int, extra: Int)"
+        )
+        self.assertEqual(
+            dead_params(source, "m.swift"), [(2, MESSAGE.format(name="extra", fn="newTab"))]
+        )
+
+    def test_family_rule_is_swift_only(self) -> None:
+        source = (
+            "struct App;\nimpl App {\n"
+            '    fn new_tab(app: i32, target: i32) { println!("{}", target); }\n'
+            '    fn close_tab(app: i32, target: i32) { println!("{}", target); }\n'
+            '    fn undo(app: i32, target: i32, mode: i32) { println!("{}", app + mode); }\n'
+            "}\n"
+        )
+        self.assertEqual([line for line, _ in dead_params(source, "m.rs")], [3, 4, 5])
+
+
 if __name__ == "__main__":
     unittest.main()
