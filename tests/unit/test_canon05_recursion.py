@@ -243,3 +243,40 @@ class MethodRecursionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# [L0] Lines Of CANON-05/recursion Findings
+def recursion_lines(source: str, path: str) -> list[int]:
+    return [line for line, _message in recursion_findings(source, path)]
+
+
+SILGEN = (
+    '@_silgen_name("CoreDockGetAutoHideEnabled")\nfunc CoreDockGetAutoHideEnabled() -> Bool\n\n'
+)
+
+
+class PartialTreeTests(unittest.TestCase):
+    """tree-sitter-swift cannot parse a bodiless `func`; the partial tree is never recursion."""
+
+    # [L1] A Bodiless Declaration Followed By A Caller Is Not Recursion
+    def test_silgen_declaration_is_not_recursion(self) -> None:
+        source = SILGEN + "func enabled() -> Bool {\n    return CoreDockGetAutoHideEnabled()\n}\n"
+        self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [])
+
+    # [L1] A Member Call After The Declaration Is Not Recursion
+    def test_silgen_then_member_call_is_not_recursion(self) -> None:
+        source = (
+            SILGEN
+            + "class Dock {\n    static var autoHideEnabled: Bool {\n"
+            + "        get { return CoreDockGetAutoHideEnabled() }\n    }\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [])
+
+    # [L1] Real Recursion Before The Declaration Is Still Flagged
+    def test_clean_recursion_before_the_declaration_still_flags(self) -> None:
+        source = (
+            "func walk(node: Node) -> Int {\n    return walk(node: node.next)\n}\n\n"
+            + SILGEN
+            + "func enabled() -> Bool {\n    return CoreDockGetAutoHideEnabled()\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [1])

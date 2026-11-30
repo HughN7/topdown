@@ -36,7 +36,7 @@ def check_recursion(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     groups = mutual_recursion_groups(block)
     found: list[Violation] = []
     for entry in (*block.top_functions, *block.member_functions):
-        if is_test_item(block, entry):
+        if is_test_item(block, entry) or entry.node.has_error:  # partial tree: a fake body
             continue
         calls = _recursive_calls(block, entry, groups)
         if calls and not _bounded_by_parameter(block, entry, calls):
