@@ -2,7 +2,7 @@
 
 `.topdown/trust.toml` lives in a folder that looks like scratch space. A copy of the record is kept
 as a blob under `refs/topdown/trust/<id of this worktree's git dir>`; git history may also hold
-the files. The older shared `refs/topdown/trust` is still read, for the main worktree only.
+the files. Other worktrees' refs and HEAD's committed file are further copies of the same record.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from topdown.shell.git import _run_git
 
-OLD_TRUST_REF = "refs/topdown/trust"
+TRUST_REFS = "refs/topdown/trust"
 _TRUST_PATH = ".topdown/trust.toml"
 _CONFIG_PATH = ":(glob)**/topdown.toml"
 
@@ -23,22 +23,27 @@ def save_trust_ref(git_top: Path, trust_file: Path) -> str | None:
     sha = out.decode("utf-8", errors="replace").strip() if out is not None and rc == 0 else ""
     if not sha:
         return "could not store the trust backup in git"
-    ref, is_main = _ref_and_main(git_top)
-    if is_main:  # the legacy ref would block a ref under its own name
-        _run_git(git_top, ("update-ref", "-d", OLD_TRUST_REF))
-    _, rc = _run_git(git_top, ("update-ref", ref, sha))
+    _, rc = _run_git(git_top, ("update-ref", trust_ref_for(git_top), sha))
     return None if rc == 0 else "could not update the trust backup ref"
 
 
-# [L0] The Backed-Up Trust Text For This Worktree (Legacy Shared Ref For The Main One); Else None
+# [L0] The Backed-Up Trust Text For This Worktree; Else None
 def read_backup(git_top: Path) -> str | None:
-    ref, is_main = _ref_and_main(git_top)
-    refs = [ref, OLD_TRUST_REF] if is_main else [ref]
-    for ref in refs:
-        out, rc = _run_git(git_top, ("cat-file", "blob", ref))
-        if out is not None and rc == 0:
-            return out.decode("utf-8", errors="replace")
-    return None
+    return _blob_text(git_top, trust_ref_for(git_top))
+
+
+# [L0] Other Copies Of The Trust Record: Every Worktree's Backup Ref, And HEAD's Committed File
+def other_copies(git_top: Path) -> list[str]:
+    out, rc = _run_git(git_top, ("for-each-ref", "--format=%(objectname)", TRUST_REFS))
+    shas = out.decode("utf-8", errors="replace").split() if out is not None and rc == 0 else []
+    texts = [_blob_text(git_top, sha) for sha in (*shas, f"HEAD:{_TRUST_PATH}")]
+    return [text for text in texts if text is not None]
+
+
+# [L0] Whether This Is A Shallow Clone (Older Commits, Such As A Trust Commit, May Be Missing)
+def is_shallow(git_top: Path) -> bool:
+    out, rc = _run_git(git_top, ("rev-parse", "--is-shallow-repository"))
+    return rc == 0 and out is not None and out.strip() == b"true"
 
 
 # [L0] Whether Topdown Was Set Up Here Before: A Backup, Or A Commit That Touched Either File
@@ -53,21 +58,17 @@ def trust_existed(git_top: Path, backup: str | None) -> bool:
 
 # [L1] The Backup Ref Name For This Worktree: First 12 Hex Of Sha1 Over Its Absolute Git Dir
 def trust_ref_for(git_top: Path) -> str:
-    return _ref_and_main(git_top)[0]
-
-
-# [L2] This Worktree's Backup Ref Name, And Whether It Is The Main Worktree, From One Git Call
-def _ref_and_main(git_top: Path) -> tuple[str, bool]:
-    out, rc = _run_git(
-        git_top, ("rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir")
-    )
-    lines = (
-        out.decode("utf-8", errors="replace").splitlines() if out is not None and rc == 0 else []
-    )
-    git_dir = Path(lines[0]).resolve().as_posix() if lines else ""
-    common = Path(lines[1]).resolve().as_posix() if len(lines) > 1 else ""
+    out, rc = _run_git(git_top, ("rev-parse", "--path-format=absolute", "--absolute-git-dir"))
+    line = out.decode("utf-8", errors="replace").strip() if out is not None and rc == 0 else ""
+    git_dir = Path(line).resolve().as_posix() if line else ""
     digest = hashlib.sha1(git_dir.encode("utf-8")).hexdigest()  # noqa: S324
-    return f"{OLD_TRUST_REF}/{digest[:12]}", bool(git_dir) and git_dir == common
+    return f"{TRUST_REFS}/{digest[:12]}"
+
+
+# [L2] A Blob's Text By Name (A Ref, Sha Or Rev:path), Or None When It Does Not Exist
+def _blob_text(git_top: Path, name: str) -> str | None:
+    out, rc = _run_git(git_top, ("cat-file", "blob", name))
+    return out.decode("utf-8", errors="replace") if out is not None and rc == 0 else None
 
 
 # [L2] Whether Any Commit Reachable From HEAD Touched The Given Path

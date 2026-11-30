@@ -15,21 +15,25 @@ from unittest import mock
 from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
 from topdown.shell.stop_report import StopState, bypass_lines
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
-from topdown.shell.trust_ref import OLD_TRUST_REF, trust_ref_for
+from topdown.shell.trust_ref import trust_ref_for
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
 DELETED = "trust point missing (it existed before)"
-CONFIG_REMOVED = "topdown.toml was removed (git shows it existed before)"
+CONFIG_REMOVED = (
+    "topdown.toml was removed (git shows it existed before); "
+    "restore topdown.toml (or run topdown init), then a human runs topdown trust"
+)
+NO_BACKUP = "trust file has no git backup for this checkout"
+MISMATCH = "does not match its git backup"
 NO_TRUST = "no remote and no trust point"
 UNHEALTHY = "Topdown setup is unhealthy:"
 FINDING = "a.py:2: [CANON-05/nested-ternary]"
 
 
 def _drop_refs(root: Path) -> None:
-    for ref in (trust_ref_for(root), OLD_TRUST_REF):
-        subprocess.run(["git", "update-ref", "-d", ref], cwd=root, check=False)
+    subprocess.run(["git", "update-ref", "-d", trust_ref_for(root)], cwd=root, check=False)
 
 
 class TrustDeletedTests(GitRepoCase):
@@ -159,14 +163,6 @@ class TrustDeletedTests(GitRepoCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(NO_TRUST, result.stderr)  # never "deleted": this tree had no trust file
 
-    def test_old_shared_ref_still_counts_for_the_main_worktree(self) -> None:
-        self._start()
-        sha = self.git("rev-parse", trust_ref_for(self.root))
-        _drop_refs(self.root)
-        self.git("update-ref", OLD_TRUST_REF, sha)
-        shutil.rmtree(self.root / TRUST_DIR)
-        self.assertIn(DELETED, self.stop().stderr)
-
     def test_backup_failure_is_a_warning_not_an_error(self) -> None:  # M1
         self.write("topdown.toml", T)
         self.commit_all()
@@ -219,6 +215,19 @@ class TrustDeletedTests(GitRepoCase):
         self.assertIn(NO_TRUST, proc.stdout)
 
 
+def _problem_lines(stderr: str) -> list[str]:
+    """The indented lines right after the unhealthy header, as an exact list."""
+    lines = stderr.splitlines()
+    if UNHEALTHY not in lines:
+        return []
+    found: list[str] = []
+    for line in lines[lines.index(UNHEALTHY) + 1 :]:
+        if not line.startswith("  "):
+            break
+        found.append(line.strip())
+    return found
+
+
 REMOTES = ("none", "origin_shared", "origin_unrelated", "single_other", "two_other")
 TRUSTS = ("valid_backup", "file_only", "backup_only", "tampered", "none")
 
@@ -236,7 +245,7 @@ def _expected_problems(remote: str, trust: str, before: bool, config: bool) -> l
             lines.append("remote 'origin' shares no history with this branch")
         lines.append(
             {
-                "file_only": "trust file does not match its git backup",
+                "file_only": NO_BACKUP,
                 "backup_only": DELETED,
                 "tampered": "trust file is invalid or was changed by hand",
                 "none": "no trust point" if remote == "origin_unrelated" else NO_TRUST,
@@ -245,6 +254,102 @@ def _expected_problems(remote: str, trust: str, before: bool, config: bool) -> l
     if not config:
         lines.append(CONFIG_REMOVED)
     return lines
+
+
+class NormalLifeTests(GitRepoCase):
+    """A clean tree is never blocked for a normal git move: rename, clone, worktree, branch."""
+
+    def _trusted_and_committed(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        self.git("add", ".topdown/trust.toml")
+        self.git("commit", "-q", "-m", "trust")
+
+    def test_renamed_project_folder(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)  # not committed: only the backup ref knows it
+        moved = self.tmp / "moved"
+        self.root.rename(moved)
+        self.root = moved
+        result = self.stop()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(UNHEALTHY, result.stderr + result.stdout)
+
+    def test_shallow_single_branch_clone_of_a_non_default_branch(self) -> None:
+        self._trusted_and_committed()
+        remote = self.make_remote()
+        self.git("checkout", "-q", "-b", "feat")
+        self.write("b.py", CLEAN)
+        self.commit_all("feat")
+        self.git("push", "-q", "origin", "feat")
+        clone = self.tmp / "clone"
+        self.git(
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            "--branch",
+            "feat",
+            remote.as_uri(),
+            str(clone),
+            cwd=self.tmp,
+        )
+        self.root = clone
+        result = self.stop()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_new_linked_worktree_with_trust_committed(self) -> None:
+        self._trusted_and_committed()
+        wt = self.tmp / "wt"
+        self.git("worktree", "add", "-q", str(wt))
+        self.root = wt
+        result = self.stop()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_switching_to_a_branch_with_an_older_committed_trust(self) -> None:
+        self._trusted_and_committed()
+        self.git("branch", "side")
+        self.write("b.py", CLEAN)
+        self.commit_all("b")
+        write_trust(self.root)
+        self.git("add", ".topdown/trust.toml")
+        self.git("commit", "-q", "-m", "retrust")
+        self.assertEqual(self.stop().returncode, 0)
+        self.git("checkout", "-q", "side")
+        result = self.stop()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_file_without_any_backup_never_says_mismatch(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        _drop_refs(self.root)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(NO_BACKUP, result.stderr)
+        self.assertNotIn(MISMATCH, result.stderr)
+
+    def test_loop_guard_keeps_the_doctor_line(self) -> None:  # m4
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        result = self.stop(stop_hook_active=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("topdown doctor", result.stdout)
+
+    def test_unhealthy_stop_still_prints_config_errors(self) -> None:  # m4
+        self.write("topdown.toml", "this is = = not toml\n")
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(UNHEALTHY, result.stderr)
+        self.assertIn("project config must parse", result.stderr)
 
 
 class SetupHealthTableTests(GitRepoCase):
@@ -315,5 +420,4 @@ class SetupHealthTableTests(GitRepoCase):
                 if config:  # no config on disk and no approved copy: ungoverned (known gap)
                     self.assertIn("a.py:2", result.stderr)
                 self.assertEqual(UNHEALTHY in result.stderr, bool(expected), named)
-                for line in expected:
-                    self.assertIn(line, result.stderr)
+                self.assertEqual(_problem_lines(result.stderr), expected, named)

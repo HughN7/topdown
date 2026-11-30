@@ -170,9 +170,10 @@ def _emit(
     tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
     if report.problems and not report_only:
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
-        print("\n".join([*unhealthy, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
+        broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
+        print("\n".join([*unhealthy, *broken, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
         return EXIT_BLOCK
-    tail = [*unhealthy, *tail]
+    tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *tail]
     if verdict.blocking or verdict.syntax_blocked or config_errors:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
