@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.8.0
+
+### Hook (tamper-proof)
+
+- Both hooks compare against one shared base: the merge-base with the remote default branch (`origin/HEAD`, else `origin/main` or `origin/master`), else the trust point, else `HEAD` with a notice. Unpushed commits count as new, so committing no longer turns a block into silence.
+- A finding whose measured value grew (more parameters, deeper nesting, more lines) counts as new even when the rule already fired at the base.
+- `topdown init` records a trust point (`.topdown/trust.toml`: commit plus a hash of the config it wrote); `topdown trust` moves it to the current commit and config as the explicit approval step for local-only repos. Without a remote, a tampered or unreachable trust record never falls back to `HEAD`; it is reported and every file counts as new.
+- Config is tighten-only in hooks: for every rule level and threshold the stricter of the base-ref config and the on-disk config applies, including nested `topdown.toml`, `[workspace]` and `[[overrides]]`. `budget_ms` has a floor of 500. An invalid config blocks at Stop.
+- A `topdown-ignore` waiver added since the base does not apply in hooks; waivers already at the base do. Waiver reasons need at least three words, block messages no longer show waiver syntax, and the Stop message lists pending waivers.
+- Stop reports bypass moves it can see cheaply: a moved or deleted trust point, a changed base ref or remote, an active `TOPDOWN_*` override.
+- Stop is faster: a clean tree takes about 0.5 s, a 90-file change about 10 s, with a 40 s whole-stop budget and a visible "incomplete: N files not checked" notice instead of a silent timeout. Duplicate detection reuses a per-file cache.
+- Stop works from the git root, keeps judging other files when one config fails to load, and skips files no config governs.
+
+### Swift and Rust
+
+- `order = "callers-first" | "callees-first"` sets the project's order direction (per package, not inherited, not in `[[overrides]]`); the message flips to "move X above", the managed AGENTS block states the direction, and `topdown init` measures the existing direction and proposes it.
+- Reads of Swift computed properties and zero-argument accessors of three lines or fewer create no order edges.
+- `CANON-01/tier-tag` and `CANON-01/call-depth` apply to methods (calls through `self.` and `Self::`); protocol and trait requirements, UI-element members (`body`, `render`) and short accessors are exempt. `topdown outline` prints Swift and Rust members.
+- `LLM-08/duplicate-function` sees methods; `LLM-01/single-use-tiny` counts only same-type calls and exempts accessors, `default()` and imposed hooks.
+- Escape bags: Swift and Rust stored fields, computed properties, and same-file type aliases flag; `weak` and `unowned` references and Apple-imposed `@IBAction` senders are exempt; `[AnyHashable: Any]` warns.
+- `CANON-05/nesting-max` counts closures that hold control flow or another closure; one-expression closures and GPUI builder closures add nothing.
+- Recursion: Swift direct self-calls and operator-wrapped mutual recursion are found; implicit-member calls such as `.init()` no longer read as recursion.
+- Imposed signatures: a callback reference no longer silences arity and escape-bag on block rules (it demotes to warn); Swift stdlib marker protocols (`Sendable`, `Codable`, `Equatable` and similar) impose only their own requirements; private Swift members and Rust inherent-impl methods are never imposed; a Swift implicit return counts as a read of its parameter.
+- `LLM-02` gaps closed for Swift and Rust: `try!`, `catch { _ = error }`, `Err(_)` defaults and typealias erasure bags.
+
+### Honesty
+
+- `topdown check` prints `N blocking, M advisory`.
+- A missing grammar is labelled `partial: grammar-unavailable`; a syntax-error line number is the first error node, not the root.
+- Hook and Stop output show one line per distinct warn rule, rarest first, then a count; the managed AGENTS block, Cursor rule and skill state the six taste rulings and the current numbers.
+- Every install instruction uses `uv tool install git+https://github.com/HughN7/topdown`.
+
+### Rules
+
+- New `CANON-05/guard-clause` (warn): flags an `if`/`else` that should be an early return; skipped on partial parses.
+
+### CLI
+
+- `topdown init` writes the order direction and the trust point, and does not write `max_nesting_depth` or the `config disable` hint.
+- Corpus tooling: `limits` refreeze, locked held-out pins, drift floors, per-language slop fixtures, taste report.
+
+### Limits
+
+- Eleven corpus bands refrozen for intended rule changes: arity (C, Python), escape-bag (Rust, Swift), nesting depth and max (Rust, Swift), single-use-tiny (Python, Rust), Swift dead-param.
+
+
 ## 0.7.0
 
 ### Rules
