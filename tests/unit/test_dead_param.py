@@ -81,6 +81,23 @@ class DeadParamTests(unittest.TestCase):
         self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [1])
         self.assertEqual(dead_params("func g(_ _: Int) -> Int {\n    return 1\n}\n", "m.swift"), [])
 
+    def test_swift_implicit_return_reads_its_parameter(self) -> None:
+        # A single-expression body is the function's return value, so the parameter it names is read.
+        found = dead_params("struct S { func go(a: Int, b: Int) -> Int { a } }\n", "m.swift")
+        self.assertEqual(found, [(1, MESSAGE.format(name="b", fn="go"))])
+        self.assertEqual(dead_params("func name(_ p: P) -> String { p.title }\n", "m.swift"), [])
+        self.assertEqual(dead_params("func id(x: Int) -> Int { x }\n", "m.swift"), [])
+        multi = "func go(a: Int, b: Int) -> Int {\n    // the answer\n    a\n}\n"
+        self.assertEqual([line for line, _ in dead_params(multi, "m.swift")], [1])
+        # A Void function returns nothing, so a bare `a` there is still a discarded expression.
+        self.assertEqual(len(dead_params("func f(a: Int) { a }\n", "m.swift")), 1)
+        # Only the body's sole statement is its return value; an earlier bare `a` is still bare.
+        self.assertEqual(len(dead_params("func f(a: Int) -> Int { a; return 1 }\n", "m.swift")), 1)
+
+    def test_rust_tail_expression_reads_its_parameter(self) -> None:
+        found = dead_params("fn go(a: i32, b: i32) -> i32 { a }\n", "m.rs")
+        self.assertEqual(found, [(1, MESSAGE.format(name="b", fn="go"))])
+
     def test_python_base_class_method_exempt(self) -> None:
         based = "class C(B):\n    def m(self, x):\n        return 1\n"
         plain = "class C:\n    def m(self, x):\n        return 1\n"

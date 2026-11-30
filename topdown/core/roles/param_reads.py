@@ -2,10 +2,11 @@
 
 A parameter is read by an identifier in its function body, except the forms a dead parameter
 hides behind: a discard (`_ = p`, `let _ = p`), a bare statement (`p`), a `del p`, and a member or
-keyword name (`self.p`, `f(p=1)`). A body that declares no behaviour (absent, empty, or only
-`pass`, `...`, a lone `raise`/`throw`, `todo!()`/`unimplemented!()`) exempts its parameters. A
-function that wears a decorator or attribute, or is a method of a class that names a base, is
-exempt too. Grammar node names are data here; the predicates below read that data, and
+keyword name (`self.p`, `f(p=1)`). The exception is a value-returning Swift body's sole statement
+(`-> T { p }`), which the body returns, so it reads. A body that declares no behaviour (absent,
+empty, or only `pass`, `...`, a lone `raise`/`throw`, `todo!()`/`unimplemented!()`) exempts its
+parameters. A function that wears a decorator or attribute, or is a method of a class that names a
+base, is exempt too. Grammar node names are data here; the predicates below read that data, and
 `rules/llm06_params.py` composes them with the signature roles.
 
 READ_GRAMMARS covers the grammars LLM-06/dead-param runs on. Go, C and Zig are not modelled yet
@@ -33,6 +34,14 @@ class DiscardForm(NamedTuple):
     value_field: str
 
 
+class ImplicitReturn(NamedTuple):
+    """A function body whose sole statement is its result (`-> T { name }`), which reads."""
+
+    statements: str
+    body: str
+    return_field: str
+
+
 class ReadGrammar(NamedTuple):
     """One grammar's parameter-read data. An empty field means the grammar has no such form."""
 
@@ -49,6 +58,7 @@ class ReadGrammar(NamedTuple):
     attribute_siblings: frozenset[str] = frozenset()
     modifier_attribute: tuple[str, str] | None = None
     format_string_types: frozenset[str] = frozenset()
+    implicit_return: ImplicitReturn | None = None
 
 
 _TYPESCRIPT = ReadGrammar(
@@ -96,6 +106,7 @@ READ_GRAMMARS: dict[str, ReadGrammar] = {
         discard=DiscardForm("assignment", "target", "result"),
         class_types=frozenset({"class_declaration"}),
         modifier_attribute=("modifiers", "attribute"),
+        implicit_return=ImplicitReturn("statements", "function_body", "return_type"),
     ),
 }
 
@@ -107,9 +118,21 @@ def is_non_read(block: ParsedBlock, node: TreeSitterNode, grammar: ReadGrammar) 
         return False
     return (
         is_member_name(node, parent, grammar)
-        or parent.type in grammar.bare_holders
+        or (parent.type in grammar.bare_holders and not is_implicit_return(block, parent, grammar))
         or is_discard_value(block, node, parent, grammar)
     )
+
+
+# [L1] Whether A Statement List Is The Body Of A Value-Returning Function With One Statement
+def is_implicit_return(block: ParsedBlock, holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
+    rule = grammar.implicit_return
+    if rule is None or holder.type != rule.statements:
+        return False
+    body = holder.parent
+    if body is None or body.type != rule.body or body.parent is None:
+        return False
+    statements = [kid for kid in holder.named_children if kid.type not in block.spec.comment_nodes]
+    return len(statements) == 1 and body.parent.child_by_field_name(rule.return_field) is not None
 
 
 # [L0] Identifiers Captured Inline By Format-String Literals Inside Macro Calls (`format!("{x}")`)
