@@ -92,7 +92,7 @@ def judge_changed(
             key=lambda item: item.rel_posix_path,
         )
         scanned.update(_resolved(item) for item in mine)
-        done, left = _judge_items(session, mine, start)
+        done, left = _judge_items(session, mine, start, base)
         judged.extend(done)
         unchecked.extend(left)
         if mine:
@@ -120,14 +120,14 @@ def judge_changed(
 
 # [L1] Each Governed Changed File Judged In Order Until The Whole-Stop Budget Is Spent
 def _judge_items(
-    session: runner.ScanSession, items: Sequence[ParsedFile], start: float
+    session: runner.ScanSession, items: Sequence[ParsedFile], start: float, base: BaseRef
 ) -> tuple[list[_Judged], list[str]]:
     judged: list[_Judged] = []
     for position, item in enumerate(items):
         if _over_total(start):
             return judged, [entry.rel_posix_path for entry in items[position:]]
         target = Path(item.abs_path_str)
-        outcome = judge_target(target, item, basis_for(target, session.config))
+        outcome = judge_target(target, item, basis_for(target, session.config, base))
         judged.append(_Judged(item, session.config, outcome))
     return judged, []
 
@@ -227,7 +227,7 @@ def _judge_unscanned(path: Path, base: BaseRef, root: Path) -> tuple[list[_Judge
         config, error = runner.load_effective_config(path.parent, config_path)
     if error is not None:
         return [], f"{runner.relative_posix(config_path or path.parent, root.resolve())}: {error}"
-    basis = basis_for(path, config)
+    basis = basis_for(path, config, base)
     ungoverned = config_path is None
     if (ungoverned and basis.origin not in APPROVED_ORIGINS) or is_excluded_under(basis):
         return [], None  # no config on disk or at the base governs it, or both exclude it

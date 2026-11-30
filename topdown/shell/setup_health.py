@@ -1,0 +1,91 @@
+"""One setup health check: what a healthy Topdown setup is, and the base it gives.
+
+Healthy means a usable base exists (a remote default branch that shares history with HEAD, or a
+valid trust point that matches its git backup), and `topdown.toml` is still there if git shows
+Topdown was set up here before. Anything else is unhealthy; Stop blocks and `topdown doctor` says
+why. Repos that never used Topdown are not judged.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from topdown.core.trust_point import TrustRecord, parse_trust
+from topdown.shell.git import BaseRef, remote_base_of, resolve_base_ref, trust_base_of
+from topdown.shell.runner import find_config_path
+from topdown.shell.trust import TRUST_DIR, TRUST_NAME, has_config, root_trust
+from topdown.shell.trust_ref import read_backup, setup_existed, trust_existed
+
+STRICT_BASE = BaseRef(None, "trust", "")  # no base: every file counts as new
+CONFIG_REMOVED = "topdown.toml was removed (git shows it existed before)"
+TRUST_MISSING = "trust point missing (it existed before)"
+TRUST_BAD = "trust file is invalid or was changed by hand"
+TRUST_MISMATCH = "trust file does not match its git backup"
+TRUST_UNREACHABLE = "trust point commit is not in this history"
+NO_TRUST_NO_REMOTE = "no remote and no trust point"
+NO_TRUST = "no trust point"
+
+
+@dataclass(frozen=True)
+class Health:
+    ok: bool
+    base: BaseRef
+    problems: tuple[str, ...] = ()
+
+
+# [L0] The Setup's Health: Whether A Usable Base Exists, Whether Its Config Survived, And The Base
+def setup_health(git_root: Path) -> Health:
+    config_here = has_config(git_root) or find_config_path(git_root) is not None
+    remote, remote_ref = remote_base_of(git_root)
+    if remote is not None and config_here:
+        return Health(True, remote)
+    backup = read_backup(git_root)
+    record = root_trust(git_root)
+    trust = _valid_trust(git_root, record, backup)
+    usable = remote or trust
+    if not config_here and not setup_existed(git_root, backup):
+        return Health(True, usable or resolve_base_ref(git_root))  # never set up: not judged
+    problems: list[str] = []
+    if usable is None:
+        problems.extend(_no_base_problems(git_root, record, backup, remote_ref))
+    if not config_here:
+        problems.append(CONFIG_REMOVED)
+    return Health(not problems, usable or STRICT_BASE, tuple(problems))
+
+
+# [L2] The Trust Base When The File Validates, Matches Its Git Backup And Its Commit Is Reachable
+def _valid_trust(git_root: Path, record: TrustRecord | None, backup: str | None) -> BaseRef | None:
+    stored = parse_trust(backup) if backup else None
+    if record is None or stored is None:
+        return None
+    if (stored.commit, stored.config_hash) != (record.commit, record.config_hash):
+        return None
+    return trust_base_of(git_root, record.commit)
+
+
+# [L1] Why Neither A Remote Base Nor A Valid Trust Point Exists, One Plain Line Per Cause
+def _no_base_problems(
+    git_root: Path, record: TrustRecord | None, backup: str | None, remote_ref: str | None
+) -> list[str]:
+    lines: list[str] = []
+    if remote_ref is not None:
+        lines.append(f"remote '{remote_ref.split('/')[0]}' shares no history with this branch")
+    file_exists = (git_root / TRUST_DIR / TRUST_NAME).exists()
+    if record is not None:
+        lines.append(_record_problem(record, backup))
+    elif file_exists:
+        lines.append(TRUST_BAD)
+    elif trust_existed(git_root, backup):
+        lines.append(TRUST_MISSING)
+    else:
+        lines.append(NO_TRUST if remote_ref is not None else NO_TRUST_NO_REMOTE)
+    return lines
+
+
+# [L2] The Cause When A Well-Formed Trust File Is Not Usable: No Matching Backup, Or A Lost Commit
+def _record_problem(record: TrustRecord, backup: str | None) -> str:
+    stored = parse_trust(backup) if backup else None
+    if stored is None or (stored.commit, stored.config_hash) != (record.commit, record.config_hash):
+        return TRUST_MISMATCH
+    return TRUST_UNREACHABLE

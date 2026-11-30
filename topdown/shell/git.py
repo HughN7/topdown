@@ -29,7 +29,6 @@ HEAD_FALLBACK_NOTICE = (
     "Topdown: no remote default branch and no trust point; comparing against HEAD, "
     "so committed work counts as reviewed."
 )
-NO_TRUST_BLOCK = "Topdown: no trust point and no remote; a human must run topdown trust once."
 MERGE_BASE_NOTICE = (
     "Topdown: no common ancestor with {remote} (shallow clone or unrelated history); "
     "comparing against HEAD."
@@ -53,7 +52,6 @@ class BaseRef:
     source: BaseSource
     label: str = ""
     notice: str = ""
-    block: str = ""  # when set, a Stop exits 2 with this line (the base is not trustworthy)
 
 
 # [L0] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)
@@ -134,7 +132,7 @@ def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
         return _trust_base(git_root, trust_commit)
     if remote_ref is not None:
         return BaseRef("HEAD", "head", "HEAD", MERGE_BASE_NOTICE.format(remote=remote_ref))
-    return BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE, NO_TRUST_BLOCK)
+    return BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE)
 
 
 # [L0] Paths Changed Since The Base (Every Tracked Or Untracked File When The Base Ref Is None)
@@ -187,6 +185,20 @@ def blob_text(git_root: Path, ref: str, rel_posix: str) -> str | None:
     return out.decode("utf-8", errors="replace")
 
 
+# [L0] The Remote Base: (Merge-Base BaseRef Or None, Remote Default Ref Or None When No Remote)
+def remote_base_of(git_root: Path) -> tuple[BaseRef | None, str | None]:
+    remote_ref = _remote_default_ref(git_root)
+    if remote_ref is None:
+        return None, None
+    return _remote_base(git_root, remote_ref), remote_ref
+
+
+# [L0] Merge-Base With A Trust Commit As A Base (Empty Commit: No Base); None When Unreachable
+def trust_base_of(git_root: Path, trust_commit: str) -> BaseRef | None:
+    base = _trust_base(git_root, trust_commit)
+    return base if base.source == "trust" else None
+
+
 # [L1] Remote Default Branch As `<remote>/<name>`: HEAD Symref, Then `main`, Then `master`
 def _remote_default_ref(git_root: Path) -> str | None:
     for candidate in _candidate_refs(git_root):
@@ -195,21 +207,13 @@ def _remote_default_ref(git_root: Path) -> str | None:
     return None
 
 
-# [L2] Default-Branch Names To Try, In Order: `origin`, The Current Branch's Upstream Remote, A
-# Lone Remote; Each Remote Offers Its HEAD Symref, Then `main`, Then `master`
+# [L2] Default-Branch Names To Try, In Order: `origin`, Else The Only Remote; Each Remote Offers
+# Its HEAD Symref, Then `main`, Then `master` (Never Another Remote Chosen By An Upstream Setting)
 def _candidate_refs(git_root: Path) -> tuple[str, ...]:
-    names = ["origin"]
-    out, rc = _run_git(
-        git_root, ("for-each-ref", "--format=%(HEAD)%(upstream:remotename)", "refs/heads")
-    )
-    for line in out.decode("utf-8", errors="replace").splitlines() if out and rc == 0 else ():
-        if line.startswith("*") and line[1:].strip():
-            names.append(line[1:].strip())
     out, rc = _run_git(git_root, ("remote",))
     listed = out.decode("utf-8", errors="replace").split() if out is not None and rc == 0 else []
-    names.extend(listed if len(listed) == 1 else [])
     refs: list[str] = []
-    for remote in dict.fromkeys(names):
+    for remote in dict.fromkeys(["origin", *(listed if len(listed) == 1 else [])]):
         out, rc = _run_git(git_root, ("symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD"))
         symref = out.decode("utf-8", errors="replace").strip() if out and rc == 0 else ""
         refs.extend((symref.removeprefix("refs/remotes/"), f"{remote}/main", f"{remote}/master"))

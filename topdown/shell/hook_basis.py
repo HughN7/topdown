@@ -21,13 +21,9 @@ from topdown.shell.base_config import BaseOrigin, base_config_for
 from topdown.shell.git import BaseRef, git_root_of, probe_dir_of, resolve_base_ref
 from topdown.shell.hook_diff import gate_violations
 from topdown.shell.runner import relative_posix
+from topdown.shell.setup_health import setup_health
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, root_trust
-from topdown.shell.trust_ref import trust_ever_recorded
 
-TRUST_DELETED_NOTICE = (
-    "Topdown: .topdown/trust.toml was deleted; a human must run topdown trust "
-    "to approve the current state."
-)
 TRUST_UNREADABLE_NOTICE = (
     "Topdown: the trust file is unreadable or was changed by hand; "
     "no base is trusted, so every file counts as new."
@@ -45,8 +41,8 @@ class HookBasis:
 
 
 # [L0] The Approved And On-Disk Configs For One Edited File, Each Resolved For Its Own Path
-def basis_for(target: Path, disk: TopdownConfig) -> HookBasis:
-    base = base_ref_for(target.parent)
+def basis_for(target: Path, disk: TopdownConfig, base: BaseRef | None = None) -> HookBasis:
+    base = base or base_ref_for(target.parent)  # Stop passes the base its health check chose
     found = base_config_for(target.parent, base, disk)
     rel_current = relative_posix(target, Path(disk.root_posix))
     rel_base = relative_posix(target, Path(found.config.root_posix))
@@ -60,8 +56,17 @@ def basis_for(target: Path, disk: TopdownConfig) -> HookBasis:
     )
 
 
-# [L1] Base Ref From The Root Trust Commit; A Trust File That Fails Validation Means No Base
+# [L1] The Base The Hooks Judge Against: The Setup Health Check's Base When The Setup Is Healthy
 def base_ref_for(probe: Path) -> BaseRef:
+    git_top = git_root_of(probe_dir_of(probe))
+    if git_top is None:
+        return resolve_base_ref(probe)
+    health = setup_health(git_top)
+    return health.base if health.ok else _fallback_base(probe)
+
+
+# [L2] Base Ref From The Root Trust Commit; A Trust File That Fails Validation Means No Base
+def _fallback_base(probe: Path) -> BaseRef:
     record = root_trust(probe)
     base = resolve_base_ref(probe, record.commit if record else None)
     if base.source in ("remote", "none"):
@@ -71,8 +76,6 @@ def base_ref_for(probe: Path) -> BaseRef:
     git_top = git_root_of(probe_dir_of(probe))
     if git_top is not None and (git_top / TRUST_DIR / TRUST_NAME).exists():
         return BaseRef(None, "trust", "", TRUST_UNREADABLE_NOTICE)
-    if git_top is not None and trust_ever_recorded(git_top):  # deleted: it is the agent's doing
-        return BaseRef(None, "trust", "", TRUST_DELETED_NOTICE, TRUST_DELETED_NOTICE)
     return base
 
 

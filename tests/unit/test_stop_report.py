@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import unittest
+from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
@@ -83,10 +84,13 @@ class StopReportTests(unittest.TestCase):
 
     def test_env_names_only(self) -> None:
         env = {"TOPDOWN_FUTURE_SWITCH": "1", "PATH": "x"}
-        self.assertIn(
-            "Topdown: TOPDOWN_* override active: TOPDOWN_FUTURE_SWITCH.",
-            bypass_lines(None, StopState("b", ""), env),
-        )
+        with mock.patch(
+            "topdown.shell.stop_report.LOOSENING_VARS", frozenset({"TOPDOWN_FUTURE_SWITCH"})
+        ):
+            self.assertIn(
+                "Topdown: TOPDOWN_* override active: TOPDOWN_FUTURE_SWITCH.",
+                bypass_lines(None, StopState("b", ""), env),
+            )
 
     def test_pending_lines_are_capped(self) -> None:
         rows = [("a.py", index + 1, "CANON-05/nested-ternary") for index in range(12)]
@@ -147,7 +151,9 @@ class StopReportFlowTests(GitRepoCase):
         self._start()
         self.stop()
         self._tamper_trust()
-        self.assertIn(TRUST_INVALID, self._message(self.stop()))
+        result = self.stop()  # no remote and no valid trust: an unhealthy setup blocks
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("trust file is invalid or was changed by hand", result.stderr)
 
     def test_tampered_trust_reported_with_a_remote(self) -> None:
         self._start()
@@ -213,12 +219,12 @@ class StopReportFlowTests(GitRepoCase):
         for _ in range(2):
             result = self.stop()
             self.assertEqual(result.returncode, 2)
-            self.assertIn("no trust point and no remote", result.stderr)
+            self.assertIn("no remote and no trust point", result.stderr)
 
     def test_env_override_reported(self) -> None:
         self._start()
         result = self.stop(extra_env={"TOPDOWN_FUTURE_SWITCH": "1"})
-        self.assertIn("TOPDOWN_FUTURE_SWITCH", self._message(result))
+        self.assertNotIn("override active", self._message(result))
 
     def test_untrusted_config_reported(self) -> None:
         self.write("README.md", "x\n")

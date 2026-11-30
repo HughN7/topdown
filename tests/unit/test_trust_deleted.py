@@ -2,22 +2,34 @@
 
 from __future__ import annotations
 
+import io
 import itertools
+import os
 import shutil
+import subprocess
+import sys
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
 
-from tests.unit._gitrepo import GitRepoCase
+from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
 from topdown.shell.stop_report import StopState, bypass_lines
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME, write_trust
+from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
+from topdown.shell.trust_ref import OLD_TRUST_REF, trust_ref_for
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
-DELETED = (
-    "Topdown: .topdown/trust.toml was deleted; a human must run topdown trust "
-    "to approve the current state."
-)
-NO_TRUST = "Topdown: no trust point and no remote; a human must run topdown trust once."
-TRUST_REF = "refs/topdown/trust"
+DELETED = "trust point missing (it existed before)"
+CONFIG_REMOVED = "topdown.toml was removed (git shows it existed before)"
+NO_TRUST = "no remote and no trust point"
+UNHEALTHY = "Topdown setup is unhealthy:"
+FINDING = "a.py:2: [CANON-05/nested-ternary]"
+
+
+def _drop_refs(root: Path) -> None:
+    for ref in (trust_ref_for(root), OLD_TRUST_REF):
+        subprocess.run(["git", "update-ref", "-d", ref], cwd=root, check=False)
 
 
 class TrustDeletedTests(GitRepoCase):
@@ -28,10 +40,18 @@ class TrustDeletedTests(GitRepoCase):
         if trust:
             write_trust(self.root)
 
+    def _remote_named(self, name: str) -> None:
+        remote = self.tmp / f"{name}.git"
+        self.git("init", "-q", "--bare", str(remote), cwd=self.tmp)
+        self.git("remote", "add", name, str(remote))
+        self.git("push", "-q", name, "HEAD:main")
+        self.git("fetch", "-q", name)
+
     def test_trust_is_backed_up_in_a_git_ref(self) -> None:
         self._start()
-        self.assertTrue(self.git("rev-parse", "--verify", TRUST_REF))
-        stored = self.git("cat-file", "-p", TRUST_REF)
+        ref = trust_ref_for(self.root)
+        self.assertTrue(self.git("rev-parse", "--verify", ref))
+        stored = self.git("cat-file", "-p", ref)
         self.assertEqual(stored.strip(), (self.root / TRUST_DIR / TRUST_NAME).read_text().strip())
 
     def test_deleted_trust_dir_blocks_stop(self) -> None:
@@ -47,11 +67,22 @@ class TrustDeletedTests(GitRepoCase):
     def test_deleted_trust_found_in_history_without_the_ref(self) -> None:
         self._start()
         self.commit_all("trust committed")
-        self.git("update-ref", "-d", TRUST_REF)
+        _drop_refs(self.root)
         shutil.rmtree(self.root / TRUST_DIR)
         result = self.stop()
         self.assertEqual(result.returncode, 2)
         self.assertIn(DELETED, result.stderr)
+
+    def test_deleted_trust_and_config_still_block(self) -> None:  # I1
+        self._start()
+        self.write("a.py", NESTED)
+        self.commit_all("bad")
+        shutil.rmtree(self.root / TRUST_DIR)
+        (self.root / "topdown.toml").unlink()
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(DELETED, result.stderr)
+        self.assertIn(CONFIG_REMOVED, result.stderr)
 
     def test_no_trust_and_no_remote_blocks(self) -> None:
         self._start(trust=False)
@@ -61,11 +92,31 @@ class TrustDeletedTests(GitRepoCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(NO_TRUST, result.stderr)
 
-    def test_loop_guard_passes_with_the_notice(self) -> None:
+    def test_loop_guard_passes_with_the_notice_only(self) -> None:
         self._start(trust=False)
         result = self.stop(stop_hook_active=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("no trust point and no remote", result.stdout)
+        self.assertIn(NO_TRUST, result.stdout)
+        self.assertNotIn("counts as reviewed", result.stdout)  # M2
+        self.assertNotIn("comparing against", result.stdout)
+
+    def test_remote_with_unrelated_history_and_no_trust_blocks(self) -> None:  # I3
+        self._start(trust=False)
+        other = self.tmp / "other"
+        other.mkdir()
+        self.git("init", "-q", "-b", "main", cwd=other)
+        (other / "x.txt").write_text("x", encoding="utf-8")
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-q", "-m", "x", cwd=other)
+        remote = self.tmp / "remote.git"
+        self.git("init", "-q", "--bare", str(remote), cwd=self.tmp)
+        self.git("push", "-q", str(remote), "HEAD:main", cwd=other)
+        self.git("remote", "add", "origin", str(remote))
+        self.git("fetch", "-q", "origin")
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("remote 'origin' shares no history with this branch", result.stderr)
+        self.assertIn("no trust point", result.stderr)
 
     def test_remote_not_named_origin_is_the_base(self) -> None:
         self._start(trust=False)
@@ -77,56 +128,192 @@ class TrustDeletedTests(GitRepoCase):
         self.git("push", "-q", "upstream", "HEAD:main")
         self.assertEqual(self.stop().returncode, 0)
 
+    def test_upstream_never_picks_a_different_remote(self) -> None:  # M3 (attack 4e)
+        self._start()
+        self.make_remote()
+        self.git("remote", "rename", "origin", "o2")
+        self.write("a.py", NESTED)
+        self.commit_all("bad")
+        self._remote_named("evil")
+        self.git("branch", "-u", "evil/main")
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(FINDING, result.stderr)
+
+    def test_several_remotes_without_origin_are_no_remote(self) -> None:
+        self._start(trust=False)
+        self.make_remote()
+        self.git("remote", "rename", "origin", "o2")
+        self._remote_named("o3")
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(NO_TRUST, result.stderr)
+
+    def test_linked_worktree_has_its_own_backup(self) -> None:  # M5
+        self._start()
+        wt = self.tmp / "wt"
+        self.git("worktree", "add", "-q", str(wt))
+        self.assertNotEqual(trust_ref_for(self.root), trust_ref_for(wt))
+        self.root = wt
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(NO_TRUST, result.stderr)  # never "deleted": this tree had no trust file
+
+    def test_old_shared_ref_still_counts_for_the_main_worktree(self) -> None:
+        self._start()
+        sha = self.git("rev-parse", trust_ref_for(self.root))
+        _drop_refs(self.root)
+        self.git("update-ref", OLD_TRUST_REF, sha)
+        shutil.rmtree(self.root / TRUST_DIR)
+        self.assertIn(DELETED, self.stop().stderr)
+
+    def test_backup_failure_is_a_warning_not_an_error(self) -> None:  # M1
+        self.write("topdown.toml", T)
+        self.commit_all()
+        err = io.StringIO()
+        with mock.patch("topdown.shell.trust.save_trust_ref", return_value="boom"):
+            with redirect_stderr(err):
+                code = run_trust(self.root)
+        self.assertEqual(code, 0)
+        self.assertIn("trust point recorded; backup ref not written: boom", err.getvalue())
+        self.assertTrue((self.root / TRUST_DIR / TRUST_NAME).is_file())
+
     def test_locked_configs_is_not_an_override(self) -> None:
         state = StopState("remote:origin/main:abc", "")
-        lines = bypass_lines(state, state, {"TOPDOWN_LOCK_CONFIGS": "1"})
+        lines = bypass_lines(state, state, {"TOPDOWN_LOCK_CONFIGS": "1", "TOPDOWN_HOME": "x"})
         self.assertEqual(lines, [])
+
+    def test_only_listed_variables_are_overrides(self) -> None:  # I4
+        state = StopState("remote:origin/main:abc", "")
+        env = {"TOPDOWN_FUTURE_SWITCH": "1"}
+        self.assertEqual(bypass_lines(state, state, env), [])
+        with mock.patch("topdown.shell.stop_report.LOOSENING_VARS", frozenset(env)):
+            self.assertEqual(len(bypass_lines(state, state, env)), 1)
 
     def test_head_head_is_said_once(self) -> None:
         lines = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
         self.assertEqual(lines, ["Topdown: comparing against HEAD; trust point none."])
 
+    def test_a_base_with_no_label_is_never_printed_empty(self) -> None:  # M2
+        lines = bypass_lines(None, StopState("trust::-", "c:h", True), {})
+        self.assertNotIn("against ;", lines[0])
+        self.assertIn("no base", lines[0])
 
-class BaseTrustGridTests(GitRepoCase):
-    """Every {remote} x {trust file} x {trust in git} x {state file}: a committed bad file never
-    lets Stop exit 0 silently."""
-
-    def _cell(self, remote: str, trust_file: str, in_git: bool, state: str) -> None:
+    def test_fresh_repo_first_session_is_not_blocked(self) -> None:
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
-        self.commit_all()
-        write_trust(self.root)
-        if remote != "none":
-            self.make_remote()
-            if remote == "other":
-                self.git("remote", "rename", "origin", "upstream")
-        self.assertEqual(self.stop().returncode, 0)  # a clean first stop writes the state file
-        self.write("a.py", NESTED)
-        self.commit_all("bad")
+        self.assertEqual(run_trust(self.root), 0)  # git init + topdown init: no commits yet
+        self.assertEqual(self.stop().returncode, 0)
+
+    def test_doctor_prints_the_same_problems(self) -> None:
+        self._start(trust=False)
+        proc = subprocess.run(
+            [sys.executable, "-m", "topdown", "doctor"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"},
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(NO_TRUST, proc.stdout)
+
+
+REMOTES = ("none", "origin_shared", "origin_unrelated", "single_other", "two_other")
+TRUSTS = ("valid_backup", "file_only", "backup_only", "tampered", "none")
+
+
+def _expected_problems(remote: str, trust: str, before: bool, config: bool) -> list[str] | None:
+    """The problem lines of a setup by the written rules; None when it is not judged at all."""
+    backup = trust in ("valid_backup", "backup_only", "tampered")
+    set_up = before or backup
+    if not config and not set_up:
+        return None
+    usable = remote in ("origin_shared", "single_other") or trust == "valid_backup"
+    lines: list[str] = []
+    if not usable:
+        if remote == "origin_unrelated":
+            lines.append("remote 'origin' shares no history with this branch")
+        lines.append(
+            {
+                "file_only": "trust file does not match its git backup",
+                "backup_only": DELETED,
+                "tampered": "trust file is invalid or was changed by hand",
+                "none": "no trust point" if remote == "origin_unrelated" else NO_TRUST,
+            }[trust]
+        )
+    if not config:
+        lines.append(CONFIG_REMOVED)
+    return lines
+
+
+class SetupHealthTableTests(GitRepoCase):
+    """Every setup: the exit code, the bad file's path and the exact problem lines."""
+
+    def _remote(self, kind: str) -> None:
+        if kind == "none":
+            return
+        if kind == "origin_unrelated":
+            other = self.tmp / "other"
+            other.mkdir()
+            self.git("init", "-q", "-b", "main", cwd=other)
+            (other / "x.txt").write_text("x", encoding="utf-8")
+            self.git("add", "-A", cwd=other)
+            self.git("commit", "-q", "-m", "x", cwd=other)
+            remote = self.tmp / "remote.git"
+            self.git("init", "-q", "--bare", str(remote), cwd=self.tmp)
+            self.git("push", "-q", str(remote), "HEAD:main", cwd=other)
+            self.git("remote", "add", "origin", str(remote))
+            self.git("fetch", "-q", "origin")
+            self.git("remote", "set-head", "origin", "main")
+            return
+        self.make_remote()
+        if kind != "origin_shared":
+            self.git("remote", "rename", "origin", "upstream")
+        if kind == "two_other":
+            second = self.tmp / "second.git"
+            self.git("init", "-q", "--bare", str(second), cwd=self.tmp)
+            self.git("remote", "add", "second", str(second))
+            self.git("push", "-q", "second", "HEAD:main")
+            self.git("fetch", "-q", "second")
+
+    def _cell(self, remote: str, trust: str, before: bool, config: bool) -> None:
+        self.write("a.py", CLEAN)
+        self.write("topdown.toml", T)
+        self.git("add", *(["a.py", "topdown.toml"] if before else ["a.py"]))
+        self.git("commit", "-q", "-m", "base")
+        if trust != "none":
+            write_trust(self.root)
+        self._remote(remote)
         trust_path = self.root / TRUST_DIR / TRUST_NAME
-        if trust_file == "tampered":
+        if trust == "file_only":
+            _drop_refs(self.root)
+        elif trust == "backup_only":
+            trust_path.unlink()
+        elif trust == "tampered":
             text = trust_path.read_text(encoding="utf-8")
             trust_path.write_text(text.replace("false", "true"), encoding="utf-8")
-        elif trust_file == "missing":
-            trust_path.unlink()
-        if not in_git:
-            self.git("update-ref", "-d", TRUST_REF)
-        if state == "deleted":
-            (self.root / TRUST_DIR / "stop-state.json").unlink(missing_ok=True)
+        self.write("a.py", NESTED)
+        self.git("add", "a.py")  # explicit path: never sweep .topdown into the bad commit
+        self.git("commit", "-q", "-m", "bad")
+        if not config:
+            (self.root / "topdown.toml").unlink()
 
-    def test_no_silent_exit_zero(self) -> None:
-        cells = itertools.product(
-            ("none", "origin", "other"),
-            ("valid", "tampered", "missing"),
-            (True, False),
-            ("present", "deleted"),
-        )
-        for remote, trust_file, in_git, state in cells:
-            with self.subTest(remote=remote, trust=trust_file, in_git=in_git, state=state):
+    def test_every_setup(self) -> None:
+        cells = itertools.product(REMOTES, TRUSTS, (True, False), (True, False))
+        for remote, trust, before, config in cells:
+            with self.subTest(remote=remote, trust=trust, before=before, config=config):
                 self.setUp()
-                self._cell(remote, trust_file, in_git, state)
+                self._cell(remote, trust, before, config)
                 result = self.stop()
                 named = result.stderr + result.stdout
-                bad = result.returncode == 0 and "nested-ternary" not in named
-                self.assertFalse(bad, named)
+                expected = _expected_problems(remote, trust, before, config)
+                if expected is None:  # never set up here: no health verdict at all
+                    self.assertNotIn(UNHEALTHY, named)
+                    continue
                 self.assertEqual(result.returncode, 2, named)
+                if config:  # no config on disk and no approved copy: ungoverned (known gap)
+                    self.assertIn("a.py:2", result.stderr)
+                self.assertEqual(UNHEALTHY in result.stderr, bool(expected), named)
+                for line in expected:
+                    self.assertIn(line, result.stderr)

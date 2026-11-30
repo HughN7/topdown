@@ -39,10 +39,16 @@ def run_trust(path: Path) -> int:
         return EXIT_ERROR
     commit = record.commit[:12] or "(no commits yet)"
     print(f"Topdown trust point: commit {commit}, config {record.config_hash[:12]}.")
+    if reason is not None:  # the file is written and valid; only the git backup is missing
+        print(
+            f"Topdown trust: trust point recorded; backup ref not written: {reason}.",
+            file=sys.stderr,
+        )
     return 0
 
 
-# [L1] Record HEAD (Or "" When Unborn) And A Copy Of Every topdown.toml, At The Git Root Of ROOT
+# [L1] Record HEAD (Or "" When Unborn) And A Copy Of Every topdown.toml, At The Git Root Of ROOT;
+# The Second Value With A Record Is A Warning That The Git Backup Ref Was Not Written
 def write_trust(root: Path) -> tuple[TrustRecord | None, str | None]:
     git_top = git_root_of(root)
     if git_top is None:
@@ -53,8 +59,10 @@ def write_trust(root: Path) -> tuple[TrustRecord | None, str | None]:
     configs = config_tree_files(git_top)
     record = TrustRecord(commit, config_tree_hash(configs), configs)
     reason = _write_trust_file(git_top, render_trust(record))
-    reason = reason or save_trust_ref(git_top, git_top / TRUST_DIR / TRUST_NAME)
-    return (None, reason) if reason is not None else (record, None)
+    if reason is not None:
+        return None, reason
+    # Why: a failed backup is a warning next to a record that was written, never a failure.
+    return record, save_trust_ref(git_top, git_top / TRUST_DIR / TRUST_NAME)
 
 
 # [L1] The Git Root's Trust Record, Valid Only When Its Copies Match Its Hash; Else None
@@ -65,6 +73,11 @@ def root_trust(probe: Path) -> TrustRecord | None:
     if record is None or config_tree_hash(record.configs) != record.config_hash:
         return None
     return record
+
+
+# [L2] Whether Any topdown.toml Exists Under ROOT (Not Only At Its Top)
+def has_config(root: Path) -> bool:
+    return any((root / rel).is_file() for rel in _config_paths(root))
 
 
 # [L2] Every topdown.toml Under ROOT As (Root-Relative Posix Path, LF Text), Sorted By Path

@@ -61,7 +61,8 @@ class StopCheckTests(unittest.TestCase):
     def _commit_all(self) -> None:
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "base")
-        write_trust(self.root)  # a human approved this commit (no remote: Stop needs a trust point)
+        if (self.root / "topdown.toml").exists():
+            write_trust(self.root)  # a human approved this commit (no remote: Stop needs trust)
 
     def _stop(self, **payload: object) -> subprocess.CompletedProcess[str]:
         body = json.dumps({"hook_event_name": "Stop", "cwd": str(self.root), **payload})

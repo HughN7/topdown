@@ -29,10 +29,9 @@ CONFIG_UNTRUSTED = (
     "hooks hold it to the trust-point copy."
 )
 MAX_PENDING_LINES = 10
-ENV_PREFIX = "TOPDOWN_"
-PROTECTION_VARS = frozenset(
-    {"TOPDOWN_LOCK_CONFIGS"}
-)  # tighten what an agent may edit; not overrides
+# The TOPDOWN_* variables that change what hooks judge. None does today (TOPDOWN_LOCK_CONFIGS only
+# adds protection), so none is reported; add a name here only when a variable loosens a hook.
+LOOSENING_VARS: frozenset[str] = frozenset()
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -80,9 +79,7 @@ def bypass_lines(previous: StopState | None, state: StopState, env: Mapping[str,
         lines.extend(_moved_lines(previous, state))
     else:
         lines.extend(_unrecorded_lines(state))
-    names = sorted(
-        name for name in env if name.startswith(ENV_PREFIX) and name not in PROTECTION_VARS
-    )
+    names = sorted(name for name in env if name in LOOSENING_VARS)
     if names:
         lines.append(ENV_ACTIVE.format(names=", ".join(names)))
     return lines
@@ -96,6 +93,7 @@ def _unrecorded_lines(state: StopState) -> list[str]:
     source_label, _, ref = state.base.rpartition(":")
     label = source_label.partition(":")[2]
     base = label if ref in ("-", label) else f"{label} {ref[:12]}"
+    base = base or "no base (every file counts as new)"
     return [
         UNRECORDED.format(base=base, trust=_trust_commit(state.trust).replace("(none)", "none"))
     ]

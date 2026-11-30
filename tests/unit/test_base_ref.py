@@ -13,7 +13,6 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.git import (
     HEAD_FALLBACK_NOTICE,
     MERGE_BASE_NOTICE,
-    NO_TRUST_BLOCK,
     TRUST_MISSING_NOTICE,
     BaseRef,
     blob_text,
@@ -119,7 +118,7 @@ class BaseRefTests(GitRepoCase):
         self._commit_a()
         self.assertEqual(
             resolve_base_ref(self.root),
-            BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE, NO_TRUST_BLOCK),
+            BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE),
         )
 
     def test_not_git(self) -> None:
