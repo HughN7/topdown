@@ -63,11 +63,9 @@ class TestDocsDescribeUnifiedEngine(unittest.TestCase):
         self.assertNotIn("15 functions", base_text)
         self.assertIn("topdown rules --table", base_text)
 
-    def test_base_documents_default_on_opt_out_config(self) -> None:
+    def test_base_points_at_config_show(self) -> None:
         base_text = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
-        self.assertTrue(
-            "topdown config" in base_text, msg="core/base.md must mention `topdown config` opt-out"
-        )
+        self.assertIn("topdown config show", base_text)
 
 
 if __name__ == "__main__":

@@ -80,6 +80,7 @@ WAVE7_CATEGORIES = frozenset(
         "LLM-01/single-use-tiny",
     }
 )
+WAVE8_CATEGORIES = frozenset({"CANON-05/guard-clause"})
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -135,6 +136,7 @@ WARN_KEYS = frozenset(
         "CANON-05/complex-comprehension",
         "CANON-05/complexity",
         "CANON-05/nested-fn",
+        "CANON-05/guard-clause",
         "CANON-05/nesting-depth",
         "CANON-05/recursion",
         "LLM-01/trampoline",
@@ -156,7 +158,7 @@ WARN_KEYS = frozenset(
 
 class RuleTableKeyTests(unittest.TestCase):
     def test_table_keys_equal_wave6_split_and_type_band(self) -> None:
-        expected = WAVE6_CATEGORIES | SPLIT_CATEGORIES | WAVE7_CATEGORIES
+        expected = WAVE6_CATEGORIES | SPLIT_CATEGORIES | WAVE7_CATEGORIES | WAVE8_CATEGORIES
         self.assertEqual(RULE_CATEGORIES, expected)
         self.assertEqual(len(CHECKED_TABLE), len(expected))
         self.assertEqual(len(ROWS_BY_KEY), len(CHECKED_TABLE))
@@ -235,6 +237,9 @@ class RuleTableLevelTests(unittest.TestCase):
             partial,
             {
                 "LLM-08/duplicate-leaf": "same file, leaf functions and methods, exact shape",
+                "LLM-02/empty-catch": (
+                    "catch handlers in Python, TS/JS and Swift; no Rust, Go, C or Zig detector"
+                ),
                 "LLM-06/dead-private": (
                     "unused private functions in one file; Rust files with `mod x;` skipped"
                 ),

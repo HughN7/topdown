@@ -17,10 +17,10 @@ from topdown.core.ir.parser_loader import (
     GrammarFacts,
     GrammarInfo,
     grammar_info,
-    install_dist,
     prefetch_pack_grammar,
 )
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
+from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 from topdown.shell.runner import find_config_path
 
 MIN_PYTHON = (3, 12)
@@ -94,7 +94,7 @@ def check_python() -> Check:
 def check_tree_sitter() -> Check:
     if module_available(CORE_MODULE):
         return Check("tree-sitter", "ok", f"core module {CORE_MODULE} installed")
-    return Check("tree-sitter", "fail", f"missing {CORE_MODULE}; run: pip install tree-sitter")
+    return Check("tree-sitter", "fail", f"missing {CORE_MODULE}; run: {REINSTALL_COMMAND}")
 
 
 # Grammars served only by the optional language pack (no compatible wheel on PyPI)
@@ -134,19 +134,19 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     if cause.startswith("wheel: "):  # the installed wheel itself failed to load: nothing to install
         return "fail", base
     if lang in OPTIONAL_PACK_GRAMMARS and not facts.pack_installed:
-        return "warn", f"optional grammar; run: pip install 'topdown-arch[{lang}]'"
+        return "warn", f"optional grammar; run: {extra_install_command(lang)}"
     if not cause.startswith("pack: "):
-        return "fail", f"{base}; run: pip install {install_dist(lang)}"
+        return "fail", f"{base}; run: {REINSTALL_COMMAND}"
     # A failed pack download is only a warning when the installed wheel still serves this grammar
     serves = lang in WHEEL_ENTRYPOINTS and facts.wheel_installed
     if not facts.pack_installed:  # no pack module means no download was attempted to fail
         status = "warn" if serves else "fail"
-        return status, f"{PACK_DIST} not installed; run: pip install {PACK_DIST}"
+        return status, f"{PACK_DIST} not installed; run: {REINSTALL_COMMAND}"
     head = f"pack download failed: {cause.removeprefix('pack: ')}"
     if serves:
         return "warn", f"{head}; the installed wheel is used"
     if lang in WHEEL_ENTRYPOINTS:
-        return "fail", f"{head}; run: pip install {install_dist(lang)}"
+        return "fail", f"{head}; run: {REINSTALL_COMMAND}"
     return "fail", f"{head}; check network or run `topdown doctor --prefetch` online"
 
 

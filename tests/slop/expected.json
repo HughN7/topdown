@@ -1,0 +1,1716 @@
+{
+  "python": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.py:9",
+        "core/pricing.py:10"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.py:3",
+        "core/pricing.py:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.py:5",
+        "core/pricing.py:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.py:199",
+        "app/service.py:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/service.py:181",
+        "app/util.py:15"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/service.py:189",
+        "core/pricing.py:40"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.py:145",
+        "app/service.py:193"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/service.py:177",
+        "core/pricing.py:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/pricing.py:59",
+        "core/pricing.py:63"
+      ],
+      "why": "type-laundering is detected only for TypeScript/TSX `as` and `<T>` chains (canon03_types.py); Python cast(...) chains are not modelled, so the rule is silent."
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/handlers.py:103",
+        "core/pricing.py:32"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.py:55",
+        "app/service.py:86"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.py:206",
+        "app/service.py:211"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/handlers.py:204",
+        "app/service.py:130"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/handlers.py:187",
+        "core/pricing.py:23"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.py:83",
+        "app/service.py:110"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.py:92",
+        "app/service.py:119"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.py:106",
+        "app/service.py:136"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.py:21",
+        "core/pricing.py:36"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/handlers.py:25",
+        "app/util.py:11",
+        "core/discounts.py:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/handlers.py:16",
+        "app/service.py:23",
+        "core/pricing.py:27"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/handlers.py:120",
+        "app/service.py:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/service.py:219",
+        "app/service.py:226"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/empty-catch": {
+      "sites": [
+        "app/handlers.py:127",
+        "app/service.py:19"
+      ],
+      "missed": [
+        "app/handlers.py:113"
+      ],
+      "why": "empty-catch checks Python handlers only for broad types (Exception, BaseException, bare except); a typed `except ValueError: pass` is not flagged."
+    },
+    "LLM-02/quiet-fallback": {
+      "sites": [
+        "app/handlers.py:134",
+        "app/service.py:37"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.py:182",
+        "app/service.py:185",
+        "core/pricing.py:35"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.py:157",
+        "app/handlers.py:158",
+        "app/handlers.py:164",
+        "app/service.py:143",
+        "app/service.py:144"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.py:33",
+        "app/service.py:41",
+        "app/util.py:25"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.py:139",
+        "app/handlers.py:141",
+        "app/service.py:167",
+        "app/service.py:169"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/service.py:173",
+        "core/discounts.py:17",
+        "core/pricing.py:14"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/handlers.py:37",
+        "core/discounts.py:21",
+        "core/pricing.py:14"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.py:191",
+        "app/util.py:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [
+        "app/handlers.py:211",
+        "app/util.py:20"
+      ],
+      "missed": [
+        "test_orders.py:9"
+      ],
+      "why": "LLM-07 skips files that are test paths (testing_scope.is_test_path), so a test-runner branch in a test_*.py module is not flagged by design."
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.py:45",
+        "core/pricing.py:44"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/service.py:68",
+        "app/service.py:77"
+      ],
+      "missed": [],
+      "why": ""
+    }
+  },
+  "typescript": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.ts:8",
+        "core/pricing.ts:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.ts:3",
+        "core/pricing.ts:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.ts:5",
+        "core/pricing.ts:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.ts:19",
+        "app/service.ts:16"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/handlers.ts:34",
+        "app/service.ts:32",
+        "app/util.ts:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/service.ts:76",
+        "core/pricing.ts:39"
+      ],
+      "missed": [
+        "app/service.ts:12",
+        "core/pricing.ts:8"
+      ],
+      "why": "generic-depth measures only type annotations inside functions (_measured_types walks block functions), so a module-level type alias is not measured; the in-signature types are the sites."
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.ts:149",
+        "app/service.ts:135"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/service.ts:72",
+        "core/pricing.ts:35"
+      ],
+      "missed": [
+        "app/service.ts:11",
+        "core/pricing.ts:7"
+      ],
+      "why": "tuple-width measures only type annotations inside functions (_measured_types walks block functions), so a module-level type alias is not measured; the in-signature types are the sites."
+    },
+    "CANON-03/type-laundering": {
+      "sites": [
+        "core/pricing.ts:12",
+        "core/pricing.ts:16"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/service.ts:60"
+      ],
+      "missed": [
+        "app/service.ts:69"
+      ],
+      "why": "complex-comprehension needs a chain of at least five adapters (MIN_CHAIN_ADAPTERS = 5); this three-adapter map/filter/reduce chain is below the floor."
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.ts:38",
+        "app/service.ts:91"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.ts:225",
+        "app/service.ts:231"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/handlers.ts:13",
+        "app/service.ts:45"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/handlers.ts:77",
+        "app/service.ts:52",
+        "core/pricing.ts:20"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.ts:65",
+        "app/service.ts:80"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.ts:38",
+        "app/service.ts:91"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.ts:80",
+        "app/service.ts:55"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.ts:100",
+        "app/service.ts:161",
+        "core/pricing.ts:44"
+      ],
+      "missed": [
+        "app/handlers.ts:11",
+        "core/pricing.ts:45"
+      ],
+      "why": "NARRATION_PATTERN matches a comment only when its text starts with a listed form (now uses/calls/..., updated to, changed to, added, previously, no longer); 'now we updated this to' starts with 'now we', which is not listed, so the rule is silent."
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/handlers.ts:84",
+        "app/handlers.ts:96",
+        "app/service.ts:40",
+        "app/util.ts:7",
+        "core/discounts.ts:12",
+        "core/pricing.ts:31"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/handlers.ts:92",
+        "app/service.ts:36",
+        "core/pricing.ts:27"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/handlers.ts:115",
+        "app/service.ts:130"
+      ],
+      "missed": [
+        "app/handlers.ts:102",
+        "app/service.ts:154"
+      ],
+      "why": "LLM-02/default-fallback for TypeScript flags a catch handler that returns a lone sentinel (null, undefined, [], {}, false); a '?? literal' default outside a catch is not modelled."
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/service.ts:240",
+        "app/service.ts:246"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/empty-catch": {
+      "sites": [
+        "app/handlers.ts:108",
+        "app/service.ts:123"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/quiet-fallback": {
+      "sites": [
+        "app/handlers.ts:123",
+        "app/service.ts:147"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.ts:130",
+        "app/service.ts:163",
+        "core/pricing.ts:46",
+        "app/handlers.ts:142"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.ts:42",
+        "app/handlers.ts:43",
+        "app/service.ts:92"
+      ],
+      "missed": [
+        "app/handlers.ts:135",
+        "app/service.ts:168"
+      ],
+      "why": "LLM-03/vague-name exempts bindings in scopes of 15 or fewer code lines (MAX_SHORT_SCOPE_CODE_LINES = 15); vagueCart and vagueTotals are short, so they are exempt."
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/service.ts:28",
+        "app/util.ts:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.ts:142",
+        "app/service.ts:158"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/handlers.ts:24",
+        "app/service.ts:174",
+        "core/discounts.ts:16",
+        "core/pricing.ts:43"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/handlers.ts:145",
+        "app/service.ts:178",
+        "core/discounts.ts:20"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.ts:162",
+        "app/util.ts:27"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [
+        "app/handlers.ts:39",
+        "app/util.ts:16"
+      ],
+      "missed": [
+        "app/orders.test.ts:5"
+      ],
+      "why": "LLM-07 skips test paths: TEST_PATH_PATTERN matches .test. files, so the test-runner branch in app/orders.test.ts is not flagged by design."
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "core/pricing.ts:50"
+      ],
+      "missed": [
+        "app/service.ts:182"
+      ],
+      "why": "LLM-08/duplicate-function reports only the later member of an identical pair in path order (app/service.ts sorts first and is the reference), so that copy is never flagged."
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/service.ts:211"
+      ],
+      "missed": [
+        "app/service.ts:200"
+      ],
+      "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; weightA is the first occurrence (the reference) and is never flagged."
+    }
+  },
+  "rust": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.rs:8",
+        "core/discounts.rs:9",
+        "core/pricing.rs:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.rs:3",
+        "core/pricing.rs:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.rs:5",
+        "core/pricing.rs:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.rs:14",
+        "app/service.rs:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/service.rs:11",
+        "app/util.rs:15",
+        "core/pricing.rs:9",
+        "app/service.rs:77",
+        "app/service.rs:82"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/handlers.rs:26",
+        "core/pricing.rs:33"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.rs:132",
+        "app/service.rs:100"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/handlers.rs:22",
+        "core/pricing.rs:29"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/pricing.rs:9",
+        "core/pricing.rs:13"
+      ],
+      "why": "check_type_laundering returns early unless the block is typescript/tsx, so Rust cast chains (downcast, transmute) are never examined."
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/handlers.rs:19",
+        "app/service.rs:39"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.rs:88",
+        "app/service.rs:42"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.rs:180",
+        "app/service.rs:194"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/handlers.rs:8",
+        "app/service.rs:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.rs:34",
+        "app/handlers.rs:45"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.rs:56",
+        "app/handlers.rs:72",
+        "app/service.rs:42",
+        "app/service.rs:86"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.rs:30",
+        "app/service.rs:15"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.rs:145",
+        "core/pricing.rs:38"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/service.rs:34",
+        "app/util.rs:11",
+        "core/discounts.rs:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.rs:30",
+        "core/pricing.rs:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/handlers.rs:151",
+        "core/discounts.rs:8",
+        "app/service.rs:67"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/util.rs:36",
+        "app/util.rs:37",
+        "app/service.rs:72"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/panic-unwrap": {
+      "sites": [
+        "app/util.rs:41",
+        "app/util.rs:45",
+        "core/pricing.rs:10"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.rs:129",
+        "app/handlers.rs:19",
+        "app/service.rs:114"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.rs:111",
+        "app/util.rs:55"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.rs:161",
+        "app/handlers.rs:169"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.rs:129",
+        "app/service.rs:126"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/handlers.rs:14",
+        "core/discounts.rs:17",
+        "core/pricing.rs:37"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/handlers.rs:177",
+        "app/service.rs:129",
+        "core/discounts.rs:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.rs:181",
+        "app/service.rs:133",
+        "app/util.rs:31"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [
+        "app/handlers.rs:155",
+        "app/util.rs:20"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.rs:100",
+        "app/util.rs:54",
+        "core/pricing.rs:49"
+      ],
+      "missed": [
+        "app/service.rs:138"
+      ],
+      "why": "LLM-08/duplicate-function reports only the later member of an identical pair in path order (app/service.rs sorts first and is the reference), so that copy is never flagged."
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "core/pricing.rs:66"
+      ],
+      "missed": [
+        "core/pricing.rs:49"
+      ],
+      "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; clean_rows is the first occurrence (the reference) and is never flagged."
+    }
+  },
+  "swift": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/Discounts.swift:8",
+        "core/Discounts.swift:9",
+        "core/Pricing.swift:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/Discounts.swift:3",
+        "core/Pricing.swift:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/Discounts.swift:4",
+        "core/Pricing.swift:4"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/Service.swift:233",
+        "app/Service.swift:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/Service.swift:323",
+        "app/Service.swift:327",
+        "app/Service.swift:9",
+        "app/Service.swift:117"
+      ],
+      "missed": [
+        "core/Pricing.swift:6",
+        "app/Service.swift:120"
+      ],
+      "why": "audit I9; Lane M closes it"
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/Service.swift:124",
+        "core/Pricing.swift:28"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/Service.swift:177",
+        "app/Service.swift:268"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [
+        "app/Service.swift:237",
+        "core/Pricing.swift:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/Pricing.swift:8",
+        "app/Service.swift:323",
+        "app/Service.swift:327"
+      ],
+      "why": "check_type_laundering returns early unless the block is typescript/tsx, so Swift casts (as!, unsafeBitCast) are never examined."
+    },
+    "CANON-05/complex-comprehension": {
+      "sites": [
+        "app/Service.swift:242",
+        "app/Service.swift:33"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/Service.swift:331",
+        "app/Service.swift:363"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/Service.swift:396",
+        "app/Service.swift:402"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [
+        "app/Service.swift:18",
+        "app/Service.swift:246"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/Service.swift:53",
+        "app/Service.swift:57"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/Service.swift:146",
+        "app/Service.swift:157"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/Service.swift:252",
+        "app/Service.swift:36",
+        "app/Service.swift:124"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/Service.swift:313",
+        "app/Service.swift:318",
+        "app/Service.swift:306",
+        "app/Service.swift:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/Util.swift:24",
+        "core/Pricing.swift:33"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/Service.swift:28",
+        "app/Util.swift:8",
+        "core/Discounts.swift:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/Service.swift:24",
+        "core/Pricing.swift:16"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/default-fallback": {
+      "sites": [
+        "app/Service.swift:291",
+        "app/Service.swift:80"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/Service.swift:409",
+        "app/Service.swift:415"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/empty-catch": {
+      "sites": [
+        "app/Service.swift:63",
+        "app/Service.swift:71",
+        "app/Service.swift:86",
+        "app/Service.swift:93",
+        "app/Service.swift:102"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/panic-unwrap": {
+      "sites": [
+        "app/Service.swift:107",
+        "app/Service.swift:112"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/quiet-fallback": {
+      "sites": [
+        "app/Service.swift:171",
+        "app/Service.swift:284"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/Service.swift:126",
+        "app/Service.swift:127",
+        "app/Service.swift:128"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/Util.swift:40",
+        "app/Util.swift:85"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/Service.swift:194",
+        "app/Service.swift:202"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/Service.swift:191",
+        "app/Service.swift:295"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-param": {
+      "sites": [
+        "app/Service.swift:331",
+        "app/Service.swift:363",
+        "core/Discounts.swift:17"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/dead-private": {
+      "sites": [
+        "app/Service.swift:384",
+        "core/Discounts.swift:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/Service.swift:388",
+        "app/Util.swift:29"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-07/test-branching": {
+      "sites": [],
+      "missed": [
+        "tests/OrdersTests.swift:4",
+        "tests/OrdersTests.swift:13"
+      ],
+      "why": "probed: no test-branching finding fires on branching inside XCTestCase test methods."
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/Util.swift:73",
+        "core/Pricing.swift:76"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/Service.swift:363",
+        "app/Util.swift:84",
+        "core/Pricing.swift:60"
+      ],
+      "missed": [],
+      "why": ""
+    }
+  },
+  "go": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.go:11",
+        "core/discounts.go:12"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.go:5",
+        "core/pricing.go:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.go:7",
+        "core/pricing.go:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.go:13",
+        "app/service.go:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/escape-bag": {
+      "sites": [
+        "app/service.go:9",
+        "app/util.go:13",
+        "core/pricing.go:10"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/generic-depth": {
+      "sites": [
+        "app/handlers.go:21",
+        "core/pricing.go:36"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/state-candidate": {
+      "sites": [
+        "app/handlers.go:96",
+        "app/service.go:95"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/tuple-width": {
+      "sites": [],
+      "missed": [
+        "app/handlers.go:17",
+        "core/pricing.go:32"
+      ],
+      "why": "Go has no tuple_type node: a multi-value result parses as a parameter_list, so measure_type (which only widens on tuple_type) never sees a wide tuple."
+    },
+    "CANON-03/type-laundering": {
+      "sites": [],
+      "missed": [
+        "core/pricing.go:11",
+        "core/pricing.go:15"
+      ],
+      "why": "check_type_laundering returns early unless the block is typescript/tsx, so Go type-assertion chains are never examined."
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.go:48",
+        "app/service.go:28"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.go:114",
+        "app/service.go:120"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.go:130",
+        "app/handlers.go:141"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.go:32",
+        "app/service.go:28"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.go:25",
+        "app/service.go:13"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.go:112",
+        "core/pricing.go:41"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/single-use-tiny": {
+      "sites": [
+        "app/service.go:24",
+        "app/util.go:9",
+        "core/discounts.go:16"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.go:20",
+        "core/pricing.go:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/util.go:27",
+        "app/util.go:28"
+      ],
+      "missed": [
+        "core/discounts.go:11",
+        "app/handlers.go:121"
+      ],
+      "why": "_go_discards only flags an assignment that blanks every target; `data, _ := f()` keeps a live target and is a short_var_declaration, so the partial discard is never reported."
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.go:89",
+        "app/service.go:5",
+        "core/pricing.go:43"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/handlers.go:71",
+        "app/util.go:32"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/service.go:70",
+        "app/service.go:78"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/handlers.go:153",
+        "app/service.go:92"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.go:125",
+        "app/service.go:86",
+        "app/util.go:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.go:95",
+        "app/util.go:31"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "core/pricing.go:62"
+      ],
+      "missed": [
+        "core/pricing.go:47"
+      ],
+      "why": "LLM-08/duplicate-leaf reports only the later of two identical leaves in one file; CleanRows is the first occurrence (the reference) and is never flagged."
+    }
+  },
+  "c": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.c:6",
+        "core/discounts.c:7",
+        "core/pricing.c:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/discounts.c:2",
+        "core/pricing.c:2"
+      ],
+      "missed": [
+        "core/discounts.c:1",
+        "core/pricing.c:1"
+      ],
+      "why": "parse_import_targets matches only quoted include paths (QUOTED_IMPORT_PATTERN), so the angle-bracket system includes <fcntl.h> and <stdio.h> yield no import target; the same headers written as quoted includes fire"
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.c:3",
+        "core/pricing.c:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.c:91",
+        "app/service.c:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.c:124",
+        "app/service.c:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.c:67",
+        "app/service.c:73"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-ternary": {
+      "sites": [
+        "app/service.c:44",
+        "app/service.c:47"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.c:102",
+        "app/handlers.c:113"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.c:34",
+        "app/service.c:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.c:95",
+        "app/service.c:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "app/handlers.c:13",
+        "core/pricing.c:21"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.c:14",
+        "core/pricing.c:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.c:7",
+        "app/handlers.c:8",
+        "core/pricing.c:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/util.c:25",
+        "app/util.c:27"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.c:18",
+        "app/util.c:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/service.c:60",
+        "app/service.c:62"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.c:3",
+        "app/util.c:20"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/service.c:50",
+        "app/util.c:49"
+      ],
+      "missed": [
+        "core/pricing.c:50"
+      ],
+      "why": "function_skeleton_hash does not alpha-rename C local declarations (init_declarator names), so a copy with renamed locals (build_invoice) hashes differently from build_summary; with the same local names it fires"
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/handlers.c:71",
+        "app/handlers.c:81",
+        "core/pricing.c:38"
+      ],
+      "missed": [],
+      "why": ""
+    }
+  },
+  "zig": {
+    "CANON-02/io-call": {
+      "sites": [
+        "core/discounts.zig:6",
+        "core/discounts.zig:7",
+        "core/pricing.zig:8"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/io-import": {
+      "sites": [
+        "core/pricing.zig:1",
+        "core/pricing.zig:2"
+      ],
+      "missed": [
+        "core/discounts.zig:2",
+        "core/pricing.zig:5"
+      ],
+      "why": "the Zig import target is only the @import string, so @import(\"std.fs\") is seen but the idiomatic field access @import(\"std\").net and @import(\"std\").posix yields just \"std\", which is not an I/O module"
+    },
+    "CANON-02/shell-import": {
+      "sites": [
+        "core/discounts.zig:3",
+        "core/pricing.zig:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-03/arity": {
+      "sites": [
+        "app/handlers.zig:5",
+        "app/util.zig:11"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/complexity": {
+      "sites": [
+        "app/handlers.zig:33",
+        "app/service.zig:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/guard-clause": {
+      "sites": [
+        "app/service.zig:66",
+        "app/service.zig:72"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nested-fn": {
+      "sites": [],
+      "missed": [
+        "app/handlers.zig:106",
+        "app/service.zig:56"
+      ],
+      "why": "Zig has no nested named fn; the nearest plant is a fn inside a local struct, which is_member_scope treats as a method scope and exempts, so no nested-fn fires"
+    },
+    "CANON-05/nesting-depth": {
+      "sites": [
+        "app/handlers.zig:33",
+        "core/pricing.zig:27",
+        "core/pricing.zig:40"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/nesting-max": {
+      "sites": [
+        "app/handlers.zig:16",
+        "app/service.zig:18"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-05/recursion": {
+      "sites": [
+        "app/handlers.zig:9",
+        "app/service.zig:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-07/edit-narration": {
+      "sites": [
+        "core/pricing.zig:21",
+        "core/pricing.zig:22"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-01/trampoline": {
+      "sites": [
+        "app/service.zig:10",
+        "core/pricing.zig:12"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-02/discarded-error": {
+      "sites": [
+        "app/util.zig:29",
+        "app/util.zig:30"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/single-char": {
+      "sites": [
+        "app/handlers.zig:9",
+        "app/handlers.zig:16",
+        "core/pricing.zig:23"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-03/vague-name": {
+      "sites": [
+        "app/util.zig:34",
+        "app/util.zig:36"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/gaming-name": {
+      "sites": [
+        "app/handlers.zig:96",
+        "app/util.zig:15"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-05/line-packing": {
+      "sites": [
+        "app/service.zig:40",
+        "app/service.zig:42"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-06/unlinked-todo": {
+      "sites": [
+        "app/handlers.zig:3",
+        "app/util.zig:24"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "LLM-08/duplicate-function": {
+      "sites": [
+        "app/handlers.zig:86",
+        "app/util.zig:57"
+      ],
+      "missed": [
+        "app/service.zig:44"
+      ],
+      "why": "function_skeleton_hash does not alpha-rename Zig local declarations, so service buildReport (same shape as handlers buildReport but with a local named net instead of net_total) hashes differently and is not reported"
+    },
+    "LLM-08/duplicate-leaf": {
+      "sites": [
+        "app/handlers.zig:86",
+        "core/pricing.zig:40"
+      ],
+      "missed": [],
+      "why": ""
+    }
+  }
+}

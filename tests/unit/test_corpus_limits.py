@@ -5,6 +5,7 @@ limit files are temp copies, so no corpus checkout is needed.
 """
 
 import contextlib
+import importlib
 import io
 import json
 import tempfile
@@ -13,8 +14,10 @@ from pathlib import Path
 from unittest import mock
 
 from tests.unit.test_corpus_script import load_corpus_module
+from topdown.core.rule_table import ROWS_BY_KEY
 
 corpus = load_corpus_module()
+harness_limits = importlib.import_module("corpus_limits")  # importable once the harness is loaded
 SHA = "e" * 40
 PLAIN = corpus.Pin("plain", "https://github.com/x/plain", SHA, ("src",), "go")
 HELD = corpus.Pin("held", "https://github.com/x/held", SHA, ("src",), "go", held_out=True)
@@ -66,17 +69,21 @@ class ProposalTests(unittest.TestCase):
         )
         self.assertEqual(merged, {"go": {}})
 
+    def test_limit_keys_never_proposes_a_taste_rule(self):
+        keys = corpus.limit_keys("CANON-01/call-depth,LLM-08/duplicate-leaf", {}, {})
+        self.assertEqual(keys, ["LLM-08/duplicate-leaf"])
+
 
 class LimitsCommandTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.ceilings = Path(scratch.name) / "ceilings.json"
-        self.floors = Path(scratch.name) / "floors.json"
+        self.floors = Path(scratch.name) / "drift_floors.json"
         self.ceilings.write_text(canonical({"go": {ARITY: 0.2, SINGLE: 82.7}}), encoding="utf-8")
         self.floors.write_text(canonical({"go": {ARITY: 0.1, SINGLE: 61.0}}), encoding="utf-8")
         self.enterContext(mock.patch.object(corpus, "CEILINGS_PATH", self.ceilings))
-        self.enterContext(mock.patch.object(corpus, "FLOORS_PATH", self.floors))
+        self.enterContext(mock.patch.object(corpus, "DRIFT_FLOORS_PATH", self.floors))
 
     def run_limits(self, argv, pins=(PLAIN, LOCKED)):
         """Run `limits` over stand-in pins and one stand-in scan; return (code, out, err, seen)."""
@@ -135,6 +142,20 @@ class LimitsCommandTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("NOPE/none", err)
         self.assertEqual(seen, [])
+
+
+class Phase3CeilingTests(unittest.TestCase):
+    def test_every_phase3_rule_has_a_ceiling_where_it_applies(self):
+        ceilings = corpus.load_ceilings(corpus.CEILINGS_PATH)
+        languages = {pin.language for pin in corpus.load_pins(corpus.PINS_PATH)}
+        for key in harness_limits.PHASE3_RULES:
+            for language in sorted(languages & set(ROWS_BY_KEY[key].languages)):
+                self.assertIn(key, ceilings.get(language, {}), f"no ceiling for {language} {key}")
+                self.assertGreaterEqual(ceilings[language][key], 0.1, f"{language} {key}")
+
+    def test_phase3_set_matches_rule_table(self):
+        missing = [key for key in harness_limits.PHASE3_RULES if key not in ROWS_BY_KEY]
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

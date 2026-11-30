@@ -36,8 +36,11 @@ RULE_QUICK_REFERENCE = (
     '# "LLM-03" = false                 # opt out of a whole rule family',
     '# "CANON-03/escape-bag" = false    # opt out of one category',
     "# Rule families: CANON-01 CANON-02 CANON-03 CANON-05 CANON-08 LLM-02 LLM-03 LLM-05",
-    "#                 LLM-06 LLM-07 LLM-08  (edit with: topdown config disable <RULE>)",
+    "#                 LLM-06 LLM-07 LLM-08  "
+    "(levels: block | warn | off; `topdown rules --table` lists keys)",
 )
+# Legacy [thresholds] keys the starter leaves out: config still reads them, no rule does.
+STARTER_OMITTED_THRESHOLDS = frozenset({"max_nesting_depth"})
 HOOK_SNIPPET: dict[str, object] = {
     "hooks": {
         "PostToolUse": [
@@ -185,8 +188,8 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         "or let `topdown init --write-agents` manage the block.",
         "Run `topdown setup` to wire the PostToolUse hook (`topdown hook`) and the bundled "
         "skills (topdown, topdown-review, topdown-refactor) into your agent harness.",
-        "Tune rules with `topdown config show`, `topdown config disable <RULE>`, or "
-        "`topdown config set <key> <value>` (all rules are ON by default).",
+        "Tune rules with `topdown config show` or `topdown config set <key> <value>` "
+        "(all rules are ON by default).",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
     ]
     if not has_boundaries:
@@ -214,7 +217,11 @@ def apply_starter_toml(toml_path: Path, content: str, *, dry_run: bool, force: b
 # [L3] Active [thresholds] Lines From The Shared Defaults
 def threshold_lines(settings: StarterSettings) -> list[str]:
     values = {**THRESHOLD_DEFAULTS, "require_tier_tags": settings.require_tier_tags}
-    return [f"{name} = {json.dumps(value)}" for name, value in values.items()]
+    return [
+        f"{name} = {json.dumps(value)}"
+        for name, value in values.items()
+        if name not in STARTER_OMITTED_THRESHOLDS
+    ]
 
 
 # [L3] Active Boundaries When Chosen; Otherwise Commented Candidates

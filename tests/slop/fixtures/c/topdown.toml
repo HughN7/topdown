@@ -1,0 +1,6 @@
+require_tier_tags = false
+
+[boundaries]
+pure_dirs = ["core"]
+shell_dirs = ["app"]
+exhaustive_dirs = false

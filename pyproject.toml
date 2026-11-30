@@ -46,6 +46,7 @@ packages = ["topdown"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["tests/slop/fixtures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "C901"]

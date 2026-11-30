@@ -455,8 +455,8 @@ class Canon03ArityTests(unittest.TestCase):
         self.assertEqual(_keys(got), [(1, "CANON-03", "arity")])
         self.assertIn("5 positional args (max 4)", got[0].message)
         self.assertEqual(got[0].confidence, "structural")
-        self.assertIn("project-owned", got[0].message)
-        self.assertIn('topdown-ignore(CANON-03/arity, reason="...")', got[0].message)
+        self.assertIn("-> use keyword-only '*' or named inputs.", got[0].message)
+        self.assertNotIn("topdown-ignore", got[0].message)
 
     def test_python_self_cls_kwargs_and_splat_do_not_count(self) -> None:
         rules = _rules_of("canon03_arity")

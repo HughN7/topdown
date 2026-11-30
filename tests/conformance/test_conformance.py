@@ -73,7 +73,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "CANON-07/edit-narration",
         "CANON-02/io-call",
         "LLM-08/duplicate-function",
-        "CANON-05/recursion",
+        "CANON-05/recursion", "CANON-05/guard-clause",
         "CANON-08/missing-reason", "CANON-08/stale-waiver",
         "LLM-02/empty-catch", "LLM-02/panic-unwrap", "LLM-02/default-fallback",
         "LLM-02/discarded-error", "LLM-02/quiet-fallback",

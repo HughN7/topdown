@@ -12,7 +12,7 @@ dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagge
 `dyn Any` return types are the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any`
 are exempt (T3b).
 Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
-boundary decoders are waived with topdown-ignore(CANON-03/escape-bag, reason="...").
+boundary decoders are waived by a reviewed suppression directive (see suppress.py).
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
 TypeScript `implements` members, a name used as a value in its file; role IMPOSED_SIGNATURE) are
 not the author's to change, so they are not flagged. Free functions with `Any` still are.
@@ -31,6 +31,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from topdown.core.config import TopdownConfig
+from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.arity_escape import ANY_OPENER_CALLS, METATYPE_SUFFIXES
 from topdown.core.roles.imposed_signatures import (
@@ -68,10 +69,6 @@ PY_BARE_MAPS = frozenset({"dict", "Dict"})
 RUST_DOWNCAST_ACCESSORS = frozenset({"as_any", "as_any_mut", "into_any"})
 RUST_TRAIT_NODES = frozenset({"type_identifier", "scoped_type_identifier"})
 FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
-ADVICE = (
-    "-> use a dataclass/TypedDict/interface/struct, or dict[str, object] with explicit narrowing; "
-    'waive boundary decoders with topdown-ignore(CANON-03/escape-bag, reason="...").'
-)
 
 
 # [L0] CANON-03/escape-bag In Non-Test Function Parameter And Return Annotations
@@ -93,7 +90,10 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         ]
         findings: list[Violation] = []
         for type_node, snippet in snippets:
-            message = f"Untyped escape bag '{snippet}' in the signature of '{entry.name}' {ADVICE}"
+            message = (
+                f"Untyped escape bag '{snippet}' in the signature of '{entry.name}' -> "
+                f"{adapter_for(block.spec.name).escape_bag_remedy}."
+            )
             finding = violation_at(
                 block, line_of(type_node), SPEC, message=message, confidence=confidence
             )
@@ -110,7 +110,9 @@ def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Viol
     for type_node, name, confidence in erased_fields(block, aliases, _escape_snippet):
         snippet = _escape_snippet(block, type_node, aliases) or ""
         template = COMPUTED_MESSAGE if is_computed_property(type_node) else FIELD_MESSAGE
-        message = template.format(snippet=snippet, name=name, advice=ADVICE)
+        message = template.format(
+            snippet=snippet, name=name, advice=adapter_for(block.spec.name).escape_bag_remedy
+        )
         found.append(
             violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
         )

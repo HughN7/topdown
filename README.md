@@ -9,14 +9,14 @@ Unconstrained coding agents tend to produce 300-line monolithic functions, deepl
 Install the CLI globally with `uv` (or run zero-install via `uvx`), or copy only the rule packs you need into your repo (~80–120 lines total):
 
 ```bash
-uv tool install git+https://github.com/HughN7/topdown.git   # or: pip install git+https://github.com/HughN7/topdown.git
+uv tool install git+https://github.com/HughN7/topdown
 topdown doctor        # verify Python, tree-sitter grammars, PATH, and config
 topdown init          # interactive walkthrough (or `topdown init --yes` / `--write-agents`)
 topdown setup         # add/switch local vs. global harnesses (Antigravity, Claude Code, Cursor, Generic AGENTS.md)
 topdown uninstall     # remove hooks/skills cleanly (`--scope local|global|all`, `--remove-config`)
 ```
 
-Or run ephemerally without installing (`uvx --from git+https://github.com/HughN7/topdown.git topdown ...`), or configure manually:
+Or run ephemerally without installing (`uvx --from git+https://github.com/HughN7/topdown topdown ...`), or configure manually:
 
 1. **Managed rules block or manual `AGENTS.md`:** Run `topdown init --write-agents` to upsert a compact managed block into `AGENTS.md` (or `CLAUDE.md`), or copy [`core/base.md`](core/base.md), your language pack from [`languages/`](languages/), and any applicable profile from [`zones/`](zones/).
 2. **Non-destructive scan / agent-driven setup:** Run `topdown init --dry-run --json` (or `python3 -m topdown init --dry-run --json`), or point your coding agent at Topdown:
@@ -46,7 +46,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 | **Swift** | [`swift.md`](languages/swift.md) | SwiftLint | Yes (tree-sitter) |
 | **Go** | *(use `core/base.md`)* | golangci-lint | Yes (tree-sitter) |
 | **C** | *(use `core/base.md`)* | — | Yes (tree-sitter) |
-| **Zig** | *(use `core/base.md`)* | — | Yes (tree-sitter) |
+| **Zig** | *(use `core/base.md`)* | — | Yes (tree-sitter; needs the `topdown-arch[zig]` extra) |
 
 Topdown reports `CANON-01` ordering diagnostics but never rewrites your source (there is no `--fix`).
 
@@ -54,15 +54,14 @@ Topdown reports `CANON-01` ordering diagnostics but never rewrites your source (
 
 ### Universal Tree-sitter Checker & Opt-In `CANON-02` Boundaries
 
-One real AST checker covers Python, TypeScript/TSX, JavaScript, Svelte `<script>` blocks, Rust, Swift, Go, C, and Zig, plus harness setup, bundled rule packs, default-ON rules you can opt out of, and opt-in cross-file I/O boundary checks. Install with `uv`, `pip`, or run ephemerally via `uvx` (no PyPI release needed):
+One real AST checker covers Python, TypeScript/TSX, JavaScript, Svelte `<script>` blocks, Rust, Swift, Go, C, and Zig, plus harness setup, bundled rule packs, default-ON rules you can opt out of, and opt-in cross-file I/O boundary checks. Install with `uv tool install git+https://github.com/HughN7/topdown`, or run ephemerally via `uvx` (no PyPI release needed):
 
 ```bash
-# Install globally via uv, run ephemerally via uvx, or install with pip
-uv tool install git+https://github.com/HughN7/topdown.git
-uvx --from git+https://github.com/HughN7/topdown.git topdown src/
-pip install git+https://github.com/HughN7/topdown.git
-# Zig needs the optional language pack (no compatible Zig wheel on PyPI); every other grammar ships as a wheel
-pip install "topdown-arch[zig] @ git+https://github.com/HughN7/topdown.git"
+# Install globally via uv, or run ephemerally via uvx
+uv tool install git+https://github.com/HughN7/topdown
+uvx --from git+https://github.com/HughN7/topdown topdown src/
+# Zig needs the optional language pack extra; every other grammar ships as a wheel
+uv tool install --reinstall "topdown-arch[zig] @ git+https://github.com/HughN7/topdown"
 
 topdown doctor [--json]                             # Check Python version, tree-sitter grammars, PATH, and topdown.toml
 topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON; e.g. `topdown config disable LLM-06/dead-private`

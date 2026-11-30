@@ -24,3 +24,12 @@ Use progressive disclosure: load only the rule packs matching the files you are 
 5. **Verify on the Matching Surface:**
    - Run `topdown --changed <path>` (legacy repos) or `topdown <path>` on touched scopes.
    - Run `topdown --receipt <path>` and match your proof to the **`Verification Surface`** row: pure unit tests for `L1–L3`; unmocked executable runs for `L0`/I/O or UI files (never claim compile-only checks or mocked `L0` tests prove `L0` or UI behavior).
+6. **Taste rulings (checked, warn level):**
+   - **No single-letter names** (x/y/z/w/u/v in math-shaped code excepted). `LLM-03/single-char`
+   - **Early returns and guard clauses** over wrapping ifs and else-after-return. `CANON-05/guard-clause`
+   - **Ternary chains of 2 conditions at most.** `CANON-05/nested-ternary`
+   - **Avoid recursion**: a loop with an explicit stack; a depth or limit param documents the bound. `CANON-05/recursion`
+   - **Avoid complex comprehensions** and iterator chains of 5+ adapters. `CANON-05/complex-comprehension`
+   - **No tiny fragments** of 3 lines or fewer; name steps of 4+ lines. `LLM-01/single-use-tiny`
+   - **No vague names** (data, info, result, item, ...) for anything living past 15 lines. `LLM-03/vague-name`
+7. **Order direction (block rule):** read `order` in the project's `topdown.toml` (`callers-first` when absent; `callees-first` puts helpers on top). The managed AGENTS.md block states it.

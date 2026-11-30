@@ -362,15 +362,17 @@ def build_repo_managed_block(plan: InitPlan) -> tuple[str, tuple[str, ...]]:
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
     packs = ("core/base.md", *lang_packs, *scan.recommended_zones)
     pure, shell = plan.settings.pure_dirs, plan.settings.shell_dirs
+    order: str = load_config_from_toml(build_starter_toml(plan.settings), "")[0].order
     if not plan.options.force and toml_path.is_file():
         config, _ = load_config_from_toml(toml_path.read_text(encoding="utf-8"), "")
-        pure, shell = config.boundaries.pure_dirs, config.boundaries.shell_dirs
+        pure, shell, order = config.boundaries.pure_dirs, config.boundaries.shell_dirs, config.order
     block = build_agents_managed_block(
         languages=scan.languages,
         packs=packs,
         verify_commands=scan.suggested_verify_commands,
         pure_dirs=pure,
         shell_dirs=shell,
+        order=order,
     )
     return block, packs
 
