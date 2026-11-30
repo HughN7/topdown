@@ -423,5 +423,75 @@ class ProjectCalleeTests(unittest.TestCase):
                 self.assertNotIn("trampoline", categories(llm01_hits(source, path)))
 
 
+class MemberCallSiteTests(unittest.TestCase):
+    def test_gpui_focus_handle_trait_member_not_flagged(self) -> None:
+        source = src(
+            "pub struct NoteList { handle: FocusHandle }",
+            "impl NoteList {",
+            "    pub fn new(cx: &mut App) -> Self {",
+            "        let handle = cx.focus_handle();",
+            "        Self { handle }",
+            "    }",
+            "}",
+            "impl Focusable for NoteList {",
+            "    fn focus_handle(&self, _cx: &App) -> FocusHandle {",
+            "        self.handle.clone()",
+            "    }",
+            "}",
+        )
+        self.assertEqual(llm01_hits(source, "src/note_list.rs"), [])
+
+    def test_foreign_receiver_call_does_not_count(self) -> None:
+        source = src(
+            "struct Panel;",
+            "impl Panel {",
+            '    fn label(&self) -> String { String::from("x") }',
+            "    pub fn show(&self, other: &Other) -> String { other.label() }",
+            "}",
+        )
+        self.assertNotIn("single-use-tiny", categories(llm01_hits(source, "src/panel.rs")))
+
+    def test_self_receiver_call_counts(self) -> None:
+        source = src(
+            "struct Panel;",
+            "impl Panel {",
+            "    fn label(&self, name: &str) -> String { name.to_string() }",
+            '    pub fn show(&self) -> String { let text = self.label("x"); text }',
+            "}",
+        )
+        self.assertIn((3, "single-use-tiny"), llm01_hits(source, "src/panel.rs"))
+
+    def test_swift_implicit_self_call_counts(self) -> None:
+        source = src(
+            "struct Panel {",
+            "    private func label(_ name: String) -> String { name }",
+            '    func show() -> String { let text = label("x"); return text }',
+            "}",
+        )
+        self.assertIn((2, "single-use-tiny"), llm01_hits(source, "Sources/App/Panel.swift"))
+
+    def test_rust_accessor_with_one_self_caller_not_flagged(self) -> None:
+        source = src(
+            "struct Cart { items: Vec<u32> }",
+            "impl Cart {",
+            "    fn is_empty(&self) -> bool { self.items.is_empty() }",
+            "    pub fn title(&self) -> String {",
+            '        if self.is_empty() { "e".into() } else { "p".into() }',
+            "    }",
+            "}",
+        )
+        self.assertNotIn("single-use-tiny", categories(llm01_hits(source, "src/cart.rs")))
+
+    def test_two_line_non_accessor_helper_still_flagged(self) -> None:
+        source = src(
+            "struct Panel;",
+            "impl Panel {",
+            "    fn label(&self, name: &str) -> String { name.to_string() }",
+            '    pub fn show(&self) -> String { let text = self.label("x"); text }',
+            "}",
+        )
+        self.assertIn("single-use-tiny", categories(llm01_hits(source, "src/panel.rs")))
+
+
 if __name__ == "__main__":
     unittest.main()
