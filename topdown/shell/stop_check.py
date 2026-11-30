@@ -63,6 +63,7 @@ class _Judged(NamedTuple):
     files: int
     pending: tuple[tuple[str, int, str], ...] = ()
     unchecked: tuple[str, ...] = ()
+    duplicates_unfinished: bool = False
 
 
 class _Report(NamedTuple):
@@ -132,6 +133,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         judgement.files,
         judgement.pending,
         judgement.unchecked,
+        judgement.duplicates_unfinished,
     )
     notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
     extra = (*notes, *judgement.notices)
@@ -168,7 +170,8 @@ def _emit(
     trade = [judged.trade] if judged.trade else []
     pending = pending_lines(judged.pending)
     tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
-    incomplete = bool(judged.unchecked) and not report_only  # Why: never a silent pass
+    unfinished = bool(judged.unchecked) or judged.duplicates_unfinished
+    incomplete = unfinished and not report_only  # Why: never a silent pass
     if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))

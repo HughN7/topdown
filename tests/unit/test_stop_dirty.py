@@ -62,11 +62,9 @@ class StopDirtyTests(GitRepoCase):
         self._start(T, {"b.py": CLEAN})
         self.write("a.py", CLEAN.replace("f(", "g("))
         with mock.patch("topdown.shell.stop_judge.STOP_BUDGET_S", 0.0):
-            code, out, _err = self._stop()
-        self.assertEqual(code, 0)
-        self.assertIn(
-            "cross-file duplicate check skipped: over time budget", json.loads(out)["systemMessage"]
-        )
+            code, _out, err = self._stop()
+        self.assertEqual(code, 2)  # a first stop never passes with the duplicate pass unfinished
+        self.assertIn("cross-file duplicate check skipped: over time budget", err)
 
     def test_unreadable_partner_reports_incomplete(self) -> None:
         self._start(T, {"b.py": CLEAN})

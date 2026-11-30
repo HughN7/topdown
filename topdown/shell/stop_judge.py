@@ -7,7 +7,7 @@ silently passed: the first stop blocks and the next one judges them first.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
@@ -24,7 +24,7 @@ from topdown.shell import runner
 from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
 from topdown.shell.config_walk import config_errors
-from topdown.shell.git import BaseRef, changed_since_base, head_blob
+from topdown.shell.git import BaseRef, changed_since_base, head_blob, resolve_commit
 from topdown.shell.git_blobs import prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
@@ -33,6 +33,7 @@ from topdown.shell.hook_judge import judge_target
 from topdown.shell.skeleton_cache import skeleton_index
 from topdown.shell.stop_cache import (
     FileOutcome,
+    Unjudged,
     cached_outcome,
     entry_for,
     load_unjudged,
@@ -46,7 +47,9 @@ from topdown.shell.stop_outcome import StopJudgement, fold, outcome_of
 # Fixed, not a config key, so config cannot loosen it; measured from the Stop start (limit 60 s).
 STOP_BUDGET_S = 20.0
 DUPLICATES_SKIPPED = "Topdown: cross-file duplicate check skipped: over time budget."
-STOP_TOTAL_BUDGET_S = 40.0  # fixed like STOP_BUDGET_S: a hook past 60 s is a silent pass
+# One deadline for the whole stop, fixed like STOP_BUDGET_S; every phase checks it, because a
+# hook killed at 60 s is a silent pass.
+STOP_TOTAL_BUDGET_S = 35.0
 UNCHECKED_BLOCK = (
     "Topdown: stop check incomplete: {count} file(s) not checked yet; "
     "they are checked first on the next stop."
@@ -54,6 +57,10 @@ UNCHECKED_BLOCK = (
 UNCHECKED_PASSED = (
     "Topdown: stop check incomplete: {count} file(s) not checked (over time budget); "
     "the turn ended anyway: {names}; {check}."
+)
+DUPLICATES_BLOCK = (
+    "Topdown: stop check incomplete: the duplicate check did not finish; "
+    "it runs first on the next stop."
 )
 UNCHECKED_LISTED = 5
 REVIEW_FILES = 50
@@ -79,36 +86,54 @@ class _Run:
     """What one stop's judging has gathered: outcomes, unchecked paths, errors and the cache."""
 
     # [L2] Start With The Cache Read Once; A Read Error Is An Empty Cache
-    def __init__(self, root: Path, base: BaseRef, start: float, errors: list[str]) -> None:
+    def __init__(
+        self, root: Path, base: BaseRef, start: float, *, errors: list[str], changed: Iterable[Path]
+    ) -> None:
         self.root = root
         self.base = base
         self.start = start
         self.errors = errors
-        self.outcomes: list[FileOutcome] = []
+        self.outcomes: dict[str, FileOutcome] = {}
         self.unchecked: list[str] = []
+        self.duplicates_unfinished = False
+        self.left = load_unjudged(root)
+        # Why: the base blob of a path is fixed by the base commit and the path, so one rev-parse
+        # replaces a git call per file; an unresolvable base gets a key that never matches.
+        commit = resolve_commit(root, base.ref) if base.ref is not None else "no-base"
+        self.stamp = (commit or f"unresolved-{monotonic()}", probe_grammar_facts())
+        self.changed = frozenset(path.resolve() for path in changed)
         self._cache = load_verdicts(root)
         self._fresh: dict[str, dict[str, object]] = {}
+
+    # [L2] The Cache Key Of One File: Its Text, Its Configs, The Base Commit And The Grammars
+    def key(self, text: str, configs: tuple[object, ...]) -> str:
+        return outcome_key(text, (*configs, self.stamp[1]), self.stamp[0])
 
     # [L2] Take A Cached Outcome For REL When KEY Matches; True On A Hit
     def hit(self, rel: str, key: str) -> bool:
         outcome = cached_outcome(self._cache, rel, key)
         if outcome is not None:
-            self.outcomes.append(outcome)
+            self.outcomes[rel] = outcome
         return outcome is not None
 
     # [L2] Keep A Fresh Outcome And Remember It In The Cache
     def add(self, rel: str, key: str, outcome: FileOutcome) -> None:
-        self.outcomes.append(outcome)
+        self.outcomes[rel] = outcome
         self._fresh[rel] = entry_for(key, outcome)
 
-    # [L2] Persist The Cache (Only Paths Still Changed) And The Unchecked List; Failures Are Misses
+    # [L2] The Outcomes In Path Order, So Cold And Warm Stops Print The Same Findings
+    def ordered(self) -> list[FileOutcome]:
+        return [self.outcomes[rel] for rel in sorted(self.outcomes)]
+
+    # [L2] Persist The Cache (Only Paths Still Changed) And The Left-Over List; Failures Are Misses
     def save(self, rels: Sequence[str]) -> None:
         keep = set(rels)
         merged = {rel: item for rel, item in {**self._cache, **self._fresh}.items() if rel in keep}
         if self._fresh or len(merged) != len(self._cache):
             save_verdicts(self.root, merged)
-        if frozenset(self.unchecked) != load_unjudged(self.root):
-            save_unjudged(self.root, sorted(self.unchecked))
+        now = Unjudged(frozenset(self.unchecked), self.duplicates_unfinished)
+        if now != self.left:
+            save_unjudged(self.root, now)
 
 
 # [L0] Base Blobs Of The Changed Files Read In One Batched Git Call, For The Block's Duration
@@ -131,28 +156,46 @@ def judge_changed(
     by_resolved = {path.resolve(): path for path in sources}  # governance follows the repo path
     # No session: every source is unscanned. Only the changed files are parsed here.
     sessions, _ = runner.scan_grouped([str(root)], parse_only=frozenset(by_resolved))
-    run = _Run(root, base, start, config_errors(root))
+    run = _Run(root, base, start, errors=config_errors(root), changed=by_resolved)
     work = _work_items(sessions, by_resolved, root)
-    for entry in _prioritised(work, root):
-        _judge_one(entry, run)
     extra: list[Violation] = []
     notices: list[str] = []
-    for session in sessions:
-        if any(item.session is session for item in work):
-            found, notice = _duplicates_for(
-                session, base, frozenset(by_resolved), root=root, start=start
-            )
-            extra.extend(found)
-            notices.extend(notice)
-    run.save([item.rel for item in work])
-    notices.extend(_incomplete_lines(run.unchecked, report_only=report_only))
-    notices.extend(_review_lines(len(sources), base))
-    folded = fold(run.outcomes, extra, base)
+    if run.left.duplicates:  # Why: a duplicate pass cut short last time runs before the files
+        extra.extend(_duplicate_pass(sessions, work, run, notices))
+    for entry in _prioritised(work, root, run.left.paths):
+        _judge_one(entry, run)
+    if not run.left.duplicates:
+        extra.extend(_duplicate_pass(sessions, work, run, notices))
+    run.save([entry.rel for entry in work])
+    notices.extend(_incomplete_lines(run, report_only=report_only))
+    notices.extend(_review_lines(len(run.outcomes) + len(run.unchecked), base))
+    folded = fold(run.ordered(), extra, base)
     return folded._replace(
         config_errors=tuple(dict.fromkeys(run.errors)),
         notices=tuple(dict.fromkeys(notices)),
         unchecked=tuple(run.unchecked),
+        duplicates_unfinished=run.duplicates_unfinished,
     ), None
+
+
+# [L1] The Cross-File Duplicate Findings Of Every Group; A Pass Cut For Time Is Marked Unfinished
+def _duplicate_pass(
+    sessions: Sequence[runner.ScanSession],
+    work: Sequence[_Work],
+    run: _Run,
+    notices: list[str],
+) -> list[Violation]:
+    extra: list[Violation] = []
+    for session in sessions:
+        if not any(entry.session is session for entry in work):
+            continue
+        found, notice = _duplicates_for(
+            session, run.base, run.changed, root=run.root, start=run.start
+        )
+        extra.extend(found)
+        notices.extend(notice)
+        run.duplicates_unfinished |= DUPLICATES_SKIPPED in notice
+    return extra
 
 
 # [L1] Every Governed Changed File As A Work Item: Scanned Ones Carry Their Parse, The Rest Do Not
@@ -175,11 +218,10 @@ def _work_items(
 
 
 # [L1] This Turn's Files First (Those Differing From HEAD), Then Older Ones; Earlier Leftovers Lead
-def _prioritised(work: Sequence[_Work], root: Path) -> list[_Work]:
+def _prioritised(work: Sequence[_Work], root: Path, carried: frozenset[str]) -> list[_Work]:
     # Why: files differing from HEAD (staged, unstaged, untracked) are this turn's edits.
     changed, _ = changed_since_base(root, BaseRef("HEAD", "head"), resolved=True)
     dirty = frozenset(_rel_to(root, path) for path in changed or ())
-    carried = load_unjudged(root)
     # Tiers: dirty and left over, dirty, left over only, the rest; each ordered by path.
     return sorted(
         work,
@@ -187,23 +229,20 @@ def _prioritised(work: Sequence[_Work], root: Path) -> list[_Work]:
     )
 
 
-# [L1] Judge One Work Item, Or Leave It Unchecked When A Miss Arrives After The Budget Is Spent
+# [L1] Judge One Work Item, Or Leave It Unchecked Once The Stop's Deadline Has Passed
 def _judge_one(work_entry: _Work, run: _Run) -> None:
+    if _over_total(run.start):  # Why: before any per-file work, so a backlog costs nothing
+        run.unchecked.append(work_entry.rel)
+        return
     if work_entry.parsed is None or work_entry.session is None:
         _judge_unscanned(work_entry.path, work_entry.rel, run)
         return
     target = Path(work_entry.parsed.abs_path_str)
     basis = basis_for(target, work_entry.session.config)
-    blob = head_blob(target, basis.base.ref)
-    key = outcome_key(
-        work_entry.parsed.raw_source,
-        (basis.current, basis.baseline, work_entry.session.config),
-        f"{blob.status}:{blob.text}",
+    key = run.key(
+        work_entry.parsed.raw_source, (basis.current, basis.baseline, work_entry.session.config)
     )
     if run.hit(work_entry.rel, key):
-        return
-    if _over_total(run.start):
-        run.unchecked.append(work_entry.rel)
         return
     judged = judge_target(target, work_entry.parsed, basis)
     run.add(
@@ -214,16 +253,19 @@ def _judge_one(work_entry: _Work, run: _Run) -> None:
 
 
 # [L3] The Over-Budget Lines: Block Text On A First Stop, A Pass-With-Notice Under The Loop Guard
-def _incomplete_lines(paths: Sequence[str], *, report_only: bool) -> list[str]:
+def _incomplete_lines(run: _Run, *, report_only: bool) -> list[str]:
+    lines = [] if report_only or not run.duplicates_unfinished else [DUPLICATES_BLOCK]
+    paths = run.unchecked
     if not paths:
-        return []
+        return lines
     listed = list(paths[:UNCHECKED_LISTED])
     more = len(paths) - len(listed)
     names = ", ".join(listed) + (f", and {more} more" if more > 0 else "")
     check = f"run `topdown check {' '.join(listed)}`" + (" for the first few" if more > 0 else "")
     if report_only:
         return [UNCHECKED_PASSED.format(count=len(paths), names=names, check=check)]
-    return [UNCHECKED_BLOCK.format(count=len(paths)), f"  not checked: {names}; {check}."]
+    block = [UNCHECKED_BLOCK.format(count=len(paths)), f"  not checked: {names}; {check}."]
+    return [*lines, *block]
 
 
 # [L3] The Human-Review Line When Many Files Are New Against A Trust Point Or No Base
@@ -241,7 +283,7 @@ def _rel_to(root: Path, path: Path) -> str:
         return ""
 
 
-# [L1] Cross-File Duplicates Of The Changed Files: Partners From The Cache Index, Never Silent
+# [L2] Cross-File Duplicates Of The Changed Files: Partners From The Cache Index, Never Silent
 def _duplicates_for(
     session: runner.ScanSession,
     base: BaseRef,
@@ -250,7 +292,8 @@ def _duplicates_for(
     root: Path,
     start: float,
 ) -> tuple[tuple[Violation, ...], tuple[str, ...]]:
-    deadline = Deadline(start, STOP_BUDGET_S)
+    left = STOP_TOTAL_BUDGET_S - (monotonic() - start)  # Why: never past the one stop deadline
+    deadline = Deadline(monotonic(), max(0.0, min(STOP_BUDGET_S, left)))
     if expired(deadline, monotonic()) or _over_total(start):
         return (), (DUPLICATES_SKIPPED,)  # no point hashing every unchanged file
     unchanged = [path for path in session.targets.files if path.resolve() not in changed]
@@ -264,11 +307,13 @@ def _duplicates_for(
     partners = _parse_partners(unchanged, wanted, session.config_root)
     if partners is None:
         return (), (DUPLICATES_INCOMPLETE,)
+    if _over_total(start):
+        return (), (DUPLICATES_SKIPPED,)
     both = (*session.parsed, *partners)
     return _stricter_duplicates(both, session, base, changed), ()
 
 
-# [L2] The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
+# [L3] The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
 def _parse_partners(
     paths: Sequence[Path], wanted: frozenset[str], config_root: Path
 ) -> tuple[ParsedFile, ...] | None:
@@ -285,7 +330,7 @@ def _parse_partners(
     return tuple(parsed)
 
 
-# [L2] Duplicate Findings Under The Stricter Of The On-Disk And The Approved Config (R7)
+# [L3] Duplicate Findings Under The Stricter Of The On-Disk And The Approved Config (R7)
 def _stricter_duplicates(
     parsed_files: Sequence[ParsedFile],
     session: runner.ScanSession,
@@ -332,11 +377,8 @@ def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
     at_base = blob.status == "tracked" and is_generated_source(blob.text, path.name)
     if at_base and is_generated_source(text, path.name):
         return
-    key = outcome_key(text, (basis.current, basis.baseline, config), f"{blob.status}:{blob.text}")
+    key = run.key(text, (basis.current, basis.baseline, config))
     if run.hit(rel, key):
-        return
-    if _over_total(run.start):
-        run.unchecked.append(rel)
         return
     parsed = build_parsed_file(text, basis.rel_current, str(path), probe_grammar_facts())
     judged = judge_target(path, parsed, basis)

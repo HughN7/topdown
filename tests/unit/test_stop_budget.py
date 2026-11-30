@@ -86,12 +86,10 @@ class StopBudgetTests(GitRepoCase):
 
     def test_leftovers_are_judged_first_on_the_next_stop(self) -> None:
         self._commit_new_files()
-        real = stop_judge._over_total
         calls = iter([False, False, True, True, True, True])
         with mock.patch.object(stop_judge, "_over_total", lambda _start: next(calls, True)):
             self.assertEqual(self._stop()[0], 2)
-        self.assertEqual(sorted(stop_judge.load_unjudged(self.root)), ["c.py", "z.py"])
-        self.assertTrue(callable(real))
+        self.assertEqual(sorted(stop_judge.load_unjudged(self.root).paths), ["c.py", "z.py"])
         self.write("a.py", CLEAN.replace("f(", "g("))  # an earlier file turns dirty again
         order = self._judged_order()
         self.assertEqual(order[0], "a.py")  # this turn's edit leads
@@ -154,3 +152,105 @@ class StopBudgetTests(GitRepoCase):
             "a human should review and run topdown trust.",
             json.loads(out)["systemMessage"],
         )
+
+    def test_over_budget_does_no_per_file_git_work(self) -> None:
+        self.write("topdown.toml", T)
+        self.commit_all("config")
+        write_trust(self.root)
+        for number in range(40):
+            self.write(f"m{number:02d}.py", CLEAN.replace("f(", f"f{number}("))
+        self.commit_all("many")
+        with (
+            mock.patch(BUDGET, 0.0),
+            mock.patch("topdown.shell.stop_judge.head_blob") as blob,
+            mock.patch("topdown.shell.stop_judge.basis_for") as basis,
+        ):
+            code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn("40 file(s) not checked yet", err)
+        blob.assert_not_called()
+        basis.assert_not_called()
+
+    def test_key_costs_no_git_call_per_file(self) -> None:
+        self._commit_new_files()
+        with mock.patch("topdown.shell.stop_judge.head_blob") as blob:
+            self._stop()
+        blob.assert_not_called()
+
+    def test_a_different_base_commit_misses_the_cache(self) -> None:
+        self._commit_new_files()
+        self._stop()
+        self.assertEqual(self._judged_order(), [])
+        with mock.patch("topdown.shell.stop_judge.resolve_commit", return_value="f" * 40):
+            self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
+
+    def test_new_grammar_facts_miss_the_cache(self) -> None:
+        self._commit_new_files()
+        self._stop()
+        real = stop_judge.probe_grammar_facts()
+        changed = {name: facts._replace(pack_version="9.9.9") for name, facts in real.items()}
+        with mock.patch("topdown.shell.stop_judge.probe_grammar_facts", return_value=changed):
+            self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
+
+    def test_duplicate_pass_cut_for_time_blocks_then_runs_first(self) -> None:
+        self._commit_new_files()
+        with mock.patch("topdown.shell.stop_judge.STOP_BUDGET_S", 0.0):
+            code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "Topdown: stop check incomplete: the duplicate check did not finish; "
+            "it runs first on the next stop.",
+            err,
+        )
+        self.assertTrue(stop_judge.load_unjudged(self.root).duplicates)
+        code, _out, err = self._stop()
+        self.assertEqual(code, 0)
+        self.assertFalse(stop_judge.load_unjudged(self.root).duplicates)
+
+    def test_duplicate_pass_cut_under_the_loop_guard_passes_with_a_notice(self) -> None:
+        self._commit_new_files()
+        with mock.patch("topdown.shell.stop_judge.STOP_BUDGET_S", 0.0):
+            code, out, _err = self._stop(active=True)
+        self.assertEqual(code, 0)
+        self.assertIn("duplicate check skipped", json.loads(out)["systemMessage"])
+
+    def test_pending_duplicate_pass_runs_before_the_files(self) -> None:
+        self._commit_new_files()
+        self.write(".topdown/cache/stop-unjudged.json", '{"paths": [], "duplicates": true}')
+        order: list[str] = []
+        real_dup = stop_judge._duplicates_for
+        real_judge = stop_judge.judge_target
+
+        def dup(*args: object, **kwargs: object) -> object:
+            order.append("dup")
+            return real_dup(*args, **kwargs)  # type: ignore[arg-type]
+
+        def judge(target: Path, *args: object, **kwargs: object) -> object:
+            order.append("file")
+            return real_judge(target, *args, **kwargs)  # type: ignore[arg-type]
+
+        with (
+            mock.patch("topdown.shell.stop_judge._duplicates_for", dup),
+            mock.patch("topdown.shell.stop_judge.judge_target", judge),
+        ):
+            self._stop()
+        self.assertEqual(order[0], "dup")
+
+    def test_excluded_files_do_not_count_toward_the_review_line(self) -> None:
+        self.write("topdown.toml", T + "exclude_dirs = ['vendor']\n")
+        self.commit_all("config")
+        write_trust(self.root)
+        for number in range(51):
+            self.write(f"vendor/v{number:02d}.py", CLEAN.replace("f(", f"f{number}("))
+        self.write("a.py", CLEAN)
+        self.commit_all("vendored")
+        _code, out, _err = self._stop()
+        self.assertNotIn("a human should review", out)
+
+    def test_finding_order_is_the_same_cold_and_warm(self) -> None:
+        self._commit_new_files({"b.py": NESTED, "z.py": NESTED})
+        cold = self._stop()
+        self.write("a.py", CLEAN.replace("f(", "k("))  # one file changes; the rest are cached
+        warm = self._stop()
+        self.assertEqual(cold[2].index("b.py") < cold[2].index("z.py"), True)
+        self.assertEqual(warm[2].index("b.py") < warm[2].index("z.py"), True)

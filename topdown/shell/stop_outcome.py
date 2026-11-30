@@ -27,6 +27,7 @@ class StopJudgement(NamedTuple):
     config_errors: tuple[str, ...] = ()
     notices: tuple[str, ...] = ()
     unchecked: tuple[str, ...] = ()
+    duplicates_unfinished: bool = False
 
 
 # [L1] A Judged File As The Fold Needs It: Verdict, Pending Waiver Rows, Balance Before And After

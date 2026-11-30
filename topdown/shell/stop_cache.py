@@ -100,28 +100,36 @@ def save_verdicts(root: Path, entries: Entries) -> str | None:
     return _write_json(root.joinpath(*VERDICT_PATH), body)
 
 
-# [L2] Paths The Last Stop Did Not Get To (Empty On A Missing Or Unreadable List; Never Raises)
-def load_unjudged(root: Path) -> frozenset[str]:
+class Unjudged(NamedTuple):
+    """What the last stop did not get to: file paths, and whether the duplicate pass was cut."""
+
+    paths: frozenset[str] = frozenset()
+    duplicates: bool = False
+
+
+# [L2] What The Last Stop Left Over (Nothing On A Missing Or Unreadable List; Never Raises)
+def load_unjudged(root: Path) -> Unjudged:
     try:
         data = json.loads(root.joinpath(*UNJUDGED_PATH).read_text(encoding="utf-8"))
         names = data["paths"]
+        duplicates = data["duplicates"] is True
     except (OSError, ValueError, KeyError, TypeError):
-        return frozenset()
+        return Unjudged()
     if not isinstance(names, list):
-        return frozenset()
-    return frozenset(name for name in names if isinstance(name, str))
+        return Unjudged()
+    return Unjudged(frozenset(name for name in names if isinstance(name, str)), duplicates)
 
 
-# [L2] Remember The Paths Not Judged This Stop (Empty Clears The List); The Failure Or None
-def save_unjudged(root: Path, paths: list[str]) -> str | None:
+# [L2] Remember What This Stop Did Not Get To (Nothing Clears The List); The Failure Or None
+def save_unjudged(root: Path, left: Unjudged) -> str | None:
     target = root.joinpath(*UNJUDGED_PATH)
-    if not paths:
+    if not left.paths and not left.duplicates:
         try:
             target.unlink(missing_ok=True)
         except OSError as err:
             return f"unjudged list not cleared: {err}"
         return None
-    return _write_json(target, {"paths": paths})
+    return _write_json(target, {"paths": sorted(left.paths), "duplicates": left.duplicates})
 
 
 # [L3] Write JSON Atomically Under `.topdown/cache`; The Failure Reason Or None
@@ -173,7 +181,14 @@ def _decode(data: object) -> FileOutcome:
 
 
 # [L3] A Balance Tally From JSON Data
-def _tally(data: dict[str, object]) -> BalanceTally:
-    fields = dict(data)
-    fields["body_lengths"] = tuple(int(item) for item in fields["body_lengths"])  # type: ignore[attr-defined]
-    return BalanceTally(**fields)  # type: ignore[arg-type]
+def _tally(data: object) -> BalanceTally:
+    if not isinstance(data, dict):
+        raise TypeError("tally is not an object")
+    return BalanceTally(
+        over_lines=int(data["over_lines"]),
+        code_lines=int(data["code_lines"]),
+        functions=int(data["functions"]),
+        single_use=int(data["single_use"]),
+        cap_hugging=int(data["cap_hugging"]),
+        body_lengths=tuple(int(item) for item in data["body_lengths"]),
+    )
