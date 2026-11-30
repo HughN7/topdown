@@ -6,6 +6,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.unit._phrases import ESCAPE_PHRASES
 from topdown.core.rule_table import ROWS_BY_KEY
 from topdown.shell.init_toml import StarterSettings, build_starter_toml
 from topdown.shell.managed_docs import build_agents_managed_block
@@ -22,16 +23,6 @@ AGENT_DOCS: tuple[Path, ...] = (
 EMPTY_CATCH_TAG = (
     "`LLM-02/empty-catch` [partial: catch handlers in Python, TS/JS and Swift; "
     "no Rust, Go, C or Zig detector]"
-)
-
-
-ESCAPE_PHRASES = (
-    "opt out",
-    "set any rule",
-    "config disable",
-    "topdown uninstall",
-    "topdown setup",
-    "topdown config",
 )
 
 
