@@ -24,7 +24,7 @@ from topdown.shell.discovery import (
 )
 from topdown.shell.git import collect_git_churn, resolve_changed_paths
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.workspace_config import workspace_raw_for
+from topdown.shell.workspace_config import read_config_file
 
 CONFIG_FILENAME = "topdown.toml"
 # Per start directory: (nearest topdown.toml or None, its config, its load error)
@@ -171,7 +171,7 @@ def _governing(path: Path, cache: DirConfigs) -> tuple[Path | None, TopdownConfi
     start = _start_dir_for(path)
     if start not in cache:
         key = find_config_path(start)
-        config, error = _read_config(key) if key is not None else _cwd_default()
+        config, error = read_config_file(key) if key is not None else _cwd_default()
         cache[start] = (key, config, error)
     return cache[start]
 
@@ -258,25 +258,12 @@ def load_effective_config(
     config_path = explicit_config if explicit_config is not None else find_config_path(start)
     if config_path is None:
         return _cwd_default()
-    return _read_config(config_path)
+    return read_config_file(config_path)
 
 
 # [L3] Built-In Defaults Rooted At The CWD, For Files No topdown.toml Governs
 def _cwd_default() -> tuple[TopdownConfig, str | None]:
     return load_config_from_toml(None, Path.cwd().resolve().as_posix())
-
-
-# [L3] One topdown.toml Parsed Into Its Config; Its Directory Is The Governing Root
-def _read_config(config_path: Path) -> tuple[TopdownConfig, str | None]:
-    root_posix = config_path.resolve().parent.as_posix()
-    try:
-        text = config_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return TopdownConfig(root_posix=root_posix), f"Invalid config {config_path}: {exc}"
-    workspace = workspace_raw_for(config_path)
-    if workspace.error is not None:
-        return TopdownConfig(root_posix=root_posix), workspace.error
-    return load_config_from_toml(text, root_posix, workspace.raw, workspace.base)
 
 
 # [L2] Warn On Different topdown.toml Roots (Single-Root Modes Only; Grouped Scans Do Not)

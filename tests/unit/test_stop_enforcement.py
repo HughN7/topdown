@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import time
+from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
+from topdown.shell.stop_check import run_stop_check
 from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
@@ -225,3 +229,43 @@ class StopRepoPathGovernanceTests(GitRepoCase):
         result = self.stop()
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("nested-ternary", result.stderr)
+
+
+class StopSpeedTests(GitRepoCase):
+    def _start(self, source: str = CLEAN) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", source)
+        self.commit_all()
+        write_trust(self.root)
+
+    def test_clean_tree_does_not_scan(self) -> None:
+        self._start()
+        raw = json.dumps({"hook_event_name": "Stop", "cwd": str(self.root)})
+        with mock.patch("topdown.shell.runner.scan_grouped") as scan:
+            self.assertEqual(run_stop_check(raw), 0)
+        scan.assert_not_called()
+
+    def test_clean_tree_is_quick(self) -> None:
+        self._start()
+        started = time.monotonic()
+        result = self.stop()
+        self.assertEqual(result.returncode, 0)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_clean_tree_still_reports_a_broken_config(self) -> None:
+        self._start()
+        self.write("src/topdown.toml", "[[[")
+        self.assertEqual(self.stop().returncode, 2)
+
+    def test_loop_guard_reports_remaining(self) -> None:
+        self._start()
+        self.write("a.py", NESTED)
+        result = self.stop(stop_hook_active=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+        message = json.loads(result.stdout)["systemMessage"]
+        self.assertTrue(message.startswith("Topdown: 1 block finding(s) remain"))
+
+    def test_loop_guard_clean_is_silent(self) -> None:
+        self._start()
+        self.assertEqual(self.stop(stop_hook_active=True).stdout, "")

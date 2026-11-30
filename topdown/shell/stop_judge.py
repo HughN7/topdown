@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
@@ -17,11 +16,11 @@ from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.waiver_gate import waiver_key
 from topdown.shell import runner
 from topdown.shell.changed_diff import fresh_duplicates
-from topdown.shell.discovery import is_skipped_dir_name
+from topdown.shell.config_walk import config_errors
 from topdown.shell.git import BaseRef, head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
-from topdown.shell.hook_basis import basis_for, is_excluded, is_excluded_under
+from topdown.shell.hook_basis import basis_for, is_excluded_under
 from topdown.shell.hook_judge import JudgedFile, judge_target
 
 
@@ -74,42 +73,6 @@ def judge_changed(
     return folded._replace(config_errors=tuple(dict.fromkeys(errors))), None
 
 
-# [L1] Every topdown.toml Under The Root That Fails To Load, As A Message (Excluded Dirs Skipped)
-def config_errors(root: Path) -> list[str]:
-    top = root.resolve()
-    errors: list[str] = []
-    governing: dict[str, TopdownConfig | None] = {}
-    for current, names, files in os.walk(top):
-        here = Path(current)
-        config = governing.get(current)
-        if runner.CONFIG_FILENAME in files:
-            config = _loaded_or_error(here, top, config, errors)
-        names[:] = [name for name in names if _walkable(here / name, config)]
-        governing.update({os.path.join(current, name): config for name in names})
-    return errors
-
-
-# [L2] The Config At A Directory When It Loads; Else The Inherited One, With Its Error Recorded
-def _loaded_or_error(
-    here: Path, top: Path, inherited: TopdownConfig | None, errors: list[str]
-) -> TopdownConfig | None:
-    path = here / runner.CONFIG_FILENAME
-    loaded, error = runner.load_effective_config(here, path)
-    if error is None:
-        return loaded
-    errors.append(f"{_rel(path, top)}: {error}")
-    return inherited
-
-
-# [L3] A Directory The Config Walk Enters: Not Skipped, Not .git, Not Excluded
-def _walkable(folder: Path, config: TopdownConfig | None) -> bool:
-    if folder.name == ".git" or is_skipped_dir_name(folder.name):
-        return False
-    if config is None:
-        return True
-    return not is_excluded(runner.relative_posix(folder, Path(config.root_posix)), config)
-
-
 # [L1] A Changed File The Scan Skipped: Judged Only When Governed, Unless Excluded Or Generated
 def _judge_unscanned(path: Path, base: BaseRef, root: Path) -> tuple[list[_Judged], str | None]:
     if not is_hookable_file(path):
@@ -120,7 +83,7 @@ def _judge_unscanned(path: Path, base: BaseRef, root: Path) -> tuple[list[_Judge
     else:
         config, error = runner.load_effective_config(path.parent, config_path)
     if error is not None:
-        return [], f"{_rel(config_path or path.parent, root.resolve())}: {error}"
+        return [], f"{runner.relative_posix(config_path or path.parent, root.resolve())}: {error}"
     basis = basis_for(path, config)
     ungoverned = config_path is None
     if (ungoverned and basis.origin not in APPROVED_ORIGINS) or is_excluded_under(basis):
@@ -141,11 +104,6 @@ def _config_for(path: Path) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
-
-
-# [L3] A Path Relative To The Git Root, In POSIX Form
-def _rel(path: Path, root: Path) -> str:
-    return runner.relative_posix(path, root)
 
 
 # [L3] The Resolved Absolute Path Of A Parsed File
