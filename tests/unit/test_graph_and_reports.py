@@ -392,6 +392,12 @@ class TestOutlineMembers(unittest.TestCase):
         text = render_outline_text(parse(RUST_STORE, "m.rs"))
         self.assertIn("  [member] load (L4-L6, 3L)", text)
 
+    def test_tagged_member_shows_tier_badge(self) -> None:
+        source = SWIFT_STORE.replace("func parse()", "// [L0]\n    func parse()")
+        text = render_outline_text(parse(source, "m.swift"))
+        self.assertIn("  [member] load (L2-L4, 3L)", text)
+        self.assertIn("  [member] [L0] parse (L7-L9, 3L)", text)
+
     def test_python_class_outline_unchanged(self) -> None:
         parsed = parse("class A:\n    def run(self):\n        return 1\n", "a.py")
         text = render_outline_text(parsed)

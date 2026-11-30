@@ -19,9 +19,9 @@ from topdown.core.ts_node import TreeSitterNode
 ALIAS_NODES: dict[str, str] = {"swift": "typealias_declaration", "rust": "type_item"}
 
 
-# Lane T moves this wording to the language adapter's escape_bag_remedy at merge.
-FIELD_MESSAGE = "Untyped escape bag '{snippet}' in stored field '{name}' {advice}"
-COMPUTED_MESSAGE = "Untyped escape bag '{snippet}' in the computed property '{name}' {advice}"
+# The remedy is the language adapter's escape_bag_remedy.
+FIELD_MESSAGE = "Untyped escape bag '{snippet}' in stored field '{name}' -> {advice}."
+COMPUTED_MESSAGE = "Untyped escape bag '{snippet}' in the computed property '{name}' -> {advice}."
 # Swift modifiers that make a property a back reference, or a supertype's to declare
 _EXEMPT_MODIFIERS = frozenset({"override", "weak", "unowned"})
 

@@ -110,7 +110,9 @@ def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Viol
     for type_node, name, confidence in erased_fields(block, aliases, _escape_snippet):
         snippet = _escape_snippet(block, type_node, aliases) or ""
         template = COMPUTED_MESSAGE if is_computed_property(type_node) else FIELD_MESSAGE
-        message = template.format(snippet=snippet, name=name, advice=ADVICE)
+        message = template.format(
+            snippet=snippet, name=name, advice=adapter_for(block.spec.name).escape_bag_remedy
+        )
         found.append(
             violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
         )
