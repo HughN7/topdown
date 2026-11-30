@@ -87,18 +87,24 @@ def scan_grouped(
     config_path: Path | None = None,
     changed_ref: str | None = None,
     single_root: bool = False,
+    parse_only: frozenset[Path] | None = None,
 ) -> tuple[tuple[ScanSession, ...], str | None]:
     first = Path(raw_paths[0]) if raw_paths else Path(".")
     if not first.exists():
         return (), f"Path not found: {first}"
     if config_path is not None or single_root:
-        return _scan_one_root(raw_paths, first, config_path, changed_ref)
-    return _scan_nearest(raw_paths, first, changed_ref)
+        return _scan_one_root(raw_paths, first, config_path, changed_ref, parse_only=parse_only)
+    return _scan_nearest(raw_paths, first, changed_ref, parse_only)
 
 
 # [L1] One Config Governs Every Target: The --config File, Else The First Path's Nearest
 def _scan_one_root(
-    raw_paths: Sequence[str], first: Path, config_path: Path | None, changed_ref: str | None
+    raw_paths: Sequence[str],
+    first: Path,
+    config_path: Path | None,
+    changed_ref: str | None,
+    *,
+    parse_only: frozenset[Path] | None = None,
 ) -> tuple[tuple[ScanSession, ...], str | None]:
     config, config_error = load_effective_config(_start_dir_for(first), config_path)
     if config_error is not None:
@@ -112,7 +118,9 @@ def _scan_one_root(
     if changed_error is not None:
         return (), changed_error
     facts = probe_grammar_facts()
-    parsed = tuple(_parse_file(path, config_root, facts) for path in targets.files)
+    parsed = tuple(
+        _parse_file(path, config_root, facts) for path in _to_parse(targets.files, parse_only)
+    )
     warnings = (*_root_warnings(raw_paths, config_root, config_path), *config.notices)
     session = ScanSession(config, config_root, targets, parsed, changed_ref, warnings)
     return (session,), None
@@ -120,7 +128,10 @@ def _scan_one_root(
 
 # [L1] Each File's Nearest topdown.toml Governs It (CWD Default When None); One Session Per Group
 def _scan_nearest(
-    raw_paths: Sequence[str], first: Path, changed_ref: str | None
+    raw_paths: Sequence[str],
+    first: Path,
+    changed_ref: str | None,
+    parse_only: frozenset[Path] | None = None,
 ) -> tuple[tuple[ScanSession, ...], str | None]:
     cache: DirConfigs = {}
     targets, target_error = collect_supported_files(
@@ -139,11 +150,20 @@ def _scan_nearest(
             return (), config_error
         config_root = Path(config.root_posix)
         group = _group_targets(targets, files, carries_run_tallies=position == 0)
-        parsed = tuple(_parse_file(path, config_root, facts) for path in files)
+        parsed = tuple(
+            _parse_file(path, config_root, facts) for path in _to_parse(files, parse_only)
+        )
         sessions.append(
             ScanSession(config, config_root, group, parsed, changed_ref, config.notices)
         )
     return tuple(sessions), None
+
+
+# [L3] The Files To Parse: All Of Them, Or Only Those Whose Resolved Path Is In `parse_only`
+def _to_parse(files: Sequence[Path], parse_only: frozenset[Path] | None) -> tuple[Path, ...]:
+    if parse_only is None:
+        return tuple(files)
+    return tuple(path for path in files if path.resolve() in parse_only)
 
 
 # [L0] Discovery Predicate: True When The File's Nearest topdown.toml Excludes It

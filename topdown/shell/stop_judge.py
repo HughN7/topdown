@@ -4,17 +4,22 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from time import monotonic
 from typing import NamedTuple
 
 from topdown.core.balance_trade import trade_line
 from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.config_tighten import same_rules, stricter_findings
 from topdown.core.generated import is_generated_source
+from topdown.core.hook_config import Deadline, expired
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.balance import BalanceTally, balance_of, merge_tallies, tally_balance
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.waiver_gate import waiver_key
+from topdown.core.rules.llm08_index import partner_paths, skeleton_rows
 from topdown.shell import runner
+from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
 from topdown.shell.config_walk import config_errors
 from topdown.shell.git import BaseRef, head_blob
@@ -22,6 +27,14 @@ from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
 from topdown.shell.hook_basis import basis_for, is_excluded_under
 from topdown.shell.hook_judge import JudgedFile, judge_target
+from topdown.shell.skeleton_cache import skeleton_index
+
+# Fixed, not a config key, so config cannot loosen it; measured from the Stop start (limit 60 s).
+STOP_BUDGET_S = 20.0
+DUPLICATES_SKIPPED = "Topdown: cross-file duplicate check skipped: over time budget."
+DUPLICATES_INCOMPLETE = (
+    "Topdown: cross-file duplicate check incomplete: a file could not be read for the index."
+)
 
 
 class StopJudgement(NamedTuple):
@@ -30,6 +43,7 @@ class StopJudgement(NamedTuple):
     trade: str
     files: int
     config_errors: tuple[str, ...] = ()
+    notices: tuple[str, ...] = ()
 
 
 class _Judged(NamedTuple):
@@ -40,13 +54,15 @@ class _Judged(NamedTuple):
 
 # [L0] Judge The Changed Source Files Against The Base; (None, Reason) When A Group Cannot Be Read
 def judge_changed(
-    root: Path, base: BaseRef, sources: frozenset[Path]
+    root: Path, base: BaseRef, sources: frozenset[Path], *, start: float
 ) -> tuple[StopJudgement | None, str | None]:
-    sessions, _ = runner.scan_grouped([str(root)])  # no session: every source is unscanned
+    by_resolved = {path.resolve(): path for path in sources}  # governance follows the repo path
+    # No session: every source is unscanned. Only the changed files are parsed here.
+    sessions, _ = runner.scan_grouped([str(root)], parse_only=frozenset(by_resolved))
     judged: list[_Judged] = []
     extra: list[Violation] = []
+    notices: list[str] = []
     errors = config_errors(root)
-    by_resolved = {path.resolve(): path for path in sources}  # governance follows the repo path
     scanned: set[Path] = set()
     for session in sessions:
         mine = tuple(
@@ -58,19 +74,84 @@ def judge_changed(
         scanned.update(_resolved(item) for item in mine)
         for item in mine:
             target = Path(item.abs_path_str)
-            result = judge_target(target, item, basis_for(target, session.config))
-            judged.append(_Judged(item, session.config, result))
+            outcome = judge_target(target, item, basis_for(target, session.config))
+            judged.append(_Judged(item, session.config, outcome))
         if mine:
-            extra.extend(
-                fresh_duplicates(session.parsed, session.config, base.ref, frozenset(by_resolved))
+            found, notice = _duplicates_for(
+                session, base, frozenset(by_resolved), root=root, start=start
             )
+            extra.extend(found)
+            notices.extend(notice)
     for path in sorted(path for key, path in by_resolved.items() if key not in scanned):
         found, reason = _judge_unscanned(path, base, root)
         if reason is not None:
             errors.append(reason)
         judged.extend(found)
     folded = _fold(judged, extra, base)
-    return folded._replace(config_errors=tuple(dict.fromkeys(errors))), None
+    return folded._replace(
+        config_errors=tuple(dict.fromkeys(errors)), notices=tuple(dict.fromkeys(notices))
+    ), None
+
+
+# [L1] Cross-File Duplicates Of The Changed Files: Partners From The Cache Index, Never Silent
+def _duplicates_for(
+    session: runner.ScanSession,
+    base: BaseRef,
+    changed: frozenset[Path],
+    *,
+    root: Path,
+    start: float,
+) -> tuple[tuple[Violation, ...], tuple[str, ...]]:
+    deadline = Deadline(start, STOP_BUDGET_S)
+    unchanged = [path for path in session.targets.files if path.resolve() not in changed]
+    index = skeleton_index(root, session.config_root, unchanged, deadline=deadline)
+    if expired(deadline, monotonic()):
+        return (), (DUPLICATES_SKIPPED,)
+    if not index.complete:
+        return (), (DUPLICATES_INCOMPLETE,)
+    mine = {parsed.rel_posix_path: skeleton_rows(parsed) for parsed in session.parsed}
+    wanted = partner_paths(mine, index.rows)
+    partners = _parse_partners(unchanged, wanted, session.config_root)
+    both = (*session.parsed, *partners)
+    return _stricter_duplicates(both, session, base, changed), ()
+
+
+# [L2] The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
+def _parse_partners(
+    paths: Sequence[Path], wanted: frozenset[str], config_root: Path
+) -> tuple[ParsedFile, ...]:
+    parsed: list[ParsedFile] = []
+    for path in paths:
+        rel = runner.relative_posix(path, config_root)
+        if rel not in wanted:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        parsed.append(build_parsed_file(text, rel, str(path.resolve()), probe_grammar_facts()))
+    return tuple(parsed)
+
+
+# [L2] Duplicate Findings Under The Stricter Of The On-Disk And The Approved Config (R7)
+def _stricter_duplicates(
+    parsed_files: Sequence[ParsedFile],
+    session: runner.ScanSession,
+    base: BaseRef,
+    changed: frozenset[Path],
+) -> tuple[Violation, ...]:
+    current = fresh_duplicates(parsed_files, session.config, base.ref, changed)
+    approved = base_config_for(session.config_root, base, session.config).config
+    if same_rules(session.config, approved) and session.config.overrides == approved.overrides:
+        return current
+    earlier = fresh_duplicates(parsed_files, approved, base.ref, changed)
+    paths = dict.fromkeys(entry.path for entry in (*current, *earlier))
+    merged: list[Violation] = []
+    for path in paths:  # the merge key has no path, so merge one file at a time
+        merged.extend(
+            stricter_findings(
+                [entry for entry in current if entry.path == path],
+                [entry for entry in earlier if entry.path == path],
+            )
+        )
+    return tuple(merged)
 
 
 # [L1] A Changed File The Scan Skipped: Judged Only When Governed, Unless Excluded Or Generated

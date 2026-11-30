@@ -1,0 +1,92 @@
+"""Stop on a dirty tree parses only changed files plus cached duplicate partners (E.18)."""
+
+from __future__ import annotations
+
+import json
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from unittest import mock
+
+from tests.unit._gitrepo import GitRepoCase
+from topdown.core.ir.builder import build_parsed_file
+from topdown.shell.stop_check import run_stop_check
+from topdown.shell.trust import write_trust
+
+T = "require_tier_tags = false\n"
+DUP_LEVEL = '[rules]\n"LLM-08/duplicate-function" = "{level}"\n'
+BLOCK = T + DUP_LEVEL.format(level="block")
+SIX = (
+    "def {name}({arg}):\n    first = {arg} + 1\n    second = first * 2\n"
+    "    third = second - 3\n    fourth = third + first\n    fifth = fourth - second\n"
+    "    return fifth\n"
+)
+DUP_A = SIX.format(name="alpha", arg="value")
+DUP_B = SIX.format(name="beta", arg="other")
+CLEAN = "def f(a: int) -> int:\n    return a\n"
+NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
+MODULES = ("topdown.shell.runner", "topdown.shell.skeleton_cache", "topdown.shell.stop_judge")
+
+
+class StopDirtyTests(GitRepoCase):
+    def _stop(self) -> tuple[int, str, str]:
+        out, err = StringIO(), StringIO()
+        payload = json.dumps({"hook_event_name": "Stop", "cwd": str(self.root)})
+        with redirect_stdout(out), redirect_stderr(err):
+            code = run_stop_check(payload)
+        return code, out.getvalue(), err.getvalue()
+
+    def _start(self, config: str, files: dict[str, str]) -> None:
+        self.write("topdown.toml", config)
+        for name, text in files.items():
+            self.write(name, text)
+        self.commit_all()
+        write_trust(self.root)
+
+    def test_parses_only_changed_and_partners(self) -> None:
+        self._start(BLOCK, {"a.py": DUP_A, "b.py": CLEAN, "c.py": CLEAN.replace("f(", "g(")})
+        self.write("d.py", DUP_B)
+        code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn("LLM-08/duplicate-function", err)
+        mocks = [mock.patch(f"{m}.build_parsed_file", wraps=build_parsed_file) for m in MODULES]
+        started = [patcher.start() for patcher in mocks]
+        for patcher in mocks:
+            self.addCleanup(patcher.stop)
+        code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        seen = {call.args[1] for fake in started for call in fake.call_args_list}
+        self.assertEqual(seen, {"d.py", "a.py"})
+
+    def test_budget_skip_is_reported(self) -> None:
+        self._start(T, {"b.py": CLEAN})
+        self.write("a.py", CLEAN.replace("f(", "g("))
+        with mock.patch("topdown.shell.stop_judge.STOP_BUDGET_S", 0.0):
+            code, out, _err = self._stop()
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "cross-file duplicate check skipped: over time budget", json.loads(out)["systemMessage"]
+        )
+
+    def test_unreadable_partner_reports_incomplete(self) -> None:
+        self._start(T, {"b.py": CLEAN})
+        self.write("a.py", CLEAN.replace("f(", "g("))
+        with mock.patch("topdown.shell.skeleton_cache._read_bytes", return_value=None):
+            code, out, _err = self._stop()
+        self.assertEqual(code, 0)
+        self.assertIn("cross-file duplicate check incomplete", json.loads(out)["systemMessage"])
+
+    def test_corrupt_cache_never_fails_stop(self) -> None:
+        self._start(T, {"a.py": CLEAN})
+        self.write(".topdown/cache/skeletons.json", "{not json")
+        self.write("a.py", NESTED)
+        code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn("nested-ternary", err)
+
+    def test_config_turning_duplicates_off_does_not_silence_them(self) -> None:
+        self._start(BLOCK, {"a.py": DUP_A})
+        self.write("topdown.toml", T + DUP_LEVEL.format(level="off"))
+        self.write("d.py", DUP_B)
+        code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn("LLM-08/duplicate-function", err)
