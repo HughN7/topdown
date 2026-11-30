@@ -242,8 +242,11 @@ PY_FAMILY_OF_TWO = (
 
 
 class SignatureFamilyTests(unittest.TestCase):
-    def test_three_functions_sharing_a_parameter_list_are_a_table_and_exempt(self) -> None:
-        self.assertEqual(arity_of(ZIG_FAMILY_OF_THREE + ZIG_TABLE, "draw.zig"), [])
+    def test_three_functions_sharing_a_parameter_list_are_a_table_and_warn(self) -> None:
+        # R11: a signature family is UNRESOLVED, so its members warn instead of blocking.
+        found = arity_of(ZIG_FAMILY_OF_THREE + ZIG_TABLE, "draw.zig")
+        self.assertEqual(lines_of(blocking(found)), [])
+        self.assertEqual(lines_of([e for e in found if e.level == "warn"]), [1, 2, 3])
         # No table evidence: three copies of one list are not a function table.
         self.assertEqual(lines_of(arity_of(ZIG_FAMILY_OF_THREE, "draw.zig")), [1, 2, 3])
 
@@ -253,8 +256,10 @@ class SignatureFamilyTests(unittest.TestCase):
     def test_same_types_with_one_renamed_parameter_are_not_a_family(self) -> None:
         self.assertEqual(lines_of(arity_of(ZIG_FAMILY_RENAMED_PARAM, "draw.zig")), [1, 2, 3])
 
-    def test_family_members_exempt_and_the_outlier_still_flagged(self) -> None:
-        self.assertEqual(lines_of(escape_of(PY_FAMILY_WITH_OUTLIER + PY_TABLE, "handlers.py")), [8])
+    def test_family_members_warn_and_the_outlier_still_blocks(self) -> None:
+        found = escape_of(PY_FAMILY_WITH_OUTLIER + PY_TABLE, "handlers.py")
+        self.assertEqual(lines_of(blocking(found)), [8])
+        self.assertEqual(lines_of([e for e in found if e.level == "warn"]), [2, 4, 6])
 
     def test_two_python_functions_sharing_a_list_still_flag_their_any(self) -> None:
         self.assertEqual(lines_of(escape_of(PY_FAMILY_OF_TWO, "handlers.py")), [2, 4])

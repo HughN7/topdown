@@ -63,12 +63,12 @@ UI_HELPER = (
     "}\n"
 )
 PLAIN_HELPER = (
-    "struct Shelf: View {\n"
+    "struct Shelf {\n"
     "    var body: some View {\n"
-    "        Text(label())\n"
+    "        Text(label(1))\n"
     "    }\n"
     "\n"
-    "    private func label() -> String {\n"
+    "    private func label(_ n: Int) -> String {\n"
     '        return "n"\n'
     "    }\n"
     "}\n"
