@@ -62,6 +62,7 @@ class _Judged(NamedTuple):
     trade: str
     files: int
     pending: tuple[tuple[str, int, str], ...] = ()
+    unchecked: tuple[str, ...] = ()
 
 
 class _Report(NamedTuple):
@@ -120,10 +121,18 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     from topdown.shell import stop_judge  # Why: the clean-tree fast path never loads the judge.
 
     with stop_judge.batched_base_blobs(root, base, sources):
-        judgement, reason = stop_judge.judge_changed(root, base, sources, start=start)
+        judgement, reason = stop_judge.judge_changed(
+            root, base, sources, start=start, report_only=report_only
+        )
     if judgement is None:
         return _say(skip_lines(reason, report_only=report_only)), None
-    judged = _Judged(judgement.verdict, judgement.trade, judgement.files, judgement.pending)
+    judged = _Judged(
+        judgement.verdict,
+        judgement.trade,
+        judgement.files,
+        judgement.pending,
+        judgement.unchecked,
+    )
     notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
     extra = (*notes, *judgement.notices)
     errors = judgement.config_errors

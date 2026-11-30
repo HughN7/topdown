@@ -100,8 +100,8 @@ class StopDirtyTests(GitRepoCase):
             code, out, _err = self._stop()
         self.assertEqual(code, 0)
         message = json.loads(out)["systemMessage"]
-        self.assertIn("stop check incomplete: 2 changed file(s) not checked", message)
-        self.assertIn("topdown check --changed", message)
+        self.assertIn("stop check incomplete: 2 file(s) not checked yet", message)
+        self.assertIn("topdown check a.py b.py", message)
 
     def test_total_budget_keeps_blocks_found_so_far(self) -> None:
         self._start(T, {"a.py": CLEAN, "b.py": CLEAN.replace("f(", "g(")})
@@ -111,7 +111,7 @@ class StopDirtyTests(GitRepoCase):
             code, _out, err = self._stop()
         self.assertEqual(code, 2)
         self.assertIn("nested-ternary", err)
-        self.assertIn("1 changed file(s) not checked", err)
+        self.assertIn("1 file(s) not checked yet", err)
 
     def test_vanished_partner_reports_incomplete(self) -> None:
         self._start(BLOCK, {"a.py": DUP_A})
