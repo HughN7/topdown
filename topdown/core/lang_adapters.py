@@ -17,8 +17,11 @@ ARITY_EXEMPT_DECORATORS: tuple[str, ...] = (
     "group",
     "tauri::command",
 )
-# Closures a framework requires, matched by callee name (see roles/nesting.py `_matches_call`).
-# Each one starts a fresh nesting scope, like a nested function.
+# Closures a framework requires. Each entry is `name` or `name:qualifier` (no qualifier = `any`).
+# The name matches the callee's last segment (a dotted name matches trailing segments, a trailing
+# `*` is a prefix). The qualifier is an extra test on the call's receiver, first argument or form
+# (tests in roles/nesting.py `_QUALIFIER_TESTS`), so an own API with the same name still counts.
+# A closure that passes the test starts a fresh nesting scope, like a nested function.
 _SWIFT_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
     {
         "Task",
@@ -29,25 +32,25 @@ _SWIFT_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
         "MainActor.run",
         "withCheckedContinuation",
         "withCheckedThrowingContinuation",
-        "async",  # DispatchQueue.*.async
+        "async:queue",  # DispatchQueue.main.async, self.queue.async
         "CommandGroup",
         "CommandMenu",
         "Section",
         "ForEach",
-        "task",
-        "onAppear",
+        "task:modifier",  # a method call only (`List {}.task {}`), never a bare `task { }`
+        "onAppear:modifier",
     }
 )
 _RUST_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
     {
-        "spawn",  # cx.spawn, std::thread::spawn, tokio::spawn
-        "background_spawn",
-        "update",
-        "update_in",
-        "open_window",
-        "defer",
-        "listener",
-        "on_*",  # GPUI listeners: cx.on_click, .on_hover, ...
+        "spawn:context",  # cx.spawn, std::thread::spawn, tokio::spawn
+        "background_spawn:context",
+        "defer:context",
+        "listener:context",
+        "open_window:context",
+        "update:update",  # cx.update(..), entity.update(cx, ..)
+        "update_in:update",
+        "on_*:builder",  # window.on_next_frame, div().id(..).on_click(..)
     }
 )
 

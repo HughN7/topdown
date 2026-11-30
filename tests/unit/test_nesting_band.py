@@ -7,6 +7,7 @@ import unittest
 
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
+from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import Violation
 from topdown.core.rules import canon05_flow
 from topdown.core.rules.registry import evaluate_parsed_file
@@ -520,13 +521,141 @@ class FrameworkClosureScopeTests(unittest.TestCase):
             with self.subTest(call=name):
                 source = (
                     "func run(a: Bool, b: Bool, c: Bool, q: Queue) {\n    if a {\n"
-                    f"        q.{name} {{\n            if b {{\n                if c {{\n"
+                    f"        {_swift_form(name)} {{\n            if b {{\n"
+                    f"                if c {{\n"
                     "                    if b {\n                        print(a)\n"
                     "                    }\n                }\n            }\n        }\n    }\n}\n"
                 )
                 self.assertEqual(
                     nesting(run(source, "Sources/App/Run.swift")), [("nesting-depth", "warn")]
                 )
+
+
+def _swift_form(name: str) -> str:
+    """The call form for a Swift framework name: `async` needs a queue receiver."""
+    return "DispatchQueue.main.async" if name == "async" else f"q.{name}"
+
+
+def _rust_call_in_if(call: str) -> str:
+    """`if a { CALL(|| { if b { if c { if d {} } } }) }`: depth 5 when the closure counts."""
+    return (
+        "fn run(cx: &mut Context<Self>, store: &mut Store, a: bool, b: bool, c: bool, d: bool) {\n"
+        "    if a {\n"
+        f"        {call}(|| {{\n            if b {{\n                if c {{\n"
+        f"                    if d {{\n"
+        "                        work();\n                    }\n                }\n            }\n"
+        "        });\n    }\n}"
+    )
+
+
+def _rust_update_with_arg(arg: str) -> str:
+    """`entity.update(ARG, |t, cx| { if b { if c { if d {} } } })` inside an if."""
+    return (
+        "fn run(cx: &mut Context<Self>, entity: Entity<T>, a: bool, b: bool, c: bool, d: bool) {\n"
+        "    if a {\n"
+        f"        entity.update({arg}, |t, cx| {{\n            if b {{\n                if c {{\n"
+        "                    if d {\n                        work();\n                    }\n"
+        "                }\n            }\n        });\n    }\n}"
+    )
+
+
+def _swift_call_in_if(call: str) -> str:
+    """`if a { CALL { if b { if c { if d {} } } } }`: depth 5 when the closure counts."""
+    return (
+        "func run(a: Bool, b: Bool, c: Bool, d: Bool, q: Queue) {\n    if a {\n"
+        f"        {call} {{\n            if b {{\n                if c {{\n"
+        f"                    if d {{\n"
+        "                        print(a)\n                    }\n                }\n"
+        "            }\n"
+        "        }\n    }\n}\n"
+    )
+
+
+class FrameworkCallQualifierTests(unittest.TestCase):
+    """Framework names match by receiver, argument or form, so own-API look-alikes still count."""
+
+    def test_rust_look_alikes_still_count(self) -> None:
+        for call in (
+            "update",
+            "spawn",
+            "defer",
+            "listener",
+            "on_event",
+            "store.update",
+            "self.on_change",
+            "emitter.on_message",
+            "state.defer",
+        ):
+            with self.subTest(call=call):
+                found = run(_rust_call_in_if(call), "src/run.rs")
+                self.assertEqual(nesting(found), [("nesting-max", "block")])
+                self.assertIn("nesting depth 5", found[0].message)
+
+    def test_rust_hand_written_defer_still_counts(self) -> None:
+        source = "fn defer<F: FnOnce()>(f: F) {\n    f();\n}\n\n" + _rust_call_in_if("defer")
+        found = run(source, "src/run.rs")
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertIn("nesting depth 5", found[0].message)
+
+    def test_rust_qualified_forms_restart(self) -> None:
+        for call in (
+            "thread::spawn",
+            "std::thread::spawn",
+            "tokio::spawn",
+            "cx.spawn::<Foo>",
+            "window.on_next_frame",
+            "div().id(1).on_click",
+            "cx.update",
+            "self.cx.defer",
+        ):
+            with self.subTest(call=call):
+                found = run(_rust_call_in_if(call), "src/run.rs")
+                self.assertEqual(nesting(found), [("nesting-depth", "warn")])
+
+    def test_rust_update_first_argument_restarts(self) -> None:
+        for arg in ("cx", "&mut cx", "window"):
+            with self.subTest(arg=arg):
+                found = run(_rust_update_with_arg(arg), "src/run.rs")
+                self.assertEqual(nesting(found), [("nesting-depth", "warn")])
+
+    def test_swift_look_alikes_still_count(self) -> None:
+        for call in ("task", "async", "onAppear", "store.async"):
+            with self.subTest(call=call):
+                found = run(_swift_call_in_if(call), "Sources/App/Run.swift")
+                self.assertEqual(nesting(found), [("nesting-max", "block")])
+                self.assertIn("nesting depth 5", found[0].message)
+
+    def test_swift_qualified_forms_restart(self) -> None:
+        for call in (
+            "DispatchQueue.main.async",
+            "self.queue.async",
+            "Task.detached",
+            "Task<Void, Never>",
+            "MainActor.run",
+            'Text("x").onAppear',
+            "q.task",
+        ):
+            with self.subTest(call=call):
+                found = run(_swift_call_in_if(call), "Sources/App/Run.swift")
+                self.assertEqual(nesting(found), [("nesting-depth", "warn")])
+
+    def test_swift_commands_body_restarts(self) -> None:
+        source = (
+            "struct AppCommands: Commands {\n    let items: [Item]\n"
+            '    var body: some Commands {\n        CommandMenu("Edit") {\n'
+            "            ForEach(items) { item in\n                Section(item.name) {\n"
+            "                    if item.on {\n                        save(item)\n"
+            "                    }\n"
+            "                }\n            }\n        }\n    }\n}\n"
+        )
+        self.assertEqual(nesting(run(source, "Sources/App/Commands.swift")), [])
+
+    def test_adapter_qualifiers_are_known(self) -> None:
+        known = {"any", "context", "update", "builder", "modifier", "queue"}
+        for language in ("rust", "swift"):
+            for entry in adapter_for(language).framework_closure_calls:
+                with self.subTest(language=language, entry=entry):
+                    self.assertIn(entry.partition(":")[2] or "any", known)
 
 
 if __name__ == "__main__":
