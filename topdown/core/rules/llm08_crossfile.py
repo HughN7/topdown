@@ -89,12 +89,13 @@ def _judged(
     return CrossFileOutcome(tuple(sorted(found, key=_sort_key)), frozenset(consumed))
 
 
-
 # [L3] Every (Path, Block) Pair Of The Parsed Files
 def _path_blocks(parsed_files: Sequence[ParsedFile]) -> Iterator[tuple[str, ParsedBlock]]:
     for parsed in parsed_files:
         for block in parsed.blocks:
             yield parsed.rel_posix_path, block
+
+
 # [L3] (Digest, Entry) For Each Top-Level Function And Type Member Above The Statement Floor
 def hashed_entries(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
     hashed: list[tuple[str, FunctionEntry]] = []
