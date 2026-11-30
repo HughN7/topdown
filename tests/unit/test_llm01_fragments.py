@@ -445,8 +445,8 @@ class MemberCallSiteTests(unittest.TestCase):
         source = src(
             "struct Panel;",
             "impl Panel {",
-            '    fn label(&self) -> String { String::from("x") }',
-            "    pub fn show(&self, other: &Other) -> String { other.label() }",
+            "    fn label(&self, name: &str) -> String { name.to_string() }",
+            '    pub fn show(&self, other: &Other) -> String { other.label("x") }',
             "}",
         )
         self.assertNotIn("single-use-tiny", categories(llm01_hits(source, "src/panel.rs")))
