@@ -90,7 +90,7 @@ def _unrecorded_lines(state: StopState) -> list[str]:
         return []
     source_label, _, ref = state.base.rpartition(":")
     label = source_label.partition(":")[2]
-    base = f"{label} {'' if ref == '-' else ref[:12]}".strip()
+    base = label if ref in ("-", label) else f"{label} {ref[:12]}"
     return [
         UNRECORDED.format(base=base, trust=_trust_commit(state.trust).replace("(none)", "none"))
     ]

@@ -50,7 +50,7 @@ class StopReportTests(unittest.TestCase):
             ],
         )
         head = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
-        self.assertEqual(head, ["Topdown: comparing against HEAD HEAD; trust point none."])
+        self.assertEqual(head, ["Topdown: comparing against HEAD; trust point none."])
         remote_trust = bypass_lines(None, StopState("remote:origin/main:abc", "c:h", True), {})
         self.assertIn("comparing against origin/main abc; trust point c", remote_trust[0])
 
@@ -209,9 +209,11 @@ class StopReportFlowTests(GitRepoCase):
         self.assertIsNone(read_state(self.root))
 
     def test_head_fallback_notice_once(self) -> None:
-        self._start(trust=False)
-        self.assertIn("comparing against HEAD", self._message(self.stop()))
-        self.assertEqual(self.stop().stdout, "")
+        self._start(trust=False)  # no trust point and no remote: every stop blocks, not once
+        for _ in range(2):
+            result = self.stop()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("no trust point and no remote", result.stderr)
 
     def test_env_override_reported(self) -> None:
         self._start()
