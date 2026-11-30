@@ -113,15 +113,19 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 def _units(block: ParsedBlock) -> list[_Unit]:
     adapter = adapter_for(block.spec.name)
     calls = adapter.ui_builder_calls
+    framework = adapter.framework_closure_calls
     rows: list[_Unit] = []
     for entry in function_roots(block):
         view = _is_view_builder(entry.node, adapter)
         closures = not (view or returns_ui_element(block, entry))
-        policy = DepthPolicy(view, closures, calls)
+        policy = DepthPolicy(view, closures, calls, framework)
         rows.append(_Unit(entry.name, entry.start_line, entry.node.named_children, policy))
     tests = [
         _Unit(
-            entry.name, entry.start_line, entry.node.named_children, DepthPolicy(False, True, calls)
+            entry.name,
+            entry.start_line,
+            entry.node.named_children,
+            DepthPolicy(False, True, calls, framework),
         )
         for entry in zig_test_entries(block)
     ]
@@ -129,7 +133,7 @@ def _units(block: ParsedBlock) -> list[_Unit]:
         MODULE_UNIT_NAME,
         module_unit_lines(block, adapter)[1],
         module_entry_statements(block, adapter),
-        DepthPolicy(False, True, calls),
+        DepthPolicy(False, True, calls, framework),
     )
     return [*rows, *tests, module]
 

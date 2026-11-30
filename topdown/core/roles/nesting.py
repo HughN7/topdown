@@ -190,15 +190,38 @@ def is_depth_closure(node: TreeSitterNode, language: str) -> bool:
 
 # [L2] Role Test: A Closure Passed To A Known UI Builder Call (GPUI `div().when(b, |d| ..)`)
 def builder_call_closure(node: TreeSitterNode, builder_calls: frozenset[str]) -> bool:
+    names = _closure_call_path(node)
+    return bool(names) and names[-1] in builder_calls
+
+
+# [L2] Role Test: A Closure Passed To A Framework Call That Requires It (Swift `Task { }`,
+# GPUI `cx.spawn(..)`): it starts a fresh nesting scope, like a nested function
+def framework_call_closure(node: TreeSitterNode, framework_calls: frozenset[str]) -> bool:
+    names = _closure_call_path(node)
+    return any(_matches_call(names, entry) for entry in framework_calls)
+
+
+# [L3] Role Test: A Framework Call Entry Matches A Call Path. A Trailing `*` Is A Name Prefix
+# (`on_*`); a dotted entry must match the trailing segments (`MainActor.run`); a plain name
+# matches the last segment (`spawn` matches `cx.spawn` and `std::thread::spawn`)
+def _matches_call(names: list[str], entry: str) -> bool:
+    if entry.endswith("*"):
+        return bool(names) and names[-1].startswith(entry[:-1])
+    parts = entry.split(".")
+    return names[-len(parts) :] == parts
+
+
+# [L3] Role Test: The Identifier Path Of The Call That Takes A Closure (`cx.spawn` -> spawn,
+# `Task.detached` -> Task, detached); Empty When The Closure Is Not A Call Argument
+def _closure_call_path(node: TreeSitterNode) -> list[str]:
     call = node.parent
     while call is not None and call.type in CLOSURE_ARGUMENT_WRAPPERS:
         call = call.parent
     if call is None or call.type != "call_expression":
-        return False
+        return []
     callee = call.child_by_field_name("function")
     if callee is None and call.named_children:
         callee = call.named_children[0]
     if callee is None:
-        return False
-    names = _LAST_IDENTIFIER.findall((callee.text or b"").decode("utf-8", errors="replace"))
-    return bool(names) and names[-1] in builder_calls
+        return []
+    return _LAST_IDENTIFIER.findall((callee.text or b"").decode("utf-8", errors="replace"))
