@@ -16,6 +16,7 @@ from topdown.shell.event_log import GITIGNORE_BODY, GITIGNORE_FILE
 from topdown.shell.git import _run_git, git_root_of, probe_dir_of
 from topdown.shell.git_refs import is_full_commit_id
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path
+from topdown.shell.trust_ref import save_trust_ref
 
 TRUST_DIR = ".topdown"
 TRUST_NAME = "trust.toml"
@@ -52,6 +53,7 @@ def write_trust(root: Path) -> tuple[TrustRecord | None, str | None]:
     configs = config_tree_files(git_top)
     record = TrustRecord(commit, config_tree_hash(configs), configs)
     reason = _write_trust_file(git_top, render_trust(record))
+    reason = reason or save_trust_ref(git_top, git_top / TRUST_DIR / TRUST_NAME)
     return (None, reason) if reason is not None else (record, None)
 
 

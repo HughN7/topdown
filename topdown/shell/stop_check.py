@@ -103,10 +103,15 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     log_root = config_path.parent if config_path is not None else root
     config = _log_config(log_root, config_path)  # a bad one is reported below
     base = base_ref_for(root)
+    if base.block and config_path is not None and not report_only:
+        print(base.block, file=sys.stderr)  # Why: no approved base; only a human can set one.
+        return EXIT_BLOCK, None
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
         return _say(skip_lines(change_error, report_only=report_only)), None
     report = _report_for(root, base, config)
+    if base.block and config_path is not None:  # the loop guard: say it, do not loop the agent
+        report = report._replace(lines=(base.block, *report.lines))
     sources = frozenset(
         path
         for path in changed

@@ -22,7 +22,12 @@ from topdown.shell.git import BaseRef, git_root_of, probe_dir_of, resolve_base_r
 from topdown.shell.hook_diff import gate_violations
 from topdown.shell.runner import relative_posix
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, root_trust
+from topdown.shell.trust_ref import trust_ever_recorded
 
+TRUST_DELETED_NOTICE = (
+    "Topdown: .topdown/trust.toml was deleted; a human must run topdown trust "
+    "to approve the current state."
+)
 TRUST_UNREADABLE_NOTICE = (
     "Topdown: the trust file is unreadable or was changed by hand; "
     "no base is trusted, so every file counts as new."
@@ -66,6 +71,8 @@ def base_ref_for(probe: Path) -> BaseRef:
     git_top = git_root_of(probe_dir_of(probe))
     if git_top is not None and (git_top / TRUST_DIR / TRUST_NAME).exists():
         return BaseRef(None, "trust", "", TRUST_UNREADABLE_NOTICE)
+    if git_top is not None and trust_ever_recorded(git_top):  # deleted: it is the agent's doing
+        return BaseRef(None, "trust", "", TRUST_DELETED_NOTICE, TRUST_DELETED_NOTICE)
     return base
 
 

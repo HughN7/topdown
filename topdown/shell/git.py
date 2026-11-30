@@ -52,6 +52,7 @@ class BaseRef:
     source: BaseSource
     label: str = ""
     notice: str = ""
+    block: str = ""  # when set, a Stop exits 2 with this line (the base is not trustworthy)
 
 
 # [L0] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)

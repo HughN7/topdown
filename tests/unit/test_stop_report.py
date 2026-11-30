@@ -189,6 +189,7 @@ class StopReportFlowTests(GitRepoCase):
 
     def test_trust_deletion_reported(self) -> None:
         self._start()
+        self.make_remote()
         self.stop()
         (self.root / TRUST_DIR / TRUST_NAME).unlink()
         self.assertIn("was deleted since the last stop", self._message(self.stop()))
