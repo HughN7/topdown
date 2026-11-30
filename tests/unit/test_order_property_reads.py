@@ -208,25 +208,21 @@ class PropertyReadTests(unittest.TestCase):
     def test_python_short_method_still_ordered(self) -> None:
         self.assertEqual(len(order_findings(PYTHON_RUNNER, "run.py")), 1)
 
-    def test_accessor_at_three_line_boundary(self) -> None:
-        # Three body code lines (two statements and the closing brace) is still exempt;
-        # one more statement (four lines) is an ordinary call edge again.
-        self.assertEqual(order_findings(SWIFT_THREE, "Bag.swift"), [])
-        self.assertEqual(order_findings(RUST_THREE, "src/cart.rs"), [])
-        self.assertEqual(
-            order_findings(SWIFT_FOUR, "Bag.swift"),
-            [
-                "'label' calls 'count' defined above it (line 2) "
-                "-> move 'count' below 'label' for top-down order."
-            ],
+    def test_multi_statement_getter_is_an_ordinary_edge(self) -> None:
+        # Track C ruling: an accessor is ONE value expression, so a short getter with two or
+        # more statements (three or four code lines alike) is an ordinary call edge.
+        swift = (
+            "'label' calls 'count' defined above it (line 2) "
+            "-> move 'count' below 'label' for top-down order."
         )
-        self.assertEqual(
-            order_findings(RUST_FOUR, "src/cart.rs"),
-            [
-                "'title' calls 'is_empty' defined above it (line 4) "
-                "-> move 'is_empty' below 'title' for top-down order."
-            ],
+        rust = (
+            "'title' calls 'is_empty' defined above it (line 4) "
+            "-> move 'is_empty' below 'title' for top-down order."
         )
+        for source, path in ((SWIFT_THREE, "Bag.swift"), (SWIFT_FOUR, "Bag.swift")):
+            self.assertEqual(order_findings(source, path), [swift])
+        self.assertEqual(order_findings(RUST_THREE, "src/cart.rs"), [rust])
+        self.assertEqual(order_findings(RUST_FOUR, "src/cart.rs"), [rust])
 
 
 class PropertyReadLanguageTests(unittest.TestCase):
