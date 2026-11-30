@@ -246,7 +246,7 @@ def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode 
     return None
 
 
-# [L1] Source text of the first escape-bag construct inside a type root, else None; a same-file
+# [L2] Source text of the first escape-bag construct inside a type root, else None; a same-file
 # alias of an escape bag reads `Name (= aliased)`
 def _escape_snippet(
     block: ParsedBlock,
@@ -262,9 +262,22 @@ def _escape_snippet(
             return text_of(block, node)
     for node in nodes:
         name = text_of(block, node) if node.type == "type_identifier" else ""
-        if name in aliases:
+        if name in aliases and not _is_qualified(node):
             return f"{name} (= {aliases[name]})"
     return None
+
+
+# [L3] Whether A Type Identifier Is Part Of A Qualified Path (`Module.A`, `other::A`)
+def _is_qualified(node: TreeSitterNode) -> bool:
+    parent = node.parent
+    if parent is None:
+        return False
+    if parent.type == "scoped_type_identifier":
+        return True
+    return (
+        parent.type == "user_type"
+        and sum(kid.type == "type_identifier" for kid in parent.named_children) > 1
+    )
 
 
 # [L2] Python: Any, typing.Any, or a bare dict/Dict (not the base of a subscript)
