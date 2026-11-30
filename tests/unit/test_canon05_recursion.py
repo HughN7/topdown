@@ -329,3 +329,21 @@ class SwiftOperandRecursionTests(unittest.TestCase):
             "func second(_ count: Int) -> Int {\n    return first(count)\n}\n"
         )
         self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1, 5])
+
+    # [L1] An Implicit-Member Call (`.init(...)`, `.placeholder()`) Is Never A Self-Call
+    def test_implicit_member_call_is_not_a_self_call(self) -> None:
+        sources = {
+            "init": "struct W {\n    var links: [Int]\n    init(cards: [Int]) { links = .init(repeating: 0, count: 2) }\n}\n",
+            "placeholder": "struct W {\n    func placeholder() -> Item { pick(.placeholder()) }\n}\n",
+            "doubleTap": "struct W {\n    func doubleTap(_ r: Int) { run(.doubleTap(r)) }\n}\n",
+        }
+        for name, source in sources.items():
+            with self.subTest(name=name):
+                self.assertEqual(recursion_lines(source, "Sources/Widget.swift"), [])
+
+    # [L1] A Real Self-Call, Also Under A Real Prefix Operator, Stays Flagged
+    def test_real_self_call_and_prefix_operator_self_call_stay_flagged(self) -> None:
+        walk = "func walk(_ n: Int) -> Int { n == 0 ? 0 : walk(n - 1) }\n"
+        neg = "func neg(_ n: Int) -> Int { n == 0 ? 0 : -neg(n - 1) }\n"
+        self.assertEqual(recursion_lines(walk, "Sources/Math.swift"), [1])
+        self.assertEqual(recursion_lines(neg, "Sources/Math.swift"), [1])

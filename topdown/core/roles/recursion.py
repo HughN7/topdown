@@ -39,6 +39,9 @@ SWIFT_OPERATOR_NODES: frozenset[str] = frozenset(
 # [L2] Real Callee Of A Swift Call: Descend Operator Operand Chains To Their Last Operand
 def swift_tail_callee(callee: TreeSitterNode | None) -> TreeSitterNode | None:
     while callee is not None and callee.type in SWIFT_OPERATOR_NODES:
+        operation = callee.child_by_field_name("operation")
+        if callee.type == "prefix_expression" and operation is not None and operation.type == ".":
+            return None  # an implicit member (`.init(...)`) names no callee, so never a self-call
         callee = callee.named_children[-1] if callee.named_children else None
     return callee
 
