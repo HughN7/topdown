@@ -94,8 +94,10 @@ def evaluate_under(
     block_rules: Sequence[BlockRule | PlainBlockRule] | None = None,
     file_rules: Sequence[FileRule] | None = None,
 ) -> tuple[Violation, ...]:
-    current = _gated(parsed, basis.current, block_rules, file_rules)
-    if basis.rel_base == basis.rel_current and same_rules(basis.current, basis.baseline):
+    # E.20: the order direction is the base config's until the change is approved (never the disk's)
+    current_cfg = replace(basis.current, order=basis.baseline.order)
+    current = _gated(parsed, current_cfg, block_rules, file_rules)
+    if basis.rel_base == basis.rel_current and same_rules(current_cfg, basis.baseline):
         return tuple(current)
     rerooted = _rerooted(parsed, basis.rel_base)
     approved = _gated(rerooted, basis.baseline, block_rules, file_rules)

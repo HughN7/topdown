@@ -2,22 +2,43 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
-from tests.unit._oracle import parse
+from tests.unit._oracle import parse, run_cli
 from topdown.core.config import TopdownConfig
 from topdown.core.models import Violation
 from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.shell import runner
-from topdown.shell.hook_basis import basis_for, evaluate_under, is_excluded_under, judged_config
+from topdown.shell.hook_basis import (
+    HookBasis,
+    basis_for,
+    evaluate_under,
+    is_excluded_under,
+    judged_config,
+)
 from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
 TERNARY = "nested-ternary"
 OFF = '[rules]\n"CANON-05" = "off"\n'
+CALLERS_FIRST = 'order = "callers-first"\n'
+CALLEES_FIRST = 'order = "callees-first"\n'
+ORDER_GOOD = (
+    "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n\n\n"
+    "def leaf_step(value: int) -> int:\n    return value + 1\n"
+)
+ORDER_BAD = (
+    "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
+    "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n"
+)
+
+
+def _keys(found: Sequence[Violation]) -> list[str]:
+    return [f"{entry.rule}/{entry.category}" for entry in found]
 
 
 class HookBasisTests(GitRepoCase):
@@ -140,3 +161,31 @@ class HookBasisTests(GitRepoCase):
         self.assertIsNone(basis.base.ref)
         self.assertEqual(basis.origin, "trust")
         self.assertEqual([e.level for e in self._found("a.py")], ["block"])
+
+
+class OrderFromBaseTests(GitRepoCase):
+    """E.20: the order direction comes from the base config; `check` keeps the on-disk one."""
+
+    def _base_then_disk(self, base: str | None, disk: str) -> HookBasis:
+        if base is not None:
+            self.write("topdown.toml", base)
+        self.write("a.py", ORDER_BAD)
+        self.commit_all()
+        self.write("topdown.toml", disk)
+        return basis_for(self.root / "a.py", runner.load_effective_config(self.root, None)[0])
+
+    def test_base_direction_judges_the_edit(self) -> None:
+        basis = self._base_then_disk(T + CALLERS_FIRST, T + CALLEES_FIRST)
+        self.assertIn("CANON-01/order", _keys(evaluate_under(parse(ORDER_BAD, "a.py"), basis)))
+        self.assertNotIn("CANON-01/order", _keys(evaluate_under(parse(ORDER_GOOD, "a.py"), basis)))
+
+    def test_check_keeps_the_on_disk_direction(self) -> None:
+        self._base_then_disk(T + CALLERS_FIRST, T + CALLERS_FIRST)
+        self.assertIn("CANON-01/order", run_cli("check", "a.py", cwd=self.root).stdout)
+        self.write("topdown.toml", T + CALLEES_FIRST)
+        self.assertNotIn("CANON-01/order", run_cli("check", "a.py", cwd=self.root).stdout)
+
+    def test_no_base_config_uses_the_built_in_direction(self) -> None:
+        basis = self._base_then_disk(None, T + CALLEES_FIRST)
+        self.assertEqual(basis.origin, "defaults")
+        self.assertIn("CANON-01/order", _keys(evaluate_under(parse(ORDER_BAD, "a.py"), basis)))
