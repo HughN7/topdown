@@ -23,7 +23,7 @@ TRUST_DELETED = "Topdown: the trust file .topdown/trust.toml was deleted since t
 TRUST_INVALID = "Topdown: .topdown/trust.toml is invalid or was edited by hand; it is ignored."
 UNRECORDED = "Topdown: comparing against {base}; trust point {trust}."
 ENV_ACTIVE = "Topdown: TOPDOWN_* override active: {names}."
-PENDING_HEADER = "Topdown: {count} new waiver(s) not applied until approved:"
+PENDING_HEADER = "Topdown: {count} new waiver(s) not applied until a human approves it:"
 CONFIG_UNTRUSTED = (
     "Topdown: topdown.toml differs from the trust point and the base has none; "
     "hooks hold it to the trust-point copy."

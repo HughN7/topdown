@@ -27,14 +27,17 @@ TABLE_HEADER = re.compile(r"^\s*\[")
 THRESHOLDS_KEY = re.compile(r"^\s*thresholds\s*[.=]")
 EXISTS_STATUS = "exists (kept; pass --force to overwrite)"
 WRITTEN_STATUSES = frozenset({"created", "overwritten"})
-NOT_APPLIED_LINE = "topdown.toml exists; proposals NOT applied (edit it manually or rerun --force)"
+NOT_APPLIED_LINE = (
+    "topdown.toml exists; proposals NOT applied "
+    "(a human can edit topdown.toml or rerun with --force)"
+)
 SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
 )
 RULE_QUICK_REFERENCE = (
-    '# "LLM-03" = false                 # opt out of a whole rule family',
-    '# "CANON-03/escape-bag" = false    # opt out of one category',
+    '# "LLM-03" = "block"               # level of a whole rule family (a human sets it)',
+    '# "CANON-03/escape-bag" = "block"   # level of one category (a human sets it)',
     "# Rule families: CANON-01 CANON-02 CANON-03 CANON-05 CANON-08 LLM-02 LLM-03 LLM-05",
     "#                 LLM-06 LLM-07 LLM-08  "
     "(levels: block | warn | off; `topdown rules --table` lists keys)",
@@ -73,7 +76,8 @@ class StarterSettings:
 # [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
 def build_starter_toml(settings: StarterSettings) -> str:
     lines = [
-        "# topdown.toml - all AST rules default ON; set any rule or category to false to opt out.",
+        "# topdown.toml - all AST rules default ON. Rule levels are changed by a human.",
+        "# A level takes effect in hooks only after `topdown trust` (or a push).",
         "# Use bare directory prefixes relative to this file (do not append /** globs).",
         "",
         f"exclude_dirs = {json.dumps(list(settings.exclude_dirs))}",
@@ -188,15 +192,17 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         "or let `topdown init --write-agents` manage the block.",
         "Run `topdown setup` to wire the PostToolUse hook (`topdown hook`) and the bundled "
         "skills (topdown, topdown-review, topdown-refactor) into your agent harness.",
-        "Tune rules with `topdown config show` or `topdown config set <key> <value>` "
+        "A human changes rule levels with `topdown config set <key> <value>`; "
+        "`topdown config show` lists them. Hooks apply a change after `topdown trust` or a push "
         "(all rules are ON by default).",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
     ]
     if not has_boundaries:
         steps.insert(
             3,
-            "Set pure_dirs/shell_dirs in topdown.toml (or `topdown config set pure_dirs a,b`) "
-            "to enforce CANON-02 boundaries.",
+            "A human sets pure_dirs/shell_dirs in topdown.toml (or `topdown config set pure_dirs "
+            "a,b`) to enforce CANON-02 boundaries; hooks apply them after `topdown trust` "
+            "or a push.",
         )
     if "svelte" in scan.frameworks:
         steps.append(SVELTE_SCRIPT_NOTE)

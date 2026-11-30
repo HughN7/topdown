@@ -124,8 +124,7 @@ def build_agents_managed_block(
         lines.append(f"- **Suggested verify:** {', '.join(verify_commands)}")
     lines.append(
         "- **CLI:** `topdown --outline`, `topdown --xray`, `topdown --changed`, "
-        "`topdown --receipt`, `topdown rules`, `topdown config`, `topdown setup`, "
-        "`topdown doctor`, `topdown uninstall`."
+        "`topdown --receipt`, `topdown rules`, `topdown doctor`."
     )
     lines.append(END_MARKER)
     return "\n".join(lines)

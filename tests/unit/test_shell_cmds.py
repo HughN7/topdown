@@ -244,7 +244,7 @@ class InitTests(unittest.TestCase):
             self.assertEqual(manifest["boundaries"]["candidate_shell_dirs"], ["src/adapters"])
             text = (root / "topdown.toml").read_text("utf-8")
             self.assertIn("[rules]\n", text)
-            self.assertIn('# "LLM-03" = false', text)
+            self.assertIn('# "LLM-03" = "block"', text)
             self.assertIn("max_function_lines = 80", text)
             self.assertIn('# pure_dirs = ["src/core"]', text)
             cfg, err = load_config_from_toml(text, "")
@@ -261,6 +261,9 @@ class InitTests(unittest.TestCase):
             steps = " ".join(json.loads(out)["next_steps"])
             for needle in ("topdown setup", "topdown hook", "topdown config"):
                 self.assertIn(needle, steps)
+            self.assertIn("A human changes rule levels with `topdown config set", steps)
+            self.assertNotIn("Tune rules", steps)
+            self.assertIn("A human sets pure_dirs/shell_dirs", steps)
             for banned in ("run_hook.py", "enforcement/", "engine.cli"):
                 self.assertNotIn(banned, steps)
             for skill in ("topdown-review", "topdown-refactor"):
@@ -474,7 +477,7 @@ class ManagedDocsAndPromptsTests(unittest.TestCase):
             languages=("python",), packs=("core/base.md",), verify_commands=("pytest",)
         )
         self.assertLessEqual(len(block.splitlines()), 30)
-        self.assertIn("`topdown config`", block)
+        self.assertNotIn("`topdown config`", block)
         with tempfile.TemporaryDirectory() as tmp:
             doc = Path(tmp) / "AGENTS.md"
             doc.write_text("# Mine\n\nprose\n", "utf-8")

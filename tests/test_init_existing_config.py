@@ -82,6 +82,8 @@ class ExistingConfigInitTests(unittest.TestCase):
         }
         lines = scan_text_lines(manifest)
         self.assertIn(f"  {NOT_APPLIED_LINE}", lines)
+        self.assertIn("a human can edit topdown.toml or rerun with --force", NOT_APPLIED_LINE)
+        self.assertNotIn("edit it manually", NOT_APPLIED_LINE)
         self.assertFalse(any("accepted" in line for line in lines))
 
 
