@@ -5,9 +5,10 @@ author cannot change. Grammar node names appear only in the data tables and the 
 
 A function is imposed when it carries an override modifier, when its container names a supertype
 (Rust trait impl, Swift extension conformance, TypeScript `implements`), or when a contract form
-fixes it (Swift `@objc` and framework subclasses, Go `//go:linkname`, Zig `export`/`callconv`,
-Rust `extern "C"`/`#[no_mangle]`, Python, TypeScript and JavaScript overrides of a same-file base,
-and Python `raise NotImplementedError` stubs; see `imposed_contracts.py`).
+fixes it (Swift `@objc`, `@IBAction`, `@IBSegueAction` and framework subclasses, Go
+`//go:linkname`, Zig `export`/`callconv`, Rust `extern "C"`/`#[no_mangle]`, Python, TypeScript and
+JavaScript overrides of a same-file base, and Python `raise NotImplementedError` stubs; see
+`imposed_contracts.py`).
 
 A function-table member (SIGNATURE_FAMILY: at least three sibling functions of one container share
 its parameter list, names and types alike, and at least one of them is a CALLBACK_REFERENCE) is

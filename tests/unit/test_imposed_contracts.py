@@ -13,6 +13,10 @@ from ._oracle import check_source
 
 SWIFT_OBJC_METHOD = "final class Picker {\n    @objc func pick(payload: [String: Any]) {}\n}\n"
 SWIFT_PLAIN_METHOD = "final class Picker {\n    func pick(payload: [String: Any]) {}\n}\n"
+SWIFT_IBACTION = "final class Panel {\n    @IBAction func tapped(_ sender: Any?) {}\n}\n"
+SWIFT_IBACTION_PLAIN = "final class Panel {\n    func tapped(_ sender: Any?) {}\n}\n"
+SWIFT_IBSEGUEACTION = "final class Panel {\n    @IBSegueAction func show(_ sender: Any?) {}\n}\n"
+SWIFT_MAINACTOR_METHOD = "final class Panel {\n    @MainActor func tapped(_ sender: Any?) {}\n}\n"
 SWIFT_FRAMEWORK_SUBCLASS = (
     "class Coordinator: NSObject, UIImagePickerControllerDelegate {\n"
     "    func pick(payload: [String: Any]) {}\n"
@@ -150,6 +154,14 @@ class SwiftContractTests(unittest.TestCase):
     def test_objc_method_exempt_and_plain_method_still_flagged(self) -> None:
         self.assertEqual(escape_of(SWIFT_OBJC_METHOD, "Picker.swift"), [])
         self.assertEqual(lines_of(escape_of(SWIFT_PLAIN_METHOD, "Picker.swift")), [2])
+
+    def test_ibaction_and_ibsegueaction_signatures_are_imposed(self) -> None:
+        self.assertEqual(escape_of(SWIFT_IBACTION, "Panel.swift"), [])
+        self.assertEqual(escape_of(SWIFT_IBSEGUEACTION, "Panel.swift"), [])
+        self.assertEqual(lines_of(escape_of(SWIFT_IBACTION_PLAIN, "Panel.swift")), [2])
+
+    def test_other_attributes_do_not_impose_a_signature(self) -> None:
+        self.assertEqual(lines_of(escape_of(SWIFT_MAINACTOR_METHOD, "Panel.swift")), [2])
 
     def test_framework_superclass_method_exempt_and_other_superclass_flagged(self) -> None:
         self.assertEqual(blocking(escape_of(SWIFT_FRAMEWORK_SUBCLASS, "Coordinator.swift")), [])

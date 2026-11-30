@@ -167,6 +167,15 @@ class DeadParamTests(unittest.TestCase):
             dead_params(source, "m.swift"), [(3, MESSAGE.format(name="extra", fn="init"))]
         )
 
+    def test_ibaction_signature_is_exempt_and_plain_method_is_flagged(self) -> None:
+        # A non-empty body: an empty `{}` is a stub, so it would be exempt with or without the attribute.
+        action = "final class Panel {\n    @IBAction func tapped(_ sender: Any?) { print(1) }\n}\n"
+        self.assertEqual(dead_params(action, "m.swift"), [])
+        plain = "final class Panel {\n    func tapped(_ sender: Any?) { print(1) }\n}\n"
+        self.assertEqual(
+            dead_params(plain, "m.swift"), [(2, MESSAGE.format(name="sender", fn="tapped"))]
+        )
+
     def test_swift_other_out_of_file_conformance_stays_exempt(self) -> None:
         go = "func go(a: Int, b: Int) -> Int { a }"
         for head in ("struct V: View, Sendable", "class C: NSObject"):

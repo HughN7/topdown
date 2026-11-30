@@ -31,6 +31,7 @@ from topdown.core.roles.contract_forms import (
     RUST_FUNCTION_MODIFIERS,
     RUST_NO_MANGLE_ATTRIBUTES,
     SWIFT_FRAMEWORK_PREFIXES,
+    SWIFT_INTERFACE_BUILDER_ATTRIBUTES,
     SWIFT_OBJC_ATTRIBUTE,
     ZIG_CALLING_CONVENTION_NODE,
     ZIG_EXPORT_KEYWORD,
@@ -62,19 +63,34 @@ def is_contract_unresolved(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
 
 # [L1] Swift Method Carrying `@objc`: Its Signature Is The Objective-C Runtime's
 def _is_objc_method(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
-    for modifiers in fn_node.named_children:
-        if modifiers.type == "modifiers" and _has_objc_attribute(block, modifiers):
-            return True
-    return False
+    return _has_swift_attribute(block, fn_node, frozenset({SWIFT_OBJC_ATTRIBUTE}))
 
 
-# [L3] Whether A Swift modifiers Node Carries `@objc` (`@objc(name:)` gives objc)
-def _has_objc_attribute(block: ParsedBlock, modifiers: TreeSitterNode) -> bool:
+# [L1] Swift Method Carrying `@IBAction` Or `@IBSegueAction`: Interface Builder Fixes Its Signature
+def _is_interface_builder_action(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    return _has_swift_attribute(block, fn_node, SWIFT_INTERFACE_BUILDER_ATTRIBUTES)
+
+
+# [L2] Whether A Swift Method Lists One Of The Named Attributes Among Its Modifiers
+def _has_swift_attribute(
+    block: ParsedBlock, fn_node: TreeSitterNode, names: frozenset[str]
+) -> bool:
+    return any(
+        _attribute_in_modifiers(block, kid, names)
+        for kid in fn_node.named_children
+        if kid.type == "modifiers"
+    )
+
+
+# [L3] Whether A Swift modifiers Node Carries One Of The Named Attributes (`@objc(name:)` is objc)
+def _attribute_in_modifiers(
+    block: ParsedBlock, modifiers: TreeSitterNode, names: frozenset[str]
+) -> bool:
     for attr in modifiers.named_children:
         if attr.type != "attribute":
             continue
         attr_name = node_text(block.source_bytes, attr).lstrip("@").split("(", 1)[0].strip()
-        if attr_name == SWIFT_OBJC_ATTRIBUTE:
+        if attr_name in names:
             return True
     return False
 
@@ -343,7 +359,7 @@ def declarations_by_name(
 
 # Per-language contract forms (data, not logic): the predicates each grammar's functions face.
 CONTRACT_CHECKS: dict[str, tuple[Check, ...]] = {
-    "swift": (_is_objc_method,),
+    "swift": (_is_objc_method, _is_interface_builder_action),
     "go": (_is_linknamed,),
     "zig": (_is_abi_function,),
     "rust": (_is_c_abi_rust_function,),

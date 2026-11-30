@@ -14,6 +14,8 @@ from typing import NamedTuple
 SWIFT_FRAMEWORK_PREFIXES: tuple[str, ...] = ("NS", "UI", "WK", "AV")
 # Swift attribute on a method that exposes it to the Objective-C runtime: the signature is ObjC's.
 SWIFT_OBJC_ATTRIBUTE = "objc"
+# Swift attributes on a method that Interface Builder calls back through a fixed `sender` signature.
+SWIFT_INTERFACE_BUILDER_ATTRIBUTES: frozenset[str] = frozenset({"IBAction", "IBSegueAction"})
 # Go directive comment that binds a function to a symbol the linker resolves elsewhere.
 GO_LINKNAME_DIRECTIVE = "//go:linkname"
 # Zig: an `export` keyword is a C-ABI symbol and a `calling_convention` clause is an explicit ABI.
