@@ -78,5 +78,60 @@ class AliasEscapeTests(unittest.TestCase):
         self.assertEqual(bags(rust, "src/bag.rs"), [])
 
 
+class FieldEscapeTests(unittest.TestCase):
+    # [L0] Swift stored properties
+    def test_swift_stored_properties(self) -> None:
+        source = (
+            "final class Box {\n    var payload: [String: Any] = [:]\n"
+            "    var handler: ((Any) -> Any)?\n    let count: Int = 0\n}\n"
+        )
+        found = bags(source, "Sources/App/Box.swift")
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "block"), (3, "block")])
+        self.assertIn("in stored field 'payload'", found[0][2])
+
+    # [L0] Rust struct field
+    def test_rust_struct_field(self) -> None:
+        source = (
+            "use std::any::Any;\nuse std::collections::HashMap;\npub struct Store {\n"
+            "    items: HashMap<String, Box<dyn Any>>,\n    count: usize,\n}\n"
+        )
+        found = bags(source, "src/store.rs")
+        self.assertEqual([(line, level) for line, level, _ in found], [(4, "block")])
+        self.assertIn("in stored field 'items'", found[0][2])
+
+    # [L0] Rust tuple struct field
+    def test_rust_tuple_field(self) -> None:
+        source = "use std::any::Any;\npub struct Wrap(pub Box<dyn Any>, u8);\n"
+        found = bags(source, "src/wrap.rs")
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "block")])
+
+    # [L0] A field typed through an alias reports
+    def test_field_through_alias(self) -> None:
+        source = "typealias Bag = [String: Any]\nstruct Event {\n    let info: Bag\n}\n"
+        found = bags(source, "Sources/App/Event.swift")
+        self.assertEqual([(line, level) for line, level, _ in found], [(3, "block")])
+
+    # [L0] A local binding is not a field
+    def test_local_binding_is_not_a_field(self) -> None:
+        source = "func run() {\n    let scratch: [String: Any] = [:]\n    print(scratch)\n}\n"
+        self.assertEqual(bags(source, "Sources/App/Run.swift"), [])
+
+    # [L0] A property of a type with a supertype warns
+    def test_property_of_conforming_type_warns(self) -> None:
+        source = "struct Note: Codable {\n    var extra: [String: Any]\n}\n"
+        found = bags(source, "Sources/App/Note.swift")
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "warn")])
+
+    # [L0] An override property is skipped
+    def test_override_property_skipped(self) -> None:
+        source = "class Child: Base {\n    override var info: [String: Any] { [:] }\n}\n"
+        self.assertEqual(bags(source, "Sources/App/Child.swift"), [])
+
+    # [L0] Test paths stay exempt
+    def test_test_path_is_exempt(self) -> None:
+        source = "final class Box {\n    var payload: [String: Any] = [:]\n}\n"
+        self.assertEqual(bags(source, "Tests/AppTests/BoxTests.swift"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

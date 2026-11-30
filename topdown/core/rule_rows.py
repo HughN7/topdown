@@ -148,7 +148,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Untyped map or wildcard type (Any, any, interface{}, [String: Any]) in a parameter or "
-        "return annotation. Type erasure only: typed sums such as serde_json::Value are not "
+        "return annotation, or a stored property/field type (Swift, Rust; same-file aliases "
+        "resolved). Type erasure only: typed sums such as serde_json::Value are not "
         "flagged, and signatures a supertype imposes are exempt.",
         languages=ANNOTATED_LANGUAGES,
         # Ruling P3 (Task 0.29): a signature whose supertype cannot be resolved in this file is a

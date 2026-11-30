@@ -38,7 +38,7 @@ from topdown.core.roles.imposed_signatures import (
     imposition_of,
     is_stdlib_mandated,
 )
-from topdown.core.rules.canon03_escape_decls import erased_aliases
+from topdown.core.rules.canon03_escape_decls import FIELD_MESSAGE, erased_aliases, erased_fields
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -94,7 +94,20 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             findings.append(finding)
         # An existential-opening helper is one review finding for its signature, not one per param
         found.extend(findings[:1] if opens else findings)
+    found.extend(_field_findings(block, aliases))
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] One Finding Per Stored Property/Field Whose Declared Type Is An Escape Bag
+def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Violation]:
+    found: list[Violation] = []
+    for type_node, name, confidence in erased_fields(block, aliases, _escape_snippet):
+        snippet = _escape_snippet(block, type_node, aliases) or ""
+        message = FIELD_MESSAGE.format(snippet=snippet, name=name, advice=ADVICE)
+        found.append(
+            violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
+        )
+    return found
 
 
 # [L1] Whether A Swift Function Opens One Of Its Bare `Any`/`AnyObject` Parameters In Its Body

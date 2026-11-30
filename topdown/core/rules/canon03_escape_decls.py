@@ -7,14 +7,116 @@ decision 26): an alias of an alias does not resolve.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import NamedTuple
 
 from topdown.core.models import ParsedBlock
-from topdown.core.rules.canon03_walk import iter_nodes, text_of
+from topdown.core.rules.canon03_walk import Confidence, iter_nodes, text_of
 from topdown.core.ts_node import TreeSitterNode
 
 # Grammar data: the type-alias declaration node per language.
 ALIAS_NODES: dict[str, str] = {"swift": "typealias_declaration", "rust": "type_item"}
+
+
+# Lane T moves this wording to the language adapter's escape_bag_remedy at merge.
+FIELD_MESSAGE = "Untyped escape bag '{snippet}' in stored field '{name}' {advice}"
+
+
+class FieldGrammar(NamedTuple):
+    field_nodes: frozenset[str]
+    holder_nodes: frozenset[str]
+    type_of: Callable[[TreeSitterNode], list[TreeSitterNode]]
+    heritage_nodes: frozenset[str]
+
+
+# [L3] Swift: the named children of a property's `type_annotation`
+def _swift_field_types(node: TreeSitterNode) -> list[TreeSitterNode]:
+    annotation = next((kid for kid in node.named_children if kid.type == "type_annotation"), None)
+    return [] if annotation is None else list(annotation.named_children)
+
+
+# [L3] Rust: the `type` field of a field declaration
+def _rust_field_types(node: TreeSitterNode) -> list[TreeSitterNode]:
+    declared = node.child_by_field_name("type")
+    return [] if declared is None else [declared]
+
+
+FIELD_GRAMMARS: dict[str, FieldGrammar] = {
+    "swift": FieldGrammar(
+        frozenset({"property_declaration"}),
+        frozenset({"class_body", "enum_class_body"}),
+        _swift_field_types,
+        frozenset({"inheritance_specifier"}),
+    ),
+    "rust": FieldGrammar(
+        frozenset({"field_declaration"}),
+        frozenset({"field_declaration_list"}),
+        _rust_field_types,
+        frozenset(),
+    ),
+}
+# Rust tuple-struct children that are not field types
+_TUPLE_SKIPPED = frozenset({"visibility_modifier", "attribute_item"})
+
+
+# [L1] (Type Node, Field Name, Confidence) Of Every Type-Member Field Whose Type Is An Escape Bag
+def erased_fields(
+    block: ParsedBlock,
+    aliases: Mapping[str, str],
+    snippet_of: Callable[..., str | None],
+) -> list[tuple[TreeSitterNode, str, Confidence]]:
+    grammar = FIELD_GRAMMARS.get(block.spec.name)
+    if grammar is None:
+        return []
+    found: list[tuple[TreeSitterNode, str, Confidence]] = []
+    for node in iter_nodes(block.root_node):
+        if _is_override(block, node):
+            continue
+        confidence = _field_confidence(grammar, node)
+        for declared, name in _field_types(block, grammar, node):
+            hit = next((kid for kid in declared if snippet_of(block, kid, aliases)), None)
+            found.extend([] if hit is None else [(hit, name, confidence)])
+    return found
+
+
+# [L2] (Declared Type Nodes, Name) For Each Field A Type-Member Holder Declares At Node
+def _field_types(
+    block: ParsedBlock, grammar: FieldGrammar, node: TreeSitterNode
+) -> list[tuple[list[TreeSitterNode], str]]:
+    if node.type == "ordered_field_declaration_list" and block.spec.name == "rust":
+        kids = [kid for kid in node.named_children if kid.type not in _TUPLE_SKIPPED]
+        return [([kid], str(index)) for index, kid in enumerate(kids)]
+    parent = node.parent
+    if node.type not in grammar.field_nodes or parent is None:
+        return []
+    if parent.type not in grammar.holder_nodes:
+        return []
+    return [(grammar.type_of(node), _field_name(block, node))]
+
+
+# [L3] Declared Name Of A Swift property (its pattern) or Rust field (its `name` field)
+def _field_name(block: ParsedBlock, node: TreeSitterNode) -> str:
+    named = node.child_by_field_name("name")
+    if named is None:
+        named = next((kid for kid in node.named_children if kid.type == "pattern"), None)
+    return "?" if named is None else text_of(block, named)
+
+
+# [L3] Whether A Swift property carries an `override` modifier
+def _is_override(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    if block.spec.name != "swift" or node.type != "property_declaration":
+        return False
+    mods = next((kid for kid in node.named_children if kid.type == "modifiers"), None)
+    return mods is not None and "override" in text_of(block, mods).split()
+
+
+# [L3] review-candidate when the enclosing type has a supertype that may require the property
+def _field_confidence(grammar: FieldGrammar, node: TreeSitterNode) -> Confidence:
+    owner = node.parent.parent if node.parent is not None else None
+    heritage = owner is not None and any(
+        kid.type in grammar.heritage_nodes for kid in owner.children
+    )
+    return "review-candidate" if heritage else "structural"
 
 
 # [L1] Alias Name -> Escape Snippet Of Its Aliased Type, For Every Same-File Alias That Erases
