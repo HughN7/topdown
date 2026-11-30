@@ -15,6 +15,7 @@ from tests.conformance.test_conformance import GIT_IDENTITY
 from topdown.core.balance_trade import trade_line
 from topdown.core.report.balance import Balance
 from topdown.shell.harness_hooks import merge_claude_settings, validate_parsed_json_shape
+from topdown.shell.trust import write_trust
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ORDER_GOOD = (
@@ -60,6 +61,8 @@ class StopCheckTests(unittest.TestCase):
     def _commit_all(self) -> None:
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "base")
+        if (self.root / "topdown.toml").exists():
+            write_trust(self.root)  # a human approved this commit (no remote: Stop needs trust)
 
     def _stop(self, **payload: object) -> subprocess.CompletedProcess[str]:
         body = json.dumps({"hook_event_name": "Stop", "cwd": str(self.root), **payload})

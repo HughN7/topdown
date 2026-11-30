@@ -19,10 +19,12 @@ from topdown.core.ir.parser_loader import (
     grammar_info,
     prefetch_pack_grammar,
 )
+from topdown.shell.git import git_root_of
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
 from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
 from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 from topdown.shell.runner import find_config_path
+from topdown.shell.setup_health import setup_health
 
 MIN_PYTHON = (3, 12)
 CORE_MODULE = "tree_sitter"
@@ -47,6 +49,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         check_path(),
         check_pre_tool_hook(),
         check_config(config_path or find_config_path(Path.cwd())),
+        *check_setup(Path.cwd()),
     ]
     return _emit(checks, as_json)
 
@@ -207,6 +210,18 @@ def check_path() -> Check:
     if found is not None:
         return Check("path", "ok", f"topdown -> {found}")
     return Check("path", "warn", "`topdown` is not on PATH; `topdown hook` will fail in harnesses")
+
+
+# [L1] The Setup Health Check (The Same Verdict Stop Blocks On): Fail With Its Problem Lines
+def check_setup(start: Path) -> list[Check]:
+    git_root = git_root_of(start)
+    if git_root is None:
+        return []
+    health = setup_health(git_root)
+    if health.ok:
+        return [Check("setup", "ok", "a usable base exists and the config is in place")]
+    detail = "".join(f"\n  - {line}" for line in health.problems)
+    return [Check("setup", "fail", f"unhealthy; a human must run topdown trust{detail}")]
 
 
 # [L3] topdown.toml Presence And Syntax/Schema Validity

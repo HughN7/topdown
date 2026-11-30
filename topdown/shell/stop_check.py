@@ -21,9 +21,9 @@ from topdown.shell.base_config import base_config_for
 from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized_git_roots
-from topdown.shell.hook_basis import base_ref_for
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.runner import find_config_path
+from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_report import (
     CONFIG_UNTRUSTED,
     TRUST_INVALID,
@@ -38,6 +38,8 @@ from topdown.shell.trust import TRUST_DIR, TRUST_NAME, config_tree_files, root_t
 from topdown.shell.workspace_config import read_config_file
 
 HEADER = "Topdown end-of-turn check:"
+UNHEALTHY = "Topdown setup is unhealthy:"
+DOCTOR_LINE = "A human must run `topdown doctor` and follow it (usually `topdown trust`)."
 CONFIG_BLOCK = (
     "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
 )
@@ -72,6 +74,7 @@ class _Report(NamedTuple):
     root: Path
     state: StopState
     lines: tuple[str, ...]
+    problems: tuple[str, ...] = ()
 
 
 # [L0] Run The Stop Check: Exit 2 (Report On Stderr) Blocks The Stop, 0 Lets The Agent Finish
@@ -104,11 +107,12 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     )  # Why: judge from the git root, like the edit hook (every governed file).
     log_root = config_path.parent if config_path is not None else root
     config = _log_config(log_root, config_path)  # a bad one is reported below
-    base = base_ref_for(root)
+    health = setup_health(root)
+    base = health.base
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
         return _say(skip_lines(change_error, report_only=report_only)), None
-    report = _report_for(root, base, config)
+    report = _report_for(root, base, config, health.problems)
     sources = frozenset(
         path
         for path in changed
@@ -142,10 +146,14 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
 
 
 # [L2] The Bypass Lines Of This Stop (Base Notice Once Per Change, Untrusted Config, Moves, Env)
-def _report_for(root: Path, base: BaseRef, config: TopdownConfig) -> _Report:
+def _report_for(
+    root: Path, base: BaseRef, config: TopdownConfig, problems: tuple[str, ...] = ()
+) -> _Report:
     record = root_trust(root)
     state = current_state(base, record, (root / TRUST_DIR / TRUST_NAME).exists())
     previous = read_state(root)
+    if problems:  # Why: the unhealthy-setup block already says what to do; no second story.
+        return _Report(root, state, (), problems)
     lines = [base.notice] if base.notice and previous != state else []
     if record is not None and base_config_for(root, base, config).origin == "trust":
         if config_tree_hash(config_tree_files(root)) != record.config_hash:
@@ -153,7 +161,7 @@ def _report_for(root: Path, base: BaseRef, config: TopdownConfig) -> _Report:
     if record is None and state.trust_file:
         lines.append(TRUST_INVALID)
     lines.extend(bypass_lines(previous, state, os.environ))
-    return _Report(root, state, tuple(lines))
+    return _Report(root, state, tuple(lines), problems)
 
 
 # [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
@@ -169,9 +177,16 @@ def _emit(
     warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
     pending = pending_lines(judged.pending)
+    unhealthy = [UNHEALTHY, *(f"  {line}" for line in report.problems)] if report.problems else []
     tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
     unfinished = bool(judged.unchecked) or judged.duplicates_unfinished
     incomplete = unfinished and not report_only  # Why: never a silent pass
+    if report.problems and not report_only:
+        listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
+        broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
+        print("\n".join([*unhealthy, *broken, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
+        return EXIT_BLOCK
+    tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *tail]
     if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))

@@ -238,7 +238,7 @@ def _judge_one(work_entry: _Work, run: _Run) -> None:
         _judge_unscanned(work_entry.path, work_entry.rel, run)
         return
     target = Path(work_entry.parsed.abs_path_str)
-    basis = basis_for(target, work_entry.session.config)
+    basis = basis_for(target, work_entry.session.config, run.base)
     key = run.key(
         work_entry.parsed.raw_source, (basis.current, basis.baseline, work_entry.session.config)
     )
@@ -368,7 +368,7 @@ def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
             f"{runner.relative_posix(config_path or path.parent, run.root.resolve())}: {error}"
         )
         return
-    basis = basis_for(path, config)
+    basis = basis_for(path, config, run.base)
     ungoverned = config_path is None
     if (ungoverned and basis.origin not in APPROVED_ORIGINS) or is_excluded_under(basis):
         return  # no config on disk or at the base governs it, or both exclude it

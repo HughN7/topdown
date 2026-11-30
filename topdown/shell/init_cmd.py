@@ -138,6 +138,8 @@ def _record_trust_point(root_dir: Path, toml_written: bool) -> None:
     if record is None:
         print(f"Topdown trust point not recorded: {reason}.", file=sys.stderr)
         return
+    if reason is not None:
+        print(f"Topdown trust point recorded; backup ref not written: {reason}.", file=sys.stderr)
     print(
         "Topdown trust point recorded (.topdown/trust.toml); commit it with topdown.toml.",
         file=sys.stderr,

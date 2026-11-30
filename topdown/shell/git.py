@@ -185,14 +185,39 @@ def blob_text(git_root: Path, ref: str, rel_posix: str) -> str | None:
     return out.decode("utf-8", errors="replace")
 
 
-# [L1] Remote Default Branch As `origin/<name>`: origin/HEAD, Then origin/main, Then origin/master
+# [L0] The Remote Base: (Merge-Base BaseRef Or None, Remote Default Ref Or None When No Remote)
+def remote_base_of(git_root: Path) -> tuple[BaseRef | None, str | None]:
+    remote_ref = _remote_default_ref(git_root)
+    if remote_ref is None:
+        return None, None
+    return _remote_base(git_root, remote_ref), remote_ref
+
+
+# [L0] Merge-Base With A Trust Commit As A Base (Empty Commit: No Base); None When Unreachable
+def trust_base_of(git_root: Path, trust_commit: str) -> BaseRef | None:
+    base = _trust_base(git_root, trust_commit)
+    return base if base.source == "trust" else None
+
+
+# [L1] Remote Default Branch As `<remote>/<name>`: HEAD Symref, Then `main`, Then `master`
 def _remote_default_ref(git_root: Path) -> str | None:
-    out, rc = _run_git(git_root, ("symbolic-ref", "-q", "refs/remotes/origin/HEAD"))
-    symref = out.decode("utf-8", errors="replace").strip() if out is not None and rc == 0 else ""
-    for candidate in (symref.removeprefix("refs/remotes/"), "origin/main", "origin/master"):
-        if candidate and resolve_commit(git_root, f"refs/remotes/{candidate}") is not None:
+    for candidate in _candidate_refs(git_root):
+        if resolve_commit(git_root, f"refs/remotes/{candidate}") is not None:
             return candidate
     return None
+
+
+# [L2] Default-Branch Names To Try, In Order: `origin`, Else The Only Remote; Each Remote Offers
+# Its HEAD Symref, Then `main`, Then `master` (Never Another Remote Chosen By An Upstream Setting)
+def _candidate_refs(git_root: Path) -> tuple[str, ...]:
+    out, rc = _run_git(git_root, ("remote",))
+    listed = out.decode("utf-8", errors="replace").split() if out is not None and rc == 0 else []
+    refs: list[str] = []
+    for remote in dict.fromkeys(["origin", *(listed if len(listed) == 1 else [])]):
+        out, rc = _run_git(git_root, ("symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD"))
+        symref = out.decode("utf-8", errors="replace").strip() if out and rc == 0 else ""
+        refs.extend((symref.removeprefix("refs/remotes/"), f"{remote}/main", f"{remote}/master"))
+    return tuple(ref for ref in refs if ref)
 
 
 # [L1] Merge-Base With The Remote Default Branch (None When The Remote Shares No History With HEAD)

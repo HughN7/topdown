@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import unittest
+from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
@@ -50,7 +51,7 @@ class StopReportTests(unittest.TestCase):
             ],
         )
         head = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
-        self.assertEqual(head, ["Topdown: comparing against HEAD HEAD; trust point none."])
+        self.assertEqual(head, ["Topdown: comparing against HEAD; trust point none."])
         remote_trust = bypass_lines(None, StopState("remote:origin/main:abc", "c:h", True), {})
         self.assertIn("comparing against origin/main abc; trust point c", remote_trust[0])
 
@@ -82,11 +83,14 @@ class StopReportTests(unittest.TestCase):
         )
 
     def test_env_names_only(self) -> None:
-        env = {"TOPDOWN_LOCK_CONFIGS": "1", "PATH": "x"}
-        self.assertIn(
-            "Topdown: TOPDOWN_* override active: TOPDOWN_LOCK_CONFIGS.",
-            bypass_lines(None, StopState("b", ""), env),
-        )
+        env = {"TOPDOWN_FUTURE_SWITCH": "1", "PATH": "x"}
+        with mock.patch(
+            "topdown.shell.stop_report.LOOSENING_VARS", frozenset({"TOPDOWN_FUTURE_SWITCH"})
+        ):
+            self.assertIn(
+                "Topdown: TOPDOWN_* override active: TOPDOWN_FUTURE_SWITCH.",
+                bypass_lines(None, StopState("b", ""), env),
+            )
 
     def test_pending_lines_are_capped(self) -> None:
         rows = [("a.py", index + 1, "CANON-05/nested-ternary") for index in range(12)]
@@ -147,7 +151,9 @@ class StopReportFlowTests(GitRepoCase):
         self._start()
         self.stop()
         self._tamper_trust()
-        self.assertIn(TRUST_INVALID, self._message(self.stop()))
+        result = self.stop()  # no remote and no valid trust: an unhealthy setup blocks
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("trust file is invalid or was changed by hand", result.stderr)
 
     def test_tampered_trust_reported_with_a_remote(self) -> None:
         self._start()
@@ -189,6 +195,7 @@ class StopReportFlowTests(GitRepoCase):
 
     def test_trust_deletion_reported(self) -> None:
         self._start()
+        self.make_remote()
         self.stop()
         (self.root / TRUST_DIR / TRUST_NAME).unlink()
         self.assertIn("was deleted since the last stop", self._message(self.stop()))
@@ -208,14 +215,16 @@ class StopReportFlowTests(GitRepoCase):
         self.assertIsNone(read_state(self.root))
 
     def test_head_fallback_notice_once(self) -> None:
-        self._start(trust=False)
-        self.assertIn("comparing against HEAD", self._message(self.stop()))
-        self.assertEqual(self.stop().stdout, "")
+        self._start(trust=False)  # no trust point and no remote: every stop blocks, not once
+        for _ in range(2):
+            result = self.stop()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("no remote and no trust point", result.stderr)
 
     def test_env_override_reported(self) -> None:
         self._start()
-        result = self.stop(extra_env={"TOPDOWN_LOCK_CONFIGS": "1"})
-        self.assertIn("TOPDOWN_LOCK_CONFIGS", self._message(result))
+        result = self.stop(extra_env={"TOPDOWN_FUTURE_SWITCH": "1"})
+        self.assertNotIn("override active", self._message(result))
 
     def test_untrusted_config_reported(self) -> None:
         self.write("README.md", "x\n")

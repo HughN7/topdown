@@ -18,6 +18,7 @@ from topdown.shell import stop_check
 from topdown.shell.event_log import append_event, append_log_lines
 from topdown.shell.harness_hooks import merge_claude_settings
 from topdown.shell.stop_report import StopState
+from topdown.shell.trust import write_trust
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ORDER_BAD = (
@@ -57,6 +58,8 @@ class _RepoCase(unittest.TestCase):
     def _commit_all(self) -> None:
         self._git("add", "-A")
         self._git("commit", "-q", "-m", "base")
+        if (self.root / "topdown.toml").exists():
+            write_trust(self.root)  # a human approved this commit (no remote: Stop needs trust)
 
     def _topdown(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
         env = {**os.environ, "PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"}
