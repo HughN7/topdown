@@ -49,7 +49,7 @@ CI_RATCHET_NOTE = (
 )
 TRUST_UNCHANGED_MESSAGE = (
     "Trust point unchanged (topdown.toml was kept); "
-    "run `topdown trust` to approve the current state."
+    "a human runs `topdown trust` to approve the current state."
 )
 
 

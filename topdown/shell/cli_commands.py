@@ -20,6 +20,7 @@ from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
 from topdown.shell.hook import run_hook_payload
 from topdown.shell.init_cmd import InitOptions, run_init
+from topdown.shell.pre_tool_guard import run_pre_tool
 from topdown.shell.report_cmd import ReportOptions, run_report
 from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
 from topdown.shell.stop_check import run_stop_check
@@ -190,11 +191,16 @@ def uninstall_command(
 @COMMANDS.command("hook")
 def hook_command(
     always: bool = typer.Option(False, "--always", help="Run even without a topdown.toml."),
+    pre_tool: bool = typer.Option(
+        False, "--pre-tool", help="PreToolUse guard: ask the human before trust/setup changes."
+    ),
     event: HookEvent = typer.Option(
         HookEvent.EDIT, "--event", help="edit (post-edit, default) or stop (end-of-turn check)."
     ),
 ) -> None:
     """Harness hook: exit 2 blocks on new violations, 0 is silent-safe."""
+    if pre_tool:
+        raise typer.Exit(run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace")))
     if event is HookEvent.STOP:
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
         raise typer.Exit(run_stop_check(raw_input))
@@ -261,8 +267,8 @@ def report_command(
 def trust_command(
     path: Path = typer.Argument(Path("."), help="Repo or directory whose topdown.toml is trusted."),
 ) -> None:
-    """Record the current commit and config as the trust point hooks compare against \
-(local-only repos)."""
+    """A human runs this: record the current commit and config as the trust point hooks \
+compare against (local-only repos)."""
     raise typer.Exit(run_trust(path))
 
 

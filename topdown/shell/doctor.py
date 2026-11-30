@@ -20,12 +20,15 @@ from topdown.core.ir.parser_loader import (
     prefetch_pack_grammar,
 )
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
+from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
 from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 from topdown.shell.runner import find_config_path
 
 MIN_PYTHON = (3, 12)
 CORE_MODULE = "tree_sitter"
 FAIL_EXIT = 2
+SETTINGS_NAMES = ("settings.json", "settings.local.json")
+REQUIRED_TOOLS = ("Bash", "PowerShell", "Edit")
 
 
 class Check(NamedTuple):
@@ -42,6 +45,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         check_tree_sitter(),
         *check_grammars(),
         check_path(),
+        check_pre_tool_hook(),
         check_config(config_path or find_config_path(Path.cwd())),
     ]
     return _emit(checks, as_json)
@@ -148,6 +152,53 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     if lang in WHEEL_ENTRYPOINTS:
         return "fail", f"{head}; run: {REINSTALL_COMMAND}"
     return "fail", f"{head}; check network or run `topdown doctor --prefetch` online"
+
+
+# [L2] The PreToolUse Guard That Makes Claude Code Ask A Human Before Trust Changes
+def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Check:
+    places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
+    if not any(place.is_dir() for place in places):
+        return Check("pre-tool hook", "ok", "Claude Code is not in use here; nothing to check")
+    covered: set[str] = set()
+    for place in places:
+        for name in SETTINGS_NAMES:
+            covered |= _guarded_tools(place / name)
+    missing = [tool for tool in REQUIRED_TOOLS if tool not in covered]
+    if not missing:
+        return Check("pre-tool hook", "ok", "Claude Code asks a human before `topdown trust`")
+    return Check(
+        "pre-tool hook",
+        "warn",
+        f"not covering {', '.join(missing)}; run `topdown setup` so a human approves "
+        "`topdown trust`, pushes and settings changes",
+    )
+
+
+# [L3] The `.claude` Folders That Can Hold Settings: Project Folders Up To The Git Root, Then Home
+def _claude_dirs(start: Path, home: Path) -> list[Path]:
+    folders = [start]
+    for parent in [start, *start.parents]:
+        if (parent / ".git").exists():
+            folders = [start, *[up for up in start.parents if parent in (up, *up.parents)]]
+            break
+    return [*(folder / ".claude" for folder in folders), home / ".claude"]
+
+
+# [L3] The Tools The Topdown PreToolUse Entries In One Settings File Match (Unreadable: None)
+def _guarded_tools(settings_path: Path) -> set[str]:
+    try:
+        hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks")
+    except (OSError, ValueError, AttributeError):
+        return set()
+    entries = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+    tools: set[str] = set()
+    for entry in entries if isinstance(entries, list) else []:
+        nested = entry.get("hooks") if isinstance(entry, dict) else None
+        commands = [hook.get("command") for hook in nested or [] if isinstance(hook, dict)]
+        if TOPDOWN_PRE_TOOL_COMMAND in commands:
+            matcher = entry.get("matcher") or "*"
+            tools |= set(REQUIRED_TOOLS) if matcher == "*" else set(str(matcher).split("|"))
+    return tools
 
 
 # [L3] `topdown` Binary Visibility (Hooks Invoke It By Name)
