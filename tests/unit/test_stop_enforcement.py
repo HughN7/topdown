@@ -109,3 +109,46 @@ class StopEnforcementTests(GitRepoCase):
         result = self.stop()
         self.assertEqual(result.returncode, 0)
         self.assertNotIn("crashed", result.stdout + result.stderr)
+
+    def test_ignored_invalid_nested_config_blocks_and_still_judges(self) -> None:
+        self._start()
+        self.write("src/.gitignore", "topdown.toml\n")
+        self.write("src/topdown.toml", "[[[")
+        self.write("src/x.py", CLEAN)
+        self.write("a.py", NESTED)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("src/topdown.toml", result.stderr)
+        self.assertIn("Invalid topdown.toml", result.stderr)
+        self.assertIn("nested-ternary", result.stderr)
+
+    def test_committed_invalid_nested_config_blocks(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.write("src/topdown.toml", "[[[")
+        self.commit_all()
+        write_trust(self.root)
+        self.write("a.py", NESTED)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Invalid topdown.toml", result.stderr)
+
+    def test_file_outside_any_config_is_not_judged(self) -> None:
+        self.write("backend/topdown.toml", T)
+        self.write("backend/a.py", CLEAN)
+        self.write("frontend/x.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root / "backend")
+        self.write("frontend/x.py", NESTED)
+        self.assertEqual(self.stop(cwd=str(self.root / "backend")).returncode, 0)
+
+    def test_deleted_config_does_not_escape(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("src/topdown.toml", T)
+        self.write("src/b.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        (self.root / "src/topdown.toml").unlink()
+        (self.root / "topdown.toml").unlink()
+        self.write("src/b.py", NESTED)
+        self.assertEqual(self.stop(cwd=str(self.root)).returncode, 2)

@@ -16,10 +16,11 @@ from topdown.core.report.events import edit_outcome, stop_event
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell import runner, stop_judge
 from topdown.shell.event_log import append_event, utc_timestamp
-from topdown.shell.git import changed_since_base, memoized_git_roots
+from topdown.shell.git import changed_since_base, git_root_of, memoized_git_roots
 from topdown.shell.hook_basis import base_ref_for
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
-from topdown.shell.runner import CONFIG_FILENAME, find_config_path
+from topdown.shell.runner import find_config_path
+from topdown.shell.trust import root_trust
 
 HEADER = "Topdown end-of-turn check:"
 CONFIG_BLOCK = (
@@ -56,59 +57,47 @@ def _check(payload: dict[str, object]) -> int:
     raw_cwd = payload.get("cwd")
     cwd = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
     config_path = find_config_path(cwd)
-    if config_path is None:
+    git_top = git_root_of(cwd)
+    if config_path is not None:
+        root = config_path.parent
+    elif git_top is not None and root_trust(git_top) is not None:
+        root = git_top  # Why: a deleted config is still approved by the trust copy.
+    else:
         return EXIT_OK
-    root = config_path.parent  # Why: the agent's cwd follows its `cd`; the config governs the repo.
     config, config_error = runner.load_effective_config(root, config_path)
     if config_error is not None:
-        return _config_block(config_error)
+        print(CONFIG_BLOCK.format(error=config_error.rstrip()), file=sys.stderr)
+        return EXIT_BLOCK
     base = base_ref_for(root)
     changed, change_error = changed_since_base(root.resolve(), base)
     if changed is None:
         return _quiet(change_error)
-    bad = _changed_config_error(changed)
-    if bad is not None:
-        return _config_block(bad)
     sources = frozenset(
         path
         for path in changed
         if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
     )
     if not sources:
-        return _emit(_Judged(_EMPTY, "", 0), _log(config, root, _EMPTY, files=0, start=start))
+        notes = _log(config, root, _EMPTY, files=0, start=start)
+        return _emit(_Judged(_EMPTY, "", 0), notes, tuple(stop_judge.config_errors(root.resolve())))
     judgement, reason = stop_judge.judge_changed(root.resolve(), base, sources)
     if judgement is None:
         return _quiet(reason)
     judged = _Judged(judgement.verdict, judgement.trade, judgement.files)
-    return _emit(judged, _log(config, root, judged.verdict, files=judged.files, start=start))
-
-
-# [L3] The First Load Error Among The Changed topdown.toml Files (None When Every One Parses)
-def _changed_config_error(changed: frozenset[Path]) -> str | None:
-    for path in sorted(changed):
-        if path.name != CONFIG_FILENAME or not path.is_file():
-            continue
-        _, error = runner.load_effective_config(path.parent, path)
-        if error is not None:
-            return error
-    return None
-
-
-# [L2] An Unreadable Project Config Blocks The Turn: Nothing could be judged under it
-def _config_block(error: str) -> int:
-    print(CONFIG_BLOCK.format(error=error.rstrip()), file=sys.stderr)
-    return EXIT_BLOCK
+    notes = _log(config, root, judged.verdict, files=judged.files, start=start)
+    return _emit(judged, notes, judgement.config_errors)
 
 
 # [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
-def _emit(judged: _Judged, extra: Sequence[str]) -> int:
+def _emit(judged: _Judged, extra: Sequence[str], config_errors: Sequence[str] = ()) -> int:
     verdict = judged.verdict
     warns = per_rule_lines(verdict.context)[:MAX_WARN_LINES]  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
     tail = [*warns, *trade, *verdict.notices, *extra]
-    if verdict.blocking or verdict.syntax_blocked:
+    if verdict.blocking or verdict.syntax_blocked or config_errors:
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
-        print("\n".join([HEADER, *listed, *tail]), file=sys.stderr)
+        broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
+        print("\n".join([*(broken or [HEADER]), *listed, *tail]), file=sys.stderr)
         return EXIT_BLOCK
     return _say(tail)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
@@ -19,6 +20,7 @@ from topdown.shell.changed_diff import fresh_duplicates
 from topdown.shell.discovery import is_skipped_dir_name
 from topdown.shell.git import BaseRef, head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
+from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
 from topdown.shell.hook_basis import basis_for, is_excluded_under
 from topdown.shell.hook_judge import JudgedFile, judge_target
 
@@ -28,6 +30,7 @@ class StopJudgement(NamedTuple):
     pending: tuple[tuple[str, int, str], ...]
     trade: str
     files: int
+    config_errors: tuple[str, ...] = ()
 
 
 class _Judged(NamedTuple):
@@ -43,6 +46,7 @@ def judge_changed(
     sessions, _ = runner.scan_grouped([str(root)])  # no session: every source is unscanned
     judged: list[_Judged] = []
     extra: list[Violation] = []
+    errors = config_errors(root)
     scanned: set[Path] = set()
     for session in sessions:
         mine = tuple(item for item in session.parsed if _resolved(item) in sources)
@@ -54,23 +58,39 @@ def judge_changed(
         if mine:
             extra.extend(fresh_duplicates(session.parsed, session.config, base.ref, sources))
     for path in sorted(sources - scanned):
-        found, reason = _judge_unscanned(path, root, base)
+        found, reason = _judge_unscanned(path, base)
         if reason is not None:
-            return None, reason
+            errors.append(reason)
         judged.extend(found)
-    return _fold(judged, extra, base), None
+    folded = _fold(judged, extra, base)
+    return folded._replace(config_errors=tuple(dict.fromkeys(errors))), None
 
 
-# [L1] A Changed File The Scan Skipped: Judged Unless Excluded At Both Ends Or Generated At Both
-def _judge_unscanned(path: Path, root: Path, base: BaseRef) -> tuple[list[_Judged], str | None]:
-    if not path.is_file() or _in_skipped_dir(path, root):
-        return [], None  # deleted on disk, or a directory the scan never enters
+# [L2] Every topdown.toml Under The Root (Ignored Or Committed) That Fails To Load, As A Message
+def config_errors(root: Path) -> list[str]:
+    errors: list[str] = []
+    for current, names, files in os.walk(root):
+        names[:] = [name for name in names if name != ".git" and not is_skipped_dir_name(name)]
+        if runner.CONFIG_FILENAME not in files:
+            continue
+        path = Path(current) / runner.CONFIG_FILENAME
+        _, error = runner.load_effective_config(path.parent, path)
+        if error is not None:
+            errors.append(f"{path.relative_to(root).as_posix()}: {error}")
+    return errors
+
+
+# [L1] A Changed File The Scan Skipped: Judged Only When Governed, Unless Excluded Or Generated
+def _judge_unscanned(path: Path, base: BaseRef) -> tuple[list[_Judged], str | None]:
+    if not is_hookable_file(path):
+        return [], None  # deleted on disk, or a declaration file
     config, error = runner.load_effective_config(path.parent, None)
     if error is not None:
-        return [], error
+        return [], f"{path.parent.as_posix()}: {error}"
     basis = basis_for(path, config)
-    if is_excluded_under(basis):
-        return [], None
+    ungoverned = runner.find_config_path(path.parent) is None
+    if (ungoverned and basis.origin not in APPROVED_ORIGINS) or is_excluded_under(basis):
+        return [], None  # no config on disk or at the base governs it, or both exclude it
     text = path.read_text(encoding="utf-8", errors="replace")
     blob = head_blob(path, base.ref)
     at_base = blob.status == "tracked" and is_generated_source(blob.text, path.name)
@@ -78,15 +98,6 @@ def _judge_unscanned(path: Path, root: Path, base: BaseRef) -> tuple[list[_Judge
         return [], None
     parsed = build_parsed_file(text, basis.rel_current, str(path), probe_grammar_facts())
     return [_Judged(parsed, config, judge_target(path, parsed, basis))], None
-
-
-# [L3] True When A Path Sits In A Directory Discovery Never Scans
-def _in_skipped_dir(path: Path, root: Path) -> bool:
-    try:
-        parts = path.resolve().relative_to(root.resolve()).parts[:-1]
-    except ValueError:
-        return False
-    return any(is_skipped_dir_name(part) for part in parts)
 
 
 # [L3] The Resolved Absolute Path Of A Parsed File
