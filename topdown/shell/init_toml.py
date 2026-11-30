@@ -191,6 +191,8 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         "Tune rules with `topdown config show` or `topdown config set <key> <value>` "
         "(all rules are ON by default).",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
+        "Once the current code is reviewed, a human runs `topdown trust` to approve it "
+        "(Claude Code asks before an agent's shell command does).",
     ]
     if not has_boundaries:
         steps.insert(
