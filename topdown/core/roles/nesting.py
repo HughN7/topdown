@@ -208,6 +208,7 @@ class _CallSite(NamedTuple):
 
     names: list[str]  # callee path names, generic arguments stripped (`cx.spawn::<T>` -> cx, spawn)
     receiver: str  # the receiver's last name segment, empty when there is none
+    receiver_is_cx: bool  # the receiver is a GPUI context or window (`cx`, `self.cx`, `window`)
     receiver_is_context: bool  # the receiver is a GPUI context or a runtime module
     receiver_is_call: bool  # a method on a call result (`div().id(1).on_click`)
     first_argument_is_context: bool  # the first argument is `cx`, `&mut cx` or `window`
@@ -258,10 +259,12 @@ def _closure_call_site(node: TreeSitterNode) -> _CallSite | None:
         return None
     names = _callee_names(callee)
     receiver = names[-2] if len(names) >= 2 else ""
+    receiver_is_cx = receiver.endswith(("cx", "window"))
     return _CallSite(
         names=names,
         receiver=receiver,
-        receiver_is_context=receiver.endswith(("cx", "window")) or receiver in RUNTIME_RECEIVERS,
+        receiver_is_cx=receiver_is_cx,
+        receiver_is_context=receiver_is_cx or receiver in RUNTIME_RECEIVERS,
         receiver_is_call=_receiver_is_call(callee),
         first_argument_is_context=_first_argument_is_context(call),
         is_member_call=callee.type == "navigation_expression",
@@ -307,6 +310,11 @@ def _context_call(site: _CallSite) -> bool:
     return site.receiver_is_context
 
 
+# [L3] Qualifier `cx`: The Receiver Is A GPUI Context Or Window, Whatever The Method Name
+def _cx_call(site: _CallSite) -> bool:
+    return site.receiver_is_cx
+
+
 # [L3] Qualifier `update`: The Receiver Is A Context, Or The First Argument Is One
 def _update_call(site: _CallSite) -> bool:
     return site.receiver_is_context or site.first_argument_is_context
@@ -331,6 +339,7 @@ _QUALIFIER_TESTS: Mapping[str, Callable[[_CallSite], bool]] = MappingProxyType(
     {
         "any": _any_call,
         "context": _context_call,
+        "cx": _cx_call,
         "update": _update_call,
         "builder": _builder_call,
         "modifier": _modifier_call,
