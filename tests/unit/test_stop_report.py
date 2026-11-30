@@ -231,6 +231,7 @@ class StopReportFlowTests(GitRepoCase):
         result = self.stop(stop_hook_active=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn("1 new waiver(s) not applied", self._message(result))
+        self.assertIn("not applied until a human approves it", self._message(result))
 
 
 if __name__ == "__main__":

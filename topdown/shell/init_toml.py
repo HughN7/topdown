@@ -33,8 +33,8 @@ SVELTE_SCRIPT_NOTE = (
     "(markup/CSS/runes are excluded)."
 )
 RULE_QUICK_REFERENCE = (
-    '# "LLM-03" = false                 # opt out of a whole rule family',
-    '# "CANON-03/escape-bag" = false    # opt out of one category',
+    '# "LLM-03" = "block"               # level of a whole rule family (a human sets it)',
+    '# "CANON-03/escape-bag" = "block"   # level of one category (a human sets it)',
     "# Rule families: CANON-01 CANON-02 CANON-03 CANON-05 CANON-08 LLM-02 LLM-03 LLM-05",
     "#                 LLM-06 LLM-07 LLM-08  "
     "(levels: block | warn | off; `topdown rules --table` lists keys)",
@@ -73,7 +73,8 @@ class StarterSettings:
 # [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
 def build_starter_toml(settings: StarterSettings) -> str:
     lines = [
-        "# topdown.toml - all AST rules default ON; set any rule or category to false to opt out.",
+        "# topdown.toml - all AST rules default ON. Rule levels are changed by a human.",
+        "# A level takes effect in hooks only after `topdown trust` (or a push).",
         "# Use bare directory prefixes relative to this file (do not append /** globs).",
         "",
         f"exclude_dirs = {json.dumps(list(settings.exclude_dirs))}",

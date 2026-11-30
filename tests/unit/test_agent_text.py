@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from topdown.core.rule_table import ROWS_BY_KEY
+from topdown.shell.init_toml import StarterSettings, build_starter_toml
+from topdown.shell.managed_docs import build_agents_managed_block
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BASE_DOC = ROOT_DIR / "core" / "base.md"
@@ -23,6 +25,16 @@ EMPTY_CATCH_TAG = (
 )
 
 
+ESCAPE_PHRASES = (
+    "opt out",
+    "set any rule",
+    "config disable",
+    "topdown uninstall",
+    "topdown setup",
+    "topdown config",
+)
+
+
 class TestBaseHonesty(unittest.TestCase):
     def test_empty_catch_is_partial(self) -> None:
         base_text = BASE_DOC.read_text(encoding="utf-8")
@@ -36,6 +48,17 @@ class TestBaseHonesty(unittest.TestCase):
             if "config disable" in path.read_text(encoding="utf-8")
         ]
         self.assertEqual(offenders, [], msg="agent-facing docs must not advise opting out")
+
+    def test_generated_toml_and_managed_block_suggest_no_escape(self) -> None:
+        managed = build_agents_managed_block(
+            languages=("python",), packs=("core/base.md",), verify_commands=("pytest",)
+        )
+        starter = build_starter_toml(StarterSettings())
+        for text in (managed, starter):
+            for phrase in ESCAPE_PHRASES:
+                self.assertNotIn(phrase, text)
+        self.assertIn("a human", starter)
+        self.assertIn("`topdown trust`", starter)
 
     def test_base_states_order_direction(self) -> None:
         base_lines = BASE_DOC.read_text(encoding="utf-8").splitlines()

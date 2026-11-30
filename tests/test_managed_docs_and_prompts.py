@@ -44,10 +44,10 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             "topdown --changed",
             "topdown --receipt",
             "topdown rules",
-            "topdown setup",
-            "topdown uninstall",
         ):
             self.assertIn(cli_token, block)
+        for escape_token in ("topdown config", "topdown setup", "topdown uninstall"):
+            self.assertNotIn(escape_token, block)
 
         minimal_block = build_agents_managed_block(
             languages=("python",),
