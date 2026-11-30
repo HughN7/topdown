@@ -192,5 +192,21 @@ class SwiftCallbackFamilyTests(unittest.TestCase):
         self.assertEqual([line for line, _ in dead_params(source, "m.rs")], [3, 4, 5])
 
 
+class PrivateMemberImpositionTests(unittest.TestCase):
+    def test_private_swift_method_in_conforming_type_flagged(self) -> None:
+        source = "struct Box: Codable {\n    private func f(_ a: Int, _ b: Int) -> Int {\n        return a\n    }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [2])
+
+    def test_non_private_swift_method_in_conforming_type_exempt(self) -> None:
+        source = "class App: NSApplicationDelegate {\n    func application(_ app: Int, open b: Int) {\n        print(app)\n    }\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [])
+
+    def test_rust_inherent_method_flagged_and_trait_method_exempt(self) -> None:
+        inherent = "impl S {\n    fn f(&self, a: i32, b: i32) -> i32 {\n        a\n    }\n}\n"
+        trait = "impl T for S {\n    fn f(&self, a: i32, b: i32) -> i32 {\n        a\n    }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(inherent, "m.rs")], [2])
+        self.assertEqual(dead_params(trait, "m.rs"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,7 @@ TS_OVERRIDE_MODIFIER = "override_modifier"
 TYPESCRIPT_LANGUAGES = frozenset({"typescript", "tsx"})
 TYPESCRIPT_CLASSES = frozenset({"class_declaration", "abstract_class_declaration", "class"})
 SWIFT_PROTOCOL_PROPERTY = "protocol_property_declaration"
+SWIFT_HIDDEN_VISIBILITY = frozenset({"private", "fileprivate"})
 # Wrappers a grammar puts around a function declaration without making a new container
 TRANSPARENT_WRAPPERS = frozenset({"decorated_definition", "export_statement", "export_declaration"})
 # Role SIGNATURE_FAMILY: this many or more functions in one file sharing an identical parameter
@@ -108,7 +109,7 @@ def imposition_of(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
 def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
     imposing = IMPOSING_CONTAINERS.get(block.spec.name)
     container = None if imposing is None else nearest_ancestor(fn_node, imposing.node_types)
-    if imposing is None or container is None:
+    if imposing is None or container is None or _is_file_private_swift(block, fn_node):
         return Imposition.NONE
     references = imposing.references(container)
     if not references:
@@ -186,6 +187,18 @@ def _has_override(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name in TYPESCRIPT_LANGUAGES:
         return any(kid.type == TS_OVERRIDE_MODIFIER for kid in fn_node.named_children)
     return False
+
+
+# [L2] A Swift `private`/`fileprivate` Member Cannot Satisfy A Protocol Requirement, So It Is Never
+# Imposed By A Conformance (An Inherent Rust `impl` Names No Trait and already resolves to NONE)
+def _is_file_private_swift(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    if block.spec.name != "swift":
+        return False
+    return any(
+        kid.type == "visibility_modifier"
+        and node_text(block.source_bytes, kid) in SWIFT_HIDDEN_VISIBILITY
+        for kid in _swift_modifier_kids(fn_node)
+    )
 
 
 # [L3] Children Of Every Swift `modifiers` Node Of A Member, In Source Order
