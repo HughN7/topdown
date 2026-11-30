@@ -6,6 +6,7 @@ missing from a role has no nodes in that role.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -71,6 +72,27 @@ FUNCTION_VALUE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
         "zig": frozenset(),
     }
 )
+
+# Role DEPTH_CLOSURE: a closure that opens a nesting level. Only Swift and Rust count them; JS, TS
+# and Python callbacks stay transparent (planner call), so those languages hold empty sets.
+DEPTH_CLOSURE_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": frozenset(),
+        "typescript": frozenset(),
+        "tsx": frozenset(),
+        "javascript": frozenset(),
+        "rust": frozenset({"closure_expression"}),
+        "swift": frozenset({"lambda_literal"}),
+        "go": frozenset(),
+        "c": frozenset(),
+        "zig": frozenset(),
+    }
+)
+# Wrapper nodes between a call and the closure argument it holds.
+CLOSURE_ARGUMENT_WRAPPERS = frozenset(
+    {"arguments", "value_argument", "value_arguments", "call_suffix", "annotated_lambda"}
+)
+_LAST_IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 
 # Role GROUPING: a parenthesised expression. Its single operand is the expression that counts, so a
 # nested ternary hidden behind grouping parentheses is still nested.
@@ -159,3 +181,24 @@ def is_grouping_paren(node: TreeSitterNode, language: str) -> bool:
         return False
     elements = node.named_children
     return len(elements) == 1 and elements[0].type != "value_argument"
+
+
+# [L3] Role Test: A Closure That Opens A Nesting Level In This Language (Swift And Rust Only)
+def is_depth_closure(node: TreeSitterNode, language: str) -> bool:
+    return node.type in DEPTH_CLOSURE_NODES.get(language, frozenset())
+
+
+# [L2] Role Test: A Closure Passed To A Known UI Builder Call (GPUI `div().when(b, |d| ..)`)
+def builder_call_closure(node: TreeSitterNode, builder_calls: frozenset[str]) -> bool:
+    call = node.parent
+    while call is not None and call.type in CLOSURE_ARGUMENT_WRAPPERS:
+        call = call.parent
+    if call is None or call.type != "call_expression":
+        return False
+    callee = call.child_by_field_name("function")
+    if callee is None and call.named_children:
+        callee = call.named_children[0]
+    if callee is None:
+        return False
+    names = _LAST_IDENTIFIER.findall((callee.text or b"").decode("utf-8", errors="replace"))
+    return bool(names) and names[-1] in builder_calls
