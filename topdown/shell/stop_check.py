@@ -62,6 +62,8 @@ class _Judged(NamedTuple):
     trade: str
     files: int
     pending: tuple[tuple[str, int, str], ...] = ()
+    unchecked: tuple[str, ...] = ()
+    duplicates_unfinished: bool = False
 
 
 class _Report(NamedTuple):
@@ -120,10 +122,19 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     from topdown.shell import stop_judge  # Why: the clean-tree fast path never loads the judge.
 
     with stop_judge.batched_base_blobs(root, base, sources):
-        judgement, reason = stop_judge.judge_changed(root, base, sources, start=start)
+        judgement, reason = stop_judge.judge_changed(
+            root, base, sources, start=start, report_only=report_only
+        )
     if judgement is None:
         return _say(skip_lines(reason, report_only=report_only)), None
-    judged = _Judged(judgement.verdict, judgement.trade, judgement.files, judgement.pending)
+    judged = _Judged(
+        judgement.verdict,
+        judgement.trade,
+        judgement.files,
+        judgement.pending,
+        judgement.unchecked,
+        judgement.duplicates_unfinished,
+    )
     notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
     extra = (*notes, *judgement.notices)
     errors = judgement.config_errors
@@ -159,7 +170,9 @@ def _emit(
     trade = [judged.trade] if judged.trade else []
     pending = pending_lines(judged.pending)
     tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
-    if verdict.blocking or verdict.syntax_blocked or config_errors:
+    unfinished = bool(judged.unchecked) or judged.duplicates_unfinished
+    incomplete = unfinished and not report_only  # Why: never a silent pass
+    if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)

@@ -190,7 +190,7 @@ def _remote_default_ref(git_root: Path) -> str | None:
     out, rc = _run_git(git_root, ("symbolic-ref", "-q", "refs/remotes/origin/HEAD"))
     symref = out.decode("utf-8", errors="replace").strip() if out is not None and rc == 0 else ""
     for candidate in (symref.removeprefix("refs/remotes/"), "origin/main", "origin/master"):
-        if candidate and _verified_commit(git_root, f"refs/remotes/{candidate}") is not None:
+        if candidate and resolve_commit(git_root, f"refs/remotes/{candidate}") is not None:
             return candidate
     return None
 
@@ -207,7 +207,7 @@ def _remote_base(git_root: Path, remote_ref: str) -> BaseRef | None:
 def _trust_base(git_root: Path, trust_commit: str) -> BaseRef:
     if not trust_commit:
         return BaseRef(None, "trust", "trust point")
-    commit = _verified_commit(git_root, trust_commit) if is_full_commit_id(trust_commit) else None
+    commit = resolve_commit(git_root, trust_commit) if is_full_commit_id(trust_commit) else None
     sha = _merge_base(git_root, "HEAD", commit) if commit is not None else None
     if sha is None:
         notice = TRUST_MISSING_NOTICE.format(commit=trust_commit[:12])
@@ -216,7 +216,7 @@ def _trust_base(git_root: Path, trust_commit: str) -> BaseRef:
 
 
 # [L2] Full Sha Of A Revision That Names An Existing Commit (None When Missing Or Not A Commit)
-def _verified_commit(git_root: Path, rev: str) -> str | None:
+def resolve_commit(git_root: Path, rev: str) -> str | None:
     if is_option_like(rev):
         return None
     out, rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"))
