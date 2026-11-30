@@ -128,7 +128,9 @@ def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
 
 
 # [L0] Paths Changed Since The Base (Every Tracked Or Untracked File When The Base Ref Is None)
-def changed_since_base(probe: Path, base: BaseRef) -> tuple[frozenset[Path] | None, str | None]:
+def changed_since_base(
+    probe: Path, base: BaseRef, *, resolved: bool = True
+) -> tuple[frozenset[Path] | None, str | None]:
     git_root = _git_root(probe_dir_of(probe))
     if git_root is None:
         return None, "--changed requires a git repository (git rev-parse failed)."
@@ -140,7 +142,9 @@ def changed_since_base(probe: Path, base: BaseRef) -> tuple[frozenset[Path] | No
         rel_paths, error = _changed_relative_paths(git_root, base.ref)
     if rel_paths is None:
         return None, error
-    return frozenset((git_root / rel).resolve() for rel in rel_paths), None
+    return frozenset(
+        (git_root / rel).resolve() if resolved else git_root / rel for rel in rel_paths
+    ), None
 
 
 # [L1] Every Tracked-Or-Untracked Relative Path In The Working Tree (None With A Message On Failure)

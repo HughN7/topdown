@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.trust import write_trust
 
@@ -199,3 +202,26 @@ class StopEnforcementTests(GitRepoCase):
         result = self.stop()
         self.assertEqual(result.returncode, 0)
         self.assertNotIn("Invalid", result.stderr)
+
+
+class StopRepoPathGovernanceTests(GitRepoCase):
+    def test_junction_to_outside_directory_stays_governed(self) -> None:
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (outside / "x.py").write_text(CLEAN, encoding="utf-8")
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        link = self.root / "link"
+        made = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(outside)],
+            capture_output=True,
+            check=False,
+        )
+        if made.returncode != 0 or os.name != "nt":
+            self.skipTest("directory junction could not be created")
+        (outside / "x.py").write_text(NESTED, encoding="utf-8")
+        result = self.stop()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("nested-ternary", result.stderr)

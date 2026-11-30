@@ -65,7 +65,7 @@ def _check(payload: dict[str, object]) -> int:
     log_root = config_path.parent if config_path is not None else root
     config, _ = runner.load_effective_config(log_root, config_path)  # a bad one is reported below
     base = base_ref_for(root)
-    changed, change_error = changed_since_base(root, base)
+    changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
         return _quiet(change_error)
     sources = frozenset(

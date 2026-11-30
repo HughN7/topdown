@@ -47,13 +47,14 @@ def judge_changed(
     judged: list[_Judged] = []
     extra: list[Violation] = []
     errors = config_errors(root)
+    by_resolved = {path.resolve(): path for path in sources}  # governance follows the repo path
     scanned: set[Path] = set()
     for session in sessions:
         mine = tuple(
             item
             for item in session.parsed
-            if _resolved(item) in sources
-            and runner.find_config_path(Path(item.abs_path_str).parent) is not None
+            if _resolved(item) in by_resolved
+            and _config_for(by_resolved[_resolved(item)]) is not None
         )
         scanned.update(_resolved(item) for item in mine)
         for item in mine:
@@ -61,8 +62,10 @@ def judge_changed(
             result = judge_target(target, item, basis_for(target, session.config))
             judged.append(_Judged(item, session.config, result))
         if mine:
-            extra.extend(fresh_duplicates(session.parsed, session.config, base.ref, sources))
-    for path in sorted(sources - scanned):
+            extra.extend(
+                fresh_duplicates(session.parsed, session.config, base.ref, frozenset(by_resolved))
+            )
+    for path in sorted(path for key, path in by_resolved.items() if key not in scanned):
         found, reason = _judge_unscanned(path, base, root)
         if reason is not None:
             errors.append(reason)
@@ -111,7 +114,7 @@ def _walkable(folder: Path, config: TopdownConfig | None) -> bool:
 def _judge_unscanned(path: Path, base: BaseRef, root: Path) -> tuple[list[_Judged], str | None]:
     if not is_hookable_file(path):
         return [], None  # deleted on disk, or a declaration file
-    config_path = runner.find_config_path(path.parent)
+    config_path = _config_for(path)
     if config_path is None:
         config, error = load_config_from_toml(None, root.resolve().as_posix())
     else:
@@ -129,6 +132,15 @@ def _judge_unscanned(path: Path, base: BaseRef, root: Path) -> tuple[list[_Judge
         return [], None
     parsed = build_parsed_file(text, basis.rel_current, str(path), probe_grammar_facts())
     return [_Judged(parsed, config, judge_target(path, parsed, basis))], None
+
+
+# [L3] The topdown.toml Governing A File By Its Repo Path (Not Its Resolved Path), Walking Upward
+def _config_for(path: Path) -> Path | None:
+    for folder in (path.parent, *path.parent.parents):
+        candidate = folder / runner.CONFIG_FILENAME
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 # [L3] A Path Relative To The Git Root, In POSIX Form
