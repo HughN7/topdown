@@ -24,7 +24,7 @@ from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
 from topdown.core.roles.recursion import swift_tail_callee
 from topdown.core.rules.canon01_prototypes import missing_prototype_violations
-from topdown.core.rules.member_exemptions import is_property_read_exempt
+from topdown.core.rules.member_exemptions import property_read_keys
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -184,11 +184,7 @@ def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
 def drop_property_reads(edges: CallGraph, block: ParsedBlock, domain: OrderDomain) -> CallGraph:
     if domain.name == FREE_DOMAIN:
         return edges
-    exempt = {
-        (member.name, member.start_line)
-        for member in domain.members
-        if is_property_read_exempt(block, member)
-    }
+    exempt = property_read_keys(block, domain.members, edges)
     return {caller: callees - exempt for caller, callees in edges.items()}
 
 

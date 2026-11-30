@@ -154,7 +154,7 @@ class _Walker:
     counters: list[int] = field(default_factory=lambda: [0, 0])
     stack: list[Op] = field(default_factory=list)
 
-    # [L1] Process Pending Ops Until The Stack Is Empty
+    # [L0] Process Pending Ops Until The Stack Is Empty
     def run(self) -> None:
         while self.stack:
             self.step(self.stack.pop())

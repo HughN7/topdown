@@ -8,7 +8,7 @@ from typing import NamedTuple
 
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock
 from topdown.core.rules.canon01_order import OrderDomain, member_call_edges, order_domains
-from topdown.core.rules.member_exemptions import tier_exempt_keys
+from topdown.core.rules.member_exemptions import accessor_keys, tier_exempt_keys
 
 # Role MEMBER_TIER_LANGUAGES: every language with type members. The only switch for R8's scope.
 MEMBER_TIER_LANGUAGES: frozenset[str] = frozenset(
@@ -46,3 +46,13 @@ def _restrict(edges: CallGraph, exempt: frozenset[FnKey]) -> CallGraph:
         if caller not in exempt:
             kept[caller] = set(callees - exempt)
     return kept
+
+
+# [L1] Whether A Member Is An Accessor Of Its Type: Short Getter Shape, Calls Only Other Accessors
+def is_accessor_member(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    key = (entry.name, entry.start_line)
+    for domain in order_domains(block)[1:]:
+        if any((member.name, member.start_line) == key for member in domain.members):
+            edges = member_call_edges(block, domain)
+            return key in accessor_keys(block, domain.members, edges)
+    return False

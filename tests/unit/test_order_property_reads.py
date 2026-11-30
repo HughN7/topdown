@@ -9,7 +9,8 @@ from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.roles.members import COMPUTED_PROPERTY_NODES, PROPERTY_READ_LANGUAGES
 from topdown.core.rules import canon01_layout
-from topdown.core.rules.member_exemptions import is_property_read_exempt
+from topdown.core.rules.canon01_order import member_call_edges, order_domains
+from topdown.core.rules.member_exemptions import property_read_keys
 from topdown.core.rules.registry import evaluate_parsed_file
 
 DEFAULT = TopdownConfig()
@@ -237,11 +238,13 @@ class PropertyReadLanguageTests(unittest.TestCase):
 class PropertyReadPredicateTests(unittest.TestCase):
     def test_predicate(self) -> None:
         bag = parse(BAG, "Bag.swift").blocks[0]
-        count = {entry.name: entry for entry in bag.member_functions}["count"]
-        self.assertTrue(is_property_read_exempt(bag, count))
+        domain = order_domains(bag)[1]
+        exempt = property_read_keys(bag, domain.members, member_call_edges(bag, domain))
+        self.assertIn(("count", 4), {(name, line) for name, line in exempt})
         long_bag = parse(LONG_BAG, "Bag.swift").blocks[0]
-        compute = {entry.name: entry for entry in long_bag.member_functions}["compute"]
-        self.assertFalse(is_property_read_exempt(long_bag, compute))
+        domain = order_domains(long_bag)[1]
+        exempt = property_read_keys(long_bag, domain.members, member_call_edges(long_bag, domain))
+        self.assertEqual({name for name, _ in exempt}, set())
 
 
 if __name__ == "__main__":

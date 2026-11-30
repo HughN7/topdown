@@ -66,8 +66,44 @@ RECEIVER_PARAMETER_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
+# Role REQUIREMENT_NODES: bodiless signatures a protocol or trait requires (judged where chosen).
+REQUIREMENT_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": frozenset({"function_signature_item"}),
+        "go": _NONE,
+        "swift": frozenset({"protocol_function_declaration"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
+# Role REQUIREMENT_OWNERS: the body (trait or protocol) that makes a declaration a requirement.
+REQUIREMENT_OWNERS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": frozenset({"trait_item"}),
+        "go": _NONE,
+        "swift": frozenset({"protocol_declaration"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
 # Role PROPERTY_READ_LANGUAGES: the languages whose property reads are members of the R4 scope.
 PROPERTY_READ_LANGUAGES: frozenset[str] = frozenset({"swift", "rust"})
+
+# Role NO_VALUE_RETURN_TYPES: declared return types that hand nothing back (void functions).
+NO_VALUE_RETURN_TYPES: frozenset[str] = frozenset({"", "()", "void", "Void", "None"})
+
+# Role MUTABLE_RECEIVER: a mutable-borrow receiver (Rust `&mut self`) or Swift `mutating`.
+MUTABLE_RECEIVER = re.compile(r"&\s*mut\s+self\b|\bmutating\b")
 
 
 # [L0] A Member That Builds UI: A Conventional Render Name, Or A UI-Element Declared Return Type
@@ -117,6 +153,22 @@ def _is_receiver(block: ParsedBlock, node: TreeSitterNode) -> bool:
         return True
     name = _text_between(block, node.start_byte, node.end_byte).split(":", 1)[0].strip()
     return name in RECEIVER_NAMES[block.spec.name]
+
+
+# [L1] The Declared Return Type Text Of A Function (`-> T`, `: T`), Or None If Undeclared
+def declared_return_type(fn_node: TreeSitterNode) -> str | None:
+    for field in ("return_type", "result"):
+        node = fn_node.child_by_field_name(field)
+        if node is not None:
+            return re.sub(r"^(->|:)\s*", "", node.text.decode("utf-8", "replace")).strip()
+    return None
+
+
+# [L1] Whether A Function Takes Its Receiver Mutably (Rust `&mut self`, Swift `mutating`)
+def has_mutable_receiver(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
+    body = fn_node.child_by_field_name("body")
+    end = fn_node.end_byte if body is None else body.start_byte
+    return MUTABLE_RECEIVER.search(_text_between(block, fn_node.start_byte, end)) is not None
 
 
 # [L3] Decoded Source Text Between Two Byte Offsets Of One Block

@@ -273,9 +273,11 @@ class ArityCalibrationTests(unittest.TestCase):
     def test_ts_override_member_exempt(self) -> None:
         self.assertEqual(arity_of(TS_OVERRIDE_EXTENDS, "both.ts"), [])
 
-    def test_swift_protocol_declared_in_file_exempts_only_its_members(self) -> None:
+    def test_swift_protocol_requirement_judged_and_implementation_exempt(self) -> None:
+        # F3: the requirement (line 2) is where the signature is chosen, so it is judged; the
+        # imposed implementation (line 5) stays exempt; the plain method (line 6) counts as before.
         found = arity_of(SWIFT_DECLARED_PROTOCOL, "Shape.swift")
-        self.assertEqual([entry.line for entry in found], [6])
+        self.assertEqual([entry.line for entry in found], [2, 6])
 
     def test_zig_extern_with_body_is_not_exempt(self) -> None:
         found = arity_of(ZIG_EXTERN_WITH_BODY, "body.zig")
