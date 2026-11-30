@@ -66,6 +66,36 @@ RECEIVER_PARAMETER_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
     }
 )
 
+# Role REQUIREMENT_NODES: bodiless signatures a protocol or trait requires (judged where chosen).
+REQUIREMENT_NODES: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": frozenset({"function_signature_item"}),
+        "go": _NONE,
+        "swift": frozenset({"protocol_function_declaration"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
+# Role REQUIREMENT_OWNERS: the body (trait or protocol) that makes a declaration a requirement.
+REQUIREMENT_OWNERS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        "python": _NONE,
+        "typescript": _NONE,
+        "tsx": _NONE,
+        "javascript": _NONE,
+        "rust": frozenset({"trait_item"}),
+        "go": _NONE,
+        "swift": frozenset({"protocol_declaration"}),
+        "c": _NONE,
+        "zig": _NONE,
+    }
+)
+
 # Role PROPERTY_READ_LANGUAGES: the languages whose property reads are members of the R4 scope.
 PROPERTY_READ_LANGUAGES: frozenset[str] = frozenset({"swift", "rust"})
 

@@ -193,14 +193,21 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
         self.assertEqual(escape_of(TS_OVERRIDE, "both.ts"), [])
         self.assertEqual(lines_of(escape_of(TS_EXTENDS_PLAIN, "both.ts")), [2, 2])
 
-    def test_swift_protocol_declared_in_file_exempts_only_its_members(self) -> None:
-        self.assertEqual(lines_of(escape_of(SWIFT_DECLARED_PROTOCOL, "Shape.swift")), [6])
+    def test_swift_protocol_requirement_judged_and_implementation_exempt(self) -> None:
+        # F3: the requirement (line 2) is where the signature is chosen, so it is judged; the
+        # imposed implementation (line 5) stays exempt; the plain method `extra` (line 6) is judged.
+        self.assertEqual(lines_of(escape_of(SWIFT_DECLARED_PROTOCOL, "Shape.swift")), [2, 6])
 
-    def test_swift_inherited_protocol_contributes_declared_names(self) -> None:
-        self.assertEqual(lines_of(escape_of(SWIFT_INHERITED_PROTOCOL, "Shape.swift")), [10])
+    def test_swift_inherited_protocol_requirements_judged_and_extra_member_counts(self) -> None:
+        # F3: Base.load (2) and Drawable.draw (5) are requirements, so they are judged; the
+        # implementations of both stay exempt; the undeclared `extra` (10) still counts.
+        self.assertEqual(lines_of(escape_of(SWIFT_INHERITED_PROTOCOL, "Shape.swift")), [2, 5, 10])
 
-    def test_swift_unresolved_parent_protocol_keeps_extension_exempt(self) -> None:
-        self.assertEqual(blocking(escape_of(SWIFT_UNRESOLVED_PARENT, "Shape.swift")), [])
+    def test_swift_unresolved_parent_requirement_judged_extension_member_exempt(self) -> None:
+        # F3: the requirement (line 2) is judged; the extension member (line 5) is still exempt
+        # from blocking because its parent Remote is not declared in this file.
+        blocked = blocking(escape_of(SWIFT_UNRESOLVED_PARENT, "Shape.swift"))
+        self.assertEqual([entry.line for entry in blocked], [2])
 
     def test_swift_init_requirement_matches_by_keyword_name(self) -> None:
         self.assertEqual(lines_of(escape_of(SWIFT_INIT_REQUIREMENT, "Shape.swift")), [6])

@@ -15,7 +15,7 @@ from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpe
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon03_arity_count import ArityCount, counted_params, parameter_names
 from topdown.core.rules.canon03_arity_exempt import is_exempt
-from topdown.core.rules.canon03_walk import Confidence, block_functions, violation_at
+from topdown.core.rules.canon03_walk import Confidence, judged_functions, violation_at
 from topdown.core.rules.rule_types import BlockRule
 
 __all__ = ["ArityCount", "counted_params", "parameter_names"]
@@ -30,7 +30,7 @@ def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     limit = arity_limit(config.thresholds.bands, block.spec.name)
     adapter = _effective_adapter(block.spec.name, config)
     found = []
-    for entry in block_functions(block):
+    for entry in judged_functions(block):
         if is_exempt(block, entry, adapter):
             continue
         count = counted_params(block, entry, adapter)

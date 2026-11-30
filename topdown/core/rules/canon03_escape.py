@@ -48,8 +48,8 @@ from topdown.core.rules.canon03_escape_decls import (
 )
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
-    block_functions,
     iter_nodes,
+    judged_functions,
     line_of,
     text_of,
     violation_at,
@@ -77,7 +77,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         return NO_OUTCOME
     found: list[Violation] = []
     aliases = erased_aliases(block, _escape_snippet)
-    for entry in block_functions(block):
+    for entry in judged_functions(block):
         if _is_exempt_function(block, entry):
             continue
         opens = _opens_erased_param(block, entry.node)

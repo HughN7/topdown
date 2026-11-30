@@ -14,6 +14,7 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.roles.members import REQUIREMENT_NODES, REQUIREMENT_OWNERS
 from topdown.core.ts_node import TreeSitterNode
 
 Confidence = Literal["structural", "review-candidate"]
@@ -78,12 +79,51 @@ def scope_waiver_line(
     return None
 
 
+# [L1] The Functions CANON-03 Judges: Block Functions Plus Protocol And Trait Requirement Signatures
+def judged_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
+    merged = (*block_functions(block), *requirement_functions(block))
+    return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
+
+
 # [L2] Top-Level, Member, And Expression-Bodied Const-Arrow Entries In Source Order
 def block_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     known = {entry.node.start_byte for entry in (*block.top_functions, *block.member_functions)}
     extra = [entry for entry in _expression_arrows(block) if entry.node.start_byte not in known]
     merged = (*block.top_functions, *block.member_functions, *extra)
     return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
+
+
+# [L2] Requirement Declarations In This File: Swift Protocol Functions, Rust Trait Signatures
+def requirement_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
+    node_types = REQUIREMENT_NODES[block.spec.name]
+    if not node_types:
+        return ()
+    found: list[FunctionEntry] = []
+    for node in iter_nodes(block.root_node):
+        if node.type not in node_types or not _inside_owner(node, block.spec.name):
+            continue
+        name_node = node.child_by_field_name("name")
+        if name_node is not None:
+            found.append(
+                FunctionEntry(
+                    name=node_text(block.source_bytes, name_node),
+                    node=node,
+                    start_line=line_of(node),
+                    end_line=node.end_point[0] + 1,
+                )
+            )
+    return tuple(found)
+
+
+# [L3] Whether A Declaration Sits Inside A Protocol Or Trait Body (Not An Extern Block)
+def _inside_owner(node: TreeSitterNode, language: str) -> bool:
+    owners = REQUIREMENT_OWNERS[language]
+    current = node.parent
+    while current is not None:
+        if current.type in owners:
+            return True
+        current = current.parent
+    return False
 
 
 # [L3] Entries For `export? const name = (...) => expr` declarations the IR skips
