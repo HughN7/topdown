@@ -38,7 +38,13 @@ from topdown.core.roles.imposed_signatures import (
     imposition_of,
     is_stdlib_mandated,
 )
-from topdown.core.rules.canon03_escape_decls import FIELD_MESSAGE, erased_aliases, erased_fields
+from topdown.core.rules.canon03_escape_decls import (
+    COMPUTED_MESSAGE,
+    FIELD_MESSAGE,
+    erased_aliases,
+    erased_fields,
+    is_computed_property,
+)
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
     block_functions,
@@ -103,7 +109,8 @@ def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Viol
     found: list[Violation] = []
     for type_node, name, confidence in erased_fields(block, aliases, _escape_snippet):
         snippet = _escape_snippet(block, type_node, aliases) or ""
-        message = FIELD_MESSAGE.format(snippet=snippet, name=name, advice=ADVICE)
+        template = COMPUTED_MESSAGE if is_computed_property(type_node) else FIELD_MESSAGE
+        message = template.format(snippet=snippet, name=name, advice=ADVICE)
         found.append(
             violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
         )

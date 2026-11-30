@@ -8,6 +8,7 @@ decision 26): an alias of an alias does not resolve.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from functools import partial
 from typing import NamedTuple
 
 from topdown.core.models import ParsedBlock
@@ -20,6 +21,9 @@ ALIAS_NODES: dict[str, str] = {"swift": "typealias_declaration", "rust": "type_i
 
 # Lane T moves this wording to the language adapter's escape_bag_remedy at merge.
 FIELD_MESSAGE = "Untyped escape bag '{snippet}' in stored field '{name}' {advice}"
+COMPUTED_MESSAGE = "Untyped escape bag '{snippet}' in the computed property '{name}' {advice}"
+# Swift modifiers that make a property a back reference, or a supertype's to declare
+_EXEMPT_MODIFIERS = frozenset({"override", "weak", "unowned"})
 
 
 class FieldGrammar(NamedTuple):
@@ -59,7 +63,7 @@ FIELD_GRAMMARS: dict[str, FieldGrammar] = {
 _TUPLE_SKIPPED = frozenset({"visibility_modifier", "attribute_item"})
 
 
-# [L1] (Type Node, Field Name, Confidence) Of Every Type-Member Field Whose Type Is An Escape Bag
+# [L0] (Type Node, Field Name, Confidence) Of Every Type-Member Field Whose Type Is An Escape Bag
 def erased_fields(
     block: ParsedBlock,
     aliases: Mapping[str, str],
@@ -69,14 +73,41 @@ def erased_fields(
     if grammar is None:
         return []
     found: list[tuple[TreeSitterNode, str, Confidence]] = []
+    escapes = partial(_has_escape, block, aliases, snippet_of)
     for node in iter_nodes(block.root_node):
-        if _is_override(block, node):
-            continue
-        confidence = _field_confidence(grammar, node)
-        for declared, name in _field_types(block, grammar, node):
-            hit = next((kid for kid in declared if snippet_of(block, kid, aliases)), None)
-            found.extend([] if hit is None else [(hit, name, confidence)])
+        found.extend(_node_fields(block, grammar, node, escapes))
     return found
+
+
+# [L1] Escaping Fields Declared At One Node (none for an override or weak/unowned property)
+def _node_fields(
+    block: ParsedBlock,
+    grammar: FieldGrammar,
+    node: TreeSitterNode,
+    escapes: Callable[[TreeSitterNode], bool],
+) -> list[tuple[TreeSitterNode, str, Confidence]]:
+    if _is_exempt_property(block, node):
+        return []
+    found: list[tuple[TreeSitterNode, str, Confidence]] = []
+    for declared, name in _field_types(block, grammar, node):
+        hit = next((kid for kid in declared if escapes(kid)), None)
+        if hit is None:
+            continue
+        # A `[AnyHashable: Any]` map is Foundation's userInfo shape: a review candidate
+        foundation = "[AnyHashable:" in "".join(text_of(block, hit).split())
+        confidence = "review-candidate" if foundation else _field_confidence(grammar, node)
+        found.append((hit, name, confidence))
+    return found
+
+
+# [L3] Whether A Declared Type Node Holds An Escape Bag
+def _has_escape(
+    block: ParsedBlock,
+    aliases: Mapping[str, str],
+    snippet_of: Callable[..., str | None],
+    type_node: TreeSitterNode,
+) -> bool:
+    return bool(snippet_of(block, type_node, aliases))
 
 
 # [L2] (Declared Type Nodes, Name) For Each Field A Type-Member Holder Declares At Node
@@ -102,12 +133,22 @@ def _field_name(block: ParsedBlock, node: TreeSitterNode) -> str:
     return "?" if named is None else text_of(block, named)
 
 
-# [L3] Whether A Swift property carries an `override` modifier
-def _is_override(block: ParsedBlock, node: TreeSitterNode) -> bool:
+# [L3] Whether A Swift property is an override or a weak/unowned back reference
+def _is_exempt_property(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if block.spec.name != "swift" or node.type != "property_declaration":
         return False
     mods = next((kid for kid in node.named_children if kid.type == "modifiers"), None)
-    return mods is not None and "override" in text_of(block, mods).split()
+    words = [] if mods is None else text_of(block, mods).replace("(", " ").split()
+    return any(word in _EXEMPT_MODIFIERS for word in words)
+
+
+# [L1] Whether The Escaping Type Node Belongs To A Swift computed property (getter, no storage)
+def is_computed_property(type_node: TreeSitterNode) -> bool:
+    annotation = type_node.parent
+    declaration = None if annotation is None else annotation.parent
+    return declaration is not None and any(
+        kid.type == "computed_property" for kid in declaration.named_children
+    )
 
 
 # [L3] review-candidate when the enclosing type has a supertype that may require the property

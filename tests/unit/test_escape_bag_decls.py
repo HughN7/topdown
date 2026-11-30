@@ -132,6 +132,39 @@ class FieldEscapeTests(unittest.TestCase):
         source = "final class Box {\n    var payload: [String: Any] = [:]\n}\n"
         self.assertEqual(bags(source, "Tests/AppTests/BoxTests.swift"), [])
 
+    # [L0] A weak or unowned delegate is a back reference, not a bag
+    def test_weak_property_is_exempt(self) -> None:
+        source = (
+            "class V {\n    weak var delegate: AnyObject?\n    unowned var host: AnyObject\n}\n"
+        )
+        self.assertEqual(bags(source, "Sources/App/V.swift"), [])
+
+    # [L0] A computed property reports as a property, not a stored field
+    def test_computed_property_is_worded_as_property(self) -> None:
+        source = "struct S {\n    var info: [String: Any] { [:] }\n}\n"
+        found = bags(source, "Sources/App/S.swift")
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "block")])
+        self.assertIn("in the computed property 'info'", found[0][2])
+        self.assertNotIn("stored field", found[0][2])
+
+    # [L0] A Foundation-style [AnyHashable: Any] property is a review candidate
+    def test_any_hashable_map_warns(self) -> None:
+        source = "struct N {\n    let userInfo: [AnyHashable: Any]\n}\n"
+        found = bags(source, "Sources/App/N.swift")
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "warn")])
+
+    # [L0] A property in a conformance extension warns
+    def test_extension_conformance_warns(self) -> None:
+        source = "extension P: Q {\n    var extra: [String: Any] { [:] }\n}\n"
+        found = bags(source, "Sources/App/P.swift")
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "warn")])
+
+    # [L0] A Rust enum struct-variant field is reported
+    def test_rust_enum_variant_field(self) -> None:
+        source = "use std::any::Any;\npub enum E {\n    A { v: Box<dyn Any> },\n}\n"
+        found = bags(source, "src/e.rs")
+        self.assertEqual([(line, level) for line, level, _ in found], [(3, "block")])
+
 
 if __name__ == "__main__":
     unittest.main()
