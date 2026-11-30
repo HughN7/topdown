@@ -46,15 +46,18 @@ def skeleton_index(
     root: Path, config_root: Path, paths: Sequence[Path], *, deadline: Deadline | None
 ) -> SkeletonIndex:
     cached = load_cache(root)
-    keys = file_keys(root, paths)
+    git_root = git_root_of(root)
+    blobs = _head_blobs(git_root) if git_root is not None else {}
     rows: dict[str, tuple[SkeletonRow, ...]] = {}
     fresh: CacheEntries = {}
     hits = misses = 0
     complete = True
     for path in paths:
-        key = keys.get(path)
-        if key is None:
+        content = _read_bytes(path)
+        if content is None:
+            complete = False
             continue
+        key = _one_key(content, _head_sha(path, git_root, blobs))
         rel = relative_posix(path, config_root)
         cache_rel = relative_posix(path, root)
         entry = cached.get(cache_rel)
@@ -65,13 +68,14 @@ def skeleton_index(
         if deadline is not None and expired(deadline, monotonic()):
             complete = False
             break
-        parsed_rows = _parse_rows(path, rel)
-        if parsed_rows is None:
-            continue
-        rows[rel] = parsed_rows
-        fresh[cache_rel] = (key, parsed_rows)
+        parsed = build_parsed_file(
+            content.decode("utf-8", errors="replace"), rel, str(path), probe_grammar_facts()
+        )
+        rows[rel] = skeleton_rows(parsed)
+        fresh[cache_rel] = (key, rows[rel])
         misses += 1
-    save_cache(root, {**cached, **fresh})
+    if fresh:
+        save_cache(root, {**cached, **fresh})
     return SkeletonIndex(rows, hits, misses, complete)
 
 
@@ -81,12 +85,18 @@ def file_keys(root: Path, paths: Sequence[Path]) -> dict[Path, str]:
     blobs = _head_blobs(git_root) if git_root is not None else {}
     keys: dict[Path, str] = {}
     for path in paths:
-        try:
-            data = path.read_bytes()
-        except OSError:
-            continue
-        keys[path] = _one_key(data, _head_sha(path, git_root, blobs))
+        data = _read_bytes(path)
+        if data is not None:
+            keys[path] = _one_key(data, _head_sha(path, git_root, blobs))
     return keys
+
+
+# [L3] A File's Bytes, Read Once (None When Unreadable)
+def _read_bytes(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
 
 
 # [L3] The Blob Key When The Bytes Equal HEAD's, Else The Content-Hash Key
@@ -128,6 +138,8 @@ def load_cache(root: Path) -> CacheEntries:
         data = json.loads(root.joinpath(*CACHE_PATH).read_text(encoding="utf-8"))
         if data["format"] != CACHE_FORMAT or data["version"] != __version__:
             return {}
+        if data["grammars"] != _grammar_stamp():
+            return {}
         entries = {rel: _decode_entry(item) for rel, item in data["files"].items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
@@ -163,7 +175,12 @@ def save_cache(
     files = {}
     for rel, (key, rows) in entries.items():
         files[rel] = {"key": key, "rows": [list(row) for row in rows]}
-    body = {"format": CACHE_FORMAT, "version": __version__, "files": files}
+    body = {
+        "format": CACHE_FORMAT,
+        "version": __version__,
+        "grammars": _grammar_stamp(),
+        "files": files,
+    }
     try:
         prepare_log_dir(target.parent.parent)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -175,11 +192,6 @@ def save_cache(
     return None
 
 
-# [L3] Rows Of One File, Parsed Fresh (None When It Cannot Be Read)
-def _parse_rows(path: Path, rel: str) -> tuple[SkeletonRow, ...] | None:
-    try:
-        source = path.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return None
-    parsed = build_parsed_file(source, rel, str(path), probe_grammar_facts())
-    return skeleton_rows(parsed)
+# [L3] Installed Grammar State As JSON Data: An Upgrade Changes It And Drops The Cache
+def _grammar_stamp() -> dict[str, list[object]]:
+    return {lang: list(facts) for lang, facts in sorted(probe_grammar_facts().items())}

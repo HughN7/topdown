@@ -10,6 +10,8 @@ from pathlib import Path
 LOG_DIR = ".topdown"
 LOG_FILE = "events.jsonl"
 GITIGNORE_FILE = ".gitignore"
+# Bodies earlier releases wrote; they ignore trust.toml, so they are upgraded in place.
+OLD_GITIGNORE_BODIES = ("*\n", "*\n!.gitignore\n")
 GITIGNORE_BODY = "*\n!.gitignore\n!trust.toml\n"
 
 
@@ -68,11 +70,13 @@ def utc_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-# [L3] Create `.topdown/` And Its `.gitignore` (`*`) When Missing; Raises OSError On Failure
+# [L3] Create `.topdown/` And Its `.gitignore` (An Old Body Is Upgraded); Raises OSError
 def prepare_log_dir(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     ignore = log_dir / GITIGNORE_FILE
     if not ignore.exists():
+        ignore.write_text(GITIGNORE_BODY, encoding="utf-8")
+    elif ignore.read_text(encoding="utf-8").replace("\r\n", "\n") in OLD_GITIGNORE_BODIES:
         ignore.write_text(GITIGNORE_BODY, encoding="utf-8")
 
 

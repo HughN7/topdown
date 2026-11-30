@@ -10,6 +10,7 @@ from unittest import mock
 from tests.unit._gitrepo import GitRepoCase
 from tests.unit.test_skeleton_index import CLEAN, DUP_a
 from topdown.core.hook_config import Deadline
+from topdown.shell.event_log import GITIGNORE_BODY
 from topdown.shell.skeleton_cache import CACHE_PATH, file_keys, skeleton_index
 
 CHANGED = "def other(x):\n    return x + 1\n"
@@ -97,3 +98,63 @@ class SkeletonCacheTests(GitRepoCase):
             check=False,
         )
         self.assertEqual(cache.returncode, 0)
+
+    def test_one_read_per_file(self) -> None:
+        reads: list[Path] = []
+        real = Path.read_bytes
+
+        def flaky(path: Path) -> bytes:
+            data = real(path)
+            reads.append(path)
+            return data if reads.count(path) == 1 else CHANGED.encode()
+
+        with mock.patch.object(Path, "read_bytes", flaky):
+            result = self.index()
+        self.assertEqual(result.rows["a.py"][0].name, "first_fn")
+        self.assertEqual(reads.count(self.a), 1)
+        data = json.loads(self.cache_file().read_text(encoding="utf-8"))
+        self.assertTrue(data["files"]["a.py"]["key"].startswith("blob:"))
+
+    def test_unreadable_file_marks_incomplete(self) -> None:
+        real = Path.read_bytes
+
+        def deny(path: Path) -> bytes:
+            if path.name == "b.py":
+                raise OSError("denied")
+            return real(path)
+
+        with mock.patch.object(Path, "read_bytes", deny):
+            result = self.index()
+        self.assertIs(result.complete, False)
+        self.assertNotIn("b.py", result.rows)
+
+    def test_grammar_change_drops_entries(self) -> None:
+        self.index()
+        data = json.loads(self.cache_file().read_text(encoding="utf-8"))
+        self.assertIn("grammars", data)
+        data["grammars"] = {"python": [True, "0.0.1", False, "x"]}
+        self.cache_file().write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.index().misses, 2)
+
+    def test_all_hits_do_not_rewrite(self) -> None:
+        self.index()
+        with mock.patch("topdown.shell.skeleton_cache.os.replace") as replace:
+            warm = self.index()
+        self.assertEqual(warm.hits, 2)
+        replace.assert_not_called()
+
+    def test_old_gitignore_is_upgraded(self) -> None:
+        for old in ("*\n", "*\n!.gitignore\n"):
+            ignore = self.root / ".topdown" / ".gitignore"
+            ignore.parent.mkdir(exist_ok=True)
+            ignore.write_text(old, encoding="utf-8")
+            self.index()
+            self.assertEqual(ignore.read_text(encoding="utf-8"), GITIGNORE_BODY)
+            self.cache_file().unlink()
+
+    def test_user_edited_gitignore_is_kept(self) -> None:
+        ignore = self.root / ".topdown" / ".gitignore"
+        ignore.parent.mkdir(exist_ok=True)
+        ignore.write_text("*\n!mine\n", encoding="utf-8")
+        self.index()
+        self.assertEqual(ignore.read_text(encoding="utf-8"), "*\n!mine\n")
