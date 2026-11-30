@@ -292,10 +292,6 @@ class NestingBandTests(unittest.TestCase):
         self.assertIn("'go' has nesting depth 4 (cap 3).", found[0].message)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ClosureDepthTests(unittest.TestCase):
     def test_swift_foreach_six_deep_blocks(self) -> None:
         source = (
@@ -308,7 +304,7 @@ class ClosureDepthTests(unittest.TestCase):
         )
         found = run(source, "Sources/App/Walk.swift")
         self.assertEqual(nesting(found), [("nesting-max", "block")])
-        self.assertIn("nesting depth 6", found[0].message)
+        self.assertIn("nesting depth 5", found[0].message)
 
     def test_rust_closures_count(self) -> None:
         source = (
@@ -356,6 +352,38 @@ class ClosureDepthTests(unittest.TestCase):
         )
         self.assertEqual(nesting(run(source, "src/walk.ts")), [])
 
+    def test_one_expression_closures_add_nothing(self) -> None:
+        base = (
+            "func f(xs: [X]) -> [String] {\n    var out = [String]()\n    for x in xs {\n"
+            "        if x.on {\n            out += xs.filter { $0.ok }.map { $0.name }\n"
+            "        }\n    }\n    return out\n}\n"
+        )
+        self.assertEqual(nesting(run(base, "Sources/App/F.swift")), [])
+        deeper = (
+            "func f(xs: [X]) {\n    for x in xs {\n        if x.on {\n            if x.big {\n"
+            "                out += xs.filter { $0.ok }\n            }\n        }\n    }\n}\n"
+        )
+        self.assertEqual(nesting(run(deeper, "Sources/App/G.swift")), [("nesting-depth", "warn")])
+
+    def test_rust_nested_predicates_do_not_block(self) -> None:
+        source = (
+            "fn f(rows: &[Vec<i32>]) {\n    for row in rows {\n        if row.len() > 1 {\n"
+            "            total += row.iter().filter(|c| c.iter().any(|x| *x > 0)).count();\n"
+            "        }\n    }\n}"
+        )
+        self.assertEqual(nesting(run(source, "src/f.rs")), [("nesting-depth", "warn")])
+
+    def test_gpui_div_helper_closures_stay_flat(self) -> None:
+        source = (
+            "fn header(&self, cx: &mut Context<Self>) -> Div {\n"
+            "    div().on_click(cx.listener(|this, _ev, _window, cx| {\n"
+            "        if this.open {\n            if this.ready {\n                cx.notify();\n"
+            "            }\n        }\n    }))\n}"
+        )
+        self.assertEqual(nesting(run(source, "src/header.rs")), [])
+        stateful = source.replace("-> Div", "-> Stateful<Div>")
+        self.assertEqual(nesting(run(stateful, "src/header.rs")), [])
+
     def test_completion_handler_pyramid_counts(self) -> None:
         source = (
             "final class Loader {\n    func load(session: Session) {\n"
@@ -377,3 +405,7 @@ class ClosureDepthTests(unittest.TestCase):
             "                    }\n                }\n            }\n    }\n}\n"
         )
         self.assertEqual(nesting(run(source, "Sources/App/Feed.swift")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

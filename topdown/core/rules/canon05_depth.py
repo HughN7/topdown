@@ -41,10 +41,14 @@ def max_nesting_depth(
 
 
 # [L2] True When A Node Opens A Nesting Level: A control node (not an else-if or a flat UI branch),
-# or a Swift/Rust closure outside a UI builder scope or builder call
+# or a Swift/Rust closure outside a UI builder scope or builder call whose body holds nesting
 def adds_depth(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPolicy) -> bool:
     if is_depth_closure(node, spec.name):
-        return policy.closures_add_depth and not builder_call_closure(node, policy.builder_calls)
+        return (
+            policy.closures_add_depth
+            and not builder_call_closure(node, policy.builder_calls)
+            and _holds_nesting(node, spec)
+        )
     if node.type not in spec.control_nodes or is_else_if(node):
         return False
     return not (policy.flat_branches and node.type in VIEW_BUILDER_BRANCH_NODES)
@@ -58,3 +62,19 @@ def is_else_if(node: TreeSitterNode) -> bool:
         and parent.type in ELSE_PARENTS
         and node != parent.child_by_field_name("consequence")
     )
+
+
+# [L3] True When A Closure Body Holds A Control Node Or Another Closure (A One-Expression Leaf
+# Closure such as `xs.filter { $0.ok }` adds no level)
+def _holds_nesting(closure: TreeSitterNode, spec: LanguageSpec) -> bool:
+    stack = list(closure.named_children)
+    while stack:
+        node = stack.pop()
+        if node.type in spec.function_nodes:
+            continue
+        if is_depth_closure(node, spec.name):
+            return True
+        if node.type in spec.control_nodes:
+            return True
+        stack.extend(node.named_children)
+    return False

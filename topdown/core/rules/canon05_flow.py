@@ -109,16 +109,16 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Every Nesting Unit: Each Function (Body Roots, Builder Flag), Then The Module Unit
+# [L1] Every Nesting Unit: Each Function (Body Roots, Depth Policy), Then The Module Unit
 def _units(block: ParsedBlock) -> list[_Unit]:
     adapter = adapter_for(block.spec.name)
     calls = adapter.ui_builder_calls
-    rows = [
-        _Unit(
-            entry.name, entry.start_line, entry.node.named_children, _function_policy(block, entry)
-        )
-        for entry in function_roots(block)
-    ]
+    rows: list[_Unit] = []
+    for entry in function_roots(block):
+        view = _is_view_builder(entry.node, adapter)
+        closures = not (view or returns_ui_element(block, entry))
+        policy = DepthPolicy(view, closures, calls)
+        rows.append(_Unit(entry.name, entry.start_line, entry.node.named_children, policy))
     tests = [
         _Unit(
             entry.name, entry.start_line, entry.node.named_children, DepthPolicy(False, True, calls)
@@ -132,14 +132,6 @@ def _units(block: ParsedBlock) -> list[_Unit]:
         DepthPolicy(False, True, calls),
     )
     return [*rows, *tests, module]
-
-
-# [L2] A Function's Depth Policy: View Builders Flatten Branches, UI Builders Flatten Closures
-def _function_policy(block: ParsedBlock, entry: FunctionEntry) -> DepthPolicy:
-    adapter = adapter_for(block.spec.name)
-    view = _is_view_builder(entry.node, adapter)
-    closures = not (view or returns_ui_element(block, entry))
-    return DepthPolicy(view, closures, adapter.ui_builder_calls)
 
 
 # [L0] CANON-05/nested-fn: Named Function Declared Inside A Function
