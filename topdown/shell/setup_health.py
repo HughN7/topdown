@@ -32,7 +32,8 @@ from topdown.shell.trust_ref import (
 STRICT_BASE = BaseRef(None, "trust", "")  # no base: every file counts as new
 CONFIG_REMOVED = (
     "topdown.toml was removed (git shows it existed before); "
-    "restore topdown.toml from git (git checkout -- topdown.toml) or ask a human"
+    "if it was committed, restore it with git checkout -- topdown.toml; "
+    "otherwise a human runs topdown init --force (Claude Code asks for approval)"
 )
 TRUST_MISSING = "trust point missing (it existed before)"
 TRUST_BAD = "trust file is invalid or was changed by hand"
