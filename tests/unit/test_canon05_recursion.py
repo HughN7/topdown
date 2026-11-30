@@ -280,3 +280,34 @@ class PartialTreeTests(unittest.TestCase):
             + "func enabled() -> Bool {\n    return CoreDockGetAutoHideEnabled()\n}\n"
         )
         self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [1])
+
+
+class SwiftOperandRecursionTests(unittest.TestCase):
+    """tree-sitter-swift hangs a call suffix on the whole `a * f` chain; the callee is its tail."""
+
+    # [L1] A Call As The Right Operand Of A Binary Expression Is Still A Call Of Its Name
+    def test_direct_recursion_inside_an_expression_is_flagged(self) -> None:
+        sources = (
+            "func fact(_ count: Int) -> Int { count <= 1 ? 1 : count * fact(count - 1) }\n",
+            "func fact(_ count: Int) -> Int {\n    return count * fact(count - 1)\n}\n",
+            "func total(_ count: Int) -> Int {\n    return 1 + -total(count)\n}\n",
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1])
+
+    # [L1] A Method Calling Itself Through `self` Inside An Expression Is Flagged
+    def test_method_self_call_inside_an_expression_is_flagged(self) -> None:
+        source = (
+            "struct Tree {\n    func walk(_ node: Node) -> Int {\n"
+            "        return 1 + self.walk(node.next)\n    }\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/Tree.swift"), [2])
+
+    # [L1] An Enforced Depth Parameter Still Silences The Function
+    def test_enforced_depth_inside_an_expression_stays_silent(self) -> None:
+        source = (
+            "func walk(_ node: Node, depth: Int) -> Int {\n"
+            "    return 1 + walk(node.next, depth: depth - 1)\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/Tree.swift"), [])
