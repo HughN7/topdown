@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
@@ -23,6 +24,7 @@ from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
 from topdown.shell.config_walk import config_errors
 from topdown.shell.git import BaseRef, head_blob
+from topdown.shell.git_blobs import prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
 from topdown.shell.hook_basis import basis_for, is_excluded_under
@@ -32,6 +34,11 @@ from topdown.shell.skeleton_cache import skeleton_index
 # Fixed, not a config key, so config cannot loosen it; measured from the Stop start (limit 60 s).
 STOP_BUDGET_S = 20.0
 DUPLICATES_SKIPPED = "Topdown: cross-file duplicate check skipped: over time budget."
+STOP_TOTAL_BUDGET_S = 40.0  # fixed like STOP_BUDGET_S: a hook past 60 s is a silent pass
+UNCHECKED = (
+    "Topdown: stop check incomplete: {count} changed file(s) not checked (over time budget); "
+    "run `topdown check --changed` to see them."
+)
 DUPLICATES_INCOMPLETE = (
     "Topdown: cross-file duplicate check incomplete: a file could not be read for the index."
 )
@@ -52,6 +59,14 @@ class _Judged(NamedTuple):
     result: JudgedFile
 
 
+# [L0] Base Blobs Of The Changed Files Read In One Batched Git Call, For The Block's Duration
+@contextmanager
+def batched_base_blobs(root: Path, base: BaseRef, sources: frozenset[Path]) -> Iterator[None]:
+    rels = sorted({_rel_to(root, path.resolve()) for path in sources} - {""})
+    with prefetched_blobs(root, base.ref, rels):
+        yield
+
+
 # [L0] Judge The Changed Source Files Against The Base; (None, Reason) When A Group Cannot Be Read
 def judge_changed(
     root: Path, base: BaseRef, sources: frozenset[Path], *, start: float
@@ -64,33 +79,69 @@ def judge_changed(
     notices: list[str] = []
     errors = config_errors(root)
     scanned: set[Path] = set()
+    unchecked = 0
     for session in sessions:
-        mine = tuple(
-            item
-            for item in session.parsed
-            if _resolved(item) in by_resolved
-            and _config_for(by_resolved[_resolved(item)]) is not None
+        mine = sorted(
+            (
+                item
+                for item in session.parsed
+                if _resolved(item) in by_resolved
+                and _config_for(by_resolved[_resolved(item)]) is not None
+            ),
+            key=lambda item: item.rel_posix_path,
         )
         scanned.update(_resolved(item) for item in mine)
-        for item in mine:
-            target = Path(item.abs_path_str)
-            outcome = judge_target(target, item, basis_for(target, session.config))
-            judged.append(_Judged(item, session.config, outcome))
+        done, left = _judge_items(session, mine, start)
+        judged.extend(done)
+        unchecked += left
         if mine:
             found, notice = _duplicates_for(
                 session, base, frozenset(by_resolved), root=root, start=start
             )
             extra.extend(found)
             notices.extend(notice)
-    for path in sorted(path for key, path in by_resolved.items() if key not in scanned):
+    rest = sorted(path for key, path in by_resolved.items() if key not in scanned)
+    for position, path in enumerate(rest):
+        if _over_total(start):
+            unchecked += len(rest) - position
+            break
         found, reason = _judge_unscanned(path, base, root)
         if reason is not None:
             errors.append(reason)
         judged.extend(found)
+    if unchecked:
+        notices.append(UNCHECKED.format(count=unchecked))
     folded = _fold(judged, extra, base)
     return folded._replace(
         config_errors=tuple(dict.fromkeys(errors)), notices=tuple(dict.fromkeys(notices))
     ), None
+
+
+# [L1] Each Governed Changed File Judged In Order Until The Whole-Stop Budget Is Spent
+def _judge_items(
+    session: runner.ScanSession, items: Sequence[ParsedFile], start: float
+) -> tuple[list[_Judged], int]:
+    judged: list[_Judged] = []
+    for position, item in enumerate(items):
+        if _over_total(start):
+            return judged, len(items) - position
+        target = Path(item.abs_path_str)
+        outcome = judge_target(target, item, basis_for(target, session.config))
+        judged.append(_Judged(item, session.config, outcome))
+    return judged, 0
+
+
+# [L3] Whether The Whole-Stop Budget Is Spent (The Clock Is Read Here)
+def _over_total(start: float) -> bool:
+    return expired(Deadline(start, STOP_TOTAL_BUDGET_S), monotonic())
+
+
+# [L3] A Path Relative To The Git Root, POSIX Style ("" When It Lies Outside)
+def _rel_to(root: Path, path: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return ""
 
 
 # [L1] Cross-File Duplicates Of The Changed Files: Partners From The Cache Index, Never Silent
@@ -112,6 +163,8 @@ def _duplicates_for(
     mine = {parsed.rel_posix_path: skeleton_rows(parsed) for parsed in session.parsed}
     wanted = partner_paths(mine, index.rows)
     partners = _parse_partners(unchanged, wanted, session.config_root)
+    if partners is None:
+        return (), (DUPLICATES_INCOMPLETE,)
     both = (*session.parsed, *partners)
     return _stricter_duplicates(both, session, base, changed), ()
 
@@ -119,13 +172,16 @@ def _duplicates_for(
 # [L2] The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
 def _parse_partners(
     paths: Sequence[Path], wanted: frozenset[str], config_root: Path
-) -> tuple[ParsedFile, ...]:
+) -> tuple[ParsedFile, ...] | None:
     parsed: list[ParsedFile] = []
     for path in paths:
         rel = runner.relative_posix(path, config_root)
         if rel not in wanted:
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None  # a partner vanished after the index read: the pass is incomplete
         parsed.append(build_parsed_file(text, rel, str(path.resolve()), probe_grammar_facts()))
     return tuple(parsed)
 

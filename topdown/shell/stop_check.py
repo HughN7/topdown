@@ -84,7 +84,8 @@ def _check(payload: dict[str, object], *, report_only: bool) -> int:
         return _emit(_Judged(_EMPTY, "", 0), notes, tuple(config_errors(root)), report_only)
     from topdown.shell import stop_judge  # Why: the clean-tree fast path never loads the judge.
 
-    judgement, reason = stop_judge.judge_changed(root, base, sources, start=start)
+    with stop_judge.batched_base_blobs(root, base, sources):
+        judgement, reason = stop_judge.judge_changed(root, base, sources, start=start)
     if judgement is None:
         return _quiet(reason)
     judged = _Judged(judgement.verdict, judgement.trade, judgement.files)

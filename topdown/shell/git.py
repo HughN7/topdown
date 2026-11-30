@@ -12,11 +12,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from topdown.shell.git_blobs import cached_blob
 from topdown.shell.git_refs import is_full_commit_id, is_option_like
 from topdown.shell.rename_match import moved_source
 
 GIT_TIMEOUT_SECONDS = 30
 _ROOT_MEMO: ContextVar[dict[Path, Path | None] | None] = ContextVar("git_root_memo", default=None)
+_RUN_MEMO: ContextVar[dict[tuple[Path, tuple[str, ...]], tuple[bytes | None, int]] | None] = (
+    ContextVar("git_run_memo", default=None)
+)
+_MEMO_VERBS = frozenset({"rev-parse", "ls-tree", "symbolic-ref", "merge-base", "diff", "show"})
 MAX_MOVE_CANDIDATES = 50
 HeadStatus = Literal["tracked", "untracked", "no-head", "not-git", "error"]
 BaseSource = Literal["remote", "trust", "head", "none"]
@@ -90,6 +95,9 @@ def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
         return HeadBlob("not-git")
     if ref is None:
         return HeadBlob("no-head")
+    prefetched = cached_blob(git_root, ref, rel_posix)
+    if prefetched is not None:  # read in one batch by the Stop check; present at the ref
+        return HeadBlob("tracked", prefetched)
     _, head_rc = _run_git(git_root, ("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"))
     if head_rc != 0:
         return HeadBlob("no-head")
@@ -305,9 +313,11 @@ def _rename_source(entries: list[str], rel_posix: str) -> str | None:
 @contextmanager
 def memoized_git_roots() -> Iterator[None]:
     token = _ROOT_MEMO.set({})
+    run_token = _RUN_MEMO.set({})
     try:
         yield
     finally:
+        _RUN_MEMO.reset(run_token)
         _ROOT_MEMO.reset(token)
 
 
@@ -400,6 +410,10 @@ def _parse_porcelain_z_paths(raw_output: bytes) -> tuple[str, ...]:
 
 # [L3] Run Git, Returning (stdout bytes or None on launch failure, return code)
 def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, int]:
+    memo = _RUN_MEMO.get()
+    key = (cwd_dir, git_args)
+    if memo is not None and key in memo:
+        return memo[key]  # read-only verbs only: asked of git once per run
     try:
         proc = subprocess.run(
             ["git", *git_args],
@@ -408,9 +422,12 @@ def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, in
             timeout=GIT_TIMEOUT_SECONDS,
             check=False,
         )
+        outcome: tuple[bytes | None, int] = (proc.stdout, proc.returncode)
     except (OSError, subprocess.SubprocessError):
-        return None, 1
-    return proc.stdout, proc.returncode
+        outcome = (None, 1)
+    if memo is not None and git_args[0] in _MEMO_VERBS:
+        memo[key] = outcome
+    return outcome
 
 
 # [L3] Directory To Ask Git From: The Probe If A Directory, Else Its Nearest Existing Ancestor

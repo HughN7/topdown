@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
@@ -90,3 +91,39 @@ class StopDirtyTests(GitRepoCase):
         code, _out, err = self._stop()
         self.assertEqual(code, 2)
         self.assertIn("LLM-08/duplicate-function", err)
+
+    def test_total_budget_reports_unchecked_files(self) -> None:
+        self._start(T, {"a.py": CLEAN, "b.py": CLEAN.replace("f(", "g(")})
+        self.write("a.py", NESTED)
+        self.write("b.py", NESTED.replace("f(", "g("))
+        with mock.patch("topdown.shell.stop_judge.STOP_TOTAL_BUDGET_S", 0.0):
+            code, out, _err = self._stop()
+        self.assertEqual(code, 0)
+        message = json.loads(out)["systemMessage"]
+        self.assertIn("stop check incomplete: 2 changed file(s) not checked", message)
+        self.assertIn("topdown check --changed", message)
+
+    def test_total_budget_keeps_blocks_found_so_far(self) -> None:
+        self._start(T, {"a.py": CLEAN, "b.py": CLEAN.replace("f(", "g(")})
+        self.write("a.py", NESTED)
+        self.write("b.py", NESTED.replace("f(", "g("))
+        with mock.patch("topdown.shell.stop_judge._over_total", side_effect=[False, True, True]):
+            code, _out, err = self._stop()
+        self.assertEqual(code, 2)
+        self.assertIn("nested-ternary", err)
+        self.assertIn("1 changed file(s) not checked", err)
+
+    def test_vanished_partner_reports_incomplete(self) -> None:
+        self._start(BLOCK, {"a.py": DUP_A})
+        self.write("d.py", DUP_B)
+        real = Path.read_text
+
+        def vanish(path: Path, *args: object, **kwargs: object) -> str:
+            if path.name == "a.py":
+                raise OSError("gone")
+            return real(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        with mock.patch.object(Path, "read_text", vanish):
+            code, out, _err = self._stop()
+        self.assertEqual(code, 0)
+        self.assertIn("cross-file duplicate check incomplete", json.loads(out)["systemMessage"])
