@@ -18,7 +18,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/order",
         "block",
         "checked",
-        "Function calls a callee defined above it (newspaper order).",
+        "Callee on the wrong side of its caller for the project's order direction "
+        "(callers-first by default).",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -147,7 +148,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "block",
         "checked",
         "Untyped map or wildcard type (Any, any, interface{}, [String: Any]) in a parameter or "
-        "return annotation. Type erasure only: typed sums such as serde_json::Value are not "
+        "return annotation, or a stored property/field type (Swift, Rust; same-file aliases "
+        "resolved). Type erasure only: typed sums such as serde_json::Value are not "
         "flagged, and signatures a supertype imposes are exempt.",
         languages=ANNOTATED_LANGUAGES,
         # Ruling P3 (Task 0.29): a signature whose supertype cannot be resolved in this file is a
@@ -224,8 +226,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "LLM-02/panic-unwrap",
         "warn",
         "checked",
-        "Rust .unwrap() outside tests.",
-        languages=("rust",),
+        "Rust .unwrap() outside tests; Swift try! and force-unwrap ! outside tests "
+        "(a force-unwrap of an all-literal call is a static invariant).",
+        languages=("rust", "swift"),
     ),
     RuleRow(
         "LLM-02/default-fallback",
@@ -233,7 +236,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "checked",
         "Result error swallowed by a default fallback: Rust .unwrap_or_default() / .unwrap_or(..) "
         "on a Result, Swift try? discarded or defaulted, or a catch-all whose only statement "
-        "returns a typed sentinel (null/undefined/nil/None/false/[]/{}), outside tests. "
+        "returns a typed sentinel (null/undefined/nil/None/false/[]/{}), or a Rust match arm "
+        "`Err(_) => <default>`, outside tests. "
         "Option is not flagged.",
         languages=("rust", "swift", "python", "typescript", "tsx", "javascript"),
     ),
@@ -242,8 +246,10 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "warn",
         "checked",
         "Fallible result thrown away: Rust let _ = <Result>, <Result>.ok(); and Err(_) => {}, "
-        "Go _ = f() where f returns error, Zig catch {}. Outside tests.",
-        languages=("rust", "go", "zig"),
+        "if let Err(_) = … {}, "
+        "Go _ = f() where f returns error, Zig catch {}. Outside tests. An empty catch around "
+        "one best-effort cleanup call (rm, unlink, close, removeItem) is also reported here.",
+        languages=("rust", "go", "zig", "python", "typescript", "tsx", "javascript", "swift"),
     ),
     RuleRow(
         "LLM-02/quiet-fallback",
@@ -314,7 +320,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "block",
         "partial",
         "Non-entry leaf of 6+ lines whose skeleton matches an earlier one.",
-        scope="same file, leaf functions, exact shape",
+        scope="same file, leaf functions and methods, exact shape",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -332,7 +338,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "partial",
         "Named parameter its function body never reads. Discards, bare statements and `del` do "
         "not count as reads; `_`-prefixed names, receivers, imposed signatures, methods of a class "
-        "with a base, decorated functions and stub bodies are exempt.",
+        "with a base, decorated functions and stub bodies are exempt. "
+        "A Swift parameter that three or more sibling handlers declare identically at the same "
+        "position (a callback family) is exempt.",
         scope="unread params of one function body; signature-fixed functions exempt",
         demote_review_candidates=True,
         languages=("python", "typescript", "tsx", "javascript", "rust", "swift"),
@@ -359,7 +367,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "partial",
         "Function of 6+ statements whose alpha-renamed shape matches one in another file; "
         "check and stop only, never the per-edit hook.",
-        scope="cross-file, top-level functions, exact shape; project calls stay named",
+        scope="cross-file, functions and methods, exact shape; project calls stay named",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(

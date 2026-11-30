@@ -6,9 +6,15 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import NamedTuple
 
-from topdown.shell.init_scan import RepoScan, proposed_levels
+from topdown.core.config_order import OrderDirection
+from topdown.shell.init_scan import RepoScan, proposed_levels, proposed_order
 from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
-from topdown.shell.prompts import ask_checkbox, ask_confirm
+from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
+
+ORDER_CHOICES = (
+    ("callers-first", "callers-first: callers above the helpers they call"),
+    ("callees-first", "callees-first: helpers above their callers"),
+)
 
 
 class ToggleAnswers(NamedTuple):
@@ -34,6 +40,9 @@ def propose_settings(
     )
     if None in answers:
         return None
+    order = ask_order(scan)
+    if order is None:
+        return None
     return replace(
         settings,
         pure_dirs=pure,
@@ -41,7 +50,21 @@ def propose_settings(
         exhaustive_dirs=bool(answers.exhaustive),
         require_tier_tags=bool(answers.tiers),
         rule_levels=answers.levels or (),
+        order=order,
     )
+
+
+# [L2] Order Direction Picked By The User (The Detected Direction Is The Default)
+def ask_order(scan: RepoScan) -> OrderDirection | None:
+    proposed = proposed_order(scan)
+    picked = ask_select(
+        f"Order direction for CANON-01/order (existing code suggests {proposed}):",
+        ORDER_CHOICES,
+        default=proposed,
+    )
+    if picked is None:
+        return None
+    return "callees-first" if picked == "callees-first" else "callers-first"
 
 
 # [L2] pure_dirs Picked By The User (Or Already Given By Flags)

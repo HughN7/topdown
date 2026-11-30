@@ -63,6 +63,15 @@ class DeadParamTests(unittest.TestCase):
         source = "def handler(event):\n    return 1\n\ndef run():\n    register(handler)\n"
         self.assertEqual(dead_params(source, "m.py"), [])
 
+    def test_callback_argument_exempt_in_swift_and_rust(self) -> None:
+        swift = "func onTap(sender: Int, extra: Int) {\n    print(sender)\n}\nregister(onTap)\n"
+        rust = (
+            'fn on_tap(sender: i32, extra: i32) {\n    println!("{}", sender);\n}\n'
+            "fn run() {\n    register(on_tap);\n}\n"
+        )
+        self.assertEqual(dead_params(swift, "m.swift"), [])
+        self.assertEqual(dead_params(rust, "m.rs"), [])
+
     def test_discard_is_not_read(self) -> None:
         found = dead_params("def f(cfg):\n    _ = cfg\n    return 1\n", "m.py")
         self.assertEqual([line for line, _ in found], [1])
@@ -113,7 +122,7 @@ class DeadParamTests(unittest.TestCase):
         found = dead_params(source, "m.rs")
         self.assertEqual(found, [(7, MESSAGE.format(name="extra", fn="dead"))])
 
-    def test_swift_out_of_file_protocols_demote_to_review_candidate(self) -> None:
+    def test_swift_out_of_file_protocols_exempt(self) -> None:
         source = (
             'struct Bold: ViewModifier {\n    func body(content: Content) -> some View { Text("x") }\n}\n'
             "struct Wrapper: UIViewRepresentable {\n    func makeUIView(context: Context) -> UITextField { UITextField() }\n}\n"
@@ -121,8 +130,7 @@ class DeadParamTests(unittest.TestCase):
             '    func textFieldDidBeginEditing(_ textField: UITextField) { print("began") }\n}\n'
         )
         found = [e for e in check_source(source, "m.swift") if e.category == "dead-param"]
-        self.assertEqual(len(found), 3)
-        self.assertEqual({e.confidence for e in found}, {"review-candidate"})
+        self.assertEqual(found, [])
 
     def test_swift_same_file_protocol_exempts_declared_member_only(self) -> None:
         source = (
@@ -146,6 +154,58 @@ class DeadParamTests(unittest.TestCase):
 
     def test_level_warn(self) -> None:
         self.assertEqual(default_level("LLM-06/dead-param"), "warn")
+
+
+FAMILY = (
+    "enum App {\n"
+    "    static func newTab(_ app: Int, target: Int) {\n        print(target)\n    }\n"
+    "    static func closeTab(_ app: Int, target: Int) {\n        print(target)\n    }\n"
+    "    static func undo(_ app: Int, target: Int, mode: Int) {\n        print(app + mode)\n    }\n"
+    "}\n"
+)
+
+
+class SwiftCallbackFamilyTests(unittest.TestCase):
+    def test_ghostty_style_handler_family_exempt(self) -> None:
+        self.assertEqual(dead_params(FAMILY, "m.swift"), [])
+
+    def test_two_siblings_are_not_a_family(self) -> None:
+        source = FAMILY.split("    static func undo")[0] + "}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [2, 5])
+
+    def test_unshared_parameter_still_flagged(self) -> None:
+        source = FAMILY.replace(
+            "newTab(_ app: Int, target: Int)", "newTab(_ app: Int, target: Int, extra: Int)"
+        )
+        self.assertEqual(
+            dead_params(source, "m.swift"), [(2, MESSAGE.format(name="extra", fn="newTab"))]
+        )
+
+    def test_family_rule_is_swift_only(self) -> None:
+        source = (
+            "struct App;\nimpl App {\n"
+            '    fn new_tab(app: i32, target: i32) { println!("{}", target); }\n'
+            '    fn close_tab(app: i32, target: i32) { println!("{}", target); }\n'
+            '    fn undo(app: i32, target: i32, mode: i32) { println!("{}", app + mode); }\n'
+            "}\n"
+        )
+        self.assertEqual([line for line, _ in dead_params(source, "m.rs")], [3, 4, 5])
+
+
+class PrivateMemberImpositionTests(unittest.TestCase):
+    def test_private_swift_method_in_conforming_type_flagged(self) -> None:
+        source = "struct Box: Codable {\n    private func f(_ a: Int, _ b: Int) -> Int {\n        return a\n    }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.swift")], [2])
+
+    def test_non_private_swift_method_in_conforming_type_exempt(self) -> None:
+        source = "class App: NSApplicationDelegate {\n    func application(_ app: Int, open b: Int) {\n        print(app)\n    }\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [])
+
+    def test_rust_inherent_method_flagged_and_trait_method_exempt(self) -> None:
+        inherent = "impl S {\n    fn f(&self, a: i32, b: i32) -> i32 {\n        a\n    }\n}\n"
+        trait = "impl T for S {\n    fn f(&self, a: i32, b: i32) -> i32 {\n        a\n    }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(inherent, "m.rs")], [2])
+        self.assertEqual(dead_params(trait, "m.rs"), [])
 
 
 if __name__ == "__main__":

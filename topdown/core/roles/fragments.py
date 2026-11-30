@@ -129,7 +129,7 @@ UI_ELEMENT_RETURN_TYPES: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "typescript": _JSX_ELEMENTS,
         "tsx": _JSX_ELEMENTS,
         "javascript": _JSX_ELEMENTS,
-        "rust": ("impl IntoElement", "impl Element", "AnyElement"),
+        "rust": ("impl IntoElement", "impl Element", "AnyElement", "Div", "Stateful<Div>"),
         "go": (),
         "swift": ("some View", "AnyView", "some Scene"),
         "c": (),

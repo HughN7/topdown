@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
+from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
 from topdown.shell.check_options import CheckOptions
 from topdown.shell.check_run import run_check
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
@@ -19,6 +20,7 @@ from topdown.shell.init_scan import (
     detect_workspace_packages,
     normalize_dirs,
     proposed_levels,
+    proposed_order,
     scan_repo_layout,
 )
 from topdown.shell.init_toml import (
@@ -329,6 +331,7 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         workspace_packages=detect_workspace_packages(scan.root_dir),
         # A clean repo blocks on every finding from the start; any finding keeps the new-only mode.
         block_on="all" if sum(scan.findings.counts.values()) == 0 else "new",
+        order=accepted_order(options, scan),
     )
 
 
@@ -337,6 +340,11 @@ def accepted_levels(options: InitOptions, scan: RepoScan) -> tuple[tuple[str, st
     if not options.yes:
         return ()
     return tuple(sorted(proposed_levels(scan).items()))
+
+
+# [L2] The Proposed Order Direction Is Written Only When --yes Accepts It (Else The Default)
+def accepted_order(options: InitOptions, scan: RepoScan) -> OrderDirection:
+    return proposed_order(scan) if options.yes else DEFAULT_ORDER
 
 
 # [L3] AGENTS.md, Or CLAUDE.md When It Is The Only Agent Doc (Unless --agents-file Is Given)

@@ -52,13 +52,16 @@ class MethodDomainTests(unittest.TestCase):
 
     def test_rust_two_impl_blocks_one_domain(self) -> None:
         source = (
-            "struct A;\nimpl A {\n    fn helper(&self) {}\n}\n"
-            "impl A {\n    fn run(&self) {\n        self.helper();\n    }\n}\n"
+            "struct A;\nimpl A {\n    fn helper(&self, n: u32) {}\n}\n"
+            "impl A {\n    fn run(&self) {\n        self.helper(1);\n    }\n}\n"
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
     def test_rust_self_path_call(self) -> None:
-        source = "impl A {\n    fn helper() {}\n    fn run() {\n        Self::helper();\n    }\n}\n"
+        source = (
+            "impl A {\n    fn helper(n: u32) {}\n    fn run() {\n"
+            "        Self::helper(1);\n    }\n}\n"
+        )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
     def test_rust_different_types_not_one_domain(self) -> None:
@@ -77,17 +80,38 @@ class MethodDomainTests(unittest.TestCase):
 
     def test_swift_extension_same_domain(self) -> None:
         source = (
-            "struct Box {\n    func helper() {}\n}\n"
-            "extension Box {\n    func run() {\n        helper()\n    }\n}\n"
+            "struct Box {\n    func helper(_ n: Int) {}\n}\n"
+            "extension Box {\n    func run() {\n        helper(1)\n    }\n}\n"
         )
         self.assertEqual(len(order_findings(source, "Box.swift")), 1)
 
-    def test_swift_computed_property_read(self) -> None:
+    def test_swift_computed_property_read_creates_no_edge(self) -> None:
         source = (
             "struct Box {\n    var total: Int { return 1 }\n"
             "    func run() -> Int {\n        return total\n    }\n}\n"
         )
+        self.assertEqual(order_findings(source, "Box.swift"), [])
+
+    def test_swift_operator_callee_creates_order_edge(self) -> None:
+        # `label + format(n)` is a call of `format`: the callee sitting above its caller is flagged
+        source = (
+            "struct Box {\n    func format(_ n: Int) -> String {\n        return String(n)\n"
+            "    }\n\n"
+            '    func title(_ n: Int) -> String {\n        let label = "x"\n'
+            "        return label + format(n)\n    }\n}\n"
+        )
         self.assertEqual(len(order_findings(source, "Box.swift")), 1)
+
+    def test_swift_nil_coalescing_and_prefix_callee_create_order_edges(self) -> None:
+        for expression in ("cached ?? format(n)", "-format(n)"):
+            with self.subTest(expression=expression):
+                source = (
+                    "struct Box {\n    func format(_ n: Int) -> Int {\n        return n\n"
+                    "    }\n\n"
+                    "    func title(_ n: Int, cached: Int) -> Int {\n"
+                    f"        return {expression}\n    }}\n}}\n"
+                )
+                self.assertEqual(len(order_findings(source, "Box.swift")), 1)
 
     def test_swift_protocol_extension_exempt(self) -> None:
         source = (
@@ -191,15 +215,16 @@ class LifecycleHeadTests(unittest.TestCase):
 
     def test_self_returning_method_with_receiver_not_exempt(self) -> None:
         source = (
-            "struct Widget;\nimpl Widget {\n    fn helper(&self) -> Self {\n        Widget\n    }\n"
-            "    fn run(&self) {\n        self.helper();\n    }\n}\n"
+            "struct Widget;\nimpl Widget {\n    fn helper(&self, n: u32) -> Self {\n"
+            "        Widget\n    }\n"
+            "    fn run(&self) {\n        self.helper(1);\n    }\n}\n"
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
     def test_typed_self_receiver_is_not_a_constructor(self) -> None:
         source = (
-            "struct Widget;\nimpl Widget {\n    fn wrap(self: Box<Self>) -> Self {\n"
-            "        *self\n    }\n    fn run(&self) {\n        self.wrap();\n    }\n}\n"
+            "struct Widget;\nimpl Widget {\n    fn wrap(self: Box<Self>, n: u32) -> Self {\n"
+            "        *self\n    }\n    fn run(&self) {\n        self.wrap(1);\n    }\n}\n"
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
@@ -229,8 +254,8 @@ class DomainExemptionTests(unittest.TestCase):
 
     def test_swift_test_member_does_not_exempt_type(self) -> None:
         source = (
-            "struct Widget {\n    func helper() {}\n"
-            "    func run() {\n        helper()\n    }\n}\n"
+            "struct Widget {\n    func helper(_ n: Int) {}\n"
+            "    func run() {\n        helper(1)\n    }\n}\n"
             "extension Widget {\n    @Test func checks() {}\n}\n"
         )
         self.assertEqual(len(order_findings(source, "Widget.swift")), 1)
@@ -251,24 +276,24 @@ class DomainExemptionTests(unittest.TestCase):
 
     def test_rust_cfg_test_member_does_not_exempt_type(self) -> None:
         source = (
-            "struct Widget;\nimpl Widget {\n    fn helper(&self) {}\n"
-            "    fn run(&self) {\n        self.helper();\n    }\n"
+            "struct Widget;\nimpl Widget {\n    fn helper(&self, n: u32) {}\n"
+            "    fn run(&self) {\n        self.helper(1);\n    }\n"
             "    #[cfg(test)]\n    fn fixture(&self) {}\n}\n"
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
     def test_rust_cfg_test_impl_does_not_exempt_type(self) -> None:
         source = (
-            "struct Widget;\nimpl Widget {\n    fn helper(&self) {}\n"
-            "    fn run(&self) {\n        self.helper();\n    }\n}\n"
+            "struct Widget;\nimpl Widget {\n    fn helper(&self, n: u32) {}\n"
+            "    fn run(&self) {\n        self.helper(1);\n    }\n}\n"
             "#[cfg(test)]\nimpl Widget {\n    fn make_fixture(&self) {}\n}\n"
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
 
     def test_swift_plain_domain_still_flagged(self) -> None:
         source = (
-            "struct Widget {\n    func helper() {}\n"
-            "    func run() {\n        helper()\n    }\n}\n"
+            "struct Widget {\n    func helper(_ n: Int) {}\n"
+            "    func run() {\n        helper(1)\n    }\n}\n"
             "extension Widget {\n    func checks() {}\n}\n"
         )
         self.assertEqual(len(order_findings(source, "Widget.swift")), 1)

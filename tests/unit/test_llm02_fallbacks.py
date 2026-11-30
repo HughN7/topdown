@@ -527,7 +527,7 @@ class EmptyCatchIntentTests(unittest.TestCase):
             "  try {\n"
             "    JSON.parse('[');\n"
             "  } catch (error) {\n"
-            "    /* ignore: optional warm-up */\n"
+            "    /* ignore: optional cache warm-up */\n"
             "  }\n"
             "}\n"
         )
@@ -922,7 +922,7 @@ class TypedSentinelTests(unittest.TestCase):
 
 
 class CleanupCallTryTests(unittest.TestCase):
-    def test_single_cleanup_call_with_an_empty_catch_is_exempt(self) -> None:
+    def test_single_cleanup_call_with_an_empty_catch_warns_not_blocks(self) -> None:
         typescript = (
             "export async function clear(dir: string, file: string): Promise<void> {\n"
             "  try {\n"
@@ -955,6 +955,48 @@ class CleanupCallTryTests(unittest.TestCase):
         self.assertEqual(_lines(typescript, "src/clear.ts", "empty-catch"), [])
         self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "empty-catch"), [])
         self.assertEqual(_lines(python, "src/tidy.py", "empty-catch"), [])
+        self.assertEqual(_lines(typescript, "src/clear.ts", "discarded-error"), [4, 7])
+        self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "discarded-error"), [4])
+        self.assertEqual(_lines(python, "src/tidy.py", "discarded-error"), [4, 8])
+
+    def test_cleanup_discard_level_is_warn(self) -> None:
+        swift = (
+            "func clear(url: URL) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(at: url)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        found = [
+            v for v in _run(swift, "Sources/App/Clear.swift") if v.category == "discarded-error"
+        ]
+        self.assertTrue(found)
+        self.assertTrue(all(v.level == "warn" for v in found))
+
+    def test_cleanup_scope_function_stays_silent(self) -> None:
+        swift = (
+            "func tearDown(url: URL) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(at: url)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(swift, "Sources/App/Clear.swift", "discarded-error"), [])
+
+    def test_audit_remove_item_repro(self) -> None:
+        swift = (
+            "import Foundation\n"
+            "func run(path: String) {\n"
+            "    do {\n"
+            "        try FileManager.default.removeItem(atPath: path)\n"
+            "    } catch {\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(_lines(swift, "Sources/App/E.swift", "discarded-error"), [5])
+        self.assertEqual(_lines(swift, "Sources/App/E.swift", "empty-catch"), [])
 
     def test_cleanup_with_other_work_or_a_non_cleanup_call_is_still_flagged(self) -> None:
         two_statements = (
@@ -1194,6 +1236,51 @@ class DroppedEntityClosureTests(unittest.TestCase):
             "}\n"
         )
         self.assertEqual(_lines(source, "src/lib.rs", "default-fallback"), [6])
+
+
+class SwiftSilentCatchTests(unittest.TestCase):
+    PATH = "Sources/App/E.swift"
+
+    def _swift(self, catch: str, body: str) -> str:
+        return (
+            "func work() throws {}\n"
+            "func run() {\n    do {\n        try work()\n"
+            f"    }} {catch} {{\n{body}    }}\n}}\n"
+        )
+
+    def test_three_word_comment_is_empty(self) -> None:
+        src = self._swift("catch", "        // ignore this error\n")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [5])
+
+    def test_four_word_intent_comment_is_exempt(self) -> None:
+        src = self._swift("catch", "        // cache miss is fine\n")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [])
+
+    def test_discarding_the_error_is_empty(self) -> None:
+        src = self._swift("catch", "        _ = error\n")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [5])
+
+    def test_nserror_binding_catches_everything(self) -> None:
+        src = self._swift("catch let failure as NSError", "")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [5])
+
+    def test_specific_error_type_still_exempt(self) -> None:
+        src = self._swift("catch let failure as DecodingError", "")
+        self.assertEqual(_lines(src, self.PATH, "empty-catch"), [])
+
+    def test_python_discard_is_empty(self) -> None:
+        src = (
+            "def load(path):\n    try:\n        return read(path)\n"
+            "    except Exception as exc:\n        _ = exc\n"
+        )
+        self.assertEqual(_lines(src, "src/load.py", "empty-catch"), [4])
+
+    def test_python_three_word_comment_is_empty(self) -> None:
+        src = (
+            "def load(path):\n    try:\n        return read(path)\n"
+            "    except Exception:\n        pass  # ignore this error\n"
+        )
+        self.assertEqual(_lines(src, "src/load.py", "empty-catch"), [4])
 
 
 if __name__ == "__main__":

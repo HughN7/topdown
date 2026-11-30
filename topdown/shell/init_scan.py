@@ -10,8 +10,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
+from topdown.core.config_order import OrderDirection
 from topdown.core.models import ParsedBlock, RuleSpec
-from topdown.core.report.level_proposal import UNLINKED_TODO_KEY, propose_levels
+from topdown.core.report.level_proposal import UNLINKED_TODO_KEY, propose_levels, propose_order
+from topdown.core.rules.canon01_order import OrderTally, order_edge_tally
 from topdown.core.testing_scope import is_test_path
 from topdown.shell.discovery import is_skipped_dir_name
 from topdown.shell.runner import evaluate_session, relative_posix, scan_paths
@@ -66,6 +68,8 @@ class FindingScan:
     test_dirs: tuple[str, ...] = ()
     kloc: float = 0.0
     counts: dict[str, int] = field(default_factory=dict)
+    order_callee_below: int = 0
+    order_callee_above: int = 0
 
 
 @dataclass(frozen=True)
@@ -142,14 +146,22 @@ def scan_findings(root_dir: Path) -> FindingScan:
     )
     test_paths = tuple(rel for rel in root_rel if is_test_path(rel, session.config))
     code_lines = 0
+    order_below = 0
+    order_above = 0
     for parsed in session.parsed:
-        code_lines += sum(block_code_lines(block) for block in parsed.blocks)
+        for block in parsed.blocks:
+            code_lines += block_code_lines(block)
+            tally = order_edge_tally(block, session.config)
+            order_below += tally.callee_below
+            order_above += tally.callee_above
     return FindingScan(
         file_count=len(root_rel),
         test_file_count=len(test_paths),
         test_dirs=test_dirs_of(test_paths),
         kloc=code_lines / 1000,
         counts=dict(counts),
+        order_callee_below=order_below,
+        order_callee_above=order_above,
     )
 
 
@@ -161,6 +173,12 @@ def proposed_levels(scan: RepoScan) -> dict[str, str]:
         findings.kloc,
         has_plain_todos=findings.counts.get(UNLINKED_TODO_KEY, 0) > 0,
     )
+
+
+# [L2] Order Direction The Existing Call Edges Suggest (Callees-First Needs A Clear Majority)
+def proposed_order(scan: RepoScan) -> OrderDirection:
+    findings = scan.findings
+    return propose_order(OrderTally(findings.order_callee_below, findings.order_callee_above))
 
 
 # [L3] Parent Directories Of The Test-Classified Files, Sorted And De-Duplicated

@@ -292,5 +292,120 @@ class NestingBandTests(unittest.TestCase):
         self.assertIn("'go' has nesting depth 4 (cap 3).", found[0].message)
 
 
+class ClosureDepthTests(unittest.TestCase):
+    def test_swift_foreach_six_deep_blocks(self) -> None:
+        source = (
+            "func run(rows: [[[[[[Int]]]]]]) {\n"
+            "    rows.forEach { a in\n        a.forEach { b in\n            b.forEach { c in\n"
+            "                c.forEach { d in\n                    d.forEach { e in\n"
+            "                        e.forEach { f in\n                            print(f)\n"
+            "                        }\n                    }\n                }\n"
+            "            }\n        }\n    }\n}\n"
+        )
+        found = run(source, "Sources/App/Walk.swift")
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertIn("nesting depth 5", found[0].message)
+
+    def test_rust_closures_count(self) -> None:
+        source = (
+            "fn run(rows: Vec<Vec<i32>>) {\n    rows.iter().for_each(|row| {\n"
+            "        row.iter().for_each(|cell| {\n            if *cell > 0 {\n"
+            '                if *cell > 1 {\n                    println!("{cell}");\n'
+            "                }\n            }\n        });\n    });\n}"
+        )
+        found = run(source, "src/walk.rs")
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertIn("nesting depth 4", found[0].message)
+
+    def test_swiftui_body_closures_stay_flat(self) -> None:
+        source = (
+            "struct Screen: View {\n    let items: [Item]\n    var body: some View {\n"
+            "        VStack {\n            HStack {\n                ForEach(items) { item in\n"
+            "                    if item.on {\n                        Text(item.name)\n"
+            "                    }\n                }\n            }\n        }\n    }\n}"
+        )
+        self.assertEqual(nesting(run(source, "Sources/App/Screen.swift")), [])
+
+    def test_ui_element_helper_closures_stay_flat(self) -> None:
+        source = (
+            "func row(item: Item) -> some View {\n    HStack {\n        VStack {\n"
+            "            if item.on {\n                if item.big {\n"
+            "                    Text(item.name)\n                }\n            }\n"
+            "        }\n    }\n}"
+        )
+        self.assertEqual(nesting(run(source, "Sources/App/Row.swift")), [])
+
+    def test_gpui_render_closures_stay_flat(self) -> None:
+        source = (
+            "fn render(&mut self, cx: &mut Context<Self>) -> impl IntoElement {\n"
+            "    div().on_click(cx.listener(|this, _ev, _window, cx| {\n"
+            "        if this.open {\n            if this.ready {\n                cx.notify();\n"
+            "            }\n        }\n    }))\n}"
+        )
+        self.assertEqual(nesting(run(source, "src/view.rs")), [])
+
+    def test_typescript_arrow_callbacks_unchanged(self) -> None:
+        source = (
+            "export function run(rows: number[][]): void {\n  rows.forEach((row) => {\n"
+            "    row.forEach((cell) => {\n      if (cell) {\n        console.log(cell);\n"
+            "      }\n    });\n  });\n}"
+        )
+        self.assertEqual(nesting(run(source, "src/walk.ts")), [])
+
+    def test_one_expression_closures_add_nothing(self) -> None:
+        base = (
+            "func f(xs: [X]) -> [String] {\n    var out = [String]()\n    for x in xs {\n"
+            "        if x.on {\n            out += xs.filter { $0.ok }.map { $0.name }\n"
+            "        }\n    }\n    return out\n}\n"
+        )
+        self.assertEqual(nesting(run(base, "Sources/App/F.swift")), [])
+        deeper = (
+            "func f(xs: [X]) {\n    for x in xs {\n        if x.on {\n            if x.big {\n"
+            "                out += xs.filter { $0.ok }\n            }\n        }\n    }\n}\n"
+        )
+        self.assertEqual(nesting(run(deeper, "Sources/App/G.swift")), [("nesting-depth", "warn")])
+
+    def test_rust_nested_predicates_do_not_block(self) -> None:
+        source = (
+            "fn f(rows: &[Vec<i32>]) {\n    for row in rows {\n        if row.len() > 1 {\n"
+            "            total += row.iter().filter(|c| c.iter().any(|x| *x > 0)).count();\n"
+            "        }\n    }\n}"
+        )
+        self.assertEqual(nesting(run(source, "src/f.rs")), [("nesting-depth", "warn")])
+
+    def test_gpui_div_helper_closures_stay_flat(self) -> None:
+        source = (
+            "fn header(&self, cx: &mut Context<Self>) -> Div {\n"
+            "    div().on_click(cx.listener(|this, _ev, _window, cx| {\n"
+            "        if this.open {\n            if this.ready {\n                cx.notify();\n"
+            "            }\n        }\n    }))\n}"
+        )
+        self.assertEqual(nesting(run(source, "src/header.rs")), [])
+        stateful = source.replace("-> Div", "-> Stateful<Div>")
+        self.assertEqual(nesting(run(stateful, "src/header.rs")), [])
+
+    def test_completion_handler_pyramid_counts(self) -> None:
+        source = (
+            "final class Loader {\n    func load(session: Session) {\n"
+            "        session.fetch { rows in\n            rows.forEach { row in\n"
+            "                if row.ok {\n                    if row.big {\n"
+            "                        if row.new {\n                            save(row)\n"
+            "                        }\n                    }\n                }\n"
+            "            }\n        }\n    }\n}\n"
+        )
+        found = run(source, "Sources/App/Loader.swift")
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+
+    def test_task_closure_in_body_stays_flat(self) -> None:
+        source = (
+            "struct Feed: View {\n    let session: Session\n    var body: some View {\n"
+            "        List {}\n            .task {\n                session.fetch { rows in\n"
+            "                    rows.forEach { row in\n                        if row.ok {\n"
+            "                            save(row)\n                        }\n"
+            "                    }\n                }\n            }\n    }\n}\n"
+        )
+        self.assertEqual(nesting(run(source, "Sources/App/Feed.swift")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

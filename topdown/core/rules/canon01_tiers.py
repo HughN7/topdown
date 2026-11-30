@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
@@ -14,6 +15,7 @@ from topdown.core.models import (
     ParsedBlock,
     Violation,
 )
+from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.testing_scope import is_test_path
 
 
@@ -58,19 +60,31 @@ class TierContext(NamedTuple):
 
 # [L0] Tier-Tag Violations (Missing, Out Of Range, Or Too Close To A Tagged Ancestor)
 def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
-    functions = block.top_functions
+    found = _graph_tier_violations(block, config, block.top_functions, block.call_graph)
+    for graph in member_tier_graphs(block):
+        found.extend(_graph_tier_violations(block, config, graph.members, graph.call_graph))
+    return found
+
+
+# [L1] Tier-Tag Violations Within One Call Graph (Free Functions Or One Type's Members)
+def _graph_tier_violations(
+    block: ParsedBlock,
+    config: TopdownConfig,
+    functions: Sequence[FunctionEntry],
+    call_graph: CallGraph,
+) -> list[Violation]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
-    dist_map = compute_all_pairs_longest_paths(keys, block.call_graph)
+    dist_map = compute_all_pairs_longest_paths(keys, call_graph)
     bounds_map = compute_tier_bounds(keys, dist_map, declared_tags=block.declared_tags)
     prefix = "#" if block.spec.name == "python" else "//"
     ctx = TierContext(
-        block.file_path, block.call_graph, block.declared_tags, dist_map, bounds_map, prefix
+        block.file_path, call_graph, block.declared_tags, dist_map, bounds_map, prefix
     )
     needs_tags = (
         config.thresholds.require_tier_tags
         and not is_test_path(block.file_path, config)
         and len(functions) >= 2
-        and any(block.call_graph.values())
+        and any(call_graph.values())
     )
     found = (
         _entry_violation(entry, ctx, needs_tags, skip_keys=block.multi_tag_keys)
@@ -79,37 +93,30 @@ def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation
     return [violation for violation in found if violation is not None]
 
 
-# [L1] One Function's Tier-Tag Verdict
+# [L2] One Function's Tier-Tag Verdict
 def _entry_violation(
     entry: FunctionEntry, ctx: TierContext, needs_tags: bool, *, skip_keys: frozenset[FnKey]
 ) -> Violation | None:
     key: FnKey = (entry.name, entry.start_line)
     tag = ctx.declared_tags.get(key)
-    if tag is None:
-        if not needs_tags or key in skip_keys:
-            return None
-        message = missing_tier_message(
-            entry.name, ctx.bounds_map[key].valid_tiers, ctx.comment_prefix
-        )
-        return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
-    message = _tag_problem(entry, key, tag, ctx=ctx)
-    if message is None:
-        return None
-    return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
-
-
-# [L2] Message For A Declared Tag That Contradicts Its Position In The Call Graph
-def _tag_problem(entry: FunctionEntry, key: FnKey, tag: int, *, ctx: TierContext) -> str | None:
     bounds = ctx.bounds_map[key]
-    if tag == 3 and bounds.height > 0:
-        return (
+    message: str | None = None
+    if tag is None:
+        if needs_tags and key not in skip_keys:
+            message = missing_tier_message(entry.name, bounds.valid_tiers, ctx.comment_prefix)
+    elif tag == 3 and bounds.height > 0:
+        message = (
             f"'{entry.name}' is tagged [L3] (leaf) but calls local functions "
             "-> update tag or move local calls to L1/L2."
         )
-    if tag < bounds.lb_0 or tag > bounds.ub_0:
-        return _range_message(entry.name, tag, bounds)
-    ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx=ctx)
-    return None if ancestor is None else _ancestor_message(entry.name, tag, ancestor)
+    elif tag < bounds.lb_0 or tag > bounds.ub_0:
+        message = _range_message(entry.name, tag, bounds)
+    else:
+        ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx=ctx)
+        message = None if ancestor is None else _ancestor_message(entry.name, tag, ancestor)
+    if message is None:
+        return None
+    return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
 
 
 # [L2] Valid Tier Ranges For Every Function Given Declared Tags Elsewhere
@@ -244,6 +251,21 @@ def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, b
             if callee not in visited
         )
     return max_depth, deepest_has_local_call
+
+
+# [L3] Longest Simple Call Path From One Function (Callees In Sorted Order; Strictly Longer Wins)
+def deepest_chain(start_key: FnKey, call_graph: CallGraph) -> tuple[FnKey, ...]:
+    best: tuple[FnKey, ...] = (start_key,)
+    stack: list[tuple[FnKey, ...]] = [best]
+    while stack:
+        path = stack.pop()
+        if len(path) > len(best):
+            best = path
+        callees = call_graph.get(path[-1], set())
+        stack.extend(
+            path + (callee,) for callee in sorted(callees, reverse=True) if callee not in path
+        )
+    return best
 
 
 # [L3] Minimum Tier Implied By Tagged Ancestors

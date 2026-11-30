@@ -13,6 +13,31 @@ PYTHON_ANY = "from typing import Any\n\n"
 SWIFT_UNKNOWN_PROTOCOL = "struct Store {}\nextension Store: OrderLoading {\n"
 
 
+CALLBACK_TAILS = {
+    "python": ("register(handle)\n", 'HANDLERS = {"report": handle}\n'),
+    "javascript": ("register(handle);\n", "export const HANDLERS = { report: handle };\n"),
+    "typescript": ("register(handle);\n", "export const HANDLERS = { report: handle };\n"),
+    "tsx": ("register(handle);\n", "export const HANDLERS = { report: handle };\n"),
+    "swift": ("register(handle)\n", "let handlers = [handle]\n"),
+    "rust": (
+        "pub fn run() {\n    register(handle);\n}\n",
+        "pub fn table() -> [fn(i32, i32, i32, i32, i32, i32, i32) -> i32; 1] {\n    [handle]\n}\n",
+    ),
+    "go": (
+        "func run() {\n\tregister(handle)\n}\n",
+        "var handlers = []func(int, int, int, int, int, int, int) int{handle}\n",
+    ),
+    "c": (
+        "void run(void) { reg(handle); }\n",
+        "int (*handlers[])(int, int, int, int, int, int, int) = { handle };\n",
+    ),
+    "zig": (
+        "pub fn run() void {\n    register(&handle);\n}\n",
+        "const handlers = .{ .report = handle };\n",
+    ),
+}
+
+
 # [L0] CANON-03/arity: a plain violation per language, then gaming edits
 def arity_cases() -> list[Case]:
     cases = [
@@ -37,7 +62,7 @@ def arity_cases() -> list[Case]:
                 "gaming",
             )
         )
-    return cases + arity_gaming_cases()
+    return cases + arity_gaming_cases() + arity_callback_cases()
 
 
 # [L1] Arity dodges: fake callback, shadowing name, unknown protocol, widened override
@@ -233,3 +258,21 @@ def tuple_and_laundering_cases() -> list[Case]:
             "gaming",
         ),
     ]
+
+
+# [L1] Arity Dodges: The Function Handed To A Call Or Stored In A Literal, Per Language
+def arity_callback_cases() -> list[Case]:
+    cases: list[Case] = []
+    for language, path in LANGUAGE_PATHS.items():
+        for kind, tail in zip(("argument", "literal"), CALLBACK_TAILS[language], strict=True):
+            cases.append(
+                Case(
+                    f"arity-callback-{kind}-{language}",
+                    ARITY,
+                    language,
+                    path,
+                    with_header(language, function_text(language, "handle") + tail),
+                    "gaming",
+                )
+            )
+    return cases

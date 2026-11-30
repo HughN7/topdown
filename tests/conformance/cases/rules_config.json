@@ -551,6 +551,52 @@
      ]
     }
    ]
+  },
+  {
+   "id": "cfg-order-callees-first-clean",
+   "description": "order = \"callees-first\": a helper defined above its caller is clean under CANON-01/order.",
+   "files": {
+      "topdown.toml": "require_tier_tags = false\norder = \"callees-first\"\n",
+      "src/order.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
+   },
+   "steps": [
+      {
+         "argv": [
+            "--json",
+            "."
+         ],
+         "exit_code": 0,
+         "rules_exact": []
+      }
+   ]
+  },
+  {
+   "id": "cfg-order-callees-first-flags-caller-above",
+   "description": "order = \"callees-first\": a caller defined above its helper is flagged on the caller's line.",
+   "files": {
+      "topdown.toml": "require_tier_tags = false\norder = \"callees-first\"\n",
+      "src/order.py": "def caller() -> int:\n    return leaf()\n\n\ndef leaf() -> int:\n    return 1\n"
+   },
+   "steps": [
+      {
+         "argv": [
+            "--json",
+            "."
+         ],
+         "exit_code": 1,
+         "violations": [
+            {
+               "path": "src/order.py",
+               "line": 1,
+               "rule": "CANON-01",
+               "category": "order"
+            }
+         ],
+         "rules_exact": [
+            "CANON-01/order"
+         ]
+      }
+   ]
   }
  ]
 }

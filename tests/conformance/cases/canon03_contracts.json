@@ -134,8 +134,8 @@
       ]
     },
     {
-      "id": "canon03-zig-function-table-family-exempt",
-      "description": "CANON-03 SIGNATURE_FAMILY role: three Zig functions in one file sharing a five-parameter list form a function table when a table entry references one of them, and are then exempt from arity.",
+      "id": "canon03-zig-function-table-family-warns",
+      "description": "CANON-03 SIGNATURE_FAMILY role: three Zig functions in one file sharing a five-parameter list form a function table when a table entry references one of them; that is only a guessed imposition, so arity warns on each (exit 0).",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
         "src/draw.zig": "pub fn drawA(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawB(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\npub fn drawC(cp: u32, canvas: *Canvas, width: u32, height: u32, metrics: Metrics) void {\n    _ = cp;\n}\n\nconst table = .{ .draw = drawA };\n"
@@ -144,8 +144,12 @@
         {
           "argv": ["--json", "."],
           "exit_code": 0,
-          "violations": [],
-          "rules_exact": []
+          "violations": [
+            {"path": "src/draw.zig", "line": 1, "rule": "CANON-03", "category": "arity"},
+            {"path": "src/draw.zig", "line": 5, "rule": "CANON-03", "category": "arity"},
+            {"path": "src/draw.zig", "line": 9, "rule": "CANON-03", "category": "arity"}
+          ],
+          "rules_exact": ["CANON-03/arity"]
         }
       ]
     },

@@ -18,6 +18,7 @@ from topdown.core.roles.recursion import (
     declared_names,
     is_depth_name,
     is_self_call,
+    swift_tail_callee,
 )
 from topdown.core.rules.canon01_layout import mutual_recursion_groups
 from topdown.core.rules.rule_types import BlockRule
@@ -36,7 +37,7 @@ def check_recursion(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     groups = mutual_recursion_groups(block)
     found: list[Violation] = []
     for entry in (*block.top_functions, *block.member_functions):
-        if is_test_item(block, entry):
+        if is_test_item(block, entry) or entry.node.has_error:  # partial tree: a fake body
             continue
         calls = _recursive_calls(block, entry, groups)
         if calls and not _bounded_by_parameter(block, entry, calls):
@@ -62,8 +63,8 @@ def _recursive_calls(
     return [
         call
         for call in _body_calls(block, entry.node)
-        if _callee_name(call) in names
-        or (is_member and is_self_call(language, _callee_name(call), entry.name))
+        if _callee_name(language, call) in names
+        or (is_member and is_self_call(language, _callee_name(language, call), entry.name))
     ]
 
 
@@ -103,8 +104,10 @@ def _body_calls(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterN
 
 
 # [L3] Callee Text Of One Call (The `function` Field, Else The First Named Child)
-def _callee_name(call: TreeSitterNode) -> str:
+def _callee_name(language: str, call: TreeSitterNode) -> str:
     callee = call.child_by_field_name("function") or next(iter(call.named_children), None)
+    if language == "swift":
+        callee = swift_tail_callee(callee)
     return "" if callee is None else (callee.text or b"").decode("utf-8", errors="replace")
 
 

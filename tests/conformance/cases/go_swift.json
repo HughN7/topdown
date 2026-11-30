@@ -434,7 +434,7 @@
    "description": "CANON-01: a type and its same-file extension form one ordering domain.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Box.swift": "struct Box {\n    func helper() -> Int {\n        return 1\n    }\n}\n\nextension Box {\n    func run() -> Int {\n        return helper()\n    }\n}\n"
+    "src/Box.swift": "struct Box {\n    func helper(_ count: Int) -> Int {\n        return count\n    }\n}\n\nextension Box {\n    func run() -> Int {\n        return helper(2)\n    }\n}\n"
    },
    "steps": [
     {
@@ -561,6 +561,61 @@
      ],
      "rules_exact": [
       "LLM-02/discarded-error"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "swift-order-computed-property-read",
+   "description": "CANON-01/order: reading a Swift computed property above its user creates no edge (R4).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "Sources/Props.swift": "import Foundation\n\nfinal class CartModel {\n    var items: [Int] = []\n    var isEmpty: Bool { items.isEmpty }\n\n    var checkoutTitle: String {\n        isEmpty ? \"Empty\" : \"Pay\"\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "swift-member-tier-tags-required",
+   "description": "CANON-01/tier-tag covers Swift type members (R8): untagged call-chain members are flagged.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n",
+    "Sources/Loader.swift": "final class Loader {\n    func run(_ seed: Int) -> Int {\n        let start = seed + 1\n        let next = start * 2\n        return load(next)\n    }\n\n    func load(_ seed: Int) -> Int {\n        let raw = seed + 1\n        let next = raw * 2\n        return parse(next)\n    }\n\n    func parse(_ raw: Int) -> Int {\n        let value = raw + 1\n        let next = value * 2\n        return next\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "Sources/Loader.swift",
+       "line": 2,
+       "rule": "CANON-01",
+       "category": "tier-tag"
+      },
+      {
+       "path": "Sources/Loader.swift",
+       "line": 8,
+       "rule": "CANON-01",
+       "category": "tier-tag"
+      },
+      {
+       "path": "Sources/Loader.swift",
+       "line": 14,
+       "rule": "CANON-01",
+       "category": "tier-tag"
+      }
      ]
     }
    ]

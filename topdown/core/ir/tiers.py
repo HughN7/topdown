@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 from topdown.core.ir.comments import TIER_TAG_PATTERN
-from topdown.core.ir.headers import entry_anchor_headers
+from topdown.core.ir.headers import AnchorHeader, entry_anchor_headers, function_anchors
 from topdown.core.models import (
     CallGraph,
     DeclaredTags,
@@ -15,6 +15,7 @@ from topdown.core.models import (
     OverloadSpan,
     Violation,
 )
+from topdown.core.roles.recursion import swift_tail_callee
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
@@ -26,6 +27,14 @@ class ModuleTierContext(NamedTuple):
     declared_tags: DeclaredTags
     multi_tag_violations: tuple[Violation, ...]
     multi_tag_keys: frozenset[FnKey]
+
+
+class TagScan(NamedTuple):
+    """Source facts that every tier-tag scan over one module shares."""
+
+    file_path: str
+    raw_lines: tuple[str, ...]
+    line_comment_lines: frozenset[int]
 
 
 # [L0] Collect Module Tier Context
@@ -40,28 +49,56 @@ def collect_module_tier_context(
 ) -> ModuleTierContext:
     line_comment_lines, comment_lines = comment_sets
     raw_lines = tuple(source_bytes.decode("utf-8", errors="replace").split("\n"))
+    scan = TagScan(file_path, raw_lines, line_comment_lines)
     call_graph = _build_call_graph(top_functions, source_bytes, spec)
     extra_spans = [
         OverloadSpan(end_ln, end_ln, end_ln) for end_ln in _member_end_lines(member_functions)
     ]
-    headers = entry_anchor_headers(
+    top_headers = entry_anchor_headers(
         top_functions,
         extra_spans,
         raw_lines=raw_lines,
         comment_lines=comment_lines,
         lang_name=spec.name,
     )
+    top_spans: list[OverloadSpan] = []
+    for entry in top_functions:
+        top_spans.extend(function_anchors(entry))
+    member_headers = entry_anchor_headers(
+        member_functions,
+        top_spans,
+        raw_lines=raw_lines,
+        comment_lines=comment_lines,
+        lang_name=spec.name,
+    )
+    top_declared, top_violations, top_multi = _collect_tags(top_functions, top_headers, scan)
+    member_declared, member_violations, member_multi = _collect_tags(
+        member_functions, member_headers, scan
+    )
+    return ModuleTierContext(
+        call_graph,
+        {**top_declared, **member_declared},
+        (*top_violations, *member_violations),
+        frozenset(top_multi | member_multi),
+    )
+
+
+# [L1] Declared Tag, Multi-Tag Violation, And Multi-Tag Key For Every Function Of One Group
+def _collect_tags(
+    entries: Sequence[FunctionEntry], headers: Sequence[AnchorHeader], scan: TagScan
+) -> tuple[DeclaredTags, list[Violation], set[FnKey]]:
     declared: DeclaredTags = {}
     violations: list[Violation] = []
     multi_keys: set[FnKey] = set()
-    for entry, (header_lines, _anchors) in zip(top_functions, headers, strict=True):
-        tag_val, has_multiple = _function_tier_tags(raw_lines, header_lines & line_comment_lines)
+    for entry, (header_lines, _anchors) in zip(entries, headers, strict=True):
+        candidates = header_lines & scan.line_comment_lines
+        tag_val, has_multiple = _function_tier_tags(scan.raw_lines, candidates)
         key: FnKey = (entry.name, entry.start_line)
         declared[key] = tag_val
         if has_multiple:
             multi_keys.add(key)
-            violations.append(_multi_tag_violation(entry, file_path))
-    return ModuleTierContext(call_graph, declared, tuple(violations), frozenset(multi_keys))
+            violations.append(_multi_tag_violation(entry, scan.file_path))
+    return declared, violations, multi_keys
 
 
 # [L1] Map Each Top-Level Function To Its Local Callees (Self Calls Excluded)
@@ -101,6 +138,8 @@ def collect_local_calls(
         callee_node = node.child_by_field_name("function") or (
             node.named_children[0] if node.named_children else None
         )
+        if spec.name == "swift":
+            callee_node = swift_tail_callee(callee_node)
         if callee_node is not None:
             callee_text = source_bytes[callee_node.start_byte : callee_node.end_byte]
             callees.update(keys_by_name.get(callee_text.decode("utf-8", errors="replace"), ()))

@@ -29,6 +29,8 @@ CLEANUP_NAME = re.compile(
     r"|shutdown|finalize|release)(?:_|$)"
 )
 CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+# A handler whose only statement assigns the error to `_` (`_ = error`) discards it
+DISCARD_STATEMENT = re.compile(r"_\s*=\s*[A-Za-z_]\w*;?")
 WORD_PATTERN = re.compile(r"[a-z]+(?:-[a-z]+)*")
 
 
@@ -318,6 +320,8 @@ def _silent_body_kind(block: ParsedBlock, body: TreeSitterNode | None) -> str | 
         return None
     if statements[0].type == "pass_statement":
         return "empty"
+    if DISCARD_STATEMENT.fullmatch(text_of(block, statements[0]).strip()):
+        return "empty"
     value = _returned_text(block, statements[0])
     if value is None:
         return None
@@ -385,7 +389,7 @@ def _has_intent_comment(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Whether A Comment States Intent (R10b): at least MIN_INTENT_WORDS words, and not all of them
+# [L3] Whether A Comment States Intent (R10b): at least four words, and not all of them
 # INTENT_STOPLIST tokens. A bare `# ignore` or `// noop` stays silent, while the vscode-style
 # `// Do nothing if the file does not exist` is intent.
 def _states_intent(comment: str) -> bool:

@@ -1,0 +1,48 @@
+"""R8: per-type member call graphs for method tier tags and call depth. Only calls through the
+same type count; exempt members (UI elements, accessors, requirement members) are not nodes.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock
+from topdown.core.rules.canon01_order import OrderDomain, member_call_edges, order_domains
+from topdown.core.rules.member_exemptions import tier_exempt_keys
+
+# Role MEMBER_TIER_LANGUAGES: every language with type members. The only switch for R8's scope.
+MEMBER_TIER_LANGUAGES: frozenset[str] = frozenset(
+    {"python", "typescript", "tsx", "javascript", "rust", "swift", "zig"}
+)
+
+
+class MemberGraph(NamedTuple):
+    """One type's non-exempt members in file order, and the calls among them."""
+
+    domain: str
+    members: tuple[FunctionEntry, ...]
+    call_graph: CallGraph
+
+
+# [L0] One Member Graph Per Type In Languages With R8 Member Tiers, Else Nothing
+def member_tier_graphs(block: ParsedBlock) -> tuple[MemberGraph, ...]:
+    if block.spec.name not in MEMBER_TIER_LANGUAGES:
+        return ()
+    return tuple(_type_graph(block, domain) for domain in order_domains(block)[1:])
+
+
+# [L1] The Graph Of One Type: Exempt Members Removed As Nodes
+def _type_graph(block: ParsedBlock, domain: OrderDomain) -> MemberGraph:
+    raw = member_call_edges(block, domain)
+    exempt = tier_exempt_keys(block, domain.members, raw)
+    kept = tuple(entry for entry in domain.members if (entry.name, entry.start_line) not in exempt)
+    return MemberGraph(domain.name, kept, _restrict(raw, exempt))
+
+
+# [L2] Edges Between Non-Exempt Members Only
+def _restrict(edges: CallGraph, exempt: frozenset[FnKey]) -> CallGraph:
+    kept: CallGraph = {}
+    for caller, callees in edges.items():
+        if caller not in exempt:
+            kept[caller] = set(callees - exempt)
+    return kept

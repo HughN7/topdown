@@ -9,8 +9,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from topdown.core.config import THRESHOLD_DEFAULTS
+from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
 from topdown.core.report.level_proposal import findings_per_kloc
-from topdown.shell.init_scan import LANG_PACK_PATHS, FindingScan, RepoScan, proposed_levels
+from topdown.shell.init_scan import (
+    LANG_PACK_PATHS,
+    FindingScan,
+    RepoScan,
+    proposed_levels,
+    proposed_order,
+)
 
 TEST_DIRS_SHOWN = 3
 TIER_TAG_QUESTION = "Require tier-tag comments ([L0]..[L3]) above functions?"
@@ -57,6 +64,7 @@ class StarterSettings:
     rule_levels: tuple[tuple[str, str], ...] = ()
     workspace_packages: tuple[str, ...] = ()
     block_on: str = "new"
+    order: OrderDirection = DEFAULT_ORDER
 
 
 # [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
@@ -66,6 +74,8 @@ def build_starter_toml(settings: StarterSettings) -> str:
         "# Use bare directory prefixes relative to this file (do not append /** globs).",
         "",
         f"exclude_dirs = {json.dumps(list(settings.exclude_dirs))}",
+        "# CANON-01/order direction: set once here (not inherited, not per path)",
+        f'order = "{settings.order}"',
         "",
         *workspace_lines(settings.workspace_packages),
         "[rules]",
@@ -123,8 +133,21 @@ def build_init_manifest(
         "proposed_levels": proposal_rows(scan),
         "proposals_applied": not toml_status.startswith("exists"),
         "workspace_packages": list(settings.workspace_packages),
+        "order": order_manifest(scan.findings, proposed_order(scan), toml_status, settings),
     }
     return manifest
+
+
+# [L3] Order Proposal Counts For The Manifest (written Is None When An Existing Config Is Kept)
+def order_manifest(
+    findings: FindingScan, proposed: str, toml_status: str, settings: StarterSettings
+) -> dict[str, object]:
+    return {
+        "proposed": proposed,
+        "callee_above": findings.order_callee_above,
+        "callee_below": findings.order_callee_below,
+        "written": None if toml_status.startswith("exists") else settings.order,
+    }
 
 
 # [L3] Scan Counts For The Manifest (Files, Test-Classified Files, Their Dirs, Code kloc)
@@ -230,6 +253,7 @@ def format_init_text(manifest: dict[str, object]) -> str:
         if text:
             lines.append(f"  {label + ':':<22}{text}")
     lines.extend(scan_text_lines(manifest))
+    lines.extend(order_text_lines(manifest))
     lines.append(f"  {'topdown.toml:':<22}{manifest['topdown_toml_status']}")
     lines.extend(workspace_text_lines(manifest))
     if isinstance(manifest.get("agents_md_status"), str):
@@ -245,13 +269,34 @@ def format_init_text(manifest: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
+# [L3] "Order direction:" Line (Empty For Manifests Without An Order Entry)
+def order_text_lines(manifest: dict[str, object]) -> list[str]:
+    order = manifest.get("order")
+    if not isinstance(order, dict):
+        return []
+    above = int(order["callee_above"])
+    total = above + int(order["callee_below"])
+    written = order.get("written")
+    tail = (
+        f'topdown.toml: order = "{written}"'
+        if written is not None
+        else "topdown.toml exists, order not changed"
+    )
+    proposed = order["proposed"]
+    return [
+        f"Order direction: proposed {proposed} ({above} of {total} call edges "
+        f"have the callee above its caller); {tail}"
+    ]
+
+
 # [L3] "Package configs" Hint Printed Only When The Root Config Declares Workspace Packages
 def workspace_text_lines(manifest: dict[str, object]) -> list[str]:
     packages = manifest.get("workspace_packages")
     if not isinstance(packages, list) or not packages:
         return []
     hint = "add pkg/topdown.toml only where a package differs (e.g. a strict pure core)."
-    return [f"  Package configs: {hint}"]
+    inherit = "package topdown.toml files do not inherit order; set it in each one"
+    return [f"  Package configs: {hint} Note: {inherit}."]
 
 
 # [L1] "Scan:" Summary Line And One Line Per Proposed Rule Level (Empty For Manifests Without Scan)

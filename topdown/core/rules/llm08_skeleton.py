@@ -159,7 +159,7 @@ class _Walker:
         while self.stack:
             self.step(self.stack.pop())
 
-    # [L2] Handle One Op: Emit, Pop Scope, Skip Trivia, Rename A Leaf, Or Open A Node
+    # [L1] Handle One Op: Emit, Pop Scope, Skip Trivia, Rename A Leaf, Or Open A Node
     def step(self, op: Op) -> None:
         if op.kind == "EMIT":
             self.tokens.append(op.emit)

@@ -243,3 +243,89 @@ class MethodRecursionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# [L0] Lines Of CANON-05/recursion Findings
+def recursion_lines(source: str, path: str) -> list[int]:
+    return [line for line, _message in recursion_findings(source, path)]
+
+
+SILGEN = (
+    '@_silgen_name("CoreDockGetAutoHideEnabled")\nfunc CoreDockGetAutoHideEnabled() -> Bool\n\n'
+)
+
+
+class PartialTreeTests(unittest.TestCase):
+    """tree-sitter-swift cannot parse a bodiless `func`; the partial tree is never recursion."""
+
+    # [L1] A Bodiless Declaration Followed By A Caller Is Not Recursion
+    def test_silgen_declaration_is_not_recursion(self) -> None:
+        source = SILGEN + "func enabled() -> Bool {\n    return CoreDockGetAutoHideEnabled()\n}\n"
+        self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [])
+
+    # [L1] A Member Call After The Declaration Is Not Recursion
+    def test_silgen_then_member_call_is_not_recursion(self) -> None:
+        source = (
+            SILGEN
+            + "class Dock {\n    static var autoHideEnabled: Bool {\n"
+            + "        get { return CoreDockGetAutoHideEnabled() }\n    }\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [])
+
+    # [L1] Real Recursion Before The Declaration Is Still Flagged
+    def test_clean_recursion_before_the_declaration_still_flags(self) -> None:
+        source = (
+            "func walk(node: Node) -> Int {\n    return walk(node: node.next)\n}\n\n"
+            + SILGEN
+            + "func enabled() -> Bool {\n    return CoreDockGetAutoHideEnabled()\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/App/Dock.swift"), [1])
+
+
+class SwiftOperandRecursionTests(unittest.TestCase):
+    """tree-sitter-swift hangs a call suffix on the whole `a * f` chain; the callee is its tail."""
+
+    # [L1] A Call As The Right Operand Of A Binary Expression Is Still A Call Of Its Name
+    def test_direct_recursion_inside_an_expression_is_flagged(self) -> None:
+        sources = (
+            "func fact(_ count: Int) -> Int { count <= 1 ? 1 : count * fact(count - 1) }\n",
+            "func fact(_ count: Int) -> Int {\n    return count * fact(count - 1)\n}\n",
+            "func total(_ count: Int) -> Int {\n    return 1 + -total(count)\n}\n",
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1])
+
+    # [L1] A Method Calling Itself Through `self` Inside An Expression Is Flagged
+    def test_method_self_call_inside_an_expression_is_flagged(self) -> None:
+        source = (
+            "struct Tree {\n    func walk(_ node: Node) -> Int {\n"
+            "        return 1 + self.walk(node.next)\n    }\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/Tree.swift"), [2])
+
+    # [L1] An Enforced Depth Parameter Still Silences The Function
+    def test_enforced_depth_inside_an_expression_stays_silent(self) -> None:
+        source = (
+            "func walk(_ node: Node, depth: Int) -> Int {\n"
+            "    return 1 + walk(node.next, depth: depth - 1)\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/Tree.swift"), [])
+
+    # [L1] Nil-Coalescing And Prefix Operands Hide No Recursive Call
+    def test_nil_coalescing_and_prefix_recursion_is_flagged(self) -> None:
+        for expression in ("cached ?? total(count)", "-total(count)", "ok && total(count) > 0"):
+            with self.subTest(expression=expression):
+                source = (
+                    "func total(_ count: Int, cached: Int?, ok: Bool) -> Int {\n"
+                    f"    return {expression}\n}}\n"
+                )
+                self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1])
+
+    # [L1] Mutual Recursion Through An Operator Operand Is Found
+    def test_mutual_recursion_through_an_operator_is_flagged(self) -> None:
+        source = (
+            "func first(_ count: Int) -> Int {\n    return count * second(count)\n}\n\n"
+            "func second(_ count: Int) -> Int {\n    return first(count)\n}\n"
+        )
+        self.assertEqual(recursion_lines(source, "Sources/Math.swift"), [1, 5])

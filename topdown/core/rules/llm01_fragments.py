@@ -13,13 +13,13 @@ Helpers of four or more lines are small named steps and stay clean.
 
 from __future__ import annotations
 
-import re
-
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
-from topdown.core.roles.fragments import DECORATED_WRAPPER, DECORATOR_NODES, UI_ELEMENT_RETURN_TYPES
+from topdown.core.roles.callbacks import SELF_RECEIVERS
+from topdown.core.roles.fragments import DECORATED_WRAPPER, DECORATOR_NODES
 from topdown.core.roles.imposed_contracts import is_contract_imposed
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
+from topdown.core.roles.members import returns_ui_element
 from topdown.core.rules.canon01_size import body_code_lines
 from topdown.core.rules.fragment_forwarding import (
     forwarded_call,
@@ -30,6 +30,7 @@ from topdown.core.rules.fragment_tree import (
     all_functions,
     call_sites,
     callee_name,
+    callee_receiver,
     contains_type,
     innermost_function,
     is_referenced_as_value,
@@ -37,6 +38,7 @@ from topdown.core.rules.fragment_tree import (
 )
 from topdown.core.rules.llm05_gaming import check_gaming_names
 from topdown.core.rules.llm06_private import extract_python_all_exports, is_private_function
+from topdown.core.rules.member_exemptions import is_accessor
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
@@ -104,9 +106,11 @@ def _trampoline_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode
 
 # [L1] Name Of The One Function (Or The Module) That Calls This Tiny Private Helper, Or None
 def _single_use_caller(block: ParsedBlock, entry: FunctionEntry) -> str | None:
-    if not _is_shape_candidate(block, entry):
+    if not _is_shape_candidate(block, entry) or _is_imposed(block, entry):
         return None
-    sites = call_sites(block, entry.name)
+    if _is_member(block, entry) and is_accessor(block, entry):
+        return None
+    sites = _counted_sites(block, entry)
     if len(sites) != 1 or is_referenced_as_value(block, entry, sites):
         return None
     caller = innermost_function(block, sites[0].start_byte)
@@ -122,6 +126,25 @@ def _is_io_adapter(block: ParsedBlock, config: TopdownConfig, callee: str) -> bo
     return callee not in {entry.name for entry in all_functions(block)}
 
 
+# [L2] Call Sites That Count For A Helper: Any For A Free Function, Self-Receiver Calls For A Member
+def _counted_sites(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSitterNode]:
+    sites = call_sites(block, entry.name)
+    if not _is_member(block, entry):
+        return sites
+    bare_is_self = block.spec.name == "swift"
+    receivers = [callee_receiver(block, site) for site in sites]
+    return [
+        site
+        for site, receiver in zip(sites, receivers, strict=True)
+        if (bare_is_self if receiver is None else receiver in SELF_RECEIVERS)
+    ]
+
+
+# [L3] Whether The Function Is A Member (Method) Of A Type In This Block
+def _is_member(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    return entry.node.start_byte in {member.node.start_byte for member in block.member_functions}
+
+
 # [L2] Non-Exported, Not A Test Item Or Decorated, No Branch Or Loop, At Most Three Code Lines
 def _is_shape_candidate(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if not _is_non_exported(block, entry) or is_test_item(block, entry):
@@ -129,7 +152,7 @@ def _is_shape_candidate(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if _is_decorated(block, entry) or body_code_lines(block, entry) > SINGLE_USE_MAX_CODE_LINES:
         return False
     body = entry.node.child_by_field_name("body")
-    if body is not None and _returns_ui_element(block, entry, body):
+    if body is not None and returns_ui_element(block, entry):
         return False
     return body is not None and not contains_type(body, block.spec.control_nodes)
 
@@ -139,14 +162,6 @@ def _is_imposed(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if imposition_of(block, entry.node) is not Imposition.NONE:
         return True
     return is_contract_imposed(block, entry.node)
-
-
-# [L3] Whether The Declared Return Type (Between The Parameters And The Body) Is A UI Element Type
-def _returns_ui_element(block: ParsedBlock, entry: FunctionEntry, body: TreeSitterNode) -> bool:
-    types = UI_ELEMENT_RETURN_TYPES[block.spec.name]
-    header = block.source_bytes[entry.node.start_byte : body.start_byte].decode("utf-8", "replace")
-    tail = header.rsplit(")", 1)[-1]
-    return any(re.search(rf"[:>]\s*{re.escape(name)}(?!\w)", tail) for name in types)
 
 
 # [L3] Not Exported: Python `_name` (not in __all__), TS/JS, Rust (not pub), Swift private

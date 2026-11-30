@@ -330,6 +330,7 @@ class InitTests(unittest.TestCase):
             with (
                 mock.patch.object(init_propose, "ask_checkbox", side_effect=picks) as checkbox,
                 mock.patch.object(init_propose, "ask_confirm", confirm),
+                mock.patch.object(init_propose, "ask_select", return_value="callers-first"),
                 mock.patch.object(init_cmd, "ask_confirm", confirm),
             ):
                 code, out, _ = call(run_init, plan_options)

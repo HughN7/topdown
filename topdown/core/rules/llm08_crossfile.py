@@ -9,7 +9,7 @@ from typing import NamedTuple
 from topdown.core.config import TopdownConfig
 from topdown.core.config_overrides import config_for_path
 from topdown.core.ir.unit_symbols import attach_symbols
-from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, ParsedFile, Violation
+from topdown.core.models import FunctionEntry, ParsedBlock, ParsedFile, Violation
 from topdown.core.rule_levels import apply_levels
 from topdown.core.rules.llm08_dedup import function_skeleton_hash
 from topdown.core.rules.suppress import filter_suppressed_with_hits
@@ -59,7 +59,7 @@ def duplicate_function_outcome(
     return _judged(pending, by_path, config)
 
 
-# [L2] Hashed Top-Level Functions Of Every File, Grouped By Shape
+# [L2] Hashed Functions And Methods Of Every File, Grouped By Shape
 def _groups_by_hash(parsed_files: Sequence[ParsedFile]) -> dict[str, list[Member]]:
     groups: dict[str, list[Member]] = {}
     for path, block in _path_blocks(parsed_files):
@@ -89,24 +89,22 @@ def _judged(
     return CrossFileOutcome(tuple(sorted(found, key=_sort_key)), frozenset(consumed))
 
 
-# [L3] (Digest, Entry) For Every Top-Level Function The Duplicate Pass Hashes
-def hashed_entries(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
-    found: list[tuple[str, FunctionEntry]] = []
-    for entry in block.top_functions:
-        key: FnKey = (entry.name, entry.start_line)
-        if block.declared_tags.get(key) == 0:
-            continue
-        digest = function_skeleton_hash(block, entry)
-        if digest is not None:
-            found.append((digest, entry))
-    return found
-
 
 # [L3] Every (Path, Block) Pair Of The Parsed Files
 def _path_blocks(parsed_files: Sequence[ParsedFile]) -> Iterator[tuple[str, ParsedBlock]]:
     for parsed in parsed_files:
         for block in parsed.blocks:
             yield parsed.rel_posix_path, block
+# [L3] (Digest, Entry) For Each Top-Level Function And Type Member Above The Statement Floor
+def hashed_entries(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
+    hashed: list[tuple[str, FunctionEntry]] = []
+    for entry in (*block.top_functions, *block.member_functions):
+        if block.declared_tags.get((entry.name, entry.start_line)) == 0:
+            continue
+        digest = function_skeleton_hash(block, entry)
+        if digest is not None:
+            hashed.append((digest, entry))
+    return hashed
 
 
 # [L3] The Violation Naming The First Copy

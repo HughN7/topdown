@@ -27,7 +27,7 @@ from topdown.shell.runner import relative_posix
 CACHE_PATH = (".topdown", "cache", "skeletons.json")
 # Bump whenever what or how skeletons are hashed changes (rows for an unchanged file differ
 # inside one topdown version); the Lane M merge bumps it to 2 for member hashing.
-CACHE_FORMAT = 1
+CACHE_FORMAT = 2
 
 CacheEntries = dict[str, tuple[str, tuple[SkeletonRow, ...]]]
 

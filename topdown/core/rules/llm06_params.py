@@ -2,13 +2,15 @@
 
 Exempt, because the signature is not the author's to shrink: `_`-prefixed names, receivers
 (`self`/`cls`/`this`), imposed signatures (trait and protocol impls, overrides, callback references,
-function-table members), methods of a class that names a base, attributed functions, and stub
+function-table members, Swift callback-family parameters that three or more siblings declare
+identically), methods of a class that names a base, attributed functions, and stub
 bodies. Discards, bare statements, `del`, and member names are not reads (roles/param_reads.py).
 """
 
 from __future__ import annotations
 
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
+from topdown.core.roles.callback_families import shares_family_parameter
 from topdown.core.roles.callbacks import NAME_NODES
 from topdown.core.roles.imposed_contracts import nearest_ancestor
 from topdown.core.roles.imposed_signatures import Imposition, imposition_of
@@ -22,7 +24,6 @@ from topdown.core.roles.param_reads import (
 from topdown.core.rules.canon03_arity import parameter_names
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
-    Confidence,
     block_functions,
     iter_nodes,
     text_of,
@@ -54,15 +55,11 @@ def check_dead_params(block: ParsedBlock) -> RuleOutcome:
 def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> list[Violation]:
     fn_node = entry.node
     imposition = imposition_of(block, fn_node)
-    if imposition is Imposition.IMPOSED or _is_shape_exempt(block, fn_node, grammar):
+    if imposition is not Imposition.NONE or _is_shape_exempt(block, fn_node, grammar):
         return []
     body = fn_node.child_by_field_name("body")
     if body is None or is_stub_body(block, body, grammar):
         return []
-    # Review-candidate when the signature is only guessed (base declared in another file)
-    confidence: Confidence = (
-        "review-candidate" if imposition is Imposition.UNRESOLVED else "structural"
-    )
     inline_reads = inline_format_names(block, body, grammar)
     return [
         violation_at(
@@ -70,12 +67,13 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
             line,
             SPEC,
             message=MESSAGE.format(name=name, fn=entry.name),
-            confidence=confidence,
+            confidence="structural",
         )
         for index, (name, line) in enumerate(parameter_names(block, fn_node))
         if _is_checked(name, index)
         and name not in inline_reads
         and not _is_read(block, body, name, grammar)
+        and not shares_family_parameter(block, fn_node, name)
     ]
 
 

@@ -51,9 +51,10 @@ _JS_LOOP_CONTROL = frozenset({"break_statement", "continue_statement", "return_s
 LOOP_CONTROL_WORDS = frozenset({"break", "continue"})
 # TEST_FAIL: matched on a dotted segment boundary like SLEEP_CALL, so `self.fail(` is `fail(`.
 TEST_FAIL_CALLS = frozenset({"assert.fail", "expect.fail", "fail"})
-# INTENT (R10b): a comment-only handler is exempt only when its comment states intent, meaning at
-# least MIN_INTENT_WORDS words that are not all INTENT_STOPLIST tokens (`# ignore`, `// noop`).
-MIN_INTENT_WORDS = 3
+# INTENT (R10b): a comment-only handler is exempt only when its comment states intent, meaning
+# more than three words (MIN_INTENT_WORDS) that are not all INTENT_STOPLIST tokens (`# ignore`,
+# `// noop`).
+MIN_INTENT_WORDS = 4
 INTENT_STOPLIST = frozenset(
     {
         "ignore",
@@ -77,7 +78,7 @@ CLEANUP_CALLS = frozenset(
 # empty collections). A catch-all whose only statement returns one is a default fallback.
 SENTINEL_RETURNS = frozenset({"null", "undefined", "nil", "None", "false", "False", "[]", "{}"})
 # CATCH_ALL (Swift): error types that still catch every error when named in a `catch` pattern.
-SWIFT_CATCH_ALL_TYPES = frozenset({"Error"})
+SWIFT_CATCH_ALL_TYPES = frozenset({"Error", "NSError"})
 
 
 @dataclass(frozen=True)

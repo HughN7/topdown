@@ -10,7 +10,6 @@ from typing import NamedTuple
 from topdown.core.bands import band_for
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.symbols import collect_block_functions, collect_member_functions
-from topdown.core.ir.zig_nodes import zig_generic_function
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import (
     CcHotspot,
@@ -21,6 +20,7 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.roles.members import returns_ui_element
 from topdown.core.roles.nesting import (
     is_cfg_gated_decl,
     is_function_value,
@@ -36,13 +36,12 @@ from topdown.core.rules.canon01_size import (
     zig_test_entries,
 )
 from topdown.core.rules.canon05_cognitive import cognitive_complexity
+from topdown.core.rules.canon05_depth import DepthPolicy, max_nesting_depth
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
 CONDITIONAL_NODES = frozenset({"conditional_expression", "ternary_expression"})
-ELSE_PARENTS = frozenset({"else_clause", "elif_clause", "if_statement"})
-VIEW_BUILDER_BRANCH_NODES = frozenset({"if_statement", "switch_statement"})
 SOME_BUILDER_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*(?:View|Scene)\s*")
 NESTED_TERNARY_MESSAGE = (
     "Nested ternary expression is banned -> replace with flat if/return guard clauses."
@@ -79,7 +78,7 @@ class _Unit(NamedTuple):
     name: str
     line: int
     roots: Sequence[TreeSitterNode]
-    flat: bool
+    policy: DepthPolicy
 
 
 # [L0] CANON-05/nesting-depth: Control Nesting Above The nesting_depth Target (Up To Its Max)
@@ -87,7 +86,7 @@ def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
     found: list[Violation] = []
     for unit in _units(block):
-        depth = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
+        depth = max_nesting_depth(unit.roots, block.spec, unit.policy)
         if band.target < depth <= band.max:
             message = _depth_message(
                 unit.name, depth, f"target {band.target}", remedies=NESTING_WARN_REMEDIES
@@ -101,7 +100,7 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
     found: list[Violation] = []
     for unit in _units(block):
-        depth = _inspect_roots(unit.roots, block.spec, flat_branches=unit.flat)
+        depth = max_nesting_depth(unit.roots, block.spec, unit.policy)
         if depth > band.max:
             message = _depth_message(
                 unit.name, depth, f"cap {band.max}", remedies=NESTING_BLOCK_REMEDIES
@@ -110,27 +109,27 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Every Nesting Unit: Each Function (Body Roots, Builder Flag), Then The Module Unit
+# [L1] Every Nesting Unit: Each Function (Body Roots, Depth Policy), Then The Module Unit
 def _units(block: ParsedBlock) -> list[_Unit]:
     adapter = adapter_for(block.spec.name)
-    rows = [
-        _Unit(
-            entry.name,
-            entry.start_line,
-            entry.node.named_children,
-            _is_view_builder(entry.node, adapter),
-        )
-        for entry in function_roots(block)
-    ]
+    calls = adapter.ui_builder_calls
+    rows: list[_Unit] = []
+    for entry in function_roots(block):
+        view = _is_view_builder(entry.node, adapter)
+        closures = not (view or returns_ui_element(block, entry))
+        policy = DepthPolicy(view, closures, calls)
+        rows.append(_Unit(entry.name, entry.start_line, entry.node.named_children, policy))
     tests = [
-        _Unit(entry.name, entry.start_line, entry.node.named_children, flat=False)
+        _Unit(
+            entry.name, entry.start_line, entry.node.named_children, DepthPolicy(False, True, calls)
+        )
         for entry in zig_test_entries(block)
     ]
     module = _Unit(
         MODULE_UNIT_NAME,
         module_unit_lines(block, adapter)[1],
         module_entry_statements(block, adapter),
-        flat=False,
+        DepthPolicy(False, True, calls),
     )
     return [*rows, *tests, module]
 
@@ -319,31 +318,6 @@ def measure_function_complexity(
     return cognitive, sloc, round(cognitive * math.sqrt(sloc), 2)
 
 
-# [L1] Maximum Nesting Depth Under Root Nodes (Roots Sit At Depth 0, Nested Functions Are Skipped)
-def _inspect_roots(
-    roots: Sequence[TreeSitterNode], spec: LanguageSpec, *, flat_branches: bool
-) -> int:
-    max_depth = 0
-    stack: list[tuple[TreeSitterNode, int]] = [(child, 0) for child in roots]
-    while stack:
-        node, depth = stack.pop()
-        if node.type in spec.function_nodes:
-            continue
-        if zig_generic_function(node) is not None:
-            continue
-        next_depth = depth + 1 if _adds_depth(node, spec, flat_branches) else depth
-        max_depth = max(max_depth, next_depth)
-        stack.extend((child, next_depth) for child in node.named_children)
-    return max_depth
-
-
-# [L2] True When A Node Opens A Nesting Level (control node, not an else-if or a flat UI branch)
-def _adds_depth(node: TreeSitterNode, spec: LanguageSpec, flat_branches: bool) -> bool:
-    if node.type not in spec.control_nodes or _is_else_if(node):
-        return False
-    return not (flat_branches and node.type in VIEW_BUILDER_BRANCH_NODES)
-
-
 # [L3] SwiftUI Result-Builder Scope: @ViewBuilder On The Unit's Declaration, Or A Computed `body`
 # Property Typed `some View` Or `some Scene`. One leaf on purpose: the nesting and complexity call
 # chains already reach call depth three here, so this function calls no other helper.
@@ -411,16 +385,6 @@ def _scope_entries(
         *collect_block_functions(scope.named_children, source_bytes, spec=spec),
     )
     return {entry.node.start_byte: entry for entry in entries}
-
-
-# [L3] Node Hanging Off An if/else Parent Outside Its Consequence (Else-If Chain, Not Nesting)
-def _is_else_if(node: TreeSitterNode) -> bool:
-    parent = node.parent
-    return (
-        parent is not None
-        and parent.type in ELSE_PARENTS
-        and node != parent.child_by_field_name("consequence")
-    )
 
 
 # [L3] Build A Categorised CANON-05 Violation

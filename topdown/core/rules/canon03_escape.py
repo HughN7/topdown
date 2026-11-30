@@ -27,6 +27,9 @@ a review candidate, so it warns once for its signature.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
+
 from topdown.core.config import TopdownConfig
 from topdown.core.models import FunctionEntry, ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.arity_escape import ANY_OPENER_CALLS, METATYPE_SUFFIXES
@@ -34,6 +37,13 @@ from topdown.core.roles.imposed_signatures import (
     Imposition,
     imposition_of,
     is_stdlib_mandated,
+)
+from topdown.core.rules.canon03_escape_decls import (
+    COMPUTED_MESSAGE,
+    FIELD_MESSAGE,
+    erased_aliases,
+    erased_fields,
+    is_computed_property,
 )
 from topdown.core.rules.canon03_walk import (
     NO_OUTCOME,
@@ -69,6 +79,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
     found: list[Violation] = []
+    aliases = erased_aliases(block, _escape_snippet)
     for entry in block_functions(block):
         if _is_exempt_function(block, entry):
             continue
@@ -78,7 +89,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         snippets = [
             (type_node, snippet)
             for type_node in _signature_types(block, entry.node)
-            if (snippet := _escape_snippet(block, type_node))
+            if (snippet := _escape_snippet(block, type_node, aliases))
         ]
         findings: list[Violation] = []
         for type_node, snippet in snippets:
@@ -89,7 +100,21 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             findings.append(finding)
         # An existential-opening helper is one review finding for its signature, not one per param
         found.extend(findings[:1] if opens else findings)
+    found.extend(_field_findings(block, aliases))
     return RuleOutcome(tuple(found), frozenset())
+
+
+# [L1] One Finding Per Stored Property/Field Whose Declared Type Is An Escape Bag
+def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Violation]:
+    found: list[Violation] = []
+    for type_node, name, confidence in erased_fields(block, aliases, _escape_snippet):
+        snippet = _escape_snippet(block, type_node, aliases) or ""
+        template = COMPUTED_MESSAGE if is_computed_property(type_node) else FIELD_MESSAGE
+        message = template.format(snippet=snippet, name=name, advice=ADVICE)
+        found.append(
+            violation_at(block, line_of(type_node), SPEC, message=message, confidence=confidence)
+        )
+    return found
 
 
 # [L1] Whether A Swift Function Opens One Of Its Bare `Any`/`AnyObject` Parameters In Its Body
@@ -241,15 +266,38 @@ def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode 
     return None
 
 
-# [L1] Source text of the first escape-bag construct inside a type root, else None
-def _escape_snippet(block: ParsedBlock, type_node: TreeSitterNode) -> str | None:
+# [L2] Source text of the first escape-bag construct inside a type root, else None; a same-file
+# alias of an escape bag reads `Name (= aliased)`
+def _escape_snippet(
+    block: ParsedBlock,
+    type_node: TreeSitterNode,
+    aliases: Mapping[str, str] = MappingProxyType({}),
+) -> str | None:
     detector = _DETECTORS.get(block.spec.name)
     if detector is None:
         return None
-    for node in iter_nodes(type_node):
+    nodes = list(iter_nodes(type_node))
+    for node in nodes:
         if detector(block, node):
             return text_of(block, node)
+    for node in nodes:
+        name = text_of(block, node) if node.type == "type_identifier" else ""
+        if name in aliases and not _is_qualified(node):
+            return f"{name} (= {aliases[name]})"
     return None
+
+
+# [L3] Whether A Type Identifier Is Part Of A Qualified Path (`Module.A`, `other::A`)
+def _is_qualified(node: TreeSitterNode) -> bool:
+    parent = node.parent
+    if parent is None:
+        return False
+    if parent.type == "scoped_type_identifier":
+        return True
+    return (
+        parent.type == "user_type"
+        and sum(kid.type == "type_identifier" for kid in parent.named_children) > 1
+    )
 
 
 # [L2] Python: Any, typing.Any, or a bare dict/Dict (not the base of a subscript)

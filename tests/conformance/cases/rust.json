@@ -376,7 +376,7 @@
    "description": "CANON-01: two inherent impl blocks of one type form one ordering domain.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/lib.rs": "pub struct Gauge;\n\nimpl Gauge {\n    pub fn helper(&self) -> i32 {\n        1\n    }\n}\n\nimpl Gauge {\n    pub fn run(&self) -> i32 {\n        self.helper()\n    }\n}\n"
+    "src/lib.rs": "pub struct Gauge;\n\nimpl Gauge {\n    pub fn helper(&self, count: i32) -> i32 {\n        count\n    }\n}\n\nimpl Gauge {\n    pub fn run(&self) -> i32 {\n        self.helper(1)\n    }\n}\n"
    },
    "steps": [
     {
@@ -495,6 +495,24 @@
         ]
       }
     ]
+  },
+  {
+   "id": "rust-order-zero-arg-accessor",
+   "description": "CANON-01/order: a tiny zero-argument accessor called from a sibling method creates no edge (R4).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/cart.rs": "struct Cart { items: Vec<u32> }\n\nimpl Cart {\n    fn is_empty(&self) -> bool {\n        self.items.is_empty()\n    }\n\n    pub fn title(&self) -> String {\n        if self.is_empty() { \"empty\".into() } else { \"pay\".into() }\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
+    }
+   ]
   }
  ]
 }
