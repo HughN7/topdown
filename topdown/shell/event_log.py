@@ -22,7 +22,7 @@ def append_event(config_root: Path, event: Mapping[str, object]) -> str | None:
 def append_log_lines(config_root: Path, file_name: str, lines: Sequence[str]) -> str | None:
     body = "".join(f"{line}\n" for line in lines)
     try:
-        _prepare_log_dir(config_root / LOG_DIR)
+        prepare_log_dir(config_root / LOG_DIR)
         log_path = config_root / LOG_DIR / file_name
         lead = "" if _ends_cleanly(log_path) else "\n"
         with log_path.open("a", encoding="utf-8") as handle:
@@ -69,7 +69,7 @@ def utc_timestamp() -> str:
 
 
 # [L3] Create `.topdown/` And Its `.gitignore` (`*`) When Missing; Raises OSError On Failure
-def _prepare_log_dir(log_dir: Path) -> None:
+def prepare_log_dir(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     ignore = log_dir / GITIGNORE_FILE
     if not ignore.exists():

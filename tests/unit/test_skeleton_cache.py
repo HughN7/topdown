@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from unittest import mock
 
@@ -83,3 +84,16 @@ class SkeletonCacheTests(GitRepoCase):
         with mock.patch("topdown.shell.skeleton_cache.monotonic", return_value=1.0):
             result = self.index(Deadline(0.0, 0.0))
         self.assertIs(result.complete, False)
+
+    def test_gitignore_keeps_trust_file_tracked(self) -> None:
+        self.index()
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", ".topdown/trust.toml"], cwd=self.root, check=False
+        )
+        self.assertEqual(ignored.returncode, 1)
+        cache = subprocess.run(
+            ["git", "check-ignore", "-q", ".topdown/cache/skeletons.json"],
+            cwd=self.root,
+            check=False,
+        )
+        self.assertEqual(cache.returncode, 0)

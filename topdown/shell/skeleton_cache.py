@@ -19,6 +19,7 @@ from topdown import __version__
 from topdown.core.hook_config import Deadline, expired
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.rules.llm08_index import SkeletonRow, skeleton_rows
+from topdown.shell.event_log import prepare_log_dir
 from topdown.shell.git import _run_git, git_root_of
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.runner import relative_posix
@@ -164,21 +165,14 @@ def save_cache(
         files[rel] = {"key": key, "rows": [list(row) for row in rows]}
     body = {"format": CACHE_FORMAT, "version": __version__, "files": files}
     try:
+        prepare_log_dir(target.parent.parent)
         target.parent.mkdir(parents=True, exist_ok=True)
-        _ensure_ignore(target.parent.parent)
         scratch.write_text(json.dumps(body), encoding="utf-8")
         os.replace(scratch, target)
     except OSError as err:
         scratch.unlink(missing_ok=True)
         return f"skeleton cache not saved: {err}"
     return None
-
-
-# [L3] `.topdown/.gitignore` With `*` So The Cache Never Shows In Git (Existing File Kept)
-def _ensure_ignore(topdown_dir: Path) -> None:
-    ignore = topdown_dir / ".gitignore"
-    if not ignore.exists():
-        ignore.write_text("*\n", encoding="utf-8")
 
 
 # [L3] Rows Of One File, Parsed Fresh (None When It Cannot Be Read)
