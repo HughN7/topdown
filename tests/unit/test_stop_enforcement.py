@@ -217,13 +217,15 @@ class StopRepoPathGovernanceTests(GitRepoCase):
         self.write("a.py", CLEAN)
         self.commit_all()
         write_trust(self.root)
+        if os.name != "nt":
+            self.skipTest("directory junctions exist only on Windows")
         link = self.root / "link"
         made = subprocess.run(
             ["cmd", "/c", "mklink", "/J", str(link), str(outside)],
             capture_output=True,
             check=False,
         )
-        if made.returncode != 0 or os.name != "nt":
+        if made.returncode != 0:
             self.skipTest("directory junction could not be created")
         (outside / "x.py").write_text(NESTED, encoding="utf-8")
         result = self.stop()
