@@ -5,9 +5,9 @@ from __future__ import annotations
 
 # [L0] Delegate To Shell CLI
 def run() -> int:
-    from topdown.shell.cli import main_entry
+    from topdown.shell.entry import main
 
-    return main_entry()
+    return main()
 
 
 if __name__ == "__main__":

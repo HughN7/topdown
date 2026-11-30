@@ -267,8 +267,8 @@ def report_command(
 def trust_command(
     path: Path = typer.Argument(Path("."), help="Repo or directory whose topdown.toml is trusted."),
 ) -> None:
-    """Record the current commit and config as the trust point hooks compare against \
-(local-only repos)."""
+    """A human runs this: record the current commit and config as the trust point hooks \
+compare against (local-only repos)."""
     raise typer.Exit(run_trust(path))
 
 

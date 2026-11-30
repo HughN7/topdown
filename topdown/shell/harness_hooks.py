@@ -15,7 +15,8 @@ CLAUDE_MATCHER = "Edit|Write|MultiEdit"
 TOPDOWN_HOOK_COMMAND = "topdown hook"
 TOPDOWN_STOP_COMMAND = "topdown hook --event stop"
 TOPDOWN_PRE_TOOL_COMMAND = "topdown hook --pre-tool"
-PRE_TOOL_MATCHER = "Bash"
+PRE_TOOL_SHELL_MATCHER = "Bash|PowerShell"
+PRE_TOOL_EDIT_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
 LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
 
 
@@ -74,10 +75,14 @@ def install_claude_stop(stop_list: list[object]) -> list[object]:
 
 # [L1]
 def install_claude_pre_tool(pre_list: list[object]) -> list[object]:
-    """Insert Topdown's Bash `PreToolUse` guard once, leaving other PreToolUse hooks alone."""
+    """Replace Topdown's `PreToolUse` guard entries (shell tools, then settings edits)."""
     cleaned = uninstall_claude_post_tool_use(pre_list)
     guard: JsonMap = {"type": "command", "command": TOPDOWN_PRE_TOOL_COMMAND}
-    return [*cleaned, {"matcher": PRE_TOOL_MATCHER, "hooks": [guard]}]
+    return [
+        *cleaned,
+        {"matcher": PRE_TOOL_SHELL_MATCHER, "hooks": [guard]},
+        {"matcher": PRE_TOOL_EDIT_MATCHER, "hooks": [guard]},
+    ]
 
 
 # [L3]
