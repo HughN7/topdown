@@ -41,16 +41,15 @@ _SWIFT_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
         "onAppear:modifier",
     }
 )
+# Rust: any method on a GPUI `cx` or `window` receiver takes a framework closure (`*` matches every
+# name), so no name list is needed for those; the rest are runtime, `update` and builder forms.
 _RUST_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
     {
-        "spawn:context",  # cx.spawn, std::thread::spawn, tokio::spawn
-        "background_spawn:context",
-        "defer:context",
-        "listener:context",
-        "open_window:context",
-        "update:update",  # cx.update(..), entity.update(cx, ..)
+        "*:cx",  # cx.new(..), cx.subscribe(&e, |..| ..), window.on_next_frame(..), self.cx.x(..)
+        "spawn:context",  # std::thread::spawn, thread::spawn, tokio::spawn
+        "update:update",  # entity.update(cx, ..), entity.update(&mut cx, ..)
         "update_in:update",
-        "on_*:builder",  # window.on_next_frame, div().id(..).on_click(..)
+        "on_*:builder",  # div().id(..).on_click(..)
     }
 )
 

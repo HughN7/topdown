@@ -651,11 +651,75 @@ class FrameworkCallQualifierTests(unittest.TestCase):
         self.assertEqual(nesting(run(source, "Sources/App/Commands.swift")), [])
 
     def test_adapter_qualifiers_are_known(self) -> None:
-        known = {"any", "context", "update", "builder", "modifier", "queue"}
+        known = {"any", "context", "cx", "update", "builder", "modifier", "queue"}
         for language in ("rust", "swift"):
             for entry in adapter_for(language).framework_closure_calls:
                 with self.subTest(language=language, entry=entry):
                     self.assertIn(entry.partition(":")[2] or "any", known)
+
+
+class GpuiContextClosureTests(unittest.TestCase):
+    """A closure handed to any method on a GPUI `cx` or `window` starts a fresh nesting scope."""
+
+    def test_cx_new_subscribe_and_on_next_frame_restart_depth(self) -> None:
+        for label, source in (
+            (
+                "cx.new",
+                "fn build(cx: &mut Context<Self>, a: bool, b: bool, y: Vec<u8>) {\n"
+                "    cx.new(|cx| {\n        if a {\n            for x in y {\n"
+                "                if b {\n                    work(x, cx);\n                }\n"
+                "            }\n        }\n    });\n}",
+            ),
+            (
+                "cx.subscribe",
+                "fn watch(cx: &mut Context<Self>, e: Entity<E>, a: bool, b: bool, y: Vec<u8>) {\n"
+                "    cx.subscribe(&e, |this, _, ev, cx| {\n        if a {\n"
+                "            for x in y {\n                if b {\n"
+                "                    this.apply(x, ev, cx);\n                }\n"
+                "            }\n        }\n    });\n}",
+            ),
+            (
+                "window.on_next_frame",
+                "fn frame(window: &mut Window, a: bool, b: bool, y: Vec<u8>) {\n"
+                "    window.on_next_frame(|w, cx| {\n        if a {\n            for x in y {\n"
+                "                if b {\n                    paint(w, cx, x);\n                }\n"
+                "            }\n        }\n    });\n}",
+            ),
+        ):
+            with self.subTest(call=label):
+                self.assertEqual(nesting(run(source, "src/run.rs")), [("nesting-depth", "warn")])
+
+    def test_cx_new_real_logic_still_blocks(self) -> None:
+        source = (
+            "fn build(cx: &mut Context<Self>, a: bool, b: bool, c: bool, y: Vec<u8>) {\n"
+            "    cx.new(|cx| {\n        if a {\n            for x in y {\n                if b {\n"
+            "                    if c {\n                        work(x, cx);\n"
+            "                    }\n                }\n            }\n        }\n    });\n}"
+        )
+        found = run(source, "src/build.rs")
+        self.assertEqual(nesting(found), [("nesting-max", "block")])
+        self.assertIn("nesting depth 4", found[0].message)
+
+    def test_any_method_on_cx_or_window_restarts_depth(self) -> None:
+        for call in (
+            "cx.new",
+            "cx.observe",
+            "cx.update_window",
+            "self.cx.new",
+            "(&mut cx).observe",
+            "this.window.subscribe",
+            "window.open_window",
+        ):
+            with self.subTest(call=call):
+                found = run(_rust_call_in_if(call), "src/run.rs")
+                self.assertEqual(nesting(found), [("nesting-depth", "warn")])
+
+    def test_non_cx_receiver_methods_still_count(self) -> None:
+        for call in ("store.new", "self.subscribe", "registry.observe", "model.update_window"):
+            with self.subTest(call=call):
+                found = run(_rust_call_in_if(call), "src/run.rs")
+                self.assertEqual(nesting(found), [("nesting-max", "block")])
+                self.assertIn("nesting depth 5", found[0].message)
 
 
 if __name__ == "__main__":
