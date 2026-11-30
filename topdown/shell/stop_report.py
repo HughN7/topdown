@@ -30,6 +30,9 @@ CONFIG_UNTRUSTED = (
 )
 MAX_PENDING_LINES = 10
 ENV_PREFIX = "TOPDOWN_"
+PROTECTION_VARS = frozenset(
+    {"TOPDOWN_LOCK_CONFIGS"}
+)  # tighten what an agent may edit; not overrides
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -77,7 +80,9 @@ def bypass_lines(previous: StopState | None, state: StopState, env: Mapping[str,
         lines.extend(_moved_lines(previous, state))
     else:
         lines.extend(_unrecorded_lines(state))
-    names = sorted(name for name in env if name.startswith(ENV_PREFIX))
+    names = sorted(
+        name for name in env if name.startswith(ENV_PREFIX) and name not in PROTECTION_VARS
+    )
     if names:
         lines.append(ENV_ACTIVE.format(names=", ".join(names)))
     return lines

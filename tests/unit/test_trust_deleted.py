@@ -77,6 +77,11 @@ class TrustDeletedTests(GitRepoCase):
         self.git("push", "-q", "upstream", "HEAD:main")
         self.assertEqual(self.stop().returncode, 0)
 
+    def test_locked_configs_is_not_an_override(self) -> None:
+        state = StopState("remote:origin/main:abc", "")
+        lines = bypass_lines(state, state, {"TOPDOWN_LOCK_CONFIGS": "1"})
+        self.assertEqual(lines, [])
+
     def test_head_head_is_said_once(self) -> None:
         lines = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
         self.assertEqual(lines, ["Topdown: comparing against HEAD; trust point none."])

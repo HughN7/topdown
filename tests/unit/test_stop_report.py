@@ -82,9 +82,9 @@ class StopReportTests(unittest.TestCase):
         )
 
     def test_env_names_only(self) -> None:
-        env = {"TOPDOWN_LOCK_CONFIGS": "1", "PATH": "x"}
+        env = {"TOPDOWN_FUTURE_SWITCH": "1", "PATH": "x"}
         self.assertIn(
-            "Topdown: TOPDOWN_* override active: TOPDOWN_LOCK_CONFIGS.",
+            "Topdown: TOPDOWN_* override active: TOPDOWN_FUTURE_SWITCH.",
             bypass_lines(None, StopState("b", ""), env),
         )
 
@@ -217,8 +217,8 @@ class StopReportFlowTests(GitRepoCase):
 
     def test_env_override_reported(self) -> None:
         self._start()
-        result = self.stop(extra_env={"TOPDOWN_LOCK_CONFIGS": "1"})
-        self.assertIn("TOPDOWN_LOCK_CONFIGS", self._message(result))
+        result = self.stop(extra_env={"TOPDOWN_FUTURE_SWITCH": "1"})
+        self.assertIn("TOPDOWN_FUTURE_SWITCH", self._message(result))
 
     def test_untrusted_config_reported(self) -> None:
         self.write("README.md", "x\n")
