@@ -17,6 +17,7 @@ from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
 from topdown.shell.event_log import append_event, append_log_lines
 from topdown.shell.harness_hooks import merge_claude_settings
+from topdown.shell.stop_report import StopState
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ORDER_BAD = (
@@ -183,7 +184,13 @@ class StopOutputContractTests(_RepoCase):
         trade = "this change cut B from 30% to 10%."
         judged = stop_check._Judged(HookVerdict((), tuple(warns), ()), trade, 1)
         with mock.patch("builtins.print") as printed:
-            stop_check._emit(judged, ())
+            stop_check._emit(
+                judged,
+                (),
+                (),
+                stop_check._Report(Path("."), StopState("", ""), ()),
+                report_only=False,
+            )
         message = json.loads(printed.call_args.args[0])["systemMessage"]
         self.assertEqual(message.splitlines()[-1], trade)
 

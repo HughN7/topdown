@@ -20,6 +20,8 @@ STATE_FILE = "stop-state.json"
 BASE_MOVED = "Topdown: the comparison base changed since the last stop ({old} -> {new})."
 TRUST_MOVED = "Topdown: the trust point moved since the last stop ({old} -> {new})."
 TRUST_DELETED = "Topdown: the trust file .topdown/trust.toml was deleted since the last stop."
+TRUST_INVALID = "Topdown: .topdown/trust.toml is invalid or was edited by hand; it is ignored."
+UNRECORDED = "Topdown: comparing against {base}; trust point {trust}."
 ENV_ACTIVE = "Topdown: TOPDOWN_* override active: {names}."
 PENDING_HEADER = "Topdown: {count} new waiver(s) not applied until approved:"
 CONFIG_UNTRUSTED = (
@@ -73,10 +75,25 @@ def bypass_lines(previous: StopState | None, state: StopState, env: Mapping[str,
     lines: list[str] = []
     if previous is not None:
         lines.extend(_moved_lines(previous, state))
+    else:
+        lines.extend(_unrecorded_lines(state))
     names = sorted(name for name in env if name.startswith(ENV_PREFIX))
     if names:
         lines.append(ENV_ACTIVE.format(names=", ".join(names)))
     return lines
+
+
+# [L2] One Line Naming The Base And Trust Point When No Earlier Stop Is Recorded And Either Is Not
+# The Plain Remote Default (A Deleted State File Must Not Hide A Non-Default Setup)
+def _unrecorded_lines(state: StopState) -> list[str]:
+    if state.base.startswith("remote:") and not state.trust:
+        return []
+    source_label, _, ref = state.base.rpartition(":")
+    label = source_label.partition(":")[2]
+    base = f"{label} {'' if ref == '-' else ref[:12]}".strip()
+    return [
+        UNRECORDED.format(base=base, trust=_trust_commit(state.trust).replace("(none)", "none"))
+    ]
 
 
 # [L2] The Base, Trust-Point And Trust-File Moves Between Two States

@@ -7,9 +7,18 @@ import subprocess
 import unittest
 
 from tests.unit._gitrepo import GitRepoCase
-from topdown.shell.stop_check import LOOP_GUARD_ERROR, SYNTAX_GUARD, skip_lines
+from topdown.core.models import Violation
+from topdown.core.report.diff_findings import HookVerdict
+from topdown.shell.stop_check import (
+    LOOP_GUARD_ERROR,
+    SYNTAX_GUARD,
+    _guard_lines,
+    _Judged,
+    skip_lines,
+)
 from topdown.shell.stop_report import (
     BASE_MOVED,
+    TRUST_INVALID,
     StopState,
     bypass_lines,
     pending_lines,
@@ -25,7 +34,25 @@ W = '# topdown-ignore(CANON-05/nested-ternary, reason="legacy wire format")\n'
 
 class StopReportTests(unittest.TestCase):
     def test_first_stop_has_no_moves(self) -> None:
-        self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc", "c:h"), {}), [])
+        self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc", ""), {}), [])
+
+    def test_unrecorded_stop_names_a_non_default_setup(self) -> None:
+        state = StopState("trust:trust point:" + "a" * 40, "b" * 40 + ":h", True)
+        lines = bypass_lines(None, state, {})
+        self.assertEqual(
+            lines,
+            [
+                "Topdown: comparing against trust point "
+                + "a" * 12
+                + "; trust point "
+                + "b" * 12
+                + "."
+            ],
+        )
+        head = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
+        self.assertEqual(head, ["Topdown: comparing against HEAD HEAD; trust point none."])
+        remote_trust = bypass_lines(None, StopState("remote:origin/main:abc", "c:h", True), {})
+        self.assertIn("comparing against origin/main abc; trust point c", remote_trust[0])
 
     def test_base_moved(self) -> None:
         old = StopState("remote:origin/main:abc", "c:h")
@@ -73,7 +100,17 @@ class StopReportTests(unittest.TestCase):
             skip_lines("boom.", report_only=True), [LOOP_GUARD_ERROR.format(error="boom")]
         )
         self.assertIn("skipped: boom", skip_lines("boom.", report_only=False)[0])
-        self.assertTrue(SYNTAX_GUARD)
+
+    def test_guard_lists_the_syntax_line(self) -> None:
+        verdict = HookVerdict((), (), (), syntax_blocked=True)
+        lines = _guard_lines(_Judged(verdict, "", 1), (), ["tail"])
+        self.assertIn(SYNTAX_GUARD, lines)
+        self.assertEqual(lines[-1], "tail")
+        blocking = (Violation("a.py", 1, "CANON-05", "m", "nested-ternary"),)
+        verdict = HookVerdict(blocking, (), (), syntax_blocked=True)
+        both = _guard_lines(_Judged(verdict, "", 1), (), [])
+        self.assertIn(SYNTAX_GUARD, both)
+        self.assertTrue(TRUST_INVALID)
 
 
 class StopReportFlowTests(GitRepoCase):
@@ -94,15 +131,65 @@ class StopReportFlowTests(GitRepoCase):
 
     def test_trust_move_reported(self) -> None:
         self._start()
+        self.assertIn("comparing against", self._message(self.stop()))
         self.assertEqual(self.stop().stdout, "")
         self.write("README.md", "x\n")
         self.commit_all("more")
         write_trust(self.root)
         self.assertIn("the trust point moved", self._message(self.stop()))
 
+    def _tamper_trust(self) -> None:
+        path = self.root / TRUST_DIR / TRUST_NAME
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("require_tier_tags = false", "x = 1"), encoding="utf-8")
+
+    def test_tampered_trust_reported_without_a_remote(self) -> None:
+        self._start()
+        self.stop()
+        self._tamper_trust()
+        self.assertIn(TRUST_INVALID, self._message(self.stop()))
+
+    def test_tampered_trust_reported_with_a_remote(self) -> None:
+        self._start()
+        self.make_remote()
+        self.stop()
+        self._tamper_trust()
+        self.assertIn(TRUST_INVALID, self._message(self.stop()))
+        self.assertIn(TRUST_INVALID, self._message(self.stop()))  # reported every stop
+
+    def test_deleted_state_after_remote_move_still_names_the_base(self) -> None:
+        self._start()
+        self.make_remote()
+        self.stop()
+        self.write("README.md", "x\n")
+        self.commit_all("more")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (self.root / ".topdown" / "stop-state.json").unlink()
+        self.assertIn("comparing against origin/main", self._message(self.stop()))
+        self.assertEqual(self.stop().stdout, "")
+
+    def test_deleted_state_after_remote_removal_names_the_base(self) -> None:
+        self._start()
+        self.make_remote()
+        self.stop()
+        self.git("remote", "remove", "origin")
+        (self.root / ".topdown" / "stop-state.json").unlink()
+        self.assertIn("comparing against trust point", self._message(self.stop()))
+
+    def test_deleted_state_after_trust_repoint_names_the_trust(self) -> None:
+        self._start()
+        self.stop()
+        self.write("README.md", "x\n")
+        self.commit_all("more")
+        write_trust(self.root)
+        (self.root / ".topdown" / "stop-state.json").unlink()
+        message = self._message(self.stop())
+        self.assertIn("comparing against trust point", message)
+        self.assertIn("; trust point ", message)
+
     def test_trust_deletion_reported(self) -> None:
         self._start()
-        self.assertEqual(self.stop().stdout, "")
+        self.stop()
         (self.root / TRUST_DIR / TRUST_NAME).unlink()
         self.assertIn("was deleted since the last stop", self._message(self.stop()))
 

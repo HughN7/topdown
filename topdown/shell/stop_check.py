@@ -25,6 +25,7 @@ from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, 
 from topdown.shell.runner import find_config_path
 from topdown.shell.stop_report import (
     CONFIG_UNTRUSTED,
+    TRUST_INVALID,
     StopState,
     bypass_lines,
     current_state,
@@ -138,6 +139,8 @@ def _report_for(root: Path, base: BaseRef, config: TopdownConfig) -> _Report:
     if record is not None and base_config_for(root, base, config).origin == "trust":
         if config_tree_hash(config_tree_files(root)) != record.config_hash:
             lines.append(CONFIG_UNTRUSTED)
+    if record is None and state.trust_file:
+        lines.append(TRUST_INVALID)
     lines.extend(bypass_lines(previous, state, os.environ))
     return _Report(root, state, tuple(lines))
 

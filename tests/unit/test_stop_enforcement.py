@@ -268,4 +268,5 @@ class StopSpeedTests(GitRepoCase):
 
     def test_loop_guard_clean_is_silent(self) -> None:
         self._start()
+        self.stop()  # records the state; a first stop names the setup
         self.assertEqual(self.stop(stop_hook_active=True).stdout, "")
