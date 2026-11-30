@@ -91,7 +91,7 @@
      ],
      "exit_code": 0,
      "stderr_contains": [
-      "0 violations"
+      "0 blocking, 0 advisory"
      ]
     }
    ]
@@ -164,7 +164,7 @@
       "order\\.py:5: \\[CANON-01/order\\] "
      ],
      "stderr_contains": [
-      "1 violations"
+      "1 blocking, 0 advisory"
      ]
     }
    ]

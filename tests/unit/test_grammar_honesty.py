@@ -21,9 +21,11 @@ from tree_sitter import Language
 from topdown.core.config import load_config_from_toml
 from topdown.core.ir import parser_loader
 from topdown.core.ir.builder import build_parsed_file
-from topdown.core.models import Violation
+from topdown.core.models import ParsedFile, Violation
 from topdown.core.rules.registry import evaluate_parsed_file
+from topdown.shell.check_output import coverage_of
 from topdown.shell.cli import main_entry
+from topdown.shell.discovery import ScanTargets
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import run_hook_payload
 
@@ -283,7 +285,7 @@ class NoSurpriseDownloadTests(unittest.TestCase):
 
 
 class MissingGrammarHintTests(unittest.TestCase):
-    def test_missing_grammar_row_shows_the_pip_install_hint(self) -> None:
+    def test_missing_grammar_row_shows_the_reinstall_hint(self) -> None:
         with (
             mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
             mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
@@ -291,8 +293,18 @@ class MissingGrammarHintTests(unittest.TestCase):
             code, out, _ = _run("doctor")
         self.assertEqual(code, 2)
         row = next(line for line in out.splitlines() if line.startswith("[FAIL] grammar python:"))
-        self.assertIn("pip install tree-sitter-python", row)
+        self.assertIn("run: uv tool install --reinstall git+https://github.com/HughN7/topdown", row)
         self.assertNotIn("topdown doctor", row)
+
+    def test_optional_zig_row_names_the_extra(self) -> None:
+        with (
+            mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
+            mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
+        ):
+            _, out, _ = _run("doctor")
+        self.assertIn(
+            '"topdown-arch[zig] @ git+https://github.com/HughN7/topdown"', _row(out, "WARN", "zig")
+        )
 
 
 def _row(out: str, status: str, lang_name: str) -> str:
@@ -307,7 +319,7 @@ def _pack_except(failing: str, lang_name: str) -> Language:
 
 
 class PrefetchHintTests(unittest.TestCase):
-    """A pip hint only when no wheel is installed and the pack cannot supply the grammar."""
+    """A reinstall hint only when no wheel is installed and the pack cannot supply the grammar."""
 
     def _prefetch(self, installed: set[str], failing: str) -> tuple[int, str]:
         with (
@@ -333,12 +345,12 @@ class PrefetchHintTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
 
-    def test_pack_failure_without_wheel_keeps_the_pip_hint(self) -> None:
+    def test_pack_failure_without_wheel_keeps_the_reinstall_hint(self) -> None:
         _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="rust")
         self.assertEqual(
             _row(out, "FAIL", "rust"),
             "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
-            "run: pip install tree-sitter-rust",
+            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
         )
 
     def test_pack_only_grammar_points_to_a_network_retry(self) -> None:
@@ -362,7 +374,7 @@ class PrefetchHintTests(unittest.TestCase):
         self.assertEqual(
             _row(out, "FAIL", "c"),
             "[FAIL] grammar c: tree-sitter-language-pack not installed; "
-            "run: pip install tree-sitter-language-pack",
+            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
         )
         self.assertNotIn("download failed", out)
 
@@ -382,10 +394,10 @@ class PrefetchHintTests(unittest.TestCase):
         self.assertEqual(
             _row(out, "WARN", "rust"),
             "[WARN] grammar rust: tree-sitter-language-pack not installed; "
-            "run: pip install tree-sitter-language-pack",
+            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
         )
 
-    def test_broken_installed_wheel_gets_no_pip_hint(self) -> None:
+    def test_broken_installed_wheel_gets_no_reinstall_hint(self) -> None:
         with (
             mock.patch("topdown.shell.grammar_probe.module_available", return_value=True),
             mock.patch.object(parser_loader, "_wheel_language", side_effect=ValueError("bad")),
@@ -396,6 +408,44 @@ class PrefetchHintTests(unittest.TestCase):
             "[FAIL] grammar python: Tree-sitter grammar 'python' is unavailable "
             "(wheel: ValueError: bad)",
         )
+
+
+class TestCoverageScopeNames(unittest.TestCase):
+    """A missing grammar and a syntax error are two partial scopes in the coverage line."""
+
+    MISSING_NOTE = (
+        "Tree-sitter grammar 'zig' is unavailable (tree-sitter-language-pack is not installed); "
+        "run `topdown doctor` for grammar installation guidance."
+    )
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _file(self, name: str, note: str) -> tuple[Path, ParsedFile]:
+        path = self.root / name
+        path.write_text("", "utf-8")
+        return path, ParsedFile(name, str(path.resolve()), "", (), parse_errors=(note,))
+
+    def test_missing_grammar_is_grammar_unavailable(self) -> None:
+        path, parsed = self._file("a.zig", self.MISSING_NOTE)
+        coverage = coverage_of(ScanTargets(files=(path,)), [parsed])
+        self.assertEqual(coverage.partial_scopes, ("grammar-unavailable",))
+        self.assertEqual(coverage.files_partial, 1)
+
+    def test_syntax_error_keeps_its_scope(self) -> None:
+        path, parsed = self._file("a.zig", "syntax error in a.zig:3")
+        coverage = coverage_of(ScanTargets(files=(path,)), [parsed])
+        self.assertEqual(coverage.partial_scopes, ("syntax-error",))
+
+    def test_both_kinds_listed_once_each(self) -> None:
+        gap_path, gap = self._file("a.zig", self.MISSING_NOTE)
+        bad_path, bad = self._file("b.zig", "syntax error in b.zig:3")
+        targets = ScanTargets(files=(gap_path, bad_path))
+        coverage = coverage_of(targets, [gap, bad])
+        self.assertEqual(coverage.partial_scopes, ("syntax-error", "grammar-unavailable"))
+        self.assertEqual(coverage.files_partial, 2)
 
 
 if __name__ == "__main__":

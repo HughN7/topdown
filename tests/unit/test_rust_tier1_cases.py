@@ -233,7 +233,11 @@ class TestCheckRust(unittest.TestCase):
         self.assertIn(
             "CANON-05", [v.rule for v in check_rust.check_source(multiline_deep, "ml.rs")]
         )
-        self.assertEqual(check_rust.check_source(depth2_else, "ok.rs"), [])
+        # guard-clause flags the else after `return 1` by design; this case pins CANON-05 depth.
+        non_guard = [
+            v for v in check_rust.check_source(depth2_else, "ok.rs") if v.category != "guard-clause"
+        ]
+        self.assertEqual(non_guard, [])
 
     def test_raw_strings_char_literals_and_single_line_cfg_test(self) -> None:
         raw_and_char = (

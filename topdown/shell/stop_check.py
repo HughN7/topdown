@@ -13,6 +13,7 @@ import topdown
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
+from topdown.core.report.warn_select import warn_lines
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, utc_timestamp
@@ -26,7 +27,6 @@ HEADER = "Topdown end-of-turn check:"
 CONFIG_BLOCK = (
     "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
 )
-MAX_WARN_LINES = 3
 MAX_GUARD_LINES = 5
 LOOP_GUARD = (
     "Topdown: {count} block finding(s) remain after the agent was asked to fix them;"
@@ -101,7 +101,7 @@ def _emit(
     report_only: bool = False,
 ) -> int:
     verdict = judged.verdict
-    warns = per_rule_lines(verdict.context)[:MAX_WARN_LINES]  # Why: the trade line is never cut.
+    warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
     tail = [*warns, *trade, *verdict.notices, *extra]
     if verdict.blocking or verdict.syntax_blocked or config_errors:

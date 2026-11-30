@@ -11,16 +11,45 @@ PRE_CODE_GATE = (
     "-> load-calibrated flat L0->L3."
 )
 INVARIANTS = (
-    "- **Invariants:** Newspaper layout (`[L0]->[L1]->[L2]->[L3]`), max nesting 2, "
-    "<= 80 lines/fn, pure core / I/O shell, explicit boundary types."
+    "- **Invariants:** Newspaper layout (`[L0]->[L1]->[L2]->[L3]`), "
+    "nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
+    "pure core / I/O shell, explicit boundary types."
 )
 LAYOUT_DEPTH = (
-    "- **Layout & Depth:** Keep functions top-down (`L0 -> L1 -> L2 -> L3`), max nesting 2, "
-    "<= 80 lines/fn, pure core / I/O shell."
+    "- **Layout & Depth:** Keep functions top-down (`L0 -> L1 -> L2 -> L3`), "
+    "nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
+    "pure core / I/O shell."
 )
 INSPECT_STEP = (
     "- **Inspect Before Editing:** Run `topdown rules <pack>`, `topdown --outline <path>`, "
     "`topdown --xray <path>`, and `topdown --receipt <path>`."
+)
+TASTE_RULINGS: tuple[str, ...] = (
+    "- **No single-letter names** (x/y/z/w/u/v in math-shaped code excepted). `LLM-03/single-char`",
+    "- **Early returns and guard clauses** over wrapping ifs and else-after-return. "
+    "`CANON-05/guard-clause`",
+    "- **Ternary chains of 2 conditions at most.** `CANON-05/nested-ternary`",
+    "- **Avoid recursion**: a loop with an explicit stack; a depth or limit param documents "
+    "the bound. `CANON-05/recursion`",
+    "- **Avoid complex comprehensions** and iterator chains of 5+ adapters. "
+    "`CANON-05/complex-comprehension`",
+    "- **No tiny fragments** of 3 lines or fewer; name steps of 4+ lines. `LLM-01/single-use-tiny`",
+    "- **No vague names** (data, info, result, item, ...) for anything living past 15 lines. "
+    "`LLM-03/vague-name`",
+)
+ORDER_LINES: dict[str, str] = {
+    "callers-first": (
+        "- **Order (this project: callers-first):** callers above callees, "
+        "`[L0]` entry points at the top. `CANON-01/order`"
+    ),
+    "callees-first": (
+        "- **Order (this project: callees-first):** helpers above their callers, "
+        "the orchestrator at the bottom. `CANON-01/order`"
+    ),
+}
+ORDER_DIRECTION_POINTER = (
+    "- **Order direction:** read `order` in the project's `topdown.toml` (`callers-first` "
+    "when absent; `callees-first` puts helpers on top). The managed AGENTS.md block states it."
 )
 
 
@@ -66,8 +95,12 @@ def build_agents_managed_block(
     verify_commands: tuple[str, ...],
     pure_dirs: tuple[str, ...] = (),
     shell_dirs: tuple[str, ...] = (),
+    order: str = "callers-first",
 ) -> str:
-    """Render a compact (<= 30 line) managed AGENTS.md/CLAUDE.md summary block."""
+    """Render a compact (<= 30 line) managed AGENTS.md/CLAUDE.md summary block.
+
+    An unknown `order` raises KeyError; config validation rejects it earlier.
+    """
     lang_summary = ", ".join(languages) if languages else "none detected"
     pack_summary = ", ".join(packs) if packs else "core/base.md"
     lines = [
@@ -75,6 +108,8 @@ def build_agents_managed_block(
         "## Topdown Architecture Rules",
         PRE_CODE_GATE,
         INVARIANTS,
+        *TASTE_RULINGS,
+        ORDER_LINES[order],
         f"- **Languages:** {lang_summary}",
         f"- **Rule Packs (`topdown rules`):** {pack_summary}",
     ]
@@ -110,6 +145,8 @@ def build_cursor_rule_mdc(packs: tuple[str, ...]) -> str:
         "",
         PRE_CODE_GATE,
         LAYOUT_DEPTH,
+        *TASTE_RULINGS,
+        ORDER_DIRECTION_POINTER,
         f"- **Active Rule Packs:** {pack_summary}",
         INSPECT_STEP,
         "",

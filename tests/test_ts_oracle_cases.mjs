@@ -177,7 +177,11 @@ test("depth-2 else and catch blocks do not false-positive as depth 3", async () 
     "  return 0;",
     "}",
   ].join("\n");
-  assert.deepEqual(checkSource(source, "else_catch.ts"), []);
+  // guard-clause flags the else after `return 1` by design; this case pins depth false positives only.
+  const violations = checkSource(source, "else_catch.ts").filter(
+    (entry) => entry.category !== "guard-clause",
+  );
+  assert.deepEqual(violations, []);
 });
 
 test("bare topdown-ignore, parens in reason, and ignore inside string literal", async () => {
@@ -1218,8 +1222,8 @@ test("AST CANON-03 arity, tuple-width, generic-depth, destructured params, and a
   assert.equal(arityViols[0].rule, "CANON-03");
   assert.equal(arityViols[0].category, "arity");
   assert.equal(arityViols[0].confidence, "structural");
-  assert.match(arityViols[0].message, /project-owned/);
-  assert.match(arityViols[0].message, /topdown-ignore\(CANON-03\/arity/);
+  assert.match(arityViols[0].message, /-> group extras into a destructured options object\./);
+  assert.doesNotMatch(arityViols[0].message, /topdown-ignore/);
 
   const fixedCallbackWithWideTupleAndDeepGeneric = [
     '// topdown-ignore(CANON-03/arity, reason="fixed IPC callback signature")',

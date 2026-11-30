@@ -5,8 +5,8 @@ Topdown only verifies and advises; you make every edit. Labels: `[checked]` the 
 ## How code here should look
 - Load-Calibrated Flat Code: start boring and local; reuse existing helpers; make the smallest complete change. [taught]
 - Pre-Code Gate: run `topdown check --outline` before adding helpers. [taught]
-- Newspaper order, callers above callees, `# [L0]..[L3]` tier tags. `CANON-01/order` [checked]
-- Early returns and guard clauses; aim for nesting 2. [taught]
+- Newspaper order in the project's direction (`order` in topdown.toml: `callers-first` by default, callers above callees; `callees-first` puts helpers on top), `# [L0]..[L3]` tier tags. `CANON-01/order` [checked]
+- Early returns and guard clauses; aim for nesting 2. `CANON-05/guard-clause` [checked]
 - Pure core, I/O in the shell. `CANON-02/io-import` [checked]
 - Explicit domain types, no parallel lifecycle booleans. `CANON-03/escape-bag` [checked]
 - Never mutate arguments; units in names. `CANON-04` [taught]
@@ -24,7 +24,7 @@ Topdown only verifies and advises; you make every edit. Labels: `[checked]` the 
 - Complex comprehensions and long iterator chains. `CANON-05/complex-comprehension` [checked]
 - Single-letter names, except x/y/z/w/u/v in math-shaped code. `LLM-03/single-char` [checked]
 - Vague names (`data`, `item`, `result`) past a 15-line scope. `LLM-03/vague-name` [checked]
-- Swallowed errors: empty catch-all, discarded errors, quiet fallbacks. `LLM-02/empty-catch` [checked]
+- Swallowed errors: empty catch-all, discarded errors, quiet fallbacks. `LLM-02/empty-catch` [partial: catch handlers in Python, TS/JS and Swift; no Rust, Go, C or Zig detector]
 - Pass-through trampolines. `LLM-01/trampoline` [checked]
 - Dead code: `LLM-06/dead-private` [partial: unused private functions in one file; Rust files with `mod x;` skipped]; unlinked TODOs `LLM-06/unlinked-todo` [checked]
 - Duplicates: `LLM-08/duplicate-leaf` [partial: same file, leaf functions and methods, exact shape]
@@ -32,4 +32,4 @@ Topdown only verifies and advises; you make every edit. Labels: `[checked]` the 
 - Overrides need `topdown-ignore(RULE, reason="...")`; with the escape-hatch workflow installed (`topdown doctor` reports it), a human signs off. `CANON-08/missing-reason` [checked]
 
 ## Delivery Gate
-Prefer surgical edits, format with the language formatter, run the linter and `topdown check <paths>`, fix every violation without unapproved `topdown-ignore`, and unit-test new pure logic. Opt out per rule with `topdown config disable <RULE/category>`; diagnose with `topdown doctor`.
+Prefer surgical edits, format with the language formatter, run the linter and `topdown check <paths>`, fix every violation without unapproved `topdown-ignore`, and unit-test new pure logic. Diagnose with `topdown doctor`.

@@ -1141,5 +1141,60 @@ def _order_violation_source() -> str:
     return pairs + padding
 
 
+class TestStarterTomlHonesty(unittest.TestCase):
+    def _starter_text(self) -> str:
+        from tests.unit._oracle import run_cli
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "src").mkdir()
+            (root / "src" / "a.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            proc = run_cli("init", ".", "--yes", "--no-hooks", cwd=root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return (root / "topdown.toml").read_text(encoding="utf-8")
+
+    def test_no_max_nesting_depth(self) -> None:
+        text = self._starter_text()
+        self.assertFalse(any(line.startswith("max_nesting_depth") for line in text.splitlines()))
+        self.assertIn("max_function_lines = 80", text)
+
+    def test_no_config_disable_hint(self) -> None:
+        self.assertNotIn("config disable", self._starter_text())
+
+    def test_init_next_steps_never_suggest_disabling_rules(self) -> None:
+        from tests.unit._oracle import run_cli
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "src").mkdir()
+            (root / "src" / "a.py").write_text(
+                "def run() -> int:\n    return 1\n", encoding="utf-8"
+            )
+            proc = run_cli("init", ".", "--dry-run", "--json", cwd=root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        manifest = json.loads(proc.stdout)
+        self.assertTrue(any("config show" in step for step in manifest["next_steps"]))
+        self.assertNotIn("config disable", proc.stdout)
+
+    def test_starter_nesting_band_is_default(self) -> None:
+        from topdown.core.config import load_config_from_toml
+
+        starter = load_config_from_toml(self._starter_text(), "")[0]
+        default = load_config_from_toml("", "")[0]
+        self.assertEqual(
+            starter.thresholds.bands.base["nesting_depth"],
+            default.thresholds.bands.base["nesting_depth"],
+        )
+
+    def test_legacy_max_nesting_depth_still_loads(self) -> None:
+        from topdown.core.config import load_config_from_toml
+
+        config, error = load_config_from_toml("[thresholds]\nmax_nesting_depth = 3\n", "")
+        self.assertIsNone(error)
+        self.assertEqual(config.thresholds.bands.base["nesting_depth"].target, 3)
+
+
 if __name__ == "__main__":
     unittest.main()

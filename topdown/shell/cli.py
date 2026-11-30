@@ -120,9 +120,10 @@ def check(
 
 # [L1] Print The Version And Exit When --version Was Passed
 def _show_version(requested: bool) -> None:
-    if requested:
-        typer.echo(f"topdown {resolve_version()}")
-        raise typer.Exit(EXIT_OK)
+    if not requested:
+        return
+    typer.echo(f"topdown {resolve_version()}")
+    raise typer.Exit(EXIT_OK)
 
 
 # [L3] Version From Package Metadata, Falling Back To topdown.__version__

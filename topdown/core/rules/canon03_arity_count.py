@@ -170,8 +170,9 @@ def _uniform(size: int) -> ArityCount:
 
 
 # [L2] Python Counts Honoring `*`, `*args`, `/`, and **kwargs; Keyword-Only Params Count Nowhere
-# A keyword-only param is named at each call site, so it has no positional hazard and is the
-# advised remedy for the positional limit (PY_ADVICE): it counts toward neither limit.
+# A keyword-only param is named at each call site, so it has no positional hazard; it is the
+# remedy the python adapter's arity_remedy advises for the positional limit. It counts toward
+# neither limit.
 def _count_python(params: list[TreeSitterNode]) -> ArityCount:
     positional = 0
     keyword_mode = False

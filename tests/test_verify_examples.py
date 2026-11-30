@@ -81,7 +81,7 @@ class TestVerifyExamples(unittest.TestCase):
         script = ROOT_DIR / "examples" / "verify_examples.py"
         cli_proc = run_topdown(str(script))
         self.assertEqual(cli_proc.returncode, 0, msg=cli_proc.stderr + cli_proc.stdout)
-        self.assertIn("0 violations", cli_proc.stderr)
+        self.assertIn("0 blocking, 0 advisory", cli_proc.stderr)
 
     def test_example_fixtures_go_from_violations_to_zero_via_topdown(self) -> None:
         for language, before_name, after_name in EXAMPLE_PAIRS:

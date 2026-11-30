@@ -270,5 +270,97 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             self.assertIsNone(prompts.ask_checkbox("Harnesses?", agents, defaults=("antigravity",)))
 
 
+class TestRulingsInManagedBlock(unittest.TestCase):
+    def test_block_lists_seven_rulings_and_default_order(self) -> None:
+        from topdown.shell.managed_docs import TASTE_RULINGS, build_agents_managed_block
+
+        block = build_agents_managed_block(
+            languages=("swift",), packs=("core/base.md",), verify_commands=()
+        )
+        lines = block.splitlines()
+        self.assertEqual(len(TASTE_RULINGS), 7)
+        for ruling in TASTE_RULINGS:
+            self.assertIn(ruling, lines)
+        self.assertIn("this project: callers-first", block)
+        self.assertLessEqual(len(lines), 30)
+
+    def test_callees_first_flips_the_line(self) -> None:
+        from topdown.shell.managed_docs import build_agents_managed_block
+
+        block = build_agents_managed_block(
+            languages=("swift",),
+            packs=("core/base.md",),
+            verify_commands=(),
+            order="callees-first",
+        )
+        self.assertIn("this project: callees-first", block)
+        self.assertIn("orchestrator at the bottom", block)
+        self.assertNotIn("callers-first", block)
+
+    def test_unknown_order_raises_key_error(self) -> None:
+        from topdown.shell.managed_docs import build_agents_managed_block
+
+        with self.assertRaises(KeyError):
+            build_agents_managed_block(
+                languages=("swift",), packs=("core/base.md",), verify_commands=(), order="sideways"
+            )
+
+    def test_no_stale_numbers(self) -> None:
+        from topdown.shell.managed_docs import build_agents_managed_block, build_cursor_rule_mdc
+
+        block = build_agents_managed_block(
+            languages=("swift",), packs=("core/base.md",), verify_commands=()
+        )
+        mdc = build_cursor_rule_mdc(("core/base.md",))
+        for text in (block, mdc):
+            self.assertNotIn("max nesting 2", text)
+            self.assertNotIn("<= 80 lines/fn", text)
+            self.assertIn("warn 3, block 4", text)
+            self.assertIn("60 code lines target, 80 cap", text)
+
+    def test_no_opt_out_advice(self) -> None:
+        from topdown.shell.managed_docs import build_agents_managed_block, build_cursor_rule_mdc
+
+        block = build_agents_managed_block(
+            languages=("swift",), packs=("core/base.md",), verify_commands=()
+        )
+        skill_text = (ROOT_DIR / "skills" / "topdown" / "SKILL.md").read_text(encoding="utf-8")
+        texts = {
+            "managed block": block,
+            "cursor rule": build_cursor_rule_mdc(("core/base.md",)),
+            "SKILL.md": skill_text,
+        }
+        for name, text in texts.items():
+            for phrase in ("topdown-ignore(", "disable the rule", "config disable", "waive"):
+                self.assertNotIn(phrase, text, f"{name} must not contain {phrase!r}")
+
+    def test_cursor_rule_states_rulings_and_order_pointer(self) -> None:
+        from topdown.shell.managed_docs import TASTE_RULINGS, build_cursor_rule_mdc
+
+        mdc_lines = build_cursor_rule_mdc(("core/base.md",)).splitlines()
+        for ruling in TASTE_RULINGS:
+            self.assertIn(ruling, mdc_lines)
+        self.assertIn("`order`", "\n".join(mdc_lines))
+        self.assertIn("topdown.toml", "\n".join(mdc_lines))
+
+    def test_skill_lists_rulings_and_order_key(self) -> None:
+        skill_text = (ROOT_DIR / "skills" / "topdown" / "SKILL.md").read_text(encoding="utf-8")
+        for key in (
+            "guard-clause",
+            "single-char",
+            "nested-ternary",
+            "recursion",
+            "complex-comprehension",
+            "single-use-tiny",
+            "vague-name",
+        ):
+            self.assertIn(key, skill_text)
+        self.assertIn("`order`", skill_text)
+        self.assertNotIn("config disable", skill_text)
+        order_lines = [line for line in skill_text.splitlines() if "Order direction" in line]
+        self.assertEqual(len(order_lines), 1)
+        self.assertFalse(order_lines[0].startswith(" "), "order is a block rule, not a warn bullet")
+
+
 if __name__ == "__main__":
     unittest.main()
