@@ -27,7 +27,10 @@ TABLE_HEADER = re.compile(r"^\s*\[")
 THRESHOLDS_KEY = re.compile(r"^\s*thresholds\s*[.=]")
 EXISTS_STATUS = "exists (kept; pass --force to overwrite)"
 WRITTEN_STATUSES = frozenset({"created", "overwritten"})
-NOT_APPLIED_LINE = "topdown.toml exists; proposals NOT applied (edit it manually or rerun --force)"
+NOT_APPLIED_LINE = (
+    "topdown.toml exists; proposals NOT applied "
+    "(a human can edit topdown.toml or rerun with --force)"
+)
 SVELTE_SCRIPT_NOTE = (
     "Svelte script-only analysis inspects <script> and <script module> blocks "
     "(markup/CSS/runes are excluded)."
@@ -189,15 +192,17 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         "or let `topdown init --write-agents` manage the block.",
         "Run `topdown setup` to wire the PostToolUse hook (`topdown hook`) and the bundled "
         "skills (topdown, topdown-review, topdown-refactor) into your agent harness.",
-        "Tune rules with `topdown config show` or `topdown config set <key> <value>` "
+        "A human changes rule levels with `topdown config set <key> <value>`; "
+        "`topdown config show` lists them. Hooks apply a change after `topdown trust` or a push "
         "(all rules are ON by default).",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
     ]
     if not has_boundaries:
         steps.insert(
             3,
-            "Set pure_dirs/shell_dirs in topdown.toml (or `topdown config set pure_dirs a,b`) "
-            "to enforce CANON-02 boundaries.",
+            "A human sets pure_dirs/shell_dirs in topdown.toml (or `topdown config set pure_dirs "
+            "a,b`) to enforce CANON-02 boundaries; hooks apply them after `topdown trust` "
+            "or a push.",
         )
     if "svelte" in scan.frameworks:
         steps.append(SVELTE_SCRIPT_NOTE)

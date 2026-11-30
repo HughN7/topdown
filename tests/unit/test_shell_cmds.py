@@ -261,6 +261,9 @@ class InitTests(unittest.TestCase):
             steps = " ".join(json.loads(out)["next_steps"])
             for needle in ("topdown setup", "topdown hook", "topdown config"):
                 self.assertIn(needle, steps)
+            self.assertIn("A human changes rule levels with `topdown config set", steps)
+            self.assertNotIn("Tune rules", steps)
+            self.assertIn("A human sets pure_dirs/shell_dirs", steps)
             for banned in ("run_hook.py", "enforcement/", "engine.cli"):
                 self.assertNotIn(banned, steps)
             for skill in ("topdown-review", "topdown-refactor"):
