@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -14,12 +15,24 @@ from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
 from topdown.core.specs import is_svelte_path, spec_for_path
+from topdown.core.trust_point import config_tree_hash
+from topdown.shell.base_config import base_config_for
 from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, utc_timestamp
-from topdown.shell.git import changed_since_base, git_root_of, memoized_git_roots
+from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized_git_roots
 from topdown.shell.hook_basis import base_ref_for
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.runner import find_config_path
+from topdown.shell.stop_report import (
+    CONFIG_UNTRUSTED,
+    StopState,
+    bypass_lines,
+    current_state,
+    pending_lines,
+    read_state,
+    write_state,
+)
+from topdown.shell.trust import TRUST_DIR, TRUST_NAME, config_tree_files, root_trust
 from topdown.shell.workspace_config import read_config_file
 
 HEADER = "Topdown end-of-turn check:"
@@ -32,6 +45,11 @@ LOOP_GUARD = (
     "Topdown: {count} block finding(s) remain after the agent was asked to fix them;"
     " the turn ended anyway."
 )
+LOOP_GUARD_ERROR = (
+    "Topdown: the stop check could not run after the agent was asked to fix findings"
+    " ({error}); the turn ended anyway."
+)
+SYNTAX_GUARD = "  an edited file no longer parses (a syntax error was introduced)."
 EXIT_OK, EXIT_BLOCK = 0, 2
 _EMPTY = HookVerdict((), (), ())
 
@@ -42,6 +60,15 @@ class _Judged(NamedTuple):
     verdict: HookVerdict
     trade: str
     files: int
+    pending: tuple[tuple[str, int, str], ...] = ()
+
+
+class _Report(NamedTuple):
+    """The human-facing bypass lines of one stop and the state to remember when it exits 0."""
+
+    root: Path
+    state: StopState
+    lines: tuple[str, ...]
 
 
 # [L0] Run The Stop Check: Exit 2 (Report On Stderr) Blocks The Stop, 0 Lets The Agent Finish
@@ -51,20 +78,24 @@ def run_stop_check(raw_input: str) -> int:
     report_only = payload.get("stop_hook_active") is True
     try:
         with memoized_git_roots():
-            return _check(payload, report_only=report_only)
+            code, report = _check(payload, report_only=report_only)
+        if code == EXIT_OK and report is not None:  # Why: a blocked stop reports its moves again.
+            write_state(report.root, report.state)
+        return code
     except Exception as exc:  # Why: our own bug must never block the agent from finishing.
         return _say([f"Topdown stop check crashed: {type(exc).__name__}: {exc}"])
 
 
 # [L1] Judge Changed Files Against The Base Under The Stricter Config, And Report
-def _check(payload: dict[str, object], *, report_only: bool) -> int:
+def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Report | None]:
     start = monotonic()
     raw_cwd = payload.get("cwd")
     cwd = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
     config_path = find_config_path(cwd)
     git_top = git_root_of(cwd)
     if git_top is None:
-        return _quiet("not a git repository") if config_path is not None else EXIT_OK
+        quiet = _say(skip_lines("not a git repository", report_only=False))
+        return (quiet if config_path is not None else EXIT_OK), None
     root = (
         git_top.resolve()
     )  # Why: judge from the git root, like the edit hook (every governed file).
@@ -73,7 +104,8 @@ def _check(payload: dict[str, object], *, report_only: bool) -> int:
     base = base_ref_for(root)
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
-        return _quiet(change_error)
+        return _say(skip_lines(change_error, report_only=report_only)), None
+    report = _report_for(root, base, config)
     sources = frozenset(
         path
         for path in changed
@@ -81,29 +113,49 @@ def _check(payload: dict[str, object], *, report_only: bool) -> int:
     )
     if not sources:
         notes = _log(config, log_root, _EMPTY, files=0, start=start)
-        return _emit(_Judged(_EMPTY, "", 0), notes, tuple(config_errors(root)), report_only)
+        judged = _Judged(_EMPTY, "", 0)
+        errors = tuple(config_errors(root))
+        return _emit(judged, notes, errors, report, report_only=report_only), report
     from topdown.shell import stop_judge  # Why: the clean-tree fast path never loads the judge.
 
     with stop_judge.batched_base_blobs(root, base, sources):
         judgement, reason = stop_judge.judge_changed(root, base, sources, start=start)
     if judgement is None:
-        return _quiet(reason)
-    judged = _Judged(judgement.verdict, judgement.trade, judgement.files)
+        return _say(skip_lines(reason, report_only=report_only)), None
+    judged = _Judged(judgement.verdict, judgement.trade, judgement.files, judgement.pending)
     notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
-    return _emit(judged, (*notes, *judgement.notices), judgement.config_errors, report_only)
+    extra = (*notes, *judgement.notices)
+    errors = judgement.config_errors
+    return _emit(judged, extra, errors, report, report_only=report_only), report
+
+
+# [L2] The Bypass Lines Of This Stop (Base Notice Once Per Change, Untrusted Config, Moves, Env)
+def _report_for(root: Path, base: BaseRef, config: TopdownConfig) -> _Report:
+    record = root_trust(root)
+    state = current_state(base, record, (root / TRUST_DIR / TRUST_NAME).exists())
+    previous = read_state(root)
+    lines = [base.notice] if base.notice and previous != state else []
+    if record is not None and base_config_for(root, base, config).origin == "trust":
+        if config_tree_hash(config_tree_files(root)) != record.config_hash:
+            lines.append(CONFIG_UNTRUSTED)
+    lines.extend(bypass_lines(previous, state, os.environ))
+    return _Report(root, state, tuple(lines))
 
 
 # [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
 def _emit(
     judged: _Judged,
     extra: Sequence[str],
-    config_errors: Sequence[str] = (),
-    report_only: bool = False,
+    config_errors: Sequence[str],
+    report: _Report,
+    *,
+    report_only: bool,
 ) -> int:
     verdict = judged.verdict
     warns = per_rule_lines(verdict.context)[:MAX_WARN_LINES]  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
-    tail = [*warns, *trade, *verdict.notices, *extra]
+    pending = pending_lines(judged.pending)
+    tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
     if verdict.blocking or verdict.syntax_blocked or config_errors:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
@@ -119,6 +171,7 @@ def _guard_lines(judged: _Judged, config_errors: Sequence[str], tail: Sequence[s
     verdict = judged.verdict
     count = len(verdict.blocking) + len(config_errors) + (1 if verdict.syntax_blocked else 0)
     shown = [error.rstrip() for error in config_errors][:MAX_GUARD_LINES]
+    shown += [SYNTAX_GUARD] if verdict.syntax_blocked else []
     shown += per_rule_lines(verdict.blocking)[: MAX_GUARD_LINES - len(shown)]
     return [LOOP_GUARD.format(count=count), *shown, *tail]
 
@@ -159,9 +212,12 @@ def _payload(raw_input: str) -> dict[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
-# [L2] A Check That Could Not Run Never Blocks The Agent From Finishing; Say Why Once
-def _quiet(reason: str | None) -> int:
-    return _say([f"Topdown stop check skipped: {(reason or 'scan failed').rstrip('.')}."])
+# [L3] Why A Check Could Not Run (Loud After A First Block That Was Ignored); It Never Blocks
+def skip_lines(reason: str | None, *, report_only: bool) -> list[str]:
+    text = (reason or "scan failed").rstrip(".")
+    if report_only:
+        return [LOOP_GUARD_ERROR.format(error=text)]
+    return [f"Topdown stop check skipped: {text}."]
 
 
 # [L3] Non-Blocking Info For The User: Stop-Hook stdout JSON `systemMessage` (Exit 0)

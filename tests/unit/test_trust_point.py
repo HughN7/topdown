@@ -14,9 +14,6 @@ from tests.unit._oracle import run_cli
 from topdown.core.trust_point import TrustRecord, config_tree_hash, parse_trust, render_trust
 from topdown.shell.trust import (
     TRUST_DIR,
-    TRUST_NAME,
-    find_trust_file,
-    read_trust,
     root_trust,
     write_trust,
 )
@@ -88,7 +85,7 @@ class TrustFileTests(GitRepoCase):
         write_trust(self.root)
         self.write("topdown.toml", "require_tier_tags = true\n")
         write_trust(self.root)
-        record = read_trust(self.root)
+        record = root_trust(self.root)
         assert record is not None
         self.assertIn(("topdown.toml", "require_tier_tags = true\n"), record.configs)
 
@@ -113,20 +110,13 @@ class TrustFileTests(GitRepoCase):
         assert record is not None
         self.assertEqual(record.commit, "")
 
-    def test_find_from_nested_dir(self) -> None:
-        self._committed_repo()
-        write_trust(self.root)
-        deep = self.root / "src" / "deep"
-        deep.mkdir(parents=True)
-        self.assertEqual(find_trust_file(deep), self.root / TRUST_DIR / TRUST_NAME)
-
     def test_root_trust_reads_the_root_file_only(self) -> None:
         self._committed_repo()
         self.assertIsNone(root_trust(self.root))
         write_trust(self.root)
         record = root_trust(self.root / "deep" / "gone.py")
         assert record is not None
-        self.assertEqual(record.commit, read_trust(self.root).commit)
+        self.assertEqual(record.commit, root_trust(self.root).commit)
         self.assertIsNone(root_trust(self.tmp))
 
     def test_outside_git_refuses(self) -> None:

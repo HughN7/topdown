@@ -1,7 +1,7 @@
 """Trust point file `.topdown/trust.toml` (shell: git and filesystem I/O around the core record).
 
 The file names the commit a human approved and holds a copy of every topdown.toml as it was then.
-`topdown trust` writes it; hooks read it through `read_trust`.
+`topdown trust` writes it; hooks read it through `root_trust`.
 """
 
 from __future__ import annotations
@@ -127,31 +127,6 @@ def _config_paths(root: Path) -> list[str]:
         if CONFIG_FILENAME in file_names:
             found.append((Path(folder).relative_to(root) / CONFIG_FILENAME).as_posix())
     return found
-
-
-# [L0] The Trust Record In Force For START (None When There Is No Trust File Or It Does Not Parse)
-def read_trust(start: Path) -> TrustRecord | None:
-    trust_file = find_trust_file(start)
-    text = None if trust_file is None else _read_text(trust_file)
-    return None if text is None else parse_trust(text)
-
-
-# [L1] The Nearest `.topdown/trust.toml` At Or Above START, Never Above The Git Top-Level
-def find_trust_file(start: Path) -> Path | None:
-    probe = start if start.is_dir() else start.parent
-    git_top = git_root_of(probe)
-    if git_top is None:
-        return None
-    current = probe.resolve()
-    if git_top not in (current, *current.parents):
-        return None
-    for folder in (current, *current.parents):
-        candidate = folder / TRUST_DIR / TRUST_NAME
-        if candidate.is_file():
-            return candidate
-        if folder == git_top:
-            break
-    return None
 
 
 # [L3] A File's Text (Undecodable Bytes Replaced); None When It Cannot Be Read (Or Was Deleted)
