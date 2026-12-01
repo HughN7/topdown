@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "canon03-rust-callback-params-quiet",
+      "description": "CANON-03/escape-bag (T3c): a dyn Any inside a Fn/FnMut parameter list (GPUI listener shape, stored or direct) is not an escape bag.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/listener.rs": "use std::any::Any;\n\npub struct Listener {\n    pub handler: Box<dyn Fn(&dyn Any, &mut Window)>,\n}\n\npub fn subscribe(cb: impl FnMut(&dyn Any, &mut Window)) {}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "canon03-rust-direct-dyn-any-still-flags",
+      "description": "CANON-03/escape-bag (T3c): a Box<dyn Any> free-function parameter next to a callback parameter still flags; only the callback's parameter list is exempt.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/listener.rs": "use std::any::Any;\n\npub struct Listener {\n    pub handler: Box<dyn Fn(&dyn Any, &mut Window)>,\n}\n\npub fn subscribe(cb: impl FnMut(&dyn Any, &mut Window)) {}\n\npub fn stash(payload: Box<dyn Any>) {}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "src/listener.rs",
+              "line": 9,
+              "rule": "CANON-03",
+              "category": "escape-bag"
+            }
+          ],
+          "rules_exact": [
+            "CANON-03/escape-bag"
+          ],
+          "violation_count": 1
+        }
+      ]
+    }
+  ]
+}
