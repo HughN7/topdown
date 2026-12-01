@@ -25,20 +25,6 @@ from topdown.core.rules.canon01_size import body_code_lines
 ACCESSOR_MAX_CODE_LINES = 3
 
 
-# [L0] Keys Of Members Exempt From Their Own Tier Tag: UI Elements, Accessors, Requirement Members
-def tier_exempt_keys(
-    block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
-) -> frozenset[FnKey]:
-    accessors = accessor_keys(block, members, edges)
-    required = requirement_member_keys(block, members, edges)
-    exempt: set[FnKey] = set()
-    for entry in members:
-        key = (entry.name, entry.start_line)
-        if is_ui_element_member(block, entry) or key in accessors or key in required:
-            exempt.add(key)
-    return frozenset(exempt)
-
-
 # [L1] Keys Of UI Element Members (Left Out Of The Tier Graph)
 def ui_element_keys(block: ParsedBlock, members: Sequence[FunctionEntry]) -> frozenset[FnKey]:
     return frozenset(

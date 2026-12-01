@@ -24,7 +24,7 @@ from topdown.core.roles.members import (
 )
 from topdown.core.rules import llm01_fragments
 from topdown.core.rules.canon01_size import body_code_lines
-from topdown.core.rules.member_exemptions import is_short_getter, tier_exempt_keys
+from topdown.core.rules.member_exemptions import is_short_getter
 
 DEFAULT = "default"  # check_source(source, path): the default config, tier tags off
 RULES_ONLY = "none"  # check_source(source, path, None), the config some original helpers passed
@@ -140,11 +140,15 @@ def _code_lines(row: Row) -> int:
     return body_code_lines(block, members[row.member])
 
 
-# [L0] Whether Some Tier-Tag Exempt Key Names The Member
+# [L0] Whether The Named Member Is Exempt: Tier Tags On, And No Missing-Tag Finding For It
 def _tier_exempt(row: Row) -> bool:
-    block = parse(row.source, row.path).blocks[0]
-    keys = tier_exempt_keys(block, block.member_functions, {})
-    return any(key[0] == row.member for key in keys)
+    _, members = _member_functions(row)
+    line = members[row.member].start_line
+    found = check_source(row.source, row.path, TIER_TAGS_ON)
+    return not any(
+        v.category == "tier-tag" and v.line == line and "is missing a tier signpost" in v.message
+        for v in found
+    )
 
 
 # [L0] Whether The Named Member Is A SwiftUI-Style Or Framework UI Element

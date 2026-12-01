@@ -123,6 +123,16 @@ RUST_GPUI_RENDER = (
     " -> impl IntoElement {\n"
     "        div()\n    }\n}\n"
 )
+# render calls a tagged helper, so the tier check runs; only render's UI exemption hides it
+RUST_RENDER_CALLS_HELPER = (
+    "struct V { items: Vec<u32> }\nimpl V {\n"
+    "    fn render(&self) -> impl IntoElement {\n"
+    "        div().child(self.label())\n    }\n\n"
+    "    // [L3] Label\n"
+    "    fn label(&self) -> String {\n"
+    "        let count = self.items.len();\n        let text = count.to_string();\n"
+    "        let padded = text.repeat(2);\n        padded\n    }\n}\n"
+)
 RUST_STAGE_CHAIN = (
     "struct Pipeline { stage: u32 }\n"
     "\n"
@@ -421,7 +431,7 @@ ROWS: tuple[Row, ...] = (
     Row(
         "rust-gpui-render-is-tier-exempt",
         "src/v.rs",
-        RUST_GPUI_RENDER,
+        RUST_RENDER_CALLS_HELPER,
         "tier-exempt",
         True,
         member="render",
