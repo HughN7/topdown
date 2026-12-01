@@ -11,6 +11,7 @@ from tests.unit._oracle import parse
 from topdown.core.ir.unit_symbols import UnitSpan
 from topdown.core.models import Violation
 from topdown.core.report import diff_findings
+from topdown.core.report.diff_findings import INHERITED_SUFFIX
 
 FRAGMENT_TEXT = "'_g' is 3 lines with one caller ('f') -> inline it."
 
@@ -260,7 +261,9 @@ class SplitInheritanceTests(unittest.TestCase):
         )
         self.assertEqual(result[0].level, "block")
         self.assertTrue(
-            result[0].message.endswith("to resolve CANON-01/fn-lines; the cut must pay for itself)")
+            result[0].message.endswith(
+                INHERITED_SUFFIX.format(callers="'f'", key="CANON-01/fn-lines")
+            )
         )
 
     def test_no_callers_keeps_warn(self) -> None:

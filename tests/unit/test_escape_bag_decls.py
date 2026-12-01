@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import unittest
 
+from topdown.core.lang_adapters import adapter_for
+from topdown.core.rules.canon03_escape_decls import COMPUTED_MESSAGE
+
 from ._oracle import check_source
 
 
@@ -145,8 +148,12 @@ class FieldEscapeTests(unittest.TestCase):
         source = "struct S {\n    var info: [String: Any] { [:] }\n}\n"
         found = bags(source, "Sources/App/S.swift")
         self.assertEqual([(line, level) for line, level, _ in found], [(2, "block")])
-        self.assertIn("in the computed property 'info'", found[0][2])
-        self.assertNotIn("stored field", found[0][2])
+        self.assertEqual(
+            found[0][2],
+            COMPUTED_MESSAGE.format(
+                snippet="[String: Any]", name="info", advice=adapter_for("swift").escape_bag_remedy
+            ),
+        )
 
     # [L0] A Foundation-style [AnyHashable: Any] property is a review candidate
     def test_any_hashable_map_warns(self) -> None:

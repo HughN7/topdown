@@ -34,7 +34,7 @@ class ResolveSinceTests(GitRepoCase):
         resolved = audit_git.resolve_since(self.root, "HEAD")
         self.assertEqual(
             resolved,
-            audit_git.ResolvedSince(None, "nothing to audit: repository has no commits"),
+            audit_git.ResolvedSince(None, audit_git.NO_COMMITS_ERROR),
         )
 
     def test_option_like_since_is_rejected_before_git_sees_it(self) -> None:

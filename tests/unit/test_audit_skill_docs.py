@@ -8,7 +8,7 @@ from pathlib import Path
 
 from topdown.shell.init_scan import RepoScan
 from topdown.shell.init_toml import build_next_steps
-from topdown.shell.managed_docs import build_agents_managed_block
+from topdown.shell.managed_docs import HUMAN_AUDIT_LINE, build_agents_managed_block
 from topdown.shell.setup_prompts import SKILLS_PROMPT
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -94,7 +94,7 @@ class TestManagedBlockAuditLine(unittest.TestCase):
         block = build_agents_managed_block(
             languages=("python",), packs=("core/base.md",), verify_commands=()
         )
-        self.assertIn("limits and gaming routes are judged by the human audit", block)
+        self.assertIn(HUMAN_AUDIT_LINE, block)
         self.assertIn("`/topdown-audit`", block)
         self.assertLessEqual(len(block.splitlines()), 30)
 

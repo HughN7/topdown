@@ -272,19 +272,19 @@ class TestUniversalEngine(unittest.TestCase):
 
     def test_coverage_summary_text_helper(self) -> None:
         from topdown.core.report.coverage import CoverageStats, format_coverage_summary
+        from topdown.core.specs import SVELTE_PARTIAL_SCOPE
 
         self.assertIn(
             "1 "
             "checked "
             "(1 "
             "partial: "
-            "svelte-script-only: "
-            "markup/CSS/runes not analyzed), 2 excluded, 1 unsupported (.md), 3 violations",
+            f"{SVELTE_PARTIAL_SCOPE}), 2 excluded, 1 unsupported (.md), 3 violations",
             format_coverage_summary(
                 CoverageStats(
                     files_checked=1,
                     files_partial=1,
-                    partial_scopes=("svelte-script-only: markup/CSS/runes not analyzed",),
+                    partial_scopes=(SVELTE_PARTIAL_SCOPE,),
                     files_excluded=2,
                     files_unsupported=1,
                     unsupported_extensions=(".md",),
@@ -358,7 +358,7 @@ class TestUniversalEngine(unittest.TestCase):
             emit_violations(sample_viols, coverage, as_json=False)
         text_out = stdout_buf.getvalue()
         self.assertIn("app.py:1: [CANON-01] msg", text_out)
-        self.assertIn("app.py:2: [CANON-03/tuple-width] tuple", text_out)
+        self.assertIn(f"app.py:2: [CANON-03/tuple-width] {tuple_v.message}", text_out)
 
         json_buf = io.StringIO()
         with mock.patch.object(sys, "stdout", json_buf):
@@ -372,7 +372,7 @@ class TestUniversalEngine(unittest.TestCase):
         receipt_text = format_verification_receipt(
             ReceiptStats(1, 0, False, 0, coverage), [tuple_v]
         )
-        self.assertIn("- block app.py:2: [CANON-03/tuple-width] tuple", receipt_text)
+        self.assertIn(f"- block app.py:2: [CANON-03/tuple-width] {tuple_v.message}", receipt_text)
 
     def test_load_boundary_config_boundaries_table_and_bad_bool(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

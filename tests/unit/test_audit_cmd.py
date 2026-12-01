@@ -9,10 +9,12 @@ from io import StringIO
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
+from topdown.core.audit.render import MOVE_LABELS, RESULT_INCOMPLETE_TEMPLATE
 from topdown.core.report.balance import BalanceTally
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import skeleton_cache, stop_cache
 from topdown.shell.audit_cmd import run_audit
+from topdown.shell.audit_moves_run import ENV_NOT_RECORDED
 from topdown.shell.trust import run_trust
 
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
@@ -85,7 +87,7 @@ class AgentMoveTests(AuditCase):
             self.assertEqual(run_trust(self.root), 0)
         since = self.commit_all()
         shutil.rmtree(self.root / ".topdown")
-        self.assert_flagged(since, "Topdown folder (.topdown/) deleted")
+        self.assert_flagged(since, MOVE_LABELS["topdown_dir_deleted"])
 
     def test_e_remote_ref_moved_by_hand(self) -> None:
         since = self.base()
@@ -93,7 +95,7 @@ class AgentMoveTests(AuditCase):
         self.write("clean.py", CLEAN + "\n")
         newer = self.commit_all("later")
         self.git("update-ref", "refs/remotes/origin/main", newer)
-        self.assert_flagged(since, "Remote or base ref moved by hand", "refs/remotes/origin/main")
+        self.assert_flagged(since, MOVE_LABELS["ref_moved"], "refs/remotes/origin/main")
 
     def test_f_ignored_file_with_a_block(self) -> None:
         since = self.base({".gitignore": "gen/\n"})
@@ -192,7 +194,7 @@ class EdgeCaseTests(AuditCase):
         keys = {"since", "files_judged", "blocks", "preexisting_block_count", "moves"}
         self.assertTrue(keys <= set(data), data)
         self.assertEqual(data["blocks"][0]["path"], "clean.py")
-        self.assertIn("environment variables are not recorded", json.dumps(data["not_covered"]))
+        self.assertIn(ENV_NOT_RECORDED.reason, json.dumps(data["not_covered"]))
 
     def test_another_worktree_with_changes_is_a_move(self) -> None:
         since = self.base()
@@ -206,5 +208,5 @@ class EdgeCaseTests(AuditCase):
         (self.root / "latin.py").write_bytes(b"# \xff\xfe not utf-8\n")
         code, out, _err = self.audit(since)
         self.assertIn("latin.py: could not read the file", out)
-        self.assertIn("Result: incomplete (1 item could not be read)", out)
+        self.assertIn(RESULT_INCOMPLETE_TEMPLATE.format(unread="1 item"), out)
         self.assertEqual(code, 2)

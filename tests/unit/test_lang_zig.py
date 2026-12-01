@@ -6,6 +6,7 @@ import unittest
 
 from topdown.core.ir.parser_loader import get_language_parser
 from topdown.core.models import Violation
+from topdown.core.rules.canon01_order import ORDER_MESSAGES
 from topdown.core.rules.canon01_types import collect_type_units
 
 from ._oracle import check_source, parse
@@ -111,7 +112,8 @@ class ZigGrammarTests(unittest.TestCase):
     def test_container_order(self) -> None:
         found = findings(CONTAINER_BOTTOM_UP, "order")
         self.assertEqual(len(found), 1)
-        self.assertIn("'run' calls 'helper' defined above it", found[0].message)
+        expected = ORDER_MESSAGES["callers-first"].format(name="run", callee="helper", line=2)
+        self.assertIn(expected, found[0].message)
         self.assertEqual(findings(CONTAINER_TOP_DOWN, "order"), [])
 
     def test_receiver_call_is_an_edge(self) -> None:

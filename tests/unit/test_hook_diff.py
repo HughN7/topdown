@@ -17,9 +17,10 @@ from tests.unit._oracle import parse
 from topdown.core.config import TopdownConfig
 from topdown.core.hook_config import HookConfig
 from topdown.core.models import ParsedFile, Violation
+from topdown.core.report.diff_findings import INHERITED_SUFFIX
 from topdown.shell.git import HeadBlob
 from topdown.shell.hook import run_hook_payload
-from topdown.shell.hook_diff import judge_edit
+from topdown.shell.hook_diff import NOT_GIT_NOTICE, judge_edit
 
 ORDER_BAD = (
     "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
@@ -216,7 +217,7 @@ class HookDiffTests(unittest.TestCase):
         target = self._write("a.py", ORDER_BAD)
         code, _, err = self._hook(target)
         self.assertEqual(code, 2)
-        self.assertIn("is not in a git repository; blocking on all findings", err)
+        self.assertIn(NOT_GIT_NOTICE.format(name=target.name), err)
         self._init_repo_with_commit()
         code, _, err = self._hook(target)
         self.assertEqual(code, 2)
@@ -270,7 +271,7 @@ class HookDiffTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("LLM-01/single-use-tiny", context)
-        self.assertNotIn("split off", context)
+        self.assertNotIn(INHERITED_SUFFIX.partition("{callers}")[0], context)
 
 
 if __name__ == "__main__":

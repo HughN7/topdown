@@ -5,6 +5,12 @@ from __future__ import annotations
 import unittest
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.config_order import (
+    OVERRIDE_ERROR,
+    THRESHOLDS_ERROR,
+    VALUE_ERROR,
+    WORKSPACE_ERROR,
+)
 from topdown.shell.config_cmd import config_payload, format_config_text
 
 
@@ -22,7 +28,7 @@ class OrderConfigTests(unittest.TestCase):
         self.assertIsNone(error)
 
     def test_invalid_value_is_an_error(self) -> None:
-        expected = 'Invalid topdown.toml: order must be "callers-first" or "callees-first".'
+        expected = f"Invalid topdown.toml: {VALUE_ERROR}"
         for text in ('order = "bottom-up"\n', "order = 1\n"):
             with self.subTest(text=text):
                 _config, error = load_config_from_toml(text, "/r")
@@ -30,24 +36,14 @@ class OrderConfigTests(unittest.TestCase):
 
     def test_rejected_inside_workspace(self) -> None:
         _config, error = load_config_from_toml('[workspace]\norder = "callees-first"\n', "/r")
-        self.assertEqual(
-            error,
-            "Invalid topdown.toml: order cannot be set in [workspace]; "
-            "each project sets it once in its own topdown.toml.",
-        )
+        self.assertEqual(error, f"Invalid topdown.toml: {WORKSPACE_ERROR}")
 
     def test_rejected_inside_thresholds(self) -> None:
         _config, error = load_config_from_toml('[thresholds]\norder = "callees-first"\n', "/r")
-        self.assertEqual(
-            error,
-            "Invalid topdown.toml: order is a top-level key; it cannot be set in [thresholds].",
-        )
+        self.assertEqual(error, f"Invalid topdown.toml: {THRESHOLDS_ERROR}")
 
     def test_rejected_in_overrides(self) -> None:
-        expected = (
-            "Invalid topdown.toml: [[overrides]] entry 1: order is set once per project "
-            "in its own topdown.toml, not per path."
-        )
+        expected = f"Invalid topdown.toml: [[overrides]] entry 1: {OVERRIDE_ERROR}"
         for text in (
             '[[overrides]]\npaths = ["src/**"]\norder = "callees-first"\n',
             '[[overrides]]\npaths = ["src/**"]\n[overrides.thresholds]\norder = "callees-first"\n',

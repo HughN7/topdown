@@ -12,6 +12,7 @@ from pathlib import Path
 
 from topdown.core.models import Violation
 from topdown.core.report import baseline
+from topdown.shell.init_cmd import CI_RATCHET_NOTE
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 ORDER_ONE = "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
@@ -83,7 +84,9 @@ class PayloadAndFilterTests(unittest.TestCase):
         assert isinstance(entries, list)
         self.assertEqual([e["path"] for e in entries], ["pkg/a.py", "pkg/b.py"])
         self.assertEqual([e["count"] for e in entries], [2, 1])
-        self.assertNotIn("line 3", json.dumps(payload))
+        self.assertEqual(
+            entries[0]["message"], baseline.normalize_baseline_message(ORDER.format(n=3))
+        )
 
     def test_shifted_line_numbers_stay_suppressed(self) -> None:
         recorded = baseline.build_baseline_payload([order_violation(10, 3)])
@@ -435,8 +438,4 @@ class InitBaselineTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertTrue((root / ".topdown-baseline.json").is_file())
             self.assertIn("CI: topdown check --baseline .topdown-baseline.json .", proc.stderr)
-            self.assertIn(
-                "Violations an agent commits become legacy for the hook; "
-                "the CI ratchet is what catches them.",
-                proc.stderr,
-            )
+            self.assertIn(CI_RATCHET_NOTE, proc.stderr)

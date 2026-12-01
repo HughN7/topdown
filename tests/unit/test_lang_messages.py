@@ -35,8 +35,8 @@ class TestRemedies(unittest.TestCase):
         messages = _messages(SWIFT_ARITY, "a.swift", ARITY)
         self.assertTrue(messages)
         for message in messages:
-            self.assertIn("group extras into a struct", message)
-            self.assertNotIn("options object", message)
+            self.assertIn(ADAPTERS["swift"].arity_remedy, message)
+            self.assertNotIn(ADAPTERS["typescript"].arity_remedy, message)
             self.assertNotIn("topdown-ignore", message)
 
     def test_rust_arity_says_builder(self) -> None:
@@ -56,8 +56,8 @@ class TestRemedies(unittest.TestCase):
         messages = _messages(RUST_ESCAPE, "a.rs", ESCAPE_BAG)
         self.assertTrue(messages)
         for message in messages:
-            self.assertIn("struct or enum", message)
-            self.assertNotIn("TypedDict", message)
+            self.assertIn(ADAPTERS["rust"].escape_bag_remedy, message)
+            self.assertNotIn(ADAPTERS["python"].escape_bag_remedy, message)
             self.assertNotIn("topdown-ignore", message)
 
     def test_swift_escape_bag(self) -> None:
