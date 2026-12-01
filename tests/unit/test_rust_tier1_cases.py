@@ -1,841 +1,43 @@
-"""Tier-1 Rust oracle cases (ported from the legacy `enforcement/check_rust.py` suite).
+"""Rust directive-parse shape checks that conformance cannot express.
 
-The legacy script ran CANON-01/03/05/08 and LLM-02/05/07 only, so LLM-03/06/08 are switched off
-here to keep each case about the rule it was written for; those rules have their own parity
-tests. Tier-tag signposts are not required (the legacy script never required them).
+Engine-level Rust cases (findings per snippet, CLI exit codes and text output) live in
+tests/conformance/cases/rust.json (the rs-w9-* cases). What remains here inspects the parse tree
+(`block.directives[...]`) and the Violation API, which the JSON/CLI contract does not expose.
+Conformance steps check violations by presence, so the exact counts and clean negatives that the
+JSON cannot assert also live here, under the same rule config the conformance cases use.
 """
 
 from __future__ import annotations
 
-import json
-import tempfile
-import types
 import unittest
 from functools import partial
-from pathlib import Path
 
 from topdown.core.models import Violation, format_rule_label
 
-from ._oracle import ROOT_DIR, check_source, parse, run_cli
+from ._oracle import check_source, parse
 
 RUST_TOML = (
     "[thresholds]\nrequire_tier_tags = false\n"
     "[rules]\n"
     '"LLM-03" = false\n"LLM-06" = false\n"LLM-08" = false\n"CANON-03/arity" = false\n'
 )
-check_rust = types.SimpleNamespace(
-    check_source=partial(check_source, toml_text=RUST_TOML), Violation=Violation
-)
+check_rust_source = partial(check_source, toml_text=RUST_TOML)
 
 
-class TestCheckRust(unittest.TestCase):
-    def test_clean_topdown_rust_passes(self) -> None:
-        source = (
-            "pub fn process_payout(amount_cents: i64) -> Result<String, &'static str> {\n"
-            "    if amount_cents <= 0 {\n"
-            '        return Err("non-positive amount");\n'
-            "    }\n"
-            "    let fee_cents = compute_fee(amount_cents);\n"
-            "    Ok(format_usd(amount_cents - fee_cents))\n"
-            "}\n\n"
-            "pub fn compute_fee(amount_cents: i64) -> i64 {\n"
-            "    amount_cents / 50\n"
-            "}\n\n"
-            "pub fn format_usd(amount_cents: i64) -> String {\n"
-            '    format!("${:.2}", amount_cents as f64 / 100.0)\n'
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(source, "clean.rs"), [])
+def _canon01_at_line_one(source: str, filename: str) -> list[Violation]:
+    return [
+        finding
+        for finding in check_rust_source(source, filename)
+        if finding.rule == "CANON-01" and finding.line == 1
+    ]
 
-    def test_fn_over_80_lines_flags_canon01(self) -> None:
-        body = "\n".join(f"    total += {idx};" for idx in range(82))
-        source = f"pub fn long_fn(mut total: i64) -> i64 {{\n{body}\n    total\n}}\n"
-        violations = check_rust.check_source(source, "long.rs")
-        self.assertIn("CANON-01", [v.rule for v in violations])
 
-    def test_deep_nesting_and_nested_fn_flag_canon05(self) -> None:
-        deep = (
-            "fn deep(a: bool, b: bool, c: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        nested = (
-            "fn outer(count: i64) -> i64 {\n"
-            "    fn inner(step: i64) -> i64 {\n"
-            "        step + 1\n"
-            "    }\n"
-            "    inner(count)\n"
-            "}\n"
-        )
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(deep, "d.rs")])
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(nested, "n.rs")])
-
-    def test_unwrap_flags_and_option_unwrap_or_default_does_not(self) -> None:
-        source = (
-            "fn load_val(opt: Option<i64>) -> i64 {\n"
-            "    let first = opt.unwrap();\n"
-            "    let second = opt.unwrap_or_default();\n"
-            "    first + second\n"
-            "}\n"
-        )
-        violations = check_rust.check_source(source, "u.rs")
-        # An Option receiver is never a swallowed error, so only panic-unwrap remains.
-        self.assertEqual(
-            [(v.line, v.rule, v.category, v.confidence) for v in violations],
-            [(2, "LLM-02", "panic-unwrap", "structural")],
-        )
-        self.assertIn("?", violations[0].message)
-        self.assertIn("match", violations[0].message)
-        self.assertIn('.expect("invariant: ...")', violations[0].message)
-
-    def test_llm02_same_line_scoped_waiver_and_invariant_expect(self) -> None:
-        same_line = (
-            "fn combine(first: &str, second: Option<i64>) -> i64 {\n"
-            "    let sum = first.parse::<i64>().unwrap_or_default() + second.unwrap();\n"
-            "    sum\n"
-            "}\n"
-        )
-        same_line_viols = check_rust.check_source(same_line, "same_line.rs")
-        self.assertEqual(
-            [(v.line, v.rule, v.category) for v in same_line_viols],
-            [
-                (2, "LLM-02", "default-fallback"),
-                (2, "LLM-02", "panic-unwrap"),
-            ],
-        )
-
-        scoped_waiver = (
-            "fn load_items(first: &str, second: Option<i64>) -> i64 {\n"
-            " "
-            " "
-            " "
-            " "
-            "// "
-            'topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
-            "    let a = first.parse::<i64>().unwrap_or_default();\n"
-            "    let b = second.unwrap();\n"
-            "    a + b\n"
-            "}\n"
-        )
-        waived_viols = check_rust.check_source(scoped_waiver, "scoped.rs")
-        self.assertEqual(
-            [(v.line, v.rule, v.category, v.confidence) for v in waived_viols],
-            [(4, "LLM-02", "panic-unwrap", "structural")],
-        )
-
-        same_line_scoped = (
-            "fn combine_waived(first: &str, second: Option<i64>) -> i64 {\n"
-            " "
-            " "
-            " "
-            " "
-            "// "
-            'topdown-ignore(LLM-02/default-fallback, reason="deliberate empty Option contract")\n'
-            "    first.parse::<i64>().unwrap_or_default() + second.unwrap()\n"
-            "}\n"
-        )
-        same_line_waived_viols = check_rust.check_source(same_line_scoped, "same_line_scoped.rs")
-        self.assertEqual(
-            [(v.line, v.rule, v.category) for v in same_line_waived_viols],
-            [(3, "LLM-02", "panic-unwrap")],
-        )
-
-        compiled_regex = (
-            "fn compile_pattern(input: &str) -> bool {\n"
-            '    let re = Regex::new("^ok$").expect("invariant: valid static pattern");\n'
-            "    re.is_match(input)\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(compiled_regex, "regex_ok.rs"), [])
-
-    def test_cfg_test_module_is_exempt_from_unwrap(self) -> None:
-        source = (
-            "pub fn add(a: i64, b: i64) -> i64 {\n"
-            "    a + b\n"
-            "}\n\n"
-            "#[cfg(test)]\n"
-            "mod tests {\n"
-            "    #[test]\n"
-            "    fn works() {\n"
-            "        let val = Some(1).unwrap();\n"
-            "        assert_eq!(val, 1);\n"
-            "    }\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(source, "t.rs"), [])
-
-    def test_comments_and_strings_do_not_trigger_false_positives(self) -> None:
-        source = (
-            "pub fn describe() -> &'static str {\n"
-            "    // opt.unwrap() and opt.unwrap_or_default()\n"
-            '    let note = "fn fake() { x.unwrap(); }";\n'
-            "    note\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(source, "s.rs"), [])
-
-    def test_topdown_ignore_with_and_without_reason(self) -> None:
-        suppressed = (
-            '// topdown-ignore(LLM-02, reason="static regex verified by test")\n'
-            "fn load(opt: Option<i64>) -> i64 {\n"
-            "    opt.unwrap()\n"
-            "}\n"
-        )
-        missing_reason = (
-            "// topdown-ignore(LLM-02)\nfn load(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n"
-        )
-        self.assertEqual(check_rust.check_source(suppressed, "ig1.rs"), [])
-        self.assertIn(
-            "CANON-08", [v.rule for v in check_rust.check_source(missing_reason, "ig2.rs")]
-        )
-
-    def test_cli_missing_file_exits_2(self) -> None:
-        proc = run_cli(str(ROOT_DIR / "missing.rs"))
-        self.assertEqual(proc.returncode, 2)
-        self.assertTrue(proc.stderr.strip())
-
-    def test_multiline_fn_signature_and_depth2_else_handled(self) -> None:
-        multiline_deep = (
-            "pub fn wrapped(\n"
-            "    a: bool,\n"
-            "    b: bool,\n"
-            "    c: bool,\n"
-            ") -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        depth2_else = (
-            "pub fn flat(a: bool, b: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            return 1;\n"
-            "        } else {\n"
-            "            return 2;\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        self.assertIn(
-            "CANON-05", [v.rule for v in check_rust.check_source(multiline_deep, "ml.rs")]
-        )
-        # guard-clause flags the else after `return 1` by design; this case pins CANON-05 depth.
-        non_guard = [
-            v for v in check_rust.check_source(depth2_else, "ok.rs") if v.category != "guard-clause"
-        ]
-        self.assertEqual(non_guard, [])
-
-    def test_raw_strings_char_literals_and_single_line_cfg_test(self) -> None:
-        raw_and_char = (
-            "pub fn parse(opt: Option<i64>) -> i64 {\n"
-            "    let q = '\"';\n"
-            '    let path = r#"say "hi" ok"#;\n'
-            "    let _ = (q, path);\n"
-            "    opt.unwrap()\n"
-            "}\n"
-        )
-        single_line_cfg = (
-            "#[cfg(test)] mod tests;\npub fn prod(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n"
-        )
-        self.assertIn("LLM-02", [v.rule for v in check_rust.check_source(raw_and_char, "rc.rs")])
-        self.assertIn(
-            "LLM-02", [v.rule for v in check_rust.check_source(single_line_cfg, "cfg.rs")]
-        )
-
-    def test_bare_topdown_ignore_parens_in_reason_and_string_literal(self) -> None:
-        bare = "// topdown-ignore\npub fn ok() -> i64 { 1 }\n"
-        parens = (
-            '// topdown-ignore(LLM-02, reason="verified by f()")\n'
-            "pub fn load(opt: Option<i64>) -> i64 {\n"
-            "    opt.unwrap()\n"
-            "}\n"
-        )
-        in_str = 'pub fn msg() -> &\'static str {\n    "// topdown-ignore(LLM-02)"\n}\n'
-        self.assertIn("CANON-08", [v.rule for v in check_rust.check_source(bare, "b.rs")])
-        self.assertEqual(check_rust.check_source(parens, "p.rs"), [])
-        self.assertEqual(check_rust.check_source(in_str, "s.rs"), [])
-
-    def test_inline_cfg_test_inside_fn_flags_llm07_but_mod_tests_passes(self) -> None:
-        inline_cfg = (
-            "pub fn send_email(address: &str) -> String {\n"
-            "    #[cfg(test)]\n"
-            '    return "stub".to_string();\n'
-            "    address.to_string()\n"
-            "}\n"
-        )
-        self.assertIn(
-            "LLM-07", [v.rule for v in check_rust.check_source(inline_cfg, "src/mailer.rs")]
-        )
-        self.assertEqual(check_rust.check_source(inline_cfg, "tests/mailer_test.rs"), [])
-
-    def test_byte_raw_strings_nested_comments_and_let_else_handled(self) -> None:
-        clean = (
-            "pub fn parse(opt: Option<i64>, flag_a: bool, flag_b: bool) -> i64 {\n"
-            '    let bytes = br#"hello "world" {"#;\n'
-            "    /* outer /* inner */ fn fake() { opt.unwrap(); } */\n"
-            "    let brace = '\\x7b';\n"
-            "    let _ = (bytes, brace);\n"
-            "    if flag_a {\n"
-            "        if flag_b {\n"
-            "            let Some(val) = opt else { return 0; };\n"
-            "            return val;\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        let_if_deep = (
-            "pub fn pick(a: bool, b: bool, c: bool) -> i32 {\n"
-            "    let chosen = if a {\n"
-            "        if b {\n"
-            "            1\n"
-            "        } else {\n"
-            "            if c {\n"
-            "                2\n"
-            "            } else {\n"
-            "                3\n"
-            "            }\n"
-            "        }\n"
-            "    } else {\n"
-            "        4\n"
-            "    };\n"
-            "    chosen\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(clean, "ok.rs"), [])
-        self.assertIn("CANON-05", [v.rule for v in check_rust.check_source(let_if_deep, "deep.rs")])
-
-    def test_implicit_state_machine_flags_canon03_and_separate_structs_pass(self) -> None:
-        bad_struct = (
-            "pub struct SyncView {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n"
-        )
-        suppressed = (
-            '// topdown-ignore(CANON-03, reason="FFI struct layout")\n'
-            "#[derive(Debug, Clone)]\n"
-            "pub struct FfiState {\n"
-            "    pub is_pending: bool,\n"
-            "    pub is_failed: bool,\n"
-            "}\n"
-        )
-        separate_clean = (
-            "pub struct Account {\n"
-            "    pub is_active: bool,\n"
-            "    pub is_cleared: bool,\n"
-            "    pub is_loading: bool,\n"
-            "}\n"
-            "pub struct ErrorBanner {\n"
-            "    pub is_error: bool,\n"
-            "}\n"
-            "impl ErrorBanner {\n"
-            "    pub fn check_loading(&self, is_loading: bool) -> bool {\n"
-            "        is_loading\n"
-            "    }\n"
-            "    pub fn check_error(&self, is_error: bool) -> bool {\n"
-            "        is_error\n"
-            "    }\n"
-            "}\n"
-        )
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(bad_struct, "view.rs")])
-        self.assertEqual(check_rust.check_source(suppressed, "ffi.rs"), [])
-        self.assertEqual(check_rust.check_source(separate_clean, "clean.rs"), [])
-        branch_fn = (
-            "pub fn run_sync(cond: bool) -> bool {\n"
-            "    let is_loading = true;\n"
-            "    if cond {\n"
-            "        let is_error = true;\n"
-            "        return is_error;\n"
-            "    }\n"
-            "    is_loading\n"
-            "}\n"
-        )
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(branch_fn, "branch.rs")])
-
-    def test_stacked_topdown_ignore_above_tier_tag_and_attributes(self) -> None:
-        stacked_fn = (
-            '// topdown-ignore(LLM-02, reason="legacy [L1] entrypoint")\n'
-            "// [L0] Entrypoint\n"
-            "/** Rustdoc block */\n"
-            "#[inline]\n"
-            "pub fn load(opt: Option<i64>) -> i64 {\n"
-            "    opt.unwrap()\n"
-            "}\n"
-        )
-        no_adjacent_leak = (
-            "pub fn first() -> i64 { 1 } "
-            '// topdown-ignore(CANON-05, reason="only first for tests")\n'
-            "pub fn second(a: bool, b: bool, c: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(stacked_fn, "stacked.rs"), [])
-        self.assertIn(
-            "CANON-05", [v.rule for v in check_rust.check_source(no_adjacent_leak, "leak.rs")]
-        )
-
-    def test_same_line_close_and_open_fn_no_false_canon03_or_canon05(self) -> None:
-        shared_fns = (
-            "pub fn first() -> bool {\n"
-            "    let is_loading = true;\n"
-            "    is_loading\n"
-            "} pub fn second() -> bool {\n"
-            "    let is_error = false;\n"
-            "    is_error\n"
-            "}\n"
-        )
-        shared_cfg_test = (
-            "pub fn prod() -> bool {\n"
-            "    true\n"
-            "} #[cfg(test)] mod tests {\n"
-            "    #[test]\n"
-            "    fn works() {\n"
-            "        let val = Some(1).unwrap();\n"
-            "        assert_eq!(val, 1);\n"
-            "    }\n"
-            "}\n"
-        )
-        ignore_bleed_canon05 = (
-            '// topdown-ignore(CANON-05, reason="only first for tests")\n'
-            "pub fn first() -> bool {\n"
-            "    true\n"
-            "} pub fn second(a: bool, b: bool, c: bool) -> bool {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return true;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    false\n"
-            "}\n"
-        )
-        ignore_bleed_canon03 = (
-            '// topdown-ignore(CANON-03, reason="only first for tests")\n'
-            "pub fn first() -> bool {\n"
-            "    true\n"
-            "} pub fn second() -> bool {\n"
-            "    let is_loading = true;\n"
-            "    let is_error = false;\n"
-            "    is_loading || is_error\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(shared_fns, "shared_fns.rs"), [])
-        self.assertEqual(check_rust.check_source(shared_cfg_test, "shared_cfg.rs"), [])
-        self.assertEqual(
-            [v.rule for v in check_rust.check_source(ignore_bleed_canon05, "bleed05.rs")],
-            ["CANON-08", "CANON-05"],  # the waiver is stale on first(); it never covers second()
-        )
-        self.assertEqual(
-            [v.rule for v in check_rust.check_source(ignore_bleed_canon03, "bleed03.rs")],
-            ["CANON-08", "CANON-03"],
-        )
-
-    def test_multiline_typed_let_flushes_into_scope_canon03(self) -> None:
-        multiline_let = (
-            "pub fn fetch_state(opt: Option<i64>) -> bool {\n"
-            "    let is_loading: bool = compute_flag(\n"
-            "        opt,\n"
-            "        true,\n"
-            "    );\n"
-            "    let is_error: bool = false;\n"
-            "    is_loading || is_error\n"
-            "}\n"
-        )
-        multiline_impl_params = (
-            "pub struct Service;\n"
-            "impl Service {\n"
-            "    pub fn check_a(\n"
-            "        &self,\n"
-            "        is_loading: bool,\n"
-            "    ) -> bool {\n"
-            "        is_loading\n"
-            "    }\n"
-            "    pub fn check_b(\n"
-            "        &self,\n"
-            "        is_error: bool,\n"
-            "    ) -> bool {\n"
-            "        is_error\n"
-            "    }\n"
-            "}\n"
-        )
-        self.assertIn(
-            "CANON-03", [v.rule for v in check_rust.check_source(multiline_let, "mlet.rs")]
-        )
-        self.assertEqual(check_rust.check_source(multiline_impl_params, "impl.rs"), [])
-
-    def test_tail_expression_resets_pending_start(self) -> None:
-        tail_leak = (
-            "pub fn first(x: i64) -> i64 {\n"
-            '    x + 1 // topdown-ignore(CANON-03, reason="x for tests")\n'
-            "}\n"
-            "pub fn second() -> bool {\n"
-            "    let is_loading = true;\n"
-            "    let is_error = false;\n"
-            "    is_loading || is_error\n"
-            "}\n"
-        )
-        top_stmt_leak = (
-            "const LIMIT: i64 =\n"
-            '    1; // topdown-ignore(CANON-03, reason="const for tests")\n'
-            "pub struct FlagBag {\n"
-            "    pub is_loading: bool,\n"
-            "    pub is_error: bool,\n"
-            "}\n"
-        )
-        self.assertIn("CANON-03", [v.rule for v in check_rust.check_source(tail_leak, "tail.rs")])
-        self.assertIn(
-            "CANON-03", [v.rule for v in check_rust.check_source(top_stmt_leak, "topstmt.rs")]
-        )
-
-    def test_multiline_control_header_canon03_and_canon05(self) -> None:
-        multiline_if_deep = (
-            "pub fn deep_if(cond_a: bool, cond_b: bool, c: bool, d: bool) -> i64 {\n"
-            "    if cond_a\n"
-            "        && cond_b\n"
-            "    {\n"
-            "        if c {\n"
-            "            if d {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        multiline_if_state = (
-            "pub fn state_if(cond_a: bool, cond_b: bool) -> bool {\n"
-            "    let is_loading = true;\n"
-            "    if cond_a\n"
-            "        && cond_b\n"
-            "    {\n"
-            "        let is_error = true;\n"
-            "        return is_error;\n"
-            "    }\n"
-            "    is_loading\n"
-            "}\n"
-        )
-        multiline_if_let_struct_deep = (
-            "pub fn deep_let_struct(x: Foo, c: bool, d: bool) -> i64 {\n"
-            "    if let Foo {\n"
-            "        bar\n"
-            "    } = x {\n"
-            "        if c {\n"
-            "            if d {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        multiline_if_let_struct_state = (
-            "pub fn state_let_struct(x: Foo) -> bool {\n"
-            "    let is_loading = true;\n"
-            "    if let Foo {\n"
-            "        bar\n"
-            "    } = x {\n"
-            "        let is_error = true;\n"
-            "        return is_error;\n"
-            "    }\n"
-            "    is_loading\n"
-            "}\n"
-        )
-        multiline_let_else_flat = (
-            "pub fn flat_let_else(opt: Option<i64>, a: bool, b: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            let Some(v) = opt else\n"
-            "            { return 0; };\n"
-            "            return v;\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        non_rust_keywords = (
-            "pub fn non_rust_ctrl(a: bool, b: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            switch {\n"
-            "                try {\n"
-            "                    catch {\n"
-            "                        return 1;\n"
-            "                    }\n"
-            "                }\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        other_multiline_controls = (
-            "pub fn loop_while_for_match(items: &[i64], a: bool, b: bool) -> i64 {\n"
-            "    for item\n"
-            "        in items\n"
-            "    {\n"
-            "        while a\n"
-            "            && b\n"
-            "        {\n"
-            "            match item\n"
-            "            {\n"
-            "                0 => return 1,\n"
-            "                _ => {}\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        else_if_and_loop_state = (
-            "pub fn else_if_loop(cond: bool) -> bool {\n"
-            "    let is_loading = true;\n"
-            "    if cond {\n"
-            "        return false;\n"
-            "    } else if !cond\n"
-            "        && true\n"
-            "    {\n"
-            "        loop\n"
-            "        {\n"
-            "            let is_error = true;\n"
-            "            return is_error;\n"
-            "        }\n"
-            "    }\n"
-            "    is_loading\n"
-            "}\n"
-        )
-        nested_if_let_struct_depth2 = (
-            "pub fn sequential_depth2(a: bool, b: bool, c: bool, x: Foo) -> i64 {\n"
-            "    if a {\n"
-            "        if let Foo {\n"
-            "            bar\n"
-            "        } = x {\n"
-            "            return 1;\n"
-            "        }\n"
-            "    }\n"
-            "    if b {\n"
-            "        if c {\n"
-            "            return 2;\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        self.assertIn(
-            "CANON-05", [v.rule for v in check_rust.check_source(multiline_if_deep, "mif05.rs")]
-        )
-        self.assertIn(
-            "CANON-03", [v.rule for v in check_rust.check_source(multiline_if_state, "mif03.rs")]
-        )
-        self.assertIn(
-            "CANON-05",
-            [v.rule for v in check_rust.check_source(multiline_if_let_struct_deep, "mlet05.rs")],
-        )
-        self.assertIn(
-            "CANON-03",
-            [v.rule for v in check_rust.check_source(multiline_if_let_struct_state, "mlet03.rs")],
-        )
-        self.assertEqual(check_rust.check_source(multiline_let_else_flat, "let_else.rs"), [])
-        self.assertEqual(check_rust.check_source(non_rust_keywords, "nonrust.rs"), [])
-        self.assertIn(
-            "CANON-05",
-            [v.rule for v in check_rust.check_source(other_multiline_controls, "other_ctrl.rs")],
-        )
-        self.assertIn(
-            "CANON-03",
-            [v.rule for v in check_rust.check_source(else_if_and_loop_state, "else_loop.rs")],
-        )
-        self.assertEqual(check_rust.check_source(nested_if_let_struct_depth2, "seq_depth2.rs"), [])
-
-    def test_multiline_rust_attribute_header_walk(self) -> None:
-        suppressed_fn = (
-            '// topdown-ignore(CANON-05, reason="legacy nesting for tests")\n'
-            "#[cfg_attr(\n"
-            '    all(feature = "a]b", feature = "c(d"), // trailing ] ) }\n'
-            "    inline,\n"
-            ")]\n"
-            "pub fn wrapped(a: bool, b: bool, c: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        suppressed_struct = (
-            '// topdown-ignore(CANON-03, reason="ffi layout for tests")\n'
-            "#[derive(\n"
-            "    Debug,\n"
-            "    Clone,\n"
-            ")]\n"
-            "pub struct FfiFlags {\n"
-            "    pub is_loading: bool,\n"
-            "    pub is_error: bool,\n"
-            "}\n"
-        )
-        inner_attr_blocks = (
-            '// topdown-ignore(CANON-05, reason="crate attr only")\n'
-            "#![allow(\n"
-            "    dead_code\n"
-            ")]\n"
-            "pub fn unchecked(a: bool, b: bool, c: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        line1_inline_attr = (
-            '#[inline] // topdown-ignore(CANON-05, reason="inline attr at line 1")\n'
-            "pub fn second(a: bool, b: bool, c: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        post_prev_end_attr = (
-            "pub fn first() -> i64 {\n"
-            "    1\n"
-            "}\n"
-            "#[cfg_attr(\n"
-            "    all(),\n"
-            '    inline // topdown-ignore(CANON-05, reason="post prev_end attr")\n'
-            ")]\n"
-            "pub fn second(a: bool, b: bool, c: bool) -> i64 {\n"
-            "    if a {\n"
-            "        if b {\n"
-            "            if c {\n"
-            "                return 1;\n"
-            "            }\n"
-            "        }\n"
-            "    }\n"
-            "    0\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(suppressed_fn, "attr_fn.rs"), [])
-        self.assertEqual(check_rust.check_source(suppressed_struct, "attr_struct.rs"), [])
-        self.assertIn(
-            "CANON-05",
-            [v.rule for v in check_rust.check_source(inner_attr_blocks, "inner_attr.rs")],
-        )
-        self.assertEqual(check_rust.check_source(line1_inline_attr, "line1_attr.rs"), [])
-        self.assertEqual(check_rust.check_source(post_prev_end_attr, "post_prev_attr.rs"), [])
-
-    def test_module_size_ceiling_and_packed_statements(self) -> None:
-        monolith = "\n".join(
-            f"pub fn fn_{idx}(value: i32) -> i32 {{\n"
-            + "".join(f"    let step_{step} = value + {step};\n" for step in range(28))
-            + "    value\n}\n"
-            for idx in range(40)
-        )
-        self.assertEqual(
-            len(
-                [
-                    v
-                    for v in check_rust.check_source(monolith, "src/big.rs")
-                    if v.rule == "CANON-01" and v.line == 1
-                ]
-            ),
-            1,
-        )
-        self.assertEqual(
-            len(
-                [
-                    v
-                    for v in check_rust.check_source(monolith, "test/big.rs")
-                    if v.rule == "CANON-01" and v.line == 1
-                ]
-            ),
-            0,
-        )
-        waived = '// topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
-        self.assertEqual(
-            len(
-                [
-                    v
-                    for v in check_rust.check_source(waived, "src/big.rs")
-                    if v.rule == "CANON-01" and v.line == 1
-                ]
-            ),
-            0,
-        )
-
-        packed = (
-            "pub fn make_buf() -> [u8; 32] {\n"
-            "    let buf = [0u8; 32];\n"
-            "    let vec_buf = vec![0; 16];\n"
-            "    let first = 1; let second = 2;\n"
-            "    buf\n"
-            "}\n"
-        )
-        self.assertEqual(
-            len(
-                [v for v in check_rust.check_source(packed, "src/packed.rs") if v.rule == "LLM-05"]
-            ),
-            1,
-        )
-
-    def test_violation_metadata_rendering_and_category_waivers(self) -> None:
+class TestRustParseShape(unittest.TestCase):
+    def test_violation_api_and_directive_parse_shape(self) -> None:
         default_v = Violation("lib.rs", 1, "CANON-01", "msg")
         self.assertEqual((default_v.category, default_v.confidence), (None, "structural"))
         self.assertEqual(format_rule_label(default_v.rule, default_v.category), "[CANON-01]")
         self.assertEqual(format_rule_label("LLM-02", "panic-unwrap"), "[LLM-02/panic-unwrap]")
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            (Path(tmp_dir) / "topdown.toml").write_text(RUST_TOML, encoding="utf-8")
-            sample = Path(tmp_dir) / "lib.rs"
-            sample.write_text(
-                "pub fn load(raw: Option<i64>) -> i64 {\n    raw.unwrap()\n}\n",
-                encoding="utf-8",
-            )
-            text_proc = run_cli(str(sample), cwd=Path(tmp_dir))
-            # Ruling C (Task 0.4): LLM-02 panic-unwrap is warn-level, so warn-only exits 0
-            self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr)
-            self.assertIn("lib.rs:2: [LLM-02/panic-unwrap]", text_proc.stdout)
-            json_proc = run_cli("--json", str(sample), cwd=Path(tmp_dir))
-            row = json.loads(json_proc.stdout)["violations"][0]
-            self.assertEqual((row["category"], row["confidence"]), ("panic-unwrap", "structural"))
-
-        unwrap_default = (
-            "pub fn pick(first: Option<i64>, second: &str) -> i64 {\n"
-            "    // topdown-ignore(LLM-02/default-fallback, "
-            'reason="preserve LLM-02/panic-unwrap for tests")\n'
-            "    first.unwrap() + second.parse::<i64>().unwrap_or_default()\n}\n"
-        )
-        waived = [(v.line, v.category) for v in check_rust.check_source(unwrap_default, "w.rs")]
-        # The category waiver covers only the default-fallback finding, never the panic one.
-        self.assertEqual(waived, [(3, "panic-unwrap")])
 
         (block,) = parse(
             '// topdown-ignore(LLM-02/default-fallback, reason="x for tests")\n'
@@ -848,97 +50,7 @@ class TestCheckRust(unittest.TestCase):
         self.assertEqual(block.directives[2].rules, frozenset({"CANON-03/bogus"}))
         self.assertFalse(block.directives[2].is_wildcard)
 
-        waived_struct = (
-            '// topdown-ignore(CANON-03/state-candidate, reason="FFI struct layout")\n'
-            "pub struct FfiState {\n"
-            "    pub is_loading: bool,\n"
-            "    pub is_error: bool,\n"
-            "}\n"
-        )
-        wrong_cat_struct = waived_struct.replace("state-candidate", "arity").replace(
-            "FfiState", "BadState"
-        )
-        bogus_cat_struct = waived_struct.replace("state-candidate", "bogus").replace(
-            "FfiState", "BogusState"
-        )
-        self.assertEqual(check_rust.check_source(waived_struct, "ffi.rs"), [])
-        self.assertEqual(
-            [v.rule for v in check_rust.check_source(wrong_cat_struct, "bad.rs")], ["CANON-03"]
-        )
-        self.assertEqual(
-            [v.rule for v in check_rust.check_source(bogus_cat_struct, "bogus.rs")], ["CANON-03"]
-        )
-
-    def test_canon03_state_candidate_category_scope_and_guidance(self) -> None:
-        import tempfile
-
-        struct_and_fn = (
-            "pub struct SyncView {\n"
-            "    pub is_loading: bool,\n"
-            "    pub is_error: bool,\n"
-            "}\n\n"
-            "pub fn dashboard_facts() -> bool {\n"
-            "    let is_loading = true;\n"
-            "    let has_error = false;\n"
-            "    is_loading || has_error\n"
-            "}\n"
-        )
-        viols = check_rust.check_source(struct_and_fn, "facts.rs")
-        self.assertEqual([v.line for v in viols], [1, 6], msg=str(viols))
-        self.assertIn("[scope: struct SyncView]", viols[0].message)
-        self.assertIn("[scope: function dashboard_facts]", viols[1].message)
-        for viol in viols:
-            self.assertEqual(
-                (viol.rule, viol.category, viol.confidence),
-                ("CANON-03", "state-candidate", "review-candidate"),
-            )
-            self.assertIn("[scope: ", viol.message)
-            self.assertIn("Implicit state-machine candidate", viol.message)
-            self.assertIn("mutually exclusive", viol.message)
-            self.assertIn("orthogonal", viol.message)
-
-        enum_refactor = (
-            "pub enum FetchPhase {\n"
-            "    Idle,\n"
-            "    Loading,\n"
-            "    Error(String),\n"
-            "}\n\n"
-            "pub fn describe_phase(phase: &FetchPhase) -> &'static str {\n"
-            "    match phase {\n"
-            '        FetchPhase::Idle => "idle",\n'
-            '        FetchPhase::Loading => "loading",\n'
-            '        FetchPhase::Error(_) => "error",\n'
-            "    }\n"
-            "}\n"
-        )
-        self.assertEqual(check_rust.check_source(enum_refactor, "phase.rs"), [])
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            (Path(tmp_dir) / "topdown.toml").write_text(RUST_TOML, encoding="utf-8")
-            sample = Path(tmp_dir) / "state.rs"
-            sample.write_text(struct_and_fn, encoding="utf-8")
-            proc = run_cli(str(sample), cwd=Path(tmp_dir))
-            # Ruling C (Task 0.4): CANON-03/state-candidate is warn-level, so warn-only exits 0
-            self.assertEqual(proc.returncode, 0)
-            self.assertIn("state.rs:1: [CANON-03/state-candidate]", proc.stdout)
-            self.assertIn("state.rs:6: [CANON-03/state-candidate]", proc.stdout)
-
-    def test_unwrap_and_default_on_one_line_report_sorted_categories(self) -> None:
-        direct = check_rust.check_source(
-            "pub fn total(first: Option<i64>, second: &str) -> i64 {\n"
-            "    let sum = first.unwrap() + second.parse::<i64>().unwrap_or_default();\n"
-            "    sum\n}\n",
-            "direct.rs",
-        )
-        self.assertEqual(
-            [(v.line, v.rule, v.category, v.confidence) for v in direct],
-            [
-                (2, "LLM-02", "default-fallback", "review-candidate"),
-                (2, "LLM-02", "panic-unwrap", "structural"),
-            ],
-        )
-
-    def test_malformed_category_tokens_do_not_promote_to_rule_waivers(self) -> None:
+    def test_malformed_category_tokens_parse_to_no_rules(self) -> None:
         malformed_tokens = (
             "CANON-03/tuple_width",
             "CANON-03/TupleWidth",
@@ -957,12 +69,6 @@ class TestCheckRust(unittest.TestCase):
             (block,) = parse(src, "malformed.rs").blocks
             self.assertEqual(block.directives[1].rules, frozenset(), msg=token)
             self.assertFalse(block.directives[1].is_wildcard, msg=token)
-            viols = check_rust.check_source(src, "malformed.rs")
-            self.assertEqual(
-                [(v.line, v.rule, v.category, v.confidence) for v in viols],
-                [(2, "CANON-03", "state-candidate", "review-candidate")],
-                msg=token,
-            )
 
         valid_src = (
             "// topdown-ignore(CANON-03, CANON-03/state-candidate, "
@@ -979,7 +85,55 @@ class TestCheckRust(unittest.TestCase):
                 valid_directive.rules, frozenset({"CANON-03", "CANON-03/state-candidate"})
             )
             self.assertFalse(valid_directive.is_wildcard)
-        self.assertEqual(check_rust.check_source(valid_src, "valid.rs"), [])
+
+    def test_depth2_else_has_no_finding_besides_guard_clause(self) -> None:
+        depth2_else = (
+            "pub fn flat(a: bool, b: bool) -> i64 {\n"
+            "    if a {\n"
+            "        if b {\n"
+            "            return 1;\n"
+            "        } else {\n"
+            "            return 2;\n"
+            "        }\n"
+            "    }\n"
+            "    0\n"
+            "}\n"
+        )
+        # guard-clause flags the else after `return 1` by design; the depth-2 if/else must add
+        # no other finding.
+        non_guard = [
+            finding
+            for finding in check_rust_source(depth2_else, "ok.rs")
+            if finding.category != "guard-clause"
+        ]
+        self.assertEqual(non_guard, [])
+
+    def test_file_size_exact_findings_and_packed_count(self) -> None:
+        monolith = "\n".join(
+            f"pub fn fn_{idx}(value: i32) -> i32 {{\n"
+            + "".join(f"    let step_{step} = value + {step};\n" for step in range(28))
+            + "    value\n}\n"
+            for idx in range(40)
+        )
+        self.assertEqual(len(_canon01_at_line_one(monolith, "src/big.rs")), 1)
+        self.assertEqual(_canon01_at_line_one(monolith, "test/big.rs"), [])
+        waived = '// topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
+        self.assertEqual(_canon01_at_line_one(waived, "src/big.rs"), [])
+
+        packed = (
+            "pub fn make_buf() -> [u8; 32] {\n"
+            "    let buf = [0u8; 32];\n"
+            "    let vec_buf = vec![0; 16];\n"
+            "    let first = 1; let second = 2;\n"
+            "    buf\n"
+            "}\n"
+        )
+        llm05 = [
+            finding
+            for finding in check_rust_source(packed, "src/packed.rs")
+            if finding.rule == "LLM-05"
+        ]
+        self.assertEqual(len(llm05), 1, msg=str(llm05))
 
 
 if __name__ == "__main__":

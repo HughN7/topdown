@@ -513,6 +513,980 @@
      "rules_exact": []
     }
    ]
+  },
+  {
+   "id": "rs-w9-clean-payout-module",
+   "description": "A realistic Result-returning payout module with helper fns and format! is clean.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/payout.rs": "pub fn process_payout(amount_cents: i64) -> Result<String, &'static str> {\n    if amount_cents <= 0 {\n        return Err(\"non-positive amount\");\n    }\n    let fee_cents = compute_fee(amount_cents);\n    Ok(format_usd(amount_cents - fee_cents))\n}\n\npub fn compute_fee(amount_cents: i64) -> i64 {\n    amount_cents / 50\n}\n\npub fn format_usd(amount_cents: i64) -> String {\n    format!(\"${:.2}\", amount_cents as f64 / 100.0)\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-canon01-fn-lines",
+   "description": "CANON-01/fn-lines: a function over the 80-line cap in src/long.rs is flagged CANON-01.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/long.rs": "pub fn long_fn(mut total: i64) -> i64 {\n    total += 0;\n    total += 1;\n    total += 2;\n    total += 3;\n    total += 4;\n    total += 5;\n    total += 6;\n    total += 7;\n    total += 8;\n    total += 9;\n    total += 10;\n    total += 11;\n    total += 12;\n    total += 13;\n    total += 14;\n    total += 15;\n    total += 16;\n    total += 17;\n    total += 18;\n    total += 19;\n    total += 20;\n    total += 21;\n    total += 22;\n    total += 23;\n    total += 24;\n    total += 25;\n    total += 26;\n    total += 27;\n    total += 28;\n    total += 29;\n    total += 30;\n    total += 31;\n    total += 32;\n    total += 33;\n    total += 34;\n    total += 35;\n    total += 36;\n    total += 37;\n    total += 38;\n    total += 39;\n    total += 40;\n    total += 41;\n    total += 42;\n    total += 43;\n    total += 44;\n    total += 45;\n    total += 46;\n    total += 47;\n    total += 48;\n    total += 49;\n    total += 50;\n    total += 51;\n    total += 52;\n    total += 53;\n    total += 54;\n    total += 55;\n    total += 56;\n    total += 57;\n    total += 58;\n    total += 59;\n    total += 60;\n    total += 61;\n    total += 62;\n    total += 63;\n    total += 64;\n    total += 65;\n    total += 66;\n    total += 67;\n    total += 68;\n    total += 69;\n    total += 70;\n    total += 71;\n    total += 72;\n    total += 73;\n    total += 74;\n    total += 75;\n    total += 76;\n    total += 77;\n    total += 78;\n    total += 79;\n    total += 80;\n    total += 81;\n    total\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/long.rs",
+       "rule": "CANON-01"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-canon05-nesting-and-nested-fn",
+   "description": "CANON-05: three-deep ifs in src/deep.rs and a fn declared inside a fn in src/nested.rs are each flagged CANON-05.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/deep.rs": "fn deep(a: bool, b: bool, c: bool) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/nested.rs": "fn outer(count: i64) -> i64 {\n    fn inner(step: i64) -> i64 {\n        step + 1\n    }\n    inner(count)\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/deep.rs",
+       "rule": "CANON-05"
+      },
+      {
+       "path": "src/nested.rs",
+       "rule": "CANON-05"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-option-unwrap-vs-default",
+   "description": "LLM-02/panic-unwrap: Option.unwrap() flags with the fix hints; Option.unwrap_or_default() is a deliberate empty value and is not flagged.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/u.rs": "fn load_val(opt: Option<i64>) -> i64 {\n    let first = opt.unwrap();\n    let second = opt.unwrap_or_default();\n    first + second\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/u.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "panic-unwrap",
+       "message_contains": "?"
+      },
+      {
+       "path": "src/u.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "panic-unwrap",
+       "message_contains": "match"
+      },
+      {
+       "path": "src/u.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "panic-unwrap",
+       "message_contains": ".expect(\"invariant: ...\")"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/panic-unwrap"
+     ],
+     "violation_count": 1,
+     "json": {
+      "violations": [
+       {
+        "rule": "LLM-02",
+        "line": 2,
+        "confidence": "structural"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-llm02-scoped-waiver-and-invariant-expect",
+   "description": "LLM-02: a category waiver on the line above covers only the default-fallback finding; Regex::new(..).expect(\"invariant: ..\") is accepted.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/scoped.rs": "fn load_items(first: &str, second: Option<i64>) -> i64 {\n    // topdown-ignore(LLM-02/default-fallback, reason=\"deliberate empty Option contract\")\n    let a = first.parse::<i64>().unwrap_or_default();\n    let b = second.unwrap();\n    a + b\n}\n",
+    "src/same_line_scoped.rs": "fn combine_waived(first: &str, second: Option<i64>) -> i64 {\n    // topdown-ignore(LLM-02/default-fallback, reason=\"deliberate empty Option contract\")\n    first.parse::<i64>().unwrap_or_default() + second.unwrap()\n}\n",
+    "src/regex_ok.rs": "fn compile_pattern(input: &str) -> bool {\n    let re = Regex::new(\"^ok$\").expect(\"invariant: valid static pattern\");\n    re.is_match(input)\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/scoped.rs",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "panic-unwrap"
+      },
+      {
+       "path": "src/same_line_scoped.rs",
+       "line": 3,
+       "rule": "LLM-02",
+       "category": "panic-unwrap"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/panic-unwrap"
+     ],
+     "violation_count": 2,
+     "json": {
+      "violations": [
+       {
+        "path": "src/scoped.rs",
+        "confidence": "structural"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-comments-and-strings-no-findings",
+   "description": "unwrap / unwrap_or_default text inside a comment or a string literal is not code.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/s.rs": "pub fn describe() -> &'static str {\n    // opt.unwrap() and opt.unwrap_or_default()\n    let note = \"fn fake() { x.unwrap(); }\";\n    note\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-ignore-with-and-without-reason",
+   "description": "A topdown-ignore with a reason leaves src/ig1.rs clean; one without a reason in src/ig2.rs is flagged CANON-08.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/ig1.rs": "// topdown-ignore(LLM-02, reason=\"static regex verified by test\")\nfn load(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n",
+    "src/ig2.rs": "// topdown-ignore(LLM-02)\nfn load(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/ig2.rs",
+       "rule": "CANON-08"
+      }
+     ],
+     "paths_exact": [
+      "src/ig2.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-missing-file-exit-2",
+   "description": "A path that does not exist exits 2 with a clean 'Path not found' message.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "missing.rs"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "Path not found: missing.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-multiline-signature-and-guard-else",
+   "description": "A multi-line fn signature in src/ml.rs still gets CANON-05. The depth-2 if/else in src/ok.rs is not asserted: the original only excluded guard-clause findings there, which the conformance format cannot express.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/ml.rs": "pub fn wrapped(\n    a: bool,\n    b: bool,\n    c: bool,\n) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/ok.rs": "pub fn flat(a: bool, b: bool) -> i64 {\n    if a {\n        if b {\n            return 1;\n        } else {\n            return 2;\n        }\n    }\n    0\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/ml.rs",
+       "rule": "CANON-05"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-raw-strings-char-literals-and-cfg-line",
+   "description": "Raw strings and char literals do not hide a following unwrap; a one-line #[cfg(test)] mod tests; does not mask the next fn.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/rc.rs": "pub fn parse(opt: Option<i64>) -> i64 {\n    let q = '\"';\n    let path = r#\"say \"hi\" ok\"#;\n    let _ = (q, path);\n    opt.unwrap()\n}\n",
+    "src/cfg.rs": "#[cfg(test)] mod tests;\npub fn prod(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/rc.rs",
+       "rule": "LLM-02"
+      },
+      {
+       "path": "src/cfg.rs",
+       "rule": "LLM-02"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-bare-ignore-and-string-literal",
+   "description": "A bare topdown-ignore is flagged (CANON-08); parentheses inside a reason are fine; an ignore comment inside a string literal is not a directive.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/b.rs": "// topdown-ignore\npub fn ok() -> i64 { 1 }\n",
+    "src/p.rs": "// topdown-ignore(LLM-02, reason=\"verified by f()\")\npub fn load(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n",
+    "src/s.rs": "pub fn msg() -> &'static str {\n    \"// topdown-ignore(LLM-02)\"\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/b.rs",
+       "rule": "CANON-08"
+      }
+     ],
+     "paths_exact": [
+      "src/b.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-inline-cfg-test-in-fn",
+   "description": "LLM-07: an inline #[cfg(test)] statement inside production code (src/mailer.rs) is flagged; the same code under tests/ is not.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/mailer.rs": "pub fn send_email(address: &str) -> String {\n    #[cfg(test)]\n    return \"stub\".to_string();\n    address.to_string()\n}\n",
+    "tests/mailer_test.rs": "pub fn send_email(address: &str) -> String {\n    #[cfg(test)]\n    return \"stub\".to_string();\n    address.to_string()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/mailer.rs",
+       "rule": "LLM-07"
+      }
+     ],
+     "paths_exact": [
+      "src/mailer.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-byte-raw-nested-comment-let-else",
+   "description": "Byte raw strings, nested block comments, char escapes and let-else do not confuse the nesting count (src/ok.rs stays clean); a three-deep nested if expression in src/deep.rs flags CANON-05.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/ok.rs": "pub fn parse(opt: Option<i64>, flag_a: bool, flag_b: bool) -> i64 {\n    let bytes = br#\"hello \"world\" {\"#;\n    /* outer /* inner */ fn fake() { opt.unwrap(); } */\n    let brace = '\\x7b';\n    let _ = (bytes, brace);\n    if flag_a {\n        if flag_b {\n            let Some(val) = opt else { return 0; };\n            return val;\n        }\n    }\n    0\n}\n",
+    "src/deep.rs": "pub fn pick(a: bool, b: bool, c: bool) -> i32 {\n    let chosen = if a {\n        if b {\n            1\n        } else {\n            if c {\n                2\n            } else {\n                3\n            }\n        }\n    } else {\n        4\n    };\n    chosen\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/deep.rs",
+       "rule": "CANON-05"
+      }
+     ],
+     "paths_exact": [
+      "src/deep.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-canon03-ffi-waiver-separate-structs-fn-scope",
+   "description": "CANON-03: a reasoned waiver covers an FFI struct (src/ffi.rs), and bool fields split across two structs pass (src/clean.rs); a function-local is_loading/is_error pair in src/branch.rs is flagged CANON-03.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/ffi.rs": "// topdown-ignore(CANON-03, reason=\"FFI struct layout\")\n#[derive(Debug, Clone)]\npub struct FfiState {\n    pub is_pending: bool,\n    pub is_failed: bool,\n}\n",
+    "src/clean.rs": "pub struct Account {\n    pub is_active: bool,\n    pub is_cleared: bool,\n    pub is_loading: bool,\n}\npub struct ErrorBanner {\n    pub is_error: bool,\n}\nimpl ErrorBanner {\n    pub fn check_loading(&self, is_loading: bool) -> bool {\n        is_loading\n    }\n    pub fn check_error(&self, is_error: bool) -> bool {\n        is_error\n    }\n}\n",
+    "src/branch.rs": "pub fn run_sync(cond: bool) -> bool {\n    let is_loading = true;\n    if cond {\n        let is_error = true;\n        return is_error;\n    }\n    is_loading\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/branch.rs",
+       "rule": "CANON-03"
+      }
+     ],
+     "paths_exact": [
+      "src/branch.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-stacked-ignore-and-no-adjacent-leak",
+   "description": "A waiver stacked above a tier tag, a doc comment and #[inline] leaves src/stacked.rs clean; a waiver trailing one fn does not leak onto the next fn, so src/leak.rs still flags CANON-05.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/stacked.rs": "// topdown-ignore(LLM-02, reason=\"legacy [L1] entrypoint\")\n// [L0] Entrypoint\n/** Rustdoc block */\n#[inline]\npub fn load(opt: Option<i64>) -> i64 {\n    opt.unwrap()\n}\n",
+    "src/leak.rs": "pub fn first() -> i64 { 1 } // topdown-ignore(CANON-05, reason=\"only first for tests\")\npub fn second(a: bool, b: bool, c: bool) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/leak.rs",
+       "rule": "CANON-05"
+      }
+     ],
+     "paths_exact": [
+      "src/leak.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-same-line-fn-boundaries-waiver-bleed",
+   "description": "Two fns sharing one line get no false CANON-03/CANON-05; a waiver on the first fn of a shared line never covers the second fn (stale-waiver plus the real finding).",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/shared_fns.rs": "pub fn first() -> bool {\n    let is_loading = true;\n    is_loading\n} pub fn second() -> bool {\n    let is_error = false;\n    is_error\n}\n",
+    "src/shared_cfg.rs": "pub fn prod() -> bool {\n    true\n} #[cfg(test)] mod tests {\n    #[test]\n    fn works() {\n        let val = Some(1).unwrap();\n        assert_eq!(val, 1);\n    }\n}\n",
+    "src/bleed05.rs": "// topdown-ignore(CANON-05, reason=\"only first for tests\")\npub fn first() -> bool {\n    true\n} pub fn second(a: bool, b: bool, c: bool) -> bool {\n    if a {\n        if b {\n            if c {\n                return true;\n            }\n        }\n    }\n    false\n}\n",
+    "src/bleed03.rs": "// topdown-ignore(CANON-03, reason=\"only first for tests\")\npub fn first() -> bool {\n    true\n} pub fn second() -> bool {\n    let is_loading = true;\n    let is_error = false;\n    is_loading || is_error\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/bleed03.rs",
+       "rule": "CANON-08"
+      },
+      {
+       "path": "src/bleed03.rs",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/bleed05.rs",
+       "rule": "CANON-08"
+      },
+      {
+       "path": "src/bleed05.rs",
+       "rule": "CANON-05"
+      }
+     ],
+     "violation_count": 4,
+     "json": {
+      "violations": [
+       {
+        "path": "src/bleed03.rs",
+        "rule": "CANON-08"
+       },
+       {
+        "path": "src/bleed03.rs",
+        "rule": "CANON-03"
+       },
+       {
+        "path": "src/bleed05.rs",
+        "rule": "CANON-08"
+       },
+       {
+        "path": "src/bleed05.rs",
+        "rule": "CANON-05"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-multiline-typed-let-and-impl-params",
+   "description": "A multi-line typed let still feeds CANON-03 scope; the same bool names as parameters of two separate impl methods do not.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/mlet.rs": "pub fn fetch_state(opt: Option<i64>) -> bool {\n    let is_loading: bool = compute_flag(\n        opt,\n        true,\n    );\n    let is_error: bool = false;\n    is_loading || is_error\n}\n",
+    "src/impl.rs": "pub struct Service;\nimpl Service {\n    pub fn check_a(\n        &self,\n        is_loading: bool,\n    ) -> bool {\n        is_loading\n    }\n    pub fn check_b(\n        &self,\n        is_error: bool,\n    ) -> bool {\n        is_error\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/mlet.rs",
+       "rule": "CANON-03"
+      }
+     ],
+     "paths_exact": [
+      "src/mlet.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-tail-expr-and-top-statement-leak",
+   "description": "A waiver on a tail expression (src/tail.rs) or a top-level const (src/topstmt.rs) does not leak into the next item: CANON-03 still flags the next item in both files.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/tail.rs": "pub fn first(x: i64) -> i64 {\n    x + 1 // topdown-ignore(CANON-03, reason=\"x for tests\")\n}\npub fn second() -> bool {\n    let is_loading = true;\n    let is_error = false;\n    is_loading || is_error\n}\n",
+    "src/topstmt.rs": "const LIMIT: i64 =\n    1; // topdown-ignore(CANON-03, reason=\"const for tests\")\npub struct FlagBag {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/tail.rs",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/topstmt.rs",
+       "rule": "CANON-03"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-multiline-control-headers",
+   "description": "Multi-line if / let-if / if-let / while / for / match headers are parsed for CANON-05 depth and CANON-03 scope; a let-else and a depth-2 sequence stay clean.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/mif05.rs": "pub fn deep_if(cond_a: bool, cond_b: bool, c: bool, d: bool) -> i64 {\n    if cond_a\n        && cond_b\n    {\n        if c {\n            if d {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/mif03.rs": "pub fn state_if(cond_a: bool, cond_b: bool) -> bool {\n    let is_loading = true;\n    if cond_a\n        && cond_b\n    {\n        let is_error = true;\n        return is_error;\n    }\n    is_loading\n}\n",
+    "src/mlet05.rs": "pub fn deep_let_struct(x: Foo, c: bool, d: bool) -> i64 {\n    if let Foo {\n        bar\n    } = x {\n        if c {\n            if d {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/mlet03.rs": "pub fn state_let_struct(x: Foo) -> bool {\n    let is_loading = true;\n    if let Foo {\n        bar\n    } = x {\n        let is_error = true;\n        return is_error;\n    }\n    is_loading\n}\n",
+    "src/let_else.rs": "pub fn flat_let_else(opt: Option<i64>, a: bool, b: bool) -> i64 {\n    if a {\n        if b {\n            let Some(v) = opt else\n            { return 0; };\n            return v;\n        }\n    }\n    0\n}\n",
+    "src/other_ctrl.rs": "pub fn loop_while_for_match(items: &[i64], a: bool, b: bool) -> i64 {\n    for item\n        in items\n    {\n        while a\n            && b\n        {\n            match item\n            {\n                0 => return 1,\n                _ => {}\n            }\n        }\n    }\n    0\n}\n",
+    "src/else_loop.rs": "pub fn else_if_loop(cond: bool) -> bool {\n    let is_loading = true;\n    if cond {\n        return false;\n    } else if !cond\n        && true\n    {\n        loop\n        {\n            let is_error = true;\n            return is_error;\n        }\n    }\n    is_loading\n}\n",
+    "src/seq_depth2.rs": "pub fn sequential_depth2(a: bool, b: bool, c: bool, x: Foo) -> i64 {\n    if a {\n        if let Foo {\n            bar\n        } = x {\n            return 1;\n        }\n    }\n    if b {\n        if c {\n            return 2;\n        }\n    }\n    0\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/mif05.rs",
+       "rule": "CANON-05"
+      },
+      {
+       "path": "src/mif03.rs",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/mlet05.rs",
+       "rule": "CANON-05"
+      },
+      {
+       "path": "src/mlet03.rs",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/other_ctrl.rs",
+       "rule": "CANON-05"
+      },
+      {
+       "path": "src/else_loop.rs",
+       "rule": "CANON-03"
+      }
+     ],
+     "paths_exact": [
+      "src/mif05.rs",
+      "src/mif03.rs",
+      "src/mlet05.rs",
+      "src/mlet03.rs",
+      "src/other_ctrl.rs",
+      "src/else_loop.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-non-rust-keywords-syntax-error",
+   "description": "switch / try / catch blocks are not Rust: src/nonrust.rs yields no findings.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/nonrust.rs": "pub fn non_rust_ctrl(a: bool, b: bool) -> i64 {\n    if a {\n        if b {\n            switch {\n                try {\n                    catch {\n                        return 1;\n                    }\n                }\n            }\n        }\n    }\n    0\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-multiline-attribute-header-walk",
+   "description": "A waiver above a multi-line attribute still applies (src/attr_fn.rs, src/attr_struct.rs, src/line1_attr.rs and src/post_prev_attr.rs stay clean); an inner #![allow(..)] block does not take a waiver for the fn below it, so src/inner_attr.rs still flags CANON-05.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/attr_fn.rs": "// topdown-ignore(CANON-05, reason=\"legacy nesting for tests\")\n#[cfg_attr(\n    all(feature = \"a]b\", feature = \"c(d\"), // trailing ] ) }\n    inline,\n)]\npub fn wrapped(a: bool, b: bool, c: bool) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/attr_struct.rs": "// topdown-ignore(CANON-03, reason=\"ffi layout for tests\")\n#[derive(\n    Debug,\n    Clone,\n)]\npub struct FfiFlags {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/inner_attr.rs": "// topdown-ignore(CANON-05, reason=\"crate attr only\")\n#![allow(\n    dead_code\n)]\npub fn unchecked(a: bool, b: bool, c: bool) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/line1_attr.rs": "#[inline] // topdown-ignore(CANON-05, reason=\"inline attr at line 1\")\npub fn second(a: bool, b: bool, c: bool) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n",
+    "src/post_prev_attr.rs": "pub fn first() -> i64 {\n    1\n}\n#[cfg_attr(\n    all(),\n    inline // topdown-ignore(CANON-05, reason=\"post prev_end attr\")\n)]\npub fn second(a: bool, b: bool, c: bool) -> i64 {\n    if a {\n        if b {\n            if c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/inner_attr.rs",
+       "rule": "CANON-05"
+      }
+     ],
+     "paths_exact": [
+      "src/inner_attr.rs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-file-size-ceiling-and-line-packing",
+   "description": "CANON-01/file-lines flags the 40-fn module src/big.rs at line 1; LLM-05/line-packing flags two statements on one line in src/packed.rs. The test/ and waived copies are not asserted here.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/big.rs": {
+     "generate": {
+      "header": "",
+      "line": "pub fn fn_{i}(value: i32) -> i32 {{\n    let step_0 = value + 0;\n    let step_1 = value + 1;\n    let step_2 = value + 2;\n    let step_3 = value + 3;\n    let step_4 = value + 4;\n    let step_5 = value + 5;\n    let step_6 = value + 6;\n    let step_7 = value + 7;\n    let step_8 = value + 8;\n    let step_9 = value + 9;\n    let step_10 = value + 10;\n    let step_11 = value + 11;\n    let step_12 = value + 12;\n    let step_13 = value + 13;\n    let step_14 = value + 14;\n    let step_15 = value + 15;\n    let step_16 = value + 16;\n    let step_17 = value + 17;\n    let step_18 = value + 18;\n    let step_19 = value + 19;\n    let step_20 = value + 20;\n    let step_21 = value + 21;\n    let step_22 = value + 22;\n    let step_23 = value + 23;\n    let step_24 = value + 24;\n    let step_25 = value + 25;\n    let step_26 = value + 26;\n    let step_27 = value + 27;\n    value\n}}\n\n",
+      "count": 40,
+      "footer": ""
+     }
+    },
+    "test/big.rs": {
+     "generate": {
+      "header": "",
+      "line": "pub fn fn_{i}(value: i32) -> i32 {{\n    let step_0 = value + 0;\n    let step_1 = value + 1;\n    let step_2 = value + 2;\n    let step_3 = value + 3;\n    let step_4 = value + 4;\n    let step_5 = value + 5;\n    let step_6 = value + 6;\n    let step_7 = value + 7;\n    let step_8 = value + 8;\n    let step_9 = value + 9;\n    let step_10 = value + 10;\n    let step_11 = value + 11;\n    let step_12 = value + 12;\n    let step_13 = value + 13;\n    let step_14 = value + 14;\n    let step_15 = value + 15;\n    let step_16 = value + 16;\n    let step_17 = value + 17;\n    let step_18 = value + 18;\n    let step_19 = value + 19;\n    let step_20 = value + 20;\n    let step_21 = value + 21;\n    let step_22 = value + 22;\n    let step_23 = value + 23;\n    let step_24 = value + 24;\n    let step_25 = value + 25;\n    let step_26 = value + 26;\n    let step_27 = value + 27;\n    value\n}}\n\n",
+      "count": 40,
+      "footer": ""
+     }
+    },
+    "src/waived_big.rs": {
+     "generate": {
+      "header": "// topdown-ignore(CANON-01, reason=\"standalone CLI for tests\")\n",
+      "line": "pub fn fn_{i}(value: i32) -> i32 {{\n    let step_0 = value + 0;\n    let step_1 = value + 1;\n    let step_2 = value + 2;\n    let step_3 = value + 3;\n    let step_4 = value + 4;\n    let step_5 = value + 5;\n    let step_6 = value + 6;\n    let step_7 = value + 7;\n    let step_8 = value + 8;\n    let step_9 = value + 9;\n    let step_10 = value + 10;\n    let step_11 = value + 11;\n    let step_12 = value + 12;\n    let step_13 = value + 13;\n    let step_14 = value + 14;\n    let step_15 = value + 15;\n    let step_16 = value + 16;\n    let step_17 = value + 17;\n    let step_18 = value + 18;\n    let step_19 = value + 19;\n    let step_20 = value + 20;\n    let step_21 = value + 21;\n    let step_22 = value + 22;\n    let step_23 = value + 23;\n    let step_24 = value + 24;\n    let step_25 = value + 25;\n    let step_26 = value + 26;\n    let step_27 = value + 27;\n    value\n}}\n\n",
+      "count": 40,
+      "footer": ""
+     }
+    },
+    "src/packed.rs": "pub fn make_buf() -> [u8; 32] {\n    let buf = [0u8; 32];\n    let vec_buf = vec![0; 16];\n    let first = 1; let second = 2;\n    buf\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/big.rs",
+       "line": 1,
+       "rule": "CANON-01"
+      },
+      {
+       "path": "src/packed.rs",
+       "rule": "LLM-05"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-violation-json-and-text",
+   "description": "Text output renders 'path:line: [RULE/category]' and the JSON row carries category and confidence; a warn-only finding exits 0.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/lib.rs": "pub fn load(raw: Option<i64>) -> i64 {\n    raw.unwrap()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "json": {
+      "violations": [
+       {
+        "category": "panic-unwrap",
+        "confidence": "structural"
+       }
+      ]
+     }
+    },
+    {
+     "argv": [
+      "src/lib.rs"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "src/lib.rs:2: [LLM-02/panic-unwrap]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-category-waiver-scope",
+   "description": "A default-fallback waiver never covers the panic-unwrap on the same line; a waiver with a wrong or unknown CANON-03 category does not cover the state-candidate.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/w.rs": "pub fn pick(first: Option<i64>, second: &str) -> i64 {\n    // topdown-ignore(LLM-02/default-fallback, reason=\"preserve LLM-02/panic-unwrap for tests\")\n    first.unwrap() + second.parse::<i64>().unwrap_or_default()\n}\n",
+    "src/ffi.rs": "// topdown-ignore(CANON-03/state-candidate, reason=\"FFI struct layout\")\npub struct FfiState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/bad.rs": "// topdown-ignore(CANON-03/arity, reason=\"FFI struct layout\")\npub struct BadState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/bogus.rs": "// topdown-ignore(CANON-03/bogus, reason=\"FFI struct layout\")\npub struct BogusState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/w.rs",
+       "line": 3,
+       "rule": "LLM-02",
+       "category": "panic-unwrap"
+      },
+      {
+       "path": "src/bad.rs",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/bogus.rs",
+       "rule": "CANON-03"
+      }
+     ],
+     "violation_count": 3
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-canon03-scope-and-guidance",
+   "description": "CANON-03/state-candidate: each finding names its scope (struct or function) and the guidance text; an enum-based phase refactor is clean; the text renderer prints file:line.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/facts.rs": "pub struct SyncView {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n\npub fn dashboard_facts() -> bool {\n    let is_loading = true;\n    let has_error = false;\n    is_loading || has_error\n}\n",
+    "src/phase.rs": "pub enum FetchPhase {\n    Idle,\n    Loading,\n    Error(String),\n}\n\npub fn describe_phase(phase: &FetchPhase) -> &'static str {\n    match phase {\n        FetchPhase::Idle => \"idle\",\n        FetchPhase::Loading => \"loading\",\n        FetchPhase::Error(_) => \"error\",\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/facts.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "[scope: struct SyncView]"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "Implicit state-machine candidate"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "mutually exclusive"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "orthogonal"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 6,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "[scope: function dashboard_facts]"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 6,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "Implicit state-machine candidate"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 6,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "mutually exclusive"
+      },
+      {
+       "path": "src/facts.rs",
+       "line": 6,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "orthogonal"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/state-candidate"
+     ],
+     "violation_count": 2,
+     "json": {
+      "violations": [
+       {
+        "line": 1,
+        "confidence": "review-candidate"
+       },
+       {
+        "line": 6,
+        "confidence": "review-candidate"
+       }
+      ]
+     }
+    },
+    {
+     "argv": [
+      "src/facts.rs"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "src/facts.rs:1: [CANON-03/state-candidate]",
+      "src/facts.rs:6: [CANON-03/state-candidate]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-same-line-default-and-panic-order",
+   "description": "Two LLM-02 findings on one line are reported in category order: default-fallback (review-candidate) first, then panic-unwrap (structural).",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/direct.rs": "pub fn total(first: Option<i64>, second: &str) -> i64 {\n    let sum = first.unwrap() + second.parse::<i64>().unwrap_or_default();\n    sum\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/direct.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      },
+      {
+       "path": "src/direct.rs",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "panic-unwrap"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/default-fallback",
+      "LLM-02/panic-unwrap"
+     ],
+     "violation_count": 2,
+     "json": {
+      "violations": [
+       {
+        "category": "default-fallback",
+        "confidence": "review-candidate"
+       },
+       {
+        "category": "panic-unwrap",
+        "confidence": "structural"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "rs-w9-malformed-category-tokens",
+   "description": "Malformed category tokens in topdown-ignore never waive CANON-03/state-candidate; a valid comma-list or space-list directive does waive it.",
+   "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n[rules]\n\"LLM-03\" = false\n\"LLM-06\" = false\n\"LLM-08\" = false\n\"CANON-03/arity\" = false\n",
+    "src/malformed_0.rs": "// topdown-ignore(CANON-03/tuple_width, reason=\"malformed category for tests\")\npub struct BadState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/malformed_1.rs": "// topdown-ignore(CANON-03/TupleWidth, reason=\"malformed category for tests\")\npub struct BadState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/malformed_2.rs": "// topdown-ignore(CANON-03/arity/extra, reason=\"malformed category for tests\")\npub struct BadState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/malformed_3.rs": "// topdown-ignore(CANON-03/, reason=\"malformed category for tests\")\npub struct BadState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/malformed_4.rs": "// topdown-ignore(CANON-03-foo, reason=\"malformed category for tests\")\npub struct BadState {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n",
+    "src/valid.rs": "// topdown-ignore(CANON-03, CANON-03/state-candidate, reason=\"valid comma for tests\")\npub struct First {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n// topdown-ignore(reason=\"valid space and paren\", (CANON-03 CANON-03/state-candidate))\npub struct Second {\n    pub is_loading: bool,\n    pub is_error: bool,\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/malformed_0.rs",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      },
+      {
+       "path": "src/malformed_1.rs",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      },
+      {
+       "path": "src/malformed_2.rs",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      },
+      {
+       "path": "src/malformed_3.rs",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      },
+      {
+       "path": "src/malformed_4.rs",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "state-candidate"
+      }
+     ],
+     "rules_exact": [
+      "CANON-03/state-candidate"
+     ],
+     "violation_count": 5,
+     "json": {
+      "violations": [
+       {
+        "path": "src/malformed_0.rs",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/malformed_1.rs",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/malformed_2.rs",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/malformed_3.rs",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/malformed_4.rs",
+        "confidence": "review-candidate"
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }
