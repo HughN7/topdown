@@ -45,6 +45,8 @@ class ScanTargets:
 @dataclass
 class _Tally:
     files: list[Path] = field(default_factory=list)
+    seen: set[Path] = field(default_factory=set)
+    named: frozenset[Path] = frozenset()
     partial: int = 0
     excluded: int = 0
     unsupported: int = 0
@@ -57,24 +59,37 @@ def collect_supported_files(
     *,
     is_excluded: Callable[[Path], bool] | None = None,
 ) -> tuple[ScanTargets, str | None]:
-    tally = _Tally()
+    problem = _argument_problem(raw_paths)
+    if problem is not None:
+        return ScanTargets(files=()), problem
+    # A named file wins over any directory walk that reaches the same real file
+    candidates = [Path(raw_entry) for raw_entry in raw_paths]
+    named = frozenset(candidate.resolve() for candidate in candidates if not candidate.is_dir())
+    tally = _Tally(named=named)
     for raw_entry in raw_paths:
         target = Path(raw_entry)
-        if not target.exists():
-            return ScanTargets(files=()), f"Path not found: {raw_entry}"
         if target.is_dir():
             _scan_directory(target, is_excluded, tally=tally)
-        elif is_supported_target(target):
-            _add_supported(tally, target)
         else:
-            return ScanTargets(files=()), (
-                f"Unsupported input file '{raw_entry}' "
-                f"(extension '{describe_file_extension(target)}')."
-            )
+            _add_explicit(tally, target)
     targets = _targets_from(tally)
     if not targets.files:
         return targets, _empty_scan_message(raw_paths, targets)
     return targets, None
+
+
+# [L1] First Bad Argument In Order (Missing Path, Or Unsupported Named File), Else None
+def _argument_problem(raw_paths: Sequence[str]) -> str | None:
+    for raw_entry in raw_paths:
+        target = Path(raw_entry)
+        if not target.exists():
+            return f"Path not found: {raw_entry}"
+        if not target.is_dir() and not is_supported_target(target):
+            return (
+                f"Unsupported input file '{raw_entry}' "
+                f"(extension '{describe_file_extension(target)}')."
+            )
+    return None
 
 
 # [L3] Keep Only Targets Present In The Changed-Path Set
@@ -96,11 +111,13 @@ def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Pat
     )
 
 
-# [L1] Walk One Directory, Classifying Every File
+# [L1] Walk One Directory, Classifying Every File Once Per Real Path
 def _scan_directory(
     target_dir: Path, is_excluded: Callable[[Path], bool] | None, *, tally: _Tally
 ) -> None:
     for path in sorted(_walk_regular_files(target_dir)):
+        if not _claim_first_sighting(tally, path):
+            continue
         if is_excluded is not None and is_excluded(path):
             tally.excluded += 1
         elif not is_supported_target(path):
@@ -137,6 +154,24 @@ def _is_generated(path: Path) -> bool:
     except OSError:
         head = ""
     return is_generated_source(head, path.name)
+
+
+# [L1] Record A Named Supported File Unless The Same Real File Was Already Named
+def _add_explicit(tally: _Tally, path: Path) -> None:
+    real_path = path.resolve()
+    if real_path in tally.seen:
+        return
+    tally.seen.add(real_path)
+    _add_supported(tally, path)
+
+
+# [L3] Claim A Walked File On First Sighting; Repeats And Files A Named Path Covers Are Skipped
+def _claim_first_sighting(tally: _Tally, path: Path) -> bool:
+    real_path = path.resolve()
+    if real_path in tally.seen or real_path in tally.named:
+        return False
+    tally.seen.add(real_path)
+    return True
 
 
 # [L3] Record A Supported File
