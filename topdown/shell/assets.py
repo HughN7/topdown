@@ -12,6 +12,9 @@ ASSET_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides", "skills
 RULE_PACK_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides")
 RULE_PACK_PREFIXES: tuple[str, ...] = tuple(f"{group}/" for group in RULE_PACK_GROUPS)
 SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review", "topdown-refactor")
+# Skills only a person can start (`disable-model-invocation: true`), mapped to the harnesses
+# that can hide a skill from the model. Every other harness installs nothing for them.
+HUMAN_ONLY_SKILL_AGENTS: dict[str, tuple[str, ...]] = {"topdown-audit": ("claude",)}
 
 
 # [L0]
@@ -57,10 +60,16 @@ def run_rule_table_cli(raw_args: list[str]) -> int:
 
 # [L0]
 def copy_skill_bundle(skill_name: str, skills_parent_dir: Path, *, dry_run: bool = False) -> str:
-    if skill_name not in SKILL_NAMES:
+    if skill_name not in (*SKILL_NAMES, *HUMAN_ONLY_SKILL_AGENTS):
         raise ValueError(f"Unknown Topdown skill: {skill_name}")
     desired_files = build_skill_file_map(skill_name)
     return sync_skill_files(skills_parent_dir / skill_name, desired_files, dry_run=dry_run)
+
+
+# [L2] Skill Folders A Harness Gets: The Shared Set, Plus Any Human-Only Skill It Can Hide
+def skill_names_for_agent(agent: str) -> tuple[str, ...]:
+    human_only = tuple(name for name, agents in HUMAN_ONLY_SKILL_AGENTS.items() if agent in agents)
+    return (*SKILL_NAMES, *human_only)
 
 
 # [L1]

@@ -7,7 +7,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from topdown.shell.assets import SKILL_NAMES, copy_skill_bundle
+from topdown.shell.assets import copy_skill_bundle, skill_names_for_agent
 from topdown.shell.harness_hooks import JsonMap, merge_hooks, validate_parsed_json_shape
 from topdown.shell.install_text import INSTALL_COMMAND
 
@@ -142,7 +142,7 @@ def sync_skill_directory(
 ) -> list[JsonMap]:
     """Install or remove Topdown's bundled skill folders inside `target.skills_dir`."""
     skill_actions: list[JsonMap] = []
-    for skill_name in SKILL_NAMES:
+    for skill_name in skill_names_for_agent(target.agent):
         skill_dir = target.skills_dir / skill_name
         if not uninstall:
             status = copy_skill_bundle(skill_name, target.skills_dir, dry_run=dry_run)

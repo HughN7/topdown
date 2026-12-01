@@ -937,6 +937,82 @@ class TestSetupCmd(unittest.TestCase):
                     "generic", repo_dir / "noop.json", uninstall=False, dry_run=True
                 )
 
+    def test_topdown_audit_skill_installs_for_claude_only_and_uninstalls(self) -> None:
+        with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
+            repo_dir = Path(repo_tmp)
+            home_dir = Path(home_tmp)
+            claude_local = repo_dir / ".claude" / "skills" / "topdown-audit" / "SKILL.md"
+            claude_global = home_dir / ".claude" / "skills" / "topdown-audit" / "SKILL.md"
+
+            for scope in ("local", "global"):
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "topdown",
+                        "setup",
+                        str(repo_dir),
+                        "--scope",
+                        scope,
+                        "--agent",
+                        "all",
+                        "--home",
+                        str(home_dir),
+                        "--yes",
+                        "--json",
+                    ],
+                    cwd=str(ROOT_DIR),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+                manifest = json.loads(proc.stdout)
+                audit_rows = [
+                    entry
+                    for entry in manifest["actions"]
+                    if entry["kind"] == "skill" and entry["path"].endswith("topdown-audit")
+                ]
+                self.assertEqual([entry["agent"] for entry in audit_rows], ["claude"], msg=scope)
+
+            self.assertIn("disable-model-invocation: true", claude_local.read_text("utf-8"))
+            self.assertTrue(claude_global.is_file())
+            for skills_root in (
+                repo_dir / ".agents" / "skills",
+                repo_dir / ".cursor" / "skills",
+                home_dir / ".cursor" / "skills",
+                home_dir / ".agents" / "skills",
+                home_dir / ".gemini" / "config" / "skills",
+            ):
+                self.assertFalse((skills_root / "topdown-audit").exists(), msg=str(skills_root))
+
+            for scope in ("local", "global"):
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "topdown",
+                        "uninstall",
+                        str(repo_dir),
+                        "--scope",
+                        scope,
+                        "--agent",
+                        "claude",
+                        "--home",
+                        str(home_dir),
+                        "--yes",
+                        "--json",
+                    ],
+                    cwd=str(ROOT_DIR),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertFalse(claude_local.parent.exists())
+            self.assertFalse(claude_global.parent.exists())
+            self.assertFalse((repo_dir / ".claude" / "skills" / "topdown").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
