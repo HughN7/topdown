@@ -391,5 +391,118 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         self.assertEqual(check_file_boundaries(markup_only, inline_io_path), [])
 
 
+AMP_SOURCE = (
+    '<script lang="ts">\n'
+    "  const unusedName = 1;\n"
+    "  function x(a: number, b: number, c: number, d: number, e: number, f: number): number "
+    "{ return a; }\n"
+    "</script>\n"
+    "\n"
+    "<p>validating & updating</p>\n"
+)
+# Arity fixed, and `x` referenced from the broken markup so it is not a dead private helper.
+FIXED_ARITY_SOURCE = (
+    '<script lang="ts">\n'
+    "  const unusedName = 1;\n"
+    "  function x(a: number): number { return a; }\n"
+    "</script>\n"
+    "\n"
+    "<p>{x(1)} validating & updating</p>\n"
+)
+
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestSvelteMarkupErrorPolicy(unittest.TestCase):
+    """A markup-only syntax error keeps script rules running; an error in a script still raises."""
+
+    def _parse(self, source: str, path: str = "amp.svelte"):
+        from topdown.core.ir.builder import build_parsed_file
+
+        return build_parsed_file(source, path, "/repo/" + path)
+
+    def _blocking_rules(self, parsed) -> list[str]:
+        load_config_from_toml, _, _, evaluate_parsed_file = _adapters()
+        config, error = load_config_from_toml(None, "/repo")
+        assert error is None, error
+        found = evaluate_parsed_file(parsed, config)
+        return [f"{entry.rule}/{entry.category}" for entry in found if entry.level == "block"]
+
+    def test_markup_error_keeps_script_block_findings_and_reports_diagnostic(self) -> None:
+        parsed = self._parse(AMP_SOURCE)
+        self.assertEqual(len(parsed.blocks), 1)
+        self.assertEqual(len(parsed.parse_errors), 1)
+        self.assertIn("amp.svelte:6: syntax error in svelte markup", parsed.parse_errors[0])
+        self.assertIn("CANON-03/arity", self._blocking_rules(parsed))
+
+    def test_fixed_markup_error_file_has_no_blocks_and_stays_partial(self) -> None:
+        from topdown.shell.check_output import coverage_of
+        from topdown.shell.discovery import ScanTargets
+
+        parsed = self._parse(FIXED_ARITY_SOURCE)
+        self.assertEqual(len(parsed.blocks), 1)
+        self.assertEqual(self._blocking_rules(parsed), [])
+        self.assertEqual(len(parsed.parse_errors), 1)
+        self.assertIn("amp.svelte:6: syntax error in svelte markup", parsed.parse_errors[0])
+        coverage = coverage_of(ScanTargets(files=(Path("/repo/amp.svelte"),)), [parsed])
+        self.assertIn("syntax-error", coverage.partial_scopes)
+
+    def test_markup_error_without_script_reports_diagnostic_and_no_blocks(self) -> None:
+        parsed = self._parse("<p>a & b</p>\n", "Plain.svelte")
+        self.assertEqual(parsed.blocks, ())
+        self.assertEqual(len(parsed.parse_errors), 1)
+        self.assertIn("Plain.svelte:1: syntax error in svelte markup", parsed.parse_errors[0])
+
+    def test_error_inside_script_start_tag_still_raises_with_markup_error(self) -> None:
+        from topdown.core.ir.svelte import SvelteParseError
+
+        source = '<script lang="ts" ="x">\nconst a = 1;\n</script>\n<p>a & b</p>\n'
+        with self.assertRaises(SvelteParseError) as ctx:
+            extract_svelte_scripts(source, "StartTag.svelte")
+        self.assertIn("StartTag.svelte:1:", str(ctx.exception))
+
+    def test_script_tag_swallowed_by_markup_error_still_raises(self) -> None:
+        from topdown.core.ir.svelte import SvelteParseError
+
+        source = '<div>\n<script lang="ts" =>\nlet a = 1;\n</script>\n</div>\n'
+        with self.assertRaises(SvelteParseError) as ctx:
+            extract_svelte_scripts(source, "Swallowed.svelte")
+        self.assertIn("Swallowed.svelte:2:", str(ctx.exception))
+
+    def test_script_nested_under_markup_error_still_raises(self) -> None:
+        from topdown.core.ir.svelte import SvelteParseError
+
+        source = '<div>&\n<script lang="ts">\nconst a = 1;\n</script>\n</div>\n'
+        with self.assertRaises(SvelteParseError) as ctx:
+            extract_svelte_scripts(source, "Nested.svelte")
+        self.assertIn("Nested.svelte:2:", str(ctx.exception))
+
+    def test_unclosed_markup_is_reported_even_without_an_error_node(self) -> None:
+        from topdown.core.ir.svelte import parse_svelte_component
+
+        component = parse_svelte_component("<div>\n<p>x</p>\n", "Open.svelte")
+        self.assertEqual(component.blocks, ())
+        self.assertEqual(component.markup_error_line, 1)
+
+    def test_svelte_head_script_does_not_force_a_raise(self) -> None:
+        from topdown.core.ir.svelte import parse_svelte_component
+
+        source = (
+            "<p>a & b</p>\n"
+            "<svelte:head><script>let z = 1;</script></svelte:head>\n"
+            '<script lang="ts">\nconst a = 1;\n</script>\n'
+        )
+        component = parse_svelte_component(source, "Head.svelte")
+        self.assertEqual([block.kind for block in component.blocks], ["instance"])
+        self.assertEqual(component.markup_error_line, 1)
+
+    def test_markup_text_keeps_references_inside_broken_markup(self) -> None:
+        from topdown.core.ir.svelte import parse_svelte_component
+
+        source = '<script lang="ts">\n  const count = 1;\n</script>\n<p>{count} & more</p>\n'
+        component = parse_svelte_component(source, "Refs.svelte")
+        self.assertIn("{count}", component.markup_text)
+        self.assertEqual(component.markup_error_line, 4)
+
+
 if __name__ == "__main__":
     unittest.main()
