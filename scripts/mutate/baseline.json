@@ -16,9 +16,11 @@
       "killers": [
         "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_the_stricter_block_on_of_base_and_disk_applies",
         "tests.unit.test_hook_basis.HookBasisTests.test_budget_floor",
-        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_budget_ms_one"
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_budget_ms_one",
+        "tests.unit.test_hook_log_approved.HookLogApprovedTests.test_unapproved_log_off_still_logs_the_blocked_edit",
+        "tests.unit.test_hook_log_approved.HookLogApprovedTests.test_unapproved_log_off_stop_still_blocks_the_blocked_edit"
       ],
-      "killer_count": 3
+      "killer_count": 5
     },
     {
       "id": "exclusion-by-either-config",
@@ -403,9 +405,17 @@
     },
     {
       "id": "accessor-tier-exemption-dropped",
-      "status": "survived",
-      "killers": [],
-      "killer_count": 0
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_imposition_table_python.PythonImpositionTableTests.test_finding_rows",
+        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_finding_rows",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_other_types_are_not_resolved",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_python_property_exempt",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_rust_inherent_impl",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_scope_switch_is_the_constant",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_view_members"
+      ],
+      "killer_count": 7
     },
     {
       "id": "property-read-accessor-dropped",
@@ -422,6 +432,8 @@
       "id": "stop-ignores-event-log-blocked-paths",
       "status": "killed",
       "killers": [
+        "tests.unit.test_stop_reach.StopReachTests.test_a_stop_without_a_session_id_does_not_clear_a_sessions_blocked_edit",
+        "tests.unit.test_stop_reach.StopReachTests.test_another_sessions_clean_stop_does_not_clear_a_blocked_edit",
         "tests.unit.test_stop_reach.StopReachTests.test_gitignored_new_bad_file_blocks_stop",
         "tests.unit.test_stop_reach.StopReachTests.test_nested_git_folder_bad_file_blocks_stop",
         "tests.unit.test_stop_reach.StopReachTests.test_path_outside_every_checkout_is_named",
@@ -429,7 +441,7 @@
         "tests.unit.test_stop_reach.StopReachTests.test_sibling_worktree_edit_blocks_stop_from_the_other_checkout",
         "tests.unit.test_stop_reach.StopReachTests.test_without_a_session_id_only_the_current_checkout_log_counts"
       ],
-      "killer_count": 6
+      "killer_count": 8
     },
     {
       "id": "any-sessions-clean-stop-clears",
