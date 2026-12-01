@@ -167,8 +167,8 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
     def test_typescript_implements_member_exempt_and_plain_class_flagged(self) -> None:
         self.assertEqual(escape_of(TS_IMPLEMENTS, "store.ts"), [])
         self.assertEqual(escape_of(TS_IMPLEMENTS, "store.tsx"), [])
-        # One finding for the `any` parameter and one for the `any` return type.
-        self.assertEqual(lines_of(escape_of(TS_PLAIN_CLASS, "plain.ts")), [2, 2])
+        # The `any` parameter and the `any` return type share line 2: one finding for both.
+        self.assertEqual(lines_of(escape_of(TS_PLAIN_CLASS, "plain.ts")), [2])
 
     def test_typescript_free_function_with_any_still_flagged(self) -> None:
         self.assertEqual(lines_of(escape_of(TS_FREE_FUNCTION, "load.ts")), [1])
@@ -191,7 +191,7 @@ class ImposedSignatureEscapeTests(unittest.TestCase):
 
     def test_typescript_override_member_is_exempt_and_plain_member_is_not(self) -> None:
         self.assertEqual(escape_of(TS_OVERRIDE, "both.ts"), [])
-        self.assertEqual(lines_of(escape_of(TS_EXTENDS_PLAIN, "both.ts")), [2, 2])
+        self.assertEqual(lines_of(escape_of(TS_EXTENDS_PLAIN, "both.ts")), [2])
 
     def test_swift_protocol_requirement_judged_and_implementation_exempt(self) -> None:
         # F3: the requirement (line 2) is where the signature is chosen, so it is judged; the

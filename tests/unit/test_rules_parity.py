@@ -1016,7 +1016,8 @@ class Canon03EscapeBagTests(unittest.TestCase):
         )
         # Rust serde_json::Value is a typed dynamic-data sum, not type erasure (ruling S1): no finding.
         self.assertEqual([entry.line for entry in _run(rust, "a.rs", rules)], [])
-        self.assertEqual([entry.line for entry in _run(go, "a.go", rules)], [3, 4, 5, 5])
+        # Line 5 has an `any` parameter and an `any` return type: one finding for the line.
+        self.assertEqual([entry.line for entry in _run(go, "a.go", rules)], [3, 4, 5])
         self.assertEqual([entry.line for entry in _run(swift, "a.swift", rules)], [1, 2])
 
 

@@ -23,7 +23,8 @@ class AliasEscapeTests(unittest.TestCase):
             "typealias Bag = [String: Any]\nfunc decode(bag: Bag) -> Bag {\n    return bag\n}\n"
         )
         found = bags(source, "Sources/App/Bag.swift")
-        self.assertEqual([(line, level) for line, level, _ in found], [(2, "block"), (2, "block")])
+        # The parameter and the return type are one finding: one per (line, function)
+        self.assertEqual([(line, level) for line, level, _ in found], [(2, "block")])
         self.assertIn("Bag (= [String: Any])", found[0][2])
 
     # [L0] Rust alias in parameter
