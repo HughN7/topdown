@@ -108,9 +108,12 @@ def _build_call_graph(
     fn_lines: dict[FnKey, int] = {
         (fn_entry.name, fn_entry.start_line): fn_entry.start_line for fn_entry in top_functions
     }
+    keys_by_name: dict[str, list[FnKey]] = {}
+    for fn_key in fn_lines:
+        keys_by_name.setdefault(fn_key[0], []).append(fn_key)
     return {
         (entry.name, entry.start_line): collect_local_calls(
-            entry.node, source_bytes, spec=spec, fn_lines=fn_lines
+            entry.node, source_bytes, spec=spec, keys_by_name=keys_by_name
         )
         - {(entry.name, entry.start_line)}
         for entry in top_functions
@@ -123,11 +126,8 @@ def collect_local_calls(
     source_bytes: bytes,
     *,
     spec: LanguageSpec,
-    fn_lines: dict[FnKey, int],
+    keys_by_name: dict[str, list[FnKey]],
 ) -> set[FnKey]:
-    keys_by_name: dict[str, list[FnKey]] = {}
-    for fn_key in fn_lines:
-        keys_by_name.setdefault(fn_key[0], []).append(fn_key)
     callees: set[FnKey] = set()
     stack = _call_scan_roots(fn_node, spec)
     while stack:

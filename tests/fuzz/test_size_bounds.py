@@ -2,10 +2,9 @@
 
 Measured baselines (Apple M-series, 2026-12-01, in-process parse plus every rule):
 - 20k-line file of ~200 functions per language: 1.5 to 2.9 s. Budget 15 s (5x margin).
-- Dense acyclic call graph, 3 callees each: 20 fns 0.3 s, 22 fns 1.0 s, 24 fns 3.4 s,
-  30 fns more than 60 s (about x10 per 4 more functions: `compute_chain_depth` / `deepest_chain`
-  walk every simple path).
-- 10k two-line functions (30k lines): 55 s. Cost grows with the square of the function count.
+- Dense acyclic call graph, 3 callees each: 30 fns were above 60 s (every simple path walked);
+  now memoized, 0.15 s.
+- 10k two-line functions (30k lines): were 55 s (per-function scans); now about 2 s.
 """
 
 from __future__ import annotations
@@ -55,7 +54,6 @@ class SizeBounds(unittest.TestCase):
                 source = dense_call_graph(suffix, *SMALL_DENSE)
                 self.assertLess(timed_check(suffix, source, DENSE_BUDGET_SECONDS), 3.0)
 
-    @unittest.expectedFailure  # FINDING: exponential call-chain walk (see module docstring)
     def test_dense_call_graph_of_30_functions_finishes_in_budget(self) -> None:
         # 30 functions, each calling the next 3 (an acyclic graph with ~10^8 simple paths).
         source = dense_call_graph(".py", 30, 3)
@@ -65,7 +63,6 @@ class SizeBounds(unittest.TestCase):
             self.fail(f"dense 30-function graph exceeded {DENSE_BUDGET_SECONDS}s")
 
     @skip_unless_slow
-    @unittest.expectedFailure  # FINDING: cost grows with the square of the function count
     def test_10k_tiny_functions_finish_in_budget(self) -> None:
         try:
             timed_check(".py", tiny_functions(".py", 10_000), TINY_BUDGET_SECONDS)

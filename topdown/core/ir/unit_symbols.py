@@ -70,9 +70,9 @@ def attach_symbols(violations: Sequence[Violation], parsed: ParsedFile) -> tuple
     block_spans: list[UnitSpan] = []
     for block in parsed.blocks:
         block_spans.extend(unit_spans(block))
-    spans = tuple(block_spans)
+    table = _line_symbols(block_spans)
     return tuple(
-        replace(entry, symbol=entry.symbol or _symbol_of(entry, spans)) for entry in violations
+        replace(entry, symbol=entry.symbol or _symbol_of(entry, table)) for entry in violations
     )
 
 
@@ -92,10 +92,27 @@ def unit_spans(block: ParsedBlock) -> tuple[UnitSpan, ...]:
 
 
 # [L2] Module-Level Categories Pin To The Module; Others Use The Innermost Unit
-def _symbol_of(entry: Violation, spans: Sequence[UnitSpan]) -> str:
+def _symbol_of(entry: Violation, table: dict[int, str]) -> str:
     if (entry.rule, entry.category) in MODULE_LEVEL_CATEGORIES:
         return MODULE_SYMBOL
-    return symbol_for_line(spans, entry.line)
+    return table.get(entry.line, MODULE_SYMBOL)
+
+
+# [L2] Innermost Unit Symbol For Every Covered Line (Same Winner As symbol_for_line), One Pass
+def _line_symbols(spans: Sequence[UnitSpan]) -> dict[int, str]:
+    innermost: dict[int, UnitSpan] = {}
+    for span in spans:
+        _claim_lines(innermost, span)
+    return {line: span.symbol for line, span in innermost.items()}
+
+
+# [L3] Give The Span Every Line Where It Is No Larger Than The Current Holder
+def _claim_lines(innermost: dict[int, UnitSpan], span: UnitSpan) -> None:
+    size = span.end_line - span.start_line
+    for line in range(span.start_line, span.end_line + 1):
+        held = innermost.get(line)
+        if held is None or size <= held.end_line - held.start_line:
+            innermost[line] = span
 
 
 # [L3] Innermost Unit Containing The Line, Else The Module

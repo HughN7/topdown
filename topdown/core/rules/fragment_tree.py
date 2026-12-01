@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import re
 
 from topdown.core.ir.imports import parse_import_targets
@@ -17,14 +18,29 @@ RECEIVER_PATTERN = re.compile(r"(.+)(?:\.|::|->)\s*[A-Za-z_]\w*\Z", re.DOTALL)
 
 # [L1] Every Call Node In The Block Whose Callee Name Is The Given Name
 def call_sites(block: ParsedBlock, name: str) -> list[TreeSitterNode]:
-    sites: list[TreeSitterNode] = []
-    pending = [block.root_node]
+    index = _call_sites_by_name(block.root_node, block.source_bytes, block.spec.call_nodes)
+    return list(index.get(name, ()))
+
+
+# One file's call sites are indexed once and asked for by name per function. Holding the last two
+# root nodes keeps only the current file's tree alive; a new file parses to a new root.
+@functools.lru_cache(maxsize=2)
+# [L2] Every Call Node Of One Tree Grouped By Callee Name, In Traversal Order
+def _call_sites_by_name(
+    root_node: TreeSitterNode, source_bytes: bytes, call_nodes: frozenset[str]
+) -> dict[str, tuple[TreeSitterNode, ...]]:
+    grouped: dict[str, list[TreeSitterNode]] = {}
+    pending = [root_node]
     while pending:
         node = pending.pop()
         pending.extend(node.named_children)
-        if node.type in block.spec.call_nodes and callee_name(block, node) == name:
-            sites.append(node)
-    return sites
+        if node.type not in call_nodes:
+            continue
+        target = callee_node(node)
+        text = source_bytes[target.start_byte : target.end_byte].decode("utf-8", "replace")
+        names = CALLEE_NAME_PATTERN.findall(text)
+        grouped.setdefault(names[-1] if names else text, []).append(node)
+    return {name: tuple(sites) for name, sites in grouped.items()}
 
 
 # [L1] Whether The Name Appears As An Identifier Outside Its Own Declaration And Every Call Span

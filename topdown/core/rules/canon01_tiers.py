@@ -15,6 +15,11 @@ from topdown.core.models import (
     ParsedBlock,
     Violation,
 )
+from topdown.core.rules.canon01_chains import (
+    chain_depths,
+    compute_all_pairs_longest_paths,
+    full_chain,
+)
 from topdown.core.rules.canon01_effect_layer import (
     EffectLayer,
     depth_below_effect_layer,
@@ -23,23 +28,6 @@ from topdown.core.rules.canon01_effect_layer import (
 )
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.testing_scope import is_test_path
-
-
-class ChainFrame(NamedTuple):
-    """One DFS frame while measuring the deepest local call chain."""
-
-    fn_key: FnKey
-    depth: int
-    visited: frozenset[FnKey]
-
-
-class PathFrame(NamedTuple):
-    """One DFS frame while measuring longest simple call paths."""
-
-    src: FnKey
-    current: FnKey
-    length: int
-    visited: frozenset[FnKey]
 
 
 class TierBounds(NamedTuple):
@@ -221,62 +209,15 @@ def missing_tier_message(name: str, valid_tiers: list[str], comment_prefix: str)
     )
 
 
-# [L3] Longest Simple Call Path Between Every Caller/Callee Pair
-def compute_all_pairs_longest_paths(
-    fn_keys: list[FnKey], call_graph: CallGraph
-) -> dict[FnPair, int]:
-    dist: dict[FnPair, int] = {}
-    stack: list[PathFrame] = []
-    for src in fn_keys:
-        stack.extend(
-            PathFrame(src, dst, 1, frozenset({src, dst}))
-            for dst in call_graph.get(src, set())
-            if dst != src
-        )
-    while stack:
-        src, current, length, visited = stack.pop()
-        dist[(src, current)] = max(length, dist.get((src, current), 0))
-        stack.extend(
-            PathFrame(src, nxt, length + 1, visited | {nxt})
-            for nxt in call_graph.get(current, set())
-            if nxt not in visited and length + 1 > dist.get((src, nxt), 0)
-        )
-    return dist
-
-
 # [L3] Deepest Local Call Chain From One Function (And Whether Its End Calls Locally)
 def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, bool]:
-    max_depth = 0
-    deepest_has_local_call = False
-    stack: list[ChainFrame] = [ChainFrame(start_key, 0, frozenset({start_key}))]
-    while stack:
-        current, depth, visited = stack.pop()
-        callees = call_graph.get(current, set())
-        if depth > max_depth:
-            max_depth, deepest_has_local_call = depth, bool(callees)
-        elif depth == max_depth and callees:
-            deepest_has_local_call = True
-        stack.extend(
-            ChainFrame(callee, depth + 1, visited | {callee})
-            for callee in callees
-            if callee not in visited
-        )
-    return max_depth, deepest_has_local_call
+    found = chain_depths([start_key], call_graph)[start_key]
+    return found.depth, found.leaf_calls_local
 
 
 # [L3] Longest Simple Call Path From One Function (Callees In Sorted Order; Strictly Longer Wins)
 def deepest_chain(start_key: FnKey, call_graph: CallGraph) -> tuple[FnKey, ...]:
-    best: tuple[FnKey, ...] = (start_key,)
-    stack: list[tuple[FnKey, ...]] = [best]
-    while stack:
-        path = stack.pop()
-        if len(path) > len(best):
-            best = path
-        callees = call_graph.get(path[-1], set())
-        stack.extend(
-            path + (callee,) for callee in sorted(callees, reverse=True) if callee not in path
-        )
-    return best
+    return full_chain(start_key, chain_depths([start_key], call_graph))
 
 
 # [L3] Minimum Tier Implied By Tagged Ancestors

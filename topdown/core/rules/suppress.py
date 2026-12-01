@@ -40,10 +40,11 @@ def filter_suppressed_with_hits(
     functions = block.top_functions + block.member_functions
     spans = _span_headers(functions, type_declaration_spans(block), block)
     decl_starts = {span.outer_start_line for span in spans} | {fn.start_line for fn in functions}
+    by_line = _spans_by_line(spans)
     kept: list[Violation] = []
     used: set[int] = set()
     for entry in violations:
-        matched = _matched_directive_lines(entry, spans, decl_starts, block=block)
+        matched = _matched_directive_lines(entry, by_line, decl_starts, block=block)
         if matched:
             used.update(matched)
         else:
@@ -127,14 +128,25 @@ def _span_headers(
     return spans
 
 
+# [L3] Every Span, Listed Under Each Line It Covers (Span Order Kept)
+def _spans_by_line(spans: Sequence[SpanHeader]) -> dict[int, list[SpanHeader]]:
+    by_line: dict[int, list[SpanHeader]] = {}
+    for span in spans:
+        for line in range(span.outer_start_line, span.end_line + 1):
+            by_line.setdefault(line, []).append(span)
+    return by_line
+
+
 # [L3] Directive Lines Whose Rule Selector Matches This Violation
 def _matched_directive_lines(
-    entry: Violation, spans: Sequence[SpanHeader], decl_starts: set[int], *, block: ParsedBlock
+    entry: Violation,
+    by_line: dict[int, list[SpanHeader]],
+    decl_starts: set[int],
+    *,
+    block: ParsedBlock,
 ) -> list[int]:
     span_lines: set[int] = set()
-    for span in spans:
-        if not span.outer_start_line <= entry.line <= span.end_line:
-            continue
+    for span in by_line.get(entry.line, ()):
         closes_declaration = (
             span.outer_start_line < span.end_line
             and entry.line == span.end_line

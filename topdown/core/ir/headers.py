@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right, insort
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -73,11 +74,12 @@ def entry_anchor_headers(
         key=lambda span: (span.outer_start_line, span.start_line, span.end_line),
     )
     index_by_id = {id(span): idx for idx, span in enumerate(ordered)}
+    previous_ends = _previous_ends(ordered)
     results: list[AnchorHeader] = []
     for anchors in anchor_sets:
         lines: set[int] = set()
         for anchor in anchors:
-            prev_end = _previous_end(ordered, index_by_id[id(anchor)])
+            prev_end = previous_ends[index_by_id[id(anchor)]]
             leading = collect_contiguous_header_lines(
                 raw_lines,
                 anchor.outer_start_line,
@@ -205,16 +207,13 @@ def _is_file_header(trimmed: str, line_no: int, lang_name: str) -> bool:
     )
 
 
-# [L3] Latest End Line Of Every Anchor Strictly Preceding The Given One
-def _previous_end(ordered: Sequence[OverloadSpan], cur_idx: int) -> int:
-    anchor = ordered[cur_idx]
-    return max(
-        (
-            other.end_line
-            for other_idx, other in enumerate(ordered)
-            if other_idx != cur_idx
-            and other.end_line <= anchor.outer_start_line
-            and (other.outer_start_line < anchor.outer_start_line or other_idx < cur_idx)
-        ),
-        default=0,
-    )
+# [L3] Latest End Line, Per Anchor, Among Earlier Anchors That End On Or Before Its Outer Start
+def _previous_ends(ordered: Sequence[OverloadSpan]) -> list[int]:
+    # `ordered` is sorted by outer start, so "starts earlier" is exactly "sits earlier in the list".
+    seen_ends: list[int] = []
+    result: list[int] = []
+    for span in ordered:
+        within = bisect_right(seen_ends, span.outer_start_line)
+        result.append(seen_ends[within - 1] if within else 0)
+        insort(seen_ends, span.end_line)
+    return result

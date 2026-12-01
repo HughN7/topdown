@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -49,6 +50,9 @@ def declares_child_module_files(block: ParsedBlock) -> bool:
     return block.spec.name == "rust" and bool(block.inline_mods)
 
 
+# Every rule asks per function; one file's answer is built once. Holding the last two root nodes
+# keeps only the current file's tree alive.
+@functools.lru_cache(maxsize=2)
 # [L0] String Entries Of A Module-Level `__all__ = [...]` (Python)
 def extract_python_all_exports(root: TreeSitterNode, source_bytes: bytes) -> frozenset[str]:
     stack: list[TreeSitterNode] = [
