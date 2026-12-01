@@ -1,0 +1,52 @@
+{
+  "suite": "swift_dead_param",
+  "cases": [
+    {
+      "id": "swift-dead-param-read-forms-quiet",
+      "description": "LLM-06/dead-param in Swift: a single-expression closure, an if-expression branch value, and an explicit init?(rawValue:) each read or are imposed, so none flags.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Reads.swift": "func closure(amount: Int) -> () -> Int {\n    { amount }\n}\n\nfunc branch(amount: Int, fallback: Int, flag: Bool) -> Int {\n    let picked = if flag { amount } else { fallback }\n    return picked\n}\n\nenum Level: Int {\n    case low\n    init?(rawValue: Int) { nil }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "swift-dead-param-same-file-labels",
+      "description": "LLM-06/dead-param in Swift: a same-file protocol imposes send(data:) by its labels, so send(extra:) on the same type still flags.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/Sink.swift": "protocol Sink {\n    func send(data: Int)\n}\n\nclass File: Sink {\n    func send(data: Int) { print(1) }\n    func send(extra: Int) { print(2) }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/Sink.swift",
+              "line": 7,
+              "rule": "LLM-06",
+              "category": "dead-param"
+            }
+          ],
+          "rules_exact": [
+            "LLM-06/dead-param"
+          ]
+        }
+      ]
+    }
+  ]
+}

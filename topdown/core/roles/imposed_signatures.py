@@ -15,7 +15,7 @@ its parameter list, names and types alike, and at least one of them is a CALLBAC
 only UNRESOLVED: the reference need not point at the function being excused, so it is a guess.
 
 A conformance imposes only the member names its supertype declares. A supertype declared in this
-file matches by name, so an overload of a declared name is also exempt. A well-known Swift
+file matches by name (Swift by full signature: `f(a:)`, not `f(b:)`). A well-known Swift
 standard-library protocol declared in no file here (`Sendable`, `Hashable`, ...) declares only the
 signatures in SWIFT_STDLIB_REQUIREMENTS, matched by full name (`hash(into:)`, not `hash`), so when
 every out-of-file supertype is one of those, the other members are not imposed. An enum's raw type
@@ -72,12 +72,14 @@ class SupertypeGrammar(NamedTuple):
 
     `stdlib_requirements`: the names each well-known standard-library supertype requires, used for a
     supertype this file does not declare (empty for a grammar with none).
+    `signature_keys`: a same-file member is matched by full signature (`f(a:)`), not bare name.
     """
 
     declaration_types: frozenset[str]
     member_types: frozenset[str]
     parent_references: Callable[[TreeSitterNode], list[TreeSitterNode]]
     stdlib_requirements: Mapping[str, frozenset[str]]
+    signature_keys: bool = False
 
 
 class ImposingContainer(NamedTuple):
@@ -129,7 +131,7 @@ def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposi
     names = _names_declared_by(block, references, imposing.supertypes)
     if names is None:
         return Imposition.UNRESOLVED
-    keys = (_member_name(block, fn_node), _full_name(block, fn_node))
+    keys = (_member_name(block, fn_node), _signature_key(block, fn_node))
     return Imposition.IMPOSED if any(key in names for key in keys) else Imposition.NONE
 
 
@@ -271,7 +273,8 @@ TYPESCRIPT_SUPERTYPES = SupertypeGrammar(
     parent_references=_typescript_parents,
     stdlib_requirements={},
 )
-# Raw types an enum declares (`enum E: String`): not protocols, so they require nothing. Data.
+# Raw types an enum declares (`enum E: String`). The enum conforms to RawRepresentable, so its
+# `init(rawValue:)` is imposed, and nothing else is. Data.
 SWIFT_RAW_TYPES = frozenset(
     (
         "Int Int8 Int16 Int32 Int64 UInt UInt8 UInt16 UInt32 UInt64 "
@@ -283,7 +286,7 @@ SWIFT_RAW_TYPES = frozenset(
 # `_` per operand (`==(_:_:)`). A property requirement is keyed `var name`, which no method's full
 # name can equal. A conformance to one of these, declared in no file here, imposes only these.
 SWIFT_STDLIB_REQUIREMENTS: dict[str, frozenset[str]] = {
-    **dict.fromkeys(SWIFT_RAW_TYPES, frozenset()),
+    **dict.fromkeys(SWIFT_RAW_TYPES, frozenset({"init(rawValue:)"})),
     "Sendable": frozenset(),
     "Equatable": frozenset({"==(_:_:)"}),
     "Hashable": frozenset({"hash(into:)", "==(_:_:)"}),
@@ -310,6 +313,7 @@ SWIFT_SUPERTYPES = SupertypeGrammar(
     ),
     parent_references=_inheritance_specifiers,
     stdlib_requirements=SWIFT_STDLIB_REQUIREMENTS,
+    signature_keys=True,
 )
 
 
@@ -318,6 +322,7 @@ SWIFT_SUPERTYPES = SupertypeGrammar(
 def _names_declared_by(
     block: ParsedBlock, references: list[TreeSitterNode], grammar: SupertypeGrammar
 ) -> frozenset[str] | None:
+    key_of = _signature_key if grammar.signature_keys else _member_name
     declarations = declarations_by_name(
         block.root_node, block.source_bytes, grammar.declaration_types
     )
@@ -339,30 +344,12 @@ def _names_declared_by(
             body = declaration.child_by_field_name("body")
             members = [] if body is None else body.named_children
             declared = (
-                _member_name(block, member)
-                for member in members
-                if member.type in grammar.member_types
+                key_of(block, member) for member in members if member.type in grammar.member_types
             )
             names.update(name for name in declared if name is not None)
             parents = grammar.parent_references(declaration)
             pending.extend(_reference_name(block, parent) for parent in parents)
     return frozenset(names)
-
-
-# [L2] A Member's Swift Full Name: Its Name, Then Each Argument Label And A Colon (`hash(into:)`,
-# `init(from:)`). An Operator Has No Argument Labels, So Each Operand Is `_` (`==(_:_:)`). A
-# Property Has No Parameter List, So Its Full Name Ends In `()` And Never Equals `var name`.
-def _full_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
-    name = _member_name(block, member)
-    if name is None:
-        return None
-    operator = not (name[:1].isalpha() or name.startswith("_"))
-    labels = []
-    for param in parameter_nodes(member):
-        label = param.child_by_field_name("external_name") or param.child_by_field_name("name")
-        labels.append("_" if operator or label is None else node_text(block.source_bytes, label))
-    colons = "".join(f"{label}:" for label in labels)
-    return f"{name}({colons})"
 
 
 # [L3] Name A Member Declares: A Swift Protocol Property Keeps Its Identifier Inside A Pattern
@@ -373,6 +360,25 @@ def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
         identifier = next((kid for kid in identifiers if kid.type == "simple_identifier"), None)
         return None if identifier is None else node_text(block.source_bytes, identifier)
     return extract_node_name(member, block.source_bytes)
+
+
+# [L3] A Swift Member's Requirement Key: `var name` For A Property, Else Its Full Name (`f(a:)`)
+def _signature_key(block: ParsedBlock, member: TreeSitterNode) -> str | None:
+    if member.type == SWIFT_PROTOCOL_PROPERTY:
+        pattern = member.child_by_field_name("name")
+        identifiers = [] if pattern is None else pattern.named_children
+        identifier = next((kid for kid in identifiers if kid.type == "simple_identifier"), None)
+        return None if identifier is None else f"var {node_text(block.source_bytes, identifier)}"
+    name = extract_node_name(member, block.source_bytes)
+    if name is None:
+        return None
+    operator = not (name[:1].isalpha() or name.startswith("_"))
+    labels = []
+    for param in parameter_nodes(member):
+        label = param.child_by_field_name("external_name") or param.child_by_field_name("name")
+        labels.append("_" if operator or label is None else node_text(block.source_bytes, label))
+    colons = "".join(f"{label}:" for label in labels)
+    return f"{name}({colons})"
 
 
 # [L3] Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)
