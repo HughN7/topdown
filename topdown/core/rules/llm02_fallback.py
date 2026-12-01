@@ -29,6 +29,9 @@ RUST_FUNCTION_NODE = "function_item"
 # A saturation bound: a bare identifier or path operand whose final segment is SCREAMING_CASE
 RUST_CONST_OPERAND_NODES = frozenset({"identifier", "scoped_identifier"})
 RUST_CONST_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
+# Swift task starters: `Task { }` and `Task.detached { }` (the last member name is `detached`)
+TASK_CLOSURE_CALLS = frozenset({"Task", "detached"})
+SWIFT_ASSIGNMENT_NODE = "assignment"
 
 
 # [L0] Whether A Rust `.unwrap_or*()` Receiver Is Syntactically A Result, Never An Option
@@ -373,7 +376,12 @@ def _is_discarded(block: ParsedBlock, expression: TreeSitterNode) -> bool:
         return False
     if index >= 1 and siblings[index - 1].type == TRY_OPTIONAL.assign_node:
         return _is_discard_assignment(block, siblings, index)
-    return parent.type in TRY_OPTIONAL.statement_nodes and not _is_implicit_return(block, parent)
+    if parent.type not in TRY_OPTIONAL.statement_nodes:
+        return False
+    closure = parent.parent
+    if closure is not None and closure.type == TRY_OPTIONAL.closure_node:
+        return _closure_value_dropped(block, parent)
+    return not _is_implicit_return(block, parent)
 
 
 # [L2] Whether The Expression At `index` Is The Value Of A `_ = ` Assignment (`let _ =` too)
@@ -393,8 +401,8 @@ def _position_in_parent(expression: TreeSitterNode) -> tuple[list[TreeSitterNode
     return siblings, index
 
 
-# [L2] Whether A Body's Lone Statement Is Its Implicit Return Value: a single-expression closure,
-# computed property or getter, or a function body whose declaration has a `->` return clause
+# [L2] Whether A Body's Lone Statement Is Its Implicit Return Value: a computed property or getter,
+# or a function body whose declaration has a `->` return clause (closures: `_closure_value_dropped`)
 def _is_implicit_return(block: ParsedBlock, statements: TreeSitterNode) -> bool:
     if len(code_children(block, statements)) != 1:
         return False
@@ -403,9 +411,44 @@ def _is_implicit_return(block: ParsedBlock, statements: TreeSitterNode) -> bool:
         return False
     if owner.type == TRY_OPTIONAL.function_body_node:
         return _declares_return_clause(owner.parent)
-    if owner.type == TRY_OPTIONAL.closure_node:
-        return _closure_call_name(block, owner) not in TRY_OPTIONAL.discarding_closure_calls
     return owner.type in TRY_OPTIONAL.implicit_return_owners
+
+
+# [L2] Whether A Closure Body's Lone Expression Is Thrown Away: a multi-statement body always is, a
+# `forEach` body discards it, and a `Task { }` body hands it to the Task handle (kept when bound)
+def _closure_value_dropped(block: ParsedBlock, statements: TreeSitterNode) -> bool:
+    if len(code_children(block, statements)) != 1:
+        return True
+    closure = statements.parent
+    call = _closure_call_node(closure) if closure is not None else None
+    if call is None:
+        return False
+    name = _closure_call_name(block, call)
+    if name in TRY_OPTIONAL.discarding_closure_calls:
+        return True
+    return name in TASK_CLOSURE_CALLS and _task_call_dropped(block, call)
+
+
+# [L3] Whether A Task Call's Handle Is Thrown Away: a bare statement, or the value of `_ =`, that no
+# `-> T` function returns. A bound, reassigned, returned or awaited handle is kept.
+def _task_call_dropped(block: ParsedBlock, call: TreeSitterNode) -> bool:
+    owner = call.parent
+    if owner is None:
+        return False
+    if owner.type == SWIFT_ASSIGNMENT_NODE:
+        return (
+            bool(owner.children) and text_of(block, owner.children[0]) == TRY_OPTIONAL.discard_text
+        )
+    if owner.type not in TRY_OPTIONAL.statement_nodes:
+        return False
+    body = owner.parent
+    function = (
+        body.parent if body is not None and body.type == TRY_OPTIONAL.function_body_node else None
+    )
+    returns_value = function is not None and any(
+        kid.type == TRY_OPTIONAL.return_arrow for kid in function.children
+    )
+    return not (returns_value and len(code_children(block, owner)) == 1)
 
 
 # [L3] Whether A Swift function declaration node has a `->` return clause
@@ -415,15 +458,21 @@ def _declares_return_clause(function: TreeSitterNode | None) -> bool:
     return any(kid.type == TRY_OPTIONAL.return_arrow for kid in function.children)
 
 
-# [L3] Name Of The Call A Closure Is Passed To (`forEach` for `xs.forEach { }` or
-# `xs.forEach({ })`), Or Empty When The Closure Is Not A Call Argument
-def _closure_call_name(block: ParsedBlock, closure: TreeSitterNode) -> str:
+# [L3] The Call Expression A Closure Is Passed To (`xs.forEach { }`, `Task { }`), Or None When The
+# Closure Is Not A Call Argument
+def _closure_call_node(closure: TreeSitterNode) -> TreeSitterNode | None:
     current = closure.parent
     while current is not None and current.type in TRY_OPTIONAL.closure_wrapper_nodes:
         current = current.parent
     if current is None or current.type != TRY_OPTIONAL.call_node:
-        return ""
-    kids = code_children(block, current)
+        return None
+    return current
+
+
+# [L3] Name Of The Call A Closure Is Passed To (`forEach` for `xs.forEach { }`, `Task` for
+# `Task { }`), Or Empty When The Callee Is Neither A Name Nor A Member Access
+def _closure_call_name(block: ParsedBlock, call: TreeSitterNode) -> str:
+    kids = code_children(block, call)
     callee = kids[0] if kids else None
     if callee is None:
         return ""
