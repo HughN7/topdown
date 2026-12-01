@@ -38,13 +38,23 @@ class FileOutcome(NamedTuple):
     after: BalanceTally
 
 
-# [L1] The Cache Key For One File Under One Basis: Content, Configs, Base Blob, Version
-def outcome_key(text: str, configs: tuple[object, ...], base_blob: str) -> str:
+# [L1] The Cache Key For One File Under One Basis: Content, Configs, Base Blob, Matches, Version
+# The base matches are the renames and deletions a new file's base came from ("" for a base file).
+def outcome_key(
+    text: str, configs: tuple[object, ...], base_blob: str, base_matches: str = ""
+) -> str:
     try:
         stable = json.dumps(configs, sort_keys=True, default=_plain)
     except TypeError:  # Why: mixed-type mapping keys cannot sort; the order is still stable
         stable = json.dumps(configs, default=_plain)
-    parts = (__version__, str(CACHE_FORMAT), _digest(text), _digest(stable), _digest(base_blob))
+    parts = (
+        __version__,
+        str(CACHE_FORMAT),
+        _digest(text),
+        _digest(stable),
+        _digest(base_blob),
+        _digest(base_matches),
+    )
     return "|".join(parts)
 
 

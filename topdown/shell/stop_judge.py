@@ -24,8 +24,8 @@ from topdown.shell import runner
 from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
 from topdown.shell.config_walk import config_errors
-from topdown.shell.git import BaseRef, changed_since_base, head_blob, resolve_commit
-from topdown.shell.git_blobs import prefetched_blobs
+from topdown.shell.git import BaseRef, _run_git, changed_since_base, head_blob, resolve_commit
+from topdown.shell.git_blobs import cached_blob, prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
 from topdown.shell.hook_basis import basis_for, is_excluded_under
@@ -104,10 +104,16 @@ class _Run:
         self.changed = frozenset(path.resolve() for path in changed)
         self._cache = load_verdicts(root)
         self._fresh: dict[str, dict[str, object]] = {}
+        self._matches: str | None = None
 
-    # [L2] The Cache Key Of One File: Its Text, Its Configs, The Base Commit And The Grammars
-    def key(self, text: str, configs: tuple[object, ...]) -> str:
-        return outcome_key(text, (*configs, self.stamp[1]), self.stamp[0])
+    # [L2] The Cache Key Of One File: Its Text, Its Configs, The Base Commit, The Grammars, And
+    # (Only For A File Not In The Base) The Renames And Deletions Its Base Came From
+    def key(self, rel: str, text: str, configs: tuple[object, ...]) -> str:
+        in_base = cached_blob(self.root, self.base.ref, rel) is not None
+        if not in_base and self._matches is None:  # listed once per stop, not once per file
+            self._matches = base_matches(self.root, self.base.ref)
+        matches = "" if in_base or self._matches is None else self._matches
+        return outcome_key(text, (*configs, self.stamp[1]), self.stamp[0], matches)
 
     # [L2] Take A Cached Outcome For REL When KEY Matches; True On A Hit
     def hit(self, rel: str, key: str) -> bool:
@@ -142,6 +148,31 @@ def batched_base_blobs(root: Path, base: BaseRef, sources: frozenset[Path]) -> I
     rels = sorted({_rel_to(root, path.resolve()) for path in sources} - {""})
     with prefetched_blobs(root, base.ref, rels):
         yield
+
+
+# [L1] The Renames And Deletions Against The Base As One Text, From One Git Call Per Stop (A
+# Failed Listing Never Matches A Cached Entry; No Base Matches Nothing)
+def base_matches(root: Path, ref: str | None) -> str:
+    if ref is None:
+        return ""
+    out, rc = _run_git(root, ("diff", "-M", "--name-status", "-z", ref))
+    if out is None or rc != 0:
+        return f"unlisted-{monotonic()}"
+    return "\n".join(_rename_and_delete_records(out.decode("utf-8", errors="replace")))
+
+
+# [L2] The Rename And Delete Records Of `--name-status -z` (Modified And Added Ones Left Out)
+def _rename_and_delete_records(text: str) -> tuple[str, ...]:
+    tokens = text.split("\x00")
+    records: list[str] = []
+    index = 0
+    while index < len(tokens) and tokens[index]:
+        status = tokens[index]
+        width = 3 if status.startswith("R") else 2  # a rename carries its old and new path
+        if status[0] in "RD":
+            records.append("\t".join(tokens[index : index + width]))
+        index += width
+    return tuple(sorted(records))
 
 
 # [L0] Judge The Changed Source Files Against The Base; (None, Reason) When A Group Cannot Be Read
@@ -240,7 +271,9 @@ def _judge_one(work_entry: _Work, run: _Run) -> None:
     target = Path(work_entry.parsed.abs_path_str)
     basis = basis_for(target, work_entry.session.config, run.base)
     key = run.key(
-        work_entry.parsed.raw_source, (basis.current, basis.baseline, work_entry.session.config)
+        work_entry.rel,
+        work_entry.parsed.raw_source,
+        (basis.current, basis.baseline, work_entry.session.config),
     )
     if run.hit(work_entry.rel, key):
         return
@@ -377,7 +410,7 @@ def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
     at_base = blob.status == "tracked" and is_generated_source(blob.text, path.name)
     if at_base and is_generated_source(text, path.name):
         return
-    key = run.key(text, (basis.current, basis.baseline, config))
+    key = run.key(rel, text, (basis.current, basis.baseline, config))
     if run.hit(rel, key):
         return
     parsed = build_parsed_file(text, basis.rel_current, str(path), probe_grammar_facts())
