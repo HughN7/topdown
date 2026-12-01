@@ -1,0 +1,372 @@
+{
+  "mutants": [
+    {
+      "id": "order-direction-from-disk",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_basis.OrderFromBaseTests.test_base_direction_judges_the_edit"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "hook-table-from-disk",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_basis.HookBasisTests.test_budget_floor",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_budget_ms_one"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "exclusion-by-either-config",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_basis.HookBasisTests.test_exclude_needs_both",
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_new_exclude_dir_is_checked"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "hook-exclusion-ignored",
+      "status": "killed",
+      "killers": [
+        "tests.test_hook_cmd.TestHookCmd.test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "stop-new-generated-skip",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_new_generated_marker_is_checked"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "stop-invalid-trust-line",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_stop_report.StopReportFlowTests.test_tampered_trust_reported_with_a_remote"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "stop-config-error-not-blocking",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_broken_config_reported_once",
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_invalid_config_blocks",
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_invalid_nested_config_blocks",
+        "tests.unit.test_stop_enforcement.StopSpeedTests.test_clean_tree_still_reports_a_broken_config"
+      ],
+      "killer_count": 4
+    },
+    {
+      "id": "stop-incomplete-silent",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_stop_budget.StopBudgetTests.test_duplicate_pass_cut_for_time_blocks_then_runs_first",
+        "tests.unit.test_stop_budget.StopBudgetTests.test_leftovers_are_judged_first_on_the_next_stop",
+        "tests.unit.test_stop_budget.StopBudgetTests.test_over_budget_does_no_per_file_git_work",
+        "tests.unit.test_stop_budget.StopBudgetTests.test_over_budget_first_stop_blocks_and_names_the_count",
+        "tests.unit.test_stop_budget.StopBudgetTests.test_unchecked_block_finding_is_reported_on_the_next_stop",
+        "tests.unit.test_stop_dirty.StopDirtyTests.test_budget_skip_is_reported",
+        "tests.unit.test_stop_dirty.StopDirtyTests.test_total_budget_reports_unchecked_files"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "trust-base-ignored",
+      "status": "survived",
+      "killers": [],
+      "killer_count": 0
+    },
+    {
+      "id": "trust-unreachable-falls-to-head",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_basis.HookBasisTests.test_amended_trust_commit_never_falls_back_to_head"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "base-config-empty-ignored",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_base_config.BaseConfigTests.test_empty_base_config_is_a_real_config"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "base-config-git-failure",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_base_config.BaseConfigTests.test_git_root_failure_fails_closed"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "trust-hash-unchecked",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_base_config.BaseConfigTests.test_tampered_trust_copy_is_absent",
+        "tests.unit.test_hook_basis.HookBasisTests.test_hash_mismatch_means_no_base",
+        "tests.unit.test_stop_report.StopReportFlowTests.test_tampered_trust_reported_with_a_remote",
+        "tests.unit.test_stop_report.StopReportFlowTests.test_tampered_trust_reported_without_a_remote",
+        "tests.unit.test_trust_deleted.SetupHealthTableTests.test_every_setup"
+      ],
+      "killer_count": 5
+    },
+    {
+      "id": "pending-waivers-suppress",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_new_waiver_not_applied",
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_new_waiver_not_applied",
+        "tests.unit.test_stop_report.StopReportFlowTests.test_pending_waiver_listed",
+        "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_hook_blocks_waiver_moved_to_new_function",
+        "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_stop_lists_waiver_moved_to_new_function_as_pending"
+      ],
+      "killer_count": 5
+    },
+    {
+      "id": "block-on-from-disk",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_stricter_hook_keeps_touched_over_new"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "hook-budget-floor-removed",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_budget_is_floored_at_500_ms"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "level-never-raised-to-block",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_base_only_finding_is_kept_and_sorted_first",
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_shared_finding_keeps_current_message_and_blocks_if_either_blocks"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "base-only-findings-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_base_only_finding_is_kept_and_sorted_first",
+        "tests.unit.test_hook_basis.HookBasisTests.test_amended_trust_commit_never_falls_back_to_head",
+        "tests.unit.test_hook_basis.HookBasisTests.test_loosened_level_is_tightened",
+        "tests.unit.test_hook_basis.HookBasisTests.test_nested_config_is_tightened",
+        "tests.unit.test_hook_basis.HookBasisTests.test_override_off_is_tightened",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_boundaries_removal_still_blocks",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_exhaustive_dirs_removal_still_blocks",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_head_side_findings_use_the_stricter_config",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_nested_config_loosening",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_new_relative_to_base_blocks_though_disk_turns_rule_off",
+        "tests.unit.test_hook_escapes.EditHookEscapeTests.test_overrides_off",
+        "tests.unit.test_stop_dirty.StopDirtyTests.test_config_turning_duplicates_off_does_not_silence_them",
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_nested_config_loosening",
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_overrides_off"
+      ],
+      "killer_count": 14
+    },
+    {
+      "id": "no-base-waivers-approved",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_waiver_gate.WaiverGateTests.test_no_base_makes_every_directive_pending"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "waiver-symbol-ignored",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_hook_blocks_waiver_moved_to_new_function",
+        "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_stop_lists_waiver_moved_to_new_function_as_pending",
+        "tests.unit.test_waiver_symbol.WaiverSymbolUnitTests.test_renamed_function_with_waiver_kept_is_pending"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "l0-effect-layer-any-caller",
+      "status": "survived",
+      "killers": [],
+      "killer_count": 0
+    },
+    {
+      "id": "svelte-markup-error-raises",
+      "status": "killed",
+      "killers": [
+        "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_fixed_markup_error_file_has_no_blocks_and_stays_partial",
+        "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_markup_error_keeps_script_block_findings_and_reports_diagnostic",
+        "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_markup_error_without_script_reports_diagnostic_and_no_blocks",
+        "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_markup_text_keeps_references_inside_broken_markup",
+        "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_svelte_head_script_does_not_force_a_raise",
+        "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_unclosed_markup_is_reported_even_without_an_error_node",
+        "tests.test_svelte_hook.TestSvelteMarkupErrorHook.test_hook_blocks_script_finding_and_reports_partial_markup_error"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "ctor-param-property-not-exempt",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_dead_param.ConstructorParameterPropertyTests.test_optional_parameter_property_declares_a_field",
+        "tests.unit.test_dead_param.ConstructorParameterPropertyTests.test_override_parameter_property_declares_a_field",
+        "tests.unit.test_dead_param.ConstructorParameterPropertyTests.test_parameter_property_declares_a_field_not_a_dead_param",
+        "tests.unit.test_dead_param.ConstructorParameterPropertyTests.test_plain_parameter_beside_parameter_property_still_flags"
+      ],
+      "killer_count": 4
+    },
+    {
+      "id": "outline-members-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.test_xray.TestEngineXray.test_cli_xray_and_outline_list_class_methods",
+        "tests.test_xray.TestEngineXray.test_python_class_async_method_in_xray",
+        "tests.test_xray.TestEngineXray.test_svelte_ts_class_members_in_xray",
+        "tests.test_xray.TestEngineXray.test_typescript_class_members_in_xray_payload",
+        "tests.test_xray.TestEngineXray.test_typescript_class_members_in_xray_text",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_javascript_and_tsx_class_methods_listed",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_python_class_async_method_listed",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_rust_impl_methods_listed",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_svelte_ts_class_methods_listed",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_swift_struct_methods_listed",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_tagged_member_shows_tier_badge",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_typescript_class_methods_listed_after_functions",
+        "tests.unit.test_graph_and_reports.TestOutlineMembers.test_typescript_members_json_keeps_functions_and_adds_members"
+      ],
+      "killer_count": 13
+    },
+    {
+      "id": "discovery-explicit-dedupe-off",
+      "status": "survived",
+      "killers": [],
+      "killer_count": 0
+    },
+    {
+      "id": "discovery-walk-dedupe-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_discovery_dedupe.OverlappingCliTests.test_check_named_generated_file_checked_in_either_order",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_first_walked_spelling_kept",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_named_generated_file_checked_in_either_order",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_named_spelling_wins_in_either_order",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_same_path_given_twice_counted_once",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_symlinked_file_and_directory_alias_collapse",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_tallies_not_double_counted_for_overlap"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "audit-reads-verdict-cache",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_cmd.PoisonedCacheTests.test_forged_cache_entries_cannot_hide_a_block_and_are_never_touched"
+      ],
+      "killer_count": 1
+    },
+    {
+      "id": "audit-exit-ignores-moves",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_cmd.AgentMoveTests.test_b_loosened_config",
+        "tests.unit.test_audit_cmd.AgentMoveTests.test_c_trust_run",
+        "tests.unit.test_audit_cmd.AgentMoveTests.test_d_topdown_dir_deleted",
+        "tests.unit.test_audit_cmd.AgentMoveTests.test_e_remote_ref_moved_by_hand",
+        "tests.unit.test_audit_cmd.EdgeCaseTests.test_another_worktree_with_changes_is_a_move",
+        "tests.unit.test_audit_render.RenderTextTests.test_moves_alone_never_print_clean"
+      ],
+      "killer_count": 6
+    },
+    {
+      "id": "audit-unread-counts-clean",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_cmd.EdgeCaseTests.test_an_unreadable_file_is_not_covered_never_clean",
+        "tests.unit.test_audit_stubs.AuditInterfaceImportTests.test_an_unread_entry_is_never_clean"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "arity-off-by-one",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_arity_calibration.ArityCalibrationTests.test_four_params_ok_five_flag",
+        "tests.unit.test_arity_calibration.ArityCalibrationTests.test_python_keyword_form",
+        "tests.unit.test_arity_calibration.ArityCalibrationTests.test_python_receiver_is_free",
+        "tests.unit.test_arity_calibration.ArityCalibrationTests.test_receiver_and_ambient_free"
+      ],
+      "killer_count": 4
+    },
+    {
+      "id": "nesting-max-off-by-one",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_nesting_band.ClosureDepthTests.test_one_expression_closures_add_nothing",
+        "tests.unit.test_nesting_band.ClosureDepthTests.test_rust_nested_predicates_do_not_block",
+        "tests.unit.test_nesting_band.FrameworkCallQualifierTests.test_rust_qualified_forms_restart",
+        "tests.unit.test_nesting_band.FrameworkCallQualifierTests.test_rust_update_first_argument_restarts",
+        "tests.unit.test_nesting_band.FrameworkCallQualifierTests.test_swift_qualified_forms_restart",
+        "tests.unit.test_nesting_band.FrameworkClosureScopeTests.test_rust_framework_calls_restart_depth",
+        "tests.unit.test_nesting_band.FrameworkClosureScopeTests.test_swift_framework_calls_restart_depth",
+        "tests.unit.test_nesting_band.FrameworkClosureScopeTests.test_swift_task_do_for_try_await_restarts_depth",
+        "tests.unit.test_nesting_band.GpuiContextClosureTests.test_any_method_on_cx_or_window_restarts_depth",
+        "tests.unit.test_nesting_band.GpuiContextClosureTests.test_cx_new_subscribe_and_on_next_frame_restart_depth",
+        "tests.unit.test_nesting_band.NestingBandTests.test_depth3_warns",
+        "tests.unit.test_nesting_band.NestingBandTests.test_swift_result_builder_attr_flattens_depth",
+        "tests.unit.test_nesting_band.NestingBandTests.test_swiftui_viewbuilder_function_ifs_are_flat"
+      ],
+      "killer_count": 13
+    },
+    {
+      "id": "nesting-warn-lower-bound",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_nesting_band.ClosureDepthTests.test_gpui_div_helper_closures_stay_flat",
+        "tests.unit.test_nesting_band.ClosureDepthTests.test_gpui_render_closures_stay_flat",
+        "tests.unit.test_nesting_band.ClosureDepthTests.test_one_expression_closures_add_nothing",
+        "tests.unit.test_nesting_band.ClosureDepthTests.test_ui_element_helper_closures_stay_flat",
+        "tests.unit.test_nesting_band.NestingBandTests.test_else_if_flat",
+        "tests.unit.test_nesting_band.NestingBandTests.test_gpui_when_closure_no_depth"
+      ],
+      "killer_count": 6
+    },
+    {
+      "id": "accessor-limit-30-lines",
+      "status": "survived",
+      "killers": [],
+      "killer_count": 0
+    },
+    {
+      "id": "accessor-tier-exemption-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_other_types_are_not_resolved",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_python_property_exempt",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_rust_inherent_impl",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_scope_switch_is_the_constant",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_view_members",
+        "tests.unit.test_member_tier_tags.MemberTierTagTests.test_python_property_needs_no_tag",
+        "tests.unit.test_member_tier_tags.MemberTierTagTests.test_rust_exempt_members_need_no_tag"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "property-read-accessor-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_order_property_reads.PropertyReadPredicateTests.test_predicate",
+        "tests.unit.test_order_property_reads.PropertyReadTests.test_rust_is_empty_accessor_is_not_an_edge",
+        "tests.unit.test_order_property_reads.PropertyReadTests.test_swift_zero_arg_accessor_is_not_an_edge"
+      ],
+      "killer_count": 3
+    }
+  ]
+}
