@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -17,7 +19,7 @@ from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
 from topdown.shell.event_log import append_event, append_log_lines
 from topdown.shell.harness_hooks import merge_claude_settings
-from topdown.shell.stop_report import StopState
+from topdown.shell.stop_outcome import StopJudgement
 from topdown.shell.trust import write_trust
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -180,21 +182,25 @@ class StopOutputContractTests(_RepoCase):
         self.assertEqual(message, "Topdown stop check crashed: RuntimeError: boom")
 
     def test_trade_line_survives_three_warn_lines(self) -> None:
-        warns = [
-            Violation("a.py", number, "LLM-03", "message", "single-char", level="warn")
+        self._write("a.py", FINE)
+        self._commit_all()
+        self._write("b.py", FINE)
+        self._stop()  # records the stop state, so no base notice is added after the trade line
+        warns = tuple(
+            Violation("b.py", number, "LLM-03", "message", "single-char", level="warn")
             for number in (1, 2, 3)
-        ]
+        )
         trade = "this change cut B from 30% to 10%."
-        judged = stop_check._Judged(HookVerdict((), tuple(warns), ()), trade, 1)
-        with mock.patch("builtins.print") as printed:
-            stop_check._emit(
-                judged,
-                (),
-                (),
-                stop_check._Report(Path("."), StopState("", ""), ()),
-                report_only=False,
-            )
-        message = json.loads(printed.call_args.args[0])["systemMessage"]
+        judgement = StopJudgement(HookVerdict((), warns, ()), (), trade, 1)
+        buffer = io.StringIO()
+        payload = json.dumps({"cwd": str(self.root)})
+        with (
+            mock.patch("topdown.shell.stop_judge.judge_changed", return_value=(judgement, None)),
+            contextlib.redirect_stdout(buffer),
+        ):
+            code = stop_check.run_stop_check(payload)
+        self.assertEqual(code, 0)
+        message = json.loads(buffer.getvalue())["systemMessage"]
         self.assertEqual(message.splitlines()[-1], trade)
 
 
