@@ -330,5 +330,49 @@ class PrivateMemberImpositionTests(unittest.TestCase):
         self.assertEqual(dead_params(trait, "m.rs"), [])
 
 
+class ConstructorParameterPropertyTests(unittest.TestCase):
+    def test_parameter_property_declares_a_field_not_a_dead_param(self) -> None:
+        source = (
+            "interface Options { id: string }\n"
+            "export class Holder {\n"
+            "  constructor(readonly opts: Options) {}\n"
+            "  label(): string { return this.opts.id; }\n"
+            "}\n"
+            "export class Holder2 {\n"
+            '  constructor(private readonly opts: Options) { console.log("made"); }\n'
+            "  label(): string { return this.opts.id; }\n"
+            "}\n"
+        )
+        self.assertEqual(dead_params(source, "ctor.ts"), [])
+
+    def test_plain_parameter_beside_parameter_property_still_flags(self) -> None:
+        source = (
+            "class C {\n  constructor(readonly opts: O, unused: number) {\n    work();\n  }\n}\n"
+        )
+        self.assertEqual(
+            dead_params(source, "m.ts"), [(2, MESSAGE.format(name="unused", fn="constructor"))]
+        )
+
+    def test_method_parameter_named_like_a_modifier_still_flags(self) -> None:
+        source = "class C {\n  m(private_ish: number) {\n    work();\n  }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.ts")], [2])
+
+    def test_optional_parameter_property_declares_a_field(self) -> None:
+        source = "class C {\n  constructor(public opts?: O) {\n    work();\n  }\n}\n"
+        self.assertEqual(dead_params(source, "m.ts"), [])
+
+    def test_override_parameter_property_declares_a_field(self) -> None:
+        source = "class C {\n  constructor(override opts: O) {\n    work();\n  }\n}\n"
+        self.assertEqual(dead_params(source, "m.ts"), [])
+
+    def test_modifier_outside_constructor_does_not_exempt(self) -> None:
+        source = "class C {\n  m(public opts: O) {\n    work();\n  }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.ts")], [2])
+
+    def test_readonly_type_operator_is_not_a_field_modifier(self) -> None:
+        source = "class C {\n  constructor(xs: readonly number[]) {\n    work();\n  }\n}\n"
+        self.assertEqual([line for line, _ in dead_params(source, "m.ts")], [2])
+
+
 if __name__ == "__main__":
     unittest.main()
