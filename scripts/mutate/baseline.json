@@ -437,6 +437,115 @@
         "tests.unit.test_stop_reach.StopReachTests.test_without_a_session_id_only_the_current_checkout_log_counts"
       ],
       "killer_count": 6
+    },
+    {
+      "id": "chain-budget-exhaustion-passes",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_exhausted_budget_reports_unknown_not_a_pass",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_unknown_survives_a_second_graph_and_keeps_the_best_found_depth"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "chain-tie-picks-last-callee",
+      "status": "killed",
+      "killers": [
+        "tests.property.test_graph_props.FastVersionsEqualTheEnumerations.test_depth_flag_chain_and_all_pairs_are_identical",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_equal_depth_ties_pick_the_smallest_callee"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "hook-git-uses-long-timeout",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_git_deadline.GitCallBudgetTests.test_a_hook_git_call_gets_less_than_the_wall_clock",
+        "tests.unit.test_hook_git_deadline.GitCallBudgetTests.test_a_hook_git_call_returns_inside_the_wall_clock",
+        "tests.unit.test_hook_git_deadline.GitCallBudgetTests.test_a_spent_hook_clock_does_not_start_git",
+        "tests.unit.test_hook_git_deadline.GitCallBudgetTests.test_the_batched_blob_read_returns_inside_the_wall_clock",
+        "tests.unit.test_hook_git_deadline.SilentGitNamingTests.test_the_head_blob_is_an_error_naming_the_stall_not_a_non_repo",
+        "tests.unit.test_hook_git_deadline.StopFailsClosedTests.test_a_silent_git_root_blocks_and_names_the_cause",
+        "tests.unit.test_hook_git_deadline.StopFailsClosedTests.test_after_an_ignored_block_it_only_says_so",
+        "tests.unit.test_hook_git_deadline.StopFailsClosedTests.test_silent_status_after_a_good_root_blocks_and_names_the_cause"
+      ],
+      "killer_count": 8
+    },
+    {
+      "id": "stop-passes-when-git-stalls",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_git_deadline.StopFailsClosedTests.test_a_silent_git_root_blocks_and_names_the_cause",
+        "tests.unit.test_hook_git_deadline.StopFailsClosedTests.test_silent_status_after_a_good_root_blocks_and_names_the_cause"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "stop-crash-exits-zero-on-first-attempt",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_stop_crash.StopCrashTests.test_event_write_is_best_effort",
+        "tests.unit.test_stop_crash.StopCrashTests.test_first_attempt_exits_two_with_the_message_on_stderr"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "dup-cache-key-ignores-file-contents",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_an_edit_git_does_not_report_still_invalidates_it",
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_the_key_names_the_base_and_the_changed_set"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "dup-cache-serves-any-key",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_a_changed_config_invalidates_it",
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_an_edit_git_does_not_report_still_invalidates_it",
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_editing_a_partner_drops_the_finding_a_stale_entry_would_keep",
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_editing_any_file_of_the_group_invalidates_it",
+        "tests.unit.test_duplicate_cache.DuplicateCacheTests.test_save_then_load_round_trips_and_other_keys_miss"
+      ],
+      "killer_count": 5
+    },
+    {
+      "id": "all-pairs-walk-unbudgeted",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_exhausted_walk_names_the_start_and_everything_it_reaches",
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_only_the_tangle_is_flagged_not_unrelated_functions",
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_partial_lengths_are_real_lower_bounds",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_a_tag_is_neither_blocked_nor_passed_by_a_guessed_range",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_missing_tags_are_reported_honestly_and_nothing_else_is_invented",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_tags_that_only_a_measured_distance_could_fault_are_not_guessed_at",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_unknown_functions_claim_no_tier_range"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "all-pairs-exhausted-reported-finished",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_exhausted_walk_names_the_start_and_everything_it_reaches",
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_only_the_tangle_is_flagged_not_unrelated_functions",
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_partial_lengths_are_real_lower_bounds",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_a_tag_is_neither_blocked_nor_passed_by_a_guessed_range",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_missing_tags_are_reported_honestly_and_nothing_else_is_invented",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_tags_that_only_a_measured_distance_could_fault_are_not_guessed_at",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_unknown_functions_claim_no_tier_range"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "tier-unknown-bounds-judged-anyway",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_missing_tags_are_reported_honestly_and_nothing_else_is_invented",
+        "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_tags_that_only_a_measured_distance_could_fault_are_not_guessed_at"
+      ],
+      "killer_count": 2
     }
   ]
 }

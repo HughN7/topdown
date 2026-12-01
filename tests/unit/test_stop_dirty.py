@@ -11,6 +11,7 @@ from unittest import mock
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.ir.builder import build_parsed_file
 from topdown.shell import stop_judge
+from topdown.shell.duplicate_cache import DUPLICATES_PATH
 from topdown.shell.stop_check import run_stop_check
 from topdown.shell.trust import write_trust
 
@@ -50,6 +51,8 @@ class StopDirtyTests(GitRepoCase):
         code, _out, err = self._stop()
         self.assertEqual(code, 2)
         self.assertIn("LLM-08/duplicate-function", err)
+        # Why: a cached duplicate pass parses nothing, so drop it to see what a real pass parses.
+        self.root.joinpath(*DUPLICATES_PATH).unlink()
         mocks = [mock.patch(f"{m}.build_parsed_file", wraps=build_parsed_file) for m in MODULES]
         started = [patcher.start() for patcher in mocks]
         for patcher in mocks:

@@ -375,3 +375,47 @@ original = '''skip_keys=block.multi_tag_keys | waived)'''
 replacement = '''skip_keys=block.multi_tag_keys)'''
 description = "An imposed member's own missing tier tag is reported again"
 tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_imposition_table_*.py"]
+
+[[mutant]]
+id = "dup-cache-key-ignores-file-contents"
+file = "topdown/shell/duplicate_cache.py"
+original = '''    names = sorted(f"{relative_posix(path, root)}\0{key}" for path, key in keys.items())'''
+replacement = '''    names: list[str] = []'''
+description = "The duplicate cache key leaves out every file's content key, so an edited partner still hits"
+tests = ["tests/unit/test_duplicate_cache.py"]
+
+[[mutant]]
+id = "dup-cache-serves-any-key"
+file = "topdown/shell/duplicate_cache.py"
+original = '''if not isinstance(item, dict) or item["key"] != key:'''
+replacement = '''if not isinstance(item, dict):'''
+description = "A cached duplicate list is served whatever key it was stored under"
+tests = ["tests/unit/test_duplicate_cache.py"]
+
+[[mutant]]
+id = "all-pairs-walk-unbudgeted"
+file = "topdown/core/rules/canon01_chains.py"
+original = '''        if steps > WALK_STEP_BUDGET:
+            return dist, False'''
+replacement = '''        if steps > WALK_STEP_BUDGET * 10**9:
+            return dist, False'''
+description = "The all-pairs longest-path walk has no step budget"
+tests = ["tests/unit/test_chain_budget.py"]
+
+[[mutant]]
+id = "all-pairs-exhausted-reported-finished"
+file = "topdown/core/rules/canon01_chains.py"
+original = '''            return dist, False'''
+replacement = '''            return dist, True'''
+description = "A walk that ran out of budget is reported as measured, so partial lengths pass as exact"
+tests = ["tests/unit/test_chain_budget.py"]
+
+[[mutant]]
+id = "tier-unknown-bounds-judged-anyway"
+file = "topdown/core/rules/canon01_tiers.py"
+original = '''    if bounds.unknown:
+        return _unknown_bounds_violation('''
+replacement = '''    if False:
+        return _unknown_bounds_violation('''
+description = "Tier tags are judged against bounds that were never fully measured"
+tests = ["tests/unit/test_chain_budget.py"]
