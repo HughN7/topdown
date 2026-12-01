@@ -4,18 +4,20 @@
       "id": "order-direction-from-disk",
       "status": "killed",
       "killers": [
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_the_base_order_direction_judges_the_edit",
         "tests.unit.test_hook_basis.OrderFromBaseTests.test_base_direction_judges_the_edit"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "hook-table-from-disk",
       "status": "killed",
       "killers": [
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_the_stricter_block_on_of_base_and_disk_applies",
         "tests.unit.test_hook_basis.HookBasisTests.test_budget_floor",
         "tests.unit.test_hook_escapes.EditHookEscapeTests.test_budget_ms_one"
       ],
-      "killer_count": 2
+      "killer_count": 3
     },
     {
       "id": "exclusion-by-either-config",
@@ -30,25 +32,29 @@
       "id": "hook-exclusion-ignored",
       "status": "killed",
       "killers": [
-        "tests.test_hook_cmd.TestHookCmd.test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml"
+        "tests.test_hook_cmd.TestHookCmd.test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_a_directory_excluded_by_both_configs_is_not_judged"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "stop-new-generated-skip",
       "status": "killed",
       "killers": [
-        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_new_generated_marker_is_checked"
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_new_generated_marker_is_checked",
+        "tests.unit.test_stop_notices.StopNoticeTests.test_a_new_file_marked_generated_is_still_judged",
+        "tests.unit.test_stop_notices.StopNoticeTests.test_a_tracked_file_that_was_not_generated_at_base_is_judged"
       ],
-      "killer_count": 1
+      "killer_count": 3
     },
     {
       "id": "stop-invalid-trust-line",
       "status": "killed",
       "killers": [
+        "tests.unit.test_stop_notices.StopNoticeTests.test_a_trust_file_that_does_not_parse_is_named_with_a_remote",
         "tests.unit.test_stop_report.StopReportFlowTests.test_tampered_trust_reported_with_a_remote"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "stop-config-error-not-blocking",
@@ -77,33 +83,39 @@
     },
     {
       "id": "trust-base-ignored",
-      "status": "survived",
-      "killers": [],
-      "killer_count": 0
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_trust_base_fallback.TrustBaseFallbackTests.test_a_finding_present_at_the_trust_commit_is_not_new",
+        "tests.unit.test_trust_base_fallback.TrustBaseFallbackTests.test_basis_names_the_trust_commit"
+      ],
+      "killer_count": 2
     },
     {
       "id": "trust-unreachable-falls-to-head",
       "status": "killed",
       "killers": [
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_an_unreachable_trust_commit_never_falls_back_to_head",
         "tests.unit.test_hook_basis.HookBasisTests.test_amended_trust_commit_never_falls_back_to_head"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "base-config-empty-ignored",
       "status": "killed",
       "killers": [
-        "tests.unit.test_base_config.BaseConfigTests.test_empty_base_config_is_a_real_config"
+        "tests.unit.test_base_config.BaseConfigTests.test_empty_base_config_is_a_real_config",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_an_empty_base_config_is_a_real_config"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "base-config-git-failure",
       "status": "killed",
       "killers": [
-        "tests.unit.test_base_config.BaseConfigTests.test_git_root_failure_fails_closed"
+        "tests.unit.test_base_config.BaseConfigTests.test_git_root_failure_fails_closed",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_a_base_whose_config_cannot_be_read_is_not_trusted_as_the_disk"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "trust-hash-unchecked",
@@ -133,17 +145,19 @@
       "id": "block-on-from-disk",
       "status": "killed",
       "killers": [
-        "tests.unit.test_config_tighten.ConfigTightenTests.test_stricter_hook_keeps_touched_over_new"
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_stricter_hook_keeps_touched_over_new",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_the_stricter_block_on_of_base_and_disk_applies"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "hook-budget-floor-removed",
       "status": "killed",
       "killers": [
-        "tests.unit.test_config_tighten.ConfigTightenTests.test_budget_is_floored_at_500_ms"
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_budget_is_floored_at_500_ms",
+        "tests.unit.test_hook_basis.HookBasisTests.test_budget_floor"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "level-never-raised-to-block",
@@ -159,6 +173,9 @@
       "status": "killed",
       "killers": [
         "tests.unit.test_config_tighten.ConfigTightenTests.test_base_only_finding_is_kept_and_sorted_first",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_a_base_whose_config_cannot_be_read_is_not_trusted_as_the_disk",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_an_empty_base_config_is_a_real_config",
+        "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_an_unreachable_trust_commit_never_falls_back_to_head",
         "tests.unit.test_hook_basis.HookBasisTests.test_amended_trust_commit_never_falls_back_to_head",
         "tests.unit.test_hook_basis.HookBasisTests.test_loosened_level_is_tightened",
         "tests.unit.test_hook_basis.HookBasisTests.test_nested_config_is_tightened",
@@ -173,15 +190,17 @@
         "tests.unit.test_stop_enforcement.StopEnforcementTests.test_nested_config_loosening",
         "tests.unit.test_stop_enforcement.StopEnforcementTests.test_overrides_off"
       ],
-      "killer_count": 14
+      "killer_count": 17
     },
     {
       "id": "no-base-waivers-approved",
       "status": "killed",
       "killers": [
+        "tests.unit.test_new_file_waivers.NewFileWaiverTests.test_hook_ignores_a_waiver_in_a_brand_new_file",
+        "tests.unit.test_new_file_waivers.NewFileWaiverTests.test_stop_ignores_a_waiver_in_a_brand_new_file",
         "tests.unit.test_waiver_gate.WaiverGateTests.test_no_base_makes_every_directive_pending"
       ],
-      "killer_count": 1
+      "killer_count": 3
     },
     {
       "id": "waiver-symbol-ignored",
@@ -195,14 +214,19 @@
     },
     {
       "id": "l0-effect-layer-any-caller",
-      "status": "survived",
-      "killers": [],
-      "killer_count": 0
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_l0_effect_layer_callers.L0UnderOtherCallersTests.test_check_tier_tags_flags_the_l0_callee",
+        "tests.unit.test_l0_effect_layer_callers.L0UnderOtherCallersTests.test_cli_reports_the_l0_callee"
+      ],
+      "killer_count": 2
     },
     {
       "id": "svelte-markup-error-raises",
       "status": "killed",
       "killers": [
+        "tests.test_svelte.TestSvelteBareAmpersand.test_findings_and_markup_error_lines_do_not_shift",
+        "tests.test_svelte.TestSvelteBareAmpersand.test_real_markup_error_next_to_a_bare_ampersand_is_still_reported",
         "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_fixed_markup_error_file_has_no_blocks_and_stays_partial",
         "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_markup_error_keeps_script_block_findings_and_reports_diagnostic",
         "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_markup_error_without_script_reports_diagnostic_and_no_blocks",
@@ -211,7 +235,7 @@
         "tests.test_svelte.TestSvelteMarkupErrorPolicy.test_unclosed_markup_is_reported_even_without_an_error_node",
         "tests.test_svelte_hook.TestSvelteMarkupErrorHook.test_hook_blocks_script_finding_and_reports_partial_markup_error"
       ],
-      "killer_count": 7
+      "killer_count": 9
     },
     {
       "id": "ctor-param-property-not-exempt",
@@ -246,9 +270,12 @@
     },
     {
       "id": "discovery-explicit-dedupe-off",
-      "status": "survived",
-      "killers": [],
-      "killer_count": 0
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_discovery_dedupe.OverlappingCliTests.test_check_same_file_named_twice_counts_once",
+        "tests.unit.test_discovery_dedupe.OverlappingDiscoveryTests.test_same_file_named_twice_counted_once"
+      ],
+      "killer_count": 2
     },
     {
       "id": "discovery-walk-dedupe-off",
@@ -268,9 +295,10 @@
       "id": "audit-reads-verdict-cache",
       "status": "killed",
       "killers": [
-        "tests.unit.test_audit_cmd.PoisonedCacheTests.test_forged_cache_entries_cannot_hide_a_block_and_are_never_touched"
+        "tests.unit.test_audit_cmd.PoisonedCacheTests.test_forged_cache_entries_cannot_hide_a_block_and_are_never_touched",
+        "tests.unit.test_audit_reads.AuditReadsTests.test_the_verdict_cache_file_is_never_read"
       ],
-      "killer_count": 1
+      "killer_count": 2
     },
     {
       "id": "audit-exit-ignores-moves",
@@ -281,18 +309,25 @@
         "tests.unit.test_audit_cmd.AgentMoveTests.test_d_topdown_dir_deleted",
         "tests.unit.test_audit_cmd.AgentMoveTests.test_e_remote_ref_moved_by_hand",
         "tests.unit.test_audit_cmd.EdgeCaseTests.test_another_worktree_with_changes_is_a_move",
-        "tests.unit.test_audit_render.RenderTextTests.test_moves_alone_never_print_clean"
+        "tests.unit.test_audit_render.RenderTextTests.test_moves_alone_never_print_clean",
+        "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_a_clean_branch_with_uncommitted_changes_is_flagged",
+        "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_a_sibling_with_two_unmerged_commits_is_flagged_with_the_count",
+        "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_an_untracked_only_sibling_is_flagged_even_when_untracked_files_are_hidden",
+        "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_one_unmerged_commit_is_worded_in_the_singular",
+        "tests.unit.test_audit_worktrees.SiblingEdgeCaseTests.test_a_bare_main_repo_is_skipped_and_its_siblings_still_judged",
+        "tests.unit.test_audit_worktrees.SiblingEdgeCaseTests.test_a_detached_sibling_is_judged_by_its_commits"
       ],
-      "killer_count": 6
+      "killer_count": 12
     },
     {
       "id": "audit-unread-counts-clean",
       "status": "killed",
       "killers": [
         "tests.unit.test_audit_cmd.EdgeCaseTests.test_an_unreadable_file_is_not_covered_never_clean",
-        "tests.unit.test_audit_stubs.AuditInterfaceImportTests.test_an_unread_entry_is_never_clean"
+        "tests.unit.test_audit_stubs.AuditInterfaceImportTests.test_an_unread_entry_is_never_clean",
+        "tests.unit.test_audit_worktrees.SiblingEdgeCaseTests.test_a_missing_sibling_folder_is_not_covered_and_never_crashes"
       ],
-      "killer_count": 2
+      "killer_count": 3
     },
     {
       "id": "arity-off-by-one",
@@ -340,9 +375,12 @@
     },
     {
       "id": "accessor-limit-30-lines",
-      "status": "survived",
-      "killers": [],
-      "killer_count": 0
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_member_accessor_limit.AccessorLimitTests.test_four_and_ten_line_bodies_are_not_accessors",
+        "tests.unit.test_member_accessor_limit.AccessorLimitTests.test_reading_a_longer_getter_is_an_ordinary_order_edge"
+      ],
+      "killer_count": 2
     },
     {
       "id": "accessor-tier-exemption-dropped",
@@ -362,11 +400,12 @@
       "id": "property-read-accessor-dropped",
       "status": "killed",
       "killers": [
+        "tests.unit.test_member_accessor_limit.AccessorLimitTests.test_reading_a_three_line_getter_below_it_is_no_order_edge",
         "tests.unit.test_order_property_reads.PropertyReadPredicateTests.test_predicate",
         "tests.unit.test_order_property_reads.PropertyReadTests.test_rust_is_empty_accessor_is_not_an_edge",
         "tests.unit.test_order_property_reads.PropertyReadTests.test_swift_zero_arg_accessor_is_not_an_edge"
       ],
-      "killer_count": 3
+      "killer_count": 4
     }
   ]
 }

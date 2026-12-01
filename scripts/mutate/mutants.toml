@@ -127,7 +127,7 @@ file = "topdown/core/config_tighten.py"
 original = '''max(base.budget_ms, current.budget_ms, HOOK_BUDGET_FLOOR_MS)'''
 replacement = '''max(base.budget_ms, current.budget_ms)'''
 description = "The hook time budget has no floor"
-tests = ["tests/unit/test_config_tighten.py", "tests/unit/test_hook_budget.py", "tests/unit/test_hook_config.py"]
+tests = ["tests/unit/test_config_tighten.py", "tests/unit/test_hook_basis.py", "tests/unit/test_hook_budget.py", "tests/unit/test_hook_config.py"]
 
 [[mutant]]
 id = "level-never-raised-to-block"
@@ -151,7 +151,7 @@ file = "topdown/core/report/waiver_gate.py"
 original = '''return tuple(sorted(current))'''
 replacement = '''return ()'''
 description = "With no base text every waiver counts as approved"
-tests = ["tests/unit/test_waiver*.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_new_file_waivers.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]
 
 [[mutant]]
 id = "waiver-symbol-ignored"
@@ -159,7 +159,7 @@ file = "topdown/core/report/waiver_gate.py"
 original = '''symbols[line] = _symbol_at(line, spans)'''
 replacement = '''symbols[line] = ""'''
 description = "A waiver's identity no longer includes the symbol it sits on"
-tests = ["tests/unit/test_waiver*.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_new_file_waivers.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]
 
 [[mutant]]
 id = "l0-effect-layer-any-caller"
@@ -167,7 +167,7 @@ file = "topdown/core/rules/canon01_effect_layer.py"
 original = '''if all(declared.get(caller) == 0 for caller in callers):'''
 replacement = '''if True:'''
 description = "An [L0] function joins the effect layer even under an [L1] caller"
-tests = ["tests/unit/test_l0_effect_layer.py", "tests/unit/test_member_tier_*.py"]
+tests = ["tests/unit/test_l0_effect_layer*.py", "tests/unit/test_member_tier_*.py"]
 
 [[mutant]]
 id = "svelte-markup-error-raises"
