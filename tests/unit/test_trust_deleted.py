@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
+from topdown.shell.setup_health import TRUST_MISSING
 from topdown.shell.stop_report import StopState, bypass_lines
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
 from topdown.shell.trust_ref import trust_ref_for
@@ -20,7 +21,7 @@ from topdown.shell.trust_ref import trust_ref_for
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
-DELETED = "trust point missing (it existed before)"
+DELETED = TRUST_MISSING
 CONFIG_REMOVED = (
     "topdown.toml was removed (git shows it existed before); "
     "if it was committed, restore it with git checkout -- topdown.toml; "
@@ -58,6 +59,16 @@ class TrustDeletedTests(GitRepoCase):
         self.assertTrue(self.git("rev-parse", "--verify", ref))
         stored = self.git("cat-file", "-p", ref)
         self.assertEqual(stored.strip(), (self.root / TRUST_DIR / TRUST_NAME).read_text().strip())
+
+    def test_deleted_trust_dir_blocks_stop(self) -> None:
+        self._start()
+        self.write("a.py", NESTED)
+        self.commit_all("bad")
+        shutil.rmtree(self.root / TRUST_DIR)
+        for _run in range(2):  # the block must hold on every run, not only the first
+            result = self.stop()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(TRUST_MISSING, result.stderr)
 
     def test_deleted_trust_found_in_history_without_the_ref(self) -> None:
         self._start()
