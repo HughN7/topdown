@@ -15,6 +15,12 @@ from topdown.core.models import (
     ParsedBlock,
     Violation,
 )
+from topdown.core.rules.canon01_effect_layer import (
+    EffectLayer,
+    depth_below_effect_layer,
+    effect_layer_of,
+    is_effect_shadowed,
+)
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.testing_scope import is_test_path
 
@@ -56,6 +62,7 @@ class TierContext(NamedTuple):
     dist_map: dict[FnPair, int]
     bounds_map: dict[FnKey, TierBounds]
     comment_prefix: str
+    effect_layer: EffectLayer
 
 
 # [L0] Tier-Tag Violations (Missing, Out Of Range, Or Too Close To A Tagged Ancestor)
@@ -77,8 +84,9 @@ def _graph_tier_violations(
     dist_map = compute_all_pairs_longest_paths(keys, call_graph)
     bounds_map = compute_tier_bounds(keys, dist_map, declared_tags=block.declared_tags)
     prefix = "#" if block.spec.name == "python" else "//"
+    layer = effect_layer_of(keys, dist_map, block.declared_tags)
     ctx = TierContext(
-        block.file_path, call_graph, block.declared_tags, dist_map, bounds_map, prefix
+        block.file_path, call_graph, block.declared_tags, dist_map, bounds_map, prefix, layer
     )
     needs_tags = (
         config.thresholds.require_tier_tags
@@ -130,6 +138,7 @@ def compute_tier_bounds(
         height[key] = max(
             (distance for (src, _), distance in dist.items() if src == key), default=0
         )
+    layer = effect_layer_of(fn_keys, dist, declared_tags)
     adapters: set[FnKey] = set()
     for key in fn_keys:
         if height[key] != 0 or d_max[key] != 1:
@@ -143,10 +152,10 @@ def compute_tier_bounds(
     bounds: dict[FnKey, TierBounds] = {}
     for key in fn_keys:
         is_adapter = key in adapters
-        lb_0 = 0 if is_adapter else d_max[key]
+        lb_0 = 0 if is_adapter or key in layer.chain else depth_below_effect_layer(key, layer)
         ub_0 = 3 - height[key]
-        lower = _ancestor_lower_bounds(key, dist, declared_tags, is_adapter=is_adapter)
-        upper = _descendant_upper_bounds(key, dist, declared_tags, adapters=adapters)
+        lower = _ancestor_lower_bounds(key, dist, declared_tags, is_adapter=is_adapter, layer=layer)
+        upper = _descendant_upper_bounds(key, dist, declared_tags, adapters=adapters, layer=layer)
         lb, ub = max([lb_0, *lower]), min([ub_0, *upper])
         valid = [f"L{tier}" for tier in range(4) if lb <= tier <= ub]
         bounds[key] = TierBounds(d_max[key], height[key], lb_0, ub_0, is_adapter, valid)
@@ -174,6 +183,8 @@ def _shallow_ancestor(
     for anc_key, anc_tag in ctx.declared_tags.items():
         dist = ctx.dist_map.get((anc_key, key))
         if anc_key == key or anc_tag is None or dist is None:
+            continue
+        if is_effect_shadowed(anc_key, key, ctx.effect_layer):
             continue
         if tag - anc_tag < dist and not (is_adapter and (dist, anc_tag, tag) == (1, 0, 0)):
             return anc_key, anc_tag, dist
@@ -270,7 +281,12 @@ def deepest_chain(start_key: FnKey, call_graph: CallGraph) -> tuple[FnKey, ...]:
 
 # [L3] Minimum Tier Implied By Tagged Ancestors
 def _ancestor_lower_bounds(
-    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, *, is_adapter: bool
+    key: FnKey,
+    dist: dict[FnPair, int],
+    declared: DeclaredTags,
+    *,
+    is_adapter: bool,
+    layer: EffectLayer,
 ) -> list[int]:
     return [
         (declared[anc] or 0) + distance
@@ -278,17 +294,25 @@ def _ancestor_lower_bounds(
         if dst == key
         and declared.get(anc) is not None
         and not (distance == 1 and declared[anc] == 0 and is_adapter)
+        and not is_effect_shadowed(anc, key, layer)
     ]
 
 
 # [L3] Maximum Tier Implied By Tagged Descendants
 def _descendant_upper_bounds(
-    key: FnKey, dist: dict[FnPair, int], declared: DeclaredTags, *, adapters: set[FnKey]
+    key: FnKey,
+    dist: dict[FnPair, int],
+    declared: DeclaredTags,
+    *,
+    adapters: set[FnKey],
+    layer: EffectLayer,
 ) -> list[int]:
     return [
         0
         if (distance == 1 and declared[desc] == 0 and desc in adapters)
         else (declared[desc] or 0) - distance
         for (src, desc), distance in dist.items()
-        if src == key and declared.get(desc) is not None
+        if src == key
+        and declared.get(desc) is not None
+        and not is_effect_shadowed(key, desc, layer)
     ]
