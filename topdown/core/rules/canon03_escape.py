@@ -24,7 +24,8 @@ TypeScript `toJSON`, Swift `application(_:...)` in a class; role STDLIB_MANDATED
 Metatypes are not erasure: Swift `Any.Type` and `any P.Type` name a type object (role
 METATYPE_SUFFIX). A Swift function that opens one of its `Any` parameters in its body (`as?`,
 `as!`, `Mirror(reflecting:)`, `type(of:)`; role ANY_OPENER_CALLS) is an existential-opening helper:
-a review candidate, so it warns once for its signature.
+a review candidate, so it warns once for its signature. Values an Apple API dictates (a parameter
+passed to `SecItem*`/`userInfo:`, an `NSEvent` monitor token) are exempt: canon03_apple_flow.py.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from topdown.core.roles.imposed_signatures import (
     imposition_of,
     is_stdlib_mandated,
 )
+from topdown.core.rules.canon03_apple_flow import api_flowing_params, monitor_fields, param_name_of
 from topdown.core.rules.canon03_escape_decls import (
     COMPUTED_MESSAGE,
     FIELD_MESSAGE,
@@ -85,10 +87,12 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
         opens = _opens_erased_param(block, entry.node)
         guessed = opens or imposition_of(block, entry.node) is Imposition.UNRESOLVED
         confidence = "review-candidate" if guessed else "structural"
+        api_params = api_flowing_params(block, entry.node)
         hits = [
             (type_node, is_return, snippet)
             for type_node, is_return in _signature_types(block, entry.node)
             if (snippet := _escape_snippet(block, type_node, aliases))
+            and not (not is_return and param_name_of(block, type_node) in api_params)
         ]
         # A return type on the line of one of this function's parameter findings is the same site;
         # two erased parameters on one line each keep their own finding
@@ -117,7 +121,10 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 # [L1] One Finding Per Stored Property/Field Whose Declared Type Is An Escape Bag
 def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Violation]:
     found: list[Violation] = []
+    monitors = monitor_fields(block)
     for type_node, name, confidence in erased_fields(block, aliases, _escape_snippet):
+        if name in monitors:
+            continue
         snippet = _escape_snippet(block, type_node, aliases) or ""
         template = COMPUTED_MESSAGE if is_computed_property(type_node) else FIELD_MESSAGE
         message = template.format(
