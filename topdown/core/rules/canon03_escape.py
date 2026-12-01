@@ -11,9 +11,9 @@ sits in an annotation, including as a type argument (`Array<any>`, `Promise<any>
 dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust
 `dyn Any` return types are the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any`
 are exempt (T3b).
-Findings of one function on one line are one finding (one per line and function name), so a
-parameter and a return type that share a line report once. Overload stubs are absorbed by the IR;
-class/dataclass/NamedTuple fields are not signatures;
+A return type that shares its line with an escape-bag parameter of the same function reports once,
+with that parameter; two erased parameters on one line each report. Overload stubs are absorbed by
+the IR; class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived by a reviewed suppression directive (see suppress.py).
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
 TypeScript `implements` members, a name used as a value in its file; role IMPOSED_SIGNATURE) are
@@ -77,23 +77,29 @@ FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
 def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
+    found: list[Violation] = []
     aliases = erased_aliases(block, _escape_snippet)
-    # One finding per (line, function name): a parameter and a return type on one line are one site,
-    # and so are two erased parameters of one function on one line
-    sites: dict[tuple[int, str], Violation] = {}
     for entry in judged_functions(block):
         if _is_exempt_function(block, entry):
             continue
         opens = _opens_erased_param(block, entry.node)
         guessed = opens or imposition_of(block, entry.node) is Imposition.UNRESOLVED
         confidence = "review-candidate" if guessed else "structural"
-        snippets = [
-            (type_node, snippet)
-            for type_node in _signature_types(block, entry.node)
+        hits = [
+            (type_node, is_return, snippet)
+            for type_node, is_return in _signature_types(block, entry.node)
             if (snippet := _escape_snippet(block, type_node, aliases))
         ]
+        # A return type on the line of one of this function's parameter findings is the same site;
+        # two erased parameters on one line each keep their own finding
+        param_lines = {line_of(type_node) for type_node, is_return, _ in hits if not is_return}
+        kept = [
+            (type_node, snippet)
+            for type_node, is_return, snippet in hits
+            if not (is_return and line_of(type_node) in param_lines)
+        ]
         findings: list[Violation] = []
-        for type_node, snippet in snippets:
+        for type_node, snippet in kept:
             message = (
                 f"Untyped escape bag '{snippet}' in the signature of '{entry.name}' -> "
                 f"{adapter_for(block.spec.name).escape_bag_remedy}."
@@ -103,9 +109,8 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             )
             findings.append(finding)
         # An existential-opening helper is one review finding for its signature, not one per param
-        for finding in findings[:1] if opens else findings:
-            sites.setdefault((finding.line, entry.name), finding)
-    found = [*sites.values(), *_field_findings(block, aliases)]
+        found.extend(findings[:1] if opens else findings)
+    found.extend(_field_findings(block, aliases))
     return RuleOutcome(tuple(found), frozenset())
 
 
@@ -191,17 +196,19 @@ def _is_exempt_function(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return block.spec.name == "rust" and entry.name in RUST_DOWNCAST_ACCESSORS
 
 
-# [L1] Parameter And Return Type Roots Of One Function Node
-def _signature_types(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
-    roots: list[TreeSitterNode] = []
+# [L1] Parameter And Return Type Roots Of One Function Node, Each Marked Whether It Is The Return
+def _signature_types(
+    block: ParsedBlock, fn_node: TreeSitterNode
+) -> list[tuple[TreeSitterNode, bool]]:
+    roots: list[tuple[TreeSitterNode, bool]] = []
     params = fn_node.child_by_field_name("parameters")
     holders = list(fn_node.named_children) if block.spec.name == "swift" else []
     holders = holders or ([] if params is None else list(params.named_children))
     for index, holder in enumerate(holders):
         if not _is_printf_variadic(block, holders, index):
-            roots.extend(_param_types(block, holder))
+            roots.extend((node, False) for node in _param_types(block, holder))
     ret = _return_type(block, fn_node)
-    return [*roots, *([ret] if ret is not None else [])]
+    return [*roots, *([(ret, True)] if ret is not None else [])]
 
 
 # [L2] A Printf-Style Variadic: A Rest Parameter Directly After A `format`/`fmt` Parameter
