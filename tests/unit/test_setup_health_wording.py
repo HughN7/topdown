@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.unit._gitrepo import GitRepoCase
+from tests.unit._phrases import BANNED_TRUST_PHRASES
 from topdown.shell import setup_health as health
 from topdown.shell.trust import write_trust
 
@@ -39,3 +40,19 @@ class SetupHealthWordingTests(GitRepoCase):
         self._commit_config()
         problems = health.setup_health(self.root).problems
         self.assertIn(health.NO_TRUST_NO_REMOTE, problems)
+
+    def test_origin_without_a_fetched_default_branch_is_named(self) -> None:
+        self._commit_config()
+        origin = self.tmp / "origin.git"
+        self.git("init", "-q", "--bare", str(origin), cwd=self.tmp)
+        self.git("remote", "add", "origin", str(origin))  # nothing pushed or fetched
+        problems = health.setup_health(self.root).problems
+        self.assertIn(health.NO_TRUST_ORIGIN_NO_BRANCH, problems)
+        self.assertNotIn(health.NO_TRUST_NO_REMOTE, problems)
+
+    def test_the_origin_line_names_its_fix_without_banned_phrases(self) -> None:
+        text = health.NO_TRUST_ORIGIN_NO_BRANCH.lower()
+        self.assertIn("main or master", text)
+        for phrase in BANNED_TRUST_PHRASES:
+            with self.subTest(phrase=phrase):
+                self.assertNotIn(phrase, text)

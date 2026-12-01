@@ -29,7 +29,7 @@ from topdown.shell.git import BaseRef, _run_git, changed_since_base, head_blob, 
 from topdown.shell.git_blobs import cached_blob, prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
-from topdown.shell.hook_basis import basis_for, is_excluded_under
+from topdown.shell.hook_basis import HookBasis, basis_for, is_excluded_under, order_notice
 from topdown.shell.hook_judge import judge_target
 from topdown.shell.skeleton_cache import skeleton_index
 from topdown.shell.stop_cache import (
@@ -96,6 +96,7 @@ class _Run:
         self.errors = errors
         self.outcomes: dict[str, FileOutcome] = {}
         self.unchecked: list[str] = []
+        self.order_notes: list[str] = []
         self.duplicates_unfinished = False
         self.left = load_unjudged(root)
         # Why: the base blob of a path is fixed by the base commit and the path, so one rev-parse
@@ -122,6 +123,12 @@ class _Run:
         if outcome is not None:
             self.outcomes[rel] = outcome
         return outcome is not None
+
+    # [L2] Keep The Order Notice Of A Judged File's Basis; Equal Directions Add Nothing
+    def note_order(self, basis: HookBasis) -> None:
+        line = order_notice(basis)
+        if line:
+            self.order_notes.append(line)
 
     # [L2] Keep A Fresh Outcome And Remember It In The Cache
     def add(self, rel: str, key: str, outcome: FileOutcome) -> None:
@@ -199,6 +206,7 @@ def judge_changed(
     if not run.left.duplicates:
         extra.extend(_duplicate_pass(sessions, work, run, notices))
     run.save([entry.rel for entry in work])
+    notices.extend(run.order_notes)  # Why: one line per distinct notice; tail output dedupes too
     notices.extend(_incomplete_lines(run, report_only=report_only))
     notices.extend(_review_lines(len(run.outcomes) + len(run.unchecked), base))
     folded = fold(run.ordered(), extra, base)
@@ -271,6 +279,7 @@ def _judge_one(work_entry: _Work, run: _Run) -> None:
         return
     target = Path(work_entry.parsed.abs_path_str)
     basis = basis_for(target, work_entry.session.config, run.base)
+    run.note_order(basis)  # before the cache: a cached outcome still has this basis
     key = run.key(
         work_entry.rel,
         work_entry.parsed.raw_source,

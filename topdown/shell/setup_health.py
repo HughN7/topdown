@@ -44,6 +44,10 @@ TRUST_UNREACHABLE = "trust point commit is not in this history"
 NO_TRUST_NO_REMOTE = "no remote and no trust point"
 NO_TRUST = "no trust point"
 NO_TRUST_NO_ORIGIN = "no trust point; remotes exist but none is named origin"
+NO_TRUST_ORIGIN_NO_BRANCH = (
+    "origin has no main or master branch fetched and no trust point exists; "
+    "fetch origin's main or master, or a human runs `topdown trust`"
+)
 TRUST_OTHER_WORKTREE = (
     "trust point exists in another worktree but is not committed here; commit .topdown/trust.toml"
 )
@@ -125,7 +129,9 @@ def _no_trust_line(git_root: Path, remote_ref: str | None) -> str:
     if remote_ref is not None:
         return NO_TRUST
     remotes = remote_names(git_root)
-    if remotes and "origin" not in remotes:
+    if "origin" in remotes:  # origin is there, but none of its default branches was fetched
+        return NO_TRUST_ORIGIN_NO_BRANCH
+    if remotes:
         return NO_TRUST_NO_ORIGIN
     return NO_TRUST_NO_REMOTE
 

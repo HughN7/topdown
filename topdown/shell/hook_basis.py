@@ -28,6 +28,11 @@ TRUST_UNREADABLE_NOTICE = (
     "Topdown: the trust file is unreadable or was changed by hand; "
     "no base is trusted, so every file counts as new."
 )
+ORDER_DIFFERS_NOTICE = (
+    "Topdown: CANON-01/order is {hook} in the hooks and Stop (the approved config) "
+    "but {disk} in `topdown check` (the on-disk config); "
+    "the hooks and Stop keep {hook} until a human approves the change with `topdown trust`."
+)
 
 
 @dataclass(frozen=True)
@@ -82,6 +87,13 @@ def _fallback_base(probe: Path) -> BaseRef:
 # [L0] The Current Config With The Stricter [hook] Table Of The Two
 def judged_config(basis: HookBasis) -> TopdownConfig:
     return replace(basis.current, hook=stricter_hook(basis.baseline.hook, basis.current.hook))
+
+
+# [L1] The Notice When The Approved Order Direction Differs From The On-Disk One (Empty If Equal)
+def order_notice(basis: HookBasis) -> str:
+    if basis.current.order == basis.baseline.order:
+        return ""
+    return ORDER_DIFFERS_NOTICE.format(hook=basis.baseline.order, disk=basis.current.order)
 
 
 # [L0] Excluded Only When Both The On-Disk And The Approved Config Exclude The File

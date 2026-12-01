@@ -19,7 +19,7 @@ from topdown.core.report.warn_select import finding_line, warn_lines
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.hook_basis import HookBasis, judged_config
+from topdown.shell.hook_basis import HookBasis, judged_config, order_notice
 from topdown.shell.hook_diff import SYNTAX_MARK
 from topdown.shell.hook_judge import judge_target
 from topdown.shell.hook_session import current_session
@@ -73,7 +73,10 @@ def analyze_and_report(
     except Exception as exc:
         unchecked = unchecked_outcome(target, str(exc))
         return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
-    verdict = verdict._replace(skipped=(*verdict.skipped, *outline_skipped))
+    verdict = verdict._replace(
+        skipped=(*verdict.skipped, *outline_skipped),
+        notices=(*verdict.notices, *order_notes(basis)),  # a note: context on 0, stderr on 2
+    )
     if verdict.skipped:
         print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
     if not (verdict.blocking or verdict.syntax_blocked):
@@ -88,6 +91,12 @@ def _print_other_notes(parsed: ParsedFile) -> None:
     for note in parsed.parse_errors:
         if SYNTAX_MARK not in note:
             print(f"Topdown hook: {note}", file=sys.stderr)
+
+
+# [L3] The Order Notice As A Verdict Note (Empty When The Hooks' Direction Matches `check`'s)
+def order_notes(basis: HookBasis) -> tuple[str, ...]:
+    line = order_notice(basis)
+    return (line,) if line else ()
 
 
 # [L3] A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)
