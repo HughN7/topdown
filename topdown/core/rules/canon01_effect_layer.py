@@ -1,4 +1,4 @@
-"""CANON-01 effect layer: [L0] functions whose direct callers are all [L0] sit outside tier depth."""
+"""CANON-01 effect layer: [L0] under all-[L0] callers sits outside tier depth."""
 
 from __future__ import annotations
 
