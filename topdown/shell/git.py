@@ -193,6 +193,14 @@ def remote_base_of(git_root: Path) -> tuple[BaseRef | None, str | None]:
     return _remote_base(git_root, remote_ref), remote_ref
 
 
+# [L1] The Configured Remote Names, In Git's Order (Empty Outside Git Or On A Git Error)
+def remote_names(git_root: Path) -> tuple[str, ...]:
+    out, rc = _run_git(git_root, ("remote",))
+    if out is None or rc != 0:
+        return ()
+    return tuple(out.decode("utf-8", errors="replace").split())
+
+
 # [L0] Merge-Base With A Trust Commit As A Base (Empty Commit: No Base); None When Unreachable
 def trust_base_of(git_root: Path, trust_commit: str) -> BaseRef | None:
     base = _trust_base(git_root, trust_commit)

@@ -14,7 +14,7 @@ from unittest import mock
 
 from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
 from topdown.shell.git import HEAD_FALLBACK_NOTICE
-from topdown.shell.setup_health import TRUST_MISSING
+from topdown.shell.setup_health import NO_TRUST_NO_ORIGIN, TRUST_MISSING, TRUST_OTHER_WORKTREE
 from topdown.shell.stop_report import UNRECORDED, StopState, bypass_lines
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
 from topdown.shell.trust_ref import trust_ref_for
@@ -118,7 +118,8 @@ class TrustDeletedTests(GitRepoCase):
         self.root = wt
         result = self.stop()
         self.assertEqual(result.returncode, 2)
-        self.assertIn(NO_TRUST, result.stderr)  # never "deleted": this tree had no trust file
+        # never "deleted": this tree had no trust file; the record is in the other worktree's backup
+        self.assertIn(TRUST_OTHER_WORKTREE, result.stderr)
 
     def test_backup_failure_is_a_warning_not_an_error(self) -> None:  # M1
         self.write("topdown.toml", T)
@@ -182,6 +183,13 @@ REMOTES = ("none", "origin_shared", "origin_unrelated", "single_other", "two_oth
 TRUSTS = ("valid_backup", "file_only", "backup_only", "tampered", "none")
 
 
+def _no_trust_wording(remote: str) -> str:
+    """The line for no trust point: a remote exists but is not origin (two_other), or no remote."""
+    if remote == "origin_unrelated":
+        return "no trust point"
+    return NO_TRUST_NO_ORIGIN if remote == "two_other" else NO_TRUST
+
+
 def _expected_problems(remote: str, trust: str, before: bool, config: bool) -> list[str] | None:
     """The problem lines of a setup by the written rules; None when it is not judged at all."""
     backup = trust in ("valid_backup", "backup_only", "tampered")
@@ -198,7 +206,7 @@ def _expected_problems(remote: str, trust: str, before: bool, config: bool) -> l
                 "file_only": NO_BACKUP,
                 "backup_only": DELETED,
                 "tampered": "trust file is invalid or was changed by hand",
-                "none": "no trust point" if remote == "origin_unrelated" else NO_TRUST,
+                "none": _no_trust_wording(remote),
             }[trust]
         )
     if not config:
