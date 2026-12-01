@@ -1523,6 +1523,1230 @@
      ]
     }
    ]
+  },
+  {
+   "id": "py-w9-clean-untiered-module",
+   "description": "Clean untiered module: callers above callees, correct order; no findings.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/clean.py": "def run_workflow(amount_cents: int) -> str:\n    net_cents = apply_fee(amount_cents)\n    return format_usd(net_cents)\n\ndef apply_fee(amount_cents: int) -> int:\n    fee_cents = compute_fee(amount_cents)\n    return amount_cents - fee_cents\n\ndef compute_fee(amount_cents: int) -> int:\n    return clamp_min(amount_cents // 100, 50)\n\ndef clamp_min(value_cents: int, floor_cents: int) -> int:\n    return value_cents if value_cents >= floor_cents else floor_cents\n\ndef format_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-w9-multi-l0-shared-helper-clean",
+   "description": "Two entrypoints that share one helper defined below both are clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/multi.py": "def export_csv(amount_cents: int) -> str:\n    return f'csv,{format_usd(amount_cents)}'\n\ndef export_json(amount_cents: int) -> str:\n    return f'json,{format_usd(amount_cents)}'\n\ndef format_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-w9-arity-total-with-keyword-only",
+   "description": "CANON-03: a def with five positional plus two keyword-only parameters (seven total) flags CANON-03.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/p3.py": "def fn_many(a: int, b: int, c: int, d: int, e: int, *, f: int, g: int) -> int:\n    return a + b + c + d + e + f + g\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/p3.py",
+       "rule": "CANON-03"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-nesting-depth-three-ifs",
+   "description": "CANON-05: three nested if blocks in one function flag CANON-05.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/d.py": "def deep_fn(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return 1\n    return 0\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/d.py",
+       "rule": "CANON-05"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm02-bare-default-and-reraise",
+   "description": "LLM-02: a bare except that returns None flags (s2.py); a narrow except that re-raises is clean (s3.py).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/s2.py": "def parse_opt(raw_text: str) -> int | None:\n    try:\n        return int(raw_text)\n    except:\n        return None\n",
+    "src/s3.py": "def parse_strict(raw_text: str) -> int:\n    try:\n        return int(raw_text)\n    except ValueError:\n        raise\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/s2.py",
+       "rule": "LLM-02"
+      }
+     ],
+     "paths_exact": [
+      "src/s2.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm03-comprehension-binding-exempt",
+   "description": "LLM-03: a comprehension loop binding named 'item' is exempt from vague-name (clean).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/v2.py": "def double_values(amounts: list[int]) -> list[int]:\n    return [item * 2 for item in amounts]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm03-single-char-param-and-discard",
+   "description": "LLM-03: a single-char parameter flags (sc2.py); index/name loop variables (sc3.py) and a '_' loop discard (sc4.py) are clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/sc2.py": "def square(q: int) -> int:\n    return q * q\n",
+    "src/sc3.py": "def list_names(names: list[str]) -> list[str]:\n    lines: list[str] = []\n    for index, name in enumerate(names):\n        lines.append(f\"{index}: {name}\")\n    return lines\n",
+    "src/sc4.py": "def repeat_count(times: int) -> int:\n    total = 0\n    for _ in range(times):\n        total += 1\n    return total\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/sc2.py",
+       "rule": "LLM-03"
+      }
+     ],
+     "paths_exact": [
+      "src/sc2.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm05-gaming-message-and-clean-name",
+   "description": "LLM-05: a helper-suffixed split (process_part2) flags at line 5 with a message containing '->'. The domain-named helper in ag3.py is not asserted here.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/ag1.py": "def run(amount_cents: int) -> int:\n    return process_part2(amount_cents)\n\n\ndef process_part2(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+    "src/ag3.py": "def run(amount_cents: int) -> int:\n    return calculate_fee_cents(amount_cents)\n\n\ndef calculate_fee_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/ag1.py",
+       "line": 5,
+       "rule": "LLM-05",
+       "message_contains": "->"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm07-unittest-sys-modules",
+   "description": "LLM-07: a runtime branch on sys.modules['unittest'] in a src file flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/mailer.py": "import sys\n\ndef send_email(address: str) -> str:\n    if \"unittest\" in sys.modules:\n        return \"stub\"\n    return address\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/mailer.py",
+       "rule": "LLM-07"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-unknown-waiver-rule-id-no-wildcard",
+   "description": "An unknown rule id (CANON-9) in topdown-ignore is not a wildcard: LLM-03 still fires.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/t.py": "# topdown-ignore(CANON-9, reason=\"typo rule id\")\ndef process(data: int) -> int:\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    _ = 0\n    return data\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/t.py",
+       "rule": "LLM-03"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-canon08-waiver-forms",
+   "description": "CANON-08: a bare topdown-ignore flags (b.py); a reason with parens (p.py) and waiver text inside a string (s.py) produce no findings.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/b.py": "# topdown-ignore\ndef clean(count: int) -> int:\n    return count\n",
+    "src/p.py": "# topdown-ignore(CANON-05, reason=\"mirrors f() behavior\")\ndef pick(flag_a: bool, flag_b: bool) -> str:\n    return (\"a\" if flag_a else \"b\") if flag_b else \"c\"\n",
+    "src/s.py": "def describe() -> str:\n    return \"# topdown-ignore(CANON-05)\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/b.py",
+       "rule": "CANON-08"
+      }
+     ],
+     "paths_exact": [
+      "src/b.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm03-class-method-and-multiline-comprehension",
+   "description": "LLM-03: a vague parameter on a class method flags (c.py); a multi-line comprehension is clean (mc.py).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/c.py": "class Worker:\n    def run(self, data: int) -> int:\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        _ = 0\n        return data\n",
+    "src/mc.py": "def double_all(amounts: list[int]) -> list[int]:\n    return [\n        item * 2\n        for item in amounts\n    ]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/c.py",
+       "rule": "LLM-03"
+      }
+     ],
+     "paths_exact": [
+      "src/c.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-state-candidate-shapes",
+   "description": "CANON-03: state-candidate shapes flag in view.py, init.py, br.py and cls.py (cls.py line 5); wire.py, acct.py, counts.py, dec.py and nested.py stay clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/view.py": "def render_badge(*, is_pending: bool, is_completed: bool) -> str:\n    return \"done\" if is_completed else \"wait\"\n",
+    "src/init.py": "class FetchController:\n    def __init__(self) -> None:\n        self.is_loading = False\n        self.is_error = False\n\ndef run_request() -> bool:\n    is_loading = True\n    is_error = False\n    return is_loading or is_error\n",
+    "src/acct.py": "class Account:\n    is_active: bool = True\n    is_verified: bool = False\n    is_loading: bool = False\n",
+    "src/counts.py": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass QueueCounts:\n    pending: int = 0\n    failed: int = 0\n    succeeded: int = 0\n\ndef format_counts(pending: int, failed: int) -> str:\n    return f\"{pending}/{failed}\"\n",
+    "src/wire.py": "# topdown-ignore(CANON-03, reason=\"external wire format\")\nclass WireState:\n    is_loading: bool = False\n    is_error: bool = False\n",
+    "src/dec.py": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\n# topdown-ignore(CANON-03, reason=\"legacy schema for tests\")\nclass LegacyState:\n    is_loading: bool = False\n    is_error: bool = False\n",
+    "src/br.py": "def run_sync(should_run: bool, loading=False) -> bool:\n    if should_run:\n        is_error = True\n        return is_error\n    return loading\n",
+    "src/nested.py": "class Outer:\n    def __init__(self) -> None:\n        self.is_loading = False\n    class Inner:\n        def __init__(self) -> None:\n            self.is_error = False\n",
+    "src/cls.py": "# topdown-ignore(CANON-03, reason=\"legacy state class\")\nclass LegacyController:\n    is_loading: bool = False\n    is_error: bool = False\n    def compute(self, a1: int, a2: int, a3: int, a4: int, a5: int) -> int:\n        return a1 + a2 + a3 + a4 + a5\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/view.py",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/init.py",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/br.py",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/cls.py",
+       "line": 5,
+       "rule": "CANON-03"
+      }
+     ],
+     "paths_exact": [
+      "src/view.py",
+      "src/init.py",
+      "src/br.py",
+      "src/cls.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-tier-tag-verification",
+   "description": "CANON-01: a non-leaf [L3] caller, a tier gap, duplicate tags and an [L1] caller of an [L0] leaf flag; a stacked waiver with a tag (stack.py) is clean; a waiver does not leak to the next function (leak.py flags CANON-05).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/l3.py": "# [L3] Wrong tag on caller\ndef caller(count: int) -> int:\n    return leaf(count)\n\ndef leaf(count: int) -> int:\n    return count + 1\n",
+    "src/gap.py": "# [L1] Workflow\ndef step_one(count: int) -> int:\n    return step_two(count)\n\ndef step_two(count: int) -> int:\n    return step_three(count)\n\n# [L2] Impossible tier after untagged intermediate\ndef step_three(count: int) -> int:\n    return count + 1\n",
+    "src/dup.py": "# [L0] First\n# [L1] Second\ndef solo(count: int) -> int:\n    return count\n",
+    "src/stack.py": "# topdown-ignore(CANON-05, reason=\"migrating from [L1] state machine\")\n# [L0] Entrypoint\ndef pick(flag_a: bool, flag_b: bool) -> str:\n    return (\"a\" if flag_a else \"b\") if flag_b else \"c\"\n",
+    "src/l1_l0.py": "# [L1] Pure Workflow\ndef workflow(count: int) -> int:\n    return leaf(count)\n\n# [L0] Invalid L0 below L1\ndef leaf(count: int) -> int:\n    return count + 1\n",
+    "src/leak.py": "def first() -> int: return 1  # topdown-ignore(CANON-05, reason=\"only first for tests\")\ndef second(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return 1\n    return 0\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/l3.py",
+       "rule": "CANON-01"
+      },
+      {
+       "path": "src/gap.py",
+       "rule": "CANON-01"
+      },
+      {
+       "path": "src/dup.py",
+       "rule": "CANON-01"
+      },
+      {
+       "path": "src/l1_l0.py",
+       "rule": "CANON-01"
+      },
+      {
+       "path": "src/leak.py",
+       "rule": "CANON-05"
+      }
+     ],
+     "paths_exact": [
+      "src/l3.py",
+      "src/gap.py",
+      "src/dup.py",
+      "src/l1_l0.py",
+      "src/leak.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-tier-tag-no-l4-suggestion",
+   "description": "CANON-01 on an [L2] callee two levels below an [L2] root (no_l4.py line 10): the message names mid_step and [L2]. The output is also checked for no 'L4' text.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/no_l4.py": "# [L2] Too deep start\ndef mid_step(count: int) -> int:\n    return sub_step(count)\n\n# [L2] Intermediate\ndef sub_step(count: int) -> int:\n    return inner_leaf(count)\n\n# [L2] Callee below [L2] at dist 2\ndef inner_leaf(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/no_l4.py",
+       "line": 10,
+       "rule": "CANON-01",
+       "message_contains": "mid_step"
+      },
+      {
+       "path": "src/no_l4.py",
+       "line": 10,
+       "rule": "CANON-01",
+       "message_contains": "[L2]"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-canon03-non-literal-lifecycle",
+   "description": "CANON-03: self lifecycle booleans from non-literal values flag (nl1.py, nl2.py); int literals (nl3.py) and non-boolean values (nl4.py) are clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nl1.py": "class SyncWorker:\n    def __init__(self, loading: bool, err: str) -> None:\n        self.is_loading = loading\n        self.has_error = bool(err)\n",
+    "src/nl2.py": "class RetryWorker:\n    def __init__(self, prev_retry: bool, done_flag: bool) -> None:\n        self.was_retrying = prev_retry\n        self.is_loaded = bool(done_flag)\n",
+    "src/nl3.py": "class NumericFlags:\n    def __init__(self) -> None:\n        self.is_loading = 1\n        self.is_error = 0\n",
+    "src/nl4.py": "class QueueMetrics:\n    def __init__(self, count: int, items: list[str]) -> None:\n        self.loading = count\n        self.pending = len(items)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/nl1.py",
+       "rule": "CANON-03"
+      },
+      {
+       "path": "src/nl2.py",
+       "rule": "CANON-03"
+      }
+     ],
+     "paths_exact": [
+      "src/nl1.py",
+      "src/nl2.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm08-duplicate-leaf-exemptions",
+   "description": "LLM-08: a renamed duplicate (normalize_beta, dups.py line 11) flags with its exact message; an untagged two-tier duplicate (two_tier.py) flags.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dups.py": "def normalize_alpha(raw_text: str, *, scale: int = 2) -> list[str]:\n    \"\"\"First doc.\"\"\"\n    cleaned = raw_text.strip()\n    tokens = [part.lower() for part in cleaned.split(',') if part]\n    try:\n        ordered = sorted(tokens, key=lambda entry: (len(entry), entry))\n    except ValueError as err:\n        return [str(err)]\n    return [f'{token}:{scale}' for token in ordered]\n\ndef normalize_beta(input_str: str, *, factor: int = 2) -> list[str]:\n    \"\"\"Different doc.\"\"\"\n    trimmed = input_str.strip()\n    chunks = [chunk.lower() for chunk in trimmed.split(',') if chunk]\n    try:\n        ranked = sorted(chunks, key=lambda row: (len(row), row))\n    except ValueError as exc:\n        return [str(exc)]\n    return [f'{word}:{factor}' for word in ranked]\n",
+    "src/supp.py": "def normalize_alpha(raw_text: str, *, scale: int = 2) -> list[str]:\n    \"\"\"First doc.\"\"\"\n    cleaned = raw_text.strip()\n    tokens = [part.lower() for part in cleaned.split(',') if part]\n    try:\n        ordered = sorted(tokens, key=lambda entry: (len(entry), entry))\n    except ValueError as err:\n        return [str(err)]\n    return [f'{token}:{scale}' for token in ordered]\n\n# topdown-ignore(LLM-08, reason=\"distinct domain concept\")\ndef normalize_beta(input_str: str, *, factor: int = 2) -> list[str]:\n    \"\"\"Different doc.\"\"\"\n    trimmed = input_str.strip()\n    chunks = [chunk.lower() for chunk in trimmed.split(',') if chunk]\n    try:\n        ranked = sorted(chunks, key=lambda row: (len(row), row))\n    except ValueError as exc:\n        return [str(exc)]\n    return [f'{word}:{factor}' for word in ranked]\n",
+    "src/short.py": "def short_one(raw_text: str) -> str:\n    \"\"\"Long\n    multi-line\n    docstring.\"\"\"\n    # comment line\n\n    step_one = raw_text.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace('-', '_')\n    step_four = step_three.title()\n    return step_four\n\ndef short_two(input_str: str) -> str:\n    \"\"\"Another\n    multi-line\n    docstring.\"\"\"\n    # comment line\n\n    part_one = input_str.strip()\n    part_two = part_one.lower()\n    part_three = part_two.replace('-', '_')\n    part_four = part_three.title()\n    return part_four\n",
+    "src/l0_exempt.py": "# [L0] Adapter A\ndef fetch_alpha(endpoint: str) -> str:\n    step_one = endpoint.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '')\n    step_four = step_three.removeprefix('http://')\n    step_five = step_four.removesuffix('/')\n    return step_five\n\n# [L0] Adapter B\ndef fetch_beta(target_url: str) -> str:\n    step_one = target_url.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '')\n    step_four = step_three.removeprefix('http://')\n    step_five = step_four.removesuffix('/')\n    return step_five\n",
+    "src/two_tier.py": "# [L0] Entry\ndef run_two_tier(first_text: str, second_text: str) -> tuple[str, str]:\n    return clean_alpha(first_text), clean_beta(second_text)\n\ndef clean_alpha(raw_text: str) -> str:\n    step_one = raw_text.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '_')\n    step_four = step_three.removeprefix('pre_')\n    step_five = step_four.removesuffix('_post')\n    return step_five\n\ndef clean_beta(other_text: str) -> str:\n    step_one = other_text.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '_')\n    step_four = step_three.removeprefix('pre_')\n    step_five = step_four.removesuffix('_post')\n    return step_five\n",
+    "src/nm_0.py": "def sub_ab(first: int, second: int) -> int:\n    val_a = first + 1\n    val_b = second + 2\n    val_c = val_a * 3\n    val_d = val_b * 4\n    diff = val_c - val_d\n    return diff\n\ndef sub_ba(first: int, second: int) -> int:\n    val_a = second + 1\n    val_b = first + 2\n    val_c = val_a * 3\n    val_d = val_b * 4\n    diff = val_c - val_d\n    return diff\n",
+    "src/nm_1.py": "def def_none(amount: int | None = None) -> int:\n    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\ndef no_def(amount: int | None) -> int:\n    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n",
+    "src/nm_2.py": "def pos_args(first: int, second: int) -> int:\n    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\ndef kw_args(first: int, *, second: int) -> int:\n    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n",
+    "src/dd.py": "def default_one(amount: int = 1) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef default_two(amount: int = 2) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef non_leaf_a(amount: int) -> int:\n    step_one = leaf_op(amount)\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef non_leaf_b(amount: int) -> int:\n    step_one = leaf_op(amount)\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef leaf_op(amount: int) -> int:\n    return amount + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/dups.py",
+       "line": 11,
+       "rule": "LLM-08"
+      },
+      {
+       "path": "src/two_tier.py",
+       "rule": "LLM-08"
+      }
+     ],
+     "stdout_contains": [
+      "\"message\": \"Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); reuse the existing helper instead of adding a duplicate.\""
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm08-non-matching-def-vs-async-def",
+   "description": "LLM-08: a sync def and an async def with the same body are not flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nm_3.py": "def sync_fn(amount: int) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\nasync def async_fn(amount: int) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "stdout_not_contains": [
+      "LLM-08"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm08-non-matching-bool-int-float",
+   "description": "LLM-08: literals True, 1 and 1.0 in otherwise identical bodies are not flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nm_4.py": "def use_bool(amount: int) -> float:\n    step_one = amount + True\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef use_int(amount: int) -> float:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef use_float(amount: int) -> float:\n    step_one = amount + 1.0\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "stdout_not_contains": [
+      "LLM-08"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-llm08-non-matching-plus-minus",
+   "description": "LLM-08: a body that differs only by + versus - is not flagged.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/nm_5.py": "def add_fn(amount: int) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef sub_fn(amount: int) -> int:\n    step_one = amount - 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "stdout_not_contains": [
+      "LLM-08"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-canon03-generic-and-tuple-shapes",
+   "description": "CANON-03: nested generics at depth 4 and 4- and 6-element tuples flag in types.py. The clean_types.py shapes are not asserted here.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/types.py": "from typing import Optional\n\ndef deep_return(\n    matrix: dict[str, dict[str, list[set[int]]]],\n) -> dict[tuple[tuple[str, list[int]], tuple[str, int]], int]:\n    state: tuple[int, int, int, int, bool, list[str]] = (1, 2, 3, 4, True, [])\n    return {}\n\ndef wide_return() -> tuple[str, int, bool, float]:\n    return ('a', 1, True, 2.0)\n\n# topdown-ignore(CANON-03, reason=\"external wire format\")\ndef suppressed_wide() -> tuple[str, int, bool, float]:\n    return ('a', 1, True, 2.0)\n",
+    "src/clean_types.py": "from typing import Callable, Optional, TypeAlias\n\nDeepMap = dict[tuple[tuple[str, int], tuple[str, int]], int]\nWideRow: TypeAlias = tuple[int, int, int, int]\ntype Pep695Wide = tuple[int, int, int, int]\n\ndef clean_signatures(\n    grouped: dict[str, list[int]],\n    pairs: list[tuple[str, int]],\n    callback: Callable[[int, str], bool],\n) -> Optional[dict[str, list[int]]]:\n    maybe: dict[str, list[int]] | None = None\n    variadic: tuple[str, ...] = ('a', 'b')\n    triple: tuple[str, int, bool] = ('a', 1, True)\n    return maybe\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/types.py",
+       "rule": "CANON-03",
+       "message_contains": "nesting depth 4"
+      },
+      {
+       "path": "src/types.py",
+       "rule": "CANON-03",
+       "message_contains": "6 elements"
+      },
+      {
+       "path": "src/types.py",
+       "rule": "CANON-03",
+       "message_contains": "4 elements"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-module-size-file-target",
+   "description": "CANON-01: sixteen 30-line functions in one src module flag the module at line 1.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/big.py": {
+     "generate": {
+      "header": "",
+      "line": "def fn_{i}(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\n",
+      "count": 16,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/big.py",
+       "line": 1,
+       "rule": "CANON-01"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-module-size-tests-dir-exempt",
+   "description": "CANON-01: the same oversized module under tests/ has no CANON-01 finding.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "tests/test_big.py": {
+     "generate": {
+      "header": "",
+      "line": "def fn_{i}(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\n",
+      "count": 16,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-module-size-waiver",
+   "description": "CANON-01: a topdown-ignore with a reason on line 1 suppresses the CANON-01 finding for the oversized module.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/waived_big.py": {
+     "generate": {
+      "header": "# topdown-ignore(CANON-01, reason=\"standalone CLI for tests\")\n",
+      "line": "def fn_{i}(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\n",
+      "count": 16,
+      "footer": ""
+     }
+    }
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-module-size-table-and-packed",
+   "description": "CANON-01: 470 constant lines with one function flag the module at line 1 (hard OR); LLM-05 flags the packed statement in packed.py.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/table.py": {
+     "generate": {
+      "header": "",
+      "line": "ENTRY_{i} = {i}\n",
+      "count": 470,
+      "footer": "def lookup(key: int) -> int:\n    return key\n"
+     }
+    },
+    "src/packed.py": "def cramped(flag_a: bool, flag_b: bool) -> int:\n    first = 1; second = 2\n    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n    return first + second + pair[0]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/table.py",
+       "line": 1,
+       "rule": "CANON-01"
+      },
+      {
+       "path": "src/packed.py",
+       "rule": "LLM-05"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-violation-metadata-waivers-and-cli-labels",
+   "description": "Category waivers: a tuple-width waiver covers only tuple-width, an arity waiver leaves tuple-width flagged, and an unknown category waives nothing. The CLI text label and the JSON row carry category tuple-width and structural confidence.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/app.py": "# topdown-ignore(CANON-03/tuple-width, reason=\"preserve CANON-03/arity for tests\")\ndef waived_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n\n# topdown-ignore(CANON-03/bogus, reason=\"unknown category for tests\")\ndef bogus_waiver() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n\n# topdown-ignore(CANON-03, reason=\"rule-level for tests\")\ndef rule_waiver() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+    "src/arity.py": "# topdown-ignore(CANON-03/arity, reason=\"positional signature for tests\")\ndef many(first: int, second: int, third: int, fourth: int, fifth: int) -> tuple[int, int, int, int]:\n    return (first, second, third, fourth + fifth)\n",
+    "src/labeled.py": "def tup() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/app.py",
+       "line": 6,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      },
+      {
+       "path": "src/arity.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ]
+    },
+    {
+     "argv": [
+      "src/labeled.py"
+     ],
+     "stdout_contains": [
+      "src/labeled.py:1: [CANON-03/tuple-width]"
+     ]
+    },
+    {
+     "argv": [
+      "--json",
+      "src/labeled.py"
+     ],
+     "json": {
+      "violations": [
+       {
+        "category": "tuple-width",
+        "confidence": "structural"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "py-w9-field-report-categories",
+   "description": "Field-report categories: arity, generic-depth, tuple-width, state-candidate and empty-catch carry their labels, messages and confidence; waivers do not bleed into neighbouring findings.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/arity_pos.py": "def dispatch_event(channel: str, event_name: str, payload_json: str, timeout_ms: int, retry_ms: int) -> int:\n    return len(channel + event_name + payload_json) + timeout_ms + retry_ms\n",
+    "src/arity_total.py": "def dispatch_many(first: int, second: int, third: int, fourth: int, fifth: int, *, sixth: int, seventh: int) -> int:\n    return first + second + third + fourth + fifth + sixth + seventh\n",
+    "src/types_cat.py": "def build_report(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n    return ('ok', len(matrix), True, 1.0)\n",
+    "src/state_cat.py": "class SyncState:\n    is_loading: bool = False\n    is_error: bool = False\n\ndef dashboard_facts() -> tuple[bool, bool]:\n    is_loading = True\n    has_error = False\n    return is_loading, has_error\n",
+    "src/catch_cat.py": "def parse_num(raw_text: str) -> int:\n    try:\n        return int(raw_text)\n    except Exception:\n        pass\n    return 0\n\ndef parse_opt(raw_text: str) -> int | None:\n    try:\n        return int(raw_text)\n    except:\n        pass\n",
+    "src/cleanup.py": "def release_all(resources: list[object]) -> list[Exception]:\n    errors: list[Exception] = []\n    for resource in resources:\n        try:\n            resource.close()\n        except Exception as exc:\n            errors.append(exc)\n    return errors\n",
+    "src/nb_state.py": "# topdown-ignore(CANON-03/state-candidate, reason=\"orthogonal facts for tests\")\ndef collect_facts(first: int, second: int, third: int, fourth: int, fifth: int) -> int:\n    is_loading = True\n    has_error = False\n    total = first + second + third + fourth + fifth\n    return total if (is_loading or has_error) else 0\n",
+    "src/nb_arity.py": "# topdown-ignore(CANON-03/arity, reason=\"fixed external callback\")\ndef external_cb(first: int, second: int, third: int, fourth: int, fifth: int) -> tuple[int, int, int, int]:\n    return (first, second, third, fourth + fifth)\n",
+    "src/labels.py": "class SyncState:\n    is_loading: bool = False\n    is_error: bool = False\n\ndef dashboard_facts() -> tuple[bool, bool]:\n    is_loading = True\n    has_error = False\n    return is_loading, has_error\n\ndef parse_num(raw_text: str) -> int:\n    try:\n        return int(raw_text)\n    except Exception:\n        pass\n    return 0\n\ndef parse_opt(raw_text: str) -> int | None:\n    try:\n        return int(raw_text)\n    except:\n        pass\n\ndef build_report(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n    return ('ok', len(matrix), True, 1.0)\n\ndef dispatch_event(channel: str, event_name: str, payload_json: str, timeout_ms: int, retry_ms: int) -> int:\n    return len(channel + event_name + payload_json) + timeout_ms + retry_ms\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "json": {
+      "violations": [
+       {
+        "path": "src/arity_pos.py",
+        "line": 1,
+        "rule": "CANON-03",
+        "category": "arity",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/arity_total.py",
+        "line": 1,
+        "rule": "CANON-03",
+        "category": "arity",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/catch_cat.py",
+        "line": 4,
+        "rule": "LLM-02",
+        "category": "empty-catch",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/catch_cat.py",
+        "line": 11,
+        "rule": "LLM-02",
+        "category": "empty-catch",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/nb_arity.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/nb_state.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "arity",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/state_cat.py",
+        "line": 1,
+        "rule": "CANON-03",
+        "category": "state-candidate",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/state_cat.py",
+        "line": 5,
+        "rule": "CANON-03",
+        "category": "state-candidate",
+        "confidence": "review-candidate"
+       },
+       {
+        "path": "src/types_cat.py",
+        "line": 1,
+        "rule": "CANON-03",
+        "category": "generic-depth",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/types_cat.py",
+        "line": 1,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       }
+      ]
+     },
+     "violations": [
+      {
+       "path": "src/arity_pos.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity",
+       "message_contains": "-> use keyword-only '*' or named inputs."
+      },
+      {
+       "path": "src/arity_total.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "arity",
+       "message_contains": "-> use keyword-only '*' or named inputs."
+      },
+      {
+       "path": "src/types_cat.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "generic-depth"
+      },
+      {
+       "path": "src/types_cat.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "Implicit state-machine candidate"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "mutually exclusive"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "orthogonal"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 1,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "[scope: class SyncState]"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 5,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "Implicit state-machine candidate"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 5,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "mutually exclusive"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 5,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "orthogonal"
+      },
+      {
+       "path": "src/state_cat.py",
+       "line": 5,
+       "rule": "CANON-03",
+       "category": "state-candidate",
+       "message_contains": "[scope: function dashboard_facts]"
+      },
+      {
+       "path": "src/catch_cat.py",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch",
+       "message_contains": "L0"
+      },
+      {
+       "path": "src/catch_cat.py",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch",
+       "message_contains": "cleanup"
+      },
+      {
+       "path": "src/catch_cat.py",
+       "line": 4,
+       "rule": "LLM-02",
+       "category": "empty-catch",
+       "message_contains": "log"
+      },
+      {
+       "path": "src/catch_cat.py",
+       "line": 11,
+       "rule": "LLM-02",
+       "category": "empty-catch",
+       "message_contains": "L0"
+      },
+      {
+       "path": "src/catch_cat.py",
+       "line": 11,
+       "rule": "LLM-02",
+       "category": "empty-catch",
+       "message_contains": "cleanup"
+      },
+      {
+       "path": "src/catch_cat.py",
+       "line": 11,
+       "rule": "LLM-02",
+       "category": "empty-catch",
+       "message_contains": "log"
+      },
+      {
+       "path": "src/nb_state.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "arity"
+      },
+      {
+       "path": "src/nb_arity.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ],
+     "paths_exact": [
+      "src/arity_pos.py",
+      "src/arity_total.py",
+      "src/types_cat.py",
+      "src/state_cat.py",
+      "src/catch_cat.py",
+      "src/labels.py",
+      "src/nb_state.py",
+      "src/nb_arity.py"
+     ]
+    },
+    {
+     "argv": [
+      "src/labels.py"
+     ],
+     "exit_code": 1,
+     "stdout_contains": [
+      "src/labels.py:1: [CANON-03/state-candidate]",
+      "src/labels.py:5: [CANON-03/state-candidate]",
+      "src/labels.py:13: [LLM-02/empty-catch]",
+      "src/labels.py:20: [LLM-02/empty-catch]",
+      "src/labels.py:23: [CANON-03/generic-depth]",
+      "src/labels.py:23: [CANON-03/tuple-width]",
+      "src/labels.py:26: [CANON-03/arity]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-malformed-waiver-tokens",
+   "description": "Malformed category tokens (underscore, camel case, extra segment, trailing slash, dash) waive nothing: each file keeps its CANON-03 tuple-width finding at line 2; valid.py (comma list and space-paren list waivers) is clean.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/malformed_underscore.py": "# topdown-ignore(CANON-03/tuple_width, reason=\"malformed category for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+    "src/malformed_camel.py": "# topdown-ignore(CANON-03/TupleWidth, reason=\"malformed category for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+    "src/malformed_extra_segment.py": "# topdown-ignore(CANON-03/arity/extra, reason=\"malformed category for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+    "src/malformed_trailing_slash.py": "# topdown-ignore(CANON-03/, reason=\"malformed category for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+    "src/malformed_dash.py": "# topdown-ignore(CANON-03-foo, reason=\"malformed category for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+    "src/valid.py": "# topdown-ignore(CANON-03, CANON-03/tuple-width, reason=\"valid comma for tests\")\ndef waived_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n\n# topdown-ignore(reason=\"valid space and paren\", (CANON-03 CANON-03/tuple-width))\ndef waived_space_paren() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "json": {
+      "violations": [
+       {
+        "path": "src/malformed_camel.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/malformed_dash.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/malformed_extra_segment.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/malformed_trailing_slash.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       },
+       {
+        "path": "src/malformed_underscore.py",
+        "line": 2,
+        "rule": "CANON-03",
+        "category": "tuple-width",
+        "confidence": "structural"
+       }
+      ]
+     },
+     "violations": [
+      {
+       "path": "src/malformed_camel.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      },
+      {
+       "path": "src/malformed_dash.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      },
+      {
+       "path": "src/malformed_extra_segment.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      },
+      {
+       "path": "src/malformed_trailing_slash.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      },
+      {
+       "path": "src/malformed_underscore.py",
+       "line": 2,
+       "rule": "CANON-03",
+       "category": "tuple-width"
+      }
+     ],
+     "paths_exact": [
+      "src/malformed_camel.py",
+      "src/malformed_dash.py",
+      "src/malformed_extra_segment.py",
+      "src/malformed_trailing_slash.py",
+      "src/malformed_underscore.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-overload-stubs-and-conflicting-tags",
+   "description": "Overload stubs and their implementation (ov.py) are clean; a conflicting tag on an overloaded implementation (ov_dup.py) flags CANON-01.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/ov.py": "import typing\nfrom typing import overload\n\n# [L0] Orchestrator\ndef run_pipeline(raw_value: str) -> str:\n    return parse_value(raw_value.strip())\n\n# [L3] Leaf parser\n# topdown-ignore(CANON-03, reason=\"legacy overloaded positional signature\")\n@overload\ndef parse_value(val: int, p2: int, p3: int, x: int, p4: int) -> int: ...\n@typing.overload\ndef parse_value(val: str, p2: int, p3: int, x: int, p4: int) -> str: ...\ndef parse_value(val: int | str, p2: int = 0, p3: int = 0, extra: int = 0, more: int = 0) -> int | str:\n    return val if p2 or p3 or extra or more else val\n\nclass Formatter:\n    # topdown-ignore(CANON-03, reason=\"legacy method overload\")\n    @overload\n    def format_cell(self, raw: int, p2: int, p3: int, p4: int, p5: int) -> str: ...\n    @typing.overload\n    def format_cell(self, raw: str, p2: int, p3: int, p4: int, p5: int) -> str: ...\n    def format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0, p5: int = 0) -> str:\n        return str(raw) if p2 or p3 or p4 or p5 else str(raw)\n",
+    "src/ov_dup.py": "from typing import overload\n\n# [L3] Stub header tag\n@overload\ndef parse_value(val: int) -> int: ...\n# [L2] Conflicting impl tag\ndef parse_value(val: int | str) -> int | str:\n    return val\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/ov_dup.py",
+       "rule": "CANON-01"
+      }
+     ],
+     "paths_exact": [
+      "src/ov_dup.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-duplicate-top-level-names",
+   "description": "Duplicate top-level names (dup_names.py) are isolated and clean; a tier-tag message on an [L2] callee (dup_anc.py) names the [L2] ancestor it sits below.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dup_names.py": "# [L0] Entrypoint\ndef run_job(amount_cents: int) -> int:\n    return render_value(amount_cents + 1)\n\n# [L1] First variant\ndef render_value(amount_cents: int) -> int:\n    return double_amount(amount_cents) + 1\n\n# [L3] Second variant\ndef render_value(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# [L3] Leaf\ndef double_amount(amount_cents: int) -> int:\n    return amount_cents * 2\n",
+    "src/dup_anc.py": "# [L2] First dup\ndef dup_step(count: int) -> int:\n    return bad_leaf(count)\n\n# [L0] Second dup\ndef dup_step(count: int) -> int:\n    return count\n\n# [L2] Too shallow under [L2] dup_step\ndef bad_leaf(count: int) -> int:\n    return count + 1\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/dup_anc.py",
+       "rule": "CANON-01",
+       "message_contains": "below 'dup_step' ([L2])"
+      }
+     ],
+     "paths_exact": [
+      "src/dup_anc.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-decorator-calls-clean",
+   "description": "Decorator and default-argument calls in one module produce no findings (clean).",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/dec_calls.py": "def make_decorator(config: dict[str, str]):\n    return lambda fn: fn if config else fn\n\ndef build_config() -> dict[str, str]:\n    return {\"mode\": \"strict\"}\n\ndef make_type() -> type[str]:\n    return str\n\n# [L0] Orchestrator\n@make_decorator(build_config())\ndef run_handler(\n    raw_text: make_type(),\n    suffix: str = default_suffix(),\n    *,\n    prefix: str = default_prefix(),\n) -> make_type():\n    return prefix + finish_task(raw_text) + suffix\n\n# [L3] Leaf\n@make_decorator(build_config())\ndef finish_task(raw_text: make_type()) -> make_type():\n    return raw_text.strip()\n\n# [L3] Default suffix\ndef default_suffix() -> str:\n    return \"!\"\n\n# [L3] Default prefix\ndef default_prefix() -> str:\n    return \">\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "rules_exact": [],
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-w9-outline-fixture-text-and-json",
+   "description": "--outline on the payouts fixture: text lists L0 and L1 functions with callers and callees; JSON lists process_payout_batch first with tier L0 and one file entry.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/payouts.py": "\"\"\"After (topdown L0-L3): Payout batch processor.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Callable\nfrom dataclasses import dataclass\n\nVIP_FEE_BPS = 100\nSTANDARD_FEE_BPS = 250\nSMALL_PAYOUT_THRESHOLD_CENTS = 5_000\n\n\n@dataclass(frozen=True)\nclass PayoutRequest:\n    merchant_id: str\n    gross_cents: int\n    is_active: bool\n    is_cleared: bool\n\n\n@dataclass(frozen=True)\nclass SettledPayout:\n    merchant_id: str\n    net_cents: int\n    formatted_net: str\n\n\n@dataclass(frozen=True)\nclass BatchSummary:\n    is_dry_run: bool\n    total_net_cents: int\n    formatted_total: str\n    settled_payouts: tuple[SettledPayout, ...]\n\n\n# [L0] Orchestrator (I/O Shell)\ndef process_payout_batch(\n    requests: tuple[PayoutRequest, ...],\n    *,\n    tier: str,\n    min_fee_cents: int,\n    is_dry_run: bool,\n    save_summary: Callable[[BatchSummary], None] | None = None,\n) -> BatchSummary:\n    settled = settle_eligible_payouts(requests, tier=tier, min_fee_cents=min_fee_cents)\n    total_net_cents = sum(payout.net_cents for payout in settled)\n    summary = BatchSummary(\n        is_dry_run=is_dry_run,\n        total_net_cents=total_net_cents,\n        formatted_total=format_cents_usd(total_net_cents),\n        settled_payouts=settled,\n    )\n    if not is_dry_run and save_summary is not None:\n        save_summary(summary)\n    return summary\n\n\n# [L1] Pure Workflow\ndef settle_eligible_payouts(\n    requests: tuple[PayoutRequest, ...],\n    *,\n    tier: str,\n    min_fee_cents: int,\n) -> tuple[SettledPayout, ...]:\n    settled: list[SettledPayout] = []\n    for request in requests:\n        is_eligible = request.is_active and request.is_cleared and request.gross_cents > 0\n        if not is_eligible:\n            continue\n        fee_cents = calculate_fee_cents(request.gross_cents, tier=tier, min_fee_cents=min_fee_cents)\n        net_cents = request.gross_cents - fee_cents\n        settled.append(\n            SettledPayout(\n                merchant_id=request.merchant_id,\n                net_cents=net_cents,\n                formatted_net=format_cents_usd(net_cents),\n            )\n        )\n    return tuple(settled)\n\n\n# [L2] Pure Rule\ndef calculate_fee_cents(gross_cents: int, *, tier: str, min_fee_cents: int) -> int:\n    if tier == \"vip\":\n        return (gross_cents * VIP_FEE_BPS) // 10_000\n    if gross_cents < SMALL_PAYOUT_THRESHOLD_CENTS:\n        return min_fee_cents\n    return (gross_cents * STANDARD_FEE_BPS) // 10_000\n\n\n# [L3] Leaf Primitive (0 outbound local calls)\ndef format_cents_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_contains": [
+      "[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts",
+      "[L1] settle_eligible_payouts (L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd"
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src"
+     ],
+     "exit_code": 0,
+     "stdout_not_contains": [
+      "  },\n  {"
+     ],
+     "stdout_regex": [
+      "\"functions\": \\[\\s*\\{\\s*\"name\": \"process_payout_batch\",[^{}]*?\"declared_tier\": \"L0\",[^{}]*?\"valid_tiers\": \\[\\s*\"L0\"\\s*\\]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-w9-outline-invalid-tier-chain",
+   "description": "--outline marks a five-deep call chain with no valid tier as [invalid] and reports valid_tiers as an empty list.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/deep.py": "def f0(v: int) -> int:\n    return f1(v)\ndef f1(v: int) -> int:\n    return f2(v)\ndef f2(v: int) -> int:\n    return f3(v)\ndef f3(v: int) -> int:\n    return f4(v)\ndef f4(v: int) -> int:\n    return v\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--outline",
+      "src"
+     ],
+     "stdout_contains": [
+      "[invalid] f2"
+     ]
+    },
+    {
+     "argv": [
+      "--outline",
+      "--json",
+      "src"
+     ],
+     "stdout_regex": [
+      "\"name\": \"f2\",[^{}]*?\"valid_tiers\": \\[\\]"
+     ]
+    }
+   ]
   }
  ]
 }

@@ -1,0 +1,2530 @@
+{
+  "suite": "engine_oracle",
+  "cases": [
+    {
+      "id": "eng-w9-default-config-clean-five-languages",
+      "description": "Default config (tier tags required, no topdown.toml): tagged clean Python, TypeScript, Rust, Swift and Go modules produce no findings.",
+      "files": {
+        "clean.py": "# [L0] Orchestrator\ndef orchestrate(amount_cents: int) -> str:\n    net_cents = apply_fee(amount_cents)\n    return format_usd(net_cents)\n\n# [L3] Leaf\ndef apply_fee(amount_cents: int) -> int:\n    return amount_cents - 50\n\n# [L3] Leaf\ndef format_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n",
+        "clean.ts": "// [L0] Orchestrator\nexport function orchestrate(amountCents: number): string {\n  return formatUsd(amountCents - 50);\n}\n\n// [L3] Leaf\nexport function formatUsd(amountCents: number): string {\n  return `$${(amountCents / 100).toFixed(2)}`;\n}\n",
+        "clean.rs": "// [L0] Orchestrator\npub fn orchestrate(amount_cents: i64) -> i64 {\n    apply_fee(amount_cents + 1)\n}\n\n// [L3] Leaf\npub fn apply_fee(amount_cents: i64) -> i64 {\n    amount_cents - 50\n}\n",
+        "clean.swift": "// [L0] Orchestrator\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n\n// [L3] Leaf\nfunc applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n",
+        "clean.go": "package payout\n\n// [L0] Orchestrator\nfunc Orchestrate(amountCents int) int {\n    return ApplyFee(amountCents + 1)\n}\n\n// [L3] Leaf\nfunc ApplyFee(amountCents int) int {\n    return amountCents - 50\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-rs-nesting-and-gaming-name",
+      "description": "Rust: a function with three nested ifs (CANON-05 nesting) that is also a one-caller *_part2 split (LLM-05 gaming-name) is flagged for both rules.",
+      "files": {
+        "bad.rs": "pub fn run() -> i64 {\n    process_part2(true, true, true)\n}\n\npub fn process_part2(flag_a: bool, flag_b: bool, flag_c: bool) -> i64 {\n    if flag_a {\n        if flag_b {\n            if flag_c {\n                return 1;\n            }\n        }\n    }\n    0\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "bad.rs",
+              "rule": "CANON-05"
+            },
+            {
+              "path": "bad.rs",
+              "rule": "LLM-05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-swift-waiver-canon01-and-missing-reason",
+      "description": "Swift: two reasoned topdown-ignore waivers leave ok.swift clean; a waiver without a reason in bad.swift is reported as CANON-08.",
+      "files": {
+        "ok.swift": "// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n\n// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n",
+        "bad.swift": "// topdown-ignore(CANON-01)\nfunc applyFee(amountCents: Int) -> Int { return amountCents }\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "bad.swift",
+              "rule": "CANON-08"
+            }
+          ],
+          "paths_exact": [
+            "bad.swift"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-no-boundaries-without-toml",
+      "description": "No topdown.toml: an I/O import (httpx) in a core-named directory is not a boundary violation; the run is clean with exit 0 and the coverage counters report one checked file.",
+      "files": {
+        "src/core/db.py": "import httpx\n\ndef fetch_rate(currency: str) -> str:\n    return currency\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "json": {
+            "backend": "tree-sitter",
+            "coverage": {
+              "files_checked": 1,
+              "files_partial": 0,
+              "files_excluded": 0,
+              "files_unsupported": 0,
+              "not_proven": [
+                "async freshness",
+                "resource teardown",
+                "runtime/framework scheduling",
+                "cross-file state ownership"
+              ]
+            }
+          },
+          "stdout_regex": [
+            "\"partial_scopes\": \\[\\]",
+            "\"unsupported_extensions\": \\[\\]"
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon02-extra-io-and-shell-import",
+      "description": "Opt-in boundaries: in pure_dirs, httpx and an extra_io_imports entry (stripe) and an import from shell_dirs are CANON-02 findings; every CANON-02 finding is in pricing.py, so the adapter file is not flagged.",
+      "files": {
+        "topdown.toml": "[boundaries]\npure_dirs = [\"src/domain\"]\nshell_dirs = [\"src/adapters\"]\nextra_io_imports = [\"stripe\"]\n",
+        "src/domain/pricing.py": "import httpx\nimport stripe\nfrom src.adapters import ledger_db\n\ndef compute_price(amount_cents: int) -> int:\n    return amount_cents\n",
+        "src/adapters/ledger_db.py": "import httpx\n\ndef save_entry(amount_cents: int) -> int:\n    return amount_cents\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 1,
+          "json": {
+            "backend": "tree-sitter",
+            "coverage": {
+              "files_checked": 2
+            }
+          },
+          "violations": [
+            {
+              "path": "src/domain/pricing.py",
+              "rule": "CANON-02"
+            }
+          ],
+          "violation_count": 3,
+          "paths_exact": [
+            "src/domain/pricing.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-swift-guard-else-if-chain-clean",
+      "description": "Swift: a guard clause followed by a flat if / else-if / else-if chain with returns is clean.",
+      "files": {
+        "classify.swift": "func classify(value: Int, active: Bool) -> String {\n    guard active else { return \"off\" }\n    if value > 100 {\n        return \"high\"\n    } else if value > 50 {\n        return \"mid\"\n    } else if value > 10 {\n        return \"low\"\n    }\n    return \"zero\"\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-rs-grouped-use-boundaries",
+      "description": "Rust: a grouped std use (fs and net::TcpStream) and a crate::adapters use inside pure_dirs are CANON-02 findings (three in total); a use of the external capital crate is not.",
+      "files": {
+        "topdown.toml": "[boundaries]\npure_dirs = [\"src/domain\"]\nshell_dirs = [\"src/adapters\", \"api\"]\n",
+        "src/domain/calc.rs": "use std::{fs, net::TcpStream};\nuse crate::adapters::db;\nuse capital::metrics;\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "capital"
+          ],
+          "violation_count": 3
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-wrong-leaf-tier-tag",
+      "description": "TypeScript: a [L3] tag on an exported caller that calls a lower function is a CANON-01 finding.",
+      "files": {
+        "bad.ts": "// [L3] Wrong leaf tag\n/**\n * Multi-line JSDoc comment\n */\nexport function caller(amount: number): number {\n  return leaf(amount);\n}\nfunction leaf(amount: number): number {\n  return amount + 1;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "bad.ts",
+              "rule": "CANON-01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-rs-waiver-stacked-attributes-scope",
+      "description": "Rust: a topdown-ignore line above a [L0] tag and #[inline] suppresses the CANON-05 nesting finding of the function below it (legacy naming rules off).",
+      "files": {
+        "ok.rs": "// topdown-ignore(CANON-05, reason=\"legacy [L1] branch\")\n// [L0] Entrypoint\n#[inline]\npub fn check(a: bool, b: bool, c: bool) -> i32 {\n    if a { if b { if c { return 1; } } }\n    0\n}\n",
+        "topdown.toml": "[rules]\n\"CANON-03/arity\" = false\n\"LLM-03/single-char\" = false\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-rs-waiver-same-line-no-leak",
+      "description": "Rust: a topdown-ignore that trails a one-line first function does not leak onto the second function; the second function's CANON-05 nesting is still flagged.",
+      "files": {
+        "leak.rs": "pub fn first() -> i32 { 1 } // topdown-ignore(CANON-05, reason=\"only first for tests\")\npub fn second(a: bool, b: bool, c: bool) -> i32 {\n    if a { if b { if c { return 1; } } }\n    0\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "leak.rs",
+              "rule": "CANON-05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-block-comment-waiver-text-not-directive",
+      "description": "topdown-ignore text inside a TS /** */, a Rust /* */ or a Swift /* */ block comment is not a directive: no CANON-08 finding.",
+      "files": {
+        "jsdoc.ts": "/**\n * Documents topdown-ignore behavior without being a directive.\n */\nexport function renderNote(text: string): string {\n  return text.trim();\n}\n",
+        "block.rs": "/* mentions topdown-ignore in a block comment */\npub fn clean_note(raw_text: &str) -> &str {\n    raw_text.trim()\n}\n",
+        "multi.swift": "/* mentions topdown-ignore in multiline comment */\nfunc cleanNote(rawText: String) -> String {\n    return rawText\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-const-arrow-order-line8",
+      "description": "TypeScript: a top-level const arrow that calls a const arrow defined above it is a CANON-01 finding at the caller's line (8), with the message 'defined above it'.",
+      "files": {
+        "arrows.ts": "// [L3] Leaf defined above caller\nconst formatScore = (score: number): string => {\n  return `${score}pts`;\n};\n\n// [L0] Orchestrator\nexport const\n  renderScore = (score: number): string => {\n    return formatScore(score);\n  };\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "arrows.ts",
+              "line": 8,
+              "rule": "CANON-01",
+              "message_contains": "defined above it"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-inline-callback-and-js-arrow-clean",
+      "description": "TypeScript: an inline arrow callback inside a top-level const arrow is allowed; a tagged JavaScript arrow with an inline callback is clean.",
+      "files": {
+        "inline.ts": "export const normalizeNames = (names: string[]): string[] => {\n  return names.map((entry) => {\n    return entry.trim().toLowerCase();\n  });\n};\n",
+        "clean.mjs": "// [L0] Entry\nexport const runTask = (items) => {\n  return items.map((val) => val + 1);\n};\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-py-overload-header-absorbed",
+      "description": "Python: @overload stubs and the implementation that follows them form one function unit; the reasoned CANON-05 waivers above the stubs are not reported as stale (legacy naming rules off).",
+      "files": {
+        "ov.py": "import typing\nfrom typing import overload\n\n# [L0] Orchestrator\ndef run_pipeline(raw_value: str) -> str:\n    return parse_value(raw_value.strip())\n\n# [L3] Leaf parser\n# topdown-ignore(CANON-05, reason=\"legacy overloaded branch\")\n@overload\ndef parse_value(val: int, flag_a: bool, flag_b: bool, flag_c: bool) -> int: ...\n@typing.overload\ndef parse_value(val: str, flag_a: bool, flag_b: bool, flag_c: bool) -> str: ...\ndef parse_value(val: int | str, flag_a: bool = False, flag_b: bool = False, flag_c: bool = False) -> int | str:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return val\n    return val\n\nclass Formatter:\n    # topdown-ignore(CANON-05, reason=\"legacy method overload\")\n    @overload\n    def format_cell(self, raw: int, f1: bool, f2: bool, f3: bool) -> str: ...\n    @typing.overload\n    def format_cell(self, raw: str, f1: bool, f2: bool, f3: bool) -> str: ...\n    def format_cell(self, raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False) -> str:\n        if f1:\n            if f2:\n                if f3:\n                    return str(raw)\n        return str(raw)\n",
+        "topdown.toml": "[rules]\n\"CANON-03/arity\" = false\n\"LLM-03/single-char\" = false\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-py-overload-conflicting-tier-tags",
+      "description": "Python: an @overload stub tagged [L3] followed by an implementation tagged [L2] is a CANON-01 finding.",
+      "files": {
+        "ov_dup.py": "from typing import overload\n\n# [L3] Stub header tag\n@overload\ndef parse_value(val: int) -> int: ...\n# [L2] Conflicting impl tag\ndef parse_value(val: int | str) -> int | str:\n    return val\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "ov_dup.py",
+              "rule": "CANON-01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-py-decorator-calls-not-edges",
+      "description": "Python: calls made in decorator arguments, default values and annotations create no CANON-01 edges; the decorated functions are clean.",
+      "files": {
+        "dec_calls.py": "# [L3] Decorator factory\ndef make_decorator(config: dict[str, str]):\n    return lambda fn: fn if config else fn\n\n# [L3] Config builder\ndef build_config() -> dict[str, str]:\n    return {\"mode\": \"strict\"}\n\n# [L3] Type factory\ndef make_type() -> type[str]:\n    return str\n\n# [L0] Orchestrator\n@make_decorator(build_config())\ndef run_handler(\n    raw_text: make_type(),\n    suffix: str = default_suffix(),\n    *,\n    prefix: str = default_prefix(),\n) -> make_type():\n    return prefix + finish_task(raw_text) + suffix\n\n# [L3] Leaf\n@make_decorator(build_config())\ndef finish_task(raw_text: make_type()) -> make_type():\n    return raw_text.strip()\n\n# [L3] Default suffix\ndef default_suffix() -> str:\n    return \"!\"\n\n# [L3] Default prefix\ndef default_prefix() -> str:\n    return \">\"\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-attribute-and-decorator-waiver-scope",
+      "description": "Waivers placed between decorators (TypeScript), on a #[inline] line (Rust) and after a previous item's close (Rust) bind to the right function and leave the file clean.",
+      "files": {
+        "dec.ts": "export class Handler {\n  @autobind\n  // topdown-ignore(CANON-05, reason=\"legacy nesting for tests\")\n  @Decorator({\n    path: \"a)b}c]\", // trailing ] ) }\n    items: [1, 2],\n  })\n  public async handle(flagA: boolean, flagB: boolean, flagC: boolean): Promise<number> {\n    if (flagA) {\n      if (flagB) {\n        if (flagC) {\n          return 1;\n        }\n      }\n    }\n    return 0;\n  }\n}\n",
+        "line1.rs": "#[inline] // topdown-ignore(CANON-05, reason=\"inline attr at line 1\")\npub fn check(flag_a: bool, flag_b: bool, flag_c: bool) -> i64 {\n    if flag_a { if flag_b { if flag_c { return 1; } } }\n    0\n}\n",
+        "post_prev.rs": "pub fn first() -> i64 {\n    1\n}\n#[cfg_attr(\n    all(),\n    inline // topdown-ignore(CANON-05, reason=\"post prev_end attr\")\n)]\npub fn second(flag_a: bool, flag_b: bool, flag_c: bool) -> i64 {\n    if flag_a { if flag_b { if flag_c { return 1; } } }\n    0\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-same-line-close-waiver-no-leak",
+      "description": "TypeScript: a waiver above a function that closes on the same line as the next function is only applied to the first; the second function's CANON-05 nesting is the single finding (line 4).",
+      "files": {
+        "same_line_leak.ts": "// topdown-ignore(CANON-05, reason=\"only first for tests\")\nexport function first(flagA: boolean, flagB: boolean, flagC: boolean): number {\n  if (flagA) { if (flagB) { if (flagC) { return 1; } } }\n} export function second(flagA: boolean, flagB: boolean, flagC: boolean): number {\n  if (flagA) { if (flagB) { if (flagC) { return 1; } } }\n  return 0;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "same_line_leak.ts",
+              "line": 4,
+              "rule": "CANON-05"
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm05-single-line-waiver-scope",
+      "description": "Python: an LLM-05 waiver directly above a one-line *_partN function with one caller suppresses the gaming-name finding, in two files with different caller layouts.",
+      "files": {
+        "single_line.py": "# [L0] Entry\ndef run() -> int: return foo_part1()\n# [L1] Leaf\n# topdown-ignore(LLM-05, reason=\"ok for tests\")\ndef foo_part1() -> int: return 1\n",
+        "single_line_prev.py": "# [L0] Entry\ndef alpha() -> int: return beta_part2()\n# [L1] Leaf\n# topdown-ignore(LLM-05, reason=\"ok for tests\")\ndef beta_part2() -> int: return 2\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-l0-adapter-clean-five-languages",
+      "description": "Default config: an [L0] adapter entry and [L0] adapter leaf plus a [L0] gap entry calling an [L3] leaf is clean in Python, TypeScript, Rust, Swift and Go.",
+      "files": {
+        "ok.py": "# [L0] Adapter Entrypoint\ndef run_adapter(raw_text: str) -> str:\n    return write_log(raw_text.strip())\n\n# [L0] Adapter Leaf\ndef write_log(raw_text: str) -> str:\n    return raw_text.strip()\n\n# [L0] Gap Entrypoint\ndef run_gap(raw_text: str) -> str:\n    return normalize_text(raw_text.strip())\n\n# [L3] Leaf\ndef normalize_text(raw_text: str) -> str:\n    return raw_text.lower()\n",
+        "ok.ts": "// [L0] Adapter Entrypoint\nexport function runAdapter(rawText: string): string {\n  return writeLog(rawText.trim());\n}\n// [L0] Adapter Leaf\nexport function writeLog(rawText: string): string {\n  return rawText.trim();\n}\n// [L0] Gap Entrypoint\nexport function runGap(rawText: string): string {\n  return normalizeText(rawText.trim());\n}\n// [L3] Leaf\nexport function normalizeText(rawText: string): string {\n  return rawText.toLowerCase();\n}\n",
+        "ok.rs": "// [L0] Adapter Entrypoint\npub fn run_adapter(raw_text: &str) -> &str {\n    write_log(raw_text.trim())\n}\n// [L0] Adapter Leaf\npub fn write_log(raw_text: &str) -> &str {\n    raw_text.trim()\n}\n",
+        "ok.swift": "// [L0] Adapter Entrypoint\nfunc runAdapter(rawText: String) -> String {\n    return writeLog(rawText: rawText + rawText)\n}\n// [L0] Adapter Leaf\nfunc writeLog(rawText: String) -> String {\n    return rawText\n}\n",
+        "ok.go": "package adapter\n\n// [L0] Adapter Entrypoint\nfunc RunAdapter(rawText string) string {\n    return WriteLog(rawText + rawText)\n}\n// [L0] Adapter Leaf\nfunc WriteLog(rawText string) string {\n    return rawText\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-py-tier-gap-compressed-no-tags",
+      "description": "Python with require_tier_tags off: an [L2] step called from an untagged step is a CANON-01 finding on line 9 whose message names [L3].",
+      "files": {
+        "gap.py": "# [L1] Workflow\ndef step_one(count: int) -> int:\n    return step_two(count) + 1\n\ndef step_two(count: int) -> int:\n    return step_three(count) + 1\n\n# [L2] Impossible tier after untagged intermediate\ndef step_three(count: int) -> int:\n    return count + 1\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "gap.py",
+              "line": 9,
+              "rule": "CANON-01",
+              "message_contains": "[L3]"
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-duplicate-tier-tags",
+      "description": "TypeScript: two tier tags stacked above one function is a CANON-01 finding.",
+      "files": {
+        "dup_tag.ts": "// [L0] First\n// [L1] Second\nexport function solo(count: number): number {\n  return count;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "dup_tag.ts",
+              "rule": "CANON-01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-l1-calls-l0-single-diagnostic",
+      "description": "TypeScript: an [L0] function below an [L1] caller gets a CANON-01 finding on the callee's line (6).",
+      "files": {
+        "inv.ts": "// [L1] Pure workflow\nexport function workflow(count: number): number {\n  return badLeaf(count);\n}\n// [L0] Invalid L0 below L1\nfunction badLeaf(count: number): number {\n  return count + 1;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "inv.ts",
+              "line": 6,
+              "rule": "CANON-01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-rs-no-l4-chain",
+      "description": "Rust: a three-level [L2] chain is reported on the deepest callee with no [L4] tier in any message; the finding on line 10 names mid_step and [L2].",
+      "files": {
+        "nol4.rs": "// [L2] Start\npub fn mid_step(count: i64) -> i64 {\n    sub_step(count)\n}\n// [L2] Mid\nfn sub_step(count: i64) -> i64 {\n    inner_leaf(count)\n}\n// [L2] End\nfn inner_leaf(count: i64) -> i64 {\n    count + 1\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "L4"
+          ],
+          "violations": [
+            {
+              "path": "nol4.rs",
+              "line": 10,
+              "rule": "CANON-01",
+              "message_contains": "mid_step"
+            },
+            {
+              "path": "nol4.rs",
+              "line": 10,
+              "rule": "CANON-01",
+              "message_contains": "[L2]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-py-duplicate-named-variants-clean",
+      "description": "Python: two same-named render_value variants (L1 and L3) under an entry point are clean.",
+      "files": {
+        "dup_names.py": "# [L0] Entrypoint\ndef run_job(amount_cents: int) -> int:\n    return render_value(amount_cents + 1)\n\n# [L1] First variant\ndef render_value(amount_cents: int) -> int:\n    return double_amount(amount_cents) + 1\n\n# [L3] Second variant\ndef render_value(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# [L3] Leaf\ndef double_amount(amount_cents: int) -> int:\n    return amount_cents * 2\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-go-duplicate-name-ancestor-order",
+      "description": "Go: a [L2] callee below a duplicated [L2] function is a CANON-01 finding whose message names 'dupStep' ([L2]).",
+      "files": {
+        "dup_anc.go": "// [L2] First dup\nfunc dupStep(count int) int {\n    return badLeaf(count)\n}\n// [L0] Second dup\nfunc dupStep(count int) int {\n    return count\n}\n// [L2] Callee below [L2]\nfunc badLeaf(count int) int {\n    return count + 1\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "dup_anc.go",
+              "rule": "CANON-01",
+              "message_contains": "below 'dupStep' ([L2])"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-py-duplicate-leaf-message",
+      "description": "Python: a second leaf that repeats the first's operations is an LLM-08 finding on line 11 with the exact message naming the first helper.",
+      "files": {
+        "dups.py": "def normalize_alpha(raw_text: str, *, scale: int = 2) -> list[str]:\n    \"\"\"First doc.\"\"\"\n    cleaned = raw_text.strip()\n    tokens = [part.lower() for part in cleaned.split(',') if part]\n    try:\n        ordered = sorted(tokens, key=lambda entry: (len(entry), entry))\n    except ValueError as err:\n        return [str(err)]\n    return [f'{token}:{scale}' for token in ordered]\n\ndef normalize_beta(input_str: str, *, factor: int = 2) -> list[str]:\n    \"\"\"Different doc.\"\"\"\n    trimmed = input_str.strip()\n    chunks = [chunk.lower() for chunk in trimmed.split(',') if chunk]\n    try:\n        ranked = sorted(chunks, key=lambda row: (len(row), row))\n    except ValueError as exc:\n        return [str(exc)]\n    return [f'{word}:{factor}' for word in ranked]\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "dups.py",
+              "line": 11,
+              "rule": "LLM-08",
+              "message_contains": "Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); reuse the existing helper instead of adding a duplicate."
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-py-waiver-suppresses",
+      "description": "Python: an LLM-08 waiver with a reason on the duplicate leaf suppresses the duplicate-leaf finding.",
+      "files": {
+        "supp.py": "def normalize_alpha(raw_text: str, *, scale: int = 2) -> list[str]:\n    \"\"\"First doc.\"\"\"\n    cleaned = raw_text.strip()\n    tokens = [part.lower() for part in cleaned.split(',') if part]\n    try:\n        ordered = sorted(tokens, key=lambda entry: (len(entry), entry))\n    except ValueError as err:\n        return [str(err)]\n    return [f'{token}:{scale}' for token in ordered]\n\n# topdown-ignore(LLM-08, reason=\"distinct domain concept\")\ndef normalize_beta(input_str: str, *, factor: int = 2) -> list[str]:\n    \"\"\"Different doc.\"\"\"\n    trimmed = input_str.strip()\n    chunks = [chunk.lower() for chunk in trimmed.split(',') if chunk]\n    try:\n        ranked = sorted(chunks, key=lambda row: (len(row), row))\n    except ValueError as exc:\n        return [str(exc)]\n    return [f'{word}:{factor}' for word in ranked]\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "LLM-08"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-ts-duplicate-leaf-message",
+      "description": "TypeScript: a second arrow-style leaf that repeats the first is an LLM-08 finding on line 10 with the exact message.",
+      "files": {
+        "dups.ts": "export function normalizeAlpha(rawText: string, rows: string[]): string[] {\n  const cleaned = rawText.trim();\n  const parts = cleaned.split(',');\n  const mapped = parts.map((entry) => entry.toLowerCase());\n  const [firstItem] = rows;\n  const combined = [...mapped, firstItem];\n  return combined.filter((token) => token.length > 0);\n}\n\nexport const normalizeBeta = (inputStr: string, items: string[]): string[] => {\n  const trimmed = inputStr.trim();\n  const chunks = trimmed.split(',');\n  const lowered = chunks.map((row) => row.toLowerCase());\n  const [headEntry] = items;\n  const merged = [...lowered, headEntry];\n  return merged.filter((word) => word.length > 0);\n};\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "dups.ts",
+              "line": 10,
+              "rule": "LLM-08",
+              "message_contains": "Function 'normalizeBeta' duplicates leaf helper 'normalizeAlpha' (line 1); reuse the existing helper instead of adding a duplicate."
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-ts-waiver-suppresses",
+      "description": "TypeScript: a reasoned LLM-08 waiver above the duplicate leaf suppresses the finding.",
+      "files": {
+        "supp.ts": "export function normalizeAlpha(rawText: string, rows: string[]): string[] {\n  const cleaned = rawText.trim();\n  const parts = cleaned.split(',');\n  const mapped = parts.map((entry) => entry.toLowerCase());\n  const [firstItem] = rows;\n  const combined = [...mapped, firstItem];\n  return combined.filter((token) => token.length > 0);\n}\n\n// topdown-ignore(LLM-08, reason=\"distinct domain concept\")\nexport const normalizeBeta = (inputStr: string, items: string[]): string[] => {\n  const trimmed = inputStr.trim();\n  const chunks = trimmed.split(',');\n  const lowered = chunks.map((row) => row.toLowerCase());\n  const [headEntry] = items;\n  const merged = [...lowered, headEntry];\n  return merged.filter((word) => word.length > 0);\n};\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "LLM-08"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-rs-duplicate-leaf",
+      "description": "Rust: a leaf that repeats the first leaf's arithmetic is an LLM-08 finding on line 10.",
+      "files": {
+        "dups.rs": "pub fn format_alpha(amount: i64) -> i64 {\n    let abs_val = amount.abs();\n    let step_one = abs_val + 10;\n    let step_two = step_one * 2;\n    let step_three = step_two - 5;\n    let step_four = step_three / 3;\n    step_four\n}\n\npub fn format_beta(total: i64) -> i64 {\n    let mag_val = total.abs();\n    let part_one = mag_val + 10;\n    let part_two = part_one * 2;\n    let part_three = part_two - 5;\n    let part_four = part_three / 3;\n    part_four\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "dups.rs",
+              "line": 10,
+              "rule": "LLM-08"
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-rs-waiver-suppresses",
+      "description": "Rust: a reasoned LLM-08 waiver above the duplicate leaf suppresses the finding.",
+      "files": {
+        "supp.rs": "pub fn format_alpha(amount: i64) -> i64 {\n    let abs_val = amount.abs();\n    let step_one = abs_val + 10;\n    let step_two = step_one * 2;\n    let step_three = step_two - 5;\n    let step_four = step_three / 3;\n    step_four\n}\n\n// topdown-ignore(LLM-08, reason=\"separate domain for tests\")\npub fn format_beta(total: i64) -> i64 {\n    let mag_val = total.abs();\n    let part_one = mag_val + 10;\n    let part_two = part_one * 2;\n    let part_three = part_two - 5;\n    let part_four = part_three / 3;\n    part_four\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "LLM-08"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-js-single-param-arrow-dups",
+      "description": "JavaScript: two single-parameter arrow functions with the same six-step body are flagged as an LLM-08 duplicate-leaf finding.",
+      "files": {
+        "arrow.js": "const singleAlpha = rawText => {\n  const stepOne = rawText.trim();\n  const stepTwo = stepOne.toLowerCase();\n  const stepThree = stepTwo.replace('-', '_');\n  const stepFour = stepThree.slice(1);\n  const stepFive = stepFour.toUpperCase();\n  return stepFive;\n};\n\nconst singleBeta = inputVal => {\n  const partOne = inputVal.trim();\n  const partTwo = partOne.toLowerCase();\n  const partThree = partTwo.replace('-', '_');\n  const partFour = partThree.slice(1);\n  const partFive = partFour.toUpperCase();\n  return partFive;\n};\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "arrow.js",
+              "rule": "LLM-08"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-py-untagged-two-tier",
+      "description": "Python: an untagged leaf that repeats a second untagged leaf is flagged as an LLM-08 duplicate-leaf finding (the tier-tag findings for the untagged functions are not asserted).",
+      "files": {
+        "two_tier.py": "# [L0] Entry\ndef run_two_tier(first_text: str, second_text: str) -> tuple[str, str]:\n    return clean_alpha(first_text), clean_beta(second_text)\n\ndef clean_alpha(raw_text: str) -> str:\n    step_one = raw_text.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '_')\n    step_four = step_three.removeprefix('pre_')\n    step_five = step_four.removesuffix('_post')\n    return step_five\n\ndef clean_beta(other_text: str) -> str:\n    step_one = other_text.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '_')\n    step_four = step_three.removeprefix('pre_')\n    step_five = step_four.removesuffix('_post')\n    return step_five\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "two_tier.py",
+              "rule": "LLM-08"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-py-comprehension-shadow",
+      "description": "Python: comprehension variables that shadow a parameter do not hide a duplicate leaf; the second function is flagged as one LLM-08 duplicate-leaf finding.",
+      "files": {
+        "comp_shadow.py": "def map_alpha(part: str, raw_items: list[str]) -> list[str]:\n    prefix = part.strip()\n    cleaned = [part.upper() for part in raw_items if part]\n    tagged = [f'{prefix}:{val}' for val in cleaned]\n    ordered = sorted(tagged)\n    tail = ordered[-1:]\n    return ordered + tail\n\ndef map_beta(label: str, rows: list[str]) -> list[str]:\n    head = label.strip()\n    trimmed = [entry.upper() for entry in rows if entry]\n    labeled = [f'{head}:{item_val}' for item_val in trimmed]\n    ranked = sorted(labeled)\n    last_part = ranked[-1:]\n    return ranked + last_part\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "comp_shadow.py",
+              "rule": "LLM-08"
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-swift-loop-variable",
+      "description": "Swift: loop variables that differ in name from the first function's do not hide a duplicate; the second function is flagged as one LLM-08 duplicate-leaf finding.",
+      "files": {
+        "loop.swift": "func loopAlpha(entry: Int, entries: [Int]) -> Int {\n    var total = entry\n    for entry in entries {\n        total += entry\n    }\n    let stepOne = total * 2\n    let stepTwo = stepOne + entry\n    return stepTwo\n}\n\nfunc loopBeta(baseVal: Int, items: [Int]) -> Int {\n    var acc = baseVal\n    for rowVal in items {\n        acc += rowVal\n    }\n    let partOne = acc * 2\n    let partTwo = partOne + baseVal\n    return partTwo\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "loop.swift",
+              "rule": "LLM-08"
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-negatives-python",
+      "description": "Python shapes that are not duplicate leaves: different operators, slice ends, subscripts, defaults, positional-only parameters, async vs sync, docstrings, [L0] leaves and swapped params.",
+      "files": {
+        "ops.py": "def add_fn(first: int, second: int) -> int:\n    step_one = first + second\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef sub_fn(first: int, second: int) -> int:\n    step_one = first - second\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n",
+        "slices.py": "def slice_tail(arr: list[int]) -> list[int]:\n    part = arr[1:]\n    step_two = len(part)\n    step_three = step_two + 1\n    step_four = step_three * 2\n    step_five = step_four - 1\n    return part + [step_five]\n\ndef slice_head(arr: list[int]) -> list[int]:\n    part = arr[:1]\n    step_two = len(part)\n    step_three = step_two + 1\n    step_four = step_three * 2\n    step_five = step_four - 1\n    return part + [step_five]\n",
+        "subscripts.py": "def write_cache(idx: int, val: int) -> int:\n    step_one = idx + 1\n    step_two = val * 2\n    CACHE[step_one] = step_two\n    step_three = step_one + step_two\n    step_four = step_three * 3\n    return step_four\n\ndef write_other(idx: int, val: int) -> int:\n    step_one = idx + 1\n    step_two = val * 2\n    OTHER[step_one] = step_two\n    step_three = step_one + step_two\n    step_four = step_three * 3\n    return step_four\n",
+        "doc_short.py": "def short_one(raw_text: str) -> str:\n    \"\"\"Long\n    multi-line\n    docstring.\"\"\"\n    # comment\n\n    step_one = raw_text.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace('-', '_')\n    step_four = step_three.title()\n    return step_four\n\ndef short_two(input_str: str) -> str:\n    \"\"\"Another\n    multi-line\n    docstring.\"\"\"\n    # comment\n\n    part_one = input_str.strip()\n    part_two = part_one.lower()\n    part_three = part_two.replace('-', '_')\n    part_four = part_three.title()\n    return part_four\n",
+        "l0_exempt.py": "# [L0] Adapter A\ndef fetch_alpha(endpoint: str) -> str:\n    step_one = endpoint.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '')\n    step_four = step_three.removeprefix('http://')\n    step_five = step_four.removesuffix('/')\n    return step_five\n\n# [L0] Adapter B\ndef fetch_beta(target_url: str) -> str:\n    step_one = target_url.strip()\n    step_two = step_one.lower()\n    step_three = step_two.replace(' ', '')\n    step_four = step_three.removeprefix('http://')\n    step_five = step_four.removesuffix('/')\n    return step_five\n",
+        "swapped.py": "def sub_ab(first: int, second: int) -> int:\n    val_a = first + 1\n    val_b = second + 2\n    val_c = val_a * 3\n    val_d = val_b * 4\n    diff = val_c - val_d\n    return diff\n\ndef sub_ba(first: int, second: int) -> int:\n    val_a = second + 1\n    val_b = first + 2\n    val_c = val_a * 3\n    val_d = val_b * 4\n    diff = val_c - val_d\n    return diff\n",
+        "defaults.py": "def def_one(amount: int = 1) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef def_two(amount: int = 2) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\ndef def_none(amount: int | None = None) -> int:\n    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\ndef no_def(amount: int | None) -> int:\n    step_one = amount or 0\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n",
+        "boundaries.py": "def pos_only(first: int, /, second: int) -> int:\n    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\ndef normal_args(first: int, second: int) -> int:\n    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n\ndef kw_only(first: int, *, second: int) -> int:\n    step_one = first + second\n    step_two = step_one + 1\n    step_three = step_two * 2\n    step_four = step_three - 3\n    step_five = step_four + 4\n    return step_five\n",
+        "async_vs_sync.py": "def sync_fn(amount: int) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n\nasync def async_fn(amount: int) -> int:\n    step_one = amount + 1\n    step_two = step_one + 2\n    step_three = step_two * 3\n    step_four = step_three - 4\n    step_five = step_four + 5\n    return step_five\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "LLM-08"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-negatives-typescript",
+      "description": "TypeScript shapes that are not duplicate leaves: shorthand properties, K&R-short bodies and default-value variants. No LLM-08 finding may appear.",
+      "files": {
+        "shorthand.ts": "function retName(rawText: string): { name: string } {\n  const stepOne = rawText.trim();\n  const stepTwo = stepOne.toLowerCase();\n  const stepThree = stepTwo.replace(' ', '_');\n  const stepFour = stepThree.slice(1);\n  const name = stepFour.toUpperCase();\n  return { name };\n}\nfunction retCode(rawText: string): { code: string } {\n  const stepOne = rawText.trim();\n  const stepTwo = stepOne.toLowerCase();\n  const stepThree = stepTwo.replace(' ', '_');\n  const stepFour = stepThree.slice(1);\n  const code = stepFour.toUpperCase();\n  return { code };\n}\n",
+        "destructure.ts": "function bindName(payload: { name: string; code: string }): string {\n  const { name } = payload;\n  const stepTwo = name.trim();\n  const stepThree = stepTwo.toLowerCase();\n  const stepFour = stepThree.slice(0, 4);\n  const stepFive = stepFour.toUpperCase();\n  return stepFive;\n}\nfunction bindCode(payload: { name: string; code: string }): string {\n  const { code } = payload;\n  const stepTwo = code.trim();\n  const stepThree = stepTwo.toLowerCase();\n  const stepFour = stepThree.slice(0, 4);\n  const stepFive = stepFour.toUpperCase();\n  return stepFive;\n}\n",
+        "kr_short.ts": "function shortOne(\n  rawText: string,\n): string {\n  // comment inside\n  const stepOne = rawText.trim();\n  const stepTwo = stepOne.toLowerCase();\n  const stepThree = stepTwo.replace('-', '_');\n  const stepFour = stepThree.toUpperCase();\n  return stepFour;\n}\nfunction shortTwo(\n  inputStr: string,\n): string {\n  // comment inside\n  const partOne = inputStr.trim();\n  const partTwo = partOne.toLowerCase();\n  const partThree = partTwo.replace('-', '_');\n  const partFour = partThree.toUpperCase();\n  return partFour;\n}\n",
+        "defaults.ts": "function defUndef(amount = undefined): number {\n  const stepOne = amount ?? 0;\n  const stepTwo = stepOne + 1;\n  const stepThree = stepTwo * 2;\n  const stepFour = stepThree - 3;\n  const stepFive = stepFour + 4;\n  return stepFive;\n}\nfunction noDef(amount?: number): number {\n  const stepOne = amount ?? 0;\n  const stepTwo = stepOne + 1;\n  const stepThree = stepTwo * 2;\n  const stepFour = stepThree - 3;\n  const stepFive = stepFour + 4;\n  return stepFive;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "LLM-08"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm08-negatives-rust",
+      "description": "Rust shapes that are not duplicate leaves: Some(val) vs Err(val), Foo { bar } vs Foo { baz }, and let Foo { bar } patterns.",
+      "files": {
+        "enum_pat.rs": "pub fn match_some(box_a: Result<i64, i64>) -> i64 {\n    if let Some(val) = box_a {\n        let step_one = val + 1;\n        let step_two = step_one * 2;\n        let step_three = step_two - 3;\n        let step_four = step_three + 4;\n        return step_four;\n    }\n    0\n}\n\npub fn match_err(box_b: Result<i64, i64>) -> i64 {\n    if let Err(val) = box_b {\n        let step_one = val + 1;\n        let step_two = step_one * 2;\n        let step_three = step_two - 3;\n        let step_four = step_three + 4;\n        return step_four;\n    }\n    0\n}\n",
+        "rust_shorthand.rs": "pub fn init_bar(val: i64) -> Foo {\n    let step_one = val + 1;\n    let step_two = step_one * 2;\n    let step_three = step_two - 3;\n    let step_four = step_three + 4;\n    let bar = step_four;\n    Foo { bar }\n}\npub fn init_baz(val: i64) -> Foo {\n    let step_one = val + 1;\n    let step_two = step_one * 2;\n    let step_three = step_two - 3;\n    let step_four = step_three + 4;\n    let baz = step_four;\n    Foo { baz }\n}\n",
+        "rust_pat_shorthand.rs": "pub fn pat_bar(src: Foo) -> i64 {\n    let Foo { bar } = src;\n    let step_one = bar + 1;\n    let step_two = step_one * 2;\n    let step_three = step_two - 3;\n    let step_four = step_three + 4;\n    step_four\n}\npub fn pat_baz(src: Foo) -> i64 {\n    let Foo { baz } = src;\n    let step_one = baz + 1;\n    let step_two = step_one * 2;\n    let step_three = step_two - 3;\n    let step_four = step_three + 4;\n    step_four\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "LLM-08"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-clean-row-details",
+      "description": "Clean receipt: the structural row counts one file with 0 block / 0 warn, zero waivers, the boundary row is Opt-in, and the not-verified row lists the four async/runtime gaps; no Violations section.",
+      "files": {
+        "clean.py": "# [L0] Orchestrator\ndef orchestrate(amount_cents: int) -> int:\n    return apply_fee(amount_cents + 1)\n\n# [L3] Leaf\ndef apply_fee(amount_cents: int) -> int:\n    return amount_cents - 50\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "clean.py"
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "## Topdown Verification Receipt",
+            "| **Structural Compliance** | PASS | 1 files checked, 0 block / 0 warn |",
+            "| **Override Waivers (`CANON-08`)** | 0 waivers |",
+            "| **Boundary Integrity (`CANON-02`)** | Opt-in |",
+            "| **Not Statically Verified** | Advisory | Async freshness, resource teardown, runtime/framework scheduling, cross-file state ownership |"
+          ],
+          "stdout_not_contains": [
+            "### Violations"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-failing-row-details",
+      "description": "Failing receipt: one file with one block (CANON-01 order, caller above its callee's tag) and one waiver: the structural row is FAIL with 1 block, the waiver row counts 1, and a Violations section lists the order finding.",
+      "files": {
+        "failing.py": "# [L3] Legacy guard\n# topdown-ignore(CANON-05, reason=\"legacy guard for tests\")\ndef legacy_check(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return 1\n    return 0\n\n# [L3] Leaf\ndef bad_leaf(amount_cents: int) -> int:\n    return amount_cents - 50\n\n# [L0] Caller\ndef caller_below(amount_cents: int) -> int:\n    return bad_leaf(amount_cents + 1)\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "failing.py"
+          ],
+          "exit_code": 1,
+          "stdout_contains": [
+            "## Topdown Verification Receipt",
+            "| **Structural Compliance** | FAIL | 1 files checked, 1 block / 0 warn |",
+            "1 waivers",
+            "### Violations",
+            "[CANON-01/order]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-waiver-count-python-and-rust",
+      "description": "Receipt waiver row counts the topdown-ignore comments only: one real comment in a Python file and one trailing comment in a Rust file, while the same text inside string literals is ignored.",
+      "files": {
+        "sample.py": "# topdown-ignore(CANON-01, reason=\"C ABI for tests\")\nnote = \"# topdown-ignore inside string\"\nurl = \"https://example.com/topdown-ignore\"\n",
+        "sample.rs": "const NOTE: &str = \"// topdown-ignore inside string\";\npub fn alpha() -> i32 { 1 } // topdown-ignore(CANON-05, reason=\"inline for tests\")\nconst URL: &str = \"https://example.com/topdown-ignore\";\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "sample.py"
+          ],
+          "stdout_contains": [
+            "| **Override Waivers (`CANON-08`)** | 1 waivers |"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "sample.rs"
+          ],
+          "stdout_contains": [
+            "| **Override Waivers (`CANON-08`)** | 1 waivers |"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-boundary-pass-then-fail",
+      "description": "Boundary Integrity row: PASS with a clean pure_dirs file; after the file imports requests it is FAIL with one CANON-02 violation across one pure_dirs.",
+      "files": {
+        "topdown.toml": "[boundaries]\npure_dirs = [\"src/domain\"]\nshell_dirs = [\"src/adapters\"]\n",
+        "src/domain/pricing.py": "def compute_price(amount_cents: int) -> int:\n    return amount_cents - 50\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "| **Structural Compliance** | PASS | 1 files checked, 0 block / 0 warn |",
+            "| **Boundary Integrity (`CANON-02`)** | PASS |"
+          ]
+        },
+        {
+          "write_files": {
+            "src/domain/pricing.py": "import requests\n\ndef compute_price(amount_cents: int) -> int:\n    return amount_cents - 50\n"
+          }
+        },
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 1,
+          "stdout_contains": [
+            "| **Boundary Integrity (`CANON-02`)** | FAIL | 1 CANON-02 violations across 1 pure_dirs |"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-py-nested-generics-tuples",
+      "description": "Python: a depth-4 generic annotation and a four-element tuple return produce CANON-03 findings (rule presence only).",
+      "files": {
+        "nested_types.py": "from typing import Optional\n\nDeepAlias = dict[tuple[tuple[str, int], tuple[str, int]], int]\n\ndef bad_fn(\n    matrix: dict[str, dict[str, list[set[int]]]],\n) -> tuple[int, int, int, int]:\n    local_wide: tuple[str, int, bool, float] = ('a', 1, True, 2.0)\n    return (1, 2, 3, 4)\n\n# topdown-ignore(CANON-03, reason=\"wire format for tests\")\ndef waived_fn() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n\ndef clean_fn(items: Optional[dict[str, list[int]]]) -> list[tuple[str, int]]:\n    return []\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "nested_types.py",
+              "rule": "CANON-03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-ts-nested-generics-tuples",
+      "description": "TypeScript: a depth-4 Record/Map/Array parameter and a four-element tuple return are CANON-03 findings.",
+      "files": {
+        "types.ts": "type DeepAlias = Record<string, Map<string, Array<number>>>;\n\nexport function badFn(matrix: Record<string, Map<string, Array<Set<number>>>>): [number, number, number, number] {\n  return [1, 2, 3, 4];\n}\n\nexport async function cleanFn(items: Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n  type LocalRow = [number, number, number, number];\n  const castVal = items as [number, number, number, number];\n  return items;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "types.ts",
+              "rule": "CANON-03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-rs-nested-generics-tuples",
+      "description": "Rust: a four-element tuple type alias and return produce CANON-03 findings.",
+      "files": {
+        "types.rs": "type WideAlias = (i32, i32, i32, i32);\n\npub fn bad_fn(matrix: HashMap<String, Vec<Vec<Vec<i32>>>>) -> (i32, i32, i32, i32) {\n    (1, 2, 3, 4)\n}\n\npub fn clean_fn(items: Result<Option<Vec<i32>>, String>) -> Option<Vec<i32>> {\n    None\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "types.rs",
+              "rule": "CANON-03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-swift-nested-generics-tuples",
+      "description": "Swift: a nested Dictionary/Array parameter and a four-element tuple return are CANON-03 findings.",
+      "files": {
+        "types.swift": "typealias WideAlias = (Int, Int, Int, Int)\n\nfunc badFn(matrix: Dictionary<String, Array<Array<Array<Int>>>>) -> (Int, Int, Int, Int) {\n    return (1, 2, 3, 4)\n}\n\nfunc cleanFn(items: [String: [Int]]?) -> Dictionary<String, Array<()>> {\n    typealias LocalRow = (Int, Int, Int, Int)\n    let built = Dictionary<String, Array<Array<Int>>>()\n    return [:]\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "types.swift",
+              "rule": "CANON-03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-go-nested-generics-tuples",
+      "description": "Go: a nested map and slice-of-slices return are CANON-03 findings (two in total).",
+      "files": {
+        "types.go": "package sample\n\ntype DeepAlias = map[string]map[string][]int\n\nfunc badFn(matrix map[string]map[string][][]int) [][][][]int {\n    return nil\n}\n\nfunc cleanFn(items map[string][]int) []int {\n    _ = [2][2][2]int{}\n    return nil\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "types.go",
+              "rule": "CANON-03"
+            }
+          ],
+          "violation_count": 2
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-module-file-target-warn",
+      "description": "Python: a 16-function module (each 28 statements) is over the file target: a CANON-01 finding on line 1.",
+      "files": {
+        "src/big.py": "def fn_0(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_1(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_2(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_3(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_4(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_5(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_6(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_7(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_8(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_9(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_10(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_11(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_12(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_13(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_14(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_15(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "src/big.py",
+              "line": 1,
+              "rule": "CANON-01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-module-file-target-test-exempt",
+      "description": "Python: the same oversized module under tests/ gets no CANON-01 file-target finding.",
+      "files": {
+        "tests/test_big.py": "def fn_0(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_1(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_2(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_3(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_4(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_5(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_6(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_7(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_8(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_9(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_10(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_11(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_12(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_13(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_14(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_15(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "file-target"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-module-file-target-waived",
+      "description": "Python: a reasoned CANON-01 waiver on line 1 of the oversized module suppresses the file-target finding.",
+      "files": {
+        "src/big.py": "# topdown-ignore(CANON-01, reason=\"standalone CLI for tests\")\ndef fn_0(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_1(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_2(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_3(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_4(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_5(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_6(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_7(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_8(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_9(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_10(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_11(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_12(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_13(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_14(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n\ndef fn_15(value: int) -> int:\n    step_0 = value + 0\n    step_1 = value + 1\n    step_2 = value + 2\n    step_3 = value + 3\n    step_4 = value + 4\n    step_5 = value + 5\n    step_6 = value + 6\n    step_7 = value + 7\n    step_8 = value + 8\n    step_9 = value + 9\n    step_10 = value + 10\n    step_11 = value + 11\n    step_12 = value + 12\n    step_13 = value + 13\n    step_14 = value + 14\n    step_15 = value + 15\n    step_16 = value + 16\n    step_17 = value + 17\n    step_18 = value + 18\n    step_19 = value + 19\n    step_20 = value + 20\n    step_21 = value + 21\n    step_22 = value + 22\n    step_23 = value + 23\n    step_24 = value + 24\n    step_25 = value + 25\n    step_26 = value + 26\n    step_27 = value + 27\n    return value\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "stdout_not_contains": [
+            "file-target"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-llm05-packing-python-go-and-rust-attr",
+      "description": "LLM-05 line-packing: two statements on one Python line and two on one Go line are flagged; a Rust #[inline] attribute before fn is not packing.",
+      "files": {
+        "src/packed.py": "def cramped(flag_a: bool, flag_b: bool) -> int:\n    first = 1; second = 2\n    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n    return first + second + pair[0]\n",
+        "src/fast.rs": "#[inline] pub fn fast() -> i64 {\n    1\n}\n",
+        "src/packed.go": "package sample\n\nfunc packed() int {\n    a := 1; b := 2\n    return a + b\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "src/packed.py",
+              "rule": "LLM-05"
+            },
+            {
+              "path": "src/packed.go",
+              "rule": "LLM-05"
+            }
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "src/fast.rs"
+          ],
+          "stdout_not_contains": [
+            "LLM-05"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-py-tier-signpost-messages",
+      "description": "Default config: an untagged multi-tier Python module reports each function's missing signpost with the suggested tier and the require_tier_tags opt-out hint; partial and multi-tag cases name their valid tier ranges.",
+      "files": {
+        "src/pipeline.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/partial_adapter.py": "# [L0] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/partial_chain.py": "# [L0] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\n# [L3] Leaf\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/multi_dup.py": "# [L0] First\n# [L1] Conflicting\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# [L3] Leaf\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "src/pipeline.py",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "# [L0]"
+            },
+            {
+              "path": "src/pipeline.py",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "require_tier_tags = false in topdown.toml"
+            },
+            {
+              "path": "src/pipeline.py",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "# [L1]"
+            },
+            {
+              "path": "src/pipeline.py",
+              "line": 7,
+              "rule": "CANON-01",
+              "message_contains": "# [L2]"
+            },
+            {
+              "path": "src/pipeline.py",
+              "line": 7,
+              "rule": "CANON-01",
+              "message_contains": "[L2]..[L3]"
+            },
+            {
+              "path": "src/partial_adapter.py",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "[L0]..[L3]"
+            },
+            {
+              "path": "src/partial_chain.py",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "# [L1]"
+            },
+            {
+              "path": "src/partial_chain.py",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "[L1]..[L2]"
+            },
+            {
+              "path": "src/multi_dup.py",
+              "line": 3,
+              "rule": "CANON-01",
+              "message_contains": "multiple tier tags"
+            }
+          ],
+          "violation_count": 6
+        },
+        {
+          "argv": [
+            "--json",
+            "src/multi_dup.py"
+          ],
+          "stdout_not_contains": [
+            "missing a tier signpost"
+          ],
+          "violations": [
+            {
+              "path": "src/multi_dup.py",
+              "line": 3,
+              "rule": "CANON-01",
+              "message_contains": "multiple tier tags"
+            }
+          ],
+          "violation_count": 1
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-tier-signpost-messages",
+      "description": "Default config: an untagged multi-tier TypeScript module reports each missing signpost with a suggested // [L tag and the require_tier_tags hint.",
+      "files": {
+        "src/job.ts": "export function runJob(amount: number): number {\n  return addFee(amount + 1);\n}\nexport function addFee(amount: number): number {\n  return amount + 10;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "src/job.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "// [L"
+            },
+            {
+              "path": "src/job.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "require_tier_tags = false in topdown.toml"
+            },
+            {
+              "path": "src/job.ts",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "// [L"
+            },
+            {
+              "path": "src/job.ts",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "require_tier_tags = false in topdown.toml"
+            }
+          ],
+          "violation_count": 2
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-tier-signpost-exemptions",
+      "description": "Default config: a single function, a module with no local calls, a file under tests/, a *.test.ts TypeScript file of the same two-function shape and a file waived with a reasoned CANON-01 are all exempt from the tier-signpost requirement.",
+      "files": {
+        "src/solo.py": "def solo_fn(amount_cents: int) -> int:\n    return amount_cents\n",
+        "src/utils.py": "def alpha_util(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef beta_util(amount_cents: int) -> int:\n    return amount_cents + 2\n",
+        "tests/test_sample.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/ignored.py": "# topdown-ignore(CANON-01, reason=\"legacy pipeline for tests\")\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# topdown-ignore(CANON-01, reason=\"legacy helper for tests\")\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/job.test.ts": "export function orchestrate(amount: number): number {\n  return applyStep(amount + 1);\n}\n\nexport function applyStep(amount: number): number {\n  return amount + 1;\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-ts-deep-chain-untagged",
+      "description": "TypeScript: five untagged functions in a five-deep call chain each get a CANON-01 missing-signpost finding whose message says valid: none and asks to flatten the call depth; no output mentions [L0].",
+      "files": {
+        "deep_chain.ts": "export function f0(val: number): number { return f1(val); }\nfunction f1(val: number): number { return f2(val); }\nfunction f2(val: number): number { return f3(val); }\nfunction f3(val: number): number { return f4(val); }\nfunction f4(val: number): number { return val + 1; }\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "deep_chain.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "missing a tier signpost"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "valid: none"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "flatten"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "message_contains": "depth"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 2,
+              "rule": "CANON-01",
+              "message_contains": "missing a tier signpost"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 2,
+              "rule": "CANON-01",
+              "message_contains": "valid: none"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 2,
+              "rule": "CANON-01",
+              "message_contains": "flatten"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 2,
+              "rule": "CANON-01",
+              "message_contains": "depth"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 3,
+              "rule": "CANON-01",
+              "message_contains": "missing a tier signpost"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 3,
+              "rule": "CANON-01",
+              "message_contains": "valid: none"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 3,
+              "rule": "CANON-01",
+              "message_contains": "flatten"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 3,
+              "rule": "CANON-01",
+              "message_contains": "depth"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "missing a tier signpost"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "valid: none"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "flatten"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 4,
+              "rule": "CANON-01",
+              "message_contains": "depth"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "missing a tier signpost"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "valid: none"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "flatten"
+            },
+            {
+              "path": "deep_chain.ts",
+              "line": 5,
+              "rule": "CANON-01",
+              "message_contains": "depth"
+            }
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "deep_chain.ts"
+          ],
+          "stdout_not_contains": [
+            "[L0]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-toml-top-level-require-tier-tags",
+      "description": "A top-level require_tier_tags = false in topdown.toml turns the tier-signpost requirement off, so an untagged module is clean while an out-of-order caller still blocks. A non-boolean value is a config error (exit 2, names bool); --config with the same opt-out is honored.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/pipeline.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/bad.py": "def leaf_step(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef caller_step(amount_cents: int) -> int:\n    return leaf_step(amount_cents + 1)\n",
+        "invalid_tier.toml": "require_tier_tags = \"false\"\n",
+        "opt_out_tier.toml": "require_tier_tags = false\n",
+        "untagged_ordered.py": "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n\ndef leaf(amount_cents: int) -> int:\n    return amount_cents\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "src"
+          ],
+          "violations": [
+            {
+              "path": "src/bad.py",
+              "rule": "CANON-01",
+              "message_contains": "defined above it"
+            }
+          ],
+          "violation_count": 1
+        },
+        {
+          "argv": [
+            "--config",
+            "invalid_tier.toml",
+            "--json",
+            "src/pipeline.py"
+          ],
+          "exit_code": 2,
+          "stderr_contains": [
+            "bool"
+          ]
+        },
+        {
+          "argv": [
+            "--config",
+            "opt_out_tier.toml",
+            "--json",
+            "untagged_ordered.py"
+          ],
+          "exit_code": 0,
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-boundaries-table-require-tier-tags-optout",
+      "description": "The [boundaries] table accepts require_tier_tags = false (legacy placement): an untagged module with an out-of-order caller is clean.",
+      "files": {
+        "topdown.toml": "[boundaries]\nrequire_tier_tags = false\n",
+        "pipeline.py": "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n\ndef leaf(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "pipeline.py"
+          ],
+          "exit_code": 0,
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-category-waiver-routing",
+      "description": "Category-scoped waivers: a tuple-width waiver suppresses only that category; wrong-category, unknown category and reason-less waivers fail to suppress; a rule-level or wildcard waiver covers all.",
+      "files": {
+        "routed.py": "# topdown-ignore(CANON-03/tuple-width, reason=\"category scoped for tests\")\ndef waived_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n# topdown-ignore(CANON-03/arity, reason=\"wrong category for tests\")\ndef wrong_category() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n# topdown-ignore(CANON-03/bogus, reason=\"unknown category for tests\")\ndef bogus_category() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n# topdown-ignore(CANON-03, reason=\"rule level for tests\")\ndef rule_level() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n# topdown-ignore(reason=\"wildcard for tests\")\ndef wildcard() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n# topdown-ignore(CANON-03/tuple-width)\ndef no_reason() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "routed.py",
+              "line": 4,
+              "rule": "CANON-08",
+              "category": "stale-waiver"
+            },
+            {
+              "path": "routed.py",
+              "line": 5,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            },
+            {
+              "path": "routed.py",
+              "line": 8,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            },
+            {
+              "path": "routed.py",
+              "line": 16,
+              "rule": "CANON-08",
+              "category": "missing-reason"
+            },
+            {
+              "path": "routed.py",
+              "line": 17,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            }
+          ],
+          "rules_exact": [
+            "CANON-03/tuple-width",
+            "CANON-08/missing-reason",
+            "CANON-08/stale-waiver"
+          ],
+          "violation_count": 5
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-category-waiver-missing-reason-line",
+      "description": "Waivers in one file: a waiver with no reason is a CANON-08 missing-reason finding on line 17.",
+      "files": {
+        "app.py": "# topdown-ignore(CANON-03/arity, reason=\"preserve CANON-03/tuple-width for tests\")\ndef waived_arity() -> None:\n    pass\n\n# topdown-ignore(CANON-03/bogus, reason=\"unknown category for tests\")\ndef bogus_waiver() -> None:\n    pass\n\n# topdown-ignore(CANON-03, reason=\"rule-level waiver for tests\")\ndef rule_waiver() -> None:\n    pass\n\n# topdown-ignore(reason=\"wildcard for tests\")\ndef wildcard_waiver() -> None:\n    pass\n\n# topdown-ignore(CANON-03/arity)\ndef missing_reason() -> None:\n    pass\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "violations": [
+            {
+              "path": "app.py",
+              "line": 17,
+              "rule": "CANON-08",
+              "category": "missing-reason"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon02-waiver-category-routing",
+      "description": "CANON-02 waivers: an unknown-category waiver does not suppress a pure_dirs io-import; a reasoned CANON-02 waiver on the import does.",
+      "files": {
+        "topdown.toml": "[boundaries]\npure_dirs = [\"src/domain\"]\n",
+        "src/domain/bogus_waiver.py": "# topdown-ignore(CANON-02/bogus, reason=\"unknown for tests\")\nimport httpx\n",
+        "src/domain/valid_waiver.py": "# topdown-ignore(CANON-02, reason=\"allowed adapter for tests\")\nimport httpx\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "src/domain/bogus_waiver.py"
+          ],
+          "violations": [
+            {
+              "path": "src/domain/bogus_waiver.py",
+              "rule": "CANON-02"
+            }
+          ],
+          "violation_count": 1
+        },
+        {
+          "argv": [
+            "--json",
+            "src/domain/valid_waiver.py"
+          ],
+          "rules_exact": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-py-type-categories",
+      "description": "Python: generic-depth and tuple-width findings carry their category and structural confidence; the text output labels each as [CANON-03/<category>]; a tuple-width waiver on keep_deep suppresses only the tuple-width, while its generic-depth finding remains.",
+      "files": {
+        "type_labels.py": "def build_matrix(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n    return ('ok', len(matrix), True, 1.0)\n\n# topdown-ignore(CANON-03/tuple-width, reason=\"wire tuple for tests\")\ndef keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) -> tuple[int, int, int, int]:\n    return (len(matrix), 2, 3, 4)\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "type_labels.py"
+          ],
+          "exit_code": 1,
+          "json": {
+            "violations": [
+              {
+                "line": 1,
+                "rule": "CANON-03",
+                "category": "generic-depth",
+                "confidence": "structural"
+              },
+              {
+                "line": 1,
+                "rule": "CANON-03",
+                "category": "tuple-width",
+                "confidence": "structural"
+              },
+              {
+                "line": 5,
+                "rule": "CANON-03",
+                "category": "generic-depth",
+                "confidence": "structural"
+              }
+            ]
+          },
+          "violations": [
+            {
+              "path": "type_labels.py",
+              "line": 1,
+              "rule": "CANON-03",
+              "category": "generic-depth",
+              "message_contains": "Inline generic type nesting depth 4 (max 3) -> extract a named type alias or domain type."
+            },
+            {
+              "path": "type_labels.py",
+              "line": 1,
+              "rule": "CANON-03",
+              "category": "tuple-width",
+              "message_contains": "Anonymous tuple type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct."
+            },
+            {
+              "path": "type_labels.py",
+              "line": 5,
+              "rule": "CANON-03",
+              "category": "generic-depth",
+              "message_contains": "Inline generic type nesting depth 4 (max 3) -> extract a named type alias or domain type."
+            }
+          ],
+          "rules_exact": [
+            "CANON-03/generic-depth",
+            "CANON-03/tuple-width"
+          ],
+          "violation_count": 3
+        },
+        {
+          "argv": [
+            "type_labels.py"
+          ],
+          "exit_code": 1,
+          "stdout_contains": [
+            "type_labels.py:1: [CANON-03/tuple-width]",
+            "type_labels.py:1: [CANON-03/generic-depth]",
+            "type_labels.py:5: [CANON-03/generic-depth]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-ts-type-categories",
+      "description": "TypeScript: a depth-4 generic parameter and a four-element tuple return on one function are generic-depth and tuple-width findings on line 1, with structural confidence.",
+      "files": {
+        "types_cat.ts": "export function badFn(matrix: Record<string, Map<string, Array<Set<number>>>>): [number, number, number, number] {\n  return [1, 2, 3, 4];\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "json": {
+            "violations": [
+              {
+                "line": 1,
+                "rule": "CANON-03",
+                "category": "generic-depth",
+                "confidence": "structural"
+              },
+              {
+                "line": 1,
+                "rule": "CANON-03",
+                "category": "tuple-width",
+                "confidence": "structural"
+              }
+            ]
+          },
+          "violations": [
+            {
+              "path": "types_cat.ts",
+              "line": 1,
+              "rule": "CANON-03",
+              "category": "generic-depth",
+              "message_contains": "Inline generic type nesting depth 4 (max 3) -> extract a named type alias or domain type."
+            },
+            {
+              "path": "types_cat.ts",
+              "line": 1,
+              "rule": "CANON-03",
+              "category": "tuple-width",
+              "message_contains": "Anonymous tuple type has 4 elements (max 3) -> extract a NamedTuple/dataclass/interface/struct."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-canon03-malformed-category-tokens",
+      "description": "Malformed waiver category tokens (underscore, case, extra segment, trailing slash, dash suffix) do not suppress tuple-width; a valid comma list of CANON-03 and CANON-03/tuple-width suppresses it.",
+      "files": {
+        "malformed_0.py": "# topdown-ignore(CANON-03/tuple_width, reason=\"malformed token for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+        "malformed_1.py": "# topdown-ignore(CANON-03/TupleWidth, reason=\"malformed token for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+        "malformed_2.py": "# topdown-ignore(CANON-03/arity/extra, reason=\"malformed token for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+        "malformed_3.py": "# topdown-ignore(CANON-03/, reason=\"malformed token for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+        "malformed_4.py": "# topdown-ignore(CANON-03-foo, reason=\"malformed token for tests\")\ndef keep_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n",
+        "valid.py": "# topdown-ignore(CANON-03, CANON-03/tuple-width, reason=\"valid comma for tests\")\ndef waived_tuple() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n\n# topdown-ignore(reason=\"valid space and paren\", (CANON-03 CANON-03/tuple-width))\ndef waived_space_paren() -> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "json": {
+            "violations": [
+              {
+                "rule": "CANON-03",
+                "line": 2,
+                "category": "tuple-width",
+                "confidence": "structural"
+              },
+              {
+                "rule": "CANON-03",
+                "line": 2,
+                "category": "tuple-width",
+                "confidence": "structural"
+              },
+              {
+                "rule": "CANON-03",
+                "line": 2,
+                "category": "tuple-width",
+                "confidence": "structural"
+              },
+              {
+                "rule": "CANON-03",
+                "line": 2,
+                "category": "tuple-width",
+                "confidence": "structural"
+              },
+              {
+                "rule": "CANON-03",
+                "line": 2,
+                "category": "tuple-width",
+                "confidence": "structural"
+              }
+            ]
+          },
+          "violations": [
+            {
+              "path": "malformed_0.py",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            },
+            {
+              "path": "malformed_1.py",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            },
+            {
+              "path": "malformed_2.py",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            },
+            {
+              "path": "malformed_3.py",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            },
+            {
+              "path": "malformed_4.py",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "tuple-width"
+            }
+          ],
+          "violation_count": 5,
+          "paths_exact": [
+            "malformed_0.py",
+            "malformed_1.py",
+            "malformed_2.py",
+            "malformed_3.py",
+            "malformed_4.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-pure-and-l0-surface-rows",
+      "description": "Receipt verification-surface row: a pure L1/L2 module is Pure L1-L3 advisory; once the file is untagged, its entry point counts as an L0 surface and the row requires an executable L0/UI/boundary run.",
+      "files": {
+        "rules.py": "# [L1] Pure workflow\ndef compute_total(amount_cents: int) -> int:\n    return add_margin(amount_cents)\n\n# [L2] Pure rule\ndef add_margin(amount_cents: int) -> int:\n    return amount_cents + 25\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "rules.py"
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |"
+          ],
+          "stdout_regex": [
+            "\\| \\*\\*Verification Surface\\*\\* \\|[^\\n]*\\n\\| \\*\\*Not Statically Verified\\*\\* \\| Advisory \\|"
+          ]
+        },
+        {
+          "write_files": {
+            "topdown.toml": "require_tier_tags = false\n",
+            "rules.py": "def step_l0(val: int) -> int:\n    return step_l1(val)\n\ndef step_l1(val: int) -> int:\n    return step_l2(val)\n\ndef step_l2(val: int) -> int:\n    return step_l3(val)\n\ndef step_l3(val: int) -> int:\n    return val + 1\n"
+          }
+        },
+        {
+          "argv": [
+            "--receipt",
+            "rules.py"
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-shell-dir-and-mixed-surface",
+      "description": "Receipt: a shell_dirs file with no pure_dirs reports Boundary Integrity Opt-in and a shell_dir touch; the whole tree adds the I/O, UI and shell_dir touches to the surface row.",
+      "files": {
+        "topdown.toml": "[boundaries]\nshell_dirs = [\"src/adapters\"]\nexhaustive_dirs = false\n",
+        "src/adapters/gateway.py": "# [L1] Adapter helper\ndef format_payload(raw_text: str) -> str:\n    return raw_text.strip()\n",
+        "src/domain/rates.py": "import httpx\n\n# [L1] Pure-tagged caller still importing I/O\ndef load_quote(code: str) -> str:\n    return code\n",
+        "src/ui/Panel.tsx": "export function Panel() { return null; }\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "src/adapters/gateway.py"
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
+            "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 0,
+          "stdout_not_contains": [
+            "CANON-02 violations"
+          ],
+          "stdout_contains": [
+            "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI, 1 shell_dir); compile-only or mocked I/O is INCONCLUSIVE |"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-extra-io-import-surface",
+      "description": "Receipt: an extra_io_imports entry (stripe) without pure_dirs is Opt-in for Boundary Integrity and makes the file an I/O touch on the surface row.",
+      "files": {
+        "topdown.toml": "[boundaries]\nextra_io_imports = [\"stripe\"]\n",
+        "src/domain/billing.py": "import stripe\n\n# [L1] Helper importing custom I/O\ndef format_charge(amount_cents: int) -> int:\n    return amount_cents\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 0,
+          "stdout_not_contains": [
+            "CANON-02 violations"
+          ],
+          "stdout_contains": [
+            "| **Boundary Integrity (`CANON-02`)** | Opt-in | No pure_dirs configured in topdown.toml |",
+            "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O); compile-only or mocked I/O is INCONCLUSIVE |"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-default-io-imports-off",
+      "description": "Receipt: with use_default_io_imports = false an httpx import is not an I/O touch, so a tagged L1 file is a Pure L1-L3 surface.",
+      "files": {
+        "topdown.toml": "[boundaries]\nuse_default_io_imports = false\n",
+        "src/domain/client.py": "import httpx\n\n# [L1] Pure-tagged helper when default I/O imports are disabled\ndef build_token(seed_val: int) -> int:\n    return seed_val + 1\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "| **Verification Surface** | Advisory | Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched) |"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-unsupported-file-exit-2",
+      "description": "Explicit unsupported files (.md, .d.ts, no extension) exit 2 for every mode, with nothing on stdout and the file name and extension on stderr.",
+      "files": {
+        "README.md": "# Docs\n",
+        "types.d.ts": "declare const count: number;\n",
+        "Makefile": "all:\n\techo ok\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "README.md"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "README.md",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "README.md"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "README.md",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "README.md"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "README.md",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "README.md"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "README.md",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "types.d.ts"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "types.d.ts",
+            ".d.ts"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "types.d.ts"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "types.d.ts",
+            ".d.ts"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "types.d.ts"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "types.d.ts",
+            ".d.ts"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "types.d.ts"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "types.d.ts",
+            ".d.ts"
+          ]
+        },
+        {
+          "argv": [
+            "Makefile"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "Makefile",
+            "(no ext)"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "Makefile"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "Makefile",
+            "(no ext)"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "Makefile"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "Makefile",
+            "(no ext)"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "Makefile"
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "Makefile",
+            "(no ext)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-empty-project-exit-2",
+      "description": "A target with no files at all exits 2 in every mode, reporting 0 checked, 0 excluded and 0 unsupported on stderr.",
+      "files": {},
+      "steps": [
+        {
+          "argv": [
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "0 excluded",
+            "0 unsupported"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "0 excluded",
+            "0 unsupported"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "0 excluded",
+            "0 unsupported"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "0 excluded",
+            "0 unsupported"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-md-only-target-exit-2",
+      "description": "A target holding only a Markdown file exits 2 in every mode: 0 checked, 1 unsupported (.md).",
+      "files": {
+        "guide.md": "# Guide\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 unsupported",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 unsupported",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 unsupported",
+            ".md"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 unsupported",
+            ".md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-all-excluded-target-exit-2",
+      "description": "A target whose only Python file sits under exclude_dirs exits 2 in every mode: 0 checked, 1 excluded.",
+      "files": {
+        "topdown.toml": "exclude_dirs = [\"generated\"]\n",
+        "generated/schema.py": "def ok() -> int:\n    return 1\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 excluded"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 excluded"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 excluded"
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "."
+          ],
+          "exit_code": 2,
+          "stdout_regex": [
+            "\\A\\s*\\Z"
+          ],
+          "stderr_contains": [
+            "0 checked",
+            "1 excluded"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-mixed-repo-coverage-contract",
+      "description": "Mixed tree (excluded dir, Markdown, a Svelte file with module and instance scripts): JSON coverage counters, the receipt coverage and surface rows, the text summary line, and Svelte outline script kinds.",
+      "files": {
+        "topdown.toml": "exclude_dirs = [\"app/excluded\"]\n",
+        "app/README.md": "# Mixed\n",
+        "app/excluded/gen.py": "def gen() -> int:\n    return 1\n",
+        "app/good.py": "def leaf(amount_cents: int) -> int:\n    return amount_cents\n\ndef caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n",
+        "app/Widget.svelte": "<script module lang=\"ts\">\n  // [L0] Module helper\n  export function loadMeta(rawId: string): string {\n    return cleanMeta(rawId);\n  }\n  // [L3] Leaf\n  function cleanMeta(rawId: string): string {\n    return rawId.trim();\n  }\n</script>\n<script lang=\"ts\">\n  // [L0] Submit\n  export function submitWidget(totalCents: number): number {\n    return addFee(totalCents);\n  }\n  // [L3] Fee\n  function addFee(totalCents: number): number {\n    return totalCents + 50;\n  }\n</script>\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "app"
+          ],
+          "exit_code": 1,
+          "json": {
+            "backend": "tree-sitter",
+            "coverage": {
+              "files_checked": 2,
+              "files_partial": 1,
+              "partial_scopes": [
+                "svelte-script-only: markup/CSS/runes not analyzed"
+              ],
+              "files_excluded": 1,
+              "files_unsupported": 1,
+              "unsupported_extensions": [
+                ".md"
+              ]
+            }
+          },
+          "violations": [
+            {
+              "path": "app/good.py",
+              "rule": "CANON-01"
+            }
+          ]
+        },
+        {
+          "argv": [
+            "--receipt",
+            "app"
+          ],
+          "exit_code": 1,
+          "stdout_contains": [
+            "| **Verification Surface** | Advisory | Executable L0/UI/boundary run required (touched: 1 L0/I/O, 1 UI); compile-only or mocked I/O is INCONCLUSIVE |"
+          ],
+          "stdout_regex": [
+            "\\*\\*Structural Compliance\\*\\*[^\\n]*\\n\\| \\*\\*Coverage & Scope\\*\\* \\| tree-sitter \\|[^\\n]*2 checked \\(1 partial: svelte-script-only: markup/CSS/runes not analyzed\\), 1 excluded, 1 unsupported \\(\\.md\\)",
+            "\\| \\*\\*Verification Surface\\*\\* \\|[^\\n]*\\n\\| \\*\\*Not Statically Verified\\*\\* \\| Advisory \\|"
+          ]
+        },
+        {
+          "argv": [
+            "app"
+          ],
+          "exit_code": 1,
+          "stdout_contains": [
+            "[CANON-01/order]"
+          ],
+          "stdout_not_contains": [
+            "topdown [tree-sitter]:"
+          ],
+          "stderr_contains": [
+            "topdown [tree-sitter]: 2 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 1 excluded, 1 unsupported (.md)",
+            "structural-only"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "app/Widget.svelte"
+          ],
+          "exit_code": 0,
+          "stdout_contains": [
+            "[module]",
+            "[instance]"
+          ],
+          "stdout_not_contains": [
+            "topdown [tree-sitter]:"
+          ],
+          "stderr_contains": [
+            "topdown [tree-sitter]: 1 checked (1 partial: svelte-script-only: markup/CSS/runes not analyzed), 0 excluded, 0 unsupported"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-svelte-bad-script-exit-2",
+      "description": "A Svelte file with an unterminated script or an unsupported script language exits 2 in both the default and --outline modes, naming the file or the language.",
+      "files": {
+        "Malformed.svelte": "<script lang=\"ts\">\nconst broken = 1;\n",
+        "Coffee.svelte": "<script lang=\"coffee\">\nx = 1\n</script>\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "Malformed.svelte"
+          ],
+          "exit_code": 2,
+          "stderr_contains": [
+            "Malformed.svelte"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "Malformed.svelte"
+          ],
+          "exit_code": 2,
+          "stderr_contains": [
+            "Malformed.svelte"
+          ]
+        },
+        {
+          "argv": [
+            "Coffee.svelte"
+          ],
+          "exit_code": 2,
+          "stderr_contains": [
+            "coffee"
+          ]
+        },
+        {
+          "argv": [
+            "--outline",
+            "Coffee.svelte"
+          ],
+          "exit_code": 2,
+          "stderr_contains": [
+            "coffee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eng-w9-receipt-conflicting-modes-exit-2",
+      "description": "--outline or --json combined with --receipt are usage errors: exit 2 with a 'Choose only one' or 'cannot be combined' message in the output.",
+      "files": {
+        "sample.py": "def ok() -> int:\n    return 1\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--outline",
+            "--receipt",
+            "sample.py"
+          ],
+          "exit_code": 2,
+          "output_regex": [
+            "Choose only one of|cannot be combined"
+          ]
+        },
+        {
+          "argv": [
+            "--json",
+            "--receipt",
+            "sample.py"
+          ],
+          "exit_code": 2,
+          "output_regex": [
+            "Choose only one of|cannot be combined"
+          ]
+        }
+      ]
+    }
+  ]
+}
