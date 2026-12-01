@@ -280,3 +280,11 @@ original = '''if is_computed_property(block, entry) or (entry.name, entry.start_
 replacement = '''if is_computed_property(block, entry)'''
 description = "Calling a tiny accessor creates an order edge again"
 tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
+
+[[mutant]]
+id = "stop-ignores-event-log-blocked-paths"
+file = "topdown/shell/stop_reach.py"
+original = '''for path in blocked_paths([log_root, *checkouts]):'''
+replacement = '''for path in ():'''
+description = "Stop ignores event-log blocked paths"
+tests = ["tests/unit/test_stop_reach.py"]

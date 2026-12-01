@@ -85,3 +85,27 @@ def _base_parsed(parsed: ParsedFile, base: BaseRef) -> tuple[ParsedFile, ...]:
             blob.text, parsed.rel_posix_path, parsed.abs_path_str, probe_grammar_facts()
         ),
     )
+
+
+# [L2] The Merged Judgement Of Two Groups Of Files (The First One's Trade Line Is Kept)
+def merge_judgements(first: StopJudgement, second: StopJudgement) -> StopJudgement:
+    one, two = first.verdict, second.verdict
+    verdict = one._replace(
+        blocking=(*one.blocking, *two.blocking),
+        context=(*one.context, *two.context),
+        notices=(*one.notices, *two.notices),
+        preexisting=one.preexisting + two.preexisting,
+        skipped=(*one.skipped, *two.skipped),
+        syntax_blocked=one.syntax_blocked or two.syntax_blocked,
+        partial=one.partial or two.partial,
+    )
+    return StopJudgement(
+        verdict,
+        (*first.pending, *second.pending),
+        first.trade or second.trade,
+        first.files + second.files,
+        (*first.config_errors, *second.config_errors),
+        (*first.notices, *second.notices),
+        (*first.unchecked, *second.unchecked),
+        first.duplicates_unfinished or second.duplicates_unfinished,
+    )

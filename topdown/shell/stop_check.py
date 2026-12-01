@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 from time import monotonic
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import topdown
 from topdown.core.config import TopdownConfig, load_config_from_toml
@@ -24,6 +24,7 @@ from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
+from topdown.shell.stop_reach import Reach, reached
 from topdown.shell.stop_report import (
     CONFIG_UNTRUSTED,
     TRUST_INVALID,
@@ -36,6 +37,9 @@ from topdown.shell.stop_report import (
 )
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, config_tree_files, root_trust
 from topdown.shell.workspace_config import read_config_file
+
+if TYPE_CHECKING:
+    from topdown.shell.stop_outcome import StopJudgement
 
 HEADER = "Topdown end-of-turn check:"
 UNHEALTHY = "Topdown setup is unhealthy:"
@@ -113,22 +117,23 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     if changed is None:
         return _say(skip_lines(change_error, report_only=report_only)), None
     report = _report_for(root, base, config, health.problems)
-    sources = frozenset(
-        path
-        for path in changed
-        if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
+    reach = reached(root, log_root)
+    sources = (
+        frozenset(
+            path
+            for path in changed
+            if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
+        )
+        | reach.here
     )
-    if not sources:
+    if not sources and not reach.elsewhere:
         notes = _log(config, log_root, _EMPTY, files=0, start=start)
         judged = _Judged(_EMPTY, "", 0)
         errors = tuple(config_errors(root))
-        return _emit(judged, notes, errors, report, report_only=report_only), report
-    from topdown.shell import stop_judge  # Why: the clean-tree fast path never loads the judge.
-
-    with stop_judge.batched_base_blobs(root, base, sources):
-        judgement, reason = stop_judge.judge_changed(
-            root, base, sources, start=start, report_only=report_only
-        )
+        return _emit(
+            judged, (*notes, *reach.lines), errors, report, report_only=report_only
+        ), report
+    judgement, reason = _judge_all(root, base, sources, reach, start=start, report_only=report_only)
     if judgement is None:
         return _say(skip_lines(reason, report_only=report_only)), None
     judged = _Judged(
@@ -140,9 +145,46 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         judgement.duplicates_unfinished,
     )
     notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
-    extra = (*notes, *judgement.notices)
+    extra = (*notes, *judgement.notices, *reach.lines)
     errors = judgement.config_errors
     return _emit(judged, extra, errors, report, report_only=report_only), report
+
+
+# [L2] Judge This Repo's Files, Then The Blocked Files Of Sibling Checkouts Against Their Own Base
+def _judge_all(
+    root: Path,
+    base: BaseRef,
+    sources: frozenset[Path],
+    reach: Reach,
+    *,
+    start: float,
+    report_only: bool,
+) -> tuple[StopJudgement | None, str | None]:
+    from topdown.shell import stop_judge  # Why: the clean-tree fast path never loads the judge.
+    from topdown.shell.stop_outcome import StopJudgement, merge_judgements
+
+    judgement = StopJudgement(_EMPTY, (), "", 0)
+    if sources:
+        with stop_judge.batched_base_blobs(root, base, sources):
+            found, reason = stop_judge.judge_changed(
+                root, base, sources, start=start, report_only=report_only
+            )
+        if found is None:
+            return None, reason
+        judgement = found
+    gaps: list[str] = []
+    for checkout, files in reach.elsewhere:
+        other_base = setup_health(checkout).base
+        with stop_judge.batched_base_blobs(checkout, other_base, files):
+            other, why = stop_judge.judge_changed(
+                checkout, other_base, files, start=start, report_only=report_only
+            )
+        if other is None:  # Why: named, never silent; the primary result still stands.
+            names = ", ".join(sorted(path.name for path in files))
+            gaps.append(f"Topdown stop check: could not check {names} in {checkout}: {why}.")
+            continue
+        judgement = merge_judgements(judgement, other)
+    return judgement._replace(notices=(*judgement.notices, *gaps)), None
 
 
 # [L2] The Bypass Lines Of This Stop (Base Notice Once Per Change, Untrusted Config, Moves, Env)
