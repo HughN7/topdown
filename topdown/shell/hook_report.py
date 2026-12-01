@@ -19,7 +19,7 @@ from topdown.core.report.warn_select import finding_line, warn_lines
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.hook_basis import HookBasis, judged_config
+from topdown.shell.hook_basis import HookBasis, judged_config, order_notice
 from topdown.shell.hook_diff import SYNTAX_MARK
 from topdown.shell.hook_judge import judge_target
 from topdown.shell.hook_session import current_session
@@ -61,6 +61,7 @@ def analyze_and_report(
             unchecked = unchecked_outcome(target, parsed.parse_errors[0])
             return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
         _print_other_notes(parsed)
+        _print_order_notice(basis)
         verdict = judge_target(
             target,
             parsed,
@@ -88,6 +89,13 @@ def _print_other_notes(parsed: ParsedFile) -> None:
     for note in parsed.parse_errors:
         if SYNTAX_MARK not in note:
             print(f"Topdown hook: {note}", file=sys.stderr)
+
+
+# [L3] Stderr Line When The Hooks' Order Direction (Approved) Differs From `check`'s (On-Disk)
+def _print_order_notice(basis: HookBasis) -> None:
+    line = order_notice(basis)
+    if line:
+        print(line, file=sys.stderr)
 
 
 # [L3] A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)
