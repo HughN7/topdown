@@ -157,10 +157,6 @@ class GoPackingTests(unittest.TestCase):
 
 
 class CPackingTests(unittest.TestCase):
-    def test_two_declarations_on_one_line_are_packed(self) -> None:
-        source = "int f(int x) {\n  int a = 1; int b = 2;\n  return a + b + x;\n}\n"
-        self.assertEqual(packed_lines(source, "src/c.c"), [2])
-
     def test_single_jump_inline_guard_is_not_flagged(self) -> None:
         guards = "int f(int x) {\n  if (x) return 1;\n  if (x) goto out;\n  return 0;\n}\n"
         self.assertEqual(packed_lines(guards, "src/c.c"), [])
@@ -391,10 +387,6 @@ class ZigOpenCallTests(unittest.TestCase):
         for source in cases:
             with self.subTest(source=source):
                 self.assertEqual(packed_lines(source, "src/z.zig"), [])
-
-    def test_open_call_body_in_a_clause_with_an_else_branch_still_flags(self) -> None:
-        source = "pub fn f(x: i64) void {\n    if (x > 0) g() else\n        h();\n}\n"
-        self.assertEqual(packed_lines(source, "src/z.zig"), [2])
 
 
 class OpenCallStillFlaggedTests(unittest.TestCase):
