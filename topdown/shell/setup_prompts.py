@@ -18,7 +18,9 @@ AGENT_CHOICES: tuple[tuple[str, str], ...] = (
     ("cursor", "Cursor"),
     ("generic", "Generic AGENTS.md (skills only)"),
 )
-SKILLS_PROMPT = f"Install Topdown skills ({', '.join(SKILL_NAMES)})?"
+SKILLS_PROMPT = (
+    f"Install Topdown skills ({', '.join(SKILL_NAMES)}; topdown-audit for Claude Code only)?"
+)
 
 
 # [L2] Interactive Prompts For Harness, Scope, Hooks, Skills, And The Tier-Tag Requirement
