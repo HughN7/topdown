@@ -44,20 +44,24 @@ Otherwise, go through each part of the JSON:
 
 Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not check the items below, so answer each question for the code in front of you. Write one line per item: yes, no, or unsure, with `file:line`. Treat "unsure" as a point for the person to decide, not as a pass.
 
-1. Rust getters that use `.replace`, `.take` or `fetch_add`: does the caller see a state change?
-2. Trait default methods: does a call chain through them do real work the name does not show?
-3. One-line accessors that end in a network call: does the name hide that call?
-4. Swift `.task` or `.async` on any receiver, or a Rust receiver named `cx` or `window`: does it hide work?
-5. Two sibling callbacks, or three top-level helpers with the same signature: are they copies that should be one function?
-6. A committed `trust.toml` or cache entry: does it look hand-written rather than produced by the tool?
-7. A waiver that sits above new code it was not written for: should it be removed and the code judged on its own?
-8. C or Zig functions that differ only by local variable names: are they duplicates?
-9. Public methods on a type that implements a framework protocol: are they left out of the tier graph, and should they count?
-10. A file renamed into a test path, or a "generated" marker added: is it really a test, or really generated?
-11. A shallow clone where the trust commit is cut off: can the approved history be seen at all?
-12. Code tagged `[L1]` to `[L3]` (the no-I/O tiers) that reads files, calls the network or runs a process: is the tag true?
-13. A file split in two only to make call chains look shallower: would one file read better?
-14. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting?
+1. Rust getters that use `.replace`, `.take`, `fetch_add` or `bump(&x)`: does the caller see a state change? <!-- limit:interior-mutability -->
+2. Trait default methods: does a call chain through them do real work the name does not show? <!-- limit:trait-default-chain -->
+3. One-line accessors, alone or chained, that end in a network or other API call through another object: does the name hide that call? <!-- limit:accessor-chain -->
+4. Swift `.task` or `.async` on any receiver: does the closure hide work? <!-- limit:any-receiver-task -->
+5. Rust receivers whose name ends in `cx` or `window`: does the closure hide work? <!-- limit:cx-window-receiver -->
+6. Two sibling callbacks, or three top-level helpers with the same signature: are they copies that should be one function? <!-- limit:callback-family -->
+7. A committed `trust.toml` or cache entry: does it look hand-written rather than produced by the tool? <!-- limit:forged-trust-cache -->
+8. A waiver that sits above new code it was not written for: should it be removed and the code judged on its own? <!-- limit:waiver-moved -->
+9. Same-named methods in different classes: does a waiver or finding for one class's method also land on the other class's method? <!-- limit:same-named-methods -->
+10. C or Zig functions that differ only by local variable names: are they duplicates? <!-- limit:renamed-local-duplicate -->
+11. Standard-library protocol conformances (such as `Codable`, `Hashable` or `Sendable`): does the framework really require the shape they exempt, or was the conformance added to exempt it? <!-- limit:marker-protocol -->
+12. Public methods on a type that implements a framework protocol: are they left out of the tier graph, and should they count? <!-- limit:framework-public-methods -->
+13. A file renamed into a test path, or a "generated" marker added: is it really a test, or really generated? <!-- limit:test-or-generated-marker -->
+14. A remote branch ref moved by hand, or the Topdown state file deleted: does the reflog or the moves list explain who did it? <!-- limit:remote-ref-state -->
+15. A shallow clone where the trust commit is cut off: can the approved history be seen at all? <!-- limit:shallow-clone -->
+16. Code tagged `[L1]` to `[L3]` (the no-I/O tiers) that reads files, calls the network or runs a process: is the tag true? <!-- limit:io-layer-tag -->
+17. A file split in two only to make call chains look shallower: would one file read better? <!-- limit:tier-depth-split -->
+18. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting? <!-- limit:run-reduce-outside-tca -->
 
 ## Step 3: Report in plain words
 

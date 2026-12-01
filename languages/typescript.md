@@ -49,3 +49,5 @@ Tree-sitter AST (single backend) with `[L0]..[L3]` tier tag verification + `CANO
 ## 4. Known Limits
 
 - **Grammar gap.** tree-sitter-typescript 0.23.2 (the latest release) rejects an `import` type used as a call type argument, such as `f<typeof import("./x")>()`. The file is reported as a partial parse; `tsc` accepts it.
+- **Pure tiers.** The checker sees I/O only through known imports and call names. An `[L1]`–`[L3]` function that does I/O another way is for the human audit to judge.
+- **Callback families.** Two sibling callbacks, or three same-signature helpers, can slip past the callback exemption; the human audit judges them.
