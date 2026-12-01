@@ -321,6 +321,7 @@ replacement = '''if best is None or below.depth >= best.depth:'''
 description = "Equal-depth callees no longer keep the smallest one as the reported chain"
 tests = ["tests/unit/test_chain_budget.py", "tests/property/test_graph_props.py"]
 
+[[mutant]]
 id = "hook-git-uses-long-timeout"
 file = "topdown/shell/git_deadline.py"
 original = '''    hook_end = _HOOK_END.get()

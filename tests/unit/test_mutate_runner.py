@@ -102,9 +102,9 @@ class MutantTableTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing tests"):
             core.parse_mutants({"mutant": [broken]})
 
-    def test_shipped_table_parses_and_has_30_to_40_mutants(self) -> None:
+    def test_shipped_table_parses_and_has_30_to_60_mutants(self) -> None:
         raw = tomllib.loads((MUTATE_DIR / "mutants.toml").read_text(encoding="utf-8"))
-        self.assertTrue(30 <= len(core.parse_mutants(raw)) <= 40)
+        self.assertTrue(30 <= len(core.parse_mutants(raw)) <= 60)
 
 
 class ReportTests(unittest.TestCase):
