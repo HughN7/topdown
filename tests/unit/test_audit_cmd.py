@@ -12,7 +12,7 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.audit.render import MOVE_LABELS, RESULT_INCOMPLETE_TEMPLATE
 from topdown.core.report.balance import BalanceTally
 from topdown.core.report.diff_findings import HookVerdict
-from topdown.shell import skeleton_cache, stop_cache
+from topdown.shell import duplicate_cache, skeleton_cache, stop_cache
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.audit_moves_run import ENV_NOT_RECORDED
 from topdown.shell.trust import run_trust
@@ -137,6 +137,7 @@ class PoisonedCacheTests(AuditCase):
         self.assertIsNone(stop_cache.save_verdicts(self.root, entries))
         self.assertIsNone(stop_cache.save_unjudged(self.root, stop_cache.Unjudged()))
         self.assertIsNone(skeleton_cache.save_cache(self.root, {"bad.py": (key, ())}))
+        self.assertIsNone(duplicate_cache.save_duplicates(self.root, ".", key, ()))
 
     def test_forged_cache_entries_cannot_hide_a_block_and_are_never_touched(self) -> None:
         since = self.base()
@@ -149,6 +150,7 @@ class PoisonedCacheTests(AuditCase):
             mock.patch.object(stop_cache, "load_verdicts", side_effect=forbidden),
             mock.patch.object(stop_cache, "load_unjudged", side_effect=forbidden),
             mock.patch.object(skeleton_cache, "load_cache", side_effect=forbidden),
+            mock.patch.object(duplicate_cache, "load_duplicates", side_effect=forbidden),
         ):
             self.assert_flagged(since, "bad.py", "CANON-03")
         self.assertEqual(self.snapshot(), before)

@@ -29,6 +29,8 @@ from topdown.core.rules.canon01_effect_layer import (
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.testing_scope import is_test_path
 
+_ALL_TIERS = ("L0", "L1", "L2", "L3")  # what "no tier is ruled out" looks like
+
 
 class TierBounds(NamedTuple):
     """Call-depth bounds and the tiers a function may legally declare."""
@@ -39,6 +41,7 @@ class TierBounds(NamedTuple):
     ub_0: int
     is_adapter: bool
     valid_tiers: list[str]
+    unknown: bool = False  # the call paths here were too tangled to measure; bounds are not claims
 
 
 class TierContext(NamedTuple):
@@ -96,6 +99,8 @@ def _entry_violation(
     key: FnKey = (entry.name, entry.start_line)
     tag = ctx.declared_tags.get(key)
     bounds = ctx.bounds_map[key]
+    if bounds.unknown:
+        return _unknown_bounds_violation(entry, ctx, needs_tags=needs_tags, skip_keys=skip_keys)
     message: str | None = None
     if tag is None:
         if needs_tags and key not in skip_keys:
@@ -110,6 +115,31 @@ def _entry_violation(
     else:
         ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx=ctx)
         message = None if ancestor is None else _ancestor_message(entry.name, tag, ancestor)
+    if message is None:
+        return None
+    return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
+
+
+# [L3] What Is Certain About A Function Whose Call Depth Could Not Be Measured (Nothing Else)
+def _unknown_bounds_violation(
+    entry: FunctionEntry, ctx: TierContext, *, needs_tags: bool, skip_keys: frozenset[FnKey]
+) -> Violation | None:
+    # Why: lengths found are real paths, so only "missing" and "[L3] but calls local code" hold;
+    # a tier range or an ancestor distance could be off, so those are neither blocked nor passed.
+    key: FnKey = (entry.name, entry.start_line)
+    tag = ctx.declared_tags.get(key)
+    message: str | None = None
+    if tag is None and needs_tags and key not in skip_keys:
+        message = (
+            f"'{entry.name}' is missing a tier signpost comment and its call chains are too "
+            "tangled to measure within the step budget (valid tiers unknown) -> flatten the "
+            "call chains, then add the tier signpost."
+        )
+    elif tag == 3 and ctx.bounds_map[key].height > 0:
+        message = (
+            f"'{entry.name}' is tagged [L3] (leaf) but calls local functions "
+            "-> update tag or move local calls to L1/L2."
+        )
     if message is None:
         return None
     return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
@@ -137,8 +167,14 @@ def compute_tier_bounds(
             if dst == key and distance == 1
         ):
             adapters.add(key)
+    unmeasured = getattr(dist, "unknown", frozenset())
     bounds: dict[FnKey, TierBounds] = {}
     for key in fn_keys:
+        if key in unmeasured:  # Why: a tier range from partial paths would be a false claim
+            bounds[key] = TierBounds(
+                d_max[key], height[key], 0, 3, False, list(_ALL_TIERS), unknown=True
+            )
+            continue
         is_adapter = key in adapters
         lb_0 = 0 if is_adapter or key in layer.chain else depth_below_effect_layer(key, layer)
         ub_0 = 3 - height[key]

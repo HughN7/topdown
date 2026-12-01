@@ -13,7 +13,7 @@ from pathlib import Path
 from time import monotonic
 from typing import NamedTuple
 
-from topdown.core.config import load_config_from_toml
+from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_tighten import same_rules, stricter_findings
 from topdown.core.generated import is_generated_source
 from topdown.core.hook_config import Deadline, expired
@@ -24,6 +24,7 @@ from topdown.shell import runner
 from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
 from topdown.shell.config_walk import config_errors
+from topdown.shell.duplicate_cache import duplicates_key, load_duplicates, save_duplicates
 from topdown.shell.git import BaseRef, changed_since_base, head_blob, resolve_commit
 from topdown.shell.git_blobs import prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
@@ -297,6 +298,12 @@ def _duplicates_for(
     if expired(deadline, monotonic()) or _over_total(start):
         return (), (DUPLICATES_SKIPPED,)  # no point hashing every unchanged file
     unchanged = [path for path in session.targets.files if path.resolve() not in changed]
+    approved = base_config_for(session.config_root, base, session.config).config
+    key = duplicates_key(root, session, changed=changed, approved=approved, base=base)
+    group = runner.relative_posix(session.config_root, root)
+    hit = None if key is None else load_duplicates(root, group, key)
+    if hit is not None:
+        return hit, ()  # Why: every file, config and the base are as when this was computed
     index = skeleton_index(root, session.config_root, unchanged, deadline=deadline)
     if expired(deadline, monotonic()):
         return (), (DUPLICATES_SKIPPED,)
@@ -310,7 +317,10 @@ def _duplicates_for(
     if _over_total(start):
         return (), (DUPLICATES_SKIPPED,)
     both = (*session.parsed, *partners)
-    return _stricter_duplicates(both, session, base, changed), ()
+    found = _stricter_duplicates(both, session, base, changed, approved=approved)
+    if key is not None:
+        save_duplicates(root, group, key, found)
+    return found, ()
 
 
 # [L3] The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
@@ -318,6 +328,7 @@ def _parse_partners(
     paths: Sequence[Path], wanted: frozenset[str], config_root: Path
 ) -> tuple[ParsedFile, ...] | None:
     parsed: list[ParsedFile] = []
+    grammars = probe_grammar_facts()  # Why: probing reads package metadata, so once for all
     for path in paths:
         rel = runner.relative_posix(path, config_root)
         if rel not in wanted:
@@ -326,7 +337,7 @@ def _parse_partners(
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None  # a partner vanished after the index read: the pass is incomplete
-        parsed.append(build_parsed_file(text, rel, str(path.resolve()), probe_grammar_facts()))
+        parsed.append(build_parsed_file(text, rel, str(path.resolve()), grammars))
     return tuple(parsed)
 
 
@@ -336,9 +347,10 @@ def _stricter_duplicates(
     session: runner.ScanSession,
     base: BaseRef,
     changed: frozenset[Path],
+    *,
+    approved: TopdownConfig,
 ) -> tuple[Violation, ...]:
     current = fresh_duplicates(parsed_files, session.config, base.ref, changed)
-    approved = base_config_for(session.config_root, base, session.config).config
     if same_rules(session.config, approved) and session.config.overrides == approved.overrides:
         return current
     earlier = fresh_duplicates(parsed_files, approved, base.ref, changed)

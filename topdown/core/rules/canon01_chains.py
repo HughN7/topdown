@@ -2,7 +2,9 @@
 
 Longest simple paths are exact and memoized wherever the reachable graph has no mutual recursion.
 Starts that can reach a cycle fall back to the path walk under a step budget; running out of
-budget is reported as "unknown", never as a pass.
+budget is reported as "unknown", never as a pass. The all-pairs table carries the same budget:
+a start whose walk runs out keeps the (real, lower-bound) lengths found so far and is named,
+with everything it reaches, in `PathLengths.unknown`.
 """
 
 from __future__ import annotations
@@ -34,6 +36,18 @@ class ChainDepth(NamedTuple):
     walked: tuple[FnKey, ...]  # the whole best chain (cyclic reach, found by walking)
 
 
+class PathLengths(dict[FnPair, int]):
+    """Longest simple-path lengths by (start, callee); `unknown` lists functions not fully measured.
+
+    Every length present is a real path, so it is a lower bound; a pair may be missing or short
+    only for a function in `unknown`. Equal to a plain dict with the same pairs.
+    """
+
+    def __init__(self, lengths: dict[FnPair, int], unknown: frozenset[FnKey] = frozenset()) -> None:
+        super().__init__(lengths)
+        self.unknown = unknown
+
+
 class _Shape(NamedTuple):
     order: list[FnKey]  # callees before callers
     cyclic: frozenset[FnKey]  # in a mutual-recursion cycle, or able to reach one
@@ -60,18 +74,22 @@ def full_chain(start: FnKey, table: dict[FnKey, ChainDepth]) -> tuple[FnKey, ...
 
 
 # [L1] Longest Simple Call Path Length To Every Reachable Callee, From Each Start
-def compute_all_pairs_longest_paths(
-    starts: list[FnKey], call_graph: CallGraph
-) -> dict[FnPair, int]:
+def compute_all_pairs_longest_paths(starts: list[FnKey], call_graph: CallGraph) -> PathLengths:
     shape = _shape(call_graph, starts)
     rank = {key: position for position, key in enumerate(shape.order)}
     dist: dict[FnPair, int] = {}
+    exhausted: list[FnKey] = []
     for src in starts:
-        if src in shape.cyclic:
-            dist.update(_path_walk_lengths(src, call_graph))
+        if src not in shape.cyclic:
+            dist.update(_acyclic_lengths(src, call_graph, rank))
             continue
-        dist.update(_acyclic_lengths(src, call_graph, rank))
-    return dist
+        found, finished = _path_walk_lengths(src, call_graph)
+        dist.update(found)
+        if not finished:
+            exhausted.append(src)
+    return PathLengths(
+        dist, frozenset(_reachable(exhausted, call_graph)) if exhausted else frozenset()
+    )
 
 
 # [L2] Order And Cycle Taint Of Every Function Reachable From The Starts
@@ -137,15 +155,19 @@ def _relax_callees(best: dict[FnKey, int], current: FnKey, callees: set[FnKey]) 
             best[callee] = best[current] + 1
 
 
-# [L3] Longest Simple Paths From One Start Through A Cyclic Graph (The Original Pruned Walk)
-def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> dict[FnPair, int]:
+# [L3] Longest Simple Paths From One Start Through A Cyclic Graph (Pruned Walk Under A Step Budget)
+def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> tuple[dict[FnPair, int], bool]:
     dist: dict[FnPair, int] = {}
     stack = [
         PathFrame(src, dst, 1, frozenset({src, dst}))
         for dst in call_graph.get(src, set())
         if dst != src
     ]
+    steps = 0
     while stack:
+        steps += 1
+        if steps > WALK_STEP_BUDGET:
+            return dist, False
         _, current, length, visited = stack.pop()
         dist[(src, current)] = max(length, dist.get((src, current), 0))
         stack.extend(
@@ -153,7 +175,7 @@ def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> dict[FnPair, int]:
             for nxt in call_graph.get(current, set())
             if nxt not in visited and length + 1 > dist.get((src, nxt), 0)
         )
-    return dist
+    return dist, True
 
 
 # [L3] Original Simple-Path Walk Under A Step Budget; Exhaustion Marks The Depth Unknown

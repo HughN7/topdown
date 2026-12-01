@@ -36,6 +36,7 @@ EXTRA_TARGETS = (
     ".topdown/cache/stop-verdicts.json",
     ".topdown/cache/stop-unjudged.json",
     ".topdown/cache/skeletons.json",
+    ".topdown/cache/stop-duplicates.json",
 )
 
 
