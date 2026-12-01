@@ -181,6 +181,14 @@ SWIFT_COMPUTED_SETTER = (
     "        get { _x }\n        set { {setter} }\n    }\n}\n"
 )
 SWIFT_SWIFTUI_BODY = 'struct V {\n    var body: some View {\n        Text("a")\n    }\n}\n'
+# body calls a tagged helper, so the tier check runs; only body's UI exemption hides it
+SWIFT_BODY_CALLS_HELPER = (
+    "struct V {\n    var body: some View {\n        Text(label())\n    }\n\n"
+    "    // [L3] Label\n"
+    "    func label() -> String {\n"
+    "        let count = items.count\n        let text = String(count)\n"
+    "        let padded = text.padding()\n        return padded\n    }\n}\n"
+)
 SWIFT_SHELF = (
     "struct Shelf: View {\n"
     "    var count: Int {\n"
@@ -658,7 +666,7 @@ ROWS: tuple[Row, ...] = (
     Row(
         "swiftui-body-is-tier-exempt",
         "V.swift",
-        SWIFT_SWIFTUI_BODY,
+        SWIFT_BODY_CALLS_HELPER,
         "tier-exempt",
         True,
         member="body",
