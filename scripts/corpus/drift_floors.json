@@ -14,7 +14,7 @@
   "go": {
     "CANON-01/file-lines": 0.02,
     "CANON-03/arity": 0.07,
-    "CANON-03/escape-bag": 0.01,
+    "CANON-03/escape-bag": 0.02,
     "CANON-05/complexity": 1.12,
     "CANON-05/nesting-depth": 1.06,
     "CANON-05/nesting-max": 0.28,
@@ -45,7 +45,7 @@
   "rust": {
     "CANON-01/file-lines": 0.05,
     "CANON-03/arity": 0.24,
-    "CANON-03/escape-bag": 0.07,
+    "CANON-03/escape-bag": 0.03,
     "CANON-03/generic-depth": 0.04,
     "CANON-03/tuple-width": 0.02,
     "CANON-05/complexity": 0.52,
@@ -65,7 +65,7 @@
   "swift": {
     "CANON-01/file-lines": 0.05,
     "CANON-03/arity": 0.1,
-    "CANON-03/escape-bag": 0.14,
+    "CANON-03/escape-bag": 0.13,
     "CANON-05/complexity": 0.28,
     "CANON-05/nested-fn": 0.09,
     "CANON-05/nested-ternary": 0.01,
@@ -85,7 +85,7 @@
   "typescript": {
     "CANON-01/file-lines": 0.07,
     "CANON-03/arity": 0.36,
-    "CANON-03/escape-bag": 0.61,
+    "CANON-03/escape-bag": 0.6,
     "CANON-03/type-laundering": 0.09,
     "CANON-05/complexity": 0.81,
     "CANON-05/nested-fn": 0.35,
@@ -102,7 +102,7 @@
     "LLM-03/single-char": 6.77,
     "LLM-03/vague-name": 0.51,
     "LLM-05/line-packing": 0.29,
-    "LLM-06/dead-param": 0.06,
+    "LLM-06/dead-param": 0.01,
     "LLM-06/unlinked-todo": 0.19
   },
   "zig": {
