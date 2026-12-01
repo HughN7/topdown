@@ -381,43 +381,124 @@ RUST_STORE = (
 )
 
 
+TS_REPRO = (
+    "// [L0] Entry\n"
+    "export async function entry(): Promise<void> {\n"
+    "  await new Loader().load();\n"
+    "}\n"
+    "export class Loader {\n"
+    "  // [L0] Load\n"
+    "  async load(): Promise<string> {\n"
+    '    const r = await fetch("x");\n'
+    "    return this.clean(await r.text());\n"
+    "  }\n"
+    "  // [L1] Clean\n"
+    "  clean(s: string): string { return s.trim(); }\n"
+    "}\n"
+)
+PY_CLASS = (
+    "class Loader:\n"
+    "    async def load(self) -> str:\n"
+    "        raw = await self.read()\n"
+    "        if raw:\n"
+    "            return raw.strip()\n"
+    '        return ""\n'
+    "\n"
+    "    async def read(self) -> str:\n"
+    "        data = await self.fetch_text()\n"
+    "        return data.upper()\n"
+    "\n"
+    "    async def fetch_text(self) -> str:\n"
+    '        return "x"\n'
+)
+SVELTE_TS_CLASS = (
+    "export class Counter {\n"
+    "  count = 0;\n"
+    "  // [L0] Bump\n"
+    "  async bump(): Promise<void> {\n"
+    "    await this.save();\n"
+    "  }\n"
+    "  // [L1] Save\n"
+    '  async save(): Promise<void> { await fetch("x"); }\n'
+    "}\n"
+)
+
+
 class TestOutlineMembers(unittest.TestCase):
     def test_swift_struct_methods_listed(self) -> None:
         text = render_outline_text(parse(SWIFT_STORE, "m.swift"))
-        self.assertIn("  [member] load (L2-L4, 3L)", text)
-        self.assertIn("  [member] parse (L6-L8, 3L)", text)
+        self.assertIn("  [member] Store.load (L2-L4, 3L)", text)
+        self.assertIn("  [member] Store.parse (L6-L8, 3L)", text)
         self.assertNotIn("(no top-level functions)", text)
 
     def test_rust_impl_methods_listed(self) -> None:
         text = render_outline_text(parse(RUST_STORE, "m.rs"))
-        self.assertIn("  [member] load (L4-L6, 3L)", text)
+        self.assertIn("  [member] Store.load (L4-L6, 3L)", text)
 
     def test_tagged_member_shows_tier_badge(self) -> None:
         source = SWIFT_STORE.replace("func parse()", "// [L0]\n    func parse()")
         text = render_outline_text(parse(source, "m.swift"))
-        self.assertIn("  [member] load (L2-L4, 3L)", text)
-        self.assertIn("  [member] [L0] parse (L7-L9, 3L)", text)
+        self.assertIn("  [member] Store.load (L2-L4, 3L)", text)
+        self.assertIn("  [member] [L0] Store.parse (L7-L9, 3L)", text)
 
-    def test_python_class_outline_unchanged(self) -> None:
-        parsed = parse("class A:\n    def run(self):\n        return 1\n", "a.py")
-        text = render_outline_text(parsed)
-        self.assertIn("(no top-level functions)", text)
-        self.assertNotIn("[member]", text)
-        self.assertEqual(outline_payload(parsed)["members"], [])
+    def test_typescript_class_methods_listed_after_functions(self) -> None:
+        text = render_outline_text(parse(TS_REPRO, "cls.ts"))
+        self.assertIn("  [L0] entry (L2-L4, 3L)", text)
+        self.assertIn("  [member] [L0] Loader.load (L7-L10, 4L) -> clean", text)
+        self.assertIn("  [member] [L1] Loader.clean (L12-L12, 1L) <- load", text)
+        self.assertLess(text.index("  [L0] entry"), text.index("  [member] [L0] Loader.load"))
 
-    def test_json_payload_has_members(self) -> None:
-        payload = outline_payload(parse(SWIFT_STORE, "m.swift"))
-        self.assertEqual(payload["members"][0]["name"], "load")
+    def test_typescript_members_json_keeps_functions_and_adds_members(self) -> None:
+        payload = outline_payload(parse(TS_REPRO, "cls.ts"))
+        self.assertEqual([row["name"] for row in payload["functions"]], ["entry"])
         self.assertEqual(
-            payload["members"][0],
-            {
-                "name": "load",
-                "start_line": 2,
-                "end_line": 4,
-                "line_count": 3,
-                "declared_tier": None,
-            },
+            payload["members"],
+            [
+                {
+                    "name": "Loader.load",
+                    "owner": "Loader",
+                    "start_line": 7,
+                    "end_line": 10,
+                    "line_count": 4,
+                    "declared_tier": "L0",
+                    "valid_tiers": ["L0"],
+                    "callers": [],
+                    "callees": ["clean"],
+                },
+                {
+                    "name": "Loader.clean",
+                    "owner": "Loader",
+                    "start_line": 12,
+                    "end_line": 12,
+                    "line_count": 1,
+                    "declared_tier": "L1",
+                    "valid_tiers": ["L0", "L1", "L2", "L3"],
+                    "callers": ["load"],
+                    "callees": [],
+                },
+            ],
         )
+
+    def test_python_class_async_method_listed(self) -> None:
+        parsed = parse(PY_CLASS, "a.py")
+        text = render_outline_text(parsed)
+        self.assertIn("  [member] [L0..L2] Loader.load (L2-L6, 5L) -> read", text)
+        self.assertIn("  [member] [L0..L3] Loader.read (L8-L10, 3L) <- load", text)
+        self.assertIn("  [member] Loader.fetch_text (L12-L13, 2L)\n", text + "\n")
+        self.assertNotIn("(no top-level functions)", text)
+        self.assertEqual(outline_payload(parsed)["functions"], [])
+
+    def test_svelte_ts_class_methods_listed(self) -> None:
+        text = render_outline_text(parse(SVELTE_TS_CLASS, "counter.svelte.ts"))
+        self.assertIn("  [member] [L0] Counter.bump (L4-L6, 3L) -> save", text)
+        self.assertIn("  [member] [L1] Counter.save (L8-L8, 1L) <- bump", text)
+
+    def test_module_level_closures_are_not_members(self) -> None:
+        source = (
+            "def outer() -> int:\n    def inner() -> int:\n        return 1\n    return inner()\n"
+        )
+        payload = outline_payload(parse(source, "a.py"))
+        self.assertEqual(payload["members"], [])
 
 
 if __name__ == "__main__":

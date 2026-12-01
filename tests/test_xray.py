@@ -14,7 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 from topdown.core.ir.builder import build_parsed_file  # noqa: E402
-from topdown.core.report.xray import xray_payload  # noqa: E402
+from topdown.core.report.xray import format_xray_text, xray_payload  # noqa: E402
 
 
 def xray_source(
@@ -23,6 +23,40 @@ def xray_source(
     parsed = build_parsed_file(source, file_path, f"/abs/{file_path}")
     assert not parsed.parse_errors, parsed.parse_errors
     return xray_payload(parsed, extra_io_imports=extra_io_imports)
+
+
+XRAY_TS_REPRO = (
+    "// [L0] Entry\n"
+    "export async function entry(): Promise<void> {\n"
+    "  await new Loader().load();\n"
+    "}\n"
+    "export class Loader {\n"
+    "  // [L0] Load\n"
+    "  async load(): Promise<string> {\n"
+    '    const r = await fetch("x");\n'
+    "    return this.clean(await r.text());\n"
+    "  }\n"
+    "  // [L1] Clean\n"
+    "  clean(s: string): string { return s.trim(); }\n"
+    "}\n"
+)
+XRAY_PY_ASYNC_CLASS = (
+    "import asyncio\n\n\nclass Fetcher:\n"
+    "    async def load(self) -> int:\n"
+    "        await asyncio.sleep(1)\n"
+    "        return 1\n"
+)
+XRAY_SVELTE_TS_CLASS = (
+    "export class Counter {\n"
+    "  count = 0;\n"
+    "  // [L0] Bump\n"
+    "  async bump(): Promise<void> {\n"
+    "    await this.save();\n"
+    "  }\n"
+    "  // [L1] Save\n"
+    '  async save(): Promise<void> { await fetch("x"); }\n'
+    "}\n"
+)
 
 
 HAS_TREE_SITTER = (
@@ -243,7 +277,13 @@ class TestEngineXray(unittest.TestCase):
         markup_only = xray_source("<div>static</div>\n", "Static.svelte")
         self.assertEqual(
             markup_only,
-            {"path": "Static.svelte", "imports": [], "functions": [], "module_unknown_edges": []},
+            {
+                "path": "Static.svelte",
+                "imports": [],
+                "functions": [],
+                "members": [],
+                "module_unknown_edges": [],
+            },
         )
 
     def test_rust_and_go_xray_signals(self) -> None:
@@ -352,6 +392,66 @@ class TestEngineXray(unittest.TestCase):
                 {"line": 11, "kind": "framework-or-timer-edge", "detail": "Task.detached"},
             ],
         )
+
+    def test_typescript_class_members_in_xray_payload(self) -> None:
+        payload = xray_source(XRAY_TS_REPRO, "cls.ts")
+        self.assertEqual([row["name"] for row in payload["functions"]], ["entry"])
+        load, clean = payload["members"]
+        self.assertEqual(
+            (load["name"], load["owner"], load["declared_tier"], load["is_async"]),
+            ("Loader.load", "Loader", "L0", True),
+        )
+        self.assertEqual((load["start_line"], load["end_line"]), (7, 10))
+        self.assertEqual(load["await_lines"], [8, 9])
+        self.assertEqual((clean["name"], clean["owner"]), ("Loader.clean", "Loader"))
+        self.assertFalse(clean["is_async"])
+        self.assertEqual(clean["await_lines"], [])
+
+    def test_typescript_class_members_in_xray_text(self) -> None:
+        text = format_xray_text([xray_source(XRAY_TS_REPRO, "cls.ts")])
+        self.assertIn("    [L0] entry (L2-L4) async awaits=[3]", text)
+        self.assertIn("    [L0] Loader.load (L7-L10) async awaits=[8, 9]", text)
+        self.assertIn("    [L1] Loader.clean (L12-L12)", text)
+        self.assertLess(text.index("entry (L2-L4)"), text.index("Loader.load (L7-L10)"))
+
+    def test_python_class_async_method_in_xray(self) -> None:
+        payload = xray_source(XRAY_PY_ASYNC_CLASS, "fetcher.py")
+        self.assertEqual(payload["functions"], [])
+        (load,) = payload["members"]
+        self.assertEqual((load["name"], load["owner"]), ("Fetcher.load", "Fetcher"))
+        self.assertTrue(load["is_async"])
+        self.assertEqual(load["await_lines"], [6])
+
+    def test_svelte_ts_class_members_in_xray(self) -> None:
+        payload = xray_source(XRAY_SVELTE_TS_CLASS, "counter.svelte.ts")
+        bump, save = payload["members"]
+        self.assertEqual((bump["name"], bump["await_lines"]), ("Counter.bump", [5]))
+        self.assertEqual((save["name"], save["await_lines"]), ("Counter.save", [8]))
+
+    def test_cli_xray_and_outline_list_class_methods(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            source_path = Path(tmp_dir) / "cls.ts"
+            source_path.write_text(XRAY_TS_REPRO, encoding="utf-8")
+            xray_proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "--xray", "--json", str(source_path)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(xray_proc.returncode, 0, msg=xray_proc.stderr + xray_proc.stdout)
+            (file_row,) = json.loads(xray_proc.stdout)["files"]
+            self.assertEqual([row["name"] for row in file_row["functions"]], ["entry"])
+            self.assertEqual(
+                [row["name"] for row in file_row["members"]], ["Loader.load", "Loader.clean"]
+            )
+            outline_proc = subprocess.run(
+                [sys.executable, "-m", "topdown", "--outline", str(source_path)],
+                cwd=str(ROOT_DIR),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(outline_proc.returncode, 0, msg=outline_proc.stderr)
+            self.assertIn("  [member] [L0] Loader.load (L7-L10, 4L) -> clean", outline_proc.stdout)
 
     def test_cli_xray_json_and_text_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

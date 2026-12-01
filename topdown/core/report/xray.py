@@ -6,29 +6,33 @@ from typing import NamedTuple
 
 from topdown.core.models import FnKey, FunctionEntry, ParsedBlock, ParsedFile
 from topdown.core.report.narrow import dict_rows, items
+from topdown.core.report.outline import owned_members
 from topdown.core.report.xray_signals import NAMED_DEF_SCOPES, collect_scope_signals
 from topdown.core.specs import matches_io_import
 
 
 class BlockXray(NamedTuple):
-    """Imports, function rows, and module-level unknown edges for one block."""
+    """Imports, top-level function rows, class member rows, and module-level unknown edges."""
 
     imports: list[dict[str, object]]
     functions: list[dict[str, object]]
+    members: list[dict[str, object]]
     module_unknown: list[dict[str, object]]
 
 
-# [L0] X-Ray Payload For One File (legacy xray_source shape)
+# [L0] X-Ray Payload For One File (legacy xray_source shape; `members` lists class methods)
 def xray_payload(
     parsed: ParsedFile, *, extra_io_imports: tuple[str, ...] = ()
 ) -> dict[str, object]:
     imports: list[dict[str, object]] = []
     functions: list[dict[str, object]] = []
+    members: list[dict[str, object]] = []
     module_unknown: list[dict[str, object]] = []
     for block in parsed.blocks:
         block_xray = _block_xray(block, extra_io_imports)
         imports.extend(block_xray.imports)
         functions.extend(block_xray.functions)
+        members.extend(block_xray.members)
         module_unknown.extend(block_xray.module_unknown)
     if len(parsed.blocks) > 1 or any(block.script_kind is not None for block in parsed.blocks):
         imports.sort(key=lambda row: (int(str(row["line"])), str(row["target"])))
@@ -39,6 +43,7 @@ def xray_payload(
         "path": parsed.rel_posix_path,
         "imports": imports,
         "functions": functions,
+        "members": members,
         "module_unknown_edges": module_unknown,
     }
 
@@ -71,6 +76,10 @@ def _block_xray(block: ParsedBlock, extra_io_imports: tuple[str, ...]) -> BlockX
     ]
     stop_types = block.spec.function_nodes | NAMED_DEF_SCOPES
     functions = [_function_row(block, entry, stop_types) for entry in block.top_functions]
+    members = [
+        _function_row(block, entry, stop_types, owner=owner)
+        for owner, entry in owned_members(block)
+    ]
     top_keys = frozenset(
         (entry.node.start_byte, entry.node.end_byte, entry.node.type)
         for entry in block.top_functions
@@ -78,24 +87,31 @@ def _block_xray(block: ParsedBlock, extra_io_imports: tuple[str, ...]) -> BlockX
     module_unknown = collect_scope_signals(
         block.root_node, block.source_bytes, spec=block.spec, skip_keys=top_keys
     ).unknown_edges
-    return BlockXray(imports, functions, module_unknown)
+    return BlockXray(imports, functions, members, module_unknown)
 
 
-# [L2] X-Ray Row For One Top-Level Function
+# [L2] X-Ray Row For One Function; A Class Member Gets Its Owner-Qualified Name And `owner`
 def _function_row(
-    block: ParsedBlock, entry: FunctionEntry, stop_types: frozenset[str]
+    block: ParsedBlock,
+    entry: FunctionEntry,
+    stop_types: frozenset[str],
+    owner: str | None = None,
 ) -> dict[str, object]:
     key: FnKey = (entry.name, entry.start_line)
     tag = block.declared_tags.get(key)
     awaits, errors, unknown = collect_scope_signals(
         entry.node, block.source_bytes, spec=block.spec, stop_types=stop_types
     )
-    row: dict[str, object] = {
-        "name": entry.name,
-        "start_line": entry.start_line,
-        "end_line": entry.end_line,
-        "declared_tier": f"L{tag}" if tag is not None else None,
-    }
+    row: dict[str, object] = {"name": entry.name if owner is None else f"{owner}.{entry.name}"}
+    if owner is not None:
+        row["owner"] = owner
+    row.update(
+        {
+            "start_line": entry.start_line,
+            "end_line": entry.end_line,
+            "declared_tier": f"L{tag}" if tag is not None else None,
+        }
+    )
     if block.script_kind is not None:
         row["script_kind"] = block.script_kind
     row.update(
@@ -130,9 +146,10 @@ def _format_file(entry: dict[str, object]) -> str:
             for imp in imports
         )
     functions = dict_rows(entry.get("functions"))
-    if functions:
+    members = dict_rows(entry.get("members"))
+    if functions or members:
         lines.append("  Functions:")
-    clause_rows = [_format_function(fn_row) for fn_row in functions]
+    clause_rows = [_format_function(fn_row) for fn_row in (*functions, *members)]
     lines.extend(text for text, _ in clause_rows)
     has_signals = any(flag for _, flag in clause_rows)
     module_unknown = dict_rows(entry.get("module_unknown_edges"))
