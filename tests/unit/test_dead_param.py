@@ -374,5 +374,106 @@ class ConstructorParameterPropertyTests(unittest.TestCase):
         self.assertEqual([line for line, _ in dead_params(source, "m.ts")], [2])
 
 
+class SwiftReadFormTests(unittest.TestCase):
+    # Item 1: a single-expression closure returns its value, so the parameter it names is read.
+    def test_swift_closure_single_expression_reads_its_parameter(self) -> None:
+        self.assertEqual(
+            dead_params("func f(a: Int) -> () -> Int {\n    { a }\n}\n", "m.swift"), []
+        )
+        xs_map = "func f(a: Int, xs: [Int]) -> [Int] {\n    xs.map { a }\n}\n"
+        self.assertEqual(dead_params(xs_map, "m.swift"), [])
+        # Twin: a closure that never names the parameter still leaves it unread.
+        unused = "func f(a: Int, xs: [Int]) -> [Int] {\n    xs.map { _ in 0 }\n}\n"
+        self.assertEqual(dead_params(unused, "m.swift"), [(1, MESSAGE.format(name="a", fn="f"))])
+        # Twin: a closure with a statement before its value does not yield `a` as its result.
+        two = "func g(a: Int) -> () -> Int {\n    { a; return 1 }\n}\n"
+        self.assertEqual(dead_params(two, "m.swift"), [(1, MESSAGE.format(name="a", fn="g"))])
+
+    # Item 2: an if or switch used as a value (`let x = if`, `return switch`) reads its branches.
+    def test_swift_if_and_switch_expression_branch_values_are_reads(self) -> None:
+        let_if = "func f(a: Int, b: Int, c: Bool) -> Int {\n    let x = if c { a } else { b }\n    return x\n}\n"
+        self.assertEqual(dead_params(let_if, "m.swift"), [])
+        return_switch = (
+            "func f(a: Int, b: Int, k: Int) -> Int {\n    return switch k {\n"
+            "    case 1: a\n    default: b\n    }\n}\n"
+        )
+        self.assertEqual(dead_params(return_switch, "m.swift"), [])
+        else_if = (
+            "func f(a: Int, b: Int, c: Bool, d: Bool) -> Int {\n"
+            "    let x = if c { a } else if d { b } else { 0 }\n    return x\n}\n"
+        )
+        self.assertEqual(dead_params(else_if, "m.swift"), [])
+        lone_if = "func f(a: Int, c: Bool) -> Int {\n    if c { a } else { 0 }\n}\n"
+        self.assertEqual(dead_params(lone_if, "m.swift"), [])
+
+    def test_swift_if_and_switch_statement_branch_values_stay_dead(self) -> None:
+        # Twin: as statements, the if discards its branch values, so each bare value is still dead.
+        statement_if = "func f(a: Int, b: Int, c: Bool) {\n    if c { a } else { b }\n}\n"
+        self.assertEqual(len(dead_params(statement_if, "m.swift")), 2)
+        statement_else_if = (
+            "func f(a: Int, b: Int, c: Bool, d: Bool) {\n    if c { a } else if d { b }\n}\n"
+        )
+        self.assertEqual(len(dead_params(statement_else_if, "m.swift")), 2)
+        # Twin: a value-returning function whose if is not its only statement discards it as well.
+        followed = "func f(a: Int, c: Bool) -> Int {\n    if c { a }\n    return 0\n}\n"
+        self.assertEqual(dead_params(followed, "m.swift"), [(1, MESSAGE.format(name="a", fn="f"))])
+        # Twin: a branch with more than one statement does not yield its first statement.
+        multi = "func f(a: Int, c: Bool) -> Int {\n    let x = if c { a; 0 } else { 1 }\n    return x\n}\n"
+        self.assertEqual(dead_params(multi, "m.swift"), [(1, MESSAGE.format(name="a", fn="f"))])
+
+    # Item 3: an explicit `init?(rawValue:)` is imposed by RawRepresentable, which a raw enum adopts.
+    def test_swift_explicit_raw_value_init_is_exempt(self) -> None:
+        source = "enum E: Int {\n    case one\n    init?(rawValue: Int) { nil }\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [])
+        raw_struct = "struct S: RawRepresentable {\n    init?(rawValue: Int) { nil }\n}\n"
+        self.assertEqual(dead_params(raw_struct, "m.swift"), [])
+        # Twin: a method that merely shares the name is not imposed.
+        method = "enum E: Int {\n    case one\n    func g(rawValue: Int) -> Int { 0 }\n}\n"
+        self.assertEqual(
+            dead_params(method, "m.swift"), [(3, MESSAGE.format(name="rawValue", fn="g"))]
+        )
+        # Twin: an init with an extra label is not the requirement, so both its parameters flag.
+        extra = "enum E: Int {\n    case one\n    init?(rawValue: Int, extra: Int) { nil }\n}\n"
+        self.assertEqual(
+            [message for _, message in dead_params(extra, "m.swift")],
+            [
+                MESSAGE.format(name="rawValue", fn="init"),
+                MESSAGE.format(name="extra", fn="init"),
+            ],
+        )
+
+    # Item 4: a same-file protocol imposes a requirement by full signature (name and labels).
+    def test_swift_same_file_requirement_matches_labels_not_bare_name(self) -> None:
+        source = (
+            "protocol P {\n    func f(a: Int)\n}\n"
+            "class C: P {\n    func f(a: Int) { print(1) }\n    func f(b: Int) { print(2) }\n}\n"
+        )
+        self.assertEqual(dead_params(source, "m.swift"), [(6, MESSAGE.format(name="b", fn="f"))])
+
+    def test_swift_same_file_property_requirement_never_matches_a_method(self) -> None:
+        source = "protocol Q {\n    var f: Int { get }\n}\nclass D: Q {\n    func f(x: Int) { print(1) }\n}\n"
+        self.assertEqual(dead_params(source, "m.swift"), [(5, MESSAGE.format(name="x", fn="f"))])
+
+    # Pins (already true, kept so a table edit cannot drop them): the Codable and Comparable rows.
+    def test_swift_codable_and_comparable_table_entries_are_pinned(self) -> None:
+        encode_to = (
+            "struct S: Codable {\n    func encode(to encoder: Encoder) throws { print(1) }\n}\n"
+        )
+        self.assertEqual(dead_params(encode_to, "m.swift"), [])
+        encode_with = (
+            "struct S: Codable {\n    func encode(with encoder: Encoder) { print(1) }\n}\n"
+        )
+        self.assertEqual(
+            dead_params(encode_with, "m.swift"), [(2, MESSAGE.format(name="encoder", fn="encode"))]
+        )
+        less = (
+            "struct V: Comparable {\n    static func < (lhs: V, rhs: V) -> Bool { print(1) }\n}\n"
+        )
+        self.assertEqual(dead_params(less, "m.swift"), [])
+        plus = "struct V: Comparable {\n    static func + (lhs: V, rhs: V) -> V { print(1) }\n}\n"
+        flagged = [message for _, message in dead_params(plus, "m.swift")]
+        self.assertEqual([message.split("'")[1] for message in flagged], ["lhs", "rhs"])
+
+
 if __name__ == "__main__":
     unittest.main()
