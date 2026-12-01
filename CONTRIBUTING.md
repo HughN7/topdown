@@ -37,8 +37,8 @@ All checkers live in the unified `topdown/` package, with one tree-sitter backen
 - **Dogfood everything before opening a PR** (using `python3`, or `.venv/bin/python` / `.venv\Scripts\python.exe` on Windows, after `pip install -e ".[dev]"`):
 
 ```bash
-python3 -m ruff format --check topdown tests
-python3 -m ruff check topdown tests
+python3 -m ruff format --check topdown tests scripts
+python3 -m ruff check topdown tests scripts
 python3 -m unittest discover -s tests -p "test_*.py" -v
 python3 -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
 python3 -m topdown --refactor-plan --json topdown/

@@ -1,4 +1,7 @@
-"""Harness part: scanning the pinned repos with Topdown (fetch, checkout checks, findings, kloc, rates)."""
+"""Harness part: scanning the pinned repos with Topdown.
+
+Covers fetch, checkout checks, findings, kloc and rates.
+"""
 
 from __future__ import annotations
 
@@ -13,9 +16,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from topdown.shell.discovery import collect_supported_files
-
 from corpus_pins import LANGUAGE_EXTENSIONS, Pin
+
+from topdown.shell.discovery import collect_supported_files
 
 HARNESS_DIR = Path(__file__).resolve().parent
 TOPDOWN_ROOT = HARNESS_DIR.parents[1]
