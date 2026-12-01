@@ -16,6 +16,7 @@ from topdown.shell.git import (
     TRUST_MISSING_NOTICE,
     BaseRef,
     remote_base_of,
+    remote_names,
     resolve_base_ref,
     trust_base_of,
 )
@@ -42,6 +43,10 @@ TRUST_NO_BACKUP = "trust file has no git backup for this checkout"
 TRUST_UNREACHABLE = "trust point commit is not in this history"
 NO_TRUST_NO_REMOTE = "no remote and no trust point"
 NO_TRUST = "no trust point"
+NO_TRUST_NO_ORIGIN = "no trust point; remotes exist but none is named origin"
+TRUST_OTHER_WORKTREE = (
+    "trust point exists in another worktree but is not committed here; commit .topdown/trust.toml"
+)
 
 
 @dataclass(frozen=True)
@@ -108,9 +113,21 @@ def _no_base_problems(
         lines.append(TRUST_BAD)
     elif trust_existed(git_root, backup):
         lines.append(TRUST_MISSING)
+    elif other_copies(git_root):  # only another worktree's backup ref holds the record
+        lines.append(TRUST_OTHER_WORKTREE)
     else:
-        lines.append(NO_TRUST if remote_ref is not None else NO_TRUST_NO_REMOTE)
+        lines.append(_no_trust_line(git_root, remote_ref))
     return lines
+
+
+# [L2] The Line For A Missing Trust Point When No Remote Base Was Found: Which Remote Fact Holds
+def _no_trust_line(git_root: Path, remote_ref: str | None) -> str:
+    if remote_ref is not None:
+        return NO_TRUST
+    remotes = remote_names(git_root)
+    if remotes and "origin" not in remotes:
+        return NO_TRUST_NO_ORIGIN
+    return NO_TRUST_NO_REMOTE
 
 
 # [L3] The Cause When A Well-Formed Trust File Is Not Usable: No Matching Copy, Or A Lost Commit
