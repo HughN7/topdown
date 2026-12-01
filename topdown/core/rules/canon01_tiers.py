@@ -314,5 +314,5 @@ def _descendant_upper_bounds(
         for (src, desc), distance in dist.items()
         if src == key
         and declared.get(desc) is not None
-        and not is_effect_shadowed(key, desc, layer)
+        and (desc in adapters or not is_effect_shadowed(key, desc, layer))
     ]
