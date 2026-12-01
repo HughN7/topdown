@@ -432,6 +432,15 @@
       "killer_count": 6
     },
     {
+      "id": "any-sessions-clean-stop-clears",
+      "status": "killed",
+      "killers": [
+        "tests.grid.test_two_session_grid.TwoSessionTests.test_b_clean_stop_does_not_clear_a_blocked_edit",
+        "tests.unit.test_stop_reach.StopReachTests.test_another_sessions_clean_stop_does_not_clear_a_blocked_edit"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "chain-budget-exhaustion-passes",
       "status": "killed",
       "killers": [

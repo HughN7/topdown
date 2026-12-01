@@ -306,6 +306,14 @@ description = "Stop ignores event-log blocked paths"
 tests = ["tests/unit/test_stop_reach.py"]
 
 [[mutant]]
+id = "any-sessions-clean-stop-clears"
+file = "topdown/shell/stop_reach.py"
+original = '''and (event.get("session") or "") == session'''
+replacement = '''and True'''
+description = "Any session's clean Stop clears this session's blocked edits"
+tests = ["tests/unit/test_stop_reach.py", "tests/grid/test_two_session_grid.py"]
+
+[[mutant]]
 id = "chain-budget-exhaustion-passes"
 file = "topdown/core/rules/canon01_chains.py"
 original = '''return ChainDepth(len(best) - 1, flag, True, None, best)'''

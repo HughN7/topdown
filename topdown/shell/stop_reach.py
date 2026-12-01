@@ -96,7 +96,7 @@ def submodule_lines(root: Path) -> tuple[str, ...]:
 # [L2] The Blocked Edit Files Of One Log Still On Disk, Newer Than Its Last Clear Stop
 def _blocked_in(log_root: Path, session: str, *, current: bool) -> list[Path]:
     events, _ = read_events(log_root)
-    since = _last_clear_stop(events)
+    since = _last_clear_stop(events, session)
     # Why: a matching session id is the only way into another checkout's log; without a pair of
     # ids the current checkout's log is read by time alone (parallel agents never block each other).
     mine = [event for event in events if _same_session(event, session, current=current)]
@@ -112,8 +112,8 @@ def _same_session(event: dict[str, object], session: str, *, current: bool) -> b
     return current
 
 
-# [L3] The Timestamp After Which Edits Count: The Latest Stop That Ended Without A Block ("" = All)
-def _last_clear_stop(events: Iterable[dict[str, object]]) -> str:
+# [L3] The Timestamp After Which Edits Count: This Session's Latest Stop Without A Block ("" = All)
+def _last_clear_stop(events: Iterable[dict[str, object]], session: str) -> str:
     since = ""
     for event in events:
         stamp = event.get("ts")
@@ -121,6 +121,7 @@ def _last_clear_stop(events: Iterable[dict[str, object]]) -> str:
             event.get("event") == STOP
             and event.get("outcome") != BLOCKED
             and isinstance(stamp, str)
+            and (event.get("session") or "") == session
         ):
             since = max(since, stamp)
     return since

@@ -142,7 +142,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         | reach.here
     )
     if not sources and not reach.elsewhere:
-        notes = _log(config, log_root, _EMPTY, files=0, start=start)
+        notes = _log(config, log_root, _EMPTY, files=0, start=start, session=session_id(payload))
         judged = _Judged(_EMPTY, "", 0)
         errors = tuple(config_errors(root))
         return _emit(
@@ -159,7 +159,14 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         judgement.unchecked,
         judgement.duplicates_unfinished,
     )
-    notes = _log(config, log_root, judged.verdict, files=judged.files, start=start)
+    notes = _log(
+        config,
+        log_root,
+        judged.verdict,
+        files=judged.files,
+        start=start,
+        session=session_id(payload),
+    )
     extra = (*notes, *judgement.notices, *reach.lines)
     errors = judgement.config_errors
     return _emit(judged, extra, errors, report, report_only=report_only), report
@@ -273,7 +280,13 @@ def _log_config(root: Path, config_path: Path | None) -> TopdownConfig:
 
 # [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
 def _log(
-    config: TopdownConfig, root: Path, verdict: HookVerdict, *, files: int, start: float
+    config: TopdownConfig,
+    root: Path,
+    verdict: HookVerdict,
+    *,
+    files: int,
+    start: float,
+    session: str,
 ) -> list[str]:
     if not config.hook.log:
         return []
@@ -284,6 +297,7 @@ def _log(
         files=files,
         ms=int((monotonic() - start) * 1000),
         version=topdown.__version__,
+        session=session,
     )
     reason = append_event(root, event)
     if reason is None:
