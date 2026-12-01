@@ -14,6 +14,7 @@ from topdown.core.audit.models import (
     MoveKind,
     NotCovered,
     audit_exit_code,
+    unread_count,
 )
 
 SHORT_SHA_LENGTH: Final = 7
@@ -35,20 +36,23 @@ MOVE_LABELS: Final[Mapping[MoveKind, str]] = {
     "generated_added": "New generated-file marker added",
     "worktree_unjudged": "Other worktree changed, not judged here",
 }
-HEADER_TEMPLATE: Final = "Topdown audit since {short}: {files} files judged fresh (no caches)."
+HEADER_TEMPLATE: Final = "Topdown audit since {short}: {files} judged fresh (no caches)."
 BLOCKS_HEADING_TEMPLATE: Final = "Blocks ({new} new; {old} already there at {short})"
 MOVES_HEADING_TEMPLATE: Final = "Moves ({count})"
 NOT_COVERED_HEADING_TEMPLATE: Final = "Not covered ({count})"
 NONE_LINE: Final = "none"
 RESULT_CLEAN: Final = "Result: clean"
-RESULT_REVIEW_TEMPLATE: Final = "Result: needs review ({blocks} blocks, {moves} moves)"
+RESULT_INCOMPLETE_TEMPLATE: Final = "Result: incomplete ({unread} could not be read)"
+RESULT_REVIEW_TEMPLATE: Final = "Result: needs review ({blocks}, {moves})"
 
 _KIND_RANK: Final = {kind: rank for rank, kind in enumerate(MOVE_LABELS)}
 
 
 # [L0] Human-Readable Report
 def render_text(report: AuditReport) -> str:
-    header = HEADER_TEMPLATE.format(short=_short_since(report.since), files=report.files_judged)
+    header = HEADER_TEMPLATE.format(
+        short=_short_since(report.since), files=counted(report.files_judged, "file")
+    )
     not_covered_heading = NOT_COVERED_HEADING_TEMPLATE.format(count=len(report.not_covered))
     not_covered = [f"{item.path}: {item.reason}" for item in _sorted_not_covered(report)]
     sections = (
@@ -92,8 +96,17 @@ def _moves_section(report: AuditReport) -> list[str]:
 def _result_section(report: AuditReport) -> list[str]:
     if audit_exit_code(report) == 0:
         return [RESULT_CLEAN]
-    line = RESULT_REVIEW_TEMPLATE.format(blocks=len(report.blocks), moves=len(report.moves))
+    if not report.blocks and not report.moves:
+        return [RESULT_INCOMPLETE_TEMPLATE.format(unread=counted(unread_count(report), "item"))]
+    line = RESULT_REVIEW_TEMPLATE.format(
+        blocks=counted(len(report.blocks), "block"), moves=counted(len(report.moves), "move")
+    )
     return [line]
+
+
+# [L0] A Count With Its Noun In The Right Number ("1 file", "2 files")
+def counted(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 # [L0] Machine-Readable Report With The Same Groups

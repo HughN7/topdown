@@ -25,12 +25,18 @@ class AuditInterfaceImportTests(unittest.TestCase):
 
         self.assertTrue(callable(audit_git.resolve_since))
 
-    def test_audit_cmd_stub_exits_two(self) -> None:
-        from pathlib import Path
+    def test_audit_cmd_imports(self) -> None:
+        from topdown.shell import audit_cmd
 
-        from topdown.shell.audit_cmd import run_audit
+        self.assertTrue(callable(audit_cmd.run_audit))
 
-        self.assertEqual(run_audit("abc", Path("."), False), 2)
+    def test_an_unread_entry_is_never_clean(self) -> None:
+        from topdown.core.audit.models import AuditReport, NotCovered, audit_exit_code
+        from topdown.core.audit.render import render_text
+
+        report = AuditReport("abc", (), 0, (), (NotCovered("x", "could not read the file"),), 0)
+        self.assertEqual(audit_exit_code(report), 2)
+        self.assertIn("Result: incomplete (1 item could not be read)", render_text(report))
 
 
 if __name__ == "__main__":

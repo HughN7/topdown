@@ -12,7 +12,14 @@ from dataclasses import replace
 
 from topdown.core.audit.models import Move, MoveKind, RefMove, WaiverSighting
 from topdown.core.bands import BAND_NAMES, BandConfig, arity_limit, band_for
-from topdown.core.config import PathOverride, ThresholdConfig, TopdownConfig
+from topdown.core.config import (
+    BOUNDARY_BOOL_KEYS,
+    BOUNDARY_LIST_KEYS,
+    BoundaryConfig,
+    PathOverride,
+    ThresholdConfig,
+    TopdownConfig,
+)
 from topdown.core.config_layer import COMPLEXITY_MODE_LEVELS
 from topdown.core.config_overrides import config_for_path
 from topdown.core.config_tighten import BLOCK_ON_RANK
@@ -142,6 +149,7 @@ def _looser_items(was: TopdownConfig, now: TopdownConfig) -> list[Move]:
         *_band_items(was.thresholds.bands, now.thresholds.bands),
         *_arity_items(was.thresholds.bands, now.thresholds.bands),
         *_hook_items(was.hook, now.hook),
+        *_boundary_items(was.boundaries, now.boundaries),
         *_exclude_items(was.exclude_dirs, now.exclude_dirs),
     ]
 
@@ -232,6 +240,18 @@ def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
     if now.budget_ms < was.budget_ms:
         detail = f"hook budget_ms: {was.budget_ms} -> {now.budget_ms}"
         items.append(_loosened_move("hook.budget_ms", detail))
+    return items
+
+
+# [L2] [boundaries] Items That Turn CANON-02 Checks Off: Removed List Entries Or A Flag Switched Off
+def _boundary_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
+    items: list[Move] = []
+    for key in BOUNDARY_LIST_KEYS:
+        for entry in sorted(set(getattr(was, key)) - set(getattr(now, key))):
+            items.append(_loosened_move(f"boundaries.{key}/{entry}", f"{key} lost {entry}"))
+    for key in BOUNDARY_BOOL_KEYS:
+        if getattr(was, key) and not getattr(now, key):
+            items.append(_loosened_move(f"boundaries.{key}", f"{key}: true -> false"))
     return items
 
 

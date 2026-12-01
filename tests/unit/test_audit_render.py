@@ -24,6 +24,7 @@ from topdown.core.audit.render import (
     NOT_COVERED_HEADING_TEMPLATE,
     RESULT_CLEAN,
     RESULT_REVIEW_TEMPLATE,
+    counted,
     render_json,
     render_text,
 )
@@ -71,7 +72,7 @@ def _full_report() -> AuditReport:
 
 def _full_heading_lines() -> list[str]:
     return [
-        HEADER_TEMPLATE.format(short=SHORT, files=FILES_JUDGED),
+        HEADER_TEMPLATE.format(short=SHORT, files=counted(FILES_JUDGED, "file")),
         BLOCKS_HEADING_TEMPLATE.format(new=1, old=PREEXISTING, short=SHORT),
         MOVES_HEADING_TEMPLATE.format(count=len(MOVE_LABELS)),
         NOT_COVERED_HEADING_TEMPLATE.format(count=1),
@@ -81,7 +82,9 @@ def _full_heading_lines() -> list[str]:
 class RenderTextTests(unittest.TestCase):
     def test_clean_report_prints_none_for_each_empty_section(self) -> None:
         lines = render_text(_clean_report()).splitlines()
-        self.assertEqual(lines[0], HEADER_TEMPLATE.format(short=SHORT, files=FILES_JUDGED))
+        self.assertEqual(
+            lines[0], HEADER_TEMPLATE.format(short=SHORT, files=counted(FILES_JUDGED, "file"))
+        )
         self.assertIn(BLOCKS_HEADING_TEMPLATE.format(new=0, old=0, short=SHORT), lines)
         self.assertEqual(lines.count(f"  {NONE_LINE}"), 3)
         self.assertEqual(lines[-1], RESULT_CLEAN)
@@ -90,7 +93,12 @@ class RenderTextTests(unittest.TestCase):
         lines = render_text(_full_report()).splitlines()
         positions = [lines.index(heading) for heading in _full_heading_lines()]
         self.assertEqual(positions, sorted(set(positions)))
-        self.assertEqual(lines[-1], RESULT_REVIEW_TEMPLATE.format(blocks=1, moves=len(MOVE_LABELS)))
+        self.assertEqual(
+            lines[-1],
+            RESULT_REVIEW_TEMPLATE.format(
+                blocks=counted(1, "block"), moves=counted(len(MOVE_LABELS), "move")
+            ),
+        )
 
     def test_block_line_names_path_line_rule_symbol_and_message(self) -> None:
         block = _block()
@@ -129,7 +137,10 @@ class RenderTextTests(unittest.TestCase):
         report = AuditReport(SINCE, (), 0, (_move("waiver_added"),), (), FILES_JUDGED)
         text = render_text(report)
         self.assertNotIn(RESULT_CLEAN, text)
-        self.assertEqual(text.splitlines()[-1], RESULT_REVIEW_TEMPLATE.format(blocks=0, moves=1))
+        self.assertEqual(
+            text.splitlines()[-1],
+            RESULT_REVIEW_TEMPLATE.format(blocks=counted(0, "block"), moves=counted(1, "move")),
+        )
 
     def test_blocks_alone_never_print_clean(self) -> None:
         report = AuditReport(SINCE, (_block(),), 0, (), (), FILES_JUDGED)
