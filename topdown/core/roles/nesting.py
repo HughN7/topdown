@@ -213,6 +213,11 @@ class _CallSite(NamedTuple):
     receiver_is_call: bool  # a method on a call result (`div().id(1).on_click`)
     first_argument_is_context: bool  # the first argument is `cx`, `&mut cx` or `window`
     is_member_call: bool  # the callee is a member access (a Swift modifier: `view.onAppear {}`)
+    is_implicit_member: bool  # the callee has no receiver, a leading dot (`return .run {}`)
+    closure_label: str  # the label of the argument the closure fills (`action`), "" if unlabelled
+    has_action_argument: (
+        bool  # the call has an `action:` argument (its trailing closure is content)
+    )
 
 
 # [L1] Role Test: A Closure Passed To A Known UI Builder Call (GPUI `div().when(b, |d| ..)`)
@@ -226,9 +231,19 @@ def builder_call_closure(node: TreeSitterNode, builder_calls: frozenset[str]) ->
 # `name:qualifier`; the qualifier is an extra test on the call (see `_QUALIFIER_TESTS`)
 def framework_call_closure(node: TreeSitterNode, framework_calls: frozenset[str]) -> bool:
     site = _closure_call_site(node)
-    if site is None:
-        return False
-    for entry in framework_calls:
+    return site is not None and _any_entry_matches(site, framework_calls)
+
+
+# [L1] Role Test: A Closure Passed To A SwiftUI Action Call (`Button { }`, `.onTapGesture { }`,
+# `Button(action: { })`): event code, not builder content. Same entry format as the framework list
+def action_call_closure(node: TreeSitterNode, action_calls: frozenset[str]) -> bool:
+    site = _closure_call_site(node)
+    return site is not None and _any_entry_matches(site, action_calls)
+
+
+# [L2] Role Test: The Call Matches One Entry Of A Name And Qualifier Table
+def _any_entry_matches(site: _CallSite, entries: frozenset[str]) -> bool:
+    for entry in entries:
         name, _, qualifier = entry.partition(":")
         test = _QUALIFIER_TESTS.get(qualifier or "any")
         if test is not None and _name_matches(site.names, name) and test(site):
@@ -268,7 +283,44 @@ def _closure_call_site(node: TreeSitterNode) -> _CallSite | None:
         receiver_is_call=_receiver_is_call(callee),
         first_argument_is_context=_first_argument_is_context(call),
         is_member_call=callee.type == "navigation_expression",
+        is_implicit_member=(callee.text or b"").startswith(b"."),
+        closure_label=_closure_label(node),
+        has_action_argument=_has_action_argument(call),
     )
+
+
+# Nodes that hold a call's argument list, walked down to find the argument labels
+ARGUMENT_LIST_NODES = frozenset({"call_suffix", "value_arguments", "value_argument"})
+
+
+# [L3] Role Test: The Call Has An `action:` Argument, So Its Trailing Closure Is Label Content.
+# Walks the argument list only (never a closure body), so a nested `action:` does not count
+def _has_action_argument(call: TreeSitterNode) -> bool:
+    stack = list(call.named_children)
+    while stack:
+        node = stack.pop()
+        if node.type == "value_argument_label" and (node.text or b"") == b"action":
+            return True
+        if node.type in ARGUMENT_LIST_NODES:
+            stack.extend(node.named_children)
+    return False
+
+
+# [L3] Role Test: The Label Of The Argument A Closure Fills: `action` in `Button(action: { })`, or
+# `label` in a trailing `label: { }` after a call's first trailing closure. "" When Unlabelled
+def _closure_label(node: TreeSitterNode) -> str:
+    parent = node.parent
+    if parent is None:
+        return ""
+    if parent.type == "value_argument":
+        labels = [child for child in parent.named_children if child.type == "value_argument_label"]
+        return (labels[0].text or b"").decode("utf-8", errors="replace") if labels else ""
+    if parent.type != "call_suffix":
+        return ""
+    earlier = [sibling for sibling in parent.named_children if sibling.start_byte < node.start_byte]
+    if not earlier or earlier[-1].type != "simple_identifier":
+        return ""
+    return (earlier[-1].text or b"").decode("utf-8", errors="replace")
 
 
 # [L3] Role Test: The Callee's Path Names With Generic Arguments Stripped (`cx.spawn::<T>` ->
@@ -335,6 +387,22 @@ def _queue_call(site: _CallSite) -> bool:
     return "DispatchQueue" in site.names or site.receiver.lower().endswith("queue")
 
 
+# [L3] Qualifier `implicit`: No Receiver, A Leading Dot (`return .run { }`, TCA's effect builder)
+def _implicit_call(site: _CallSite) -> bool:
+    return site.is_implicit_member
+
+
+# [L3] Qualifier `trailing`: An Unlabelled Closure In A Call With No `action:` Argument. Next To
+# `label:` (`Button { } label: { }`) or `action:` (`Button(action: { }) { }`), a closure is content
+def _trailing_call(site: _CallSite) -> bool:
+    return site.closure_label == "" and not site.has_action_argument
+
+
+# [L3] Qualifier `action`: The Closure Fills An `action:` Argument (`Button(action: { })`)
+def _action_call(site: _CallSite) -> bool:
+    return site.closure_label == "action"
+
+
 _QUALIFIER_TESTS: Mapping[str, Callable[[_CallSite], bool]] = MappingProxyType(
     {
         "any": _any_call,
@@ -344,5 +412,8 @@ _QUALIFIER_TESTS: Mapping[str, Callable[[_CallSite], bool]] = MappingProxyType(
         "builder": _builder_call,
         "modifier": _modifier_call,
         "queue": _queue_call,
+        "implicit": _implicit_call,
+        "trailing": _trailing_call,
+        "action": _action_call,
     }
 )

@@ -39,6 +39,19 @@ _SWIFT_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
         "ForEach",
         "task:modifier",  # a method call only (`List {}.task {}`), never a bare `task { }`
         "onAppear:modifier",
+        "Reduce",  # TCA `Reduce { state, action in }`: the reducer closure is a fresh scope
+        "Effect.run",  # TCA `Effect.run { send in }`, written out with its type
+        "run:implicit",  # TCA `return .run { send in }`: a leading-dot member, the same effect
+    }
+)
+# SwiftUI action closures: code that runs on an event, not builder content. Inside a view body they
+# restart the count and count their own nesting (the builder's flat branches stop applying). Same
+# entry format as the framework list, but applied only in view bodies (see canon05_depth.py).
+_SWIFT_UI_ACTION_CALLS: frozenset[str] = frozenset(
+    {
+        "on*:modifier",  # `.onTapGesture { }`, `.onChange(of:) { }`, `.onReceive(p) { }`
+        "Button:trailing",  # `Button { action } label: { }`: the unlabelled closure, not `label:`
+        "*:action",  # `Button(action: { }) { label }`: a closure filling the `action:` argument
     }
 )
 # Rust: any method on a GPUI `cx` or `window` receiver takes a framework closure (`*` matches every
@@ -67,6 +80,7 @@ class LanguageAdapter:
     entry_statement_nodes: frozenset[str] = frozenset()
     ui_builder_calls: frozenset[str] = frozenset()
     ui_builder_attrs: frozenset[str] = frozenset()
+    ui_action_calls: frozenset[str] = frozenset()
     framework_closure_calls: frozenset[str] = frozenset()
     lifecycle_names: frozenset[str] = frozenset()
     arity_remedy: str = "group extras into a struct or named inputs"
@@ -210,6 +224,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         test_item_attrs=("Test", "Suite"),
         test_container_bases=("XCTestCase",),
         ui_builder_attrs=frozenset({"ViewBuilder", "resultBuilder"}),
+        ui_action_calls=_SWIFT_UI_ACTION_CALLS,
         framework_closure_calls=_SWIFT_FRAMEWORK_CLOSURE_CALLS,
         lifecycle_names=frozenset({"init", "deinit"}),
         arity_remedy="group extras into a struct",

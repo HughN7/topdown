@@ -651,7 +651,18 @@ class FrameworkCallQualifierTests(unittest.TestCase):
         self.assertEqual(nesting(run(source, "Sources/App/Commands.swift")), [])
 
     def test_adapter_qualifiers_are_known(self) -> None:
-        known = {"any", "context", "cx", "update", "builder", "modifier", "queue"}
+        known = {
+            "any",
+            "context",
+            "cx",
+            "update",
+            "builder",
+            "modifier",
+            "queue",
+            "implicit",
+            "trailing",
+            "action",
+        }
         for language in ("rust", "swift"):
             for entry in adapter_for(language).framework_closure_calls:
                 with self.subTest(language=language, entry=entry):

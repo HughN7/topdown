@@ -42,7 +42,7 @@ from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
 
 CONDITIONAL_NODES = frozenset({"conditional_expression", "ternary_expression"})
-SOME_BUILDER_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*(?:View|Scene)\s*")
+SOME_BUILDER_TYPE = re.compile(r":\s*some\s+(?:\w+\.)*(?:View|Scene|ToolbarContent)\s*")
 NESTED_TERNARY_MESSAGE = (
     "Nested ternary expression is banned -> replace with flat if/return guard clauses."
 )
@@ -114,18 +114,19 @@ def _units(block: ParsedBlock) -> list[_Unit]:
     adapter = adapter_for(block.spec.name)
     calls = adapter.ui_builder_calls
     framework = adapter.framework_closure_calls
+    actions = adapter.ui_action_calls
     rows: list[_Unit] = []
     for entry in function_roots(block):
         view = _is_view_builder(entry.node, adapter)
         closures = not (view or returns_ui_element(block, entry))
-        policy = DepthPolicy(view, closures, calls, framework)
+        policy = DepthPolicy(view, closures, calls, framework, actions)
         rows.append(_Unit(entry.name, entry.start_line, entry.node.named_children, policy))
     tests = [
         _Unit(
             entry.name,
             entry.start_line,
             entry.node.named_children,
-            DepthPolicy(False, True, calls, framework),
+            DepthPolicy(False, True, calls, framework, actions),
         )
         for entry in zig_test_entries(block)
     ]
@@ -133,7 +134,7 @@ def _units(block: ParsedBlock) -> list[_Unit]:
         MODULE_UNIT_NAME,
         module_unit_lines(block, adapter)[1],
         module_entry_statements(block, adapter),
-        DepthPolicy(False, True, calls, framework),
+        DepthPolicy(False, True, calls, framework, actions),
     )
     return [*rows, *tests, module]
 
@@ -323,8 +324,9 @@ def measure_function_complexity(
 
 
 # [L3] SwiftUI Result-Builder Scope: @ViewBuilder On The Unit's Declaration, Or A Computed `body`
-# Property Typed `some View` Or `some Scene`. One leaf on purpose: the nesting and complexity call
-# chains already reach call depth three here, so this function calls no other helper.
+# Property Typed `some View`, `some Scene` Or `some ToolbarContent`. One leaf on purpose: the
+# nesting and complexity call chains already reach call depth three here, so this function calls
+# no other helper.
 def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
     is_property = fn_node.type == "computed_property"
     parent = fn_node.parent

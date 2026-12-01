@@ -42,7 +42,7 @@ force_cast: error
 
 ## 3. Structural Checker
 
-Pair `swiftlint --strict`, `swift-format`, and [`topdown-escape-hatch.yml`](../.github/workflows/topdown-escape-hatch.yml). For full AST checks (`CANON-01` order/depth/lines/`[L0..L3]` tier tags, `CANON-03` nested generic/wide-tuple types, `CANON-05` nesting, `LLM-05`, `LLM-08` duplicate leaf primitives, `CANON-08`) and pre-edit `--outline` X-Ray (auto-appended by `topdown hook` on `CANON-01`/`LLM-08` failures), run `topdown check [--outline] src/`.
+Pair `swiftlint --strict`, `swift-format`, and [`topdown-escape-hatch.yml`](../.github/workflows/topdown-escape-hatch.yml). For full AST checks (`CANON-01` order/depth/lines/`[L0..L3]` tier tags, `CANON-03` nested generic/wide-tuple types, `CANON-05` nesting, `LLM-05`, `LLM-08` duplicate leaf primitives, `CANON-08`) and pre-edit `--outline` X-Ray (auto-appended by `topdown hook` on `CANON-01`/`LLM-08` failures), run `topdown check [--outline] src/`. TCA `Reduce`/`.run` closures restart nesting; SwiftUI action closures count.
 
 ## 4. Members: Order Direction And Tiers
 
