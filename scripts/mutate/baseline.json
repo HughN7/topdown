@@ -5,9 +5,10 @@
       "status": "killed",
       "killers": [
         "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_the_base_order_direction_judges_the_edit",
-        "tests.unit.test_hook_basis.OrderFromBaseTests.test_base_direction_judges_the_edit"
+        "tests.unit.test_hook_basis.OrderFromBaseTests.test_base_direction_judges_the_edit",
+        "tests.unit.test_order_notice.OrderNoticeHookTests.test_a_blocking_edit_names_the_notice_once_on_stderr"
       ],
-      "killer_count": 2
+      "killer_count": 3
     },
     {
       "id": "hook-table-from-disk",
@@ -402,17 +403,9 @@
     },
     {
       "id": "accessor-tier-exemption-dropped",
-      "status": "killed",
-      "killers": [
-        "tests.unit.test_imposition_table_python.PythonImpositionTableTests.test_finding_rows",
-        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_finding_rows",
-        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_other_types_are_not_resolved",
-        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_python_property_exempt",
-        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_rust_inherent_impl",
-        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_scope_switch_is_the_constant",
-        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_view_members"
-      ],
-      "killer_count": 7
+      "status": "survived",
+      "killers": [],
+      "killer_count": 0
     },
     {
       "id": "property-read-accessor-dropped",
@@ -486,6 +479,40 @@
       "killers": [
         "tests.unit.test_stop_crash.StopCrashTests.test_event_write_is_best_effort",
         "tests.unit.test_stop_crash.StopCrashTests.test_first_attempt_exits_two_with_the_message_on_stderr"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "requirement-member-hidden-from-graph",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_imposed_member_chain.ImposedMemberChainTests.test_imposed_member_own_missing_tier_tag_stays_exempt",
+        "tests.unit.test_imposed_member_chain.ImposedMemberChainTests.test_rust_external_trait_impl_chain_fires_call_depth",
+        "tests.unit.test_imposed_member_chain.ImposedMemberChainTests.test_swift_unresolved_conformance_chain_fires_call_depth",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_other_types_are_not_resolved",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_rust_inherent_impl",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_override_is_a_node_with_its_own_tag_waived",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_view_members"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "conformance-impl-left-out-of-graph",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_imposed_member_chain.ImposedMemberChainTests.test_rust_external_trait_impl_chain_fires_call_depth",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_other_types_are_not_resolved",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_rust_inherent_impl",
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_scope_switch_is_the_constant"
+      ],
+      "killer_count": 4
+    },
+    {
+      "id": "imposed-member-own-tag-required",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_imposed_member_chain.ImposedMemberChainTests.test_imposed_member_own_missing_tier_tag_stays_exempt",
+        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_finding_rows"
       ],
       "killer_count": 2
     },
