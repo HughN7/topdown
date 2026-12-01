@@ -36,6 +36,8 @@ WHEEL_ENTRYPOINTS: dict[str, tuple[str, str]] = {
 GRAMMAR_NAMES: tuple[str, ...] = (*(spec.name for spec in LANGUAGE_SPECS), SVELTE_GRAMMAR)
 SourceKind = Literal["wheel", "pack"]
 _PARSER_CACHE: dict[str, Parser] = {}
+# Shell hooks told the grammar name before each pack load, which may download it. Core never prints.
+_PACK_LOAD_HOOKS: list[Callable[[str], None]] = []
 
 
 class GrammarInfo(NamedTuple):
@@ -132,10 +134,19 @@ def _uses_wheel(lang_name: str, facts: GrammarFacts) -> bool:
     return lang_name in WHEEL_ENTRYPOINTS and facts.wheel_installed
 
 
+# [L3] Register A Shell Hook Run Before Each Pack Load (Idempotent; The Caller Does The Printing)
+def add_pack_load_hook(hook: Callable[[str], None]) -> None:
+    if hook not in _PACK_LOAD_HOOKS:
+        _PACK_LOAD_HOOKS.append(hook)
+
+
 # [L2] Load One Source's Language And Gate It On The ABI; Returns (usable language, provenance)
 def _load_source(
     lang_name: str, source: SourceKind, version: str, loader: Callable[[str], Language]
 ) -> tuple[Language | None, GrammarInfo]:
+    if source == "pack":
+        for hook in _PACK_LOAD_HOOKS:
+            hook(lang_name)
     try:
         language = loader(lang_name)
     except Exception as exc:  # every load failure is reported as data, never raised

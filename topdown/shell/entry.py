@@ -14,6 +14,9 @@ def main() -> int:
         from topdown.shell.pre_tool_guard import run_pre_tool
 
         return run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    from topdown.shell.grammar_probe import install_pack_notice
+
+    install_pack_notice()  # Why: the first pack grammar load may download; say so (stderr).
     from topdown.shell.cli import main_entry
 
     return main_entry()

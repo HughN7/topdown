@@ -64,7 +64,6 @@ LOOP_GUARD_ERROR = (
     "Topdown: the stop check could not run after the agent was asked to fix findings"
     " ({error}); the turn ended anyway."
 )
-SYNTAX_GUARD = "  an edited file no longer parses (a syntax error was introduced)."
 EXIT_OK, EXIT_BLOCK = 0, 2
 _EMPTY = HookVerdict((), (), ())
 
@@ -222,7 +221,7 @@ def _report_for(
     return _Report(root, state, tuple(lines), problems)
 
 
-# [L2] Report: Block (2, Stderr) Only On A New block Finding Or An Introduced Syntax Error
+# [L2] Report: Block (2, Stderr) Only On A block Finding, A Broken Config Or An Unfinished Check
 def _emit(
     judged: _Judged,
     extra: Sequence[str],
@@ -245,7 +244,8 @@ def _emit(
         print("\n".join([*unhealthy, *broken, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
         return EXIT_BLOCK
     tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *tail]
-    if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:
+    # Why: a parse error never blocks Stop (README); its "could not fully check" line is the notice.
+    if verdict.blocking or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
@@ -258,9 +258,8 @@ def _emit(
 # [L3] The Loop-Guard Message: How Many Block Findings Remain, A Few Of Them, And The Tail
 def _guard_lines(judged: _Judged, config_errors: Sequence[str], tail: Sequence[str]) -> list[str]:
     verdict = judged.verdict
-    count = len(verdict.blocking) + len(config_errors) + (1 if verdict.syntax_blocked else 0)
+    count = len(verdict.blocking) + len(config_errors)
     shown = [error.rstrip() for error in config_errors][:MAX_GUARD_LINES]
-    shown += [SYNTAX_GUARD] if verdict.syntax_blocked else []
     shown += per_rule_lines(verdict.blocking)[: MAX_GUARD_LINES - len(shown)]
     return [LOOP_GUARD.format(count=count), *shown, *tail]
 

@@ -1922,7 +1922,8 @@
        "rule": "CANON-01",
        "message_contains": "[L2]"
       }
-     ]
+     ],
+     "stdout_not_contains": ["L4"]
     }
    ]
   },
@@ -2120,7 +2121,7 @@
   },
   {
    "id": "py-w9-module-size-tests-dir-exempt",
-   "description": "CANON-01: the same oversized module under tests/ has no CANON-01 finding.",
+   "description": "CANON-01: the same oversized module under tests/ has no CANON-01 finding. The only finding is LLM-08 duplicate-leaf, because the 16 generated functions are identical; rules_exact pins that set, so a CANON-01 would fail it.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "tests/test_big.py": {
@@ -2137,13 +2138,14 @@
      "argv": [
       "--json",
       "."
-     ]
+     ],
+     "rules_exact": ["LLM-08/duplicate-leaf"]
     }
    ]
   },
   {
    "id": "py-w9-module-size-waiver",
-   "description": "CANON-01: a topdown-ignore with a reason on line 1 suppresses the CANON-01 finding for the oversized module.",
+   "description": "CANON-01: a topdown-ignore with a reason on line 1 suppresses the CANON-01 finding for the oversized module. The only finding left is LLM-08 duplicate-leaf (identical generated functions); rules_exact pins that set, so an unsuppressed CANON-01 would fail it.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/waived_big.py": {
@@ -2160,7 +2162,8 @@
      "argv": [
       "--json",
       "."
-     ]
+     ],
+     "rules_exact": ["LLM-08/duplicate-leaf"]
     }
    ]
   },
