@@ -198,7 +198,7 @@ class BaseRefTests(GitRepoCase):
         self.assertEqual(base.source, "head")
         self.assertEqual(base.ref, "HEAD")
         self.assertEqual(base.notice, MERGE_BASE_NOTICE.format(remote="origin/main"))
-        self.assertTrue(base.notice.startswith("Topdown: no common ancestor with"))
+        self.assertTrue(base.notice.startswith(MERGE_BASE_NOTICE.partition("{")[0]))
 
     def test_unrelated_remote_falls_back_to_trust(self) -> None:
         sha_a = self._unrelated_remote()

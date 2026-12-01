@@ -15,6 +15,7 @@ from unittest import mock
 from tests.conformance.test_conformance import GIT_IDENTITY
 from topdown.shell import git as git_module
 from topdown.shell.hook import run_hook_payload
+from topdown.shell.hook_diff import HEAD_ERROR_NOTICE, SYNTAX_PARTIAL_NOTICE
 
 DEEP_BODY = "if v>0 { if v>1 { if v>2 { if v>3 { return v; } } } } 0"
 RUST_MOD = "pub mod inner {\n    fn NAME(v: i32) -> i32 { " + DEEP_BODY + " }\n}\n"
@@ -101,7 +102,9 @@ class HookReviewFixTests(unittest.TestCase):
                 code, out, err = self._hook(target)
                 self.assertEqual(code, 0, err)
                 context = self._context(out)
-                self.assertIn(f"could not fully check {name}: parse error at line", context)
+                self.assertIn(
+                    SYNTAX_PARTIAL_NOTICE.partition("{line}")[0].format(path=name), context
+                )
                 self.assertIn("may be a grammar gap", context)
                 self.assertEqual(self._last_outcome(), "partial")
                 self._git("checkout", "-q", "--", name)
@@ -109,7 +112,9 @@ class HookReviewFixTests(unittest.TestCase):
         fresh.write_text(PY_BROKEN, encoding="utf-8")
         code, out, err = self._hook(fresh)
         self.assertEqual(code, 0, err)
-        self.assertIn("could not fully check fresh.py: parse error at line", self._context(out))
+        self.assertIn(
+            SYNTAX_PARTIAL_NOTICE.partition("{line}")[0].format(path="fresh.py"), self._context(out)
+        )
 
     def test_preexisting_syntax_error_is_context_not_block(self) -> None:
         target = self._init_with("m.py", PY_BROKEN)
@@ -117,7 +122,7 @@ class HookReviewFixTests(unittest.TestCase):
         code, out, err = self._hook(target)
         self.assertEqual(code, 0, err)
         context = self._context(out)
-        self.assertIn("could not fully check m.py: parse error at line", context)
+        self.assertIn(SYNTAX_PARTIAL_NOTICE.partition("{line}")[0].format(path="m.py"), context)
         self.assertIn("rules ran on a partial tree", context)
         self.assertEqual(self._last_outcome(), "partial")
 
@@ -130,7 +135,9 @@ class HookReviewFixTests(unittest.TestCase):
                 code, out, err = self._hook(target)
                 self.assertEqual(code, 0, err)
                 context = self._context(out)
-                self.assertIn(f"could not fully check {name}: parse error at line", context)
+                self.assertIn(
+                    SYNTAX_PARTIAL_NOTICE.partition("{line}")[0].format(path=name), context
+                )
                 self.assertIn("may be a grammar gap", context)
                 self.assertEqual(self._last_outcome(), "partial")
 
@@ -165,8 +172,7 @@ class HookReviewFixTests(unittest.TestCase):
             code, out, err = self._hook(target)
         self.assertEqual(code, 0, err)
         context = self._context(out)
-        self.assertIn("partial check of", context)
-        self.assertIn("git could not read the HEAD version", context)
+        self.assertIn(HEAD_ERROR_NOTICE.format(path=target), context)
         self.assertEqual(self._last_outcome(), "partial")
 
 

@@ -32,11 +32,11 @@ class AuditInterfaceImportTests(unittest.TestCase):
 
     def test_an_unread_entry_is_never_clean(self) -> None:
         from topdown.core.audit.models import AuditReport, NotCovered, audit_exit_code
-        from topdown.core.audit.render import render_text
+        from topdown.core.audit.render import RESULT_INCOMPLETE_TEMPLATE, render_text
 
         report = AuditReport("abc", (), 0, (), (NotCovered("x", "could not read the file"),), 0)
         self.assertEqual(audit_exit_code(report), 2)
-        self.assertIn("Result: incomplete (1 item could not be read)", render_text(report))
+        self.assertIn(RESULT_INCOMPLETE_TEMPLATE.format(unread="1 item"), render_text(report))
 
 
 if __name__ == "__main__":

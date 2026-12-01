@@ -17,7 +17,9 @@ from unittest import mock
 
 from tests.conformance.test_conformance import GIT_IDENTITY
 from topdown.core.hook_config import Deadline, expired
+from topdown.core.report.fieldstats import PARTIAL_OUTCOME
 from topdown.shell.hook import run_hook_payload
+from topdown.shell.hook_diff import DEGRADED_NOTICE, HEAD_PHASE
 
 ORDER_BAD = (
     "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
@@ -87,14 +89,14 @@ class HookBudgetTests(unittest.TestCase):
         self.assertIn("partial", err)
         self.assertIn("HEAD comparison", err)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn(f"partial check of {target}: time budget exceeded", context)
+        self.assertIn(DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE), context)
         self.assertIn("CANON-01/order", context)
 
     def test_within_budget_no_notice(self) -> None:
         target = self._repo_with_new_block(DEFAULT_BUDGET)
         code, _, err = self._hook_with_clock(target, itertools.repeat(0.0))
         self.assertEqual(code, 2, err)
-        self.assertNotIn("partial", err)
+        self.assertNotIn(PARTIAL_OUTCOME, err)
 
     def test_outline_skipped_still_blocks_new(self) -> None:
         target = self._repo_with_new_block(TINY_BUDGET)
@@ -104,7 +106,7 @@ class HookBudgetTests(unittest.TestCase):
         self.assertEqual(code, 2, err)
         self.assertIn("partial", err)
         self.assertIn("skipped: outline", err)
-        self.assertNotIn("HEAD comparison", err)
+        self.assertNotIn(HEAD_PHASE, err)
         self.assertNotIn("Module outline:", err)
         self.assertTrue(any(line.startswith("block ") for line in err.splitlines()), err)
 

@@ -9,7 +9,11 @@ import unittest
 
 from tests.unit._oracle import check_source, parse
 from topdown.core.rule_table import ROWS_BY_KEY
-from topdown.core.rules.canon05_guard import else_after_exit_lines, wrapping_if_findings
+from topdown.core.rules.canon05_guard import (
+    ELSE_MESSAGE,
+    else_after_exit_lines,
+    wrapping_if_findings,
+)
 
 
 class TestElseAfterExit(unittest.TestCase):
@@ -161,7 +165,7 @@ class TestGuardRule(unittest.TestCase):
         self.assertEqual(findings[0].level, "warn")
         self.assertEqual(
             findings[0].message,
-            "else after a branch that always exits (return/throw/break/continue) -> drop the else and un-indent its body.",
+            ELSE_MESSAGE,
         )
 
     def test_swift_wrap_message_says_guard(self) -> None:

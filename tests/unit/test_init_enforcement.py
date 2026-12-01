@@ -17,6 +17,7 @@ from tests.unit._gitrepo import GitRepoCase
 from tests.unit._oracle import run_cli
 from topdown.core.config import load_config_from_toml
 from topdown.shell import cli
+from topdown.shell.init_cmd import TRUST_KEPT_MESSAGE, TRUST_UNCHANGED_MESSAGE
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, root_trust, write_trust
 
 NESTED_TERNARY = "def f(a):\n    return (1 if a else 2) if a else 3\n"
@@ -85,11 +86,7 @@ class InitEnforcementTests(GitRepoCase):
             (self.root / "topdown.toml").read_text(encoding="utf-8"), "# kept by hand\n"
         )
         self.assertEqual(trust_path.read_bytes(), approved)
-        self.assertIn(
-            "Trust point unchanged (topdown.toml was kept); a human runs `topdown trust` "
-            "to approve the current state.",
-            result.stderr,
-        )
+        self.assertIn(TRUST_UNCHANGED_MESSAGE, result.stderr)
 
     def test_forced_overwrite_records_trust(self) -> None:
         self.write("README.md", "# repo\n")
@@ -158,7 +155,7 @@ class InitNeverMovesTrustTests(GitRepoCase):
         self.write("sub/b.py", "y = 1\n")
         result = self._init("sub")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("trust point kept; a human runs `topdown trust`", result.stderr)
+        self.assertIn(TRUST_KEPT_MESSAGE, result.stderr)
         self.assertEqual((self.root / TRUST_DIR / TRUST_NAME).read_bytes(), approved)
         self.assertEqual(self.stop().returncode, 2)
 
@@ -174,5 +171,5 @@ class InitNeverMovesTrustTests(GitRepoCase):
         self.assertEqual(self.stop().returncode, 2)
         result = self._init()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("trust point kept; a human runs `topdown trust`", result.stderr)
+        self.assertIn(TRUST_KEPT_MESSAGE, result.stderr)
         self.assertEqual(self.stop().returncode, 2)

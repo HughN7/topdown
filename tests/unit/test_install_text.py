@@ -31,7 +31,7 @@ class TestInstallText(unittest.TestCase):
     def test_path_warning_uses_git_url(self) -> None:
         with mock.patch("shutil.which", return_value=None):
             warning = topdown_path_warning() or ""
-        self.assertIn("uv tool install git+https://github.com/HughN7/topdown", warning)
+        self.assertIn(INSTALL_COMMAND, warning)
         self.assertNotIn("uv tool install topdown-arch", warning)
 
     def test_no_pypi_or_pip_install_text(self) -> None:

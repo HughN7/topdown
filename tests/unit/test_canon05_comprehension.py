@@ -7,6 +7,7 @@ import unittest
 
 from tests.unit._oracle import check_source
 from topdown.core.rule_table import ROWS_BY_KEY
+from topdown.core.rules.canon05_comprehension import MESSAGE
 
 CATEGORY = "complex-comprehension"
 RUST_CHAIN_FIVE_LINES = (
@@ -199,10 +200,7 @@ class RowTests(unittest.TestCase):
         source = "def pick(rows):\n    return [cell for row in rows for cell in row]\n"
         found = [entry for entry in check_source(source, "mod.py") if entry.category == CATEGORY]
         self.assertEqual([entry.level for entry in found], ["warn"])
-        self.assertEqual(
-            found[0].message,
-            "complex comprehension: split into a named loop or named intermediate steps",
-        )
+        self.assertEqual(found[0].message, MESSAGE)
 
 
 if __name__ == "__main__":

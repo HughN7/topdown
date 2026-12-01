@@ -6,6 +6,7 @@ import unittest
 
 from topdown.core.ir.parser_loader import get_language_parser
 from topdown.core.models import Violation
+from topdown.core.rules.canon01_order import ORDER_MESSAGES
 
 from ._oracle import check_source, parse
 
@@ -82,7 +83,8 @@ class CGrammarTests(unittest.TestCase):
     def test_bottom_up_flagged(self) -> None:
         found = findings(BOTTOM_UP, "order")
         self.assertEqual(len(found), 1)
-        self.assertIn("'main' calls 'helper' defined above it", found[0].message)
+        expected = ORDER_MESSAGES["callers-first"].format(name="main", callee="helper", line=1)
+        self.assertIn(expected, found[0].message)
 
     def test_initializer_and_macro_references_create_no_edges(self) -> None:
         self.assertEqual(findings(OPS_TABLE, "order"), [])

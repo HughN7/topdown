@@ -580,7 +580,7 @@ class NestedTernaryTests(unittest.TestCase):
                 found = run(source, path)
                 self.assertEqual(lines_of(found, "nested-ternary"), expected)
                 messages = [entry.message for entry in found if entry.category == "nested-ternary"]
-                self.assertTrue(all("switch/match or a lookup table" in text for text in messages))
+                self.assertEqual(set(messages), {canon05_flow.CHAIN_TERNARY_MESSAGE})
 
     def test_swift_parenthesised_ternary_nests(self) -> None:
         # Swift parses `(x)` as a one-element tuple_expression, so grouping still exposes a nested

@@ -7,6 +7,7 @@ from __future__ import annotations
 import unittest
 
 from topdown.core.lang_adapters import ADAPTERS
+from topdown.core.rules.canon02_iocall import MESSAGE
 
 from ._oracle import check_source
 
@@ -67,8 +68,7 @@ class IoCallTests(unittest.TestCase):
         found = check_source(source, "src/domain/calc.ts", PURE_TOML)
         io = [entry for entry in found if (entry.rule, entry.category) == IO_KEY]
         self.assertEqual([(entry.line, entry.level) for entry in io], [(2, "warn")])
-        self.assertIn("pass the value or a callable in from the shell", io[0].message)
-        self.assertIn("I/O call 'fetch' in pure module", io[0].message)
+        self.assertIn(MESSAGE.format(callee="fetch"), io[0].message)
 
     def test_fetch_in_shell_ok(self) -> None:
         source = "export function load(): void {\n  fetch('https://example.test');\n}\n"
