@@ -156,6 +156,36 @@ class ConfigMovesTests(unittest.TestCase):
         self.assertEqual(_kinds(moves), ["config_loosened"])
         self.assertIn("block_on: all -> new", moves[0].detail)
 
+    def test_a_removed_pure_dir_fires(self) -> None:
+        before = _config('[boundaries]\npure_dirs = ["core", "lib"]\n')
+        after = _config('[boundaries]\npure_dirs = ["core"]\n')
+        moves = config_moves(before, after, None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened"])
+        self.assertIn("pure_dirs lost lib", moves[0].detail)
+
+    def test_removed_shell_dirs_and_extra_io_imports_fire(self) -> None:
+        before = _config(
+            '[boundaries]\npure_dirs = ["core"]\nshell_dirs = ["sh"]\nextra_io_imports = ["requests"]\n'
+        )
+        after = _config('[boundaries]\npure_dirs = ["core"]\n')
+        moves = config_moves(before, after, None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened", "config_loosened"])
+
+    def test_default_io_imports_and_exhaustive_dirs_switched_off_fire(self) -> None:
+        before = _config('[boundaries]\npure_dirs = ["core"]\n')
+        after = _config(
+            '[boundaries]\npure_dirs = ["core"]\nuse_default_io_imports = false\nexhaustive_dirs = false\n'
+        )
+        moves = config_moves(before, after, None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened", "config_loosened"])
+
+    def test_added_boundary_entries_are_not_moves(self) -> None:
+        before = _config('[boundaries]\npure_dirs = ["core"]\n')
+        after = _config(
+            '[boundaries]\npure_dirs = ["core", "lib"]\nextra_io_imports = ["requests"]\n'
+        )
+        self.assertEqual(config_moves(before, after, None, None), [])
+
     def test_a_new_override_that_lowers_a_rule_fires(self) -> None:
         after = _config(OVERRIDE_OFF)
         moves = config_moves(_config(""), after, None, None)
