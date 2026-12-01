@@ -61,7 +61,6 @@ def analyze_and_report(
             unchecked = unchecked_outcome(target, parsed.parse_errors[0])
             return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
         _print_other_notes(parsed)
-        _print_order_notice(basis)
         verdict = judge_target(
             target,
             parsed,
@@ -74,7 +73,10 @@ def analyze_and_report(
     except Exception as exc:
         unchecked = unchecked_outcome(target, str(exc))
         return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
-    verdict = verdict._replace(skipped=(*verdict.skipped, *outline_skipped))
+    verdict = verdict._replace(
+        skipped=(*verdict.skipped, *outline_skipped),
+        notices=(*verdict.notices, *order_notes(basis)),  # a note: context on 0, stderr on 2
+    )
     if verdict.skipped:
         print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
     if not (verdict.blocking or verdict.syntax_blocked):
@@ -91,11 +93,10 @@ def _print_other_notes(parsed: ParsedFile) -> None:
             print(f"Topdown hook: {note}", file=sys.stderr)
 
 
-# [L3] Stderr Line When The Hooks' Order Direction (Approved) Differs From `check`'s (On-Disk)
-def _print_order_notice(basis: HookBasis) -> None:
+# [L3] The Order Notice As A Verdict Note (Empty When The Hooks' Direction Matches `check`'s)
+def order_notes(basis: HookBasis) -> tuple[str, ...]:
     line = order_notice(basis)
-    if line:
-        print(line, file=sys.stderr)
+    return (line,) if line else ()
 
 
 # [L3] A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)

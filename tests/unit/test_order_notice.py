@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from tests.unit._gitrepo import GitRepoCase
 from tests.unit._phrases import BANNED_PHRASES
 from topdown.shell import runner
@@ -14,6 +16,10 @@ CALLEES_FIRST = 'order = "callees-first"\n'
 ORDER_GOOD = (
     "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n\n\n"
     "def leaf_step(value: int) -> int:\n    return value + 1\n"
+)
+ORDER_BAD = (
+    "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
+    "def orchestrate(value: int) -> int:\n    return leaf_step(value)\n"
 )
 NOTICE_PREFIX = ORDER_DIFFERS_NOTICE.split("{", 1)[0]
 DIFFERS = ORDER_DIFFERS_NOTICE.format(hook="callers-first", disk="callees-first")
@@ -48,16 +54,24 @@ class OrderNoticeHookTests(GitRepoCase):
         self.commit_all()
         self.write("topdown.toml", T + disk)
 
-    def test_the_edit_hook_prints_the_notice_once(self) -> None:
+    def test_a_clean_edit_puts_the_notice_once_in_the_agent_context(self) -> None:
         self._split(CALLERS_FIRST, CALLEES_FIRST)
-        code, _, err = self.hook(self.write("a.py", ORDER_GOOD))
+        code, out, err = self.hook(self.write("a.py", ORDER_GOOD))
         self.assertEqual(code, 0)
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(context.count(DIFFERS), 1)
+        self.assertNotIn(NOTICE_PREFIX, err)  # exit 0: the agent reads context, not stderr
+
+    def test_a_blocking_edit_names_the_notice_once_on_stderr(self) -> None:
+        self._split(CALLERS_FIRST, CALLEES_FIRST)
+        code, _, err = self.hook(self.write("a.py", ORDER_BAD))
+        self.assertEqual(code, 2)
         self.assertEqual(err.count(DIFFERS), 1)
 
     def test_the_edit_hook_is_silent_when_the_directions_agree(self) -> None:
         self._split(CALLERS_FIRST, CALLERS_FIRST)
-        _, _, err = self.hook(self.write("a.py", ORDER_GOOD))
-        self.assertNotIn(NOTICE_PREFIX, err)
+        _, out, err = self.hook(self.write("a.py", ORDER_GOOD))
+        self.assertNotIn(NOTICE_PREFIX, out + err)
 
 
 class OrderNoticeStopTests(GitRepoCase):
