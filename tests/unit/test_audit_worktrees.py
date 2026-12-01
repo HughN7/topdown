@@ -85,6 +85,17 @@ class SiblingDecisionTests(WorktreeAuditCase):
         self.assertIn("uncommitted changes", out)
         self.assertNotIn("not on this branch", out)
 
+    def test_an_untracked_only_sibling_is_flagged_even_when_untracked_files_are_hidden(
+        self,
+    ) -> None:
+        since = self.base()
+        self.git("config", "status.showUntrackedFiles", "no")
+        side = self.add_sibling("side", "-b", "side")
+        (side / "scratch.txt").write_text("x", encoding="utf-8")
+        code, out, _err = self.audit(since)
+        self.assertEqual(code, 2, out)
+        self.assertIn("uncommitted changes", out)
+
 
 class SiblingEdgeCaseTests(WorktreeAuditCase):
     def test_a_missing_sibling_folder_is_not_covered_and_never_crashes(self) -> None:
