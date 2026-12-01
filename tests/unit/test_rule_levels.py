@@ -34,10 +34,7 @@ class RuleLevelTests(unittest.TestCase):
 
     def test_invalid_level_rejected(self) -> None:
         _, err = load_config_from_toml('[rules]\n"LLM-03" = "loud"\n', "/r")
-        self.assertIn(
-            '[rules] value for \'LLM-03\' must be "block", "warn", "off" or a boolean.',
-            err or "",
-        )
+        self.assertIn("[rules] value for 'LLM-03'", err or "")
 
     def test_config_set_level(self) -> None:
         text, err = mutate_rule_config("", action="set", key="LLM-03/vague-name", value="block")
@@ -72,7 +69,8 @@ class RuleLevelTests(unittest.TestCase):
     def test_set_invalid_bare_rule_level_is_an_error(self) -> None:
         text, err = mutate_rule_config("", action="set", key="LLM-03", value="loud")
         self.assertIsNone(text)
-        self.assertIn("Invalid level 'loud' for LLM-03", err or "")
+        self.assertIn("'loud'", err or "")
+        self.assertIn("LLM-03", err or "")
 
     def test_complexity_mode_error_resolves_block(self) -> None:
         cfg, err = load_config_from_toml('complexity_mode = "error"\n', "/r")

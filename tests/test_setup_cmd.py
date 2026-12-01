@@ -568,7 +568,9 @@ class TestSetupCmd(unittest.TestCase):
                 keep_block_proc.returncode, 0, msg=keep_block_proc.stderr + keep_block_proc.stdout
             )
             self.assertIn(START_MARKER, agents_md.read_text(encoding="utf-8"))
-            self.assertIn("uv tool uninstall topdown-arch", keep_block_proc.stdout)
+            from topdown.shell.setup_cmd import UNINSTALL_CLI_NOTE
+
+            self.assertIn(UNINSTALL_CLI_NOTE, keep_block_proc.stdout)
             self.assertFalse((repo_dir / ".agents" / "hooks.json").exists())
             self.assertFalse((home_dir / ".gemini" / "config" / "hooks.json").exists())
             self.assertFalse((repo_dir / ".cursor" / "rules" / "topdown.mdc").exists())
@@ -594,9 +596,9 @@ class TestSetupCmd(unittest.TestCase):
             )
             self.assertEqual(full_proc.returncode, 0, msg=full_proc.stderr + full_proc.stdout)
             full_json = json.loads(full_proc.stdout)
-            self.assertIn(
-                "To remove the CLI itself, run: uv tool uninstall topdown-arch", full_json["notes"]
-            )
+            from topdown.shell.setup_cmd import UNINSTALL_CLI_NOTE
+
+            self.assertIn(UNINSTALL_CLI_NOTE, full_json["notes"])
             self.assertEqual(agents_md.read_text(encoding="utf-8"), "# Repo Guide\n\nKeep intro.\n")
             self.assertEqual(claude_md.read_text(encoding="utf-8"), "# Claude Guide\n\nKeep me.\n")
             self.assertTrue(toml_path.is_file())
@@ -768,8 +770,10 @@ class TestSetupCmd(unittest.TestCase):
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)
+            from topdown.shell.init_toml import TIER_TAG_QUESTION
+
             self.assertIn(
-                "Require tier-tag comments ([L0]..[L3]) above functions?",
+                TIER_TAG_QUESTION,
                 [call.args[0] for call in confirm.call_args_list],
             )
             self.assertIn(

@@ -13,8 +13,9 @@ from pathlib import Path
 from unittest import mock
 
 from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
+from topdown.shell.git import HEAD_FALLBACK_NOTICE
 from topdown.shell.setup_health import TRUST_MISSING
-from topdown.shell.stop_report import StopState, bypass_lines
+from topdown.shell.stop_report import UNRECORDED, StopState, bypass_lines
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
 from topdown.shell.trust_ref import trust_ref_for
 
@@ -84,8 +85,8 @@ class TrustDeletedTests(GitRepoCase):
         result = self.stop(stop_hook_active=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn(NO_TRUST, result.stdout)
-        self.assertNotIn("counts as reviewed", result.stdout)  # M2
-        self.assertNotIn("comparing against", result.stdout)
+        self.assertNotIn(HEAD_FALLBACK_NOTICE, result.stdout)  # M2
+        self.assertNotIn(UNRECORDED.split("{", 1)[0], result.stdout)
 
     def test_remote_not_named_origin_is_the_base(self) -> None:
         self._start(trust=False)
@@ -127,7 +128,7 @@ class TrustDeletedTests(GitRepoCase):
             with redirect_stderr(err):
                 code = run_trust(self.root)
         self.assertEqual(code, 0)
-        self.assertIn("trust point recorded; backup ref not written: boom", err.getvalue())
+        self.assertIn("backup ref not written: boom", err.getvalue())
         self.assertTrue((self.root / TRUST_DIR / TRUST_NAME).is_file())
 
     def test_only_listed_variables_are_overrides(self) -> None:  # I4

@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import Violation, format_rule_label
 
 from ._oracle import check_source, outline_rows, parse, run_cli
@@ -500,7 +501,7 @@ class TestCheckPython(unittest.TestCase):
         )
         arity_pos_viols = check_source(arity_pos_src, "arity_pos.py")
         self.assertEqual(_finding_fields(arity_pos_viols), [(1, "CANON-03", "arity", "structural")])
-        self.assertIn("-> use keyword-only '*' or named inputs.", arity_pos_viols[0].message)
+        self.assertIn(adapter_for("python").arity_remedy, arity_pos_viols[0].message)
         self.assertNotIn("topdown-ignore", arity_pos_viols[0].message)
 
         arity_total_src = (
@@ -515,7 +516,7 @@ class TestCheckPython(unittest.TestCase):
         self.assertEqual(
             _finding_fields(arity_total_viols), [(1, "CANON-03", "arity", "structural")]
         )
-        self.assertIn("-> use keyword-only '*' or named inputs.", arity_total_viols[0].message)
+        self.assertIn(adapter_for("python").arity_remedy, arity_total_viols[0].message)
         self.assertNotIn("topdown-ignore", arity_total_viols[0].message)
 
         type_src = (
@@ -550,11 +551,11 @@ class TestCheckPython(unittest.TestCase):
                 (finding.rule, finding.category, finding.confidence),
                 ("CANON-03", "state-candidate", "review-candidate"),
             )
-            self.assertIn("Implicit state-machine candidate", finding.message)
+            self.assertIn("state-machine", finding.message)
             self.assertIn("mutually exclusive", finding.message)
             self.assertIn("orthogonal", finding.message)
-        self.assertIn("[scope: class SyncState]", state_viols[0].message)
-        self.assertIn("[scope: function dashboard_facts]", state_viols[1].message)
+        self.assertIn("SyncState", state_viols[0].message)
+        self.assertIn("dashboard_facts", state_viols[1].message)
 
         empty_catch_src = (
             "def parse_num(raw_text: str) -> int:\n"

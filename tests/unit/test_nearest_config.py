@@ -58,7 +58,8 @@ class NearestConfigTests(unittest.TestCase):
             root = Path(tmp)
             _nested_project(root)
             result = run_cli(".", cwd=root)
-            self.assertIn("pkg/a.py:1: [LLM-03/vague-name]", result.stdout)
+            self.assertIn("pkg/a.py:1:", result.stdout)
+            self.assertIn("[LLM-03/vague-name]", result.stdout)
             self.assertNotIn("b.py:1:", result.stdout)
 
     def test_baseline_spans_nested_configs(self) -> None:

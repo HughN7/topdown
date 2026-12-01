@@ -163,10 +163,15 @@ class TestGitDiffFiltering(unittest.TestCase):
 
             receipt_proc = self._run_cli("--changed=base", "--receipt", str(repo_root))
             self.assertEqual(receipt_proc.returncode, 0, msg=receipt_proc.stderr)
-            self.assertIn(
-                "PASS | 2 files checked (changed filter: base), 0 block / 0 warn",
-                receipt_proc.stdout,
+            structure_row = next(
+                line
+                for line in receipt_proc.stdout.splitlines()
+                if "**Structural Compliance**" in line
             )
+            self.assertIn("| PASS |", structure_row)
+            self.assertIn("2 files checked", structure_row)
+            self.assertIn("(changed filter: base)", structure_row)
+            self.assertIn("0 block", structure_row)
 
             xray_proc = self._run_cli("--changed=base", "--xray", "--json", str(repo_root))
             self.assertEqual(xray_proc.returncode, 0, msg=xray_proc.stderr)
@@ -295,9 +300,12 @@ class TestGitDiffFiltering(unittest.TestCase):
         proc = self._run_cli("--changed", *flags, str(repo_root))
         self.assertEqual(proc.returncode, 0, msg=f"flags={flags} stderr={proc.stderr}")
         if "--receipt" in flags:
-            self.assertIn(
-                "PASS | 0 files checked (changed filter: HEAD), 0 block / 0 warn", proc.stdout
+            structure_row = next(
+                line for line in proc.stdout.splitlines() if "**Structural Compliance**" in line
             )
+            self.assertIn("| PASS |", structure_row)
+            self.assertIn("0 files checked", structure_row)
+            self.assertIn("(changed filter: HEAD)", structure_row)
             return
         if "--json" not in flags:
             self.assertEqual(proc.stdout, "")

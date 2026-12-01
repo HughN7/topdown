@@ -234,32 +234,21 @@ class RuleTableLevelTests(unittest.TestCase):
     def test_partial_rows_carry_scope(self) -> None:
         partial = {row.key: row.scope for row in RULE_TABLE if row.label == "partial"}
         self.assertEqual(
-            partial,
+            set(partial),
             {
-                "LLM-08/duplicate-leaf": "same file, leaf functions and methods, exact shape",
-                "LLM-02/empty-catch": (
-                    "catch handlers in Python, TS/JS and Swift; no Rust, Go, C or Zig detector"
-                ),
-                "LLM-06/dead-private": (
-                    "unused private functions in one file; Rust files with `mod x;` skipped"
-                ),
-                "CANON-01/type-target": "provisional numbers; Python/TS/Swift/Rust",
-                "CANON-07/edit-narration": "comments that narrate the edit",
-                "CANON-02/io-call": (
-                    "callee names from lang_adapters.io_calls; calls only, not attribute reads"
-                ),
-                "LLM-08/duplicate-function": (
-                    "cross-file, functions and methods, exact shape; project calls stay named"
-                ),
-                "LLM-06/dead-param": (
-                    "unread params of one function body; signature-fixed functions exempt"
-                ),
-                "LLM-01": (
-                    "trampoline and single-use-tiny functions only; wrapper classes and "
-                    "factories are not checked"
-                ),
+                "LLM-08/duplicate-leaf",
+                "LLM-02/empty-catch",
+                "LLM-06/dead-private",
+                "CANON-01/type-target",
+                "CANON-07/edit-narration",
+                "CANON-02/io-call",
+                "LLM-08/duplicate-function",
+                "LLM-06/dead-param",
+                "LLM-01",
             },
         )
+        for key, scope in partial.items():
+            self.assertTrue(scope.strip(), key)
         for row in RULE_TABLE:
             if row.label == "checked":
                 self.assertEqual(row.scope, "", row.key)

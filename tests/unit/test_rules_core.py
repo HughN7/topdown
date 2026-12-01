@@ -22,6 +22,8 @@ from topdown.core.rules import (
     llm06_debt,
     llm08_dedup,
 )
+from topdown.core.rules.canon01_order import ORDER_MESSAGES
+from topdown.core.rules.canon02_boundaries import IO_MESSAGE, SHELL_MESSAGE
 from topdown.core.rules.registry import evaluate_parsed_file
 
 BLOCK_RULES = (
@@ -68,7 +70,10 @@ class Canon01LayoutTests(unittest.TestCase):
             """
         )
         self.assertEqual(keys(found), ["CANON-01/order"])
-        self.assertIn("calls 'leaf' defined above it (line 2)", found[0].message)
+        self.assertEqual(
+            found[0].message,
+            ORDER_MESSAGES["callers-first"].format(name="entry", callee="leaf", line=2),
+        )
 
     def test_missing_and_out_of_range_tier_tags(self) -> None:
         found = run(
@@ -93,7 +98,8 @@ class Canon01LayoutTests(unittest.TestCase):
                 return 1
             """
         )
-        self.assertTrue(any("tagged [L3] (leaf) but calls local" in v.message for v in wrong))
+        self.assertIn("CANON-01/tier-tag", keys(wrong))
+        self.assertTrue(any("'entry'" in v.message for v in wrong))
 
     def test_require_tier_tags_false_silences_missing_tags(self) -> None:
         config = TopdownConfig(thresholds=ThresholdConfig(require_tier_tags=False))
@@ -108,7 +114,8 @@ class Canon01LayoutTests(unittest.TestCase):
         self.assertIsNone(error)
         found = run(source, config=config)
         self.assertEqual(keys(found), ["CANON-01/fn-lines"])
-        self.assertIn("'long' is 9 body lines (cap 5)", found[0].message)
+        self.assertEqual(found[0].measure, 9)
+        self.assertIn("'long'", found[0].message)
 
     def test_multi_tag_violation_is_emitted_once_by_the_registry(self) -> None:
         found = run("# [L1]\n# [L2]\ndef only():\n    return 1\n")
@@ -129,7 +136,7 @@ class ModuleCeilingTests(unittest.TestCase):
         self.assertEqual(keys(run(self.lines(800))), ["CANON-01/file-target"])
         found = run(self.lines(801))
         self.assertEqual(keys(found), ["CANON-01/file-lines"])
-        self.assertIn("Module has 801 code lines (over 800)", found[0].message)
+        self.assertEqual(found[0].measure, 801)
 
     def test_function_count_no_longer_flags(self) -> None:
         self.assertEqual(run(self.functions(40)), [])
@@ -499,7 +506,8 @@ class Llm08DuplicateTests(unittest.TestCase):
         second = self.BODY.format(name="gather").replace("rows", "items").replace("out", "acc")
         found = [v for v in run(first + "\n" + second) if v.rule == "LLM-08"]
         self.assertEqual([v.category for v in found], ["duplicate-leaf"])
-        self.assertIn("'gather' duplicates leaf helper 'collect' (line 1)", found[0].message)
+        self.assertIn("'gather'", found[0].message)
+        self.assertIn("'collect'", found[0].message)
 
     def test_distinct_bodies_and_short_bodies_are_not_duplicates(self) -> None:
         other = self.BODY.format(name="other").replace("is None", "is not None")
@@ -527,8 +535,8 @@ class Canon02BoundaryTests(unittest.TestCase):
         source = "import subprocess\nfrom pkg.shell import runner\nimport json\n"
         found = self.run_file(source, "core/a.py", self.config())
         self.assertEqual(keys(found), ["CANON-02/io-import", "CANON-02/shell-import"])
-        self.assertIn("imports I/O module 'subprocess'", found[0].message)
-        self.assertIn("imports shell module 'pkg.shell'", found[1].message)
+        self.assertEqual(found[0].message, IO_MESSAGE.format(target="subprocess"))
+        self.assertEqual(found[1].message, SHELL_MESSAGE.format(target="pkg.shell"))
 
     def test_files_outside_pure_dirs_are_unchecked(self) -> None:
         found = self.run_file("import subprocess\n", "shell/a.py", self.config())

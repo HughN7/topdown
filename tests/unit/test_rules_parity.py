@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
+from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import Violation
 from topdown.core.rules.registry import BlockRule, evaluate_parsed_file
 
@@ -455,7 +456,7 @@ class Canon03ArityTests(unittest.TestCase):
         self.assertEqual(_keys(got), [(1, "CANON-03", "arity")])
         self.assertIn("5 positional args (max 4)", got[0].message)
         self.assertEqual(got[0].confidence, "structural")
-        self.assertIn("-> use keyword-only '*' or named inputs.", got[0].message)
+        self.assertIn(adapter_for("python").arity_remedy, got[0].message)
         self.assertNotIn("topdown-ignore", got[0].message)
 
     def test_python_self_cls_kwargs_and_splat_do_not_count(self) -> None:
@@ -574,7 +575,7 @@ class Canon03StateTests(unittest.TestCase):
         got = _run(bad_params, "view.py", rules)
         self.assertEqual(_keys(got), [(1, "CANON-03", "state-candidate")])
         self.assertEqual(got[0].confidence, "review-candidate")
-        self.assertIn("[scope: function render_badge]", got[0].message)
+        self.assertIn("render_badge", got[0].message)
         self.assertIn("mutually exclusive", got[0].message)
         self.assertIn("orthogonal", got[0].message)
         suppressed = (

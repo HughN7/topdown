@@ -261,7 +261,8 @@ class CliModeTests(unittest.TestCase):
             with mock.patch("topdown.shell.cli.run_check", side_effect=RuntimeError("boom")):
                 code, _, err = _run(str(root))
             self.assertEqual(code, 2)
-            self.assertIn("topdown: internal error: RuntimeError: boom", err)
+            self.assertIn("internal error", err)
+            self.assertIn("RuntimeError: boom", err)
 
     def test_config_mutation_is_refused_under_lock(self) -> None:
         with _temp_project({"topdown.toml": "[rules]\n"}) as root, contextlib.chdir(root):

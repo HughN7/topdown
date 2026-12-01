@@ -10,6 +10,7 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.ir.builder import build_parsed_file
+from topdown.shell import stop_judge
 from topdown.shell.stop_check import run_stop_check
 from topdown.shell.trust import write_trust
 
@@ -64,7 +65,7 @@ class StopDirtyTests(GitRepoCase):
         with mock.patch("topdown.shell.stop_judge.STOP_BUDGET_S", 0.0):
             code, _out, err = self._stop()
         self.assertEqual(code, 2)  # a first stop never passes with the duplicate pass unfinished
-        self.assertIn("cross-file duplicate check skipped: over time budget", err)
+        self.assertIn(stop_judge.DUPLICATES_SKIPPED, err)
 
     def test_unreadable_partner_reports_incomplete(self) -> None:
         self._start(T, {"b.py": CLEAN})
@@ -72,7 +73,7 @@ class StopDirtyTests(GitRepoCase):
         with mock.patch("topdown.shell.skeleton_cache._read_bytes", return_value=None):
             code, out, _err = self._stop()
         self.assertEqual(code, 0)
-        self.assertIn("cross-file duplicate check incomplete", json.loads(out)["systemMessage"])
+        self.assertIn(stop_judge.DUPLICATES_INCOMPLETE, json.loads(out)["systemMessage"])
 
     def test_corrupt_cache_never_fails_stop(self) -> None:
         self._start(T, {"a.py": CLEAN})
@@ -97,7 +98,7 @@ class StopDirtyTests(GitRepoCase):
         with mock.patch("topdown.shell.stop_judge.STOP_TOTAL_BUDGET_S", 0.0):
             code, _out, err = self._stop()
         self.assertEqual(code, 2)  # a first stop never passes with files unchecked
-        self.assertIn("stop check incomplete: 2 file(s) not checked yet", err)
+        self.assertIn(stop_judge.UNCHECKED_BLOCK.format(count=2), err)
         self.assertIn("topdown check a.py b.py", err)
 
     def test_total_budget_keeps_blocks_found_so_far(self) -> None:
@@ -123,4 +124,4 @@ class StopDirtyTests(GitRepoCase):
         with mock.patch.object(Path, "read_text", vanish):
             code, out, _err = self._stop()
         self.assertEqual(code, 0)
-        self.assertIn("cross-file duplicate check incomplete", json.loads(out)["systemMessage"])
+        self.assertIn(stop_judge.DUPLICATES_INCOMPLETE, json.loads(out)["systemMessage"])

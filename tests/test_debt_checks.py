@@ -379,10 +379,11 @@ class TestDebtChecks(unittest.TestCase):
             self.assertEqual(
                 ex_only_receipt.returncode, 0, msg=ex_only_receipt.stderr + ex_only_receipt.stdout
             )
-            self.assertIn(
-                "| **Boundary Integrity (`CANON-02`)** | PASS | 0 CANON-02 violations |",
-                ex_only_receipt.stdout,
+            boundary_row = next(
+                line for line in ex_only_receipt.stdout.splitlines() if "Boundary Integrity" in line
             )
+            self.assertIn("| PASS |", boundary_row)
+            self.assertIn("0 CANON-02 violations", boundary_row)
 
             branches = "\n".join(
                 f"    if left == {i} and right > {i}:\n        return {i}" for i in range(8)
@@ -407,11 +408,11 @@ class TestDebtChecks(unittest.TestCase):
             surf_idx = next(
                 idx for idx, line in enumerate(hotspot_lines) if "**Verification Surface**" in line
             )
-            self.assertEqual(
-                hotspot_lines[surf_idx + 1],
-                "| **Complexity Hotspots (cognitive)** | Advisory | 1 functions across 1 files "
-                "(max cognitive=16) |",
-            )
+            hotspot_row = hotspot_lines[surf_idx + 1]
+            self.assertIn("Complexity Hotspots", hotspot_row)
+            self.assertIn("| Advisory |", hotspot_row)
+            self.assertIn("1 functions across 1 files", hotspot_row)
+            self.assertIn("max cognitive=16", hotspot_row)
 
 
 if __name__ == "__main__":

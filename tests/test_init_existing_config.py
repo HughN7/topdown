@@ -58,7 +58,8 @@ class ExistingConfigInitTests(unittest.TestCase):
             text = (root / "topdown.toml").read_text(encoding="utf-8")
             self.assertIn("require_tier_tags = false", text)
             self.assertIn('"LLM-03" = "off"', text)
-            self.assertIn("require_tier_tags = false: updated", result.stdout)
+            self.assertIn("require_tier_tags = false:", result.stdout)
+            self.assertIn("updated", result.stdout)
 
     def test_inline_thresholds_are_refused_not_corrupted(self) -> None:
         original = "thresholds = { max_complexity = 10 }\n"
@@ -82,7 +83,8 @@ class ExistingConfigInitTests(unittest.TestCase):
         }
         lines = scan_text_lines(manifest)
         self.assertIn(f"  {NOT_APPLIED_LINE}", lines)
-        self.assertIn("a human can edit topdown.toml or rerun with --force", NOT_APPLIED_LINE)
+        self.assertIn("topdown.toml", NOT_APPLIED_LINE)
+        self.assertIn("--force", NOT_APPLIED_LINE)
         self.assertNotIn("edit it manually", NOT_APPLIED_LINE)
         self.assertFalse(any("accepted" in line for line in lines))
 

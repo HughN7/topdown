@@ -15,9 +15,16 @@ from pathlib import Path
 
 from tests.unit._oracle import ROOT_DIR
 from topdown.shell.doctor import check_pre_tool_hook
-from topdown.shell.harness_hooks import merge_claude_settings, validate_parsed_json_shape
+from topdown.shell.harness_hooks import (
+    PRE_TOOL_EDIT_MATCHER,
+    merge_claude_settings,
+    validate_parsed_json_shape,
+)
 from topdown.shell.pre_tool_guard import (
+    APPROVE_TAIL,
     GUARDED_ACTIONS,
+    PUSH_REASON,
+    SETTINGS_REASON,
     _segment_words,
     guarded_action,
     run_pre_tool,
@@ -166,14 +173,10 @@ class TestRunPreTool(_Repos):
             decision = json.loads(out)["hookSpecificOutput"]
             self.assertEqual(decision["hookEventName"], "PreToolUse")
             self.assertEqual(decision["permissionDecision"], "ask")
-            self.assertIn("only approve if you reviewed it", decision["permissionDecisionReason"])
+            self.assertIn(APPROVE_TAIL, decision["permissionDecisionReason"])
         _code, out = self.bash("git push", self.governed)
         reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
-        self.assertEqual(
-            reason,
-            "Pushing makes this code the reviewed base Topdown compares against; "
-            "only approve if you reviewed it.",
-        )
+        self.assertEqual(reason, PUSH_REASON)
 
     def test_a_governed_repo_asks_and_an_ungoverned_one_stays_quiet(self) -> None:
         self.assertEqual(self.bash("topdown check .", self.governed), (0, ""))
@@ -240,7 +243,7 @@ class TestSettingsEdits(_Repos):
                 with self.subTest(path=path, tool=tool):
                     out = self.edit(path, tool)[1]
                     reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
-                    self.assertIn("changes the hooks that check the agent's work", reason)
+                    self.assertIn(SETTINGS_REASON, reason)
 
     def test_notebook_path_and_other_files_are_checked(self) -> None:
         notebook = {"cwd": ".", "tool_input": {"notebook_path": "/p/.claude/settings.json"}}
@@ -267,7 +270,7 @@ class TestInstall(unittest.TestCase):
         old = {"matcher": "Bash", "hooks": [{"type": "command", "command": guard["command"]}]}
         upgraded = merge_claude_settings({"hooks": {"PreToolUse": [old]}}, uninstall=False)
         matchers = [entry["matcher"] for entry in upgraded["hooks"]["PreToolUse"]]  # type: ignore[index]
-        self.assertEqual(matchers, ["Bash|PowerShell", "Edit|Write|MultiEdit|NotebookEdit"])
+        self.assertEqual(matchers, ["Bash|PowerShell", PRE_TOOL_EDIT_MATCHER])
 
     def test_uninstall_removes_only_topdown(self) -> None:
         other = {"matcher": "Bash", "hooks": [{"type": "command", "command": "lint-bash"}]}

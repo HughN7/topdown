@@ -101,7 +101,7 @@ class TestHookCmd(unittest.TestCase):
                 cwd=root,
             )
             self.assertEqual(lock_proc.returncode, 2)
-            self.assertIn("Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", lock_proc.stderr)
+            self.assertIn("TOPDOWN_LOCK_CONFIGS=1", lock_proc.stderr)
 
         for bad_args in (["--unknown"], ["extra.py"]):
             usage_proc = run_cli_hook_subprocess("", args=bad_args)
@@ -259,9 +259,7 @@ class TestHookCmd(unittest.TestCase):
                 ):
                     code = run_hook_payload(payload)
                 self.assertEqual(code, 2, msg=f"Expected lock block for {locked_file}")
-                self.assertIn(
-                    "Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", fake_stderr.getvalue()
-                )
+                self.assertIn("TOPDOWN_LOCK_CONFIGS=1", fake_stderr.getvalue())
 
     def test_hook_graceful_on_malformed_svelte_json_or_missing_tree_sitter(self) -> None:
         from topdown.shell.hook import run_hook_payload

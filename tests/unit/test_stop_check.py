@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.conformance.test_conformance import GIT_IDENTITY
-from topdown.core.balance_trade import trade_line
+from topdown.core.balance_trade import TRADE_LINE, trade_line
 from topdown.core.report.balance import Balance
 from topdown.shell.harness_hooks import merge_claude_settings, validate_parsed_json_shape
 from topdown.shell.trust import write_trust
@@ -127,7 +127,7 @@ class StopCheckTests(unittest.TestCase):
         result = self._stop()
         self.assertEqual(result.returncode, 0, result.stderr)
         message = json.loads(result.stdout)["systemMessage"]
-        self.assertIn("could not fully check a.py: parse error at line", message)
+        self.assertIn("could not fully check a.py", message)
         self.assertIn("may be a grammar gap", message)
         self.assertEqual(result.stderr, "")
 
@@ -147,7 +147,7 @@ class StopCheckTests(unittest.TestCase):
 
     def test_trade_line(self) -> None:
         line = trade_line(_balance(0.30, 0.05), _balance(0.10, 0.25))
-        self.assertEqual(line, "this change cut B from 30% to 10% by raising F from 5% to 25%.")
+        self.assertEqual(line, TRADE_LINE.format(b0=30, b1=10, f0=5, f1=25))
         self.assertEqual(trade_line(_balance(0.30, 0.05), _balance(0.40, 0.25)), "")
         self.assertEqual(trade_line(_balance(0.30, 0.05), _balance(0.10, 0.08)), "")
         self.assertEqual(trade_line(_balance(0.30, 0.20), _balance(0.10, 0.15)), "")

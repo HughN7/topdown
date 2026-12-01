@@ -144,7 +144,7 @@ class TestAssetsAndRules(unittest.TestCase):
             self.assertTrue(bad_proc.stderr.strip(), msg=f"Expected stderr for {bad_args!r}")
 
     def test_rules_table_cli(self) -> None:
-        from topdown.core.rule_table import RULE_TABLE
+        from topdown.core.rule_table import RULE_TABLE, format_rule_line
 
         def run_rules(*args: str) -> subprocess.CompletedProcess[str]:
             return subprocess.run(
@@ -157,9 +157,10 @@ class TestAssetsAndRules(unittest.TestCase):
 
         table_proc = run_rules("--table")
         self.assertEqual(table_proc.returncode, 0, msg=table_proc.stderr + table_proc.stdout)
-        self.assertIn("CANON-01/fn-lines  block  [checked]", table_proc.stdout)
-        self.assertIn("CANON-04  off  [taught]", table_proc.stdout)
-        self.assertIn("LLM-01  off  [partial: trampoline and single-use-tiny", table_proc.stdout)
+        rows_by_key = {row.key: row for row in RULE_TABLE}
+        self.assertIn(format_rule_line(rows_by_key["CANON-01/fn-lines"]), table_proc.stdout)
+        self.assertIn(format_rule_line(rows_by_key["CANON-04"]), table_proc.stdout)
+        self.assertIn(format_rule_line(rows_by_key["LLM-01"]), table_proc.stdout)
         self.assertEqual(len(table_proc.stdout.splitlines()), len(RULE_TABLE))
 
         json_proc = run_rules("--table", "--json")
