@@ -493,6 +493,14 @@ class TestOutlineMembers(unittest.TestCase):
         self.assertIn("  [member] [L0] Counter.bump (L4-L6, 3L) -> save", text)
         self.assertIn("  [member] [L1] Counter.save (L8-L8, 1L) <- bump", text)
 
+    def test_javascript_and_tsx_class_methods_listed(self) -> None:
+        js_text = render_outline_text(parse("class Store {\n  load() { return 1; }\n}\n", "s.js"))
+        tsx_text = render_outline_text(
+            parse("class Store {\n  load(): number { return 1; }\n}\n", "s.tsx")
+        )
+        self.assertIn("  [member] Store.load (L2-L2, 1L)", js_text)
+        self.assertIn("  [member] Store.load (L2-L2, 1L)", tsx_text)
+
     def test_module_level_closures_are_not_members(self) -> None:
         source = (
             "def outer() -> int:\n    def inner() -> int:\n        return 1\n    return inner()\n"
