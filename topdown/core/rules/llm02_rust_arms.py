@@ -26,9 +26,11 @@ RUST_MATCH_PATTERN = "match_pattern"
 RUST_TUPLE_PATTERN = "tuple_struct_pattern"
 RUST_WILDCARD_NODES = frozenset({"_", "remaining_field_pattern"})
 RUST_PUNCTUATION = frozenset({"(", ")", ","})
+RUST_OPTION_TYPE = "Option"
+RUST_FUNCTION_ITEM = "function_item"
 
 
-# [L0] Match arms `Err(_) => <default value>`
+# [L0] Match arms `Err(_) => <default value>`, except a `None` arm inside an `Option` function
 def rust_default_err_arms(block: ParsedBlock) -> list[TreeSitterNode]:
     arms: list[TreeSitterNode] = []
     for node in iter_nodes(block.root_node):
@@ -38,9 +40,37 @@ def rust_default_err_arms(block: ParsedBlock) -> list[TreeSitterNode]:
         value = node.child_by_field_name("value")
         if pattern is None or value is None:
             continue
-        if is_wildcard_err_pattern(block, pattern) and _is_default_value(block, value):
+        if not is_wildcard_err_pattern(block, pattern) or not _is_default_value(block, value):
+            continue
+        if not _is_option_absence(block, node, value):
             arms.append(node)
     return arms
+
+
+# [L2] Whether An `Err(_) => None` Arm Sits In A Function Declared To Return `Option<..>`: the None
+# is the function's own typed absence, so the caller must handle it and nothing is masked
+def _is_option_absence(block: ParsedBlock, arm: TreeSitterNode, value: TreeSitterNode) -> bool:
+    if value.type != "identifier" or text_of(block, value) != RUST_NONE_NAME:
+        return False
+    function = _enclosing_fn(arm)
+    return function is not None and _returns_option(block, function)
+
+
+# [L3] The Nearest Enclosing Rust `fn` Item Of A Node, Or None At Module Level
+def _enclosing_fn(node: TreeSitterNode) -> TreeSitterNode | None:
+    current = node.parent
+    while current is not None and current.type != RUST_FUNCTION_ITEM:
+        current = current.parent
+    return current
+
+
+# [L3] Whether A Function Declares An `Option` Return Type, Including `std::option::Option<..>`
+def _returns_option(block: ParsedBlock, function: TreeSitterNode) -> bool:
+    returned = function.child_by_field_name("return_type")
+    if returned is None:
+        return False
+    head = text_of(block, returned).split("<", 1)[0].strip()
+    return head == RUST_OPTION_TYPE or head.endswith("::" + RUST_OPTION_TYPE)
 
 
 # [L2] Whether An Arm Value Is a literal, `None`, `X::new()` / `X::default()`, or `vec![]`

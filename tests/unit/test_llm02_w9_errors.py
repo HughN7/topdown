@@ -110,5 +110,53 @@ class SwiftTaskTryOptionalTests(unittest.TestCase):
         self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [3])
 
 
+class RustErrNoneTests(unittest.TestCase):
+    # [L0] An `Err(_) => None` arm in a fn returning Option<..> is the typed absence signal
+    def test_err_none_in_option_fn_is_not_flagged(self) -> None:
+        source = (
+            "fn width(text: &str) -> Option<u32> {\n"
+            "    match text.parse::<u32>() {\n"
+            "        Ok(width) => Some(width),\n"
+            "        Err(_) => None,\n"
+            "    }\n}\n"
+        )
+        self.assertEqual(_lines(source, RUST_PATH, "default-fallback"), [])
+
+    # [L0] The qualified return type `std::option::Option<..>` is an Option too
+    def test_err_none_in_qualified_option_fn_is_not_flagged(self) -> None:
+        source = (
+            "fn width(text: &str) -> std::option::Option<u32> {\n"
+            "    match text.parse::<u32>() {\n"
+            "        Ok(width) => Some(width),\n"
+            "        Err(_) => None,\n"
+            "    }\n}\n"
+        )
+        self.assertEqual(_lines(source, RUST_PATH, "default-fallback"), [])
+
+    # [L0] An `Err(_) => None` arm in a fn returning Result<..> still hides the error: flagged
+    def test_err_none_in_result_fn_is_flagged(self) -> None:
+        source = (
+            "fn width(text: &str) -> Result<u32, String> {\n"
+            "    let value = match text.parse::<u32>() {\n"
+            "        Ok(width) => Some(width),\n"
+            "        Err(_) => None,\n"
+            "    };\n"
+            "    value.ok_or(String::new())\n}\n"
+        )
+        self.assertEqual(_lines(source, RUST_PATH, "default-fallback"), [4])
+
+    # [L0] A None arm in a fn returning a plain map (the environment fallback) is still flagged
+    def test_err_none_in_plain_return_fn_is_flagged(self) -> None:
+        source = (
+            "async fn environment(spawn: Spawn) -> HashMap<String, String> {\n"
+            "    let found = match spawn.run().await {\n"
+            "        Ok(task) => task,\n"
+            "        Err(_) => None,\n"
+            "    };\n"
+            "    found.unwrap_or_default()\n}\n"
+        )
+        self.assertEqual(_lines(source, RUST_PATH, "default-fallback"), [4])
+
+
 if __name__ == "__main__":
     unittest.main()
