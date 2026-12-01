@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Human audit
+- New `topdown audit [path] --since <commit> [--json]`: a human-run backstop. It re-checks every file changed since the commit from scratch, with no caches, and lists each risky move the agent made: waivers added or moved, config loosened, trust or ref moves, and more. It exits `0` when clean and `2` when there is something to review or something it could not read.
+- New `/topdown-audit` skill, human-only and for Claude Code only. A person runs it after an agent has worked for a while; it runs the command, then reads the diff for judgment calls Python cannot make. Agents cannot start it, and no other harness installs it.
+
 ### Wave 9 fixes
 
 - Svelte: a syntax error that sits only in the markup (for example a bare `&` in the template) no longer silences the `<script>` checks. Those rules keep running, the file reports `syntax error in svelte markup`, and the file counts as partial. An error inside `<script>` still fails the file.
@@ -10,6 +14,9 @@
 - `--outline` and `--xray` list class methods as `Owner.method` rows (Python, TypeScript, TSX and JavaScript; Swift and Rust member rows are owner-qualified). The JSON output gains a `members` array.
 - Overlapping scan paths (for example `topdown check sub sub/file.ts`) count each real file once. A file named on the command line always wins over a directory walk, whatever the argument order.
 - macOS: the per-run git lookup is keyed by the real directory, so the `/var/...` and `/private/var/...` spellings of one repo share one answer instead of costing two git calls.
+- A waiver moved onto other code is pending again. An approved waiver is tied to the symbol it was approved on, so moving it onto different code needs a new approval.
+- Swift `encode(to:)` on two Encodable types with the same body is no longer a duplicate leaf: the protocol fixes that shape. Private helpers and methods the protocol does not require still count.
+- A parameter and a return type that are both escape bags on one line report once, with the parameter, instead of twice.
 
 ## 0.8.0
 
