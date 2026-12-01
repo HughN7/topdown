@@ -1,0 +1,110 @@
+{
+  "suite": "canon05_swift_closures",
+  "cases": [
+    {
+      "id": "swift-tca-reduce-run-switch-for-quiet",
+      "description": "TCA: a Reduce { } closure with a switch, a .run { } effect and a for loop inside it does not reach nesting-max; Reduce and the implicit .run each restart the depth count.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/App/Feature.swift": "struct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    for item in state.items {\n                        await send(.loaded(item))\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "swift-tca-run-real-logic-still-blocks",
+      "description": "TCA: nested logic inside a .run { } effect still counts from the restart, so four nested ifs in the effect reach nesting-max (and the body's cognitive complexity is flagged too).",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/App/Feature.swift": "struct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    if state.enabled {\n                        for item in state.items {\n                            if item.ready {\n                                if item.fresh {\n                                    await send(.loaded(item))\n                                }\n                            }\n                        }\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "Sources/App/Feature.swift",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "nesting-max"
+            },
+            {
+              "path": "Sources/App/Feature.swift",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "complexity"
+            }
+          ],
+          "rules_exact": [
+            "CANON-05/complexity",
+            "CANON-05/nesting-max"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swift-toolbar-content-body-is-flat",
+      "description": "A `some ToolbarContent` body is a SwiftUI builder: its own if chain is flat, like a `some View` body.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/App/Tools.swift": "struct Tools: ToolbarContent {\n    let primary: Bool\n    let ready: Bool\n    var body: some ToolbarContent {\n        if primary {\n            if ready {\n                if primary {\n                    if ready {\n                        ToolbarItem(placement: .primaryAction) {\n                            Text(\"Save\")\n                        }\n                    }\n                }\n            }\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "swift-view-button-action-counts",
+      "description": "A SwiftUI view body: four nested ifs inside a Button action closure are not builder content, so they reach nesting-max.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/App/Row.swift": "struct Row: View {\n    let item: Item\n    var body: some View {\n        Button {\n            if item.a {\n                if item.b {\n                    if item.c {\n                        if item.d {\n                            save(item)\n                        }\n                    }\n                }\n            }\n        } label: {\n            Text(item.name)\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "Sources/App/Row.swift",
+              "line": 3,
+              "rule": "CANON-05",
+              "category": "nesting-max"
+            }
+          ],
+          "rules_exact": [
+            "CANON-05/nesting-max"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swift-view-foreach-if-stays-flat",
+      "description": "A SwiftUI view body: four nested ifs inside a ForEach content closure are builder content and stay flat.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/App/List.swift": "struct List: View {\n    let items: [Item]\n    var body: some View {\n        ForEach(items) { item in\n            if item.a {\n                if item.b {\n                    if item.c {\n                        if item.d {\n                            Text(item.name)\n                        }\n                    }\n                }\n            }\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [],
+          "rules_exact": []
+        }
+      ]
+    }
+  ]
+}

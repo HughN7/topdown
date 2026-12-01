@@ -258,6 +258,22 @@ description = "nesting-depth warns at the target itself, not above it"
 tests = ["tests/unit/test_nesting_band.py"]
 
 [[mutant]]
+id = "tca-implicit-run-restart-off"
+file = "topdown/core/roles/nesting.py"
+original = '''    return site.is_implicit_member'''
+replacement = '''    return False'''
+description = "TCA `return .run { }` no longer restarts the depth count"
+tests = ["tests/unit/test_swift_closure_scopes.py"]
+
+[[mutant]]
+id = "tca-reduce-restart-off"
+file = "topdown/core/lang_adapters.py"
+original = '''        "Reduce",'''
+replacement = '''        "Reduces",'''
+description = "TCA `Reduce { }` no longer restarts the depth count"
+tests = ["tests/unit/test_swift_closure_scopes.py"]
+
+[[mutant]]
 id = "accessor-limit-30-lines"
 file = "topdown/core/rules/member_exemptions.py"
 original = '''ACCESSOR_MAX_CODE_LINES = 3'''
