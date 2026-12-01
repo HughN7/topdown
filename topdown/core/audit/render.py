@@ -1,4 +1,4 @@
-"""Audit report rendering: text grouped Blocks / Moves / Not covered / Summary, and JSON (lane A3)."""
+"""Audit report rendering: text (Blocks, Moves, Not covered, Summary) and JSON (lane A3)."""
 
 from __future__ import annotations
 

@@ -16,7 +16,7 @@ class ResolvedSince(NamedTuple):
 
 
 class AuditFileSet(NamedTuple):
-    """Repo-relative paths: changed since, untracked, ignored, nested-repo files, and read errors."""
+    """Repo-relative paths: changed, untracked, ignored, nested-repo files, unreadable ones."""
 
     changed: tuple[str, ...]
     untracked: tuple[str, ...]

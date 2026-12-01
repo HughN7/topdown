@@ -35,7 +35,7 @@ def ref_moves(entries: Sequence[RefMove]) -> list[Move]:
 def trust_moves(
     before_text: str | None, after_text: str | None, ref_entries: Sequence[RefMove]
 ) -> list[Move]:
-    """Texts are `.topdown/trust.toml` at since and now; entries are `refs/topdown/trust/*` moves."""
+    """Texts: `.topdown/trust.toml` at since and now. Entries: trust-ref moves."""
     raise NotImplementedError
 
 
