@@ -7,6 +7,7 @@ import unittest
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.rules import canon01_layout
+from topdown.core.rules.canon01_order import ORDER_MESSAGES
 from topdown.core.rules.registry import evaluate_parsed_file
 
 DEFAULT = TopdownConfig()
@@ -165,7 +166,10 @@ class SameNameOverloadTests(unittest.TestCase):
         )
         messages = order_findings(source, "Box.swift")
         self.assertEqual(len(messages), 1)
-        self.assertIn("'scale' calls 'double' defined above it", messages[0])
+        self.assertEqual(
+            messages[0],
+            ORDER_MESSAGES["callers-first"].format(name="scale", callee="double", line=2),
+        )
 
 
 class ScriptEntryTests(unittest.TestCase):

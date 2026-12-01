@@ -9,7 +9,7 @@ from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.roles.members import COMPUTED_PROPERTY_NODES, PROPERTY_READ_LANGUAGES
 from topdown.core.rules import canon01_layout
-from topdown.core.rules.canon01_order import member_call_edges, order_domains
+from topdown.core.rules.canon01_order import ORDER_MESSAGES, member_call_edges, order_domains
 from topdown.core.rules.member_exemptions import property_read_keys
 from topdown.core.rules.registry import evaluate_parsed_file
 
@@ -190,10 +190,7 @@ class PropertyReadTests(unittest.TestCase):
     def test_swift_long_zero_arg_func_still_ordered(self) -> None:
         self.assertEqual(
             order_findings(LONG_BAG, "Bag.swift"),
-            [
-                "'label' calls 'compute' defined above it (line 2) "
-                "-> move 'compute' below 'label' for top-down order."
-            ],
+            [ORDER_MESSAGES["callers-first"].format(name="label", callee="compute", line=2)],
         )
 
     def test_swift_one_arg_short_func_still_ordered(self) -> None:

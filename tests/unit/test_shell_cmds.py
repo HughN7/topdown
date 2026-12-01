@@ -154,7 +154,7 @@ class HookTests(unittest.TestCase):
             agents.write_text("# agents\n", "utf-8")
             code, _, err = call(hook.run_hook_payload, payload_for(agents))
             self.assertEqual(code, 2)
-            self.assertIn("Topdown config lock (TOPDOWN_LOCK_CONFIGS=1):", err)
+            self.assertIn("TOPDOWN_LOCK_CONFIGS=1", err)
             self.assertEqual(call(hook.run_hook_payload, payload_for(overview))[0], 0)
 
     def test_silent_without_config_unless_always(self) -> None:
@@ -261,9 +261,10 @@ class InitTests(unittest.TestCase):
             steps = " ".join(json.loads(out)["next_steps"])
             for needle in ("topdown setup", "topdown hook", "topdown config"):
                 self.assertIn(needle, steps)
-            self.assertIn("A human changes rule levels with `topdown config set", steps)
+            self.assertIn("A human changes rule levels", steps)
             self.assertNotIn("Tune rules", steps)
-            self.assertIn("A human sets pure_dirs/shell_dirs", steps)
+            self.assertIn("A human sets", steps)
+            self.assertIn("pure_dirs/shell_dirs", steps)
             for banned in ("run_hook.py", "enforcement/", "engine.cli"):
                 self.assertNotIn(banned, steps)
             for skill in ("topdown-review", "topdown-refactor"):

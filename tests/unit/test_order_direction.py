@@ -14,6 +14,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.report.narrow import dict_rows
 from topdown.core.report.xray import xray_payload
 from topdown.core.rules import canon01_layout
+from topdown.core.rules.canon01_order import ORDER_MESSAGES
 from topdown.core.rules.registry import evaluate_parsed_file
 
 from ._oracle import outline_rows, parse, run_cli
@@ -101,19 +102,13 @@ class OrderDirectionTests(unittest.TestCase):
     def test_caller_first_flags_under_callees_first(self) -> None:
         self.assertEqual(
             order_findings(CALLER_FIRST, "src/order.py", CF),
-            [
-                "'caller' calls 'leaf' defined below it (line 5) -> move 'leaf' above 'caller' "
-                "for callees-first order."
-            ],
+            [ORDER_MESSAGES["callees-first"].format(name="caller", callee="leaf", line=5)],
         )
 
     def test_callers_first_message_unchanged(self) -> None:
         self.assertEqual(
             order_findings(HELPER_FIRST, "src/order.py", DF),
-            [
-                "'caller' calls 'leaf' defined above it (line 1) -> move 'leaf' below 'caller' "
-                "for top-down order."
-            ],
+            [ORDER_MESSAGES["callers-first"].format(name="caller", callee="leaf", line=1)],
         )
 
     def test_swift_members_flip(self) -> None:
@@ -132,10 +127,7 @@ class OrderDirectionTests(unittest.TestCase):
         )
         self.assertEqual(
             order_findings(source, "Cart.swift", CF),
-            [
-                "'total' calls 'sum' defined below it (line 6) -> move 'sum' above 'total' "
-                "for callees-first order."
-            ],
+            [ORDER_MESSAGES["callees-first"].format(name="total", callee="sum", line=6)],
         )
         self.assertEqual(order_findings(source, "Cart.swift", DF), [])
 
@@ -159,10 +151,7 @@ class OrderDirectionTests(unittest.TestCase):
         )
         self.assertEqual(
             order_findings(source, "Cart.swift", CF),
-            [
-                "'total' calls 'grow' defined below it (line 10) -> move 'grow' above 'total' "
-                "for callees-first order."
-            ],
+            [ORDER_MESSAGES["callees-first"].format(name="total", callee="grow", line=10)],
         )
 
     def test_rust_impl_flip(self) -> None:
@@ -189,10 +178,7 @@ class OrderDirectionTests(unittest.TestCase):
         )
         self.assertEqual(
             order_findings(caller_first, "src/a.c", CF),
-            [
-                "'caller' calls 'leaf' defined below it (line 3) -> move 'leaf' above 'caller' "
-                "for callees-first order."
-            ],
+            [ORDER_MESSAGES["callees-first"].format(name="caller", callee="leaf", line=3)],
         )
         helper_first = (
             "static int leaf(void) { return 1; }\n\nint caller(void) { return leaf(); }\n"

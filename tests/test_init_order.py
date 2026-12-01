@@ -96,15 +96,14 @@ class InitOrderTests(unittest.TestCase):
             manifest = build_init_manifest(scan, "created", StarterSettings())
             order = {"proposed": "callees-first", "callee_above": 10, "callee_below": 0}
             manifest["order"] = {**order, "written": "callees-first"}
-            self.assertIn(
-                "Order direction: proposed callees-first (10 of 10 call edges have the callee "
-                'above its caller); topdown.toml: order = "callees-first"',
-                format_init_text(manifest),
-            )
+            written_text = format_init_text(manifest)
+            self.assertIn("proposed callees-first", written_text)
+            self.assertIn("10 of 10 call edges", written_text)
+            self.assertIn('order = "callees-first"', written_text)
             manifest["order"] = {**order, "written": None}
-            self.assertIn(
-                "its caller); topdown.toml exists, order not changed", format_init_text(manifest)
-            )
+            kept_text = format_init_text(manifest)
+            self.assertIn("topdown.toml exists", kept_text)
+            self.assertNotIn('order = "callees-first"', kept_text)
 
     def test_workspace_hint_mentions_order(self) -> None:
         lines = workspace_text_lines({"workspace_packages": ["pkg"]})
@@ -120,11 +119,8 @@ class InitOrderTests(unittest.TestCase):
                 "topdown.shell.init_propose.ask_select", return_value="callees-first"
             ) as asked:
                 self.assertEqual(ask_order(scan), "callees-first")
-            asked.assert_called_once_with(
-                "Order direction for CANON-01/order (existing code suggests callees-first):",
-                ORDER_CHOICES,
-                default="callees-first",
-            )
+            asked.assert_called_once_with(mock.ANY, ORDER_CHOICES, default="callees-first")
+            self.assertIn("CANON-01/order", asked.call_args.args[0])
             with mock.patch("topdown.shell.init_propose.ask_select", return_value=None):
                 self.assertIsNone(ask_order(scan))
 

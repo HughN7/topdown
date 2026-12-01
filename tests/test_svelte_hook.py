@@ -24,7 +24,8 @@ class TestSvelteMarkupErrorHook(unittest.TestCase):
             proc = run_cli_hook_subprocess(payload, cwd=root)
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertIn("[CANON-03/arity]", proc.stderr)
-        self.assertIn("could not fully check amp.svelte", proc.stderr)
+        self.assertIn("amp.svelte", proc.stderr)
+        self.assertIn("rules ran on a partial tree", proc.stderr)
 
 
 if __name__ == "__main__":

@@ -56,12 +56,10 @@ class StopBudgetTests(GitRepoCase):
         with mock.patch(BUDGET, 0.0):
             code, _out, err = self._stop()
         self.assertEqual(code, 2)
-        self.assertIn(
-            "Topdown: stop check incomplete: 4 file(s) not checked yet; "
-            "they are checked first on the next stop.",
-            err,
-        )
-        self.assertIn("topdown check a.py b.py c.py z.py", err)
+        self.assertIn(stop_judge.UNCHECKED_BLOCK.format(count=4), err)
+        self.assertIn("topdown check", err)
+        for name in ("a.py", "b.py", "c.py", "z.py"):
+            self.assertIn(name, err)
         self.assertNotIn("--changed", err)
 
     def test_unchecked_block_finding_is_reported_on_the_next_stop(self) -> None:
@@ -73,7 +71,7 @@ class StopBudgetTests(GitRepoCase):
         code, _out, err = self._stop()
         self.assertEqual(code, 2)
         self.assertIn("nested-ternary", err)
-        self.assertNotIn("incomplete", err)
+        self.assertNotIn(stop_judge.UNCHECKED_BLOCK.split("{", 1)[0], err)
 
     def test_loop_guard_passes_with_a_notice_naming_how_many_remain(self) -> None:
         self._commit_new_files()
@@ -82,7 +80,9 @@ class StopBudgetTests(GitRepoCase):
         self.assertEqual(code, 0)
         message = json.loads(out)["systemMessage"]
         self.assertIn("4 file(s) not checked", message)
-        self.assertIn("run `topdown check a.py b.py c.py z.py`", message)
+        self.assertIn("topdown check", message)
+        for name in ("a.py", "b.py", "c.py", "z.py"):
+            self.assertIn(name, message)
 
     def test_leftovers_are_judged_first_on_the_next_stop(self) -> None:
         self._commit_new_files()
@@ -155,8 +155,7 @@ class StopBudgetTests(GitRepoCase):
         self.commit_all("many")
         _code, out, _err = self._stop()
         self.assertIn(
-            "Topdown: 51 files changed since the trust point; "
-            "a human should review and run topdown trust.",
+            stop_judge.REVIEW_NOTICE.format(count=51),
             json.loads(out)["systemMessage"],
         )
 
@@ -189,11 +188,7 @@ class StopBudgetTests(GitRepoCase):
         with mock.patch("topdown.shell.stop_judge.STOP_BUDGET_S", 0.0):
             code, _out, err = self._stop()
         self.assertEqual(code, 2)
-        self.assertIn(
-            "Topdown: stop check incomplete: the duplicate check did not finish; "
-            "it runs first on the next stop.",
-            err,
-        )
+        self.assertIn(stop_judge.DUPLICATES_BLOCK, err)
         self.assertTrue(stop_judge.load_unjudged(self.root).duplicates)
         code, _out, err = self._stop()
         self.assertEqual(code, 0)
@@ -237,4 +232,4 @@ class StopBudgetTests(GitRepoCase):
         self.write("a.py", CLEAN)
         self.commit_all("vendored")
         _code, out, _err = self._stop()
-        self.assertNotIn("a human should review", out)
+        self.assertNotIn(stop_judge.REVIEW_NOTICE.split("; ", 1)[1], out)

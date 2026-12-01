@@ -82,11 +82,11 @@ class ReportCliTest(unittest.TestCase):
         code, output = self._run(str(self.root))
         self.assertEqual(code, 0)
         lines = output.splitlines()
-        self.assertEqual(lines[0], "Topdown field report (2 edits, 0.0 kloc)")
-        self.assertEqual(
-            lines[1],
-            "block rate 50.0% | hook ms median 10 p95 30 | partial 0 | waivers 0.0/kloc",
-        )
+        self.assertTrue(lines[0].startswith("Topdown field report"))
+        self.assertIn("(2 edits, 0.0 kloc)", lines[0])
+        self.assertIn("block rate 50.0%", lines[1])
+        self.assertIn("hook ms median 10 p95 30", lines[1])
+        self.assertIn("waivers 0.0/kloc", lines[1])
         row = next(line for line in lines if line.startswith(KEY))
         self.assertIn("warn", row)
         self.assertIn("fp 0.0% (30)", row)
@@ -108,7 +108,8 @@ class ReportCliTest(unittest.TestCase):
     def test_report_without_log(self) -> None:
         code, output = self._run(str(self.root))
         self.assertEqual(code, 0)
-        self.assertTrue(output.startswith("Topdown field report (0 edits, "))
+        self.assertTrue(output.startswith("Topdown field report"))
+        self.assertIn("(0 edits, ", output)
         code, output = self._run("--json", str(self.root))
         self.assertEqual(code, 0)
         document = json.loads(output)

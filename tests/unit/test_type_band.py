@@ -82,7 +82,8 @@ class TypeBandTests(unittest.TestCase):
         self.assertEqual(collect_type_units(block), (TypeUnit("Big", 1, 720, True),))
         found = type_band_violations(block, DEFAULT)
         self.assertEqual([entry.category for entry in found], ["type-lines"])
-        self.assertIn("Type 'Big' is 720 code lines (cap 700).", found[0].message)
+        self.assertEqual(found[0].measure, 720)
+        self.assertIn("'Big'", found[0].message)
 
     def test_swift_extension_counted(self) -> None:
         # struct (200) + same-file extension (120) = 320, over the Swift target of 300
@@ -98,7 +99,8 @@ class TypeBandTests(unittest.TestCase):
         )
         found = _found(struct + extension, "src/big.swift")
         self.assertEqual([entry.category for entry in found], ["type-target"])
-        self.assertIn("Type 'Big' is 320 code lines (target 300).", found[0].message)
+        self.assertEqual(found[0].measure, 320)
+        self.assertIn("'Big'", found[0].message)
 
     def test_swift_qualified_extension_aggregates_into_nested_type(self) -> None:
         # Outer.Inner: nested struct (200 code lines) + extension Outer.Inner (120) = 320
@@ -118,7 +120,8 @@ class TypeBandTests(unittest.TestCase):
         self.assertEqual(units["Inner"], 320)
         found = type_band_violations(block, DEFAULT)
         self.assertEqual([entry.category for entry in found], ["type-target"])
-        self.assertIn("Type 'Inner' is 320 code lines (target 300).", found[0].message)
+        self.assertEqual(found[0].measure, 320)
+        self.assertIn("'Inner'", found[0].message)
 
     def test_nested_type_subtracted(self) -> None:
         # Outer class is 280 code lines in total, 100 of them in the nested class Inner

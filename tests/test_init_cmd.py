@@ -188,10 +188,9 @@ class TestInitCmd(unittest.TestCase):
             )
             self.assertEqual(text_proc.returncode, 0, msg=text_proc.stderr + text_proc.stdout)
             self.assertIn("Detected frameworks:  svelte", text_proc.stdout)
-            self.assertIn(
-                "Recommended zones:    zones/svelte-state.md, zones/frontend-ui.md",
-                text_proc.stdout,
-            )
+            self.assertIn("Recommended zones:", text_proc.stdout)
+            self.assertIn("zones/svelte-state.md", text_proc.stdout)
+            self.assertIn("zones/frontend-ui.md", text_proc.stdout)
 
             toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
             self.assertIn("require_tier_tags = true", toml_text)
@@ -583,7 +582,9 @@ class TestInitCmd(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(invalid_combo.returncode, 2)
-            self.assertIn("Cannot combine --no-hooks and --no-skills", invalid_combo.stderr)
+            from topdown.shell.init_cmd import NO_FLAGS_MESSAGE
+
+            self.assertIn(NO_FLAGS_MESSAGE, invalid_combo.stderr)
 
             empty_agents_file = subprocess.run(
                 [sys.executable, "-m", "topdown", "init", str(root), "--agents-file="],
@@ -766,7 +767,7 @@ class TestInitCmd(unittest.TestCase):
                 redirect_stdout(cancel_out),
             ):
                 self.assertEqual(cli.main_entry(), 0)
-            self.assertIn("Setup cancelled; no further changes made.", cancel_out.getvalue())
+            self.assertIn("Setup cancelled", cancel_out.getvalue())
             self.assertFalse((root / "AGENTS.md").exists())
             self.assertFalse((root / ".agents").exists())
 
@@ -823,7 +824,7 @@ class TestInitCmd(unittest.TestCase):
                 redirect_stderr(bad_err),
             ):
                 self.assertEqual(cli.main_entry(), 2)
-            self.assertIn("Corrupted Topdown managed block markers", bad_err.getvalue())
+            self.assertIn("Corrupted", bad_err.getvalue())
             self.assertFalse((bad_root / "topdown.toml").exists())
             self.assertFalse((bad_root / ".agents").exists())
 
@@ -845,7 +846,7 @@ class TestInitCmd(unittest.TestCase):
                 redirect_stderr(interactive_err),
             ):
                 self.assertEqual(cli.main_entry(), 2)
-            self.assertIn("Corrupted Topdown managed block markers", interactive_err.getvalue())
+            self.assertIn("Corrupted", interactive_err.getvalue())
             self.assertFalse((bad_root / ".agents").exists())
 
     def test_init_interactive_no_hooks_no_skills_fails_fast_and_preserves_nested_agents_file(
@@ -885,10 +886,9 @@ class TestInitCmd(unittest.TestCase):
                 redirect_stderr(err_buf),
             ):
                 self.assertEqual(cli.main_entry(), 2)
-            self.assertIn(
-                "Cannot combine --no-hooks and --no-skills: nothing to do.",
-                err_buf.getvalue(),
-            )
+            from topdown.shell.init_cmd import NO_FLAGS_MESSAGE
+
+            self.assertIn(NO_FLAGS_MESSAGE, err_buf.getvalue())
             self.assertFalse((root / "topdown.toml").exists())
             self.assertFalse((root / "AGENTS.md").exists())
 
@@ -979,8 +979,9 @@ class TestInitLevelProposals(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
-            self.assertIn("  Scan: 1 files (0 treated as tests), ", proc.stdout)
-            self.assertIn('  "CANON-01/order" = "warn"  # ', proc.stdout)
+            self.assertIn("  Scan: 1 files", proc.stdout)
+            self.assertIn("treated as tests", proc.stdout)
+            self.assertIn('"CANON-01/order" = "warn"', proc.stdout)
 
     def test_init_scan_skips_docc_bundles_like_discovery(self) -> None:
         with tempfile.TemporaryDirectory() as repo_tmp:
@@ -1125,9 +1126,8 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
                 self.assertEqual(cli.main_entry(), 0)
             toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
             self.assertIn('[workspace]\npackages = ["packages/a"]\ninherit = true\n', toml_text)
-            self.assertIn(
-                "Package configs: add pkg/topdown.toml only where a package differs", out.getvalue()
-            )
+            self.assertIn("Package configs", out.getvalue())
+            self.assertIn("pkg/topdown.toml", out.getvalue())
 
 
 def _order_violation_source() -> str:

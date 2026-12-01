@@ -9,7 +9,7 @@ import time
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
-from topdown.shell.stop_check import run_stop_check
+from topdown.shell.stop_check import LOOP_GUARD, run_stop_check
 from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
@@ -241,7 +241,7 @@ class StopSpeedTests(GitRepoCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stderr, "")
         message = json.loads(result.stdout)["systemMessage"]
-        self.assertTrue(message.startswith("Topdown: 1 block finding(s) remain"))
+        self.assertTrue(message.startswith(LOOP_GUARD.format(count=1)))
 
     def test_loop_guard_clean_is_silent(self) -> None:
         self._start()

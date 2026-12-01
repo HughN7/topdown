@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.hook import run_hook_payload
-from topdown.shell.stop_reach import blocked_paths
+from topdown.shell.stop_reach import SUBMODULE_LINE, blocked_paths
 from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
@@ -73,7 +73,7 @@ class StopReachTests(GitRepoCase):
         result = self.stop()
         self.assertEqual(result.returncode, 0)
         message = json.loads(result.stdout)["systemMessage"]
-        self.assertIn("submodule sub changed, not checked", message)
+        self.assertIn(SUBMODULE_LINE.format(path="sub"), message)
 
     def test_clean_session_adds_no_lines(self) -> None:
         self._start()

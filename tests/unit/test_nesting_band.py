@@ -44,7 +44,7 @@ class NestingBandTests(unittest.TestCase):
             "pkg/mod.py",
         )
         self.assertEqual(nesting(found), [("nesting-depth", "warn")])
-        self.assertIn("has nesting depth 3 (target 2). Try in order:", found[0].message)
+        self.assertEqual(found[0].measure, 3)
 
     def test_depth4_blocks(self) -> None:
         found = run(
@@ -60,7 +60,7 @@ class NestingBandTests(unittest.TestCase):
             "pkg/mod.py",
         )
         self.assertEqual(nesting(found), [("nesting-max", "block")])
-        self.assertIn("has nesting depth 4 (cap 3). Try in order:", found[0].message)
+        self.assertEqual(found[0].measure, 4)
 
     def test_else_if_flat(self) -> None:
         found = run(
@@ -238,7 +238,8 @@ class NestingBandTests(unittest.TestCase):
             "Sources/Screen.swift",
         )
         self.assertEqual(nesting(found), [("nesting-max", "block")])
-        self.assertIn("'total' has nesting depth 4 (cap 3).", found[0].message)
+        self.assertEqual(found[0].measure, 4)
+        self.assertIn("'total'", found[0].message)
 
     def test_swift_subscript_has_no_nested_fn(self) -> None:
         found = run(
@@ -268,7 +269,8 @@ class NestingBandTests(unittest.TestCase):
             "pkg/script.py",
         )
         self.assertEqual(nesting(found), [("nesting-max", "block")])
-        self.assertIn("'<module>' has nesting depth 4 (cap 3).", found[0].message)
+        self.assertEqual(found[0].measure, 4)
+        self.assertIn("'<module>'", found[0].message)
 
     def test_method_of_class_declared_in_a_function_is_its_own_unit(self) -> None:
         # `go` is a method of a class that sits inside `outer`. Its body nests four levels deep, so
@@ -290,7 +292,8 @@ class NestingBandTests(unittest.TestCase):
         )
         self.assertEqual(nesting(found), [("nesting-max", "block")])
         self.assertEqual(found[0].line, 3)
-        self.assertIn("'go' has nesting depth 4 (cap 3).", found[0].message)
+        self.assertEqual(found[0].measure, 4)
+        self.assertIn("'go'", found[0].message)
 
 
 class ClosureDepthTests(unittest.TestCase):

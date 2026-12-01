@@ -173,7 +173,10 @@ class TestBaselineRatchet(unittest.TestCase):
             )
             # Ruling C (Task 0.4): warn-only new finding exits 0; the ratchet still counts it
             self.assertEqual(fail_proc.returncode, 0, msg=fail_proc.stderr + fail_proc.stdout)
-            self.assertIn("| **Baseline Ratchet** | Active |", fail_proc.stdout)
+            ratchet_row = next(
+                line for line in fail_proc.stdout.splitlines() if "Baseline Ratchet" in line
+            )
+            self.assertIn("| Active |", ratchet_row)
             self.assertIn("1 new", fail_proc.stdout)
 
             # Malformed / missing baseline -> exit 2 BEFORE printing violations

@@ -152,10 +152,11 @@ class TriageCliTest(unittest.TestCase):
     def test_cli_writes_jsonl(self) -> None:
         code, output = self._run("--sample", "5", str(self.root))
         self.assertEqual(code, 0)
-        self.assertEqual(
-            output.strip(),
-            'Added 1 findings to .topdown/triage.jsonl; set "verdict" to tp, fp or meh.',
-        )
+        from topdown.shell.triage_cmd import LOG_DIR, TRIAGE_FILE
+
+        self.assertIn("Added 1 findings", output)
+        self.assertIn(f"{LOG_DIR}/{TRIAGE_FILE}", output)
+        self.assertIn('"verdict"', output)
         lines = self._lines()
         self.assertEqual(len(lines), 1)
         record = json.loads(lines[0])

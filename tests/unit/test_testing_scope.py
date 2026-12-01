@@ -83,7 +83,9 @@ class TestingScopeTests(unittest.TestCase):
 
     def test_paths_must_be_string_lists(self) -> None:
         _, err = load_config_from_toml('[paths]\ntest_globs = "x"\n', "")
-        self.assertEqual(err, "Invalid topdown.toml: test_globs must be a list of strings.")
+        self.assertIn("Invalid topdown.toml", err or "")
+        self.assertIn("test_globs", err or "")
+        self.assertIn("list of strings", err or "")
 
     def test_glob_double_star_spans_any_depth(self) -> None:
         self.assertTrue(glob_match("**/*_tests.rs", "editor_tests.rs"))

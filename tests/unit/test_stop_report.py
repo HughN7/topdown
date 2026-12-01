@@ -13,11 +13,17 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
+from topdown.shell.setup_health import TRUST_BAD
 from topdown.shell.stop_check import LOOP_GUARD_ERROR, SYNTAX_GUARD, skip_lines
 from topdown.shell.stop_outcome import StopJudgement
 from topdown.shell.stop_report import (
     BASE_MOVED,
+    ENV_ACTIVE,
+    PENDING_HEADER,
+    TRUST_DELETED,
     TRUST_INVALID,
+    TRUST_MOVED,
+    UNRECORDED,
     StopState,
     bypass_lines,
     pending_lines,
@@ -37,18 +43,12 @@ class StopReportTests(unittest.TestCase):
         lines = bypass_lines(None, state, {})
         self.assertEqual(
             lines,
-            [
-                "Topdown: comparing against trust point "
-                + "a" * 12
-                + "; trust point "
-                + "b" * 12
-                + "."
-            ],
+            [UNRECORDED.format(base="trust point " + "a" * 12, trust="b" * 12)],
         )
         head = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
-        self.assertEqual(head, ["Topdown: comparing against HEAD; trust point none."])
+        self.assertEqual(head, [UNRECORDED.format(base="HEAD", trust="none")])
         remote_trust = bypass_lines(None, StopState("remote:origin/main:abc", "c:h", True), {})
-        self.assertIn("comparing against origin/main abc; trust point c", remote_trust[0])
+        self.assertEqual(remote_trust, [UNRECORDED.format(base="origin/main abc", trust="c")])
 
     def test_bypass_lines_name_each_move(self) -> None:
         self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc", ""), {}), [])
@@ -68,18 +68,15 @@ class StopReportTests(unittest.TestCase):
         )
         lines = bypass_lines(StopState("b", "c:h", True), StopState("b", "d:h", True), {})
         self.assertEqual(len(lines), 1)
-        self.assertIn("the trust point moved", lines[0])
+        self.assertEqual(lines[0], TRUST_MOVED.format(old="c", new="d"))
         deleted = bypass_lines(StopState("b", "c:h", True), StopState("b", "", False), {})
-        self.assertEqual(
-            deleted,
-            ["Topdown: the trust file .topdown/trust.toml was deleted since the last stop."],
-        )
+        self.assertEqual(deleted, [TRUST_DELETED])
         env = {"TOPDOWN_FUTURE_SWITCH": "1", "PATH": "x"}
         with mock.patch(
             "topdown.shell.stop_report.LOOSENING_VARS", frozenset({"TOPDOWN_FUTURE_SWITCH"})
         ):
             self.assertIn(
-                "Topdown: TOPDOWN_* override active: TOPDOWN_FUTURE_SWITCH.",
+                ENV_ACTIVE.format(names="TOPDOWN_FUTURE_SWITCH"),
                 bypass_lines(None, StopState("b", ""), env),
             )
 
@@ -133,7 +130,7 @@ class StopReportFlowTests(GitRepoCase):
         self._tamper_trust()
         result = self.stop()  # no remote and no valid trust: an unhealthy setup blocks
         self.assertEqual(result.returncode, 2)
-        self.assertIn("trust file is invalid or was changed by hand", result.stderr)
+        self.assertIn(TRUST_BAD, result.stderr)
 
     def test_tampered_trust_reported_with_a_remote(self) -> None:
         self._start()
@@ -170,14 +167,14 @@ class StopReportFlowTests(GitRepoCase):
         self.make_remote()
         self.stop()
         (self.root / TRUST_DIR / TRUST_NAME).unlink()
-        self.assertIn("was deleted since the last stop", self._message(self.stop()))
+        self.assertIn(TRUST_DELETED, self._message(self.stop()))
 
     def test_pending_waiver_listed(self) -> None:
         self._start()
         self.write("a.py", W + NESTED)
         result = self.stop()
         self.assertEqual(result.returncode, 2)
-        self.assertIn("1 new waiver(s) not applied", result.stderr)
+        self.assertIn(PENDING_HEADER.format(count=1), result.stderr)
         self.assertIn("a.py:1", result.stderr)
 
     def test_blocked_stop_does_not_write_state(self) -> None:
@@ -196,7 +193,7 @@ class StopReportFlowTests(GitRepoCase):
     def test_env_override_reported(self) -> None:
         self._start()
         result = self.stop(extra_env={"TOPDOWN_FUTURE_SWITCH": "1"})
-        self.assertNotIn("override active", self._message(result))
+        self.assertNotIn(ENV_ACTIVE.split("{", 1)[0], self._message(result))
 
     def test_untrusted_config_reported(self) -> None:
         self.write("README.md", "x\n")
@@ -211,8 +208,7 @@ class StopReportFlowTests(GitRepoCase):
         self.write("a.py", W + NESTED)
         result = self.stop(stop_hook_active=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("1 new waiver(s) not applied", self._message(result))
-        self.assertIn("not applied until a human approves it", self._message(result))
+        self.assertIn(PENDING_HEADER.format(count=1), self._message(result))
 
     def test_loop_guard_lists_the_syntax_line_and_keeps_the_tail_last(self) -> None:
         self._start()

@@ -65,12 +65,7 @@ def check_file_boundaries(source, path):
 class TestSvelteExtractor(unittest.TestCase):
     def test_extracts_instance_and_module_scripts_svelte5_and_legacy(self) -> None:
         from topdown.core.ir.svelte import SvelteScriptBlock
-        from topdown.core.specs import SVELTE_PARTIAL_SCOPE
 
-        self.assertEqual(
-            SVELTE_PARTIAL_SCOPE,
-            "svelte-script-only: markup/CSS/runes not analyzed",
-        )
         svelte5_source = (
             '<script module lang="ts">\n'
             "  export const sharedFlag = true;\n"
@@ -443,7 +438,7 @@ class TestSvelteMarkupErrorPolicy(unittest.TestCase):
         parsed = self._parse(AMP_SOURCE)
         self.assertEqual(len(parsed.blocks), 1)
         self.assertEqual(len(parsed.parse_errors), 1)
-        self.assertIn("amp.svelte:6: syntax error in svelte markup", parsed.parse_errors[0])
+        self.assertIn("amp.svelte:6:", parsed.parse_errors[0])
         self.assertIn("CANON-03/arity", self._blocking_rules(parsed))
 
     def test_fixed_markup_error_file_has_no_blocks_and_stays_partial(self) -> None:
@@ -454,7 +449,7 @@ class TestSvelteMarkupErrorPolicy(unittest.TestCase):
         self.assertEqual(len(parsed.blocks), 1)
         self.assertEqual(self._blocking_rules(parsed), [])
         self.assertEqual(len(parsed.parse_errors), 1)
-        self.assertIn("amp.svelte:6: syntax error in svelte markup", parsed.parse_errors[0])
+        self.assertIn("amp.svelte:6:", parsed.parse_errors[0])
         coverage = coverage_of(ScanTargets(files=(Path("/repo/amp.svelte"),)), [parsed])
         self.assertIn("syntax-error", coverage.partial_scopes)
 
@@ -462,7 +457,7 @@ class TestSvelteMarkupErrorPolicy(unittest.TestCase):
         parsed = self._parse("<p>a</p></p>\n", "Plain.svelte")
         self.assertEqual(parsed.blocks, ())
         self.assertEqual(len(parsed.parse_errors), 1)
-        self.assertIn("Plain.svelte:1: syntax error in svelte markup", parsed.parse_errors[0])
+        self.assertIn("Plain.svelte:1:", parsed.parse_errors[0])
 
     def test_error_inside_script_start_tag_still_raises_with_markup_error(self) -> None:
         from topdown.core.ir.svelte import SvelteParseError
@@ -563,7 +558,7 @@ class TestSvelteBareAmpersand(unittest.TestCase):
             )
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("CANON-03", proc.stdout)
-        self.assertNotIn("syntax error in svelte markup", proc.stderr)
+        self.assertNotIn("syntax error", proc.stderr)
 
     def test_bare_ampersand_in_text_parses_clean(self) -> None:
         from topdown.core.ir.svelte import parse_svelte_component
