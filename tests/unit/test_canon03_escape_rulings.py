@@ -150,14 +150,26 @@ class SameLineSignatureTests(unittest.TestCase):
     def test_go_parameter_and_return_on_one_line_report_once(self) -> None:
         self.assertEqual(escape_lines(GO_BAG_PARAM_AND_RETURN, "src/bag.go"), [3])
 
-    def test_rust_two_dyn_any_parameters_on_one_line_report_once(self) -> None:
-        self.assertEqual(escape_lines(RUST_TWO_DYN_ANY_PARAMS, "src/pair.rs"), [2])
+    def test_rust_two_dyn_any_parameters_on_one_line_each_report(self) -> None:
+        # Two distinct erased parameters each keep their own finding (Wave 8 pins this).
+        self.assertEqual(escape_lines(RUST_TWO_DYN_ANY_PARAMS, "src/pair.rs"), [2, 2])
 
     def test_distinct_functions_on_one_line_each_report(self) -> None:
         self.assertEqual(escape_lines(SWIFT_TWO_FUNCTIONS_ONE_LINE, "src/fg.swift"), [1, 1])
 
     def test_same_shape_functions_on_separate_lines_each_report(self) -> None:
         self.assertEqual(escape_lines(PY_TWO_FUNCTIONS_TWO_LINES, "src/fg.py"), [4, 8])
+
+    def test_same_name_overloads_on_separate_lines_each_report(self) -> None:
+        source = (
+            "func load(payload: Any) -> Int {\n    return 1\n}\n"
+            "func load(bundle: Any) -> Int {\n    return 2\n}\n"
+        )
+        self.assertEqual(escape_lines(source, "src/load.swift"), [1, 4])
+
+    def test_same_name_overloads_on_one_line_each_report(self) -> None:
+        source = "func load(payload: Any) -> Int { 1 }; func load(bundle: Any) -> Int { 2 }\n"
+        self.assertEqual(escape_lines(source, "src/load.swift"), [1, 1])
 
 
 if __name__ == "__main__":

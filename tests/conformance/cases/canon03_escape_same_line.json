@@ -117,8 +117,8 @@
       ]
     },
     {
-      "id": "canon03-rust-two-dyn-any-params-same-line-once",
-      "description": "CANON-03/escape-bag (same line): two &dyn Any parameters of one Rust function on one line are one finding.",
+      "id": "canon03-rust-two-dyn-any-params-same-line-each-report",
+      "description": "CANON-03/escape-bag (same line): two &dyn Any parameters of one Rust function on one line each keep their own finding (only a return type that repeats a parameter line collapses).",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
         "src/pair.rs": "use std::any::Any;\npub fn pair(left: &dyn Any, right: &dyn Any) -> usize {\n    let _ = (left, right);\n    0\n}\n"
@@ -136,12 +136,18 @@
               "line": 2,
               "rule": "CANON-03",
               "category": "escape-bag"
+            },
+            {
+              "path": "src/pair.rs",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "escape-bag"
             }
           ],
           "rules_exact": [
             "CANON-03/escape-bag"
           ],
-          "violation_count": 1
+          "violation_count": 2
         }
       ]
     },
