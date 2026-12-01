@@ -17,6 +17,7 @@ HAS_TREE_SITTER = (
 
 from ._oracle import (  # noqa: E402
     BoundaryConfig,
+    analyze_source,
     load_boundary_config,
     outline_source,
     parse,
@@ -71,6 +72,14 @@ class TestUniversalEngine(unittest.TestCase):
             "    return formatScore(score);\n"
             "  };\n"
         )
+
+        order_viols = [
+            v
+            for v in analyze_source(arrows_out_of_order, "arrows.ts")
+            if v.rule == "CANON-01" and "defined above it" in v.message
+        ]
+        self.assertEqual(len(order_viols), 1)
+        self.assertEqual(order_viols[0].line, 8)
 
         outline = outline_source(arrows_out_of_order, "arrows.ts")
         self.assertEqual([row["name"] for row in outline], ["formatScore", "renderScore"])
@@ -324,6 +333,10 @@ class TestUniversalEngine(unittest.TestCase):
         )
         (block,) = parse(source, "app.py").blocks
         directives = block.directives
+        missing_reason = [
+            v.line for v in analyze_source(source, "app.py") if v.category == "missing-reason"
+        ]
+        self.assertEqual(missing_reason, [17])
         self.assertEqual(directives[1].rules, frozenset({"CANON-03/arity"}))
         self.assertFalse(directives[1].is_wildcard)
         self.assertEqual(directives[5].rules, frozenset({"CANON-03/bogus"}))
@@ -551,6 +564,420 @@ class TestUniversalEngine(unittest.TestCase):
             assert bad_err is not None
             self.assertIn("use_default_io_imports", bad_err)
             self.assertIn("bool", bad_err)
+
+    def test_default_tier_signpost_line_lists_and_messages(self) -> None:
+        py_missing = (
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents + 1)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return format_cents(amount_cents) * 2\n\n"
+            "def format_cents(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        py_viols = analyze_source(py_missing, "src/pipeline.py")
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in py_viols],
+            [(1, "CANON-01"), (4, "CANON-01"), (7, "CANON-01")],
+        )
+        self.assertIn("# [L0]", py_viols[0].message)
+        self.assertIn("[L0]", py_viols[0].message)
+        self.assertIn("# [L1]", py_viols[1].message)
+        self.assertIn("# [L2]", py_viols[2].message)
+        self.assertIn("[L2]..[L3]", py_viols[2].message)
+        self.assertIn("require_tier_tags = false in topdown.toml", py_viols[0].message)
+        ts_missing = (
+            "export function runJob(amount: number): number {\n"
+            "  return addFee(amount + 1);\n"
+            "}\n"
+            "export function addFee(amount: number): number {\n"
+            "  return amount + 10;\n"
+            "}\n"
+        )
+        ts_viols = analyze_source(ts_missing, "src/job.ts")
+        self.assertEqual(
+            [(viol.line, viol.rule) for viol in ts_viols], [(1, "CANON-01"), (4, "CANON-01")]
+        )
+        self.assertTrue(all("// [L" in viol.message for viol in ts_viols))
+        self.assertTrue(
+            all("require_tier_tags = false in topdown.toml" in viol.message for viol in ts_viols)
+        )
+        partial_adapter = (
+            "# [L0] Entrypoint\n"
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents + 1)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        adapter_viols = analyze_source(partial_adapter, "src/partial_adapter.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in adapter_viols], [(5, "CANON-01")])
+        self.assertIn("[L0]..[L3]", adapter_viols[0].message)
+        partial_chain = (
+            "# [L0] Entrypoint\n"
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents + 1)\n\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return format_cents(amount_cents) * 2\n\n"
+            "# [L3] Leaf\n"
+            "def format_cents(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        chain_viols = analyze_source(partial_chain, "src/partial_chain.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in chain_viols], [(5, "CANON-01")])
+        self.assertIn("# [L1]", chain_viols[0].message)
+        self.assertIn("[L1]..[L2]", chain_viols[0].message)
+        multi_tier_dup_tag = (
+            "# [L0] First\n"
+            "# [L1] Conflicting\n"
+            "def orchestrate(amount_cents: int) -> int:\n"
+            "    return apply_step(amount_cents + 1)\n\n"
+            "# [L3] Leaf\n"
+            "def apply_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n"
+        )
+        dup_viols = analyze_source(multi_tier_dup_tag, "src/multi_dup.py")
+        self.assertEqual([(viol.line, viol.rule) for viol in dup_viols], [(3, "CANON-01")])
+        self.assertIn("multiple tier tags", dup_viols[0].message)
+        self.assertNotIn("missing a tier signpost", dup_viols[0].message)
+        out_of_order = (
+            "def leaf_step(amount_cents: int) -> int:\n"
+            "    return amount_cents + 1\n\n"
+            "def caller_step(amount_cents: int) -> int:\n"
+            "    return leaf_step(amount_cents + 1)\n"
+        )
+        ooo_viols = analyze_source(out_of_order, "src/bad.py", require_tier_tags=False)
+        self.assertEqual(len(ooo_viols), 1)
+        self.assertIn("defined above it", ooo_viols[0].message)
+
+    def test_single_diagnostic_and_no_l4_chain_counts(self) -> None:
+        l1_calling_l0 = (
+            "// [L1] Pure workflow\n"
+            "export function workflow(count: number): number {\n"
+            "  return badLeaf(count);\n"
+            "}\n"
+            "// [L0] Invalid L0 below L1\n"
+            "function badLeaf(count: number): number {\n"
+            "  return count + 1;\n"
+            "}\n"
+        )
+        single_diag = [v for v in analyze_source(l1_calling_l0, "inv.ts") if v.rule == "CANON-01"]
+        self.assertEqual([v.line for v in single_diag], [6])
+        no_l4_chain = (
+            "// [L2] Start\n"
+            "pub fn mid_step(count: i64) -> i64 {\n"
+            "    sub_step(count)\n"
+            "}\n"
+            "// [L2] Mid\n"
+            "fn sub_step(count: i64) -> i64 {\n"
+            "    inner_leaf(count)\n"
+            "}\n"
+            "// [L2] End\n"
+            "fn inner_leaf(count: i64) -> i64 {\n"
+            "    count + 1\n"
+            "}\n"
+        )
+        no_l4_viols = [v for v in analyze_source(no_l4_chain, "nol4.rs") if v.rule == "CANON-01"]
+        self.assertTrue(no_l4_viols)
+        self.assertEqual([v.message for v in no_l4_viols if "L4" in v.message], [])
+        leaf_msgs = [v.message for v in no_l4_viols if v.line == 10]
+        self.assertEqual(len(leaf_msgs), 1)
+        self.assertIn("mid_step", leaf_msgs[0])
+        self.assertIn("[L2]", leaf_msgs[0])
+
+    def test_llm08_exact_counts_and_messages(self) -> None:
+        py_dups = (
+            "def normalize_alpha(raw_text: str, *, scale: int = 2) -> list[str]:\n"
+            '    """First doc."""\n'
+            "    cleaned = raw_text.strip()\n"
+            "    tokens = [part.lower() for part in cleaned.split(',') if part]\n"
+            "    try:\n"
+            "        ordered = sorted(tokens, key=lambda entry: (len(entry), entry))\n"
+            "    except ValueError as err:\n"
+            "        return [str(err)]\n"
+            "    return [f'{token}:{scale}' for token in ordered]\n\n"
+            "def normalize_beta(input_str: str, *, factor: int = 2) -> list[str]:\n"
+            '    """Different doc."""\n'
+            "    trimmed = input_str.strip()\n"
+            "    chunks = [chunk.lower() for chunk in trimmed.split(',') if chunk]\n"
+            "    try:\n"
+            "        ranked = sorted(chunks, key=lambda row: (len(row), row))\n"
+            "    except ValueError as exc:\n"
+            "        return [str(exc)]\n"
+            "    return [f'{word}:{factor}' for word in ranked]\n"
+        )
+        py_viols = [v for v in analyze_source(py_dups, "dups.py") if v.rule == "LLM-08"]
+        self.assertEqual([v.line for v in py_viols], [11])
+        self.assertEqual(
+            py_viols[0].message,
+            "Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); "
+            "reuse the existing helper instead of adding a duplicate.",
+        )
+        ts_dups = (
+            "export function normalizeAlpha(rawText: string, rows: string[]): string[] {\n"
+            "  const cleaned = rawText.trim();\n"
+            "  const parts = cleaned.split(',');\n"
+            "  const mapped = parts.map((entry) => entry.toLowerCase());\n"
+            "  const [firstItem] = rows;\n"
+            "  const combined = [...mapped, firstItem];\n"
+            "  return combined.filter((token) => token.length > 0);\n"
+            "}\n\n"
+            "export const normalizeBeta = (inputStr: string, items: string[]): string[] => {\n"
+            "  const trimmed = inputStr.trim();\n"
+            "  const chunks = trimmed.split(',');\n"
+            "  const lowered = chunks.map((row) => row.toLowerCase());\n"
+            "  const [headEntry] = items;\n"
+            "  const merged = [...lowered, headEntry];\n"
+            "  return merged.filter((word) => word.length > 0);\n"
+            "};\n"
+        )
+        ts_viols = [v for v in analyze_source(ts_dups, "dups.ts") if v.rule == "LLM-08"]
+        self.assertEqual([v.line for v in ts_viols], [10])
+        self.assertEqual(
+            ts_viols[0].message,
+            "Function 'normalizeBeta' duplicates leaf helper 'normalizeAlpha' (line 1); "
+            "reuse the existing helper instead of adding a duplicate.",
+        )
+        js_single_param_arrow_dups = (
+            "const singleAlpha = rawText => {\n"
+            "  const stepOne = rawText.trim();\n"
+            "  const stepTwo = stepOne.toLowerCase();\n"
+            "  const stepThree = stepTwo.replace('-', '_');\n"
+            "  const stepFour = stepThree.slice(1);\n"
+            "  const stepFive = stepFour.toUpperCase();\n"
+            "  return stepFive;\n"
+            "};\n\n"
+            "const singleBeta = inputVal => {\n"
+            "  const partOne = inputVal.trim();\n"
+            "  const partTwo = partOne.toLowerCase();\n"
+            "  const partThree = partTwo.replace('-', '_');\n"
+            "  const partFour = partThree.slice(1);\n"
+            "  const partFive = partFour.toUpperCase();\n"
+            "  return partFive;\n"
+            "};\n"
+        )
+        js_viols = [
+            v for v in analyze_source(js_single_param_arrow_dups, "arrow.js") if v.rule == "LLM-08"
+        ]
+        self.assertEqual(len(js_viols), 1)
+        untagged_two_tier = (
+            "# [L0] Entry\n"
+            "def run_two_tier(first_text: str, second_text: str) -> tuple[str, str]:\n"
+            "    return clean_alpha(first_text), clean_beta(second_text)\n\n"
+            "def clean_alpha(raw_text: str) -> str:\n"
+            "    step_one = raw_text.strip()\n"
+            "    step_two = step_one.lower()\n"
+            "    step_three = step_two.replace(' ', '_')\n"
+            "    step_four = step_three.removeprefix('pre_')\n"
+            "    step_five = step_four.removesuffix('_post')\n"
+            "    return step_five\n\n"
+            "def clean_beta(other_text: str) -> str:\n"
+            "    step_one = other_text.strip()\n"
+            "    step_two = step_one.lower()\n"
+            "    step_three = step_two.replace(' ', '_')\n"
+            "    step_four = step_three.removeprefix('pre_')\n"
+            "    step_five = step_four.removesuffix('_post')\n"
+            "    return step_five\n"
+        )
+        two_tier_viols = [
+            v for v in analyze_source(untagged_two_tier, "two_tier.py") if v.rule == "LLM-08"
+        ]
+        self.assertEqual(len(two_tier_viols), 1)
+
+    def test_deep_chain_count_and_module_size_counts(self) -> None:
+        deep_chain_ts = (
+            "export function f0(val: number): number { return f1(val); }\n"
+            "function f1(val: number): number { return f2(val); }\n"
+            "function f2(val: number): number { return f3(val); }\n"
+            "function f3(val: number): number { return f4(val); }\n"
+            "function f4(val: number): number { return val + 1; }\n"
+        )
+        deep_viols = [
+            v
+            for v in analyze_source(deep_chain_ts, "deep_chain.ts")
+            if v.rule == "CANON-01" and "missing a tier signpost" in v.message
+        ]
+        self.assertEqual(len(deep_viols), 5, msg=str(deep_viols))
+        for viol in deep_viols:
+            self.assertIn("valid: none", viol.message)
+            self.assertIn("flatten", viol.message.lower())
+            self.assertIn("depth", viol.message.lower())
+            self.assertNotIn("[L0]", viol.message)
+        monolith = "\n".join(
+            f"def fn_{idx}(value: int) -> int:\n"
+            + "".join(f"    step_{step} = value + {step}\n" for step in range(28))
+            + "    return value\n"
+            for idx in range(16)
+        )
+
+        def file_target_hits(source, path):
+            return [v for v in analyze_source(source, path) if v.rule == "CANON-01" and v.line == 1]
+
+        self.assertEqual(len(file_target_hits(monolith, "src/big.py")), 1)
+        self.assertEqual(len(file_target_hits(monolith, "tests/test_big.py")), 0)
+        waived = '# topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
+        self.assertEqual(len(file_target_hits(waived, "src/big.py")), 0)
+        packed = (
+            "def cramped(flag_a: bool, flag_b: bool) -> int:\n"
+            "    first = 1; second = 2\n"
+            "    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n"
+            "    return first + second + pair[0]\n"
+        )
+        packed_hits = [v for v in analyze_source(packed, "src/packed.py") if v.rule == "LLM-05"]
+        self.assertEqual(len(packed_hits), 1, msg=str(packed_hits))
+        go_packed = (
+            "package sample\n\nfunc packed() int {\n    a := 1; b := 2\n    return a + b\n}\n"
+        )
+        go_hits = [v for v in analyze_source(go_packed, "src/packed.go") if v.rule == "LLM-05"]
+        self.assertEqual(len(go_hits), 1)
+
+    def test_category_routing_kept_list_is_exact(self) -> None:
+        wide = "-> tuple[int, int, int, int]:\n    return (1, 2, 3, 4)\n"
+        routed = (
+            '# topdown-ignore(CANON-03/tuple-width, reason="category scoped for tests")\n'
+            f"def waived_tuple() {wide}"
+            '# topdown-ignore(CANON-03/arity, reason="wrong category for tests")\n'
+            f"def wrong_category() {wide}"
+            '# topdown-ignore(CANON-03/bogus, reason="unknown category for tests")\n'
+            f"def bogus_category() {wide}"
+            '# topdown-ignore(CANON-03, reason="rule level for tests")\n'
+            f"def rule_level() {wide}"
+            '# topdown-ignore(reason="wildcard for tests")\n'
+            f"def wildcard() {wide}"
+            "# topdown-ignore(CANON-03/tuple-width)\n"
+            f"def no_reason() {wide}"
+        )
+        kept = [
+            (v.line, v.rule, v.category)
+            for v in analyze_source(routed, "routed.py", require_tier_tags=False)
+        ]
+        # Only the wrong-category (also stale), unknown-category, and reason-less waivers fail to
+        # suppress; the wildcard and rule-level waivers cover every category.
+        self.assertEqual(
+            kept,
+            [
+                (4, "CANON-08", "stale-waiver"),
+                (5, "CANON-03", "tuple-width"),
+                (8, "CANON-03", "tuple-width"),
+                (16, "CANON-08", "missing-reason"),
+                (17, "CANON-03", "tuple-width"),
+            ],
+        )
+
+    def test_canon03_type_category_lists_are_exact(self) -> None:
+        py_types = (
+            "def "
+            "build_matrix(matrix: "
+            "dict[str, dict[str, list[set[int]]]]) -> tuple[str, int, bool, float]:\n"
+            "    return ('ok', len(matrix), True, 1.0)\n\n"
+            '# topdown-ignore(CANON-03/tuple-width, reason="wire tuple for tests")\n'
+            "def keep_deep(matrix: dict[str, dict[str, list[set[int]]]]) "
+            "-> tuple[int, int, int, int]:\n"
+            "    return (len(matrix), 2, 3, 4)\n"
+        )
+        py_viols = [v for v in analyze_source(py_types, "types_cat.py") if v.rule == "CANON-03"]
+        self.assertEqual(
+            [(v.line, v.category, v.confidence) for v in py_viols],
+            [
+                (1, "generic-depth", "structural"),
+                (1, "tuple-width", "structural"),
+                (5, "generic-depth", "structural"),
+            ],
+        )
+        ts_types = (
+            "export function badFn(matrix: "
+            "Record<string, Map<string, Array<Set<number>>>>): [number, number, number, number] {\n"
+            "  return [1, 2, 3, 4];\n"
+            "}\n"
+        )
+        ts_viols = [v for v in analyze_source(ts_types, "types_cat.ts") if v.rule == "CANON-03"]
+        self.assertEqual(
+            [(v.line, v.category, v.confidence) for v in ts_viols],
+            [(1, "generic-depth", "structural"), (1, "tuple-width", "structural")],
+        )
+
+    def test_canon03_nested_generic_types_and_wide_tuples_across_languages(self) -> None:
+
+        samples = [
+            (
+                "types.py",
+                "from typing import Optional\n\n"
+                "DeepAlias = dict[tuple[tuple[str, int], tuple[str, int]], int]\n\n"
+                "def bad_fn(\n"
+                "    matrix: dict[str, dict[str, list[set[int]]]],\n"
+                ") -> tuple[int, int, int, int]:\n"
+                "    local_wide: tuple[str, int, bool, float] = ('a', 1, True, 2.0)\n"
+                "    return (1, 2, 3, 4)\n\n"
+                '# topdown-ignore(CANON-03, reason="wire format for tests")\n'
+                "def waived_fn() -> tuple[int, int, int, int]:\n"
+                "    return (1, 2, 3, 4)\n\n"
+                "def clean_fn(items: Optional[dict[str, list[int]]]) -> list[tuple[str, int]]:\n"
+                "    return []\n",
+                3,
+            ),
+            (
+                "types.ts",
+                "type DeepAlias = Record<string, Map<string, Array<number>>>;\n\n"
+                "export "
+                "function "
+                "badFn(matrix: "
+                "Record<string, "
+                "Map<string, Array<Set<number>>>>): [number, number, number, number] {\n"
+                "  return [1, 2, 3, 4];\n"
+                "}\n\n"
+                "export "
+                "async "
+                "function "
+                "cleanFn(items: "
+                "Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n"
+                "  type LocalRow = [number, number, number, number];\n"
+                "  const castVal = items as [number, number, number, number];\n"
+                "  return items;\n"
+                "}\n",
+                2,
+            ),
+            (
+                "types.rs",
+                "type WideAlias = (i32, i32, i32, i32);\n\n"
+                "pub fn bad_fn(matrix: HashMap<String, Vec<Vec<Vec<i32>>>>) "
+                "-> (i32, i32, i32, i32) {\n"
+                "    (1, 2, 3, 4)\n"
+                "}\n\n"
+                "pub fn clean_fn(items: Result<Option<Vec<i32>>, String>) -> Option<Vec<i32>> {\n"
+                "    None\n"
+                "}\n",
+                2,
+            ),
+            (
+                "types.swift",
+                "typealias WideAlias = (Int, Int, Int, Int)\n\n"
+                "func "
+                "badFn(matrix: Dictionary<String, Array<Array<Array<Int>>>>) "
+                "-> (Int, Int, Int, Int) {\n"
+                "    return (1, 2, 3, 4)\n"
+                "}\n\n"
+                "func cleanFn(items: [String: [Int]]?) -> Dictionary<String, Array<()>> {\n"
+                "    typealias LocalRow = (Int, Int, Int, Int)\n"
+                "    let built = Dictionary<String, Array<Array<Int>>>()\n"
+                "    return [:]\n"
+                "}\n",
+                2,
+            ),
+            (
+                "types.go",
+                "package sample\n\n"
+                "type DeepAlias = map[string]map[string][]int\n\n"
+                "func badFn(matrix map[string]map[string][][]int) [][][][]int {\n"
+                "    return nil\n"
+                "}\n\n"
+                "func cleanFn(items map[string][]int) []int {\n"
+                "    _ = [2][2][2]int{}\n"
+                "    return nil\n"
+                "}\n",
+                2,
+            ),
+        ]
+        for filename, code, expected_count in samples:
+            canon03 = [v for v in analyze_source(code, filename) if v.rule == "CANON-03"]
+            self.assertEqual(len(canon03), expected_count, msg=f"{filename}: {canon03}")
 
 
 if __name__ == "__main__":
