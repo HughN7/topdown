@@ -92,11 +92,6 @@ class BatchedBlobReadProperties(unittest.TestCase):
             if name not in stored:
                 self.assertIsNone(cached, name)
 
-    # Found by this property (report: Wave 9 L4, finding 1): a missing path that contains
-    # whitespace makes `_parse_batch` see a 4-field "missing" reply and abort the whole batch,
-    # so present paths are silently not prefetched (a speed loss only; reads fall back to git).
-    # Minimal example: stored={"a": b""}, missing=["b c"].
-    @unittest.expectedFailure
     @SMALL_RUN
     @example({"a": b""}, ["b c"])
     @given(STORED, MISSING)
