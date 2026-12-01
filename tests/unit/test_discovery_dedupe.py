@@ -92,7 +92,18 @@ class OverlappingDiscoveryTests(unittest.TestCase):
             self.assertEqual(len(dot.files), 1)
             self.assertEqual(len(dotdot.files), 1)
 
-    def test_first_seen_path_object_is_kept(self) -> None:
+    def test_first_walked_spelling_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ctor = _make_sub(root)
+            linked_dir = root / "linked_dir"
+            _symlink_or_skip(linked_dir, root / "sub")
+            real_first, _ = collect_supported_files([str(root / "sub"), str(linked_dir)])
+            alias_first, _ = collect_supported_files([str(linked_dir), str(root / "sub")])
+            self.assertEqual(real_first.files, (ctor,))
+            self.assertEqual(alias_first.files, (linked_dir / "ctor.ts",))
+
+    def test_named_spelling_wins_in_either_order(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             ctor = _make_sub(root)
@@ -100,8 +111,21 @@ class OverlappingDiscoveryTests(unittest.TestCase):
             _symlink_or_skip(alias, ctor)
             directory_first, _ = collect_supported_files([str(root / "sub"), str(alias)])
             alias_first, _ = collect_supported_files([str(alias), str(root / "sub")])
-            self.assertEqual(directory_first.files, (ctor,))
+            self.assertEqual(directory_first.files, (alias,))
             self.assertEqual(alias_first.files, (alias,))
+
+    def test_named_generated_file_checked_in_either_order(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _make_sub(root)
+            gen = _write(root, "sub/gen.ts", GENERATED_HEADER)
+            for args in ((str(root / "sub"), str(gen)), (str(gen), str(root / "sub"))):
+                with self.subTest(args=args):
+                    targets, message = collect_supported_files(list(args))
+                    self.assertIsNone(message)
+                    self.assertEqual(len(targets.files), 2)
+                    self.assertIn(gen, targets.files)
+                    self.assertEqual(targets.excluded_count, 0)
 
     def test_symlinked_file_and_directory_alias_collapse(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -161,6 +185,16 @@ class OverlappingCliTests(unittest.TestCase):
             payload = _run_topdown(root, "check", "sub", "alias.ts", "--json")
             self.assertEqual(payload["coverage"]["files_checked"], 1)
             self.assertEqual(len(payload["violations"]), 1)
+
+    def test_check_named_generated_file_checked_in_either_order(self) -> None:
+        for args in (("sub", "sub/gen.ts"), ("sub/gen.ts", "sub")):
+            with self.subTest(args=args), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                _make_sub(root)
+                _write(root, "sub/gen.ts", GENERATED_HEADER)
+                payload = _run_topdown(root, "check", *args, "--json")
+                self.assertEqual(payload["coverage"]["files_checked"], 2)
+                self.assertEqual(payload["coverage"]["files_excluded"], 0)
 
     def test_refactor_plan_counts_each_file_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
