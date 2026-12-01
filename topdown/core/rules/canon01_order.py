@@ -150,11 +150,13 @@ def _domain_tally(domain: OrderDomain, edges: CallGraph) -> OrderTally:
 
 
 # [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Type
-def order_domains(block: ParsedBlock) -> tuple[OrderDomain, ...]:
+def order_domains(
+    block: ParsedBlock, *, with_conformances: bool = False
+) -> tuple[OrderDomain, ...]:
     free = OrderDomain(FREE_DOMAIN, tuple(block.top_functions))
     grouped: dict[tuple[str, int], list[FunctionEntry]] = {}
     for entry in block.member_functions:
-        key = _domain_key(block, entry)
+        key = _domain_key(block, entry, with_conformances)
         if key is not None and not is_test_item(block, entry):
             grouped.setdefault(key, []).append(entry)
     typed = [OrderDomain(key[0], tuple(members)) for key, members in grouped.items()]
@@ -189,12 +191,14 @@ def drop_property_reads(edges: CallGraph, block: ParsedBlock, domain: OrderDomai
 
 
 # [L2] Domain Key (Type Name, Identity) Of A Member, Or None When Its Order Is Exempt
-def _domain_key(block: ParsedBlock, entry: FunctionEntry) -> tuple[str, int] | None:
+def _domain_key(
+    block: ParsedBlock, entry: FunctionEntry, with_conformances: bool
+) -> tuple[str, int] | None:
     adapter = adapter_for(block.spec.name)
     if entry.name in adapter.lifecycle_names or _is_rust_constructor(block, entry):
         return None
     owner = _owner_node(entry.node)
-    if owner is None or _owner_is_exempt(owner):
+    if owner is None or _owner_is_exempt(owner, with_conformances):
         return None
     name = _owner_name(block.source_bytes, owner)
     if name is None:
@@ -285,9 +289,11 @@ def _owner_node(node: TreeSitterNode) -> TreeSitterNode | None:
 
 
 # [L3] Owners Whose Member Order Is Exempt: Trait/Protocol Impls, Trait Defs, Inline Modules
-def _owner_is_exempt(owner: TreeSitterNode) -> bool:
+def _owner_is_exempt(owner: TreeSitterNode, with_conformances: bool) -> bool:
     if owner.type in EXEMPT_OWNER_TYPES:
         return True
+    if with_conformances:
+        return False
     if owner.type == "impl_item":
         return owner.child_by_field_name("trait") is not None
     kind = owner.child_by_field_name("declaration_kind")

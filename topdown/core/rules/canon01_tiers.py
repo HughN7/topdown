@@ -57,7 +57,11 @@ class TierContext(NamedTuple):
 def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     found = _graph_tier_violations(block, config, block.top_functions, block.call_graph)
     for graph in member_tier_graphs(block):
-        found.extend(_graph_tier_violations(block, config, graph.members, graph.call_graph))
+        found.extend(
+            _graph_tier_violations(
+                block, config, graph.members, graph.call_graph, waived=graph.tag_exempt
+            )
+        )
     return found
 
 
@@ -67,6 +71,8 @@ def _graph_tier_violations(
     config: TopdownConfig,
     functions: Sequence[FunctionEntry],
     call_graph: CallGraph,
+    *,
+    waived: frozenset[FnKey] = frozenset(),
 ) -> list[Violation]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
     dist_map = compute_all_pairs_longest_paths(keys, call_graph)
@@ -83,7 +89,7 @@ def _graph_tier_violations(
         and any(call_graph.values())
     )
     found = (
-        _entry_violation(entry, ctx, needs_tags, skip_keys=block.multi_tag_keys)
+        _entry_violation(entry, ctx, needs_tags, skip_keys=block.multi_tag_keys | waived)
         for entry in functions
     )
     return [violation for violation in found if violation is not None]
