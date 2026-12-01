@@ -111,5 +111,54 @@ class SwiftErasureTests(unittest.TestCase):
         self.assertEqual(escape_lines(SWIFT_ANY_OBJECT_CONSTRAINT, "src/store.swift"), [])
 
 
+PY_BAG_PARAM_AND_RETURN = (
+    "from typing import Any\n\n\ndef load(payload: dict[str, Any]) -> dict[str, Any]:\n"
+    "    return payload\n"
+)
+SWIFT_BAG_PARAM_AND_RETURN = (
+    "func load(payload: [String: Any]) -> [String: Any] {\n    return payload\n}\n"
+)
+TS_BAG_PARAM_AND_RETURN = (
+    "export function load(payload: Record<string, any>): Record<string, any> {\n"
+    "  return payload;\n}\n"
+)
+RUST_TWO_DYN_ANY_PARAMS = (
+    "use std::any::Any;\npub fn pair(a: &dyn Any, b: &dyn Any) -> usize {\n    0\n}\n"
+)
+GO_BAG_PARAM_AND_RETURN = (
+    "package bag\n\nfunc load(payload map[string]any) map[string]any {\n\treturn payload\n}\n"
+)
+SWIFT_TWO_FUNCTIONS_ONE_LINE = "func f(x: Any) {}; func g(y: Any) {}\n"
+PY_TWO_FUNCTIONS_TWO_LINES = (
+    "from typing import Any\n\n\ndef f(x: dict[str, Any]) -> dict[str, Any]:\n    return x\n\n\n"
+    "def g(y: dict[str, Any]) -> dict[str, Any]:\n    return y\n"
+)
+
+
+class SameLineSignatureTests(unittest.TestCase):
+    """One finding per (line, function): a parameter and a return type on one line are one site."""
+
+    def test_python_parameter_and_return_on_one_line_report_once(self) -> None:
+        self.assertEqual(escape_lines(PY_BAG_PARAM_AND_RETURN, "src/bag.py"), [4])
+
+    def test_swift_parameter_and_return_on_one_line_report_once(self) -> None:
+        self.assertEqual(escape_lines(SWIFT_BAG_PARAM_AND_RETURN, "src/load.swift"), [1])
+
+    def test_typescript_parameter_and_return_on_one_line_report_once(self) -> None:
+        self.assertEqual(escape_lines(TS_BAG_PARAM_AND_RETURN, "src/bag.ts"), [1])
+
+    def test_go_parameter_and_return_on_one_line_report_once(self) -> None:
+        self.assertEqual(escape_lines(GO_BAG_PARAM_AND_RETURN, "src/bag.go"), [3])
+
+    def test_rust_two_dyn_any_parameters_on_one_line_report_once(self) -> None:
+        self.assertEqual(escape_lines(RUST_TWO_DYN_ANY_PARAMS, "src/pair.rs"), [2])
+
+    def test_distinct_functions_on_one_line_each_report(self) -> None:
+        self.assertEqual(escape_lines(SWIFT_TWO_FUNCTIONS_ONE_LINE, "src/fg.swift"), [1, 1])
+
+    def test_same_shape_functions_on_separate_lines_each_report(self) -> None:
+        self.assertEqual(escape_lines(PY_TWO_FUNCTIONS_TWO_LINES, "src/fg.py"), [4, 8])
+
+
 if __name__ == "__main__":
     unittest.main()
