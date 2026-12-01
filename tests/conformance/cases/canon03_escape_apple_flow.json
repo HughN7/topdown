@@ -1,0 +1,55 @@
+{
+  "cases": [
+    {
+      "id": "canon03-swift-apple-api-values-are-quiet",
+      "description": "CANON-03/escape-bag: a Swift query dictionary passed to SecItemAdd, a userInfo parameter passed to post, and a monitor token assigned from NSEvent.addLocalMonitorForEvents are Apple-imposed, so they are quiet.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/vault.swift": "import Foundation\nimport AppKit\n\nfinal class Vault {\n    private var monitor: Any?\n\n    func watch() {\n        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { $0 }\n    }\n\n    func save(query: [String: Any]) {\n        SecItemAdd(query as CFDictionary, nil)\n    }\n\n    func announce(info: [AnyHashable: Any]) {\n        NotificationCenter.default.post(name: .init(\"ready\"), object: nil, userInfo: info)\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 0,
+          "violations": [],
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "canon03-swift-plain-bags-still-block",
+      "description": "CANON-03/escape-bag: a plain stored [String: Any] property and a [String: Any] built and returned (not passed to an Apple API) still block.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "src/vault.swift": "final class Vault {\n    var payload: [String: Any] = [:]\n}\n\nfunc makeQuery() -> [String: Any] {\n    return [:]\n}\n"
+      },
+      "steps": [
+        {
+          "argv": [
+            "--json",
+            "."
+          ],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "src/vault.swift",
+              "line": 2,
+              "rule": "CANON-03",
+              "category": "escape-bag"
+            },
+            {
+              "path": "src/vault.swift",
+              "line": 5,
+              "rule": "CANON-03",
+              "category": "escape-bag"
+            }
+          ],
+          "violation_count": 2
+        }
+      ]
+    }
+  ]
+}
