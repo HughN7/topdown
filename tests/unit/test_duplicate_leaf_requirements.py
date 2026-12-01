@@ -103,6 +103,23 @@ class SwiftStillFlaggedTests(unittest.TestCase):
         )
         self.assertEqual(dup_lines(source, "Describe.swift"), [(17, "duplicate-leaf")])
 
+    def test_override_duplicates_are_still_flagged(self) -> None:
+        source = (
+            f"class Base {{\n    func work{HELPER_BODY}}}\n\n"
+            f"class Sub: Base {{\n    override func work{HELPER_BODY}}}\n\n"
+            f"class Other: Base {{\n    override func work{HELPER_BODY}}}\n"
+        )
+        self.assertEqual(
+            dup_lines(source, "Override.swift"), [(13, "duplicate-leaf"), (24, "duplicate-leaf")]
+        )
+
+    def test_objc_duplicates_are_still_flagged(self) -> None:
+        source = (
+            f"class Shell {{\n    @objc func tap{HELPER_BODY}}}\n\n"
+            f"class Other {{\n    @objc func tap{HELPER_BODY}}}\n"
+        )
+        self.assertEqual(dup_lines(source, "Objc.swift"), [(13, "duplicate-leaf")])
+
 
 if __name__ == "__main__":
     unittest.main()
