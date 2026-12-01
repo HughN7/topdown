@@ -320,3 +320,22 @@ original = '''if best is None or below.depth > best.depth:'''
 replacement = '''if best is None or below.depth >= best.depth:'''
 description = "Equal-depth callees no longer keep the smallest one as the reported chain"
 tests = ["tests/unit/test_chain_budget.py", "tests/property/test_graph_props.py"]
+
+id = "hook-git-uses-long-timeout"
+file = "topdown/shell/git_deadline.py"
+original = '''    hook_end = _HOOK_END.get()
+    if hook_end is None:'''
+replacement = '''    hook_end = None
+    if hook_end is None:'''
+description = "A hook asks git with the long timeout, so a silent git outlives the harness kill"
+tests = ["tests/unit/test_hook_git_deadline.py"]
+
+[[mutant]]
+id = "stop-passes-when-git-stalls"
+file = "topdown/shell/stop_check.py"
+original = '''    print(f"{HEADER} could not judge the changed files: {cause}.", file=sys.stderr)
+    return EXIT_BLOCK'''
+replacement = '''    print(f"{HEADER} could not judge the changed files: {cause}.", file=sys.stderr)
+    return EXIT_OK'''
+description = "Stop only prints when git stalls and lets the turn end"
+tests = ["tests/unit/test_hook_git_deadline.py"]

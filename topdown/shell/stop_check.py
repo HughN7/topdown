@@ -21,6 +21,7 @@ from topdown.shell.base_config import base_config_for
 from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized_git_roots
+from topdown.shell.git_deadline import git_stall_text, git_stalled, hook_git_deadline
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.hook_session import session_id
 from topdown.shell.runner import find_config_path
@@ -88,7 +89,7 @@ def run_stop_check(raw_input: str) -> int:
     # Why: a stop that already blocked once this turn never loops the agent; it only reports.
     report_only = payload.get("stop_hook_active") is True
     try:
-        with memoized_git_roots():
+        with hook_git_deadline(), memoized_git_roots():
             code, report = _check(payload, report_only=report_only)
         if code == EXIT_OK and report is not None:  # Why: a blocked stop reports its moves again.
             write_state(report.root, report.state)
@@ -105,8 +106,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     config_path = find_config_path(cwd)
     git_top = git_root_of(cwd)
     if git_top is None:
-        quiet = _say(skip_lines("not a git repository", report_only=False))
-        return (quiet if config_path is not None else EXIT_OK), None
+        return _not_judged("not a git repository", report_only, say_report_only=False), None
     root = (
         git_top.resolve()
     )  # Why: judge from the git root, like the edit hook (every governed file).
@@ -116,7 +116,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     base = health.base
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
-        return _say(skip_lines(change_error, report_only=report_only)), None
+        return _not_judged(change_error, report_only, say_report_only=report_only), None
     report = _report_for(root, base, config, health.problems)
     reach = reached(root, log_root, session_id(payload))
     sources = (
@@ -136,7 +136,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         ), report
     judgement, reason = _judge_all(root, base, sources, reach, start=start, report_only=report_only)
     if judgement is None:
-        return _say(skip_lines(reason, report_only=report_only)), None
+        return _not_judged(reason, report_only, say_report_only=report_only), None
     judged = _Judged(
         judgement.verdict,
         judgement.trade,
@@ -284,6 +284,17 @@ def _payload(raw_input: str) -> dict[str, object]:
     except json.JSONDecodeError:
         return {}
     return payload if isinstance(payload, dict) else {}
+
+
+# [L2] The Changed Files Were Not Judged: Block When Git Went Silent, Otherwise Skip With A Reason
+def _not_judged(reason: str | None, report_only: bool, *, say_report_only: bool) -> int:
+    if not git_stalled():
+        return _say(skip_lines(reason, report_only=say_report_only))
+    cause = git_stall_text()
+    if report_only:  # Why: the loop guard, as for every other unfinished check
+        return _say(skip_lines(cause, report_only=True))
+    print(f"{HEADER} could not judge the changed files: {cause}.", file=sys.stderr)
+    return EXIT_BLOCK
 
 
 # [L3] Why A Check Could Not Run (Loud After A First Block That Was Ignored); It Never Blocks

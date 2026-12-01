@@ -8,7 +8,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
-GIT_TIMEOUT_SECONDS = 30
+from topdown.shell.git_deadline import git_call_seconds, note_git_stall
+
 _BLOBS: ContextVar[dict[tuple[Path, str, str], str] | None] = ContextVar(
     "git_blob_prefetch", default=None
 )
@@ -35,15 +36,22 @@ def prefetched_blobs(git_root: Path, ref: str | None, rel_paths: Sequence[str]) 
 def _batch_read(git_root: Path, ref: str, rel_paths: Sequence[str]) -> dict[str, str]:
     rel_paths = [rel for rel in rel_paths if "\n" not in rel and "\r" not in rel]
     request = "".join(f"{ref}:{rel}\n" for rel in rel_paths).encode("utf-8")
+    allowed = git_call_seconds()
+    if allowed <= 0:
+        note_git_stall(allowed)
+        return {}
     try:
         proc = subprocess.run(
             ["git", "cat-file", "--batch"],
             cwd=str(git_root),
             input=request,
             capture_output=True,
-            timeout=GIT_TIMEOUT_SECONDS,
+            timeout=allowed,
             check=False,
         )
+    except subprocess.TimeoutExpired:
+        note_git_stall(allowed)
+        return {}
     except (OSError, subprocess.SubprocessError):
         return {}
     return _parse_batch(proc.stdout, ref, rel_paths) if proc.returncode == 0 else {}

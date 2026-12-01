@@ -19,10 +19,12 @@ from topdown.core.report.diff_findings import (
 )
 from topdown.core.report.head_compare import new_since_head
 from topdown.shell.git import HeadBlob, diff_hunks, head_blob
+from topdown.shell.git_deadline import git_stall_text, git_stalled
 from topdown.shell.grammar_probe import probe_grammar_facts
 
 BOUNDARY_RULE = "CANON-02"
 NOT_GIT_NOTICE = "Topdown hook: {name} is not in a git repository; blocking on all findings."
+STALLED_NOTICE = "could not check {path} against HEAD: {cause}; findings are not proven new."
 HEAD_PHASE = "HEAD comparison"
 DEGRADED_NOTICE = (
     "partial check of {path}: time budget exceeded; skipped: {phase}. "
@@ -71,7 +73,7 @@ def judge_edit(
         notices = (NOT_GIT_NOTICE.format(name=target.name),) if gated else ()
         return _verdict(gated, 0, notices)
     if blob.status == "error":
-        return _head_skipped_verdict(gated, HEAD_ERROR_NOTICE.format(path=target))
+        return _head_skipped_verdict(gated, _head_error_notice(target))
     if _budget_spent(deadline):
         return _head_skipped_verdict(gated, DEGRADED_NOTICE.format(path=target, phase=HEAD_PHASE))
     raw_found, head_prints = head_state(blob, parsed, evaluate)
@@ -81,6 +83,13 @@ def judge_edit(
         gated, head_found, parsed=parsed, head_prints=head_prints, keep=touched
     )
     return _verdict(reported, len(gated) - len(reported), ())
+
+
+# [L3] Why The HEAD Version Is Missing: A Silent Git Is Named As Such, Any Other Failure Is Generic
+def _head_error_notice(target: Path) -> str:
+    if git_stalled():
+        return STALLED_NOTICE.format(path=target, cause=git_stall_text())
+    return HEAD_ERROR_NOTICE.format(path=target)
 
 
 # [L0] Fold Syntax Errors Into The Verdict: With `blocks` One Introduced By The Edit Blocks (check

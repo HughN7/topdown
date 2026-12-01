@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Literal
 
 from topdown.shell.git_blobs import cached_blob
+from topdown.shell.git_deadline import git_call_seconds, git_stalled, note_git_stall
 from topdown.shell.git_refs import is_full_commit_id, is_option_like
 from topdown.shell.rename_match import moved_source
 
-GIT_TIMEOUT_SECONDS = 30
 _ROOT_MEMO: ContextVar[dict[Path, Path | None] | None] = ContextVar("git_root_memo", default=None)
 _RUN_MEMO: ContextVar[dict[tuple[Path, tuple[str, ...]], tuple[bytes | None, int]] | None] = (
     ContextVar("git_run_memo", default=None)
@@ -89,7 +89,7 @@ def collect_git_churn(root_dir: Path, days: int = 90) -> dict[str, int]:
 def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
     git_root = _git_root(path.parent)
     if git_root is None:
-        return HeadBlob("not-git")
+        return HeadBlob("error" if git_stalled() else "not-git")  # Why: a silent git is no non-repo
     rel_posix = _repo_relative_posix(git_root, path)
     if rel_posix is None:
         return HeadBlob("not-git")
@@ -439,15 +439,22 @@ def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, in
     key = (cwd_dir.resolve(), git_args)  # Why: one directory, one answer, any symlink spelling
     if memo is not None and key in memo:
         return memo[key]  # read-only verbs only: asked of git once per run
+    allowed = git_call_seconds()
+    if allowed <= 0:
+        note_git_stall(allowed)
+        return (None, 1)  # Why: the hook's wall clock is spent; asking git now would get us killed
     try:
         proc = subprocess.run(
             ["git", *git_args],
             cwd=str(cwd_dir),
             capture_output=True,
-            timeout=GIT_TIMEOUT_SECONDS,
+            timeout=allowed,
             check=False,
         )
         outcome: tuple[bytes | None, int] = (proc.stdout, proc.returncode)
+    except subprocess.TimeoutExpired:
+        note_git_stall(allowed)
+        return (None, 1)  # Why: never memoized, a later ask may do better
     except (OSError, subprocess.SubprocessError):
         outcome = (None, 1)
     if memo is not None and git_args[0] in _MEMO_VERBS:

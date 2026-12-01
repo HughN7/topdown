@@ -11,6 +11,7 @@ from pathlib import Path
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.git import memoized_git_roots
+from topdown.shell.git_deadline import hook_git_deadline
 from topdown.shell.hook_basis import basis_for, is_excluded_under
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
 from topdown.shell.hook_session import session_id, set_session
@@ -37,7 +38,7 @@ def run_hook_payload(
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     target, has_event = extract_hook_payload(raw_input)
     set_session(_payload_session(raw_input))
-    with memoized_git_roots():
+    with hook_git_deadline(), memoized_git_roots():
         outcome = evaluate_hook_target(
             target, always=always, block_rules=block_rules, file_rules=file_rules
         )

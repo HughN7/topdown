@@ -16,6 +16,7 @@ from typing import NamedTuple
 from topdown.core.audit.models import RefMove
 from topdown.shell.discovery import is_skipped_dir_name
 from topdown.shell.git import _run_git, _z_entries, blob_text, git_root_of, resolve_commit
+from topdown.shell.git_deadline import clear_git_stall, git_stall_text, git_stalled
 from topdown.shell.git_refs import is_option_like
 from topdown.shell.trust_ref import TRUST_REFS, is_shallow
 
@@ -61,8 +62,10 @@ class AuditReadError(RuntimeError):
 def resolve_since(root: Path, since: str) -> ResolvedSince:
     if is_option_like(since):
         return ResolvedSince(None, f"'{since}' reads as a command-line option, not a commit")
+    clear_git_stall()
     if git_root_of(root) is None:
-        return ResolvedSince(None, NOT_A_REPO_ERROR)
+        stalled = git_stalled()
+        return ResolvedSince(None, git_stall_text() if stalled else NOT_A_REPO_ERROR)
     commit = resolve_commit(root, since)
     if commit is not None:
         return ResolvedSince(commit, None)
