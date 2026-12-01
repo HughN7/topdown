@@ -2,11 +2,13 @@
 
 A parameter is read by an identifier in its function body, except the forms a dead parameter
 hides behind: a discard (`_ = p`, `let _ = p`), a bare statement (`p`), a `del p`, and a member or
-keyword name (`self.p`, `f(p=1)`). The exception is a value-returning Swift body's sole statement
-(`-> T { p }`), which the body returns, so it reads. A body that declares no behaviour (absent,
-empty, or only `pass`, `...`, a lone `raise`/`throw`, `todo!()`/`unimplemented!()`) exempts its
-parameters. A function that wears a decorator or attribute, or is a method of a class that names a
-base, is exempt too. Grammar node names are data here; the predicates below read that data, and
+keyword name (`self.p`, `f(p=1)`). The exceptions are values the code yields, so they read: a
+value-returning Swift body's sole statement (`-> T { p }`), a single-expression closure's sole
+statement (`{ p }`), and the sole statement of an if or switch branch whose value is used
+(`let x = if c { p } else { 0 }`, `return switch k { ... }`). A body that declares no behaviour
+(absent, empty, or only `pass`, `...`, a lone `raise`/`throw`, `todo!()`/`unimplemented!()`) exempts
+its parameters. A function that wears a decorator or attribute, or is a method of a class that names
+a base, is exempt too. Grammar node names are data here; the predicates below read that data, and
 `rules/llm06_params.py` composes them with the signature roles.
 
 READ_GRAMMARS covers the grammars LLM-06/dead-param runs on. Go, C and Zig are not modelled yet
@@ -35,11 +37,14 @@ class DiscardForm(NamedTuple):
 
 
 class ImplicitReturn(NamedTuple):
-    """A function body whose sole statement is its result (`-> T { name }`), which reads."""
+    """A body whose sole statement is its result (`-> T { name }`, `{ name }`), which reads.
+
+    `return_field` None: the body always yields its sole statement (a closure has no return type).
+    """
 
     statements: str
     body: str
-    return_field: str
+    return_field: str | None
 
 
 class ReadGrammar(NamedTuple):
@@ -58,7 +63,9 @@ class ReadGrammar(NamedTuple):
     attribute_siblings: frozenset[str] = frozenset()
     modifier_attribute: tuple[str, str] | None = None
     format_string_types: frozenset[str] = frozenset()
-    implicit_return: ImplicitReturn | None = None
+    implicit_returns: tuple[ImplicitReturn, ...] = ()
+    branch_owners: frozenset[str] = frozenset()
+    branch_wrappers: frozenset[str] = frozenset()
 
 
 _TYPESCRIPT = ReadGrammar(
@@ -106,7 +113,12 @@ READ_GRAMMARS: dict[str, ReadGrammar] = {
         discard=DiscardForm("assignment", "target", "result"),
         class_types=frozenset({"class_declaration"}),
         modifier_attribute=("modifiers", "attribute"),
-        implicit_return=ImplicitReturn("statements", "function_body", "return_type"),
+        implicit_returns=(
+            ImplicitReturn("statements", "function_body", "return_type"),
+            ImplicitReturn("statements", "lambda_literal", None),
+        ),
+        branch_owners=frozenset({"if_statement", "switch_statement"}),
+        branch_wrappers=frozenset({"switch_entry"}),
     ),
 }
 
@@ -118,21 +130,62 @@ def is_non_read(block: ParsedBlock, node: TreeSitterNode, grammar: ReadGrammar) 
         return False
     return (
         is_member_name(node, parent, grammar)
-        or (parent.type in grammar.bare_holders and not is_implicit_return(block, parent, grammar))
+        or (parent.type in grammar.bare_holders and not yields_value(block, parent, grammar))
         or is_discard_value(block, node, parent, grammar)
     )
 
 
-# [L1] Whether A Statement List Is The Body Of A Value-Returning Function With One Statement
-def is_implicit_return(block: ParsedBlock, holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
-    rule = grammar.implicit_return
-    if rule is None or holder.type != rule.statements:
-        return False
+# [L1] Whether A Statement List's Only Statement Is The Value It Yields (A Body's Or A Branch's)
+def yields_value(block: ParsedBlock, holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
+    current = holder
+    while True:
+        kids = [kid for kid in current.named_children if kid.type not in block.spec.comment_nodes]
+        if len(kids) != 1:
+            return False
+        if is_body_result(current, grammar):
+            return True
+        chain = branch_chain(current, grammar)
+        if chain is None or chain.parent is None:
+            return False
+        if chain.parent.type not in grammar.bare_holders:
+            return True
+        current = chain.parent
+
+
+# [L2] Whether The Statement List Is A Function Or Closure Body Whose Result It Is
+def is_body_result(holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
     body = holder.parent
-    if body is None or body.type != rule.body or body.parent is None:
+    if body is None or body.parent is None:
         return False
-    statements = [kid for kid in holder.named_children if kid.type not in block.spec.comment_nodes]
-    return len(statements) == 1 and body.parent.child_by_field_name(rule.return_field) is not None
+    return any(
+        holder.type == rule.statements
+        and body.type == rule.body
+        and (
+            rule.return_field is None
+            or body.parent.child_by_field_name(rule.return_field) is not None
+        )
+        for rule in grammar.implicit_returns
+    )
+
+
+# [L2] The Outermost If Or Switch Whose Branch The Statement List Is (An Else-If Nests Under Its If)
+def branch_chain(holder: TreeSitterNode, grammar: ReadGrammar) -> TreeSitterNode | None:
+    owner = _branch_owner(holder, grammar)
+    if owner is None:
+        return None
+    while owner.parent is not None and owner.parent.type in grammar.branch_owners:
+        owner = owner.parent
+    return owner
+
+
+# [L3] The If Or Switch A Branch Statement List Belongs To (A Switch Case Wraps Its List), Or None
+def _branch_owner(holder: TreeSitterNode, grammar: ReadGrammar) -> TreeSitterNode | None:
+    owner = holder.parent
+    if owner is not None and owner.type in grammar.branch_wrappers:
+        owner = owner.parent
+    if owner is None or owner.type not in grammar.branch_owners:
+        return None
+    return owner
 
 
 # [L0] Identifiers Captured Inline By Format-String Literals Inside Macro Calls (`format!("{x}")`)
