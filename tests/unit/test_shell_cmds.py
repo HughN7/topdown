@@ -186,8 +186,8 @@ class HookTests(unittest.TestCase):
             self.assertEqual(len(head_lines), 1 + 3 + 1 + 1)
             self.assertIn("+17 more of the same", head_lines[4])
             outline_lines = outline_part.rstrip().splitlines()
-            self.assertEqual(len(outline_lines), 26)
-            self.assertEqual(outline_lines[-1], "... (truncated)")
+            expected_outline = [f"fn_{index}" for index in range(25)] + ["... (truncated)"]
+            self.assertEqual(outline_lines, expected_outline)
 
     def test_boundary_findings_gated_on_declared_boundaries(self) -> None:
         rules = {"file_rules": (stub_rule("CANON-02"),), "block_rules": ()}

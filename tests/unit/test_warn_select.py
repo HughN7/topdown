@@ -7,13 +7,16 @@ import io
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.warn_select import MAX_WARN_RULES, finding_line, warn_lines
 from topdown.shell import stop_check
 from topdown.shell.hook_report import tail_lines
-from topdown.shell.stop_report import StopState
+from topdown.shell.stop_outcome import StopJudgement
+from topdown.shell.trust import write_trust
 
 
 def warn(line: int, rule: str, category: str) -> Violation:
@@ -90,17 +93,22 @@ class TestHookAndStopUseSelection(unittest.TestCase):
         self.assertTrue(any("[CANON-05/recursion]" in line for line in lines))
         self.assertIn("+2 more warns (1 rule)", lines)
 
-    def test_stop_emit_shows_every_rule(self) -> None:
-        judged = stop_check._Judged(HookVerdict((), AUDIT_REPRO, ()), "", 1)
+
+class StopShowsEveryRuleTests(GitRepoCase):
+    def test_stop_message_shows_every_rule(self) -> None:
+        self.write("topdown.toml", "require_tier_tags = false\n")
+        self.write("a.py", "X = 1\n")
+        self.commit_all()
+        write_trust(self.root)
+        self.write("b.py", "Y = 2\n")
+        judgement = StopJudgement(HookVerdict((), AUDIT_REPRO, ()), (), "", 1)
         buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            code = stop_check._emit(
-                judged,
-                (),
-                (),
-                stop_check._Report(Path("."), StopState("", ""), ()),
-                report_only=False,
-            )
+        payload = json.dumps({"cwd": str(self.root)})
+        with (
+            mock.patch("topdown.shell.stop_judge.judge_changed", return_value=(judgement, None)),
+            contextlib.redirect_stdout(buffer),
+        ):
+            code = stop_check.run_stop_check(payload)
         self.assertEqual(code, 0)
         message = json.loads(buffer.getvalue())["systemMessage"]
         self.assertIn("[LLM-01/trampoline]", message)

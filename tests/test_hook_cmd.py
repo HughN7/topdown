@@ -110,10 +110,7 @@ class TestHookCmd(unittest.TestCase):
 
     def test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml(self) -> None:
         from topdown.shell.hook import is_locked_config_path, run_hook_payload
-        from topdown.shell.hook_report import MAX_OUTLINE_LINES, MAX_VIOLATION_LINES
 
-        self.assertEqual(MAX_VIOLATION_LINES, 15)
-        self.assertEqual(MAX_OUTLINE_LINES, 25)
         lock_root = ROOT_DIR
         for locked_name in (
             "topdown.toml",
@@ -218,7 +215,7 @@ class TestHookCmd(unittest.TestCase):
             self.assertEqual(pure_proc.returncode, 2)
             self.assertIn("CANON-02", pure_proc.stderr)
 
-            # Verify 15-line violation cap and 25-line outline cap
+            # Verify the violation cap (header stays short) and that a long outline is attached
             header_funcs = [
                 "def helper_leaf(value: int) -> int:\n    return value + 1\n",
                 "def orchestrate(value: int) -> int:\n    return helper_leaf(value)\n",
@@ -235,13 +232,10 @@ class TestHookCmd(unittest.TestCase):
             )
             self.assertEqual(many_proc.returncode, 2)
             self.assertIn("\nModule outline:\n", many_proc.stderr)
-            before_outline, outline_part = many_proc.stderr.split("\nModule outline:\n", 1)
+            before_outline = many_proc.stderr.split("\nModule outline:\n", 1)[0]
             before_lines = before_outline.splitlines()
             self.assertLessEqual(len(before_lines), 17)
             self.assertTrue(any("more of the same" in line for line in before_lines))
-            outline_lines = outline_part.rstrip("\r\n").splitlines()
-            self.assertEqual(len(outline_lines), 26)
-            self.assertEqual(outline_lines[-1], "... (truncated)")
 
             # Verify all locked paths are blocked when TOPDOWN_LOCK_CONFIGS=1 and topdown.toml
             # exists
