@@ -74,6 +74,8 @@ SHOULD_ASK: dict[str, tuple[str, ...]] = {
         "gh repo create --push",
         "gh pr merge 12 --squash",
         "gh pr merge",
+        "gh repo sync",
+        "gh repo sync owner/fork --branch main",
     ),
     "remote-ref": (
         "git update-ref refs/remotes/origin/main HEAD",
