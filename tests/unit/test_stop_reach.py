@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import subprocess
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
+from topdown.shell.hook import run_hook_payload
 from topdown.shell.stop_reach import blocked_paths
 from topdown.shell.trust import write_trust
 
@@ -49,8 +52,8 @@ class StopReachTests(GitRepoCase):
         self.git("worktree", "add", "-q", str(sibling), "-b", "other")
         bad = sibling / "bad.py"
         bad.write_text(NESTED, encoding="utf-8")
-        self._blocked_hook(bad)
-        result = self.stop()
+        self.assertEqual(self._hook_as("session-a", bad), 2)
+        result = self.stop(session_id="session-a")
         self.assertEqual(result.returncode, 2)
         self.assertIn("nested-ternary", result.stderr)
 
@@ -109,5 +112,33 @@ class StopReachTests(GitRepoCase):
         late = {"ts": "2026-01-03T00:00:00+00:00", "event": "edit", "outcome": "blocked"}
         rows = [json.dumps({**row, "file": "a.py"}) + "\n" for row in (early, stop, late)]
         self.write(".topdown/events.jsonl", "".join(rows))
-        self.assertEqual(blocked_paths([self.root]), [self.root / "a.py"])
-        self.assertEqual(blocked_paths([self.tmp]), [])
+        self.assertEqual(blocked_paths(self.root, []), [self.root / "a.py"])
+        self.assertEqual(blocked_paths(self.tmp, []), [])
+
+    def _hook_as(self, session: str, target: Path) -> int:
+        payload = {"tool_input": {"file_path": str(target)}, "session_id": session}
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return run_hook_payload(json.dumps(payload))
+
+    def test_sessions_in_sibling_worktrees_do_not_block_each_other(self) -> None:
+        self._start()
+        sibling = self.tmp / "sibling"
+        self.git("worktree", "add", "-q", str(sibling), "-b", "other")
+        bad = sibling / "bad.py"
+        bad.write_text(NESTED, encoding="utf-8")
+        self.assertEqual(self._hook_as("session-a", bad), 2)
+        self.assertEqual(self.stop(session_id="session-b").returncode, 0)
+        self.assertEqual(self.stop(session_id="session-a").returncode, 2)
+
+    def test_without_a_session_id_only_the_current_checkout_log_counts(self) -> None:
+        self._start()
+        sibling = self.tmp / "sibling"
+        self.git("worktree", "add", "-q", str(sibling), "-b", "other")
+        bad = sibling / "bad.py"
+        bad.write_text(NESTED, encoding="utf-8")
+        self._blocked_hook(bad)
+        self.assertEqual(self.stop().returncode, 0)
+        ignored = self.write("ignored/bad.py", NESTED)
+        self.write(".gitignore", "ignored/\n")
+        self._blocked_hook(ignored)
+        self.assertEqual(self.stop().returncode, 2)

@@ -22,6 +22,7 @@ from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized_git_roots
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
+from topdown.shell.hook_session import session_id
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_reach import Reach, reached
@@ -117,7 +118,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     if changed is None:
         return _say(skip_lines(change_error, report_only=report_only)), None
     report = _report_for(root, base, config, health.problems)
-    reach = reached(root, log_root)
+    reach = reached(root, log_root, session_id(payload))
     sources = (
         frozenset(
             path

@@ -35,9 +35,10 @@ def edit_event(
     ms: int,
     version: str,
     block_on: BlockOn = "new",
+    session: str = "",
 ) -> dict[str, object]:
     listed = (*verdict.blocking, *verdict.context)
-    return {
+    record: dict[str, object] = {
         "ts": ts,
         "event": EDIT_EVENT,
         "file": rel_path,
@@ -61,6 +62,9 @@ def edit_event(
         "ms": ms,
         "topdown": version,
     }
+    if session:  # Why: Stop reads only its own session's edits across checkouts.
+        record["session"] = session
+    return record
 
 
 # [L2] One End-Of-Turn Check's Event Record: Decision, Rule Keys, Files Judged, Timing (No Text)

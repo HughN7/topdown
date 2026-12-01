@@ -36,12 +36,12 @@ class Reach(NamedTuple):
 
 
 # [L0] The Hook-Blocked Files Still On Disk, Sorted Into This Repo, Sibling Checkouts, And Gaps
-def reached(root: Path, log_root: Path) -> Reach:
+def reached(root: Path, log_root: Path, session: str = "") -> Reach:
     checkouts = checkout_roots(root)
     here: set[Path] = set()
     elsewhere: dict[Path, set[Path]] = {}
     lines: list[str] = []
-    for path in blocked_paths([log_root, *checkouts]):
+    for path in blocked_paths(log_root, checkouts, session):
         if spec_for_path(str(path)) is None and not is_svelte_path(str(path)):
             continue
         holders = [checkout for checkout in checkouts if path.is_relative_to(checkout)]
@@ -69,10 +69,11 @@ def checkout_roots(root: Path) -> tuple[Path, ...]:
 
 
 # [L1] Files Whose Latest Logged Edit Was Blocked Since The Last Stop That Did Not Block
-def blocked_paths(log_roots: Iterable[Path]) -> list[Path]:
+def blocked_paths(log_root: Path, checkouts: Iterable[Path], session: str = "") -> list[Path]:
     paths: dict[Path, None] = {}
-    for log_root in dict.fromkeys(log_roots):
-        paths.update(dict.fromkeys(_blocked_in(log_root)))
+    for other in dict.fromkeys([log_root, *checkouts]):
+        found = _blocked_in(other, session, current=other == log_root)
+        paths.update(dict.fromkeys(found))
     return list(paths)
 
 
@@ -93,11 +94,22 @@ def submodule_lines(root: Path) -> tuple[str, ...]:
 
 
 # [L2] The Blocked Edit Files Of One Log Still On Disk, Newer Than Its Last Clear Stop
-def _blocked_in(log_root: Path) -> list[Path]:
+def _blocked_in(log_root: Path, session: str, *, current: bool) -> list[Path]:
     events, _ = read_events(log_root)
     since = _last_clear_stop(events)
-    found = (_blocked_edit(event, since, log_root) for event in events)
+    # Why: a matching session id is the only way into another checkout's log; without a pair of
+    # ids the current checkout's log is read by time alone (parallel agents never block each other).
+    mine = [event for event in events if _same_session(event, session, current=current)]
+    found = (_blocked_edit(event, since, log_root) for event in mine)
     return [path for path in found if path is not None and path.is_file()]
+
+
+# [L3] Whether An Event Belongs To This Stop's Session (No Id On Either Side: Only The Current Log)
+def _same_session(event: dict[str, object], session: str, *, current: bool) -> bool:
+    logged = event.get("session")
+    if session and isinstance(logged, str) and logged:
+        return logged == session
+    return current
 
 
 # [L3] The Timestamp After Which Edits Count: The Latest Stop That Ended Without A Block ("" = All)
