@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 ### New
 - New `topdown audit [path] --since <commit> [--json]`: a human-run backstop. It re-checks every file changed since the commit from scratch, with no caches, and lists each risky move the agent made: waivers added or moved, config loosened, trust or ref moves, and more. It exits `0` when clean and `2` when there is something to review or something it could not read.

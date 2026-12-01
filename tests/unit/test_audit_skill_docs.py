@@ -29,7 +29,7 @@ def _readme_lines_starting(prefix: str) -> list[str]:
 
 def _unreleased_section() -> str:
     text = CHANGELOG.read_text(encoding="utf-8")
-    start = text.index("## Unreleased")
+    start = text.index("## 0.9.0")
     end = text.index("\n## 0.8.0", start)
     return text[start:end]
 
