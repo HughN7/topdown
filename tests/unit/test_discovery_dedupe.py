@@ -82,6 +82,17 @@ class OverlappingDiscoveryTests(unittest.TestCase):
             self.assertEqual(doubled.files, single.files)
             self.assertEqual(len(doubled.files), 1)
 
+    def test_same_file_named_twice_counted_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ctor = _make_sub(root)
+            twice, message = collect_supported_files([str(ctor), str(ctor)])
+            self.assertIsNone(message)
+            self.assertEqual(twice.files, (ctor,))
+            with contextlib.chdir(root):
+                spelled, _ = collect_supported_files(["sub/ctor.ts", "./sub/../sub/ctor.ts"])
+            self.assertEqual(len(spelled.files), 1)
+
     def test_dot_and_dotdot_spellings_counted_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -176,6 +187,14 @@ class OverlappingCliTests(unittest.TestCase):
                 payload = _run_topdown(root, "check", *args, "--json")
                 self.assertEqual(payload["coverage"]["files_checked"], expected_files)
                 self.assertEqual(len(payload["violations"]), expected_findings)
+
+    def test_check_same_file_named_twice_counts_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _make_sub(root)
+            payload = _run_topdown(root, "check", "sub/ctor.ts", "sub/ctor.ts", "--json")
+            self.assertEqual(payload["coverage"]["files_checked"], 1)
+            self.assertEqual(len(payload["violations"]), 1)
 
     def test_check_symlinked_alias_counts_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
