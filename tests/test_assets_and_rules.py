@@ -247,6 +247,35 @@ class TestAssetsAndRules(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assets.copy_skill_bundle("unknown-skill", skills_parent)
 
+    def test_topdown_audit_skill_is_human_only_and_claude_only(self) -> None:
+        from topdown.shell import assets
+
+        self.assertNotIn("topdown-audit", assets.SKILL_NAMES)
+        skill_text = assets.read_asset_text("skills/topdown-audit/SKILL.md")
+        fm = parse_yaml_frontmatter(skill_text)
+        self.assertEqual(fm.get("name"), "topdown-audit")
+        self.assertTrue(fm.get("description"), msg="Missing frontmatter description")
+        self.assertEqual(fm.get("disable-model-invocation"), "true")
+
+        self.assertIn("topdown-audit", assets.skill_names_for_agent("claude"))
+        for agent in ("antigravity", "cursor", "generic"):
+            self.assertNotIn("topdown-audit", assets.skill_names_for_agent(agent), msg=agent)
+            self.assertEqual(assets.skill_names_for_agent(agent), assets.SKILL_NAMES, msg=agent)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            skills_parent = Path(tmp_dir) / "skills"
+            self.assertEqual(assets.copy_skill_bundle("topdown-audit", skills_parent), "installed")
+            installed = (skills_parent / "topdown-audit" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertEqual(installed, skill_text)
+            self.assertFalse((skills_parent / "topdown-audit" / "references").exists())
+
+    def test_every_bundled_skill_folder_is_known_to_setup(self) -> None:
+        from topdown.shell import assets
+
+        bundled = {path.parent.name for path in (ROOT_DIR / "skills").glob("*/SKILL.md")}
+        known = set(assets.SKILL_NAMES) | set(assets.HUMAN_ONLY_SKILL_AGENTS)
+        self.assertEqual(bundled, known)
+
     def test_pyproject_packaging_and_rule_doc_clauses(self) -> None:
         pyproject_data = tomllib.loads((ROOT_DIR / "pyproject.toml").read_text(encoding="utf-8"))
         build_system = pyproject_data["build-system"]
