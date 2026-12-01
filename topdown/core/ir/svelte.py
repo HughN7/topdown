@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -19,6 +19,7 @@ LANG_ALIASES: dict[str, ScriptLang] = {
     "typescript": "typescript",
 }
 NON_SCRIPT_SKIPPED = frozenset({"script_element", "style_element", "comment"})
+TAG_TYPES = frozenset({"start_tag", "end_tag"})
 
 
 class SvelteParseError(Exception):
@@ -38,10 +39,15 @@ class SvelteScriptBlock:
 
 @dataclass(frozen=True)
 class SvelteComponent:
-    """Script blocks plus the template markup text found outside script/style/comments."""
+    """Script blocks, the template markup text, and the first markup-only syntax error line.
+
+    `markup_error_line` is None when the markup parsed clean; a markup error keeps the script
+    blocks and is reported by the caller as a partial-check diagnostic.
+    """
 
     blocks: tuple[SvelteScriptBlock, ...]
     markup_text: str
+    markup_error_line: int | None = None
 
 
 # [L0] Parse A Svelte Component Once
@@ -53,9 +59,9 @@ def parse_svelte_component(
         raise SvelteParseError(f"{file_path}: {err}")
     source_bytes = source.encode("utf-8")
     root = parser.parse(source_bytes).root_node
-    if root.has_error:
-        line = find_first_error_line(root)
-        raise SvelteParseError(f"{file_path}:{line}: Malformed Svelte syntax.")
+    script_line, markup_line = _classify_error_lines(root)
+    if script_line is not None:
+        raise SvelteParseError(f"{file_path}:{script_line}: Malformed Svelte syntax.")
     blocks: list[SvelteScriptBlock] = []
     for node in root.children:
         if node.type == "script_element":
@@ -63,7 +69,97 @@ def parse_svelte_component(
     _reject_duplicate_kinds(blocks, file_path)
     markup_nodes = [node for node in root.children if node.type not in NON_SCRIPT_SKIPPED]
     markup = "\n".join(node_text(source_bytes, node) for node in markup_nodes)
-    return SvelteComponent(tuple(blocks), markup if blocks else "")
+    return SvelteComponent(tuple(blocks), markup if blocks else "", markup_line)
+
+
+# [L1] First Error Line Of Each Kind: Script-Related (Must Raise) And Markup-Only (Partial)
+def _classify_error_lines(root_node: TreeSitterNode) -> tuple[int | None, int | None]:
+    if not root_node.has_error:
+        return None, None
+    script_starts = _script_tag_starts(root_node)
+    script_lines: list[int] = []
+    markup_line: int | None = None
+    for node in _walk(root_node):
+        if not (node.is_error or node.is_missing):
+            continue
+        line = _error_line(node, root_node)
+        if _touches_script(node, script_starts):
+            script_lines.append(line)
+        elif markup_line is None:
+            markup_line = line
+    stray = _stray_script_line(root_node)
+    if stray is not None:
+        script_lines.append(stray)
+    if markup_line is None:  # e.g. an unclosed element: has_error with no ERROR/MISSING node
+        markup_line = find_first_error_line(root_node)
+    return (min(script_lines) if script_lines else None), markup_line
+
+
+# [L2] Line Of The First <script> Nested Under Markup (Not Top-Level, Not Inside <svelte:head>)
+def _stray_script_line(root_node: TreeSitterNode) -> int | None:
+    for node in _walk(root_node):
+        if node.type != "script_element":
+            continue
+        ancestors = _ancestors(node)
+        names = [_start_tag_name(anc) for anc in ancestors]
+        if len(ancestors) > 1 and b"svelte:head" not in names:
+            return node.start_point[0] + 1
+    return None
+
+
+# [L3] Lowercased Start-Tag Name Of An Element (Empty When It Has No Start Tag, Such As Root)
+def _start_tag_name(node: TreeSitterNode) -> bytes:
+    start_tag = first_child(node, "start_tag")
+    if start_tag is None:
+        return b""
+    name = first_child(start_tag, "tag_name")
+    return (name.text or b"").lower() if name is not None else b""
+
+
+# [L2] Start Offsets Of Every <script> Element Or <script> Tag Name (Nested Ones Included)
+def _script_tag_starts(root_node: TreeSitterNode) -> tuple[int, ...]:
+    return tuple(
+        node.start_byte
+        for node in _walk(root_node)
+        if node.type == "script_element"
+        or (node.type == "tag_name" and (node.text or b"").lower() == b"script")
+    )
+
+
+# [L2] An Error Touches A Script When It Sits Inside A <script> Element, Its Own Span Names One,
+# Or An Enclosing Start/End Tag Names One (A Broken Script Tag Swallowed By Markup Recovery)
+def _touches_script(node: TreeSitterNode, script_starts: tuple[int, ...]) -> bool:
+    ancestors = _ancestors(node)
+    if any(item.type == "script_element" for item in ancestors):
+        return True
+    if _span_has_start(node, script_starts):
+        return True
+    tags = [item for item in ancestors if item.type in TAG_TYPES]
+    return any(_span_has_start(tag, script_starts) for tag in tags)
+
+
+# [L3] Every Ancestor Of A Node, Nearest First
+def _ancestors(node: TreeSitterNode) -> list[TreeSitterNode]:
+    found: list[TreeSitterNode] = []
+    parent = node.parent
+    while parent is not None:
+        found.append(parent)
+        parent = parent.parent
+    return found
+
+
+# [L3] Whether Any Script Start Offset Falls Inside The Node's Byte Span
+def _span_has_start(node: TreeSitterNode, script_starts: tuple[int, ...]) -> bool:
+    return any(node.start_byte <= start < node.end_byte for start in script_starts)
+
+
+# [L3] Pre-Order Walk Of Every Node Under A Root
+def _walk(root_node: TreeSitterNode) -> Iterator[TreeSitterNode]:
+    stack: list[TreeSitterNode] = [root_node]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.children))
 
 
 # [L1] Build A Coordinate-Padded Script Block

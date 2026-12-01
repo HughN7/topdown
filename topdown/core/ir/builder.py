@@ -84,7 +84,17 @@ def _build_svelte_blocks(
             return (), (error or f"{rel_posix_path}: Svelte script could not be parsed.",)
         built.append(block)
         notes.extend((error,) if error else ())
+    if component.markup_error_line is not None:
+        notes.append(_svelte_markup_note(rel_posix_path, component.markup_error_line))
     return tuple(built), tuple(notes)
+
+
+# [L3] Diagnostic For A Markup-Only Syntax Error: Script Rules Ran; Markup References May Be Partial
+def _svelte_markup_note(rel_posix_path: str, line: int) -> str:
+    return (
+        f"{rel_posix_path}:{line}: syntax error in svelte markup; "
+        "script rules ran, markup references may be incomplete"
+    )
 
 
 # [L2] Parse One Source Text; A Syntax Error Keeps The Partial Block And Adds A Diagnostic
