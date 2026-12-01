@@ -1,4 +1,4 @@
-"""Audit move classifiers: each kind fires on its change and stays quiet on the twin that is not one."""
+"""Audit move classifiers: each kind fires on its change and not on the twin that is not one."""
 
 import unittest
 

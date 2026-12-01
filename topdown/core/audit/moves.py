@@ -1,34 +1,262 @@
-"""Pure move classifiers: plain before/after data in, `Move` lists out (lane A1)."""
+"""Pure move classifiers: plain before/after data in, `Move` lists out (lane A1).
+
+Every function here reads its inputs and returns a list. Nothing touches git, the disk or the
+environment; the shell readers in `topdown/shell/audit_git.py` build the inputs.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 
-from topdown.core.audit.models import Move, RefMove, WaiverSighting
-from topdown.core.config import TopdownConfig
+from topdown.core.audit.models import Move, MoveKind, RefMove, WaiverSighting
+from topdown.core.bands import BAND_NAMES, BandConfig, arity_limit, band_for
+from topdown.core.config import PathOverride, ThresholdConfig, TopdownConfig
+from topdown.core.config_layer import COMPLEXITY_MODE_LEVELS
+from topdown.core.config_overrides import config_for_path
+from topdown.core.config_tighten import BLOCK_ON_RANK
+from topdown.core.hook_config import HookConfig
+from topdown.core.rule_levels import RuleValue, rule_level
+from topdown.core.rule_table import ROWS_BY_KEY
+from topdown.core.trust_point import parse_trust
+
+CONFIG_PATH = "topdown.toml"
+TRUST_PATH = ".topdown/trust.toml"
+# A leading slash makes the match a whole path component, at any depth (`x.claude` never matches).
+SETTINGS_TAILS = ("/.claude/settings.json", "/.claude/settings.local.json")
+FETCH_REASONS = ("fetch", "pull")
+LEVEL_RANK: dict[str, int] = {"off": 0, "warn": 1, "block": 2}
+PROBE_PATH = "probe"
 
 
 # [L0] Waiver Keys Added Or Moved (Same Key, Different Symbol) Between The Since Blob And Disk
 def waiver_moves(before: Sequence[WaiverSighting], after: Sequence[WaiverSighting]) -> list[Move]:
-    """Compare waiver sightings at `--since` with the current ones."""
-    raise NotImplementedError
+    """Compare waiver sightings at `--since` with the current ones, one (path, key) group at a time.
+
+    Keys are the `waiver_key` text the caller built (see `topdown/core/report/waiver_gate.py`).
+    A sighting that has no twin on the same symbol is an addition when the count went up, and a
+    move (F11) when the same key now sits on a different symbol.
+    """
+    before_groups = _sightings_by_group(before)
+    moves: list[Move] = []
+    for group, now in _sightings_by_group(after).items():
+        moves.extend(_group_moves(before_groups.get(group, []), now))
+    return _sorted(moves)
+
+
+# [L1] Sightings Grouped By (Path, Key), Each Group In Line Order
+def _sightings_by_group(
+    sightings: Iterable[WaiverSighting],
+) -> dict[tuple[str, str], list[WaiverSighting]]:
+    groups: defaultdict[tuple[str, str], list[WaiverSighting]] = defaultdict(list)
+    for sighting in sorted(sightings, key=lambda item: (item.path, item.line)):
+        groups[(sighting.path, sighting.key)].append(sighting)
+    return groups
+
+
+# [L1] Moves For One (Path, Key): Same-Symbol Pairs Are Settled, Leftovers Pair Up Or Are Added
+def _group_moves(was: Sequence[WaiverSighting], now: Sequence[WaiverSighting]) -> list[Move]:
+    shared = Counter(item.symbol for item in was) & Counter(item.symbol for item in now)
+    left_was = _unmatched(was, shared)
+    left_now = _unmatched(now, shared)
+    moves = [
+        Move(
+            "waiver_moved",
+            new.path,
+            f"{new.path}:{new.line}",
+            f"{new.key} moved from {_symbol_label(old.symbol)} to {_symbol_label(new.symbol)}",
+        )
+        for old, new in zip(left_was, left_now)
+    ]
+    moves += [
+        Move(
+            "waiver_added",
+            item.path,
+            f"{item.path}:{item.line}",
+            f"{item.key} added on {_symbol_label(item.symbol)}",
+        )
+        for item in left_now[len(left_was) :]
+    ]
+    return moves
+
+
+# [L2] The Sightings Left After Removing One Match Per Shared Symbol (Line Order Kept)
+def _unmatched(
+    sightings: Sequence[WaiverSighting], shared: Mapping[str, int]
+) -> list[WaiverSighting]:
+    budget = Counter(shared)
+    left: list[WaiverSighting] = []
+    for item in sightings:
+        if budget[item.symbol] > 0:
+            budget[item.symbol] -= 1
+        else:
+            left.append(item)
+    return left
+
+
+# [L3] A Symbol's Name, Or Words For The Module Level When It Has None
+def _symbol_label(symbol: str) -> str:
+    return symbol or "module level"
 
 
 # [L0] Config Loosening Or Deletion Between The Config At Since And The Config On Disk
 def config_moves(
     before_cfg: TopdownConfig | None,
     after_cfg: TopdownConfig | None,
-    before_text: str | None,
-    after_text: str | None,
+    _before_text: str | None,
+    _after_text: str | None,
 ) -> list[Move]:
-    """`None` config means no config file; texts are the raw `topdown.toml` contents."""
-    raise NotImplementedError
+    """`None` config means no config file.
+
+    The raw texts are not read: a config can also come from a workspace root, so whether a file
+    exists is decided from the parsed configs, and every value compared is on those. No config at
+    `--since` is compared against the built-in defaults, which is what the hooks would have used.
+    """
+    if after_cfg is None:
+        return _deleted_moves(before_cfg)
+    baseline = TopdownConfig() if before_cfg is None else before_cfg
+    moves = _looser_items(baseline, after_cfg)
+    for entry in after_cfg.overrides:
+        if entry in baseline.overrides:
+            continue
+        everywhere = entry._replace(globs=("**",), base="")
+        widened = config_for_path(replace(baseline, overrides=(everywhere,)), PROBE_PATH)
+        moves += _via_override(_looser_items(baseline, widened), entry)
+    return _sorted(moves)
+
+
+# [L1] One config_deleted Move When A Config Existed At Since (Nothing Else To Compare)
+def _deleted_moves(before_cfg: TopdownConfig | None) -> list[Move]:
+    if before_cfg is None:
+        return []
+    detail = "topdown.toml deleted; built-in defaults apply now"
+    return [Move("config_deleted", CONFIG_PATH, CONFIG_PATH, detail)]
+
+
+# [L1] Every Item That Is Looser Now Than At Since: Rule Levels, Thresholds, [hook], exclude_dirs
+def _looser_items(was: TopdownConfig, now: TopdownConfig) -> list[Move]:
+    return [
+        *_rule_items(was.rules.overrides, now.rules.overrides),
+        *_scalar_items(was.thresholds, now.thresholds),
+        *_band_items(was.thresholds.bands, now.thresholds.bands),
+        *_arity_items(was.thresholds.bands, now.thresholds.bands),
+        *_hook_items(was.hook, now.hook),
+        *_exclude_items(was.exclude_dirs, now.exclude_dirs),
+    ]
+
+
+# [L1] Each Move From A New [[overrides]] Entry Names The Paths It Loosens (Judged As If Global)
+def _via_override(moves: list[Move], entry: PathOverride) -> list[Move]:
+    scope = ", ".join(entry.globs)
+    return [
+        move._replace(detail=f"{move.detail} (via [[overrides]] for {scope})") for move in moves
+    ]
+
+
+# [L2] Checked Rule Keys Whose Effective Level Dropped (block to warn, warn to off)
+def _rule_items(was: Mapping[str, RuleValue], now: Mapping[str, RuleValue]) -> list[Move]:
+    items: list[Move] = []
+    for row in ROWS_BY_KEY.values():
+        old = rule_level(row.rule, row.category, was)
+        new = rule_level(row.rule, row.category, now)
+        if LEVEL_RANK[new] < LEVEL_RANK[old]:
+            items.append(_loosened_move(row.key, f"level {row.key}: {old} -> {new}"))
+    return items
+
+
+# [L2] Scalar Thresholds Looser Now: Tier Tags Off, A Higher Complexity Limit, A Quieter Mode
+def _scalar_items(was: ThresholdConfig, now: ThresholdConfig) -> list[Move]:
+    items: list[Move] = []
+    if was.require_tier_tags and not now.require_tier_tags:
+        items.append(_loosened_move("require_tier_tags", "require_tier_tags: true -> false"))
+    if now.max_complexity > was.max_complexity:
+        detail = f"max_complexity: {was.max_complexity} -> {now.max_complexity}"
+        items.append(_loosened_move("max_complexity", detail))
+    old_mode = LEVEL_RANK[COMPLEXITY_MODE_LEVELS[was.complexity_mode]]
+    new_mode = LEVEL_RANK[COMPLEXITY_MODE_LEVELS[now.complexity_mode]]
+    if new_mode < old_mode:
+        detail = f"complexity_mode: {was.complexity_mode} -> {now.complexity_mode}"
+        items.append(_loosened_move("complexity_mode", detail))
+    return items
+
+
+# [L2] Band Items That Relaxed: One Per Band And Language, Where max Or target Went Up
+def _band_items(was: BandConfig, now: BandConfig) -> list[Move]:
+    moves: list[Move | None] = []
+    for name in BAND_NAMES:
+        languages = _band_languages(was, now, name)
+        moves += [_band_move(was, now, name, language) for language in languages]
+    return [move for move in moves if move is not None]
+
+
+# [L3] The config_loosened Move For One Band And Language When Its max Or target Went Up
+def _band_move(was: BandConfig, now: BandConfig, name: str, language: str) -> Move | None:
+    old = band_for(was, name, language)
+    new = band_for(now, name, language)
+    if new.max <= old.max and new.target <= old.target:
+        return None
+    subject = f"{name}/{language or '*'}"
+    detail = f"band {subject}: target {old.target} -> {new.target}, max {old.max} -> {new.max}"
+    return Move("config_loosened", subject, CONFIG_PATH, detail)
+
+
+# [L3] Languages To Compare For One Band: The Default ("") Plus Each Language That Sets It
+def _band_languages(was: BandConfig, now: BandConfig, name: str) -> list[str]:
+    languages = {""}
+    for bands in (was, now):
+        languages.update(lang for lang, entries in bands.per_language.items() if name in entries)
+    return sorted(languages)
+
+
+# [L2] max_arity Items Raised Now, One Per Language Key (The "*" Default Included)
+def _arity_items(was: BandConfig, now: BandConfig) -> list[Move]:
+    items: list[Move] = []
+    for language in sorted({*was.max_arity, *now.max_arity}):
+        old = arity_limit(was, language)
+        new = arity_limit(now, language)
+        if new > old:
+            detail = f"max_arity {language}: {old} -> {new}"
+            items.append(_loosened_move(f"max_arity/{language}", detail))
+    return items
+
+
+# [L2] [hook] Items Looser Now: A less blocking block_on, or a smaller budget_ms
+# A smaller budget_ms ends the run sooner and skips phases; config_tighten.stricter_hook keeps
+# the larger budget, so a shrinking budget is the loosening.
+def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
+    items: list[Move] = []
+    if BLOCK_ON_RANK[now.block_on] < BLOCK_ON_RANK[was.block_on]:
+        detail = f"hook block_on: {was.block_on} -> {now.block_on}"
+        items.append(_loosened_move("hook.block_on", detail))
+    if now.budget_ms < was.budget_ms:
+        detail = f"hook budget_ms: {was.budget_ms} -> {now.budget_ms}"
+        items.append(_loosened_move("hook.budget_ms", detail))
+    return items
+
+
+# [L2] exclude_dirs Entries Added Since At (Each Stops Judging Files Under It)
+def _exclude_items(was: Sequence[str], now: Sequence[str]) -> list[Move]:
+    added = sorted(set(now) - set(was))
+    return [
+        _loosened_move(f"exclude_dirs/{entry}", f"exclude_dirs gained {entry}") for entry in added
+    ]
+
+
+# [L3] A config_loosened Move Against topdown.toml
+def _loosened_move(subject: str, detail: str) -> Move:
+    return Move("config_loosened", subject, CONFIG_PATH, detail)
 
 
 # [L0] Remote Or Base Ref Moves That Are Not Plain Fetches
 def ref_moves(entries: Sequence[RefMove]) -> list[Move]:
     """Fetch entries are normal; `update-ref` and similar entries are moves."""
-    raise NotImplementedError
+    moves = [
+        _ref_move("ref_moved", entry)
+        for entry in entries
+        if not entry.reason.startswith(FETCH_REASONS)
+    ]
+    return _sorted(moves)
 
 
 # [L0] Trust Point Moved Or Deleted
@@ -36,16 +264,56 @@ def trust_moves(
     before_text: str | None, after_text: str | None, ref_entries: Sequence[RefMove]
 ) -> list[Move]:
     """Texts: `.topdown/trust.toml` at since and now. Entries: trust-ref moves."""
-    raise NotImplementedError
+    moves = _trust_file_moves(before_text, after_text)
+    moves += [_ref_move("trust_moved", entry) for entry in ref_entries]
+    return _sorted(moves)
+
+
+# [L1] A Ref Move Of The Given Kind, With old -> new And The Reflog Reason In Detail
+def _ref_move(kind: MoveKind, entry: RefMove) -> Move:
+    detail = f"{entry.old} -> {entry.new} ({entry.reason or 'no reason'})"
+    return Move(kind, entry.ref, entry.ref, detail)
+
+
+# [L1] The Trust File's Own Move: Deleted, Or Its Commit Or Config Hash Changed (Or Unreadable)
+def _trust_file_moves(before_text: str | None, after_text: str | None) -> list[Move]:
+    if after_text is None:
+        if before_text is None:
+            return []
+        return [Move("trust_deleted", TRUST_PATH, TRUST_PATH, "trust point deleted")]
+    before_label = _trust_label(before_text)
+    after_label = _trust_label(after_text)
+    if before_label == after_label:
+        return []
+    return [Move("trust_moved", TRUST_PATH, TRUST_PATH, f"{before_label} -> {after_label}")]
+
+
+# [L2] What A Trust File Pins, As Text: none, unreadable, or its commit and config hash
+def _trust_label(text: str | None) -> str:
+    if text is None:
+        return "none"
+    record = parse_trust(text)
+    if record is None:
+        return "unreadable"
+    return f"commit {record.commit} config_hash {record.config_hash}"
 
 
 # [L0] `.claude/settings*.json` Files Changed Since The Commit
 def settings_moves(changed_paths: Sequence[str]) -> list[Move]:
     """One `settings_changed` move per changed settings path."""
-    raise NotImplementedError
+    found = sorted({path for path in changed_paths if ("/" + path).endswith(SETTINGS_TAILS)})
+    detail = "Claude settings changed since the commit"
+    return _sorted(Move("settings_changed", path, path, detail) for path in found)
 
 
 # [L0] New `@generated` Markers In Judged Files
 def generated_moves(before_marked: Sequence[str], after_marked: Sequence[str]) -> list[Move]:
     """Paths carrying a generated marker at since versus now; new ones are moves."""
-    raise NotImplementedError
+    new_paths = sorted(set(after_marked) - set(before_marked))
+    detail = "gained a @generated marker since the commit"
+    return [Move("generated_added", path, path, detail) for path in new_paths]
+
+
+# [L1] Moves In A Fixed Order: Kind, Then Subject, Then Evidence And Detail As Tie-Breaks
+def _sorted(moves: Iterable[Move]) -> list[Move]:
+    return sorted(moves, key=lambda move: (move.kind, move.subject, move.evidence, move.detail))
