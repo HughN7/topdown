@@ -423,7 +423,7 @@
      ],
      "exit_code": 1,
      "stderr_contains": [
-      "Malformed Svelte"
+      "syntax error in svelte markup"
      ],
      "violations": [
       {
