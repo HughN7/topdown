@@ -33,7 +33,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 | **Zones** | [`zones/`](zones/) | Optional directory-scoped rule overrides—either **relaxing** rules where framework/systems mechanics require it ([`frontend-ui.md`](zones/frontend-ui.md), [`svelte-state.md`](zones/svelte-state.md), [`systems-hotpath.md`](zones/systems-hotpath.md)), **tightening** them for high-stakes paths ([`security-critical.md`](zones/security-critical.md)), or isolating throwaway spikes ([`prototype.md`](zones/prototype.md)). |
 | **Checker** | [`topdown/`](topdown/) | One unified tree-sitter package: `topdown/core/` (pure rules, IR, graph, reports) and `topdown/shell/` (CLI, hooks, harness setup); `.github/workflows/topdown-escape-hatch.yml` gates `topdown-ignore` overrides in PRs. |
 | **Guides** | [`guides/refactor-preflight.md`](guides/refactor-preflight.md), [`guides/full-refactor.md`](guides/full-refactor.md) | Preflight boundary/lifecycle checklist + 4-phase leaf-first full-repo refactor workflow (`Phase 0`–`Phase 3`). |
-| **Skills** | [`skills/`](skills/) | Progressive-disclosure daily workflow ([`skills/topdown/`](skills/topdown/SKILL.md)), PR/legacy audit ([`skills/topdown-review/`](skills/topdown-review/SKILL.md)), and full-repo refactor ([`skills/topdown-refactor/`](skills/topdown-refactor/SKILL.md)) skills; `topdown setup` bundles `./references/` packs into `topdown` (while `topdown-review` and `topdown-refactor` install cleanly and load packs on demand via `topdown rules`). |
+| **Skills** | [`skills/`](skills/) | Progressive-disclosure daily workflow ([`skills/topdown/`](skills/topdown/SKILL.md)), PR/legacy audit ([`skills/topdown-review/`](skills/topdown-review/SKILL.md)), full-repo refactor ([`skills/topdown-refactor/`](skills/topdown-refactor/SKILL.md)), and a human-only audit ([`skills/topdown-audit/`](skills/topdown-audit/SKILL.md)) skills (`/topdown-audit` is human-only: Claude Code only, not installed for other harnesses); `topdown setup` bundles `./references/` packs into `topdown` (while `topdown-review` and `topdown-refactor` install cleanly and load packs on demand via `topdown rules`). |
 
 ### Language Support Matrix
 
@@ -73,6 +73,7 @@ topdown config show <path>                          # Effective config for one f
 topdown hook [--always] [--event edit|stop]         # Built-in PostToolUse hook (edit) or end-of-turn check (stop); gated on topdown.toml unless --always
 topdown triage [--sample 20] [--rule KEY]           # Sample findings into .topdown/triage.jsonl for a tp/fp/meh verdict
 topdown report [--json]                             # Field report: block rate, hook timing, per-rule triage rates
+topdown audit [path] --since <commit> [--json]      # re-checks everything changed since a commit with no caches and lists every risky move (waivers, config loosening, trust or ref moves); human-run backstop
 topdown src/                                        # AST checks across every supported language + Svelte scripts (zero config)
 topdown check --changed src/                        # Incremental adoption: only findings new since HEAD in changed files (or --changed=<ref>)
 topdown check --strict src/                         # Promote warn findings to block (never the *-target rules)
@@ -273,6 +274,7 @@ Runs `topdown` against the example pairs in [`examples/fixtures/`](examples/fixt
 
 - **PR & Legacy Audit ([`skills/topdown-review/SKILL.md`](skills/topdown-review/SKILL.md)):** Use alongside [`guides/refactor-preflight.md`](guides/refactor-preflight.md) for `--changed` scans, `--xray` boundary inspection, Load-Calibrated Complexity & `LLM-06` pruning, the Review-Loop Circuit Breaker, implicit state-machine discovery, and `--receipt` Matching-Surface proof.
 - **Full-Repo Refactor ([`skills/topdown-refactor/SKILL.md`](skills/topdown-refactor/SKILL.md)):** Follow [`guides/full-refactor.md`](guides/full-refactor.md) to snapshot preexisting violations (`--write-baseline`), generate the leaf-first queue (`--refactor-plan`), break Tarjan SCC `Cycles:`, climb `[Phase 0] -> L0`, tighten `[boundaries]` (`pure_dirs`, `shell_dirs`, optional `exhaustive_dirs = true`), burn down `--baseline`, run `Phase 3 Dead-Code Verify` tools, and prove on the matching `--receipt` surface.
+- **Human-Only Audit ([`skills/topdown-audit/SKILL.md`](skills/topdown-audit/SKILL.md)):** A person runs `/topdown-audit` in Claude Code after an agent has worked for a while. It runs `topdown audit --since <commit>`, lists each risky move the agent made, then reads the diff for judgment calls Python cannot make. It is human-only and installed for Claude Code only, not for other harnesses.
 
 Or paste this concise audit prompt into your coding agent:
 
