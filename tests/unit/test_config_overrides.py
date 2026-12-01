@@ -182,7 +182,8 @@ class OutsideRootTests(unittest.TestCase):
 
     def test_exclude_dirs_outside_root_are_not_excluded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "proj"
+            # Why: production roots are resolved (macOS tempdirs live under a /var symlink).
+            root = (Path(tmp) / "proj").resolve()
             inside = root / "other" / "a.py"
             outside = Path(tmp) / "other" / "a.py"
             self.assertTrue(_config_excludes(inside, root=root, exclude_dirs=("other",)))

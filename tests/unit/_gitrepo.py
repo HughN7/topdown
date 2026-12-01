@@ -30,7 +30,8 @@ class GitRepoCase(unittest.TestCase):
         ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
         ceiling.start()
         self.addCleanup(ceiling.stop)
-        self.tmp = Path(temp_dir.name)
+        # Why: production roots are resolved (macOS tempdirs live under a /var symlink).
+        self.tmp = Path(temp_dir.name).resolve()
         self.root = self.tmp / "repo"
         self.root.mkdir()
         self.git("init", "-q", "-b", "main")
