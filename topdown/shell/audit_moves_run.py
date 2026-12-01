@@ -121,10 +121,10 @@ def _reflog(read: Callable[[], list[RefMove]], label: str, gaps: list[NotCovered
         return []
 
 
-# [L1] Other Worktrees With A Different Head Or Uncommitted Changes (Listed, Not Judged)
+# [L1] Other Worktrees With Uncommitted Changes Or Commits The Audited HEAD Lacks (Not Judged)
 def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     top = git_root_of(inputs.root) or inputs.root
-    return worktree_moves(top, inputs.since)
+    return worktree_moves(top)
 
 
 # [L3] A File's UTF-8 Text, None When It Is Missing Or Unreadable
