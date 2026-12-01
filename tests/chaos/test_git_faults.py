@@ -103,22 +103,42 @@ class GitHangTests(ChaosCase):
         }
         self.assert_rule_holds(list(results.values()))
 
-    # FINDING (chaos-1): with a hanging git the edit hook runs 30s (GIT_TIMEOUT_SECONDS) while the
-    # harness kills a hook after 15s (harness_hooks.py "timeout": 15). The kill reads as a pass,
-    # so the agent is never told about the finding. Repro: put a `git` that sleeps on PATH, pipe a
-    # PostToolUse payload for a file with a nested ternary into `topdown hook`.
+    # chaos-1: the harness kills a hook after 15s and a kill reads as a pass, so both hooks must
+    # print their verdict inside the budget even when git never answers.
     @slow
-    @unittest.expectedFailure
     def test_hang_edit_hook_finishes_inside_the_harness_budget(self) -> None:
         edit = world.run_edit(self.repo, self.env, 80)
         self.assertLessEqual(edit.seconds, world.HOOK_BUDGET_SECONDS, edit.text)
 
+    @slow
+    def test_hang_edit_hook_names_the_silent_git_and_keeps_the_finding(self) -> None:
+        edit = world.run_edit(self.repo, self.env, 80)
+        self.assertIn("could not check", edit.text)
+        self.assertIn("git did not respond within", edit.text)
+        self.assertIn(
+            world.FINDING_ID, edit.text
+        )  # Why: the edit stays allowed, as for any unproven HEAD
+        self.assertNotIn("not in a git repository", edit.text)
+
     # FINDING (chaos-1, same cause): Stop also runs ~30s against a 15s harness budget.
     @slow
-    @unittest.expectedFailure
     def test_hang_stop_hook_finishes_inside_the_harness_budget(self) -> None:
         stop = world.run_stop(self.repo, self.env, 80)
         self.assertLessEqual(stop.seconds, world.HOOK_BUDGET_SECONDS, stop.text)
+
+    @slow
+    def test_hang_stop_hook_fails_closed_and_names_the_silent_git(self) -> None:
+        stop = world.run_stop(self.repo, self.env, 80)
+        self.assertEqual(stop.code, 2, stop.text)
+        self.assertIn("git did not respond within", stop.text)
+        self.assertNotIn("not a git repository", stop.text)
+
+    @slow
+    def test_hang_audit_names_the_silent_git_not_a_missing_repo(self) -> None:
+        audit = world.run(["audit", "--since", self.base], self.repo, env=self.env, timeout=80)
+        self.assertEqual(audit.code, 2, audit.text)
+        self.assertIn("git did not respond", audit.text)
+        self.assertNotIn("not inside a git repository", audit.text)
 
 
 if __name__ == "__main__":

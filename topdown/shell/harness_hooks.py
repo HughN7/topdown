@@ -7,6 +7,8 @@ from itertools import chain
 from pathlib import Path
 from typing import Protocol
 
+from topdown.shell.git_deadline import HARNESS_HOOK_TIMEOUT_SECONDS
+
 JsonMap = dict[str, object]
 ANTIGRAVITY_MATCHER = (
     "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file"
@@ -177,7 +179,13 @@ def merge_antigravity_hooks(payload: JsonMap, *, uninstall: bool) -> JsonMap | N
         "PostToolUse": [
             {
                 "matcher": ANTIGRAVITY_MATCHER,
-                "hooks": [{"type": "command", "command": TOPDOWN_HOOK_COMMAND, "timeout": 15}],
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": TOPDOWN_HOOK_COMMAND,
+                        "timeout": HARNESS_HOOK_TIMEOUT_SECONDS,
+                    }
+                ],
             }
         ]
     }

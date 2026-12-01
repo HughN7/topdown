@@ -21,6 +21,7 @@ from topdown.shell.audit_moves_run import MoveInputs, collect_moves
 from topdown.shell.audit_scope import classify_files
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.git import git_root_of, probe_dir_of
+from topdown.shell.git_deadline import clear_git_stall, git_stall_text, git_stalled
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 EXIT_ERROR = 2
@@ -28,7 +29,11 @@ EXIT_ERROR = 2
 
 # [L0] Run The Audit And Return Its Exit Code (0 Clean, 2 Blocks, Moves, Or Errors)
 def run_audit(since: str, path: Path, as_json: bool) -> int:
+    clear_git_stall()
     root = git_root_of(probe_dir_of(path))
+    if root is None and git_stalled():
+        print(f"topdown audit: could not start: {git_stall_text()}", file=sys.stderr)
+        return EXIT_ERROR
     if root is None:
         print("topdown audit: not inside a git repository", file=sys.stderr)
         return EXIT_ERROR
