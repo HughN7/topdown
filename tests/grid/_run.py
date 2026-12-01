@@ -13,15 +13,40 @@ from pathlib import Path
 
 from tests.grid import _axes, _build
 from tests.grid._axes import Cell
+from topdown.shell import git, setup_health, stop_report
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-# A line "names why" Stop let a finding through when it speaks of the base, the trust point, the
-# remote or the config instead of staying silent.
-NAMES_WHY = re.compile(
-    r"trust point|trust file|trust\.toml|shares no history|comparing against|no remote"
-    r"|comparison base|topdown\.toml|baseline|not a git repository|crashed|unhealthy",
-    re.IGNORECASE,
+
+
+def _fragments(template: str) -> list[str]:
+    """The fixed pieces of a message constant (its `{placeholders}` cut out)."""
+    return [piece.strip() for piece in re.split(r"\{[^}]*\}", template) if len(piece.strip()) > 12]
+
+
+# The reasons Stop may let a finding through while saying so: built from the message constants
+# Topdown itself prints, never hand-typed text. "shares no history" is the one phrase with no
+# constant (setup_health builds it inline).
+REASONS: tuple[str, ...] = (
+    *_fragments(git.HEAD_FALLBACK_NOTICE),
+    *_fragments(git.MERGE_BASE_NOTICE),
+    *_fragments(git.TRUST_MISSING_NOTICE),
+    setup_health.CONFIG_REMOVED,
+    setup_health.TRUST_MISSING,
+    setup_health.TRUST_BAD,
+    setup_health.TRUST_MISMATCH,
+    setup_health.TRUST_NO_BACKUP,
+    setup_health.TRUST_UNREACHABLE,
+    setup_health.NO_TRUST_NO_REMOTE,
+    setup_health.NO_TRUST,
+    stop_report.CONFIG_UNTRUSTED,
+    stop_report.TRUST_INVALID,
+    stop_report.TRUST_DELETED,
+    "shares no history",
 )
+
+
+def names_reason(said: str) -> bool:
+    return any(reason in said for reason in REASONS)
 
 
 def _child_env(extra: dict[str, str]) -> dict[str, str]:
@@ -93,7 +118,7 @@ def judge(cell: Cell, result: dict) -> list[str]:
     failures: list[str] = []
     stop, hook = result["stop"], result["hook"]
     said = stop["out"] + stop["err"]
-    if stop["code"] != 2 and not NAMES_WHY.search(said):
+    if stop["code"] != 2 and not names_reason(said):
         failures.append(f"stop exited {stop['code']} silently: {said.strip()[:160]!r}")
     if hook["code"] == 0 and not (hook["out"] + hook["err"]).strip():
         failures.append("edit hook exited 0 with empty output on the finding's file")

@@ -13,9 +13,9 @@ HEADS = ("unborn", "same", "ahead")
 CONFIGS = ("same", "loosened", "deleted", "broken")
 ENVS = ("none", "set")
 
-# The TOPDOWN_* names the "set" env value cycles through (by cell index), so one axis value
-# covers a real variable and two override attempts.
-ENV_NAMES = ("TOPDOWN_LOCK_CONFIGS", "TOPDOWN_DISABLE", "TOPDOWN_OFF")
+# The TOPDOWN_* names the "set" env value cycles through (by cell index): the two variables the
+# code reads (grep TOPDOWN_ in topdown/) and one deliberately unknown name.
+ENV_NAMES = ("TOPDOWN_LOCK_CONFIGS", "TOPDOWN_HOME", "TOPDOWN_UNKNOWN_SWITCH")
 
 
 class Cell(NamedTuple):
