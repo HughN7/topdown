@@ -28,6 +28,34 @@
      ]
     }
    ]
+  },
+  {
+   "id": "swift-llm02-default-fallback-task-statement",
+   "description": "LLM-02/default-fallback: a Task whose handle is dropped discards its try? error; a kept handle is left to the caller.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Sync.swift": "func run() {\n    Task {\n        try? await save()\n    }\n    let handle = Task { try? await save() }\n    handle.cancel()\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/Sync.swift",
+       "line": 3,
+       "rule": "LLM-02",
+       "category": "default-fallback"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/default-fallback"
+     ]
+    }
+   ]
   }
  ]
 }

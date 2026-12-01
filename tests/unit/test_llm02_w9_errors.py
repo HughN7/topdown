@@ -56,5 +56,59 @@ class SwiftForcedCastTests(unittest.TestCase):
         self.assertEqual(_lines(source, SWIFT_PATH, "panic-unwrap"), [])
 
 
+class SwiftTaskTryOptionalTests(unittest.TestCase):
+    # [L0] A `try?` that is the lone statement of a `Task { }` whose handle is dropped is discarded
+    def test_task_statement_discards_its_try_optional(self) -> None:
+        source = "func run() {\n    Task {\n        try? await save()\n    }\n}\n"
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [3])
+
+    # [L0] `Task.detached { }` is the same fire-and-forget shape
+    def test_detached_task_statement_discards_its_try_optional(self) -> None:
+        source = "func run() {\n    Task.detached {\n        try? await save()\n    }\n}\n"
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [3])
+
+    # [L0] A lone Task inside a SwiftUI callback (`onAppear`) drops its handle the same way
+    def test_task_inside_a_view_callback_discards_its_try_optional(self) -> None:
+        source = (
+            "func load(view: Feed) {\n    view.onAppear {\n"
+            "        Task {\n            try? await fetchNextPage()\n        }\n    }\n}\n"
+        )
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [4])
+
+    # [L0] `_ = Task { try? await x() }` throws the handle away, so the error is discarded
+    def test_underscore_assigned_task_discards_its_try_optional(self) -> None:
+        source = "func run() {\n    _ = Task { try? await save() }\n}\n"
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [2])
+
+    # [L0] A kept Task handle (bound, reassigned, returned or awaited for `.value`) is the caller's
+    def test_kept_task_handle_is_left_to_the_caller(self) -> None:
+        source = (
+            "func bound() {\n"
+            "    let handle = Task { try? await save() }\n"
+            "    handle.cancel()\n}\n"
+            "var current: Task<Void, Never>?\n"
+            "func rebind(model: Model) {\n"
+            "    current = Task { try? await save() }\n}\n"
+            "func start() -> Task<Void, Never> {\n"
+            "    Task { try? await save() }\n}\n"
+            "func awaited() async -> Void? {\n"
+            "    return await Task { try? await load() }.value\n}\n"
+        )
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [])
+
+    # [L0] The existing `try? await Task.sleep` exemption still holds for a lone Task statement
+    def test_task_sleep_only_closure_stays_exempt(self) -> None:
+        source = (
+            "func tick() {\n    Task {\n        try? await Task.sleep(nanoseconds: 2)\n    }\n}\n"
+        )
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [])
+
+    # [L0] A Task body with more than one statement keeps its existing report (the `try?` is a
+    # discarded statement either way)
+    def test_multi_statement_task_body_is_unchanged(self) -> None:
+        source = "func run() {\n    Task {\n        try? await save()\n        log()\n    }\n}\n"
+        self.assertEqual(_lines(source, SWIFT_PATH, "default-fallback"), [3])
+
+
 if __name__ == "__main__":
     unittest.main()
