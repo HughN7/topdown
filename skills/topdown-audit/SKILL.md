@@ -57,6 +57,7 @@ Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not
 11. A shallow clone where the trust commit is cut off: can the approved history be seen at all?
 12. Code tagged `[L1]` to `[L3]` (the no-I/O tiers) that reads files, calls the network or runs a process: is the tag true?
 13. A file split in two only to make call chains look shallower: would one file read better?
+14. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting?
 
 ## Step 3: Report in plain words
 
