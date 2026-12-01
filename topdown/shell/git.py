@@ -436,7 +436,7 @@ def _parse_porcelain_z_paths(raw_output: bytes) -> tuple[str, ...]:
 # [L3] Run Git, Returning (stdout bytes or None on launch failure, return code)
 def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, int]:
     memo = _RUN_MEMO.get()
-    key = (cwd_dir, git_args)
+    key = (cwd_dir.resolve(), git_args)  # Why: one directory, one answer, any symlink spelling
     if memo is not None and key in memo:
         return memo[key]  # read-only verbs only: asked of git once per run
     try:
