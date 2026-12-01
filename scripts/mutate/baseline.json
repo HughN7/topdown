@@ -122,7 +122,7 @@
       "status": "killed",
       "killers": [
         "tests.unit.test_base_config.BaseConfigTests.test_tampered_trust_copy_is_absent",
-        "tests.unit.test_hook_basis.HookBasisTests.test_hash_mismatch_means_no_base",
+        "tests.unit.test_hook_basis.HookBasisTests.test_a_tampered_trust_record_means_no_base",
         "tests.unit.test_stop_report.StopReportFlowTests.test_tampered_trust_reported_with_a_remote",
         "tests.unit.test_stop_report.StopReportFlowTests.test_tampered_trust_reported_without_a_remote",
         "tests.unit.test_trust_deleted.SetupHealthTableTests.test_every_setup"
@@ -176,10 +176,9 @@
         "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_a_base_whose_config_cannot_be_read_is_not_trusted_as_the_disk",
         "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_an_empty_base_config_is_a_real_config",
         "tests.unit.test_hook_base_judgement.HookBaseJudgementTests.test_an_unreachable_trust_commit_never_falls_back_to_head",
+        "tests.unit.test_hook_basis.HookBasisTests.test_a_level_the_disk_loosens_is_judged_at_the_stricter_base_level",
         "tests.unit.test_hook_basis.HookBasisTests.test_amended_trust_commit_never_falls_back_to_head",
-        "tests.unit.test_hook_basis.HookBasisTests.test_loosened_level_is_tightened",
         "tests.unit.test_hook_basis.HookBasisTests.test_nested_config_is_tightened",
-        "tests.unit.test_hook_basis.HookBasisTests.test_override_off_is_tightened",
         "tests.unit.test_hook_escapes.EditHookEscapeTests.test_boundaries_removal_still_blocks",
         "tests.unit.test_hook_escapes.EditHookEscapeTests.test_exhaustive_dirs_removal_still_blocks",
         "tests.unit.test_hook_escapes.EditHookEscapeTests.test_head_side_findings_use_the_stricter_config",
@@ -190,7 +189,7 @@
         "tests.unit.test_stop_enforcement.StopEnforcementTests.test_nested_config_loosening",
         "tests.unit.test_stop_enforcement.StopEnforcementTests.test_overrides_off"
       ],
-      "killer_count": 17
+      "killer_count": 16
     },
     {
       "id": "no-base-waivers-approved",
@@ -374,11 +373,30 @@
       "killer_count": 6
     },
     {
+      "id": "tca-implicit-run-restart-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_swift_closure_scopes.TcaRestartTests.test_reduce_switch_run_for_is_not_nesting_max",
+        "tests.unit.test_swift_closure_scopes.TcaRestartTests.test_run_restart_still_counts_real_nested_logic"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "tca-reduce-restart-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_swift_closure_scopes.TcaRestartTests.test_effect_run_with_receiver_restarts_the_closure",
+        "tests.unit.test_swift_closure_scopes.TcaRestartTests.test_reduce_closure_restarts_the_depth_of_its_enclosing_if",
+        "tests.unit.test_swift_closure_scopes.TcaRestartTests.test_reduce_switch_case_real_logic_counts_from_the_reduce_scope"
+      ],
+      "killer_count": 3
+    },
+    {
       "id": "accessor-limit-30-lines",
       "status": "killed",
       "killers": [
-        "tests.unit.test_member_accessor_limit.AccessorLimitTests.test_four_and_ten_line_bodies_are_not_accessors",
-        "tests.unit.test_member_accessor_limit.AccessorLimitTests.test_reading_a_longer_getter_is_an_ordinary_order_edge"
+        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_finding_rows",
+        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_member_rows"
       ],
       "killer_count": 2
     },
@@ -386,13 +404,13 @@
       "id": "accessor-tier-exemption-dropped",
       "status": "killed",
       "killers": [
+        "tests.unit.test_imposition_table_python.PythonImpositionTableTests.test_finding_rows",
+        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_finding_rows",
         "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_other_types_are_not_resolved",
         "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_python_property_exempt",
         "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_rust_inherent_impl",
         "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_scope_switch_is_the_constant",
-        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_view_members",
-        "tests.unit.test_member_tier_tags.MemberTierTagTests.test_python_property_needs_no_tag",
-        "tests.unit.test_member_tier_tags.MemberTierTagTests.test_rust_exempt_members_need_no_tag"
+        "tests.unit.test_member_tier_graph.MemberTierGraphTests.test_swift_view_members"
       ],
       "killer_count": 7
     },
@@ -400,12 +418,25 @@
       "id": "property-read-accessor-dropped",
       "status": "killed",
       "killers": [
-        "tests.unit.test_member_accessor_limit.AccessorLimitTests.test_reading_a_three_line_getter_below_it_is_no_order_edge",
+        "tests.unit.test_imposition_table_rust.RustImpositionTableTests.test_finding_rows",
         "tests.unit.test_order_property_reads.PropertyReadPredicateTests.test_predicate",
         "tests.unit.test_order_property_reads.PropertyReadTests.test_rust_is_empty_accessor_is_not_an_edge",
         "tests.unit.test_order_property_reads.PropertyReadTests.test_swift_zero_arg_accessor_is_not_an_edge"
       ],
       "killer_count": 4
+    },
+    {
+      "id": "stop-ignores-event-log-blocked-paths",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_stop_reach.StopReachTests.test_gitignored_new_bad_file_blocks_stop",
+        "tests.unit.test_stop_reach.StopReachTests.test_nested_git_folder_bad_file_blocks_stop",
+        "tests.unit.test_stop_reach.StopReachTests.test_path_outside_every_checkout_is_named",
+        "tests.unit.test_stop_reach.StopReachTests.test_sessions_in_sibling_worktrees_do_not_block_each_other",
+        "tests.unit.test_stop_reach.StopReachTests.test_sibling_worktree_edit_blocks_stop_from_the_other_checkout",
+        "tests.unit.test_stop_reach.StopReachTests.test_without_a_session_id_only_the_current_checkout_log_counts"
+      ],
+      "killer_count": 6
     }
   ]
 }
