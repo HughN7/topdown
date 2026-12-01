@@ -2,22 +2,56 @@
 
 ## Unreleased
 
-### Human audit
+### New
 - New `topdown audit [path] --since <commit> [--json]`: a human-run backstop. It re-checks every file changed since the commit from scratch, with no caches, and lists each risky move the agent made: waivers added or moved, config loosened, trust or ref moves, and more. It exits `0` when clean and `2` when there is something to review or something it could not read.
 - New `/topdown-audit` skill, human-only and for Claude Code only. A person runs it after an agent has worked for a while; it runs the command, then reads the diff for judgment calls Python cannot make. Agents cannot start it, and no other harness installs it.
-
-### Wave 9 fixes
-
-- Stop hook: an internal crash (not your code) now fails closed with exit 2 and "Topdown itself failed ... tell the human" on the first attempt; on the retry (`stop_hook_active`) it exits 0 with a loud message so it cannot loop. Each crash is logged as a `stop_crash` event and `topdown doctor` shows the last one.
-- Svelte: a syntax error that sits only in the markup (for example a bare `&` in the template) no longer silences the `<script>` checks. Those rules keep running, the file reports `syntax error in svelte markup`, and the file counts as partial. An error inside `<script>` still fails the file.
-- Tier tags: an `[L0]` whose direct callers are all `[L0]` (or none) is valid at any height, and depth below it is counted from it. Before, such a tag was rejected once it sat deeper than the allowed chain.
-- TypeScript: constructor parameters marked `private`, `public`, `protected`, `readonly` or `override` declare fields, so `LLM-06/dead-param` no longer flags them.
+- The audit skill's checklist gains item 19: were functions retagged to `[L0]` to clear tier-tag findings, and do they really belong in the effect or entry layer?
 - `--outline` and `--xray` list class methods as `Owner.method` rows (Python, TypeScript, TSX and JavaScript; Swift and Rust member rows are owner-qualified). The JSON output gains a `members` array.
+- A pack's tree-sitter grammar that downloads on first load says so on stderr.
+- Hook: when the approved order direction differs from the one `topdown check` uses, the agent's context says so.
+- Docs: the `frontend-ui` zone has a per-folder nesting band example.
+
+### Behaviour changes users will feel
+- Methods that a protocol or trait forces a type to implement (a Swift protocol requirement, a Rust trait method) now count in call depth, like any other method. Projects that run `topdown check` in CI without a baseline may see new call-depth blocks after upgrading. To adopt, write the baseline once with `topdown check --write-baseline .topdown-baseline.json src/`, then run CI with `topdown check --baseline .topdown-baseline.json src/` so only new findings fail. Add `--accept-new` if the baseline file already exists. Edit hooks and Stop compare against the base commit, so existing chains are not reported as new.
+- Swift `as!` (a forced cast) now gets a `panic-unwrap` warning, like `try!` and `!` already do. A `Task { try? await ... }` whose result is dropped now gets a discarded-error warning.
+- Rust: `Err(_) => None` is no longer warned in a function that returns `Option`, where that `None` is the function's own "no value" answer. The same arm in a function that returns `Result` or another type is still flagged.
+- TCA: `Reduce { }`, `.run { }` and `Effect.run { }` closures restart the nesting count, like `Task { }`. A plain `x.run { }` on an unknown receiver still counts.
+- SwiftUI: inside a view body, an action closure (an `.on*` modifier, a `Button` trailing closure, or a closure passed as `action:`) restarts the nesting count and counts its own nesting. `ForEach`, `label:` and `Menu` content stay flat.
+- A `some ToolbarContent` body is a SwiftUI builder, so its `if`s stay flat, like `some View` and `some Scene` already do.
+- Escape bags: Swift values an Apple API dictates (SecItem queries, `userInfo`, monitor tokens) no longer block, and a `dyn Any` in a Rust callback's parameter list is not an escape bag.
+- Stop re-checks the edits this session's hook blocked, including git-ignored files that git cannot see. Only this session's blocks count, so another session's clean Stop no longer clears them.
+- Git calls in the hooks share a 12 s limit, inside the agent harness's 15 s budget. A git that goes silent is named, and Stop fails closed on it, with the same retry escape as a crash.
+- `gh repo sync` now asks for approval, like other push-class commands.
+- Stop hook: an internal crash (not your code) now fails closed with exit 2 and "Topdown itself failed ... tell the human" on the first attempt; on the retry (`stop_hook_active`) it exits 0 with a loud message so it cannot loop. Each crash is logged as a `stop_crash` event and `topdown doctor` shows the last one.
+- Tier tags: an `[L0]` whose direct callers are all `[L0]` (or none) is valid at any height, and depth below it is counted from it. Before, such a tag was rejected once it sat deeper than the allowed chain.
+- A waiver moved onto other code is pending again. An approved waiver is tied to the symbol it was approved on, so moving it onto different code needs a new approval.
+
+### Fixes
+- Svelte: a syntax error that sits only in the markup (for example a bare `&` in the template) no longer silences the `<script>` checks. Those rules keep running, the file reports `syntax error in svelte markup`, and the file counts as partial. An error inside `<script>` still fails the file.
+- Svelte: a bare `&` in markup text now parses clean.
+- TypeScript: constructor parameters marked `private`, `public`, `protected`, `readonly` or `override` declare fields, so `LLM-06/dead-param` no longer flags them.
 - Overlapping scan paths (for example `topdown check sub sub/file.ts`) count each real file once. A file named on the command line always wins over a directory walk, whatever the argument order.
 - macOS: the per-run git lookup is keyed by the real directory, so the `/var/...` and `/private/var/...` spellings of one repo share one answer instead of costing two git calls.
-- A waiver moved onto other code is pending again. An approved waiver is tied to the symbol it was approved on, so moving it onto different code needs a new approval.
 - Swift `encode(to:)` on two Encodable types with the same body is no longer a duplicate leaf: the protocol fixes that shape. Private helpers and methods the protocol does not require still count.
 - A parameter and a return type that are both escape bags on one line report once, with the parameter, instead of twice.
+- Swift `LLM-06/dead-param` counts more ways a parameter is read, and skips signatures a protocol imposes, such as `init(rawValue:)`.
+- Stop: a parse error never blocks, as the docs already said. Stop prints its non-blocking "could not fully check <file>: parse error at line N" line instead.
+- A missing file whose path has a space no longer aborts the whole batch read.
+- `topdown audit` flags another worktree only when it has uncommitted changes or commits the audited HEAD does not reach. A clean worktree already merged into the branch is not flagged.
+- Stop's cached verdict for a new file is re-judged when the renames or deletions it was compared against change.
+- When no base commit exists, the message names the real cause: another worktree's trust point, or remotes without `origin`.
+- Large runs are faster: call-chain depth is linear and six quadratic scans are gone. Stop reuses its cross-file duplicate result when no file, config, base commit or grammar it depends on has changed.
+- A tier that the all-pairs path walk could not finish is shown as unknown, not guessed.
+
+### Tests and infra
+- `scripts/mutate/mutate.py` plants known bugs and records which tests catch each one; CI runs `mutate.py --check`, which confirms each planted snippet occurs exactly once.
+- Ten property tests use Hypothesis, now a `dev` extra.
+- New fuzz tests (`tests/fuzz/`) feed mutated code and corrupt state to the checker; new chaos tests (`tests/chaos/`) inject git failures, killed processes and races.
+- A generated grid of 1,280 hook, Stop and trust cases runs in the slow tier (`TOPDOWN_SLOW=1`).
+- Vacuous and duplicate tests were cut or merged; per-language wording checks now compare message constants; CI fails on duplicate tests.
+- Every documented audit limit has exactly one checklist line, checked by `tests/unit/test_audit_limits.py`.
+- Corpus limits were recalibrated for `LLM-06/dead-param` and `CANON-03/escape-bag` after the false-positive fixes.
+- CI lints `scripts/` with ruff.
 
 ## 0.8.0
 
