@@ -6,12 +6,14 @@ import json
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, NamedTuple
 
 import topdown
 from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.config_tighten import stricter_hook
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
 from topdown.core.report.warn_select import warn_lines
@@ -56,6 +58,10 @@ CONFIG_BLOCK = (
     "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
 )
 MAX_GUARD_LINES = 5
+LOG_OFF_LINE = (
+    "Topdown stop check: cannot recheck edits blocked this session, because the hook log is off"
+    " ([hook] log = false in the approved config)."
+)
 LOOP_GUARD = (
     "Topdown: {count} block finding(s) remain after the agent was asked to fix them;"
     " the turn ended anyway."
@@ -125,9 +131,9 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         git_top.resolve()
     )  # Why: judge from the git root, like the edit hook (every governed file).
     log_root = config_path.parent if config_path is not None else root
-    config = _log_config(log_root, config_path)  # a bad one is reported below
     health = setup_health(root)
     base = health.base
+    config = _log_config(log_root, config_path, base)  # a bad one is reported below
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
         return _not_judged(change_error, report_only, say_report_only=report_only), None
@@ -145,9 +151,8 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         notes = _log(config, log_root, _EMPTY, files=0, start=start, session=session_id(payload))
         judged = _Judged(_EMPTY, "", 0)
         errors = tuple(config_errors(root))
-        return _emit(
-            judged, (*notes, *reach.lines), errors, report, report_only=report_only
-        ), report
+        extra = (*_log_off_lines(config), *notes, *reach.lines)
+        return _emit(judged, extra, errors, report, report_only=report_only), report
     judgement, reason = _judge_all(root, base, sources, reach, start=start, report_only=report_only)
     if judgement is None:
         return _not_judged(reason, report_only, say_report_only=report_only), None
@@ -167,7 +172,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         start=start,
         session=session_id(payload),
     )
-    extra = (*notes, *judgement.notices, *reach.lines)
+    extra = (*_log_off_lines(config), *notes, *judgement.notices, *reach.lines)
     errors = judgement.config_errors
     return _emit(judged, extra, errors, report, report_only=report_only), report
 
@@ -271,11 +276,20 @@ def _guard_lines(judged: _Judged, config_errors: Sequence[str], tail: Sequence[s
     return [LOOP_GUARD.format(count=count), *shown, *tail]
 
 
-# [L3] The Config The Event Log Follows: The Nearest topdown.toml, Else Built-In Defaults
-def _log_config(root: Path, config_path: Path | None) -> TopdownConfig:
+# [L2] The Config The Event Log Follows: The Nearest topdown.toml (Else Built-In Defaults), Its
+# [hook] Tightened Against The Approved (Base) One: An Unapproved log = false Cannot Switch It Off
+def _log_config(root: Path, config_path: Path | None, base: BaseRef) -> TopdownConfig:
     if config_path is None:
-        return load_config_from_toml(None, root.as_posix())[0]
-    return read_config_file(config_path)[0]
+        disk = load_config_from_toml(None, root.as_posix())[0]
+    else:
+        disk = read_config_file(config_path)[0]
+    approved = base_config_for(root, base, disk).config
+    return replace(disk, hook=stricter_hook(approved.hook, disk.hook))
+
+
+# [L3] The One Named Line When The Approved Config Turns The Hook Log Off (Else No Line)
+def _log_off_lines(config: TopdownConfig) -> tuple[str, ...]:
+    return () if config.hook.log else (LOG_OFF_LINE,)
 
 
 # [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line

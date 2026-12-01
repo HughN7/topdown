@@ -17,11 +17,12 @@ BLOCK_ON_RANK = {"new": 0, "touched": 1, "all": 2}
 FindingKey = tuple[str, str | None, int, str]
 
 
-# [L0] Stricter Hook: Blockier block_on, Larger Budget (At Least The Floor), Current log
+# [L0] Stricter Hook: Blockier block_on, Larger Budget (At Least The Floor), Log On If Either Logs
 def stricter_hook(base: HookConfig, current: HookConfig) -> HookConfig:
     block_on = max(base.block_on, current.block_on, key=lambda mode: BLOCK_ON_RANK[mode])
     budget = max(base.budget_ms, current.budget_ms, HOOK_BUDGET_FLOOR_MS)
-    return HookConfig(cast(BlockOn, block_on), budget, current.log)
+    logging = base.log or current.log  # Why: an unapproved log = false on disk cannot switch it off
+    return HookConfig(cast(BlockOn, block_on), budget, logging)
 
 
 # [L0] Union Of Findings By Key: Shared Keys Keep Current, Raised To block If Either Blocks

@@ -582,6 +582,34 @@
         "tests.unit.test_chain_budget.UnknownTierBoundsTests.test_tags_that_only_a_measured_distance_could_fault_are_not_guessed_at"
       ],
       "killer_count": 2
+    },
+    {
+      "id": "hook-log-from-disk",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_logging_on_in_the_approved_config_keeps_it_on",
+        "tests.unit.test_hook_log_approved.HookLogApprovedTests.test_unapproved_log_off_still_logs_the_blocked_edit",
+        "tests.unit.test_hook_log_approved.HookLogApprovedTests.test_unapproved_log_off_stop_still_blocks_the_blocked_edit"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "hook-log-off-not-a-move",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_moves.ConfigMovesTests.test_a_hook_log_switched_off_fires",
+        "tests.unit.test_audit_moves.ConfigMovesTests.test_no_config_at_since_and_log_off_now_fires"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "stop-silent-when-log-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_log_approved.HookLogApprovedTests.test_approved_log_off_line_also_prints_when_stop_blocks",
+        "tests.unit.test_hook_log_approved.HookLogApprovedTests.test_approved_log_off_writes_nothing_and_stop_names_it"
+      ],
+      "killer_count": 2
     }
   ]
 }

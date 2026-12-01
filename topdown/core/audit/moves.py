@@ -229,9 +229,10 @@ def _arity_items(was: BandConfig, now: BandConfig) -> list[Move]:
     return items
 
 
-# [L2] [hook] Items Looser Now: A less blocking block_on, or a smaller budget_ms
+# [L2] [hook] Items Looser Now: A less blocking block_on, a smaller budget_ms, or the log off
 # A smaller budget_ms ends the run sooner and skips phases; config_tighten.stricter_hook keeps
-# the larger budget, so a shrinking budget is the loosening.
+# the larger budget, so a shrinking budget is the loosening. The log switched off stops the edit
+# events that Stop re-judges, so it is a loosening too (the hooks keep it on until approved).
 def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
     items: list[Move] = []
     if BLOCK_ON_RANK[now.block_on] < BLOCK_ON_RANK[was.block_on]:
@@ -240,6 +241,8 @@ def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
     if now.budget_ms < was.budget_ms:
         detail = f"hook budget_ms: {was.budget_ms} -> {now.budget_ms}"
         items.append(_loosened_move("hook.budget_ms", detail))
+    if was.log and not now.log:
+        items.append(_loosened_move("hook.log", "hook.log: true -> false"))
     return items
 
 
