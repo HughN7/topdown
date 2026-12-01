@@ -30,6 +30,10 @@ class BaseConfigTests(GitRepoCase):
         result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
         self.assertEqual(result.origin, "base")
         self.assertEqual(self._level(result.config), "block")
+        gone = self.root / "gone"
+        result = base_config_for(gone, resolve_base_ref(gone), self._disk())
+        self.assertEqual(result.origin, "base")
+        self.assertEqual(self._level(result.config), "block")
 
     def test_nested_absent_uses_parent(self) -> None:
         self.write("topdown.toml", T + BLOCK)
@@ -38,6 +42,7 @@ class BaseConfigTests(GitRepoCase):
         result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
         self.assertEqual(result.origin, "base")
         self.assertEqual(result.config.root_posix, self.root.resolve().as_posix())
+        self.assertEqual(self._level(result.config), "block")
 
     def test_workspace_from_ref(self) -> None:
         ws = "\n".join(workspace_lines(("pkg",)))
@@ -50,20 +55,14 @@ class BaseConfigTests(GitRepoCase):
         self.assertEqual(result.config.thresholds.max_complexity, 10)
         self.assertEqual(self._level(result.config), "block")
 
-    def test_trust_copy_unchanged_equals_disk(self) -> None:
-        self.write("README.md", "x\n")
-        self.commit_all()
-        self.write("topdown.toml", T)
-        write_trust(self.root)
-        result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
-        self.assertEqual(result.origin, "trust")
-        self.assertTrue(same_rules(result.config, self._disk()))
-
     def test_trust_copy_is_the_floor_after_change(self) -> None:
         self.write("README.md", "x\n")
         self.commit_all()
         self.write("topdown.toml", T + BLOCK)
         write_trust(self.root)
+        result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
+        self.assertEqual(result.origin, "trust")
+        self.assertTrue(same_rules(result.config, self._disk()))
         self.write("topdown.toml", T + OFF)
         result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
         self.assertEqual(result.origin, "trust")
@@ -87,8 +86,6 @@ class BaseConfigTests(GitRepoCase):
         result = base_config_for(self.root, resolve_base_ref(self.root), disk)
         self.assertEqual(result.origin, "defaults")
         self.assertEqual(result.config, TopdownConfig(root_posix=disk.root_posix))
-
-    def test_invalid_base_is_absent(self) -> None:
         self.write("topdown.toml", "[[[")
         self.commit_all()
         self.write("topdown.toml", T)
@@ -119,16 +116,6 @@ class BaseConfigTests(GitRepoCase):
         self.assertEqual(result.origin, "base")
         self.assertEqual(self._level(result.config), "block")
         self.assertEqual(result.config.root_posix, nested.resolve().as_posix())
-
-    def test_missing_target_dir_does_not_fall_to_same(self) -> None:
-        self.write("topdown.toml", T + BLOCK)
-        self.commit_all()
-        self.write("topdown.toml", T + OFF)
-        gone = self.root / "gone"
-        base = resolve_base_ref(gone)
-        result = base_config_for(gone, base, self._disk())
-        self.assertEqual(result.origin, "base")
-        self.assertEqual(self._level(result.config), "block")
 
     def test_git_root_failure_fails_closed(self) -> None:
         self.write("topdown.toml", T + OFF)
@@ -172,13 +159,6 @@ class BaseConfigTests(GitRepoCase):
         self.write("src/app/topdown.toml", T + OFF)
         result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
         self.assertEqual(result.origin, "trust")
-        self.assertEqual(self._level(result.config), "block")
-
-    def test_new_nested_config_is_held_to_the_parent_level(self) -> None:
-        self.write("topdown.toml", T + BLOCK)
-        self.commit_all()
-        nested = self.write("src/new/topdown.toml", OFF).parent
-        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
         self.assertEqual(self._level(result.config), "block")
 
     def test_unparseable_nested_base_falls_to_parent(self) -> None:

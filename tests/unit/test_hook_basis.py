@@ -61,24 +61,20 @@ class HookBasisTests(GitRepoCase):
         self.commit_all()
         self.write("topdown.toml", disk)
 
-    def test_loosened_level_is_tightened(self) -> None:
-        self._base_then_disk(T, T + '[rules]\n"CANON-05" = "off"\n')
-        found = self._found("a.py")
-        self.assertEqual([entry.level for entry in found], ["block"])
-
-    def test_tightened_level_applies(self) -> None:
-        self._base_then_disk(T + '[rules]\n"CANON-05/nested-ternary" = "warn"\n', T)
-        self.assertEqual([entry.level for entry in self._found("a.py")], ["block"])
-
-    def test_override_off_is_tightened(self) -> None:
-        off = '[[overrides]]\npaths = ["a.py"]\nrules = { "CANON-05" = "off" }\n'
-        self._base_then_disk(T, T + off)
-        self.assertEqual([entry.level for entry in self._found("a.py")], ["block"])
-
-    def test_base_override_block_survives_its_removal(self) -> None:
-        block = '[[overrides]]\npaths = ["a.py"]\nrules = { "CANON-05" = "block" }\n'
-        self._base_then_disk(T + '[rules]\n"CANON-05" = "warn"\n' + block, T)
-        self.assertEqual([entry.level for entry in self._found("a.py")], ["block"])
+    def test_a_level_the_disk_loosens_is_judged_at_the_stricter_base_level(self) -> None:
+        off_path = '[[overrides]]\npaths = ["a.py"]\nrules = { "CANON-05" = "off" }\n'
+        block_path = '[[overrides]]\npaths = ["a.py"]\nrules = { "CANON-05" = "block" }\n'
+        warn = '[rules]\n"CANON-05/nested-ternary" = "warn"\n'
+        cases = (
+            ("loosened", T, T + '[rules]\n"CANON-05" = "off"\n'),
+            ("tightened", T + warn, T),
+            ("override_off", T, T + off_path),
+            ("base_override_block_removed", T + '[rules]\n"CANON-05" = "warn"\n' + block_path, T),
+        )
+        for label, base, disk in cases:
+            with self.subTest(label):
+                self._base_then_disk(base, disk)
+                self.assertEqual([entry.level for entry in self._found("a.py")], ["block"])
 
     def test_nested_config_is_tightened(self) -> None:
         self.write("topdown.toml", T)
@@ -129,29 +125,24 @@ class HookBasisTests(GitRepoCase):
         self.assertEqual(nested.base, plain.base)
         self.assertEqual(judged_config(nested).hook, judged_config(plain).hook)
 
-    def test_tampered_root_trust_means_no_base(self) -> None:
-        self.write("topdown.toml", T)
-        self.write("a.py", NESTED)
-        self.commit_all()
-        write_trust(self.root)
-        trust = self.root / ".topdown" / "trust.toml"
-        trust.write_text(trust.read_text(encoding="utf-8") + "garbage = [\n", encoding="utf-8")
-        basis = basis_for(self.root / "a.py", self._disk())
-        self.assertIsNone(basis.base.ref)
-        self.assertNotEqual(basis.base.notice, "")
-        self.assertEqual(basis.origin, "defaults")
-
-    def test_hash_mismatch_means_no_base(self) -> None:
+    def test_a_tampered_trust_record_means_no_base(self) -> None:
         self.write("topdown.toml", T)
         self.write("a.py", NESTED)
         self.commit_all()
         record, _ = write_trust(self.root)
         trust = self.root / ".topdown" / "trust.toml"
-        text = trust.read_text(encoding="utf-8")
-        trust.write_text(text.replace(record.config_hash, "0" * 64), encoding="utf-8")
-        basis = basis_for(self.root / "a.py", self._disk())
-        self.assertIsNone(basis.base.ref)
-        self.assertNotEqual(basis.base.notice, "")
+        original = trust.read_text(encoding="utf-8")
+        tampered = {
+            "garbage": original + "garbage = [\n",
+            "hash_mismatch": original.replace(record.config_hash, "0" * 64),
+        }
+        for label, text in tampered.items():
+            with self.subTest(label):
+                trust.write_text(text, encoding="utf-8")
+                basis = basis_for(self.root / "a.py", self._disk())
+                self.assertIsNone(basis.base.ref)
+                self.assertNotEqual(basis.base.notice, "")
+                self.assertEqual(basis.origin, "defaults")
 
     def test_amended_trust_commit_never_falls_back_to_head(self) -> None:
         self.write("topdown.toml", T)

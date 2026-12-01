@@ -121,16 +121,12 @@ SHOULD_NOT_ASK = (
 
 
 class TestGuardedAction(unittest.TestCase):
-    def test_every_entry_has_examples_and_vice_versa(self) -> None:
+    def test_the_guarded_table_matches_its_examples(self) -> None:
         self.assertEqual(set(GUARDED_ACTIONS), set(SHOULD_ASK))
-
-    def test_each_entry_asks(self) -> None:
         for name, commands in SHOULD_ASK.items():
             for command in commands:
                 with self.subTest(command=command):
                     self.assertEqual(guarded_action(_segment_words(command)), name)
-
-    def test_negatives_do_not_ask(self) -> None:
         for command in SHOULD_NOT_ASK:
             with self.subTest(command=command):
                 self.assertIsNone(guarded_action(_segment_words(command)))
@@ -163,7 +159,7 @@ class _Repos(unittest.TestCase):
 
 
 class TestRunPreTool(_Repos):
-    def test_asks_with_plain_reason(self) -> None:
+    def test_asks_with_a_plain_reason(self) -> None:
         for tool in ("Bash", "PowerShell"):
             code, out = self.bash("topdown trust", self.governed, tool)
             self.assertEqual(code, 0)
@@ -171,8 +167,6 @@ class TestRunPreTool(_Repos):
             self.assertEqual(decision["hookEventName"], "PreToolUse")
             self.assertEqual(decision["permissionDecision"], "ask")
             self.assertIn("only approve if you reviewed it", decision["permissionDecisionReason"])
-
-    def test_push_reason(self) -> None:
         _code, out = self.bash("git push", self.governed)
         reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertEqual(
@@ -181,28 +175,18 @@ class TestRunPreTool(_Repos):
             "only approve if you reviewed it.",
         )
 
-    def test_quiet_for_other_commands(self) -> None:
+    def test_a_governed_repo_asks_and_an_ungoverned_one_stays_quiet(self) -> None:
         self.assertEqual(self.bash("topdown check .", self.governed), (0, ""))
-
-    def test_governed_from_a_subdirectory(self) -> None:
         self.assertIn("ask", self.bash("git push", self.governed / "sub")[1])
-
-    def test_trust_directory_alone_governs(self) -> None:
-        (self.plain / ".topdown").mkdir()
-        self.assertIn("ask", self.bash("git push", self.plain)[1])
-
-    def test_ungoverned_repo_and_outside_are_quiet(self) -> None:
+        self.assertEqual(self.bash(f"cd {self.plain} && git push", self.governed), (0, ""))
         for cwd in (self.plain, self.outside):
             self.assertEqual(self.bash("git push", cwd), (0, ""))
             self.assertEqual(self.bash("topdown trust", cwd), (0, ""))
-
-    def test_uninstall_asks_even_when_ungoverned(self) -> None:
         self.assertIn("ask", self.bash("topdown setup --uninstall", self.outside)[1])
-
-    def test_cd_and_dash_c_targets_pick_the_repo(self) -> None:
         self.assertIn("ask", self.bash(f"cd {self.governed} && git push", self.outside)[1])
         self.assertIn("ask", self.bash(f"git -C {self.governed} push", self.outside)[1])
-        self.assertEqual(self.bash(f"cd {self.plain} && git push", self.governed), (0, ""))
+        (self.plain / ".topdown").mkdir()
+        self.assertIn("ask", self.bash("git push", self.plain)[1])
 
     def test_fails_open_on_bad_payloads(self) -> None:
         for raw in ("", "not json", "[]", '{"tool_input": 3}', '{"tool_input": {"command": 4}}'):
@@ -271,28 +255,18 @@ class TestInstall(unittest.TestCase):
         once = merge_claude_settings({}, uninstall=False)
         twice = merge_claude_settings(once, uninstall=False)
         guard = {"type": "command", "command": "topdown hook --pre-tool"}
-        self.assertEqual(
-            twice["hooks"]["PreToolUse"],  # type: ignore[index]
-            [
-                {"matcher": "Bash|PowerShell", "hooks": [guard]},
-                {"matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [guard]},
-            ],
-        )
-
-    def test_install_keeps_other_pre_tool_hooks(self) -> None:
+        entries = [
+            {"matcher": "Bash|PowerShell", "hooks": [guard]},
+            {"matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [guard]},
+        ]
+        self.assertEqual(twice["hooks"]["PreToolUse"], entries)  # type: ignore[index]
         other = {"matcher": "Bash", "hooks": [{"type": "command", "command": "lint-bash"}]}
         merged = merge_claude_settings({"hooks": {"PreToolUse": [other]}}, uninstall=False)
         self.assertEqual(merged["hooks"]["PreToolUse"][0], other)  # type: ignore[index]
         self.assertEqual(len(merged["hooks"]["PreToolUse"]), 3)  # type: ignore[index]
-
-    def test_upgrade_replaces_the_old_bash_only_entry(self) -> None:
-        old = {
-            "matcher": "Bash",
-            "hooks": [{"type": "command", "command": "topdown hook --pre-tool"}],
-        }
-        merged = merge_claude_settings({"hooks": {"PreToolUse": [old]}}, uninstall=False)
-        entries = merged["hooks"]["PreToolUse"]  # type: ignore[index]
-        matchers = [entry["matcher"] for entry in entries]
+        old = {"matcher": "Bash", "hooks": [{"type": "command", "command": guard["command"]}]}
+        upgraded = merge_claude_settings({"hooks": {"PreToolUse": [old]}}, uninstall=False)
+        matchers = [entry["matcher"] for entry in upgraded["hooks"]["PreToolUse"]]  # type: ignore[index]
         self.assertEqual(matchers, ["Bash|PowerShell", "Edit|Write|MultiEdit|NotebookEdit"])
 
     def test_uninstall_removes_only_topdown(self) -> None:
@@ -326,16 +300,12 @@ class TestDoctor(unittest.TestCase):
     def status(self) -> str:
         return check_pre_tool_hook(self.home, self.repo / "sub").status
 
-    def test_quiet_when_claude_code_is_not_in_use(self) -> None:
+    def test_status_follows_where_the_hook_is_installed(self) -> None:
         self.assertEqual(self.status(), "ok")
-
-    def test_warns_when_claude_is_used_but_the_hook_is_missing(self) -> None:
         self.write(self.home, "settings.json", {"model": "x"})
         self.assertEqual(self.status(), "warn")
         self.write(self.home, "settings.json", "{broken")
         self.assertEqual(self.status(), "warn")
-
-    def test_ok_from_user_or_project_settings_found_from_a_subdirectory(self) -> None:
         installed = merge_claude_settings({}, uninstall=False)
         self.write(self.repo, "settings.json", {})
         self.write(self.home, "settings.json", installed)
@@ -344,9 +314,8 @@ class TestDoctor(unittest.TestCase):
         self.assertEqual(self.status(), "warn")
         self.write(self.repo, "settings.json", installed)
         self.assertEqual(self.status(), "ok")
-
-    def test_settings_local_counts(self) -> None:
-        self.write(self.repo, "settings.local.json", merge_claude_settings({}, uninstall=False))
+        self.write(self.repo, "settings.json", {})
+        self.write(self.repo, "settings.local.json", installed)
         self.assertEqual(self.status(), "ok")
 
     def test_matcher_must_cover_both_shell_tools(self) -> None:

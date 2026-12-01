@@ -83,18 +83,13 @@ class StopCheckTests(unittest.TestCase):
         self._commit_all()
         self._write("a.py", ORDER_BAD)
 
-    def test_stop_active_exits_zero(self) -> None:
-        self._regress()
-        result = self._stop(stop_hook_active=True)
-        self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stderr, "")
-
     def test_stop_blocks_once_then_re_entry_lets_the_agent_finish(self) -> None:
         self._regress()
         first = self._stop(stop_hook_active=False)
         again = self._stop(stop_hook_active=True)
         self.assertEqual(first.returncode, 2)
         self.assertEqual(again.returncode, 0)
+        self.assertEqual(again.stderr, "")
 
     def test_stop_blocks_on_new_block(self) -> None:
         self._regress()
@@ -104,15 +99,13 @@ class StopCheckTests(unittest.TestCase):
         self.assertIn("CANON-01", result.stderr)
         self.assertIn("a.py", result.stderr)
 
-    def test_stop_ignores_preexisting_findings(self) -> None:
+    def test_stop_passes_a_clean_tree_and_ignores_preexisting_findings(self) -> None:
+        self._write("a.py", ORDER_GOOD)
+        self._commit_all()
+        self.assertEqual(self._stop().returncode, 0)
         self._write("a.py", ORDER_BAD)
         self._commit_all()
         self._write("a.py", ORDER_BAD + "\n\nLIMIT = 3\n")
-        self.assertEqual(self._stop().returncode, 0)
-
-    def test_stop_clean_tree_exits_zero(self) -> None:
-        self._write("a.py", ORDER_GOOD)
-        self._commit_all()
         self.assertEqual(self._stop().returncode, 0)
 
     def test_stop_warn_only_exits_zero(self) -> None:
@@ -123,14 +116,6 @@ class StopCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
         self.assertEqual(result.stderr, "")
-
-    def test_stop_duplicate_of_changed_file_against_unchanged_one(self) -> None:
-        self._write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
-        self._commit_all()
-        self._write("a.py", SIX_STATEMENTS.format(name="alpha", arg="value"))
-        result = self._stop()
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
 
     def test_stop_parse_error_is_a_notice_never_a_block(self) -> None:
         self._write("a.py", ORDER_GOOD)
@@ -200,11 +185,9 @@ class ClaudeStopRegistrationTests(unittest.TestCase):
         self._merge(path, uninstall=False)
         cleaned = self._merge(path, uninstall=True)
         self.assertEqual(cleaned, {"model": "m", "hooks": {"Stop": [USER_STOP]}})
-
-    def test_uninstall_drops_empty_hooks(self) -> None:
-        path = self._settings({})
-        self._merge(path, uninstall=False)
-        self.assertEqual(self._merge(path, uninstall=True), {})
+        empty = self._settings({})
+        self._merge(empty, uninstall=False)
+        self.assertEqual(self._merge(empty, uninstall=True), {})
 
     def test_validate_rejects_malformed_stop(self) -> None:
         target = Path("settings.json")

@@ -32,9 +32,6 @@ W = '# topdown-ignore(CANON-05/nested-ternary, reason="legacy wire format")\n'
 
 
 class StopReportTests(unittest.TestCase):
-    def test_first_stop_has_no_moves(self) -> None:
-        self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc", ""), {}), [])
-
     def test_unrecorded_stop_names_a_non_default_setup(self) -> None:
         state = StopState("trust:trust point:" + "a" * 40, "b" * 40 + ":h", True)
         lines = bypass_lines(None, state, {})
@@ -53,34 +50,30 @@ class StopReportTests(unittest.TestCase):
         remote_trust = bypass_lines(None, StopState("remote:origin/main:abc", "c:h", True), {})
         self.assertIn("comparing against origin/main abc; trust point c", remote_trust[0])
 
-    def test_base_moved(self) -> None:
+    def test_bypass_lines_name_each_move(self) -> None:
+        self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc", ""), {}), [])
         old = StopState("remote:origin/main:abc", "c:h")
         new = StopState("remote:origin/main:def", "c:h")
         self.assertEqual(
             bypass_lines(old, new, {}),
             [BASE_MOVED.format(old="remote:origin/main:abc", new="remote:origin/main:def")],
         )
-
-    def test_base_moved_cuts_full_shas(self) -> None:
-        old = StopState("trust:t:" + "a" * 40, "")
-        new = StopState("trust:t:" + "b" * 40, "")
+        cut_old, cut_new = (
+            StopState("trust:t:" + "a" * 40, ""),
+            StopState("trust:t:" + "b" * 40, ""),
+        )
         self.assertEqual(
-            bypass_lines(old, new, {}),
+            bypass_lines(cut_old, cut_new, {}),
             [BASE_MOVED.format(old="trust:t:" + "a" * 12, new="trust:t:" + "b" * 12)],
         )
-
-    def test_trust_moved(self) -> None:
         lines = bypass_lines(StopState("b", "c:h", True), StopState("b", "d:h", True), {})
         self.assertEqual(len(lines), 1)
         self.assertIn("the trust point moved", lines[0])
-
-    def test_trust_deleted(self) -> None:
-        lines = bypass_lines(StopState("b", "c:h", True), StopState("b", "", False), {})
+        deleted = bypass_lines(StopState("b", "c:h", True), StopState("b", "", False), {})
         self.assertEqual(
-            lines, ["Topdown: the trust file .topdown/trust.toml was deleted since the last stop."]
+            deleted,
+            ["Topdown: the trust file .topdown/trust.toml was deleted since the last stop."],
         )
-
-    def test_env_names_only(self) -> None:
         env = {"TOPDOWN_FUTURE_SWITCH": "1", "PATH": "x"}
         with mock.patch(
             "topdown.shell.stop_report.LOOSENING_VARS", frozenset({"TOPDOWN_FUTURE_SWITCH"})
@@ -150,32 +143,24 @@ class StopReportFlowTests(GitRepoCase):
         self.assertIn(TRUST_INVALID, self._message(self.stop()))
         self.assertIn(TRUST_INVALID, self._message(self.stop()))  # reported every stop
 
-    def test_deleted_state_after_remote_move_still_names_the_base(self) -> None:
+    def test_a_deleted_state_file_still_names_the_base(self) -> None:
         self._start()
         self.make_remote()
         self.stop()
+        state_file = self.root / ".topdown" / "stop-state.json"
         self.write("README.md", "x\n")
         self.commit_all("more")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        (self.root / ".topdown" / "stop-state.json").unlink()
+        state_file.unlink()
         self.assertIn("comparing against origin/main", self._message(self.stop()))
         self.assertEqual(self.stop().stdout, "")
-
-    def test_deleted_state_after_remote_removal_names_the_base(self) -> None:
-        self._start()
-        self.make_remote()
-        self.stop()
         self.git("remote", "remove", "origin")
-        (self.root / ".topdown" / "stop-state.json").unlink()
+        state_file.unlink()
         self.assertIn("comparing against trust point", self._message(self.stop()))
-
-    def test_deleted_state_after_trust_repoint_names_the_trust(self) -> None:
-        self._start()
-        self.stop()
-        self.write("README.md", "x\n")
-        self.commit_all("more")
+        self.write("README.md", "y\n")
+        self.commit_all("again")
         write_trust(self.root)
-        (self.root / ".topdown" / "stop-state.json").unlink()
+        state_file.unlink()
         message = self._message(self.stop())
         self.assertIn("comparing against trust point", message)
         self.assertIn("; trust point ", message)
