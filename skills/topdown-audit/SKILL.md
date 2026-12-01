@@ -62,6 +62,7 @@ Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not
 16. Code tagged `[L1]` to `[L3]` (the no-I/O tiers) that reads files, calls the network or runs a process: is the tag true? <!-- limit:io-layer-tag -->
 17. A file split in two only to make call chains look shallower: would one file read better? <!-- limit:tier-depth-split -->
 18. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting? <!-- limit:run-reduce-outside-tca -->
+19. Were functions retagged to `[L0]` since the commit, or a whole call chain tagged `[L0]`, to clear tier-tag findings? If so, do those functions really belong in the effect or entry layer (`[L0]` is the only tier that may do I/O or start the program), or was the tag changed only to pass? <!-- limit:l0-retag -->
 
 ## Step 3: Report in plain words
 

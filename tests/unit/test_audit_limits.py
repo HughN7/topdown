@@ -32,6 +32,7 @@ LIMIT_KEYS: tuple[str, ...] = (
     "run-reduce-outside-tca",
     "framework-public-methods",
     "test-or-generated-marker",
+    "l0-retag",
 )
 
 
