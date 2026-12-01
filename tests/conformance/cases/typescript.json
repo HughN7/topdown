@@ -811,6 +811,36 @@
     ]
   },
   {
+    "id": "ts-llm06-dead-param-parameter-property",
+    "description": "LLM-06/dead-param: a constructor parameter property (public/private/readonly) declares a field and does not flag; a plain unread constructor parameter beside it still flags.",
+    "files": {
+      "topdown.toml": "require_tier_tags = false\n",
+      "src/ctor.ts": "interface Options { id: string }\nexport class Holder {\n  constructor(readonly opts: Options) {}\n  label(): string { return this.opts.id; }\n}\nexport class Holder2 {\n  constructor(private readonly opts: Options, unused: number) { console.log(\"made\"); }\n  label(): string { return this.opts.id; }\n}\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--json",
+          "."
+        ],
+        "exit_code": 0,
+        "violations": [
+          {
+            "path": "src/ctor.ts",
+            "line": 7,
+            "rule": "LLM-06",
+            "category": "dead-param",
+            "message_contains": "'unused'"
+          }
+        ],
+        "violation_count": 1,
+        "rules_exact": [
+          "LLM-06/dead-param"
+        ]
+      }
+    ]
+  },
+  {
    "id": "ts-llm08-duplicate-function",
    "description": "LLM-08/duplicate-function (warn) in TS: a renamed copy of a 6-statement function in a second file is flagged at the later copy.",
    "files": {
