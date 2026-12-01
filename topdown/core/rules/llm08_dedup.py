@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 
+from topdown.core.ir.nodes import node_text
 from topdown.core.models import (
     FnKey,
     FunctionEntry,
@@ -12,6 +13,8 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.roles.imposed_contracts import is_contract_imposed
+from topdown.core.roles.imposed_signatures import Imposition, imposition_of
 from topdown.core.rules.canon01_order import OrderDomain, member_call_edges, order_domains
 from topdown.core.rules.llm08_skeleton import Signature, normalize_leaf_skeleton
 from topdown.core.rules.rule_types import PlainBlockRule
@@ -31,6 +34,8 @@ def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
     found: list[Violation] = []
     for entry in leaf_candidates(block):
         key: FnKey = (entry.name, entry.start_line)
+        if _is_swift_requirement(block, entry):
+            continue
         if count_leaf_body_lines(entry.node, block) < MIN_LEAF_BODY_LINES:
             continue
         sig = extract_signature(entry.node, block.source_bytes, block.spec)
@@ -105,6 +110,32 @@ def extract_signature(
     body = fn_node.child_by_field_name("body")
     stmts = _strip_docstring(_non_comment_children(body, spec), spec)
     return Signature(_is_async(fn_node), tuple(shape), tuple(ops), tuple(stmts))
+
+
+# [L1] Swift Method Whose Signature A Conformance Imposes (Not An Override Or A Contract Form)
+def _is_swift_requirement(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    if block.spec.name != "swift":
+        return False
+    if is_contract_imposed(block, entry.node) or _is_swift_override(block, entry):
+        return False
+    return imposition_of(block, entry.node) is Imposition.IMPOSED
+
+
+# [L2] Whether A Swift Method Carries The `override` Modifier (Signature Set By A Superclass)
+def _is_swift_override(block: ParsedBlock, entry: FunctionEntry) -> bool:
+    return any(
+        kid.type == "member_modifier" and node_text(block.source_bytes, kid) == "override"
+        for kid in _swift_modifier_kids(entry.node)
+    )
+
+
+# [L3] Children Of Every Swift `modifiers` Node Of A Member, In Source Order
+def _swift_modifier_kids(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
+    kids: list[TreeSitterNode] = []
+    for modifiers in fn_node.named_children:
+        if modifiers.type == "modifiers":
+            kids.extend(modifiers.named_children)
+    return kids
 
 
 # [L2] Statement Nodes Of A Function Body Without Comments Or Python Docstring

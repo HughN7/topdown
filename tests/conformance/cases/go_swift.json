@@ -619,6 +619,53 @@
      ]
     }
    ]
+  },
+  {
+   "id": "swift-llm08-encodable-requirement-not-duplicate",
+   "description": "LLM-08/duplicate-leaf: two Encodable types with the same encode(to:) body are not duplicates; the protocol imposes that shape.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Pair.swift": "struct A: Encodable {\n    var first: Int\n    var second: Int\n    func encode(to encoder: Encoder) throws {\n        var container = encoder.container(keyedBy: Keys.self)\n        try container.encode(first, forKey: .first)\n        try container.encode(second, forKey: .second)\n        let total = first + second\n        let doubled = total * 2\n        print(doubled)\n    }\n}\n\nstruct B: Encodable {\n    var first: Int\n    var second: Int\n    func encode(to encoder: Encoder) throws {\n        var container = encoder.container(keyedBy: Keys.self)\n        try container.encode(first, forKey: .first)\n        try container.encode(second, forKey: .second)\n        let total = first + second\n        let doubled = total * 2\n        print(doubled)\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
+    }
+   ]
+  },
+  {
+   "id": "swift-llm08-encode-without-conformance-still-duplicate",
+   "description": "LLM-08/duplicate-leaf: the same encode(to:) on types with no Encodable or Codable conformance is still a duplicate.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Pair.swift": "struct A {\n    var first: Int\n    var second: Int\n    func encode(to encoder: Encoder) throws {\n        var container = encoder.container(keyedBy: Keys.self)\n        try container.encode(first, forKey: .first)\n        try container.encode(second, forKey: .second)\n        let total = first + second\n        let doubled = total * 2\n        print(doubled)\n    }\n}\n\nstruct B {\n    var first: Int\n    var second: Int\n    func encode(to encoder: Encoder) throws {\n        var container = encoder.container(keyedBy: Keys.self)\n        try container.encode(first, forKey: .first)\n        try container.encode(second, forKey: .second)\n        let total = first + second\n        let doubled = total * 2\n        print(doubled)\n    }\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 1,
+     "violations": [
+      {
+       "path": "src/Pair.swift",
+       "line": 17,
+       "rule": "LLM-08",
+       "category": "duplicate-leaf"
+      }
+     ],
+     "rules_exact": [
+      "LLM-08/duplicate-leaf"
+     ]
+    }
+   ]
   }
  ]
 }
