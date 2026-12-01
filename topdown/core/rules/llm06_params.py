@@ -1,9 +1,10 @@
 """LLM-06/dead-param: a named parameter that its function body never reads (warn).
 
 Exempt, because the signature is not the author's to shrink: `_`-prefixed names, receivers
-(`self`/`cls`/`this`), imposed signatures (trait and protocol impls, overrides, callback references,
-function-table members, Swift callback-family parameters that three or more siblings declare
-identically), methods of a class that names a base, attributed functions, and stub
+(`self`/`cls`/`this`), constructor parameter properties (`public`/`private`/`readonly`
+parameters declare a field), imposed signatures (trait and protocol impls, overrides, callback
+references, function-table members, Swift callback-family parameters that three or more siblings
+declare identically), methods of a class that names a base, attributed functions, and stub
 bodies. Discards, bare statements, `del`, and member names are not reads (roles/param_reads.py).
 """
 
@@ -34,6 +35,8 @@ from topdown.core.ts_node import TreeSitterNode
 
 SPEC = RuleSpec("LLM-06", "dead-param")
 RECEIVER_NAMES = frozenset({"self", "cls", "this"})
+CONSTRUCTOR_NAME = "constructor"
+FIELD_MODIFIERS = frozenset({"accessibility_modifier", "override_modifier", "readonly"})
 MESSAGE = (
     "Parameter '{name}' of '{fn}' is never read -> delete it "
     "(or prefix with _ when a signature forces it)."
@@ -61,6 +64,7 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
     if body is None or is_stub_body(block, body, grammar):
         return []
     inline_reads = inline_format_names(block, body, grammar)
+    field_names = _field_parameter_names(block, entry)
     return [
         violation_at(
             block,
@@ -71,6 +75,7 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
         )
         for index, (name, line) in enumerate(parameter_names(block, fn_node))
         if _is_checked(name, index)
+        and name not in field_names
         and name not in inline_reads
         and not _is_read(block, body, name, grammar)
         and not shares_family_parameter(block, fn_node, name)
@@ -99,6 +104,23 @@ def _is_checked(name: str, index: int) -> bool:
     if name.startswith("_"):
         return False
     return not (index == 0 and name in RECEIVER_NAMES)
+
+
+# [L2] Names Of A Constructor's Parameter Properties (Each Declares A Class Field)
+def _field_parameter_names(block: ParsedBlock, entry: FunctionEntry) -> frozenset[str]:
+    if entry.name != CONSTRUCTOR_NAME:
+        return frozenset()
+    params = entry.node.child_by_field_name("parameters")
+    if params is None:
+        return frozenset()
+    names: set[str] = set()
+    for param in params.named_children:
+        pattern = param.child_by_field_name("pattern")
+        # `readonly` is an anonymous keyword child, so scan every child, not only the named ones
+        has_modifier = any(kid.type in FIELD_MODIFIERS for kid in param.children)
+        if pattern is not None and has_modifier:
+            names.add(text_of(block, pattern))
+    return frozenset(names)
 
 
 # [L3] Whether The Nearest Non-Comment Sibling Above The Function Is An Attribute Node
