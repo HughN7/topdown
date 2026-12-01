@@ -70,9 +70,16 @@ def edit_event(
 
 # [L2] One End-Of-Turn Check's Event Record: Decision, Rule Keys, Files Judged, Timing (No Text)
 def stop_event(
-    *, ts: str, outcome: str, verdict: HookVerdict, files: int, ms: int, version: str
+    *,
+    ts: str,
+    outcome: str,
+    verdict: HookVerdict,
+    files: int,
+    ms: int,
+    version: str,
+    session: str = "",
 ) -> dict[str, object]:
-    return {
+    record: dict[str, object] = {
         "ts": ts,
         "event": STOP_EVENT,
         "outcome": outcome,
@@ -83,6 +90,9 @@ def stop_event(
         "ms": ms,
         "topdown": version,
     }
+    if session:  # Why: a Stop clears only the edits of its own session.
+        record["session"] = session
+    return record
 
 
 # [L3] Rule Key `RULE/category` (Bare `RULE` When The Finding Has No Category)

@@ -124,6 +124,11 @@ def _is_trust(words: list[str]) -> bool:
     return _topdown_args(words)[:1] == ["trust"]
 
 
+# [L2] `topdown hook` (The Harness Runs Hooks Itself; By Hand It Could Forge A Clean Stop)
+def _is_hook(words: list[str]) -> bool:
+    return _topdown_args(words)[:1] == ["hook"]
+
+
 # [L2] `topdown init --force`
 def _is_init_force(words: list[str]) -> bool:
     return _topdown_args(words)[:1] == ["init"] and "--force" in words
@@ -203,6 +208,11 @@ GUARDED_ACTIONS: dict[str, tuple[Callable[[list[str]], bool], str]] = {
     "trust": (
         _is_trust,
         "`topdown trust` records the commit and config as trusted. " + APPROVE_TAIL,
+    ),
+    "hook": (
+        _is_hook,
+        "`topdown hook` is run by the harness, not by hand; running it can forge a hook result. "
+        + APPROVE_TAIL,
     ),
     "init-force": (
         _is_init_force,

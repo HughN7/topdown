@@ -142,3 +142,33 @@ class StopReachTests(GitRepoCase):
         self.write(".gitignore", "ignored/\n")
         self._blocked_hook(ignored)
         self.assertEqual(self.stop().returncode, 2)
+
+    def test_another_sessions_clean_stop_does_not_clear_a_blocked_edit(self) -> None:
+        self._start()
+        self.write(".gitignore", "ignored/\n")
+        self.commit_all("ignore")
+        bad = self.write("ignored/bad.py", NESTED)
+        self.assertEqual(self._hook_as("session-a", bad), 2)
+        self.assertEqual(self.stop(session_id="session-a").returncode, 2)
+        self.assertEqual(self.stop(session_id="session-b").returncode, 0)
+        again = self.stop(session_id="session-a")
+        self.assertEqual(again.returncode, 2)
+        self.assertIn("nested-ternary", again.stderr)
+
+    def test_a_stop_without_a_session_id_does_not_clear_a_sessions_blocked_edit(self) -> None:
+        self._start()
+        sibling = self.tmp / "sibling"
+        self.git("worktree", "add", "-q", str(sibling), "-b", "other")
+        bad = sibling / "bad.py"
+        bad.write_text(NESTED, encoding="utf-8")
+        self.assertEqual(self._hook_as("session-a", bad), 2)
+        self.assertEqual(self.stop().returncode, 0)
+        self.assertEqual(self.stop(session_id="session-a").returncode, 2)
+
+    def test_stop_events_carry_the_session_id(self) -> None:
+        self._start()
+        self.stop(session_id="session-a")
+        log = (self.root / ".topdown/events.jsonl").read_text()
+        rows = [json.loads(line) for line in log.splitlines()]
+        stops = [row for row in rows if row.get("event") == "stop"]
+        self.assertEqual([row.get("session") for row in stops], ["session-a"])

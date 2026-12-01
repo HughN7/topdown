@@ -44,6 +44,13 @@ SHOULD_ASK: dict[str, tuple[str, ...]] = {
         "uvx topdown@0.8.0 trust",
         r"& 'C:\tools\topdown.exe' trust",
     ),
+    "hook": (
+        "topdown hook --event stop",
+        'echo \'{"session_id":"x"}\' | topdown hook --event stop',
+        "uvx topdown hook --event edit",
+        "python -m topdown hook",
+        "topdown.exe hook --event stop",
+    ),
     "init-force": (
         "topdown init --force",
         "topdown init --yes --force",
@@ -125,6 +132,7 @@ SHOULD_NOT_ASK = (
     "git fetch origin main",
     "topdown setup",
     "topdown --help",
+    "grep hook topdown.toml",
     "",
 )
 
