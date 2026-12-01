@@ -87,7 +87,8 @@ def _commits_not_here(root: Path, head: str, audited: str) -> int | None:
 def _has_changes(path: Path) -> bool | None:
     if not path.is_dir():
         return None
-    out, rc = _run_git(path, ("status", "--porcelain"))
+    # Why: an explicit -unormal overrides status.showUntrackedFiles=no in any config
+    out, rc = _run_git(path, ("status", "--porcelain", "--untracked-files=normal"))
     if out is None or rc != 0:
         return None
     return bool(out.strip())
