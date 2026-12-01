@@ -141,6 +141,14 @@ class ConfigMovesTests(unittest.TestCase):
         moves = config_moves(_config(""), _config("[hook]\nbudget_ms = 3000\n"), None, None)
         self.assertEqual(moves, [])
 
+    def test_no_config_at_since_is_judged_against_the_built_in_defaults(self) -> None:
+        moves = config_moves(None, _config("[hook]\nbudget_ms = 500\n"), None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened"])
+
+    def test_no_config_at_since_and_a_stricter_one_now_is_not_a_move(self) -> None:
+        moves = config_moves(None, _config("[hook]\nbudget_ms = 3000\n"), None, None)
+        self.assertEqual(moves, [])
+
     def test_a_lowered_hook_block_on_fires(self) -> None:
         before = _config('[hook]\nblock_on = "all"\n')
         after = _config('[hook]\nblock_on = "new"\n')
@@ -211,6 +219,9 @@ class TrustMovesTests(unittest.TestCase):
         moves = trust_moves(TRUST_A, TRUST_A, [entry])
         self.assertEqual(_kinds(moves), ["trust_moved"])
         self.assertEqual(moves[0].evidence, "refs/topdown/trust/main")
+
+    def test_a_trust_point_created_since_the_commit_is_a_move(self) -> None:
+        self.assertEqual(_kinds(trust_moves(None, TRUST_A, [])), ["trust_moved"])
 
     def test_no_trust_point_before_or_after_is_not_a_move(self) -> None:
         self.assertEqual(trust_moves(None, None, []), [])
