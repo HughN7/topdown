@@ -12,10 +12,6 @@ from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.rules.canon01_order import OWNER_TYPES
 from topdown.core.rules.canon01_tiers import compute_all_pairs_longest_paths, compute_tier_bounds
 
-# Languages whose class members --outline and --xray list. Swift and Rust list theirs through
-# LanguageAdapter.outline_members.
-CLASS_MEMBER_LANGUAGES: frozenset[str] = frozenset({"python", "typescript", "tsx", "javascript"})
-
 
 class MemberView(NamedTuple):
     """One member's tier bounds and same-type edges, read from its member tier graph."""
@@ -94,8 +90,7 @@ def _file_members(parsed: ParsedFile) -> list[dict[str, object]]:
 
 # [L2] (Owner Name, Entry) Pairs For The Members That One Block Lists, In Block Order
 def owned_members(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
-    adapter = adapter_for(block.spec.name)
-    if block.spec.name not in CLASS_MEMBER_LANGUAGES and not adapter.outline_members:
+    if not adapter_for(block.spec.name).outline_members:
         return []
     owned = [(_owner_label(block, entry), entry) for entry in block.member_functions]
     return [(owner, entry) for owner, entry in owned if owner is not None]

@@ -142,6 +142,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         escape_bag_remedy=(
             "use a dataclass or TypedDict, or dict[str, object] with explicit narrowing"
         ),
+        outline_members=True,
     ),
     "typescript": LanguageAdapter(
         name="typescript",
@@ -150,6 +151,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         lifecycle_names=frozenset({"constructor"}),
         arity_remedy="group extras into a destructured options object",
         escape_bag_remedy="use an interface or type alias, or unknown with explicit narrowing",
+        outline_members=True,
     ),
     "tsx": LanguageAdapter(
         name="tsx",
@@ -158,6 +160,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         lifecycle_names=frozenset({"constructor"}),
         arity_remedy="group extras into a destructured options object",
         escape_bag_remedy="use an interface or type alias, or unknown with explicit narrowing",
+        outline_members=True,
     ),
     "javascript": LanguageAdapter(
         name="javascript",
@@ -166,6 +169,7 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         lifecycle_names=frozenset({"constructor"}),
         arity_remedy="group extras into a destructured options object",
         escape_bag_remedy="use an interface or type alias, or unknown with explicit narrowing",
+        outline_members=True,
     ),
     "rust": LanguageAdapter(
         name="rust",
