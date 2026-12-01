@@ -154,16 +154,6 @@ class StopOutputContractTests(_RepoCase):
         self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertIn("Topdown end-of-turn check:", result.stderr)
 
-    def test_internal_crash_exits_zero_with_system_message(self) -> None:
-        with (
-            mock.patch.object(stop_check, "_check", side_effect=RuntimeError("boom")),
-            mock.patch("builtins.print") as printed,
-        ):
-            code = stop_check.run_stop_check("{}")
-        self.assertEqual(code, 0)
-        message = json.loads(printed.call_args.args[0])["systemMessage"]
-        self.assertEqual(message, "Topdown stop check crashed: RuntimeError: boom")
-
     def test_trade_line_survives_three_warn_lines(self) -> None:
         self.write("a.py", FINE)
         self._commit_all()

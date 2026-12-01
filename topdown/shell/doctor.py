@@ -25,6 +25,7 @@ from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
 from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
+from topdown.shell.stop_crash import last_crash
 
 MIN_PYTHON = (3, 12)
 CORE_MODULE = "tree_sitter"
@@ -50,6 +51,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         check_pre_tool_hook(),
         check_config(config_path or find_config_path(Path.cwd())),
         *check_setup(Path.cwd()),
+        *check_stop_crash(Path.cwd()),
     ]
     return _emit(checks, as_json)
 
@@ -236,3 +238,15 @@ def check_config(config_path: Path | None) -> Check:
     if error is not None:
         return Check("config", "fail", f"{config_path}: {error}")
     return Check("config", "ok", f"{config_path} is valid")
+
+
+# [L2] The Most Recent Internal Stop Crash On Record, As A Warning (No Row When There Is None)
+def check_stop_crash(start: Path) -> list[Check]:
+    try:
+        crash = last_crash(start)
+    except (OSError, ValueError):  # Why: an unreadable log must not fail the health report.
+        return []
+    if crash is None:
+        return []
+    detail = f"{crash.get('error', 'unknown error')} at {crash.get('ts', 'an unknown time')}"
+    return [Check("last Stop crash", "warn", f"{detail}; the Stop hook failed closed on it")]

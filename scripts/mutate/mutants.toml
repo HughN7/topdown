@@ -340,3 +340,13 @@ replacement = '''    print(f"{HEADER} could not judge the changed files: {cause}
     return EXIT_OK'''
 description = "Stop only prints when git stalls and lets the turn end"
 tests = ["tests/unit/test_hook_git_deadline.py"]
+
+[[mutant]]
+id = "stop-crash-exits-zero-on-first-attempt"
+file = "topdown/shell/stop_check.py"
+original = '''    print(INTERNAL_FAILURE.format(error=error), file=sys.stderr)
+    return EXIT_BLOCK'''
+replacement = '''    print(INTERNAL_FAILURE.format(error=error), file=sys.stderr)
+    return EXIT_OK'''
+description = "A Stop internal crash lets the session end on the first attempt"
+tests = ["tests/unit/test_stop_crash.py", "tests/chaos/test_topdown_dir_faults.py"]
