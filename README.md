@@ -41,7 +41,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 |---|---|---|---|
 | **Python** | [`python.md`](languages/python.md) | Ruff | Yes (tree-sitter) |
 | **TypeScript / JS** | [`typescript.md`](languages/typescript.md) | Oxlint / ESLint | Yes (tree-sitter) |
-| **Svelte (`.svelte`)** | [`typescript.md`](languages/typescript.md) + [`svelte-state.md`](zones/svelte-state.md) | — | Yes *(`<script>` / `<script module>` blocks only. The `svelte-script-only` partial label means markup, CSS and runes are not analyzed.)* |
+| **Svelte (`.svelte`)** | [`typescript.md`](languages/typescript.md) + [`svelte-state.md`](zones/svelte-state.md) | — | Yes *(`<script>` / `<script module>` blocks only. The `svelte-script-only` partial label means markup, CSS and runes are not analyzed. A bare `&` in markup text, as in `<p>A & B</p>`, is accepted; a real markup syntax error is still reported as `path:line`.)* |
 | **Rust** | [`rust.md`](languages/rust.md) | Clippy | Yes (tree-sitter) |
 | **Swift** | [`swift.md`](languages/swift.md) | SwiftLint | Yes (tree-sitter) |
 | **Go** | *(use `core/base.md`)* | golangci-lint | Yes (tree-sitter) |

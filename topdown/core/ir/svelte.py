@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+import re
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from topdown.core.ir.nodes import decode_text, first_child, node_text
@@ -20,6 +21,19 @@ LANG_ALIASES: dict[str, ScriptLang] = {
 }
 NON_SCRIPT_SKIPPED = frozenset({"script_element", "style_element", "comment"})
 TAG_TYPES = frozenset({"start_tag", "end_tag"})
+# Bare-ampersand pre-pass: byte values the scanner compares against, and the grammar-safe filler.
+AMP_FILLER = ord(" ")
+_AMP, _ESCAPE, _NEWLINE, _SLASH = ord("&"), ord("\\"), ord("\n"), ord("/")
+_BRACE_OPEN, _BRACE_CLOSE, _TAG_CLOSE, _BACKTICK = ord("{"), ord("}"), ord(">"), ord("`")
+_ATTR_QUOTES = frozenset(b"\"'")
+_JS_QUOTES = frozenset(b"\"'`")
+_TAG_OPENER = re.compile(rb"</?[A-Za-z]|<!")
+_START_TAG_NAME = re.compile(rb"<([A-Za-z][A-Za-z0-9:.-]*)")
+_CHAR_REF = re.compile(rb"&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);")
+_RAW_CLOSE = {
+    b"script": re.compile(rb"</script[\s>]", re.IGNORECASE),
+    b"style": re.compile(rb"</style[\s>]", re.IGNORECASE),
+}
 
 
 class SvelteParseError(Exception):
@@ -58,18 +72,137 @@ def parse_svelte_component(
     if parser is None:
         raise SvelteParseError(f"{file_path}: {err}")
     source_bytes = source.encode("utf-8")
-    root = parser.parse(source_bytes).root_node
+    root = parser.parse(neutralise_bare_ampersands(source_bytes)).root_node
     script_line, markup_line = _classify_error_lines(root)
     if script_line is not None:
         raise SvelteParseError(f"{file_path}:{script_line}: Malformed Svelte syntax.")
     blocks: list[SvelteScriptBlock] = []
     for node in root.children:
         if node.type == "script_element":
-            blocks.append(_build_script_block(node, file_path))
+            blocks.append(_build_script_block(node, file_path, source_bytes))
     _reject_duplicate_kinds(blocks, file_path)
     markup_nodes = [node for node in root.children if node.type not in NON_SCRIPT_SKIPPED]
     markup = "\n".join(node_text(source_bytes, node) for node in markup_nodes)
     return SvelteComponent(tuple(blocks), markup if blocks else "", markup_line)
+
+
+# Where the bare-ampersand scanner is. `back` is the mode a brace expression returns to, `depth`
+# its brace depth, `quote` the open quote (attribute value or JS string), `tag` the lowercased name
+# of the start tag being read (script and style then take raw text).
+_Mode = Literal["text", "tag", "quoted", "expr", "js", "raw", "comment"]
+
+
+@dataclass(frozen=True)
+class _FillState:
+    mode: _Mode
+    back: _Mode = "text"
+    depth: int = 0
+    quote: int = 0
+    tag: bytes = b""
+
+
+_Step = tuple[int, _FillState]
+
+
+# [L1] Fill Each Bare "&" In Markup Text With A Space: The Grammar Rejects "A & B" But Accepts The
+# Rest; Length Is Unchanged, So Every Byte Offset, Line And Column Still Maps To The Original
+def neutralise_bare_ampersands(source: bytes) -> bytes:
+    out = bytearray(source)
+    state = _FillState(mode="text")
+    pos = 0
+    while pos < len(source):
+        pos, state = _STEPS[state.mode](source, pos, state, out)
+    return bytes(out)
+
+
+# [L2] Markup Text: A Comment, A Tag, A Brace Expression, Or A Bare "&" (Not Starting A Char Ref)
+def _text_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    if source.startswith(b"<!--", pos):
+        return pos + 4, _FillState(mode="comment")
+    if _TAG_OPENER.match(source, pos):
+        match = _START_TAG_NAME.match(source, pos)
+        name = match.group(1).lower() if match else b""
+        return pos + 1, _FillState(mode="tag", tag=name)
+    if source[pos] == _BRACE_OPEN:
+        return pos + 1, _FillState(mode="expr", back="text", depth=1)
+    if source[pos] == _AMP and _CHAR_REF.match(source, pos) is None:
+        out[pos] = AMP_FILLER
+    return pos + 1, state
+
+
+# [L2] Inside A Tag: ">" Ends It (script and style then read raw text); Quotes And Braces Nest
+def _tag_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    char = source[pos]
+    if char == _TAG_CLOSE:
+        if state.tag in _RAW_CLOSE and source[pos - 1] != _SLASH:
+            return pos + 1, replace(state, mode="raw")
+        return pos + 1, _FillState(mode="text")
+    if char in _ATTR_QUOTES:
+        return pos + 1, replace(state, mode="quoted", quote=char)
+    if char == _BRACE_OPEN:
+        return pos + 1, replace(state, mode="expr", back="tag", depth=1)
+    return pos + 1, state
+
+
+# [L2] Quoted Attribute Value: Ends At Its Quote; A Brace Expression Inside Is Stepped Over
+def _quoted_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    char = source[pos]
+    if char == state.quote:
+        return pos + 1, replace(state, mode="tag", quote=0)
+    if char == _BRACE_OPEN:
+        return pos + 1, replace(state, mode="expr", back="quoted", depth=1)
+    return pos + 1, state
+
+
+# [L2] Brace Expression: Counts Braces Outside JS Strings; Its Close Returns To The Opening Mode
+def _expr_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    char = source[pos]
+    if char in _JS_QUOTES:
+        return pos + 1, replace(state, mode="js", quote=char)
+    if char == _BRACE_OPEN:
+        return pos + 1, replace(state, depth=state.depth + 1)
+    if char == _BRACE_CLOSE and state.depth == 1:
+        return pos + 1, replace(state, mode=state.back, depth=0)
+    if char == _BRACE_CLOSE:
+        return pos + 1, replace(state, depth=state.depth - 1)
+    return pos + 1, state
+
+
+# [L2] JS String Inside An Expression: Ends At Its Quote; A Plain Quote Also Ends At A Newline
+def _js_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    char = source[pos]
+    if char == _ESCAPE:
+        return pos + 2, state
+    ends_at_newline = char == _NEWLINE and state.quote != _BACKTICK
+    if char == state.quote or ends_at_newline:
+        return pos + 1, replace(state, mode="expr", quote=0)
+    return pos + 1, state
+
+
+# [L2] script/style Raw Text: Jumps To The End Tag, Which The Markup Step Then Reads As A Tag
+def _raw_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    close = _RAW_CLOSE[state.tag].search(source, pos)
+    if close is None:
+        return len(source), state
+    return close.start(), _FillState(mode="text")
+
+
+# [L2] HTML Comment: Ends After Its "-->"; An Unterminated Comment Runs To The End
+def _comment_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
+    if source.startswith(b"-->", pos):
+        return pos + 3, _FillState(mode="text")
+    return pos + 1, state
+
+
+_STEPS: dict[_Mode, Callable[[bytes, int, _FillState, bytearray], _Step]] = {
+    "text": _text_step,
+    "tag": _tag_step,
+    "quoted": _quoted_step,
+    "expr": _expr_step,
+    "js": _js_step,
+    "raw": _raw_step,
+    "comment": _comment_step,
+}
 
 
 # [L1] First Error Line Of Each Kind: Script-Related (Must Raise) And Markup-Only (Partial)
@@ -163,7 +296,9 @@ def _walk(root_node: TreeSitterNode) -> Iterator[TreeSitterNode]:
 
 
 # [L1] Build A Coordinate-Padded Script Block
-def _build_script_block(script_node: TreeSitterNode, file_path: str) -> SvelteScriptBlock:
+def _build_script_block(
+    script_node: TreeSitterNode, file_path: str, source_bytes: bytes
+) -> SvelteScriptBlock:
     start_tag = first_child(script_node, "start_tag")
     if start_tag is None:
         line = script_node.start_point[0] + 1
@@ -171,7 +306,8 @@ def _build_script_block(script_node: TreeSitterNode, file_path: str) -> SvelteSc
     kind, lang = _script_kind_and_lang(start_tag, file_path)
     raw_node = first_child(script_node, "raw_text")
     point = raw_node.start_point if raw_node is not None else start_tag.end_point
-    raw_text = decode_text(raw_node.text) if raw_node is not None else ""
+    # Sliced from the original bytes: the parse ran on the filled copy, which differs only in markup
+    raw_text = node_text(source_bytes, raw_node) if raw_node is not None else ""
     start_line, start_col = point[0] + 1, point[1]
     padded = ("\n" * (start_line - 1)) + (" " * start_col) + raw_text
     return SvelteScriptBlock(kind, lang, padded, start_line, start_col)
