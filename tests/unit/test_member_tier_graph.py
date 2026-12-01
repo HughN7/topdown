@@ -107,18 +107,22 @@ def _edges(graph) -> dict:
 class MemberTierGraphTests(unittest.TestCase):
     def test_swift_view_members(self) -> None:
         graph = _graphs(SWIFT, "Shelf.swift")["Shelf"]
-        self.assertEqual(_names(graph), ("title", "format"))
-        self.assertEqual(_edges(graph), {"title": ["format"], "format": []})
+        self.assertEqual(_names(graph), ("title", "format", "applicationDidFinishLaunching"))
+        self.assertEqual(_edges(graph)["title"], ["format"])
+        self.assertEqual([key[0] for key in graph.tag_exempt], ["applicationDidFinishLaunching"])
 
-    def test_swift_override_is_exempt(self) -> None:
+    def test_swift_override_is_a_node_with_its_own_tag_waived(self) -> None:
         graph = _graphs(SWIFT_OVERRIDE, "Screen.swift")["Screen"]
-        self.assertEqual(_names(graph), ("setup",))
+        self.assertEqual(_names(graph), ("viewDidLoad", "setup"))
+        self.assertEqual([key[0] for key in graph.tag_exempt], ["viewDidLoad"])
 
     def test_rust_inherent_impl(self) -> None:
         graphs = _graphs(RUST, "src/list.rs")
         self.assertEqual(list(graphs), ["List"])
-        self.assertEqual(_names(graphs["List"]), ("summary", "shown"))
-        self.assertEqual(_edges(graphs["List"]), {"summary": ["shown"], "shown": []})
+        self.assertEqual(_names(graphs["List"]), ("summary", "shown", "focus_handle"))
+        self.assertEqual(
+            _edges(graphs["List"]), {"summary": ["shown"], "shown": [], "focus_handle": []}
+        )
 
     def test_python_property_exempt(self) -> None:
         graph = _graphs(PYTHON, "store.py")["Store"]
@@ -127,7 +131,7 @@ class MemberTierGraphTests(unittest.TestCase):
     def test_other_types_are_not_resolved(self) -> None:
         source = RUST.replace("self.shown(limit)", "Other::shown(limit)")
         graph = _graphs(source, "src/list.rs")["List"]
-        self.assertEqual(_edges(graph), {"summary": [], "shown": []})
+        self.assertEqual(_edges(graph), {"summary": [], "shown": [], "focus_handle": []})
 
     def test_member_tier_languages_match_specs(self) -> None:
         expected = frozenset(spec.name for spec in LANGUAGE_SPECS if spec.container_nodes)
@@ -135,8 +139,14 @@ class MemberTierGraphTests(unittest.TestCase):
 
     def test_scope_switch_is_the_constant(self) -> None:
         cases = (
-            ("swift", "Shelf.swift", SWIFT, "Shelf", ("title", "format")),
-            ("rust", "src/list.rs", RUST, "List", ("summary", "shown")),
+            (
+                "swift",
+                "Shelf.swift",
+                SWIFT,
+                "Shelf",
+                ("title", "format", "applicationDidFinishLaunching"),
+            ),
+            ("rust", "src/list.rs", RUST, "List", ("summary", "shown", "focus_handle")),
             ("python", "store.py", PYTHON, "Store", ("report", "_shown")),
         )
         for language, path, source, domain, names in cases:

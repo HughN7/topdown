@@ -350,3 +350,28 @@ replacement = '''    print(INTERNAL_FAILURE.format(error=error), file=sys.stderr
     return EXIT_OK'''
 description = "A Stop internal crash lets the session end on the first attempt"
 tests = ["tests/unit/test_stop_crash.py", "tests/chaos/test_topdown_dir_faults.py"]
+
+[[mutant]]
+id = "requirement-member-hidden-from-graph"
+file = "topdown/core/rules/canon01_member_graph.py"
+original = '''    required = requirement_member_keys(block, domain.members, raw) - hidden'''
+replacement = '''    required = frozenset()
+    hidden |= requirement_member_keys(block, domain.members, raw)'''
+description = "Imposed members leave the member graph again, so the chain below them is not measured"
+tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_member_tier_graph.py"]
+
+[[mutant]]
+id = "conformance-impl-left-out-of-graph"
+file = "topdown/core/rules/canon01_member_graph.py"
+original = '''order_domains(block, with_conformances=True)'''
+replacement = '''order_domains(block)'''
+description = "Members of a Rust trait impl or Swift conformance extension are not in the member graph"
+tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_member_tier_graph.py"]
+
+[[mutant]]
+id = "imposed-member-own-tag-required"
+file = "topdown/core/rules/canon01_tiers.py"
+original = '''skip_keys=block.multi_tag_keys | waived)'''
+replacement = '''skip_keys=block.multi_tag_keys)'''
+description = "An imposed member's own missing tier tag is reported again"
+tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_imposition_table_*.py"]

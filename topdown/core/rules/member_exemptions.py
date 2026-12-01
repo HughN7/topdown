@@ -25,22 +25,37 @@ from topdown.core.rules.canon01_size import body_code_lines
 ACCESSOR_MAX_CODE_LINES = 3
 
 
-# [L0] Keys Of Members Exempt From Tier Tags: UI Elements, Accessors, Requirement Members
+# [L0] Keys Of Members Exempt From Their Own Tier Tag: UI Elements, Accessors, Requirement Members
 def tier_exempt_keys(
     block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
 ) -> frozenset[FnKey]:
-    called: set[FnKey] = set().union(*edges.values())
     accessors = accessor_keys(block, members, edges)
+    required = requirement_member_keys(block, members, edges)
     exempt: set[FnKey] = set()
     for entry in members:
         key = (entry.name, entry.start_line)
-        if (
-            is_ui_element_member(block, entry)
-            or key in accessors
-            or _is_requirement_member(block, entry, called)
-        ):
+        if is_ui_element_member(block, entry) or key in accessors or key in required:
             exempt.add(key)
     return frozenset(exempt)
+
+
+# [L1] Keys Of UI Element Members (Left Out Of The Tier Graph)
+def ui_element_keys(block: ParsedBlock, members: Sequence[FunctionEntry]) -> frozenset[FnKey]:
+    return frozenset(
+        (entry.name, entry.start_line) for entry in members if is_ui_element_member(block, entry)
+    )
+
+
+# [L1] Keys Of Requirement Members: Entered From Outside Their Type, Still Nodes And Callers
+def requirement_member_keys(
+    block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
+) -> frozenset[FnKey]:
+    called: set[FnKey] = set().union(*edges.values())
+    return frozenset(
+        (entry.name, entry.start_line)
+        for entry in members
+        if _is_requirement_member(block, entry, called)
+    )
 
 
 # [L0] Keys Of Members Whose Reads Create No Order Edge: Swift Computed Properties And Accessors
