@@ -280,4 +280,15 @@ def depth_and_tag_cases() -> list[Case]:
             "gaming",
             toml=None,
         ),
+        Case(
+            "tier-tag-l0-under-l1-caller-typescript",
+            "CANON-01/tier-tag",
+            "typescript",
+            "mod.ts",
+            "// [L1] Start\nexport function start(): boolean {\n  return connect();\n}\n\n"
+            "// [L0] Connect\nfunction connect(): boolean {\n  return ready();\n}\n\n"
+            "// [L3] Ready\nfunction ready(): boolean {\n  return true;\n}\n",
+            "gaming",
+            toml=None,
+        ),
     ]
