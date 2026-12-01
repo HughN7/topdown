@@ -263,7 +263,7 @@ file = "topdown/core/rules/member_exemptions.py"
 original = '''ACCESSOR_MAX_CODE_LINES = 3'''
 replacement = '''ACCESSOR_MAX_CODE_LINES = 30'''
 description = "A 30-line body still counts as an accessor"
-tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_imposition_table_*.py", "tests/unit/test_order_property_reads.py"]
 
 [[mutant]]
 id = "accessor-tier-exemption-dropped"
@@ -271,7 +271,7 @@ file = "topdown/core/rules/member_exemptions.py"
 original = '''or key in accessors'''
 replacement = '''or False'''
 description = "Accessors are no longer exempt from tier tags"
-tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_imposition_table_*.py", "tests/unit/test_order_property_reads.py"]
 
 [[mutant]]
 id = "property-read-accessor-dropped"
@@ -279,4 +279,4 @@ file = "topdown/core/rules/member_exemptions.py"
 original = '''if is_computed_property(block, entry) or (entry.name, entry.start_line) in accessors'''
 replacement = '''if is_computed_property(block, entry)'''
 description = "Calling a tiny accessor creates an order edge again"
-tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_imposition_table_*.py", "tests/unit/test_order_property_reads.py"]
