@@ -31,8 +31,14 @@ class ConfigTightenTests(unittest.TestCase):
             stricter_hook(HookConfig(budget_ms=200), HookConfig(budget_ms=9000)).budget_ms, 9000
         )
 
-    def test_log_switch_comes_from_the_current_config(self) -> None:
-        self.assertFalse(stricter_hook(HookConfig(log=True), HookConfig(log=False)).log)
+    def test_logging_on_in_the_approved_config_keeps_it_on(self) -> None:
+        self.assertTrue(stricter_hook(HookConfig(log=True), HookConfig(log=False)).log)
+
+    def test_logging_on_only_on_disk_keeps_it_on(self) -> None:
+        self.assertTrue(stricter_hook(HookConfig(log=False), HookConfig(log=True)).log)
+
+    def test_logging_is_off_only_when_both_configs_turn_it_off(self) -> None:
+        self.assertFalse(stricter_hook(HookConfig(log=False), HookConfig(log=False)).log)
 
     def test_shared_finding_keeps_current_message_and_blocks_if_either_blocks(self) -> None:
         current_finding = Violation(

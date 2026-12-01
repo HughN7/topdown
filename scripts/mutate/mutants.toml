@@ -419,3 +419,27 @@ replacement = '''    if False:
         return _unknown_bounds_violation('''
 description = "Tier tags are judged against bounds that were never fully measured"
 tests = ["tests/unit/test_chain_budget.py"]
+
+[[mutant]]
+id = "hook-log-from-disk"
+file = "topdown/core/config_tighten.py"
+original = '''    return HookConfig(cast(BlockOn, block_on), budget, logging)'''
+replacement = '''    return HookConfig(cast(BlockOn, block_on), budget, current.log)'''
+description = "The hook log switch is read from disk, so an unapproved log = false turns logging off"
+tests = ["tests/unit/test_config_tighten.py", "tests/unit/test_hook_log_approved.py"]
+
+[[mutant]]
+id = "hook-log-off-not-a-move"
+file = "topdown/core/audit/moves.py"
+original = '''    if was.log and not now.log:'''
+replacement = '''    if False:'''
+description = "Switching the hook log off is not reported as a config_loosened audit move"
+tests = ["tests/unit/test_audit_moves.py"]
+
+[[mutant]]
+id = "stop-silent-when-log-off"
+file = "topdown/shell/stop_check.py"
+original = '''    return () if config.hook.log else (LOG_OFF_LINE,)'''
+replacement = '''    return ()'''
+description = "Stop passes silently when the approved config turns the hook log off"
+tests = ["tests/unit/test_hook_log_approved.py"]

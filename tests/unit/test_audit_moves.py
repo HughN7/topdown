@@ -156,6 +156,19 @@ class ConfigMovesTests(unittest.TestCase):
         self.assertEqual(_kinds(moves), ["config_loosened"])
         self.assertIn("block_on: all -> new", moves[0].detail)
 
+    def test_a_hook_log_switched_off_fires(self) -> None:
+        moves = config_moves(_config(""), _config("[hook]\nlog = false\n"), None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened"])
+        self.assertIn("hook.log: true -> false", moves[0].detail)
+
+    def test_no_config_at_since_and_log_off_now_fires(self) -> None:
+        moves = config_moves(None, _config("[hook]\nlog = false\n"), None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened"])
+
+    def test_a_hook_log_switched_on_is_not_a_move(self) -> None:
+        moves = config_moves(_config("[hook]\nlog = false\n"), _config(""), None, None)
+        self.assertEqual(moves, [])
+
     def test_a_removed_pure_dir_fires(self) -> None:
         before = _config('[boundaries]\npure_dirs = ["core", "lib"]\n')
         after = _config('[boundaries]\npure_dirs = ["core"]\n')
