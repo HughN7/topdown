@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.conformance.test_conformance import GIT_IDENTITY
+from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
@@ -36,30 +36,13 @@ FINE = "def fine_name(value: int) -> int:\n    return value\n"
 STOP_COMMAND = "topdown hook --event stop"
 
 
-class _RepoCase(unittest.TestCase):
+class _RepoCase(GitRepoCase):
     def setUp(self) -> None:
-        temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_dir.cleanup)
-        self.root = Path(temp_dir.name)
-        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
-        (self.root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
-        self._git("init", "-q")
-
-    def _git(self, *git_args: str) -> None:
-        subprocess.run(
-            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
-        )
-
-    def _write(self, name: str, text: str) -> None:
-        target = self.root / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        super().setUp()
+        self.write("topdown.toml", "require_tier_tags = false\n")
 
     def _commit_all(self) -> None:
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "base")
+        self.commit_all()
         if (self.root / "topdown.toml").exists():
             write_trust(self.root)  # a human approved this commit (no remote: Stop needs trust)
 
@@ -83,15 +66,15 @@ class _RepoCase(unittest.TestCase):
 
 class StopScopeAndMoveTests(_RepoCase):
     def test_stop_from_subdirectory_still_judges_the_whole_config_root(self) -> None:
-        self._write("sub/d.py", FINE)
+        self.write("sub/d.py", FINE)
         self._commit_all()
-        self._write("c.py", ORDER_BAD)
+        self.write("c.py", ORDER_BAD)
         result = self._stop(cwd=self.root / "sub")
         self.assertEqual(result.returncode, 2)
         self.assertIn("c.py", result.stderr)
 
     def test_plain_mv_of_a_flagged_file_is_not_new(self) -> None:
-        self._write("a.py", ORDER_BAD)
+        self.write("a.py", ORDER_BAD)
         self._commit_all()
         (self.root / "a.py").rename(self.root / "c.py")
         self.assertEqual(self._stop().returncode, 0)
@@ -99,18 +82,18 @@ class StopScopeAndMoveTests(_RepoCase):
         self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
 
     def test_unrelated_new_file_beside_a_deletion_still_blocks(self) -> None:
-        self._write("a.py", FINE)
+        self.write("a.py", FINE)
         self._commit_all()
         (self.root / "a.py").unlink()
-        self._write("c.py", ORDER_BAD)
+        self.write("c.py", ORDER_BAD)
         self.assertEqual(self._stop().returncode, 2)
 
 
 class ChangedDuplicateTests(_RepoCase):
     def test_changed_reports_duplicate_of_an_unchanged_file(self) -> None:
-        self._write("u.py", SIX_STATEMENTS.format(name="compute_total", arg="value"))
+        self.write("u.py", SIX_STATEMENTS.format(name="compute_total", arg="value"))
         self._commit_all()
-        self._write("w.py", SIX_STATEMENTS.format(name="sum_order", arg="value"))
+        self.write("w.py", SIX_STATEMENTS.format(name="sum_order", arg="value"))
         full = self._topdown("check", ".")
         changed = self._topdown("check", "--changed", ".")
         self.assertIn("duplicate-function", full.stdout)
@@ -118,9 +101,9 @@ class ChangedDuplicateTests(_RepoCase):
         self.assertIn("w.py", changed.stdout)
 
     def test_changed_keeps_unchanged_file_findings_out(self) -> None:
-        self._write("u.py", ORDER_BAD)
+        self.write("u.py", ORDER_BAD)
         self._commit_all()
-        self._write("w.py", FINE)
+        self.write("w.py", FINE)
         changed = self._topdown("check", "--changed", ".")
         self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
 
@@ -145,9 +128,9 @@ class EventLogNewlineTests(unittest.TestCase):
 
 class StopOutputContractTests(_RepoCase):
     def test_warn_only_goes_to_stdout_system_message_not_stderr(self) -> None:
-        self._write("a.py", SIX_STATEMENTS.format(name="alpha", arg="value"))
+        self.write("a.py", SIX_STATEMENTS.format(name="alpha", arg="value"))
         self._commit_all()
-        self._write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
+        self.write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
         result = self._stop()
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
@@ -164,9 +147,9 @@ class StopOutputContractTests(_RepoCase):
         self.assertNotIn("..", message)
 
     def test_blocking_stays_exit_two_on_stderr(self) -> None:
-        self._write("a.py", FINE)
+        self.write("a.py", FINE)
         self._commit_all()
-        self._write("c.py", ORDER_BAD)
+        self.write("c.py", ORDER_BAD)
         result = self._stop()
         self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertIn("Topdown end-of-turn check:", result.stderr)
@@ -182,9 +165,9 @@ class StopOutputContractTests(_RepoCase):
         self.assertEqual(message, "Topdown stop check crashed: RuntimeError: boom")
 
     def test_trade_line_survives_three_warn_lines(self) -> None:
-        self._write("a.py", FINE)
+        self.write("a.py", FINE)
         self._commit_all()
-        self._write("b.py", FINE)
+        self.write("b.py", FINE)
         self._stop()  # records the stop state, so no base notice is added after the trade line
         warns = tuple(
             Violation("b.py", number, "LLM-03", "message", "single-char", level="warn")

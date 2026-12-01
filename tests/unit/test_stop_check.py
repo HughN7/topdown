@@ -9,9 +9,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from tests.conformance.test_conformance import GIT_IDENTITY
+from tests.unit._gitrepo import GitRepoCase
 from topdown.core.balance_trade import TRADE_LINE, trade_line
 from topdown.core.report.balance import Balance
 from topdown.shell.harness_hooks import merge_claude_settings, validate_parsed_json_shape
@@ -39,28 +38,13 @@ def _balance(b_share: float, f_share: float) -> Balance:
     return Balance(b_share, f_share, 0, 10, 4)
 
 
-class StopCheckTests(unittest.TestCase):
+class StopCheckTests(GitRepoCase):
     def setUp(self) -> None:
-        temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_dir.cleanup)
-        self.root = Path(temp_dir.name)
-        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
-        (self.root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
-        self._git("init", "-q")
-
-    def _git(self, *git_args: str) -> None:
-        subprocess.run(
-            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
-        )
-
-    def _write(self, name: str, text: str) -> None:
-        (self.root / name).write_text(text, encoding="utf-8")
+        super().setUp()
+        self.write("topdown.toml", "require_tier_tags = false\n")
 
     def _commit_all(self) -> None:
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "base")
+        self.commit_all()
         if (self.root / "topdown.toml").exists():
             write_trust(self.root)  # a human approved this commit (no remote: Stop needs trust)
 
@@ -79,9 +63,9 @@ class StopCheckTests(unittest.TestCase):
         )
 
     def _regress(self) -> None:
-        self._write("a.py", ORDER_GOOD)
+        self.write("a.py", ORDER_GOOD)
         self._commit_all()
-        self._write("a.py", ORDER_BAD)
+        self.write("a.py", ORDER_BAD)
 
     def test_stop_blocks_once_then_re_entry_lets_the_agent_finish(self) -> None:
         self._regress()
@@ -100,28 +84,28 @@ class StopCheckTests(unittest.TestCase):
         self.assertIn("a.py", result.stderr)
 
     def test_stop_passes_a_clean_tree_and_ignores_preexisting_findings(self) -> None:
-        self._write("a.py", ORDER_GOOD)
+        self.write("a.py", ORDER_GOOD)
         self._commit_all()
         self.assertEqual(self._stop().returncode, 0)
-        self._write("a.py", ORDER_BAD)
+        self.write("a.py", ORDER_BAD)
         self._commit_all()
-        self._write("a.py", ORDER_BAD + "\n\nLIMIT = 3\n")
+        self.write("a.py", ORDER_BAD + "\n\nLIMIT = 3\n")
         self.assertEqual(self._stop().returncode, 0)
 
     def test_stop_warn_only_exits_zero(self) -> None:
-        self._write("a.py", SIX_STATEMENTS.format(name="alpha", arg="value"))
+        self.write("a.py", SIX_STATEMENTS.format(name="alpha", arg="value"))
         self._commit_all()
-        self._write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
+        self.write("b.py", SIX_STATEMENTS.format(name="beta", arg="other"))
         result = self._stop()
         self.assertEqual(result.returncode, 0)
         self.assertIn("duplicate-function", json.loads(result.stdout)["systemMessage"])
         self.assertEqual(result.stderr, "")
 
     def test_stop_parse_error_is_a_notice_never_a_block(self) -> None:
-        self._write("a.py", ORDER_GOOD)
+        self.write("a.py", ORDER_GOOD)
         self._commit_all()
-        self._write("a.py", ORDER_GOOD + "\n\ndef broken(:\n")
-        self._write(
+        self.write("a.py", ORDER_GOOD + "\n\ndef broken(:\n")
+        self.write(
             "menu.rs", "pub struct Menu {\n    pub f: Option<Box<dyn 'static + Fn(usize)>>,\n}\n"
         )
         result = self._stop()

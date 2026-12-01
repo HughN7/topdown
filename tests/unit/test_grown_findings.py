@@ -6,15 +6,10 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import os
-import subprocess
-import tempfile
 import unittest
 from dataclasses import replace
-from pathlib import Path
-from unittest import mock
 
-from tests.conformance.test_conformance import GIT_IDENTITY
+from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import new_findings
 from topdown.shell.hook import run_hook_payload
@@ -81,28 +76,12 @@ class GrownFindingPureTests(unittest.TestCase):
         self.assertEqual(self._new(cur, replace(cur, measure=None)), ())
 
 
-class GrownArityHookTests(unittest.TestCase):
-    def setUp(self) -> None:
-        temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_dir.cleanup)
-        self.root = Path(temp_dir.name)
-        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
-
-    def _git(self, *git_args: str) -> None:
-        subprocess.run(
-            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
-        )
-
+class GrownArityHookTests(GitRepoCase):
     def _edit_against_head(self, head_text: str, edited_text: str) -> tuple[int, str]:
         """Commit `head_text` as HEAD, write `edited_text` to the working copy, run the hook."""
-        (self.root / "topdown.toml").write_text(NO_TIER_TAGS_TOML, encoding="utf-8")
-        target = self.root / "a.py"
-        target.write_text(head_text, encoding="utf-8")
-        self._git("init", "-q")
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "base")
+        self.write("topdown.toml", NO_TIER_TAGS_TOML)
+        target = self.write("a.py", head_text)
+        self.commit_all()
         target.write_text(edited_text, encoding="utf-8")
         payload = json.dumps(
             {"tool_input": {"file_path": str(target)}, "hookEventName": "PostToolUse"}
