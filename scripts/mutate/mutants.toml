@@ -1,0 +1,282 @@
+# Planted bugs for scripts/mutate/mutate.py. Each `original` must occur exactly once in `file`.
+# `tests` are module names, path globs under the repo root, or ["all"].
+
+[[mutant]]
+id = "order-direction-from-disk"
+file = "topdown/shell/hook_basis.py"
+original = '''replace(basis.current, order=basis.baseline.order)'''
+replacement = '''replace(basis.current, order=basis.current.order)'''
+description = "The edit hook reads the order direction from the on-disk config, not the approved base"
+tests = ["tests/unit/test_order_*.py", "tests/unit/test_config_order.py", "tests/test_init_order.py", "tests/unit/test_hook_basis.py", "tests/test_hook_cmd.py", "tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "hook-table-from-disk"
+file = "topdown/shell/hook_basis.py"
+original = '''hook=stricter_hook(basis.baseline.hook, basis.current.hook)'''
+replacement = '''hook=basis.current.hook'''
+description = "The [hook] table is taken from disk instead of the stricter of base and disk"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "exclusion-by-either-config"
+file = "topdown/shell/hook_basis.py"
+original = '''return is_excluded(basis.rel_current, basis.current) and is_excluded('''
+replacement = '''return is_excluded(basis.rel_current, basis.current) or is_excluded('''
+description = "A file is skipped when either config excludes it (should need both)"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "hook-exclusion-ignored"
+file = "topdown/shell/hook.py"
+original = '''if is_excluded_under(basis) or not is_supported_source(target):'''
+replacement = '''if not is_supported_source(target):'''
+description = "The edit hook judges files that both configs exclude"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "stop-new-generated-skip"
+file = "topdown/shell/stop_judge.py"
+original = '''if at_base and is_generated_source(text, path.name):'''
+replacement = '''if is_generated_source(text, path.name):'''
+description = "Stop skips a file that became @generated since the base (should need generated at base too)"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "stop-invalid-trust-line"
+file = "topdown/shell/stop_check.py"
+original = '''if record is None and state.trust_file:'''
+replacement = '''if False:'''
+description = "Stop no longer says the trust file is invalid"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "stop-config-error-not-blocking"
+file = "topdown/shell/stop_check.py"
+original = '''if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:'''
+replacement = '''if verdict.blocking or verdict.syntax_blocked or incomplete:'''
+description = "A broken config no longer blocks Stop"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "stop-incomplete-silent"
+file = "topdown/shell/stop_check.py"
+original = '''incomplete = unfinished and not report_only'''
+replacement = '''incomplete = False'''
+description = "Unchecked files never make Stop block"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "trust-base-ignored"
+file = "topdown/shell/hook_basis.py"
+original = '''base = resolve_base_ref(probe, record.commit if record else None)'''
+replacement = '''base = resolve_base_ref(probe, None)'''
+description = "The fallback base ignores the trust record's commit"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "trust-unreachable-falls-to-head"
+file = "topdown/shell/hook_basis.py"
+original = '''return base if base.source == "trust" else BaseRef(None, "trust", "", base.notice)'''
+replacement = '''return base'''
+description = "An unreachable trust commit falls back to HEAD (the agent's own commit)"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "base-config-empty-ignored"
+file = "topdown/shell/base_config.py"
+original = '''if text is not None:'''
+replacement = '''if text:'''
+description = "An empty topdown.toml at the base counts as absent"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "base-config-git-failure"
+file = "topdown/shell/base_config.py"
+original = '''return defaults  # a base exists but git cannot be asked: fail closed, never "same"'''
+replacement = '''return BaseConfig(disk, "same")'''
+description = "No git root with a base: the disk config is taken as approved (fail open)"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "trust-hash-unchecked"
+file = "topdown/shell/trust.py"
+original = '''if record is None or config_tree_hash(record.configs) != record.config_hash:'''
+replacement = '''if record is None:'''
+description = "A hand-edited trust record is accepted without checking its hash"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "pending-waivers-suppress"
+file = "topdown/shell/hook_judge.py"
+original = '''judged = without_waivers(parsed, pending) if pending else parsed'''
+replacement = '''judged = parsed'''
+description = "A waiver not in the base still suppresses its finding at the edit hook"
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "block-on-from-disk"
+file = "topdown/core/config_tighten.py"
+original = '''block_on = max(base.block_on, current.block_on, key=lambda mode: BLOCK_ON_RANK[mode])'''
+replacement = '''block_on = current.block_on'''
+description = "block_on is the on-disk value, not the stricter of base and disk"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "hook-budget-floor-removed"
+file = "topdown/core/config_tighten.py"
+original = '''max(base.budget_ms, current.budget_ms, HOOK_BUDGET_FLOOR_MS)'''
+replacement = '''max(base.budget_ms, current.budget_ms)'''
+description = "The hook time budget has no floor"
+tests = ["tests/unit/test_config_tighten.py", "tests/unit/test_hook_budget.py", "tests/unit/test_hook_config.py"]
+
+[[mutant]]
+id = "level-never-raised-to-block"
+file = "topdown/core/config_tighten.py"
+original = '''if "block" in (current.level, base.level):'''
+replacement = '''if current.level == "block":'''
+description = "A finding that blocks only under the approved config is not raised to block"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "base-only-findings-dropped"
+file = "topdown/core/config_tighten.py"
+original = '''merged.extend(leftovers)'''
+replacement = '''pass'''
+description = "Findings only the approved config reports are dropped"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+
+[[mutant]]
+id = "no-base-waivers-approved"
+file = "topdown/core/report/waiver_gate.py"
+original = '''return tuple(sorted(current))'''
+replacement = '''return ()'''
+description = "With no base text every waiver counts as approved"
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]
+
+[[mutant]]
+id = "waiver-symbol-ignored"
+file = "topdown/core/report/waiver_gate.py"
+original = '''symbols[line] = _symbol_at(line, spans)'''
+replacement = '''symbols[line] = ""'''
+description = "A waiver's identity no longer includes the symbol it sits on"
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]
+
+[[mutant]]
+id = "l0-effect-layer-any-caller"
+file = "topdown/core/rules/canon01_effect_layer.py"
+original = '''if all(declared.get(caller) == 0 for caller in callers):'''
+replacement = '''if True:'''
+description = "An [L0] function joins the effect layer even under an [L1] caller"
+tests = ["tests/unit/test_l0_effect_layer.py", "tests/unit/test_member_tier_*.py"]
+
+[[mutant]]
+id = "svelte-markup-error-raises"
+file = "topdown/core/ir/svelte.py"
+original = '''if script_line is not None:'''
+replacement = '''if script_line is not None or markup_line is not None:'''
+description = "A markup-only Svelte syntax error raises again instead of keeping the script findings"
+tests = ["tests/test_svelte.py", "tests/test_svelte_hook.py"]
+
+[[mutant]]
+id = "ctor-param-property-not-exempt"
+file = "topdown/core/rules/llm06_params.py"
+original = '''has_modifier = any(kid.type in FIELD_MODIFIERS for kid in param.children)'''
+replacement = '''has_modifier = False'''
+description = "A TypeScript constructor parameter property is flagged as a dead param"
+tests = ["tests/unit/test_dead_param.py", "tests/unit/test_rules_parity.py"]
+
+[[mutant]]
+id = "outline-members-dropped"
+file = "topdown/core/report/outline.py"
+original = '''if not adapter_for(block.spec.name).outline_members:'''
+replacement = '''if True:'''
+description = "The outline lists no class members"
+tests = ["tests/test_xray.py", "tests/unit/test_graph_and_reports.py"]
+
+[[mutant]]
+id = "discovery-explicit-dedupe-off"
+file = "topdown/shell/discovery.py"
+original = '''if real_path in tally.seen:'''
+replacement = '''if False:'''
+description = "A file named twice on the command line is scanned twice"
+tests = ["tests/unit/test_discovery_*.py", "tests/test_verify_discovery.py"]
+
+[[mutant]]
+id = "discovery-walk-dedupe-off"
+file = "topdown/shell/discovery.py"
+original = '''if real_path in tally.seen or real_path in tally.named:'''
+replacement = '''if False:'''
+description = "A walked file already named or seen is scanned again"
+tests = ["tests/unit/test_discovery_*.py", "tests/test_verify_discovery.py"]
+
+[[mutant]]
+id = "audit-reads-verdict-cache"
+file = "topdown/shell/audit_judge.py"
+original = '''merged: dict[str, tuple[Violation, ...]] = {}'''
+replacement = """merged: dict[str, tuple[Violation, ...]] = {}\n    __import__(\"topdown.shell.stop_cache\", fromlist=[\"x\"]).load_verdicts(root)"""
+description = "The audit reads the Stop verdict cache (it must judge fresh)"
+tests = ["tests/unit/test_audit_*.py"]
+
+[[mutant]]
+id = "audit-exit-ignores-moves"
+file = "topdown/core/audit/models.py"
+original = '''if report.blocks or report.moves or unread_count(report):'''
+replacement = '''if report.blocks or unread_count(report):'''
+description = "The audit exits 0 when there are moves"
+tests = ["tests/unit/test_audit_*.py"]
+
+[[mutant]]
+id = "audit-unread-counts-clean"
+file = "topdown/core/audit/models.py"
+original = '''if report.blocks or report.moves or unread_count(report):'''
+replacement = '''if report.blocks or report.moves:'''
+description = "The audit calls a run with unreadable files clean (drops 'incomplete')"
+tests = ["tests/unit/test_audit_*.py"]
+
+[[mutant]]
+id = "arity-off-by-one"
+file = "topdown/core/rules/canon03_arity.py"
+original = '''if count.positional > limit:'''
+replacement = '''if count.positional >= limit:'''
+description = "The parameter-count limit is hit one parameter early"
+tests = ["tests/unit/test_arity_*.py", "tests/unit/test_rules_parity.py"]
+
+[[mutant]]
+id = "nesting-max-off-by-one"
+file = "topdown/core/rules/canon05_flow.py"
+original = '''if depth > band.max:'''
+replacement = '''if depth >= band.max:'''
+description = "nesting-max blocks at the cap itself, not above it"
+tests = ["tests/unit/test_nesting_band.py"]
+
+[[mutant]]
+id = "nesting-warn-lower-bound"
+file = "topdown/core/rules/canon05_flow.py"
+original = '''if band.target < depth <= band.max:'''
+replacement = '''if band.target <= depth <= band.max:'''
+description = "nesting-depth warns at the target itself, not above it"
+tests = ["tests/unit/test_nesting_band.py"]
+
+[[mutant]]
+id = "accessor-limit-30-lines"
+file = "topdown/core/rules/member_exemptions.py"
+original = '''ACCESSOR_MAX_CODE_LINES = 3'''
+replacement = '''ACCESSOR_MAX_CODE_LINES = 30'''
+description = "A 30-line body still counts as an accessor"
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
+
+[[mutant]]
+id = "accessor-tier-exemption-dropped"
+file = "topdown/core/rules/member_exemptions.py"
+original = '''or key in accessors'''
+replacement = '''or False'''
+description = "Accessors are no longer exempt from tier tags"
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
+
+[[mutant]]
+id = "property-read-accessor-dropped"
+file = "topdown/core/rules/member_exemptions.py"
+original = '''if is_computed_property(block, entry) or (entry.name, entry.start_line) in accessors'''
+replacement = '''if is_computed_property(block, entry)'''
+description = "Calling a tiny accessor creates an order edge again"
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_order_property_reads.py"]
