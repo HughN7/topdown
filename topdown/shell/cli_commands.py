@@ -15,6 +15,7 @@ from typing import NamedTuple
 import typer
 
 from topdown.shell.assets import run_rules_cli
+from topdown.shell.audit_cmd import run_audit
 from topdown.shell.config_cmd import run_config
 from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
@@ -270,6 +271,17 @@ def trust_command(
     """A human runs this: record the current commit and config as the trust point hooks \
 compare against (local-only repos)."""
     raise typer.Exit(run_trust(path))
+
+
+# [L0] `topdown audit --since <commit> [--json] [PATH]`
+@COMMANDS.command("audit")
+def audit_command(
+    path: Path = typer.Argument(Path("."), help="Repo or directory to audit."),
+    since: str = typer.Option(..., "--since", help="Commit the audit re-judges everything since."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable report."),
+) -> None:
+    """A human runs this: re-judge all work since a commit and list every move an agent made."""
+    raise typer.Exit(run_audit(since, path, as_json))
 
 
 # [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
