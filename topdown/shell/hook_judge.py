@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from topdown.core.hook_config import Deadline
+from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.waiver_gate import pending_waiver_lines, without_waivers
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.git import head_blob
+from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_basis import HookBasis, evaluate_under, judged_config
 from topdown.shell.hook_diff import judge_edit, with_syntax_verdict
 
@@ -37,7 +39,9 @@ def judge_target(
     deadline: Deadline | None = None,
 ) -> JudgedFile:
     blob = head_blob(target, basis.base.ref)
-    pending = pending_waiver_lines(parsed, blob.text if blob.status == "tracked" else None)
+    base_text = blob.text if blob.status == "tracked" else None
+    base_parsed = _parsed_base(parsed, base_text)
+    pending = pending_waiver_lines(parsed, base_text, base_parsed=base_parsed)
     judged = without_waivers(parsed, pending) if pending else parsed
     evaluate = partial(evaluate_under, basis=basis, block_rules=block_rules, file_rules=file_rules)
     verdict = judge_edit(
@@ -54,3 +58,12 @@ def judge_target(
     verdict = with_syntax_verdict(verdict, target, parsed, deadline=deadline, ref=basis.base.ref)
     notices = tuple(PENDING_NOTICE.format(path=basis.rel_current, line=line) for line in pending)
     return JudgedFile(verdict._replace(notices=(*verdict.notices, *notices)), pending)
+
+
+# [L2] The Base Text Parsed Under The Probed Grammars, None Without A Base
+def _parsed_base(parsed: ParsedFile, base_text: str | None) -> ParsedFile | None:
+    if base_text is None:
+        return None
+    return build_parsed_file(
+        base_text, parsed.rel_posix_path, parsed.abs_path_str, probe_grammar_facts()
+    )
