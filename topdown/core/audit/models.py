@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal, NamedTuple
 
+COULD_NOT_READ = "could not read"
+
 MoveKind = Literal[
     "waiver_added",
     "waiver_moved",
@@ -75,8 +77,13 @@ class AuditReport(NamedTuple):
     files_judged: int
 
 
-# [L0] Exit Code Of A Report: 0 When Clean, 2 When There Are Blocks Or Moves
+# [L0] Exit Code Of A Report: 0 When Clean, 2 When There Are Blocks, Moves Or Unread Things
 def audit_exit_code(report: AuditReport) -> int:
-    if report.blocks or report.moves:
+    if report.blocks or report.moves or unread_count(report):
         return 2
     return 0
+
+
+# [L0] How Many Not-Covered Entries Are Things The Audit Could Not Read (It Never Calls That Clean)
+def unread_count(report: AuditReport) -> int:
+    return sum(1 for item in report.not_covered if item.reason.startswith(COULD_NOT_READ))

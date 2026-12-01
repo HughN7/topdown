@@ -14,6 +14,7 @@ from topdown.core.audit.models import (
     MoveKind,
     NotCovered,
     audit_exit_code,
+    unread_count,
 )
 
 SHORT_SHA_LENGTH: Final = 7
@@ -41,14 +42,10 @@ MOVES_HEADING_TEMPLATE: Final = "Moves ({count})"
 NOT_COVERED_HEADING_TEMPLATE: Final = "Not covered ({count})"
 NONE_LINE: Final = "none"
 RESULT_CLEAN: Final = "Result: clean"
+RESULT_INCOMPLETE_TEMPLATE: Final = "Result: incomplete ({unread} could not be read)"
 RESULT_REVIEW_TEMPLATE: Final = "Result: needs review ({blocks}, {moves})"
 
 _KIND_RANK: Final = {kind: rank for rank, kind in enumerate(MOVE_LABELS)}
-
-
-# [L0] A Count With Its Noun In The Right Number ("1 file", "2 files")
-def counted(count: int, noun: str) -> str:
-    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 # [L0] Human-Readable Report
@@ -99,10 +96,17 @@ def _moves_section(report: AuditReport) -> list[str]:
 def _result_section(report: AuditReport) -> list[str]:
     if audit_exit_code(report) == 0:
         return [RESULT_CLEAN]
+    if not report.blocks and not report.moves:
+        return [RESULT_INCOMPLETE_TEMPLATE.format(unread=counted(unread_count(report), "item"))]
     line = RESULT_REVIEW_TEMPLATE.format(
         blocks=counted(len(report.blocks), "block"), moves=counted(len(report.moves), "move")
     )
     return [line]
+
+
+# [L0] A Count With Its Noun In The Right Number ("1 file", "2 files")
+def counted(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 # [L0] Machine-Readable Report With The Same Groups

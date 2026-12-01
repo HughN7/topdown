@@ -165,7 +165,8 @@ class ConfigMovesTests(unittest.TestCase):
 
     def test_removed_shell_dirs_and_extra_io_imports_fire(self) -> None:
         before = _config(
-            '[boundaries]\npure_dirs = ["core"]\nshell_dirs = ["sh"]\nextra_io_imports = ["requests"]\n'
+            '[boundaries]\npure_dirs = ["core"]\nshell_dirs = ["sh"]\n'
+            'extra_io_imports = ["requests"]\n'
         )
         after = _config('[boundaries]\npure_dirs = ["core"]\n')
         moves = config_moves(before, after, None, None)
@@ -174,7 +175,8 @@ class ConfigMovesTests(unittest.TestCase):
     def test_default_io_imports_and_exhaustive_dirs_switched_off_fire(self) -> None:
         before = _config('[boundaries]\npure_dirs = ["core"]\n')
         after = _config(
-            '[boundaries]\npure_dirs = ["core"]\nuse_default_io_imports = false\nexhaustive_dirs = false\n'
+            '[boundaries]\npure_dirs = ["core"]\n'
+            "use_default_io_imports = false\nexhaustive_dirs = false\n"
         )
         moves = config_moves(before, after, None, None)
         self.assertEqual(_kinds(moves), ["config_loosened", "config_loosened"])
