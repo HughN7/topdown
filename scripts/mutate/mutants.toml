@@ -52,8 +52,8 @@ tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test
 [[mutant]]
 id = "stop-config-error-not-blocking"
 file = "topdown/shell/stop_check.py"
-original = '''if verdict.blocking or verdict.syntax_blocked or config_errors or incomplete:'''
-replacement = '''if verdict.blocking or verdict.syntax_blocked or incomplete:'''
+original = '''if verdict.blocking or config_errors or incomplete:'''
+replacement = '''if verdict.blocking or incomplete:'''
 description = "A broken config no longer blocks Stop"
 tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
 
