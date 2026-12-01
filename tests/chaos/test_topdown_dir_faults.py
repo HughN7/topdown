@@ -67,16 +67,13 @@ class TopdownDirIsWrongKindTests(ChaosCase):
         self.assert_rule_holds(list(results.values()))
         self.assert_blocks(results["edit"])
 
-    # Observation (chaos-2, not a silent pass): Stop prints "stop check crashed: NotADirectoryError"
-    # as a systemMessage and exits 0, so the block in the tree does not stop the turn. The line is
-    # named, so the rule holds; the test pins that the crash is named and never a traceback.
+    # Stop fails closed on its own internal crash: exit 2 on the first attempt, naming Topdown.
     @slow
-    def test_topdown_is_a_file_stop_names_the_crash(self) -> None:
+    def test_topdown_is_a_file_stop_blocks_on_the_first_attempt(self) -> None:
         (self.repo / ".topdown").write_text("not a folder", encoding="utf-8")
         stop = world.run_stop(self.repo)
-        self.assertTrue(
-            stop.code == 2 or "crashed" in stop.text or "skipped" in stop.text, stop.text
-        )
+        self.assertEqual(stop.code, 2, stop.text)
+        self.assertIn("Topdown itself failed", stop.text)
         self.assertNotIn("Traceback", stop.text)
 
     @slow

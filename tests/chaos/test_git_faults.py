@@ -76,6 +76,13 @@ class GitGarbageTests(ChaosCase):
         self.assert_rule_holds(list(results.values()))
 
     @slow
+    def test_garbage_output_stop_blocks_on_the_first_attempt(self) -> None:
+        shim = world.install_shim(self.root)
+        stop = world.run_stop(self.repo, world.shim_env(shim, CHAOS_GIT_MODE="garbage"))
+        self.assertEqual(stop.code, 2, stop.text)
+        self.assertNotIn("Traceback", stop.text)
+
+    @slow
     def test_garbage_output_edit_hook_names_the_failure(self) -> None:
         shim = world.install_shim(self.root)
         edit = world.run_edit(self.repo, world.shim_env(shim, CHAOS_GIT_MODE="garbage"))

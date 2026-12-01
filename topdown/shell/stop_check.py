@@ -26,6 +26,12 @@ from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, 
 from topdown.shell.hook_session import session_id
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
+from topdown.shell.stop_crash import (
+    INTERNAL_FAILURE,
+    INTERNAL_FAILURE_ACTIVE,
+    crash_error,
+    record_crash,
+)
 from topdown.shell.stop_reach import Reach, reached
 from topdown.shell.stop_report import (
     CONFIG_UNTRUSTED,
@@ -94,15 +100,24 @@ def run_stop_check(raw_input: str) -> int:
         if code == EXIT_OK and report is not None:  # Why: a blocked stop reports its moves again.
             write_state(report.root, report.state)
         return code
-    except Exception as exc:  # Why: our own bug must never block the agent from finishing.
-        return _say([f"Topdown stop check crashed: {type(exc).__name__}: {exc}"])
+    except Exception as exc:  # Why: our own bug is told loudly, never passed as a clean stop.
+        return _crashed(exc, payload, report_only=report_only)
+
+
+# [L2] An Internal Crash Fails Closed Once (Exit 2); After A Block Was Ignored It Ends The Session
+def _crashed(exc: Exception, payload: dict[str, object], *, report_only: bool) -> int:
+    error = crash_error(exc)
+    record_crash(_payload_cwd(payload), error)
+    if report_only:  # Why: Claude Code retries a blocked stop; a second block would loop.
+        return _say([INTERNAL_FAILURE_ACTIVE.format(error=error)])
+    print(INTERNAL_FAILURE.format(error=error), file=sys.stderr)
+    return EXIT_BLOCK
 
 
 # [L1] Judge Changed Files Against The Base Under The Stricter Config, And Report
 def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Report | None]:
     start = monotonic()
-    raw_cwd = payload.get("cwd")
-    cwd = Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
+    cwd = _payload_cwd(payload)
     config_path = find_config_path(cwd)
     git_top = git_root_of(cwd)
     if git_top is None:
@@ -275,6 +290,12 @@ def _log(
     if reason is None:
         return []
     return [f"Topdown stop check: event log not written ({reason})."]
+
+
+# [L3] The Working Directory The Payload Names (The Process Directory When It Names none)
+def _payload_cwd(payload: dict[str, object]) -> Path:
+    raw_cwd = payload.get("cwd")
+    return Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
 
 
 # [L3] Stop Payload As An Object ({} When Empty Or Not JSON)

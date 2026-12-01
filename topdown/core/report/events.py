@@ -8,6 +8,7 @@ from topdown.core.report.diff_findings import HookVerdict
 
 EDIT_EVENT = "edit"
 STOP_EVENT = "stop"
+STOP_CRASH_EVENT = "stop_crash"
 # Every reported finding is judged "new" by the verdict (`_verdict` treats blocking and context as
 # fresh); a touched-but-pre-existing finding in `block_on = "touched"` is listed the same way.
 REPORTED_NEW = True
@@ -87,3 +88,8 @@ def stop_event(
 # [L3] Rule Key `RULE/category` (Bare `RULE` When The Finding Has No Category)
 def _rule_key(entry: Violation) -> str:
     return f"{entry.rule}/{entry.category}" if entry.category else entry.rule
+
+
+# [L2] One Internal Stop Crash's Event Record: Exception Type And Short Message, Never A Path List
+def stop_crash_event(*, ts: str, error: str, version: str) -> dict[str, object]:
+    return {"ts": ts, "event": STOP_CRASH_EVENT, "error": error, "topdown": version}

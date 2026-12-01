@@ -8,6 +8,7 @@
 
 ### Wave 9 fixes
 
+- Stop hook: an internal crash (not your code) now fails closed with exit 2 and "Topdown itself failed ... tell the human" on the first attempt; on the retry (`stop_hook_active`) it exits 0 with a loud message so it cannot loop. Each crash is logged as a `stop_crash` event and `topdown doctor` shows the last one.
 - Svelte: a syntax error that sits only in the markup (for example a bare `&` in the template) no longer silences the `<script>` checks. Those rules keep running, the file reports `syntax error in svelte markup`, and the file counts as partial. An error inside `<script>` still fails the file.
 - Tier tags: an `[L0]` whose direct callers are all `[L0]` (or none) is valid at any height, and depth below it is counted from it. Before, such a tag was rejected once it sat deeper than the allowed chain.
 - TypeScript: constructor parameters marked `private`, `public`, `protected`, `readonly` or `override` declare fields, so `LLM-06/dead-param` no longer flags them.
