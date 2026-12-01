@@ -22,6 +22,10 @@ Or run ephemerally without installing (`uvx --from git+https://github.com/HughN7
 2. **Non-destructive scan / agent-driven setup:** Run `topdown init --dry-run --json` (or `python3 -m topdown init --dry-run --json`), or point your coding agent at Topdown:
    > Read `https://github.com/HughN7/topdown` and run `topdown init --dry-run --json` on this repo, then run `topdown init --yes` (or configure `AGENTS.md`, `topdown.toml`, `PostToolUse` hooks via `topdown hook`, and the escape-hatch workflow in `.github/workflows/`) without clobbering existing project settings.
 
+### Troubleshooting
+
+- **`python -m topdown` dies at startup with "Could not import runpy module" or "module 'types' has no attribute ...":** your project has a file named like a standard-library module at its root (such as `types.py`), and Python searches the current folder first. Use the `topdown` command in that repo instead; it is unaffected, and the installed hooks already call it.
+
 ## How It's Structured
 
 Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` → `topdown-ignore`**
