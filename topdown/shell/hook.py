@@ -13,6 +13,7 @@ from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.git import memoized_git_roots
 from topdown.shell.hook_basis import basis_for, is_excluded_under
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
+from topdown.shell.hook_session import session_id, set_session
 from topdown.shell.runner import find_config_path, load_effective_config
 
 LOCKED_ROOT_FILES = frozenset({"agents.md", "claude.md"})
@@ -35,11 +36,21 @@ def run_hook_payload(
     if raw_input is None:
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     target, has_event = extract_hook_payload(raw_input)
+    set_session(_payload_session(raw_input))
     with memoized_git_roots():
         outcome = evaluate_hook_target(
             target, always=always, block_rules=block_rules, file_rules=file_rules
         )
     return finish_clean_hook(has_event, outcome.context) if outcome.code == 0 else outcome.code
+
+
+# [L3] The Session Id In A Raw Hook Payload ("" When It Has None Or Is Not JSON)
+def _payload_session(raw_input: str) -> str:
+    try:
+        payload = json.loads(raw_input) if raw_input.strip() else None
+    except json.JSONDecodeError:
+        return ""
+    return session_id(payload) if isinstance(payload, dict) else ""
 
 
 # [L1] Gate One Hook Target (Exit Code 2 Blocks, 0 Means Silent-Safe Skip Or Clean)

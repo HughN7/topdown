@@ -38,7 +38,7 @@ Otherwise, go through each part of the JSON:
   - `env_recorded`: why was a `TOPDOWN_*` variable set?
   - `generated_added`: is the file really generated, or is the marker hiding hand-written code?
   - `worktree_unjudged`: another worktree changed. Audit that worktree too.
-- **`not_covered`**: files no check looked at, with a reason (for example, git-ignored or no config). Read these by hand.
+- **`not_covered`**: files no check looked at, with a reason (for example, git-ignored or no config). Read these by hand. Submodule contents and a repo below a non-git folder are never checked by Stop either.
 
 ## Step 2: Read the diff for judgment calls
 

@@ -466,3 +466,6 @@ def probe_dir_of(probe: Path) -> Path:
 # [L3] Non-Empty Names From A NUL-Separated Git Output
 def _z_entries(out: bytes) -> tuple[str, ...]:
     return tuple(entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00") if entry)
+
+
+run_git = _run_git

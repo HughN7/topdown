@@ -22,6 +22,7 @@ from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_basis import HookBasis, judged_config
 from topdown.shell.hook_diff import SYNTAX_MARK
 from topdown.shell.hook_judge import judge_target
+from topdown.shell.hook_session import current_session
 
 MAX_VIOLATION_LINES = 15
 MAX_OUTLINE_LINES = 25
@@ -117,6 +118,7 @@ def _log_outcome(
         ms=int((monotonic() - deadline.start) * 1000),
         version=topdown.__version__,
         block_on=config.hook.block_on,
+        session=current_session(),
     )
     reason = append_event(Path(config.root_posix), event)
     if reason is not None:
