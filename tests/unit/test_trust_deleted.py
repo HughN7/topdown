@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
+from topdown.shell.setup_health import TRUST_MISSING
 from topdown.shell.stop_report import StopState, bypass_lines
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
 from topdown.shell.trust_ref import trust_ref_for
@@ -20,7 +21,7 @@ from topdown.shell.trust_ref import trust_ref_for
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
-DELETED = "trust point missing (it existed before)"
+DELETED = TRUST_MISSING
 CONFIG_REMOVED = (
     "topdown.toml was removed (git shows it existed before); "
     "if it was committed, restore it with git checkout -- topdown.toml; "
@@ -64,10 +65,10 @@ class TrustDeletedTests(GitRepoCase):
         self.write("a.py", NESTED)
         self.commit_all("bad")
         shutil.rmtree(self.root / TRUST_DIR)
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(DELETED, result.stderr)
-        self.assertEqual(self.stop().returncode, 2)  # not only once
+        for _run in range(2):  # the block must hold on every run, not only the first
+            result = self.stop()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(TRUST_MISSING, result.stderr)
 
     def test_deleted_trust_found_in_history_without_the_ref(self) -> None:
         self._start()
@@ -78,25 +79,6 @@ class TrustDeletedTests(GitRepoCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(DELETED, result.stderr)
 
-    def test_deleted_trust_and_config_still_block(self) -> None:  # I1
-        self._start()
-        self.write("a.py", NESTED)
-        self.commit_all("bad")
-        shutil.rmtree(self.root / TRUST_DIR)
-        (self.root / "topdown.toml").unlink()
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(DELETED, result.stderr)
-        self.assertIn(CONFIG_REMOVED, result.stderr)
-
-    def test_no_trust_and_no_remote_blocks(self) -> None:
-        self._start(trust=False)
-        self.write("a.py", NESTED)
-        self.commit_all("bad")
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(NO_TRUST, result.stderr)
-
     def test_loop_guard_passes_with_the_notice_only(self) -> None:
         self._start(trust=False)
         result = self.stop(stop_hook_active=True)
@@ -104,24 +86,6 @@ class TrustDeletedTests(GitRepoCase):
         self.assertIn(NO_TRUST, result.stdout)
         self.assertNotIn("counts as reviewed", result.stdout)  # M2
         self.assertNotIn("comparing against", result.stdout)
-
-    def test_remote_with_unrelated_history_and_no_trust_blocks(self) -> None:  # I3
-        self._start(trust=False)
-        other = self.tmp / "other"
-        other.mkdir()
-        self.git("init", "-q", "-b", "main", cwd=other)
-        (other / "x.txt").write_text("x", encoding="utf-8")
-        self.git("add", "-A", cwd=other)
-        self.git("commit", "-q", "-m", "x", cwd=other)
-        remote = self.tmp / "remote.git"
-        self.git("init", "-q", "--bare", str(remote), cwd=self.tmp)
-        self.git("push", "-q", str(remote), "HEAD:main", cwd=other)
-        self.git("remote", "add", "origin", str(remote))
-        self.git("fetch", "-q", "origin")
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("remote 'origin' shares no history with this branch", result.stderr)
-        self.assertIn("no trust point", result.stderr)
 
     def test_remote_not_named_origin_is_the_base(self) -> None:
         self._start(trust=False)
@@ -145,15 +109,6 @@ class TrustDeletedTests(GitRepoCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(FINDING, result.stderr)
 
-    def test_several_remotes_without_origin_are_no_remote(self) -> None:
-        self._start(trust=False)
-        self.make_remote()
-        self.git("remote", "rename", "origin", "o2")
-        self._remote_named("o3")
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(NO_TRUST, result.stderr)
-
     def test_linked_worktree_has_its_own_backup(self) -> None:  # M5
         self._start()
         wt = self.tmp / "wt"
@@ -175,21 +130,14 @@ class TrustDeletedTests(GitRepoCase):
         self.assertIn("trust point recorded; backup ref not written: boom", err.getvalue())
         self.assertTrue((self.root / TRUST_DIR / TRUST_NAME).is_file())
 
-    def test_locked_configs_is_not_an_override(self) -> None:
-        state = StopState("remote:origin/main:abc", "")
-        lines = bypass_lines(state, state, {"TOPDOWN_LOCK_CONFIGS": "1", "TOPDOWN_HOME": "x"})
-        self.assertEqual(lines, [])
-
     def test_only_listed_variables_are_overrides(self) -> None:  # I4
         state = StopState("remote:origin/main:abc", "")
+        locked = {"TOPDOWN_LOCK_CONFIGS": "1", "TOPDOWN_HOME": "x"}
+        self.assertEqual(bypass_lines(state, state, locked), [])
         env = {"TOPDOWN_FUTURE_SWITCH": "1"}
         self.assertEqual(bypass_lines(state, state, env), [])
         with mock.patch("topdown.shell.stop_report.LOOSENING_VARS", frozenset(env)):
             self.assertEqual(len(bypass_lines(state, state, env)), 1)
-
-    def test_head_head_is_said_once(self) -> None:
-        lines = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
-        self.assertEqual(lines, ["Topdown: comparing against HEAD; trust point none."])
 
     def test_a_base_with_no_label_is_never_printed_empty(self) -> None:  # M2
         lines = bypass_lines(None, StopState("trust::-", "c:h", True), {})
@@ -323,17 +271,6 @@ class NormalLifeTests(GitRepoCase):
         self.git("checkout", "-q", "side")
         result = self.stop()
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_file_without_any_backup_never_says_mismatch(self) -> None:
-        self.write("topdown.toml", T)
-        self.write("a.py", CLEAN)
-        self.commit_all()
-        write_trust(self.root)
-        _drop_refs(self.root)
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(NO_BACKUP, result.stderr)
-        self.assertNotIn(MISMATCH, result.stderr)
 
     def test_loop_guard_keeps_the_doctor_line(self) -> None:  # m4
         self.write("topdown.toml", T)

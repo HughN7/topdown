@@ -150,37 +150,77 @@ class HookDiffTests(unittest.TestCase):
             code = run_hook_payload(payload)
         return code, out.getvalue(), err.getvalue()
 
-    def test_preexisting_block_not_blocking(self) -> None:
-        target = self._write("a.py", ORDER_BAD)
+    def _fresh_root(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.root = Path(temp_dir.name)
+        (self.root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+
+    def _edited(self, name: str, head: str, after: str, toml: str | None = None):
+        if toml is not None:
+            (self.root / "topdown.toml").write_text(toml, encoding="utf-8")
+        target = self._write(name, head)
         self._init_repo_with_commit()
-        self._commit("a.py")
-        target.write_text(ORDER_BAD + "\n\nLIMIT = 3\n", encoding="utf-8")
-        code, out, _ = self._hook(target)
+        self._commit(name)
+        target.write_text(after, encoding="utf-8")
+        return self._hook(target)
+
+    def test_edit_of_a_committed_file_is_judged_against_its_head(self) -> None:
+        legacy_edit = NESTED_PAIR.replace("return value\n", "return value * 2\n")
+        cases = (
+            ("order_worsened", ORDER_GOOD, ORDER_BAD, None, 2, "CANON-01/order"),
+            (
+                "touched_unit_edited",
+                NESTED_PAIR,
+                legacy_edit,
+                TOUCHED_TOML,
+                2,
+                "CANON-05/nesting-max",
+            ),
+            (
+                "touched_other_unit",
+                NESTED_PAIR,
+                NESTED_PAIR.replace("return 1\n", "return 2\n"),
+                TOUCHED_TOML,
+                0,
+                "",
+            ),
+            ("new_mode_legacy_unit", NESTED_PAIR, legacy_edit, None, 0, ""),
+            (
+                "touched_deletion",
+                NESTED_WITH_SPARE,
+                NESTED_PAIR,
+                TOUCHED_TOML,
+                2,
+                "CANON-05/nesting-max",
+            ),
+        )
+        for label, head, after, toml, expected_code, expected_text in cases:
+            with self.subTest(label):
+                self._fresh_root()
+                code, _, err = self._edited("n.py", head, after, toml)
+                self.assertEqual(code, expected_code, err)
+                self.assertIn(expected_text, err)
+                if expected_code == 2 and label == "order_worsened":
+                    self.assertTrue(
+                        any(line.startswith("block ") for line in err.splitlines()), err
+                    )
+
+    def test_preexisting_block_not_blocking(self) -> None:
+        code, out, _ = self._edited("a.py", ORDER_BAD, ORDER_BAD + "\n\nLIMIT = 3\n")
         self.assertEqual(code, 0)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("pre-existing", context)
 
-    def test_new_block_blocks(self) -> None:
-        target = self._write("a.py", ORDER_GOOD)
-        self._init_repo_with_commit()
-        self._commit("a.py")
-        target.write_text(ORDER_BAD, encoding="utf-8")
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2)
-        self.assertTrue(any(line.startswith("block ") for line in err.splitlines()), err)
-
-    def test_untracked_everything_new(self) -> None:
-        self._init_repo_with_commit()
-        target = self._write("a.py", ORDER_BAD)
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2)
-        self.assertIn("CANON-01/order", err)
-
-    def test_not_git_notice(self) -> None:
+    def test_without_a_base_everything_is_new(self) -> None:
         target = self._write("a.py", ORDER_BAD)
         code, _, err = self._hook(target)
         self.assertEqual(code, 2)
         self.assertIn("is not in a git repository; blocking on all findings", err)
+        self._init_repo_with_commit()
+        code, _, err = self._hook(target)
+        self.assertEqual(code, 2)
+        self.assertIn("CANON-01/order", err)
 
     def test_warn_only_exit_zero_context(self) -> None:
         self._init_repo_with_commit()
@@ -191,7 +231,7 @@ class HookDiffTests(unittest.TestCase):
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertTrue(context.startswith("warn "), context)
 
-    def test_grammar_failure_loud(self) -> None:
+    def test_unreadable_config_or_grammar_is_loud(self) -> None:
         target = self._write("a.py", ORDER_BAD)
         broken = ParsedFile(
             "a.py", str(target), ORDER_BAD, (), ("grammar missing: `topdown doctor`",)
@@ -202,82 +242,31 @@ class HookDiffTests(unittest.TestCase):
         self.assertIn("Topdown could not check", err)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn(f"could not check {target}", context)
-
-    def test_touched_blocks_legacy_in_edited_unit(self) -> None:
-        (self.root / "topdown.toml").write_text(TOUCHED_TOML, encoding="utf-8")
-        target = self._write("n.py", NESTED_PAIR)
-        self._init_repo_with_commit()
-        self._commit("n.py")
-        target.write_text(
-            NESTED_PAIR.replace("return value\n", "return value * 2\n"), encoding="utf-8"
-        )
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2, err)
-        self.assertIn("CANON-05/nesting-max", err)
-
-    def test_touched_ignores_legacy_in_other_unit(self) -> None:
-        (self.root / "topdown.toml").write_text(TOUCHED_TOML, encoding="utf-8")
-        target = self._write("n.py", NESTED_PAIR)
-        self._init_repo_with_commit()
-        self._commit("n.py")
-        target.write_text(NESTED_PAIR.replace("return 1\n", "return 2\n"), encoding="utf-8")
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 0, err)
-
-    def test_new_mode_ignores_legacy_in_edited_unit(self) -> None:
-        target = self._write("n.py", NESTED_PAIR)
-        self._init_repo_with_commit()
-        self._commit("n.py")
-        target.write_text(
-            NESTED_PAIR.replace("return value\n", "return value * 2\n"), encoding="utf-8"
-        )
-        code, _, _ = self._hook(target)
-        self.assertEqual(code, 0)
-
-    def test_touched_deletion_only_blocks_containing_unit(self) -> None:
-        (self.root / "topdown.toml").write_text(TOUCHED_TOML, encoding="utf-8")
-        target = self._write("n.py", NESTED_WITH_SPARE)
-        self._init_repo_with_commit()
-        self._commit("n.py")
-        target.write_text(NESTED_PAIR, encoding="utf-8")
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2, err)
-        self.assertIn("CANON-05/nesting-max", err)
-
-    def test_unreadable_config_is_loud(self) -> None:
         (self.root / "topdown.toml").write_text("[hook]\nblock_on = 'bogus'\n", encoding="utf-8")
-        target = self._write("a.py", ORDER_BAD)
         code, out, err = self._hook(target)
         self.assertEqual(code, 0)
         self.assertIn("could not check", err)
         self.assertIn("could not check", json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
-    def test_hook_blocks_fragmenting_split(self) -> None:
-        target = self._write("s.py", SPLIT_HEAD)
-        self._init_repo_with_commit()
-        self._commit("s.py")
-        target.write_text(SPLIT_AFTER, encoding="utf-8")
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2, err)
-        self.assertIn("LLM-01/single-use-tiny", err)
-        self.assertIn("split off 'f' to resolve CANON-01/fn-lines", err)
-
-    def test_hook_blocks_split_from_method(self) -> None:
-        target = self._write("m.py", METHOD_HEAD)
-        self._init_repo_with_commit()
-        self._commit("m.py")
-        target.write_text(METHOD_AFTER, encoding="utf-8")
-        code, _, err = self._hook(target)
-        self.assertEqual(code, 2, err)
-        self.assertIn("LLM-01/single-use-tiny", err)
-        self.assertIn("split off 'Runner.run' to resolve CANON-01/fn-lines", err)
-
-    def test_hook_fragment_without_split_stays_warn(self) -> None:
-        target = self._write("p.py", PLAIN_HEAD)
-        self._init_repo_with_commit()
-        self._commit("p.py")
-        target.write_text(PLAIN_AFTER, encoding="utf-8")
-        code, out, err = self._hook(target)
+    def test_hook_blocks_a_fragmenting_split_and_leaves_a_plain_fragment_warn(self) -> None:
+        cases = (
+            ("s.py", SPLIT_HEAD, SPLIT_AFTER, "split off 'f' to resolve CANON-01/fn-lines"),
+            (
+                "m.py",
+                METHOD_HEAD,
+                METHOD_AFTER,
+                "split off 'Runner.run' to resolve CANON-01/fn-lines",
+            ),
+        )
+        for name, head, after, advice in cases:
+            with self.subTest(name):
+                self._fresh_root()
+                code, _, err = self._edited(name, head, after)
+                self.assertEqual(code, 2, err)
+                self.assertIn("LLM-01/single-use-tiny", err)
+                self.assertIn(advice, err)
+        self._fresh_root()
+        code, out, err = self._edited("p.py", PLAIN_HEAD, PLAIN_AFTER)
         self.assertEqual(code, 0, err)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("LLM-01/single-use-tiny", context)

@@ -23,17 +23,13 @@ PKG_TEXT = "[thresholds]\nmax_complexity = 10\n"
 
 
 class TrustRecordTests(unittest.TestCase):
-    def test_hash_ignores_crlf(self) -> None:
+    def test_hash_ignores_crlf_and_order_but_not_text(self) -> None:
         self.assertEqual(
             config_tree_hash([("topdown.toml", "a\r\n")]),
             config_tree_hash([("topdown.toml", "a\n")]),
         )
-
-    def test_hash_ignores_entry_order(self) -> None:
         entries = [("pkg/topdown.toml", "x\n"), ("topdown.toml", "y\n")]
         self.assertEqual(config_tree_hash(entries), config_tree_hash(list(reversed(entries))))
-
-    def test_hash_changes_with_text(self) -> None:
         self.assertNotEqual(
             config_tree_hash([("topdown.toml", "a\n")]),
             config_tree_hash([("topdown.toml", "b\n")]),
@@ -51,15 +47,15 @@ class TrustRecordTests(unittest.TestCase):
         record = TrustRecord("abc", "def", (("topdown.toml", "tab\tdel\x7f cr\r\nbell\x07\n"),))
         self.assertEqual(parse_trust(render_trust(record)), record)
 
-    def test_parse_rejects_bad_toml(self) -> None:
-        self.assertIsNone(parse_trust("[[["))
-
-    def test_parse_rejects_missing_key(self) -> None:
-        self.assertIsNone(parse_trust('commit = "x"\n'))
-
-    def test_parse_rejects_non_string_config(self) -> None:
-        text = 'commit = "x"\nconfig_hash = "y"\n[configs]\n"topdown.toml" = 1\n'
-        self.assertIsNone(parse_trust(text))
+    def test_parse_rejects_malformed_records(self) -> None:
+        non_string = 'commit = "x"\nconfig_hash = "y"\n[configs]\n"topdown.toml" = 1\n'
+        for label, text in (
+            ("bad_toml", "[[["),
+            ("missing_key", 'commit = "x"\n'),
+            ("non_string_config", non_string),
+        ):
+            with self.subTest(label):
+                self.assertIsNone(parse_trust(text))
 
 
 class TrustFileTests(GitRepoCase):

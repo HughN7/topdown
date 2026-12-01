@@ -105,12 +105,9 @@ class HookReviewFixTests(unittest.TestCase):
                 self.assertIn("may be a grammar gap", context)
                 self.assertEqual(self._last_outcome(), "partial")
                 self._git("checkout", "-q", "--", name)
-
-    def test_syntax_error_in_untracked_file_is_a_notice(self) -> None:
-        self._init_with("base.py", PY_CLEAN)
-        target = self.root / "fresh.py"
-        target.write_text(PY_BROKEN, encoding="utf-8")
-        code, out, err = self._hook(target)
+        fresh = self.root / "fresh.py"
+        fresh.write_text(PY_BROKEN, encoding="utf-8")
+        code, out, err = self._hook(fresh)
         self.assertEqual(code, 0, err)
         self.assertIn("could not fully check fresh.py: parse error at line", self._context(out))
 

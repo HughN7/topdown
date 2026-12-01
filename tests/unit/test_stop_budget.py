@@ -48,7 +48,7 @@ class StopBudgetTests(GitRepoCase):
             return real(target, *args, **kwargs)  # type: ignore[arg-type]
 
         with mock.patch("topdown.shell.stop_judge.judge_target", spy):
-            self._stop(active=active)
+            self.last_result = self._stop(active=active)
         return seen
 
     def test_over_budget_first_stop_blocks_and_names_the_count(self) -> None:
@@ -100,44 +100,51 @@ class StopBudgetTests(GitRepoCase):
         self.write("z.py", CLEAN.replace("f3(", "f9("))
         self.assertEqual(self._judged_order()[0], "z.py")
 
-    def test_warm_stop_rejudges_only_changed_files(self) -> None:
-        self._commit_new_files()
+    def test_a_warm_stop_rejudges_only_changed_files_and_keeps_the_findings(self) -> None:
+        self._commit_new_files({"b.py": NESTED, "z.py": NESTED})
         self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
-        self.assertEqual(self._judged_order(), [])
-        self.write("b.py", CLEAN.replace("f(", "h("))
-        self.assertEqual(self._judged_order(), ["b.py"])
-
-    def test_warm_stop_gives_the_same_findings(self) -> None:
-        self._commit_new_files({"c.py": NESTED})
-        cold = self._stop()
-        warm = self._stop()
+        cold = self.last_result
         self.assertEqual(cold[0], 2)
-        self.assertEqual(warm, cold)
+        self.assertEqual(self._judged_order(), [])
+        self.assertEqual(self.last_result, cold)
+        self.write("a.py", CLEAN.replace("f(", "k("))  # one file changes; the rest are cached
+        self.assertEqual(self._judged_order(), ["a.py"])
+        for result in (cold, self.last_result):
+            self.assertLess(result[2].index("b.py"), result[2].index("z.py"))
 
-    def test_a_config_change_misses_the_cache(self) -> None:
-        self._commit_new_files()
+    def test_a_stale_or_damaged_cache_is_a_miss_not_a_failure(self) -> None:
+        self._commit_new_files({"c.py": NESTED})
+        cache = self.root / ".topdown" / "cache" / "stop-verdicts.json"
+
+        def tamper_shape() -> None:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            data["files"]["c.py"]["outcome"] = {"blocking": "oops"}
+            cache.write_text(json.dumps(data), encoding="utf-8")
+
+        for label, damage in (
+            ("corrupt", lambda: cache.write_text("{not json", encoding="utf-8")),
+            ("tampered_shape", tamper_shape),
+        ):
+            with self.subTest(label):
+                self._stop()
+                damage()
+                code, _out, err = self._stop()
+                self.assertEqual(code, 2)
+                self.assertIn("nested-ternary", err)
         self._stop()
         self.write("topdown.toml", T + "max_function_lines = 40\n")
         self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
-
-    def test_corrupt_cache_is_a_miss_not_a_failure(self) -> None:
-        self._commit_new_files({"c.py": NESTED})
+        self.write("topdown.toml", T)
         self._stop()
-        self.write(".topdown/cache/stop-verdicts.json", "{not json")
-        code, _out, err = self._stop()
-        self.assertEqual(code, 2)
-        self.assertIn("nested-ternary", err)
-
-    def test_tampered_entry_shape_is_a_miss(self) -> None:
-        self._commit_new_files({"c.py": NESTED})
-        self._stop()
-        path = self.root / ".topdown" / "cache" / "stop-verdicts.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        data["files"]["c.py"]["outcome"] = {"blocking": "oops"}
-        path.write_text(json.dumps(data), encoding="utf-8")
-        code, _out, err = self._stop()
-        self.assertEqual(code, 2)
-        self.assertIn("nested-ternary", err)
+        self.assertEqual(self._judged_order(), [])
+        with mock.patch("topdown.shell.stop_judge.resolve_commit", return_value="f" * 40):
+            self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
+        self._stop()  # the fake base left its own cache key; warm the real one again
+        self.assertEqual(self._judged_order(), [])
+        real = stop_judge.probe_grammar_facts()
+        changed = {name: facts._replace(pack_version="9.9.9") for name, facts in real.items()}
+        with mock.patch("topdown.shell.stop_judge.probe_grammar_facts", return_value=changed):
+            self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
 
     def test_many_new_files_ask_a_human_to_review(self) -> None:
         self.write("topdown.toml", T)
@@ -176,21 +183,6 @@ class StopBudgetTests(GitRepoCase):
         with mock.patch("topdown.shell.stop_judge.head_blob") as blob:
             self._stop()
         blob.assert_not_called()
-
-    def test_a_different_base_commit_misses_the_cache(self) -> None:
-        self._commit_new_files()
-        self._stop()
-        self.assertEqual(self._judged_order(), [])
-        with mock.patch("topdown.shell.stop_judge.resolve_commit", return_value="f" * 40):
-            self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
-
-    def test_new_grammar_facts_miss_the_cache(self) -> None:
-        self._commit_new_files()
-        self._stop()
-        real = stop_judge.probe_grammar_facts()
-        changed = {name: facts._replace(pack_version="9.9.9") for name, facts in real.items()}
-        with mock.patch("topdown.shell.stop_judge.probe_grammar_facts", return_value=changed):
-            self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
 
     def test_duplicate_pass_cut_for_time_blocks_then_runs_first(self) -> None:
         self._commit_new_files()
@@ -246,11 +238,3 @@ class StopBudgetTests(GitRepoCase):
         self.commit_all("vendored")
         _code, out, _err = self._stop()
         self.assertNotIn("a human should review", out)
-
-    def test_finding_order_is_the_same_cold_and_warm(self) -> None:
-        self._commit_new_files({"b.py": NESTED, "z.py": NESTED})
-        cold = self._stop()
-        self.write("a.py", CLEAN.replace("f(", "k("))  # one file changes; the rest are cached
-        warm = self._stop()
-        self.assertEqual(cold[2].index("b.py") < cold[2].index("z.py"), True)
-        self.assertEqual(warm[2].index("b.py") < warm[2].index("z.py"), True)

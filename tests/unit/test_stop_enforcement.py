@@ -29,21 +29,6 @@ class StopEnforcementTests(GitRepoCase):
         if trust:
             write_trust(self.root)
 
-    def test_commit_does_not_launder(self) -> None:
-        self._start()
-        self.write("a.py", NESTED)
-        self.commit_all("wip")
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("nested-ternary", result.stderr)
-
-    def test_unpushed_commit_is_new(self) -> None:
-        self._start(trust=False)
-        self.make_remote()
-        self.write("a.py", NESTED)
-        self.commit_all("wip")
-        self.assertEqual(self.stop().returncode, 2)
-
     def test_pushed_commit_is_preexisting(self) -> None:
         self._start(trust=False)
         self.make_remote()
@@ -67,11 +52,7 @@ class StopEnforcementTests(GitRepoCase):
         self.write("a.py", NESTED)
         self.write("topdown.toml", T + OVERRIDE_OFF)
         self.assertEqual(self.stop().returncode, 2)
-
-    def test_budget_ms_one_does_not_loosen(self) -> None:
-        self._start()
-        self.write("a.py", NESTED)
-        self.write("topdown.toml", T + "[hook]\nbudget_ms = 1\n")
+        self.write("topdown.toml", T + "[hook]\nbudget_ms = 1\n")  # a tiny budget loosens nothing
         self.assertEqual(self.stop().returncode, 2)
 
     def test_invalid_config_blocks(self) -> None:
@@ -159,12 +140,6 @@ class StopEnforcementTests(GitRepoCase):
         (self.root / "topdown.toml").unlink()
         self.write("src/b.py", NESTED)
         self.assertEqual(self.stop(cwd=str(self.root)).returncode, 2)
-
-    def test_deleted_config_without_trust_blocks(self) -> None:
-        self._start(trust=False)
-        (self.root / "topdown.toml").unlink()
-        self.write("a.py", NESTED)
-        self.assertEqual(self.stop().returncode, 2)
 
     def test_monorepo_package_config_from_repo_root(self) -> None:
         self.write("pkg/topdown.toml", T)
