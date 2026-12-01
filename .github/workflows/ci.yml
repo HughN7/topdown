@@ -33,10 +33,10 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Format check
-        run: python -m ruff format --check topdown tests
+        run: python -m ruff format --check topdown tests scripts
 
       - name: Lint
-        run: python -m ruff check topdown tests
+        run: python -m ruff check topdown tests scripts
 
       - name: Test suite (includes TypeScript oracle cases)
         run: python -m unittest discover -s tests -p "test_*.py" -v
