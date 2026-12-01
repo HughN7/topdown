@@ -11,7 +11,9 @@ sits in an annotation, including as a type argument (`Array<any>`, `Promise<any>
 dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust
 `dyn Any` return types are the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any`
 are exempt (T3b).
-Overload stubs are absorbed by the IR; class/dataclass/NamedTuple fields are not signatures;
+Findings of one function on one line are one finding (one per line and function name), so a
+parameter and a return type that share a line report once. Overload stubs are absorbed by the IR;
+class/dataclass/NamedTuple fields are not signatures;
 boundary decoders are waived by a reviewed suppression directive (see suppress.py).
 Signatures a supertype imposes (Swift `override` and conformance extensions, Rust trait impls,
 TypeScript `implements` members, a name used as a value in its file; role IMPOSED_SIGNATURE) are
@@ -75,8 +77,10 @@ FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
 def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
-    found: list[Violation] = []
     aliases = erased_aliases(block, _escape_snippet)
+    # One finding per (line, function name): a parameter and a return type on one line are one site,
+    # and so are two erased parameters of one function on one line
+    sites: dict[tuple[int, str], Violation] = {}
     for entry in judged_functions(block):
         if _is_exempt_function(block, entry):
             continue
@@ -99,8 +103,9 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
             )
             findings.append(finding)
         # An existential-opening helper is one review finding for its signature, not one per param
-        found.extend(findings[:1] if opens else findings)
-    found.extend(_field_findings(block, aliases))
+        for finding in findings[:1] if opens else findings:
+            sites.setdefault((finding.line, entry.name), finding)
+    found = [*sites.values(), *_field_findings(block, aliases)]
     return RuleOutcome(tuple(found), frozenset())
 
 

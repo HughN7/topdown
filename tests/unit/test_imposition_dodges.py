@@ -238,7 +238,8 @@ class UnresolvedSupertypeTests(unittest.TestCase):
         )
         found = escape_of(source, "store.ts")
         self.assertEqual(blocking_lines(found), [])
-        self.assertEqual(warning_lines(found), [2, 2])
+        # The `any` parameter and the `any` return type share line 2: one warning for both.
+        self.assertEqual(warning_lines(found), [2])
 
     def test_resolution_states(self) -> None:
         source = "class Router: UIRouterBase {\n    func route() {}\n}\n"

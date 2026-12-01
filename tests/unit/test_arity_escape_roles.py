@@ -118,10 +118,11 @@ class OpenedAnyTests(unittest.TestCase):
     def test_opening_a_different_parameter_still_blocks(self) -> None:
         self.assertEqual(escape_findings(OTHER_PARAM_OPENED), [(1, "structural", "block")])
 
-    def test_unopened_erased_params_keep_one_finding_each(self) -> None:
+    def test_unopened_erased_params_on_one_line_are_one_finding(self) -> None:
+        # One finding per (line, function): two `Any` parameters on one line are one site now.
         self.assertEqual(
             escape_findings(TWO_UNOPENED_ANY),
-            [(1, "structural", "block"), (1, "structural", "block")],
+            [(1, "structural", "block")],
         )
 
     def test_existential_opening_helper_is_one_warn_for_its_signature(self) -> None:
