@@ -10,7 +10,8 @@ sits in an annotation, including as a type argument (`Array<any>`, `Promise<any>
 (T3a: `unknown` is the typed alternative). Only type erasure is an escape bag: a typed
 dynamic-data sum (Rust `serde_json::Value`, `toml::Value`) is closed, not flagged (S1). Rust
 `dyn Any` return types are the downcast idiom and functions named `as_any`/`as_any_mut`/`into_any`
-are exempt (T3b).
+are exempt (T3b). A `dyn Any` in the parameter list of a `Fn`/`FnMut`/`FnOnce` bound or `fn(...)`
+pointer is a callback's imposed shape and is exempt (T3c).
 A return type that shares its line with an escape-bag parameter of the same function reports once,
 with that parameter; two erased parameters on one line each report. Overload stubs are absorbed by
 the IR; class/dataclass/NamedTuple fields are not signatures;
@@ -41,6 +42,7 @@ from topdown.core.roles.imposed_signatures import (
     imposition_of,
     is_stdlib_mandated,
 )
+from topdown.core.rules.canon03_escape_callbacks import in_callback_parameters
 from topdown.core.rules.canon03_escape_decls import (
     COMPUTED_MESSAGE,
     FIELD_MESSAGE,
@@ -374,11 +376,13 @@ def _is_metatype_head(block: ParsedBlock, node: TreeSitterNode) -> bool:
 
 
 # [L2] Rust: a `dyn Any` trait object (`&dyn Any`, `Box<dyn Any + Send>`, `Arc<dyn std::any::Any>`)
+# outside a callback's parameter list (`Box<dyn Fn(&dyn Any)>` is the framework's shape, T3c)
 def _is_rust_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type != "dynamic_type":
         return False
     trait = next((kid for kid in node.named_children if kid.type in RUST_TRAIT_NODES), None)
-    return trait is not None and text_of(block, trait).rsplit("::", 1)[-1] == "Any"
+    is_any = trait is not None and text_of(block, trait).rsplit("::", 1)[-1] == "Any"
+    return is_any and not in_callback_parameters(block, node)
 
 
 _DETECTORS = {
