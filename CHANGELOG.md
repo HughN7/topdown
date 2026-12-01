@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Wave 9 fixes
+
+- Svelte: a syntax error that sits only in the markup (for example a bare `&` in the template) no longer silences the `<script>` checks. Those rules keep running, the file reports `syntax error in svelte markup`, and the file counts as partial. An error inside `<script>` still fails the file.
+- Tier tags: an `[L0]` whose direct callers are all `[L0]` (or none) is valid at any height, and depth below it is counted from it. Before, such a tag was rejected once it sat deeper than the allowed chain.
+- TypeScript: constructor parameters marked `private`, `public`, `protected`, `readonly` or `override` declare fields, so `LLM-06/dead-param` no longer flags them.
+- `--outline` and `--xray` list class methods as `Owner.method` rows (Python, TypeScript, TSX and JavaScript; Swift and Rust member rows are owner-qualified). The JSON output gains a `members` array.
+- Overlapping scan paths (for example `topdown check sub sub/file.ts`) count each real file once. A file named on the command line always wins over a directory walk, whatever the argument order.
+- macOS: the per-run git lookup is keyed by the real directory, so the `/var/...` and `/private/var/...` spellings of one repo share one answer instead of costing two git calls.
+
 ## 0.8.0
 
 ### Hook (tamper-proof)

@@ -33,7 +33,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/call-depth",
         "block",
         "checked",
-        "Call chain deeper than L0->L1->L2 plus one leaf.",
+        "Call chain deeper than L0->L1->L2 plus one leaf, counted per file (per type for methods). "
+        "An [L0] whose direct callers are all [L0] (or none) is valid at any height, and depth "
+        "below it counts from it.",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -348,6 +350,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "Named parameter its function body never reads. Discards, bare statements and `del` do "
         "not count as reads; `_`-prefixed names, receivers, imposed signatures, methods of a class "
         "with a base, decorated functions and stub bodies are exempt. "
+        "A TypeScript constructor parameter with `private`, `public`, `protected`, `readonly` or "
+        "`override` is a field (a parameter property), not a dead param. "
         "A Swift parameter that three or more sibling handlers declare identically at the same "
         "position (a callback family) is exempt.",
         scope="unread params of one function body; signature-fixed functions exempt",

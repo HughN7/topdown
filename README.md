@@ -41,7 +41,7 @@ Precedence: **`core/base.md` → `languages/<lang>.md` → `zones/<zone>.md` →
 |---|---|---|---|
 | **Python** | [`python.md`](languages/python.md) | Ruff | Yes (tree-sitter) |
 | **TypeScript / JS** | [`typescript.md`](languages/typescript.md) | Oxlint / ESLint | Yes (tree-sitter) |
-| **Svelte (`.svelte`)** | [`typescript.md`](languages/typescript.md) + [`svelte-state.md`](zones/svelte-state.md) | — | Yes *(`<script>` / `<script module>` only; markup/CSS/runes unanalyzed)* |
+| **Svelte (`.svelte`)** | [`typescript.md`](languages/typescript.md) + [`svelte-state.md`](zones/svelte-state.md) | — | Yes *(`<script>` / `<script module>` blocks only. The `svelte-script-only` partial label means markup, CSS and runes are not analyzed.)* |
 | **Rust** | [`rust.md`](languages/rust.md) | Clippy | Yes (tree-sitter) |
 | **Swift** | [`swift.md`](languages/swift.md) | SwiftLint | Yes (tree-sitter) |
 | **Go** | *(use `core/base.md`)* | golangci-lint | Yes (tree-sitter) |
@@ -94,6 +94,7 @@ Topdown never treats non-coverage as a clean pass: `topdown` reports `{ backend,
 - **High-signal debt rules:** `topdown` detects `CANON-08/stale-waiver` (unused `topdown-ignore` waivers), `CANON-03/type-laundering` (TS/TSX chained casts via `unknown`/`any`), `LLM-06/unlinked-todo` (`TODO`/`FIXME` comments without `#123`, `PROJ-42`, or URL links), and `LLM-06/dead-private` (unused private top-level functions; Python module-level `_name` is a warn, since a sibling module may import it).
 - **Cross-boundary X-Ray (`--xray`):** Emits per-file `[io]` imports, `is_async`, `await_lines`, `error_sites`, and `unknown_edges` / `module_unknown_edges` (timers, dynamic imports, framework lifecycle hooks, spawned tasks) in text or `--json` before refactoring stateful/async paths.
 - **Matching-surface receipt (`--receipt`):** Includes a **`Verification Surface`** row distinguishing pure `L1–L3` changes (unit/property tests suffice) from `L0`/I/O/UI/`shell_dir` changes (requires an unmocked executable run; compile-only or mocked I/O is `INCONCLUSIVE`). See [`guides/refactor-preflight.md`](guides/refactor-preflight.md).
+- **Class members in `--outline` and `--xray`:** Python, TypeScript, TSX and JavaScript classes list their methods as `Owner.method` rows after the top-level functions; Swift and Rust member rows are owner-qualified too. JSON output adds a `members` array: in `--outline --json` each member row carries an `owner` key, and `--xray --json` has a `members` key beside `functions`. Closures inside functions are not members.
 - **5-language verify & dead-code discovery (`topdown init`, `--refactor-plan`):** Inspects `pyproject.toml`, `package.json`, `Cargo.toml`, `Package.swift` / `.swiftlint.yml` / `.periphery.yml`, and `go.mod` / `.golangci.yml` to surface `suggested_verify_commands` in `topdown init --json` and `suggested_dead_code_commands` (`Phase 3 Dead-Code Verify:` in text) in `--refactor-plan --json` (including `vulture`, `knip`, `cargo clippy --all-targets`, `swiftlint` / `periphery`, and `golangci-lint`) without writing fragile runner scripts, can upsert a managed Topdown block in `AGENTS.md` / `CLAUDE.md` (`--write-agents` / `--yes`), and delegates harness hook/skill wiring to `topdown setup`.
 
 Inspect module layout with `--outline` (`topdown --outline`) before adding new helpers to avoid `LLM-08` duplicate leaves. Multi-tier non-test modules require `[L0]..[L3]` tier signposts by default (opt out via `require_tier_tags = false` in `topdown.toml`). Topdown **never assumes directory names** (`core/`, `domain/`, etc.) on external repos. Cross-file `CANON-02` checks run *only* when you explicitly declare `pure_dirs` in `topdown.toml`, and once `[boundaries]` maps `pure_dirs` or `shell_dirs`, `exhaustive_dirs` defaults to `true` so `CANON-02/unmapped-dir` flags unmapped subdirectories (opt out with `exhaustive_dirs = false`). Every rule is default-ON; opt out with `topdown config disable <RULE>`:
@@ -107,6 +108,24 @@ pure_dirs = ["src/domain"]        # required to enable cross-file CANON-02 check
 shell_dirs = ["src/adapters"]     # optional: pure_dirs cannot import from shell_dirs
 extra_io_imports = ["stripe"]     # optional: project-specific I/O packages
 # exhaustive_dirs = false         # default true when dirs are mapped: set false to skip CANON-02/unmapped-dir
+```
+
+### Tier Tags (`[L0]`..`[L3]`)
+
+A tier tag is a `# [L0]`..`# [L3]` comment above a function that says how deep it sits: `[L0]` is the outer layer that does I/O and orchestration, `[L3]` is a leaf helper. The checker counts how many tiers one call chain spans. A tag is a depth claim, not a proof of purity: the checker checks the depth you declared, and it cannot prove that a function has no side effects.
+
+- **Per file.** Depth is counted inside one file (for class methods, inside one type). A call into another file is not an edge, so a chain stops at the file boundary.
+- **Effect layer** (the layer where I/O happens). An `[L0]` whose direct callers are all `[L0]` (or that has no callers) is valid at any height, and the depth limit counts from it. The effect layer exists so that tagging I/O honestly as `[L0]` is never worse than a false `[L1]` tag.
+- **Not edges.** Module-level registrations, such as Svelte `$effect`, `onMount`, listener registration and markup event handlers, are not call-depth edges.
+
+```python
+# [L0] Entry Point: No Callers
+def run(path: Path) -> None:
+    save_report(path, "done")
+
+# [L0] Effect Layer: Its Only Caller Is [L0]
+def save_report(path: Path, text: str) -> None:
+    path.write_text(text)
 ```
 
 ### Rule Levels, Bands & Slop Rules
@@ -150,7 +169,7 @@ Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into A
 }
 ```
 
-The hook is differential: it compares each edited file with its `HEAD` version and judges only what the edit introduced. Set `[hook] block_on` in `topdown.toml`: `"new"` (default) blocks only findings new since `HEAD`, `"touched"` blocks any block-level finding in a function you touched, and `"all"` blocks every finding in the file. A `[hook] budget_ms` time budget (default 1500) bounds the check; when it runs out, or the `HEAD` version cannot be read, or a parse error leaves the file only partly checked, the hook prints a "partial check" / "could not fully check" notice instead of reporting a false clean pass. A parse error never blocks the edit hook or the stop hook (it may be a grammar gap): rules still run on the partial tree, block findings from the parsed part still block, and the event log records `partial`; `topdown check` keeps exit 2. Pre-existing findings are counted and never block.
+The hook is differential: it compares each edited file with its `HEAD` version and judges only what the edit introduced. Set `[hook] block_on` in `topdown.toml`: `"new"` (default) blocks only findings new since `HEAD`, `"touched"` blocks any block-level finding in a function you touched, and `"all"` blocks every finding in the file. A `[hook] budget_ms` time budget (default 1500) bounds the check; when it runs out, or the `HEAD` version cannot be read, or a parse error leaves the file only partly checked, the hook prints a "partial check" / "could not fully check" notice instead of reporting a false clean pass. A parse error never blocks the edit hook or the stop hook (it may be a grammar gap): rules still run on the partial tree, block findings from the parsed part still block, and the event log records `partial`; `topdown check` keeps exit 2. In a `.svelte` file, a syntax error only in the markup (for example a bare `&`) keeps the `<script>` rules running and is reported as `syntax error in svelte markup`, which counts the file as a partial scope; an error inside `<script>` still fails that file's parse. Pre-existing findings are counted and never block.
 
 For an end-of-turn check, `topdown setup --agent claude` also registers a Claude Code `Stop` hook running `topdown hook --event stop`, which checks the files changed since `HEAD` for findings new in the turn (including cross-file `duplicate-function`).
 

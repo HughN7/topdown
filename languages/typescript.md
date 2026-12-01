@@ -45,3 +45,7 @@ topdown check [--outline] [--json] src/
 ```
 
 Tree-sitter AST (single backend) with `[L0]..[L3]` tier tag verification + `CANON-03` nested generic/wide-tuple checks + `LLM-08` duplicate-leaf detection + `--outline` pre-edit X-Ray (auto-appended by `topdown hook` on `CANON-01`/`LLM-08` failures).
+
+## 4. Known Limits
+
+- **Grammar gap.** tree-sitter-typescript 0.23.2 (the latest release) rejects an `import` type used as a call type argument, such as `f<typeof import("./x")>()`. The file is reported as a partial parse; `tsc` accepts it.
