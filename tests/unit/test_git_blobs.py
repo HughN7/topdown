@@ -11,15 +11,15 @@ from topdown.shell.git_blobs import _batch_read, _parse_batch
 class ParseBatchTests(unittest.TestCase):
     def test_missing_and_blob_replies(self) -> None:
         data = b"x:a missing\nabc blob 2\nhi\nx:c missing\n"
-        self.assertEqual(_parse_batch(data, ["a", "b", "c"]), {"b": "hi"})
+        self.assertEqual(_parse_batch(data, "x", ["a", "b", "c"]), {"b": "hi"})
 
     def test_tree_reply_is_skipped_with_its_content(self) -> None:
         data = b"abc tree 4\nXXXX\ndef blob 2\nhi\n"
-        self.assertEqual(_parse_batch(data, ["dir.py", "d.py"]), {"d.py": "hi"})
+        self.assertEqual(_parse_batch(data, "x", ["dir.py", "d.py"]), {"d.py": "hi"})
 
     def test_malformed_header_aborts_the_batch(self) -> None:
-        self.assertEqual(_parse_batch(b"abc blob nope\nhi\n", ["a", "b"]), {})
-        self.assertEqual(_parse_batch(b"abc blob 2\nhi", ["a", "b"]), {})
+        self.assertEqual(_parse_batch(b"abc blob nope\nhi\n", "x", ["a", "b"]), {})
+        self.assertEqual(_parse_batch(b"abc blob 2\nhi", "x", ["a", "b"]), {})
 
 
 class BatchReadTests(GitRepoCase):
@@ -37,3 +37,9 @@ class BatchReadTests(GitRepoCase):
         self.commit_all()
         found = _batch_read(self.root.resolve(), "HEAD", ["c.py\nzz", "d.py", "e.py"])
         self.assertEqual(found, {"d.py": "D\n", "e.py": "E\n"})
+
+    def test_missing_path_with_a_space_keeps_the_present_path(self) -> None:
+        self.write("a", "")
+        self.commit_all()
+        found = _batch_read(self.root.resolve(), "HEAD", ["a", "b c"])
+        self.assertEqual(found, {"a": ""})

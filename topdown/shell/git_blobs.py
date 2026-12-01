@@ -46,21 +46,22 @@ def _batch_read(git_root: Path, ref: str, rel_paths: Sequence[str]) -> dict[str,
         )
     except (OSError, subprocess.SubprocessError):
         return {}
-    return _parse_batch(proc.stdout, rel_paths) if proc.returncode == 0 else {}
+    return _parse_batch(proc.stdout, ref, rel_paths) if proc.returncode == 0 else {}
 
 
 # [L2] The Batch Reply Read In Request Order; Only `blob` Replies Are Kept, Any Odd Header Aborts
-def _parse_batch(data: bytes, rel_paths: Sequence[str]) -> dict[str, str]:
+def _parse_batch(data: bytes, ref: str, rel_paths: Sequence[str]) -> dict[str, str]:
     found: dict[str, str] = {}
     position = 0
     for rel in rel_paths:
         end = data.find(b"\n", position)
         if end < 0:
             return {}
-        fields = data[position:end].split()
+        line = data[position:end]
         position = end + 1
-        if len(fields) == 2 and fields[1] == b"missing":
-            continue
+        if line == f"{ref}:{rel} missing".encode("utf-8"):
+            continue  # a path may hold spaces, so a "missing" reply is matched whole, not split
+        fields = line.split()
         if len(fields) != 3 or not fields[2].isdigit():
             return {}  # out of step: never guess which path a later reply belongs to
         size = int(fields[2])
