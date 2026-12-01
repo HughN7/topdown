@@ -139,11 +139,13 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-03/type-laundering",
         "block",
         "checked",
-        "Chained casts through unknown or any (x as unknown as T, <T><any>x).",
+        "Chained casts through unknown or any (x as unknown as T, <T><any>x). "
+        "TypeScript and TSX only.",
         # Ruling H6 (Task 0.31): a cast whose target is a type parameter of an enclosing function or
         # class is a review-candidate and warns; a concrete target stays structural and blocks.
         demote_review_candidates=True,
-        languages=ANNOTATED_LANGUAGES,
+        # Only the TS/TSX cast detector exists (canon03_types.py); no other language has one.
+        languages=("typescript", "tsx"),
     ),
     RuleRow(
         "CANON-03/escape-bag",

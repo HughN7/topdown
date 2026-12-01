@@ -42,3 +42,8 @@ topdown check [--outline] [--json] src/
 ```
 
 Checks `CANON-01` (topological order, L0–L3 depth, `[L0]..[L3]` tier tag verification, 80-line cap, `--outline` pre-edit call-graph X-Ray), `CANON-03` (max 4 positional args, implicit state machines, generic nesting deeper than 3 levels (warns at 4) & 4+ tuples), `CANON-05` (nesting depth warns at 3 and blocks at 4, inner `def`, ternary chains over 2 conditions), `LLM-02` (error swallowing), `LLM-03` (vague/single-char names), `LLM-05` (anti-gaming names), `LLM-07` (test-runner branching), `LLM-08` (duplicate leaf primitives), and `CANON-08` (`topdown-ignore` reason). `topdown hook` automatically appends a capped `--outline` summary on `CANON-01` or `LLM-08` failures.
+
+## 4. Known Limits
+
+- **Pure tiers.** The checker sees I/O only through known imports and call names. An `[L1]`–`[L3]` function that does I/O another way is for the human audit to judge.
+- **Callback families.** Two sibling callbacks, or three same-signature helpers, can slip past the callback exemption; the human audit judges them.
