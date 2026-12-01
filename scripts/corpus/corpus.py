@@ -9,7 +9,8 @@ Subcommands:
                      drops below its drift floor (drift_floors.json)
   init-config        write the config `topdown init --yes` makes for one pinned checkout
   limits [--keys K,..] [--write]
-                     propose ceilings and floors from tuning rates (always skips held-out and locked pins)
+                     propose ceilings and floors from tuning rates; always skips held-out
+                     and locked pins
   taste [--json]     order, tier-tag and call-depth rates on tuning pins (reported, never gated)
   judge-table --verdicts DIR --before JSON --after JSON --control JSON
                      before, after and control rates per judged pin, FP share and PASS/FAIL
@@ -43,7 +44,6 @@ from corpus_judge import (
 )
 from corpus_limits import (
     TASTE_RULES,
-    _ceiling_limits,
     changed_limits,
     limit_keys,
     load_ceilings,
@@ -59,31 +59,38 @@ from corpus_limits import (
 )
 from corpus_pins import LANGUAGE_EXTENSIONS, Pin, load_all_pins, load_pins
 from corpus_scan import (
-    CORPUS_ENV,
-    DEFAULT_CORPUS_DIR,
-    NEUTRAL_CONFIG,
-    PARSE_ERROR_PATH,
-    TOPDOWN_ROOT,
     Measure,
     PinScan,
     TopdownRun,
     corpus_root,
-    count_files,
     count_kloc,
     fetch_pin,
-    git,
     language_rates,
     measured,
     per_kloc,
     read_envelope,
     rule_key_of,
-    run_topdown,
     scan_all,
     scan_pin,
     split_scans,
     totals_by_language,
     verify_checkout,
 )
+
+# The unit tests load this file as a module and read these harness names as `corpus.NAME`;
+# listing them keeps the re-export deliberate (ruff would otherwise report them as unused).
+__all__ = [
+    "LANGUAGE_EXTENSIONS",
+    "TopdownRun",
+    "count_kloc",
+    "language_rates",
+    "load_pins",
+    "per_kloc",
+    "read_envelope",
+    "scan_pin",
+    "totals_by_language",
+    "validate_ceilings",
+]
 
 HARNESS_DIR = Path(__file__).resolve().parent
 PINS_PATH = HARNESS_DIR / "pins.toml"
