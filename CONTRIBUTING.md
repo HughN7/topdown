@@ -40,6 +40,7 @@ All checkers live in the unified `topdown/` package, with one tree-sitter backen
 python3 -m ruff format --check topdown tests scripts
 python3 -m ruff check topdown tests scripts
 python3 -m unittest discover -s tests -p "test_*.py" -v
+# CI also fails on any LLM-08 duplicate in a test_*.py module: filter `python3 -m topdown check --json tests/` to rule LLM-08 (other rules' exit 1 is expected).
 python3 -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
 python3 -m topdown --refactor-plan --json topdown/
 python3 examples/verify_examples.py

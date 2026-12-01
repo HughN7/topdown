@@ -130,23 +130,16 @@ class MethodDomainTests(unittest.TestCase):
 
 
 class SameNameOverloadTests(unittest.TestCase):
-    def test_swift_overload_calling_overload_above_exempt(self) -> None:
-        source = (
+    def test_swift_overload_calls_between_overloads_exempt(self) -> None:
+        header = (
             "struct Box {\n"
             "    func scale(_ value: Int) -> Int {\n        return value * 2\n    }\n"
             "    func scale(_ value: Int, by factor: Int) -> Int {\n"
-            "        return scale(value) * factor\n    }\n}\n"
         )
-        self.assertEqual(order_findings(source, "Box.swift"), [])
-
-    def test_swift_self_qualified_overload_call_exempt(self) -> None:
-        source = (
-            "struct Box {\n"
-            "    func scale(_ value: Int) -> Int {\n        return value * 2\n    }\n"
-            "    func scale(_ value: Int, by factor: Int) -> Int {\n"
-            "        return self.scale(value) * factor\n    }\n}\n"
-        )
-        self.assertEqual(order_findings(source, "Box.swift"), [])
+        for call in ("scale(value)", "self.scale(value)"):
+            with self.subTest(call=call):
+                source = f"{header}        return {call} * factor\n    }}\n}}\n"
+                self.assertEqual(order_findings(source, "Box.swift"), [])
 
     def test_swift_top_level_overload_exempt(self) -> None:
         source = (
@@ -234,17 +227,16 @@ class LifecycleHeadTests(unittest.TestCase):
 
 
 class RecursionTests(unittest.TestCase):
-    def test_mutual_recursion_ok(self) -> None:
-        source = (
+    def test_mutual_recursion_is_clean(self) -> None:
+        sources = (
             "class Runner:\n"
             "    def pong(self):\n        return self.ping()\n\n"
-            "    def ping(self):\n        return self.pong()\n"
+            "    def ping(self):\n        return self.pong()\n",
+            "def pong():\n    return ping()\n\n\ndef ping():\n    return pong()\n",
         )
-        self.assertEqual(order_findings(source, "run.py"), [])
-
-    def test_mutual_recursion_free_functions_ok(self) -> None:
-        source = "def pong():\n    return ping()\n\n\ndef ping():\n    return pong()\n"
-        self.assertEqual(order_findings(source, "run.py"), [])
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertEqual(order_findings(source, "run.py"), [])
 
 
 class DomainExemptionTests(unittest.TestCase):
@@ -256,13 +248,16 @@ class DomainExemptionTests(unittest.TestCase):
         )
         self.assertEqual(order_findings(source, "src/lib.rs"), [])
 
-    def test_swift_test_member_does_not_exempt_type(self) -> None:
-        source = (
-            "struct Widget {\n    func helper(_ n: Int) {}\n"
-            "    func run() {\n        helper(1)\n    }\n}\n"
-            "extension Widget {\n    @Test func checks() {}\n}\n"
-        )
-        self.assertEqual(len(order_findings(source, "Widget.swift")), 1)
+    def test_swift_extension_member_does_not_exempt_type(self) -> None:
+        extension_members = ("    @Test func checks() {}\n", "    func checks() {}\n")
+        for member in extension_members:
+            with self.subTest(member=member):
+                source = (
+                    "struct Widget {\n    func helper(_ n: Int) {}\n"
+                    "    func run() {\n        helper(1)\n    }\n}\n"
+                    f"extension Widget {{\n{member}}}\n"
+                )
+                self.assertEqual(len(order_findings(source, "Widget.swift")), 1)
 
     def test_swift_xctest_class_exempt(self) -> None:
         source = (
@@ -293,14 +288,6 @@ class DomainExemptionTests(unittest.TestCase):
             "#[cfg(test)]\nimpl Widget {\n    fn make_fixture(&self) {}\n}\n"
         )
         self.assertEqual(len(order_findings(source, "src/lib.rs")), 1)
-
-    def test_swift_plain_domain_still_flagged(self) -> None:
-        source = (
-            "struct Widget {\n    func helper(_ n: Int) {}\n"
-            "    func run() {\n        helper(1)\n    }\n}\n"
-            "extension Widget {\n    func checks() {}\n}\n"
-        )
-        self.assertEqual(len(order_findings(source, "Widget.swift")), 1)
 
     def test_test_path_method_domain_exempt(self) -> None:
         source = (

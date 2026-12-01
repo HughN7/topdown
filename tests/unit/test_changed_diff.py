@@ -6,12 +6,10 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from tests.conformance.test_conformance import GIT_IDENTITY
+from tests.unit._gitrepo import GitRepoCase
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ORDER_BAD = (
@@ -25,28 +23,10 @@ ORDER_GOOD = (
 SYNTAX_BROKEN = "def broken(:\n    return 1\n"
 
 
-class ChangedDiffTests(unittest.TestCase):
+class ChangedDiffTests(GitRepoCase):
     def setUp(self) -> None:
-        temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_dir.cleanup)
-        self.root = Path(temp_dir.name)
-        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
-        (self.root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
-        self._git("init", "-q")
-
-    def _git(self, *git_args: str) -> None:
-        subprocess.run(
-            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
-        )
-
-    def _write(self, name: str, text: str) -> None:
-        (self.root / name).write_text(text, encoding="utf-8")
-
-    def _commit_all(self) -> None:
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "base")
+        super().setUp()
+        self.write("topdown.toml", "require_tier_tags = false\n")
 
     def _check(self, flag: str = "--changed") -> tuple[int, dict[str, object], str]:
         env = {**os.environ, "PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"}
@@ -63,9 +43,9 @@ class ChangedDiffTests(unittest.TestCase):
         return result.returncode, body, result.stderr
 
     def test_changed_hides_preexisting(self) -> None:
-        self._write("a.py", ORDER_BAD)
-        self._commit_all()
-        self._write("a.py", ORDER_BAD + "\n\nLIMIT = 3\n")
+        self.write("a.py", ORDER_BAD)
+        self.commit_all()
+        self.write("a.py", ORDER_BAD + "\n\nLIMIT = 3\n")
         code, body, _ = self._check()
         self.assertEqual(code, 0)
         self.assertEqual(body["preexisting"], 2)
@@ -73,18 +53,18 @@ class ChangedDiffTests(unittest.TestCase):
         self.assertEqual(body["violations"], [])
 
     def test_changed_reports_new(self) -> None:
-        self._write("a.py", ORDER_GOOD)
-        self._commit_all()
-        self._write("a.py", ORDER_BAD)
+        self.write("a.py", ORDER_GOOD)
+        self.commit_all()
+        self.write("a.py", ORDER_BAD)
         code, body, _ = self._check()
         self.assertEqual(code, 1)
         self.assertEqual(body["preexisting"], 1)
         self.assertEqual([row["rule"] for row in body["violations"]], ["CANON-01"])
 
     def test_changed_untracked_all_new(self) -> None:
-        self._write("seed.py", ORDER_GOOD)
-        self._commit_all()
-        self._write("fresh.py", ORDER_BAD)
+        self.write("seed.py", ORDER_GOOD)
+        self.commit_all()
+        self.write("fresh.py", ORDER_BAD)
         code, body, _ = self._check()
         self.assertEqual(code, 1)
         self.assertEqual(body["preexisting"], 0)
@@ -92,34 +72,34 @@ class ChangedDiffTests(unittest.TestCase):
         self.assertEqual(len(body["violations"]), 2)
 
     def test_changed_explicit_ref_diffs_against_that_ref(self) -> None:
-        self._write("a.py", ORDER_GOOD)
-        self._commit_all()
-        self._write("a.py", ORDER_BAD)
-        self._commit_all()
+        self.write("a.py", ORDER_GOOD)
+        self.commit_all()
+        self.write("a.py", ORDER_BAD)
+        self.commit_all()
         code, body, _ = self._check("--changed=HEAD~1")
         self.assertEqual(code, 1)
         self.assertEqual(body["since"], "HEAD~1")
         self.assertEqual(len(body["violations"]), 1)
 
     def test_changed_introduced_syntax_error_blocks(self) -> None:
-        self._write("a.py", ORDER_GOOD)
-        self._commit_all()
-        self._write("a.py", SYNTAX_BROKEN)
+        self.write("a.py", ORDER_GOOD)
+        self.commit_all()
+        self.write("a.py", SYNTAX_BROKEN)
         code, _, err = self._check()
         self.assertEqual(code, 1)
         self.assertIn("introduced by this edit", err)
 
     def test_changed_preexisting_syntax_error_is_partial_notice(self) -> None:
-        self._write("a.py", SYNTAX_BROKEN)
-        self._commit_all()
-        self._write("a.py", SYNTAX_BROKEN + "\n\nLIMIT = 3\n")
+        self.write("a.py", SYNTAX_BROKEN)
+        self.commit_all()
+        self.write("a.py", SYNTAX_BROKEN + "\n\nLIMIT = 3\n")
         code, _, err = self._check()
         self.assertEqual(code, 2)
         self.assertIn("pre-existing syntax error", err)
 
     def test_changed_with_write_baseline_is_a_usage_error(self) -> None:
-        self._write("a.py", ORDER_GOOD)
-        self._commit_all()
+        self.write("a.py", ORDER_GOOD)
+        self.commit_all()
         env = {**os.environ, "PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"}
         command = ["check", "--changed", "--write-baseline", "b.json", "."]
         result = subprocess.run(

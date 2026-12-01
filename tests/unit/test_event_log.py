@@ -7,15 +7,13 @@ import contextlib
 import io
 import itertools
 import json
-import os
-import subprocess
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from tests.conformance.test_conformance import GIT_IDENTITY
+from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
@@ -123,28 +121,12 @@ class EventStoreTests(unittest.TestCase):
         self.assertEqual(skipped, 2)
 
 
-class HookEventLogTests(unittest.TestCase):
-    def setUp(self) -> None:
-        temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_dir.cleanup)
-        self.root = Path(temp_dir.name)
-        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
-
-    def _git(self, *git_args: str) -> None:
-        subprocess.run(
-            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
-        )
-
+class HookEventLogTests(GitRepoCase):
     def _repo(self, toml_text: str, head_text: str) -> Path:
         """A repo whose HEAD holds `head_text`; the caller then edits the working copy."""
-        (self.root / "topdown.toml").write_text(toml_text, encoding="utf-8")
-        target = self.root / "a.py"
-        target.write_text(head_text, encoding="utf-8")
-        self._git("init", "-q")
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "base")
+        self.write("topdown.toml", toml_text)
+        target = self.write("a.py", head_text)
+        self.commit_all()
         return target
 
     def _run_hook(self, target: Path, clock: mock.Mock | None = None) -> tuple[int, str]:

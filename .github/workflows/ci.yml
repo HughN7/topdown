@@ -41,6 +41,29 @@ jobs:
       - name: Test suite (includes TypeScript oracle cases)
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
+      # Other rules still report on the checkpoint and sample fixtures, so exit 1 is expected here.
+      # Only an LLM-08 duplicate inside a test_*.py module fails the step.
+      - name: Duplicate tests (no LLM-08 finding in a test_*.py module)
+        run: |
+          python -m topdown check --json tests/ > tests-check.json || test $? -eq 1
+          python - <<'PY'
+          import json
+          import sys
+
+          violations = json.load(open("tests-check.json"))["violations"]
+          duplicates = [
+              v
+              for v in violations
+              if v["rule"] == "LLM-08" and v["path"].rsplit("/", 1)[-1].startswith("test_")
+          ]
+          for v in duplicates:
+              print(f"{v['path']}:{v['line']} {v['message']}")
+          sys.exit(1 if duplicates else 0)
+          PY
+
+      - name: Mutation table snippets occur exactly once
+        run: python scripts/mutate/mutate.py --check
+
       - name: Receipt (0 violations, 0 waivers)
         run: |
           set -o pipefail

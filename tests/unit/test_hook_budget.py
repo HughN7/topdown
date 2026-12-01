@@ -7,15 +7,12 @@ import contextlib
 import io
 import itertools
 import json
-import os
-import subprocess
-import tempfile
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
 
-from tests.conformance.test_conformance import GIT_IDENTITY
+from tests.unit._gitrepo import GitRepoCase
 from topdown.core.hook_config import Deadline, expired
 from topdown.core.report.fieldstats import PARTIAL_OUTCOME
 from topdown.shell.hook import run_hook_payload
@@ -40,29 +37,13 @@ class DeadlineTests(unittest.TestCase):
         self.assertTrue(expired(deadline, 10.5))
 
 
-class HookBudgetTests(unittest.TestCase):
-    def setUp(self) -> None:
-        temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_dir.cleanup)
-        self.root = Path(temp_dir.name)
-        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
-        ceiling.start()
-        self.addCleanup(ceiling.stop)
-
-    def _git(self, *git_args: str) -> None:
-        subprocess.run(
-            ["git", *GIT_IDENTITY, *git_args], cwd=str(self.root), check=True, capture_output=True
-        )
-
+class HookBudgetTests(GitRepoCase):
     def _repo_with_new_block(self, toml_text: str) -> Path:
         """A repo whose HEAD is clean, with a working-copy edit that adds an order block."""
-        (self.root / "topdown.toml").write_text(toml_text, encoding="utf-8")
-        target = self.root / "a.py"
-        target.write_text(ORDER_GOOD, encoding="utf-8")
-        self._git("init", "-q")
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "base")
-        target.write_text(ORDER_BAD, encoding="utf-8")
+        self.write("topdown.toml", toml_text)
+        target = self.write("a.py", ORDER_GOOD)
+        self.commit_all()
+        self.write("a.py", ORDER_BAD)
         return target
 
     def _hook_with_clock(self, target: Path, clock: Iterator[float]) -> tuple[int, str, str]:
