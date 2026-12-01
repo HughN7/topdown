@@ -16,10 +16,11 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.rules.canon01_chains import chain_depths, full_chain
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.rules.canon01_order import order_violations
 from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
-from topdown.core.rules.canon01_tiers import check_tier_tags, compute_chain_depth, deepest_chain
+from topdown.core.rules.canon01_tiers import check_tier_tags
 from topdown.core.rules.canon01_types import type_band_violations
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 
@@ -109,17 +110,28 @@ def _graph_depth_violations(
     limit = MAX_BUSINESS_DEPTH + 1
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
     recursive = frozenset().union(*recursion_groups(keys, call_graph))
+    checked = [key for key in keys if key not in recursive]
+    depths = chain_depths(checked, call_graph)
     for entry, key in zip(functions, keys, strict=True):
         if key in recursive:
             continue
-        depth, leaf_calls_local = compute_chain_depth(key, call_graph)
-        if depth > limit or (depth == limit and leaf_calls_local):
-            path = " -> ".join(step[0] for step in deepest_chain(key, call_graph))
+        found_depth = depths[key]
+        depth = found_depth.depth
+        if depth > limit or (depth == limit and found_depth.leaf_calls_local):
+            path = " -> ".join(step[0] for step in full_chain(key, depths))
             message = (
                 f"'{entry.name}' reaches call depth {depth} ({path}; max L0->L1->L2 + L3 leaf) "
                 f"-> call these steps from '{entry.name}' instead of chaining them."
             )
-            found.append(Violation(file_path, entry.start_line, "CANON-01", message, "call-depth"))
+        elif found_depth.unknown:
+            message = (
+                f"'{entry.name}' has call chains too tangled to measure within the step budget "
+                f"(depth unknown, at least {depth}) -> call these steps from '{entry.name}' "
+                "instead of chaining them."
+            )
+        else:
+            continue
+        found.append(Violation(file_path, entry.start_line, "CANON-01", message, "call-depth"))
     return found
 
 

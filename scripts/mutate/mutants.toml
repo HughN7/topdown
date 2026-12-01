@@ -304,3 +304,19 @@ original = '''for path in blocked_paths(log_root, checkouts, session):'''
 replacement = '''for path in ():'''
 description = "Stop ignores event-log blocked paths"
 tests = ["tests/unit/test_stop_reach.py"]
+
+[[mutant]]
+id = "chain-budget-exhaustion-passes"
+file = "topdown/core/rules/canon01_chains.py"
+original = '''return ChainDepth(len(best) - 1, flag, True, None, best)'''
+replacement = '''return ChainDepth(len(best) - 1, flag, False, None, best)'''
+description = "A call-chain walk that runs out of budget reports a finished depth instead of unknown"
+tests = ["tests/unit/test_chain_budget.py"]
+
+[[mutant]]
+id = "chain-tie-picks-last-callee"
+file = "topdown/core/rules/canon01_chains.py"
+original = '''if best is None or below.depth > best.depth:'''
+replacement = '''if best is None or below.depth >= best.depth:'''
+description = "Equal-depth callees no longer keep the smallest one as the reported chain"
+tests = ["tests/unit/test_chain_budget.py", "tests/property/test_graph_props.py"]
