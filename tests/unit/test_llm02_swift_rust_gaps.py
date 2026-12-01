@@ -50,11 +50,11 @@ class SwiftForceUnwrapTests(unittest.TestCase):
     def test_row_lists_swift(self) -> None:
         self.assertIn("swift", ROWS_BY_KEY["LLM-02/panic-unwrap"].languages)
 
-    # [L0] IUO types and as! casts are out of scope
-    def test_iuo_type_and_as_bang_not_reported(self) -> None:
+    # [L0] An implicitly unwrapped optional type annotation is a type, not a force-unwrap
+    def test_iuo_type_not_reported(self) -> None:
         source = (
             "import UIKit\nfinal class C {\n    @IBOutlet var label: UILabel!\n"
-            "    func f(x: Any) -> Int {\n        return x as! Int\n    }\n}\n"
+            "    func f(x: Int) -> Int {\n        return x\n    }\n}\n"
         )
         self.assertEqual(found(source, "Sources/App/C.swift", "panic-unwrap"), [])
 

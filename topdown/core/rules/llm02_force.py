@@ -1,4 +1,4 @@
-"""LLM-02/panic-unwrap for Swift: `try!` and force-unwrap `!` outside tests."""
+"""LLM-02/panic-unwrap for Swift: `try!`, force-unwrap `!` and forced cast `as!` outside tests."""
 
 from __future__ import annotations
 
@@ -30,10 +30,18 @@ SWIFT_FORCE_MESSAGE = (
     "Avoid try! and force-unwrap ! in non-test code -> use do/catch, guard let, "
     "or ?? with a stated default."
 )
+SWIFT_AS_EXPRESSION = "as_expression"
+SWIFT_AS_OPERATOR = "as_operator"
+SWIFT_FORCE_CAST = "as!"
+SWIFT_CAST_MESSAGE = (
+    "Avoid the forced cast as! in non-test code -> use as? with guard let or ??, "
+    "so a value of the wrong type cannot trap at runtime."
+)
 FORCE_SPEC = RuleSpec("LLM-02", "panic-unwrap")
 
 
-# [L0] Swift `try!` And Force-Unwrap `!` Sites Outside Tests; Literal-Only Calls Are Exempt
+# [L0] Swift `try!`, Force-Unwrap `!` And Forced Cast `as!` Sites Outside Tests; Literal-Only Calls
+# Are Exempt
 def swift_force_unwraps(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name != "swift" or is_test_path(block.file_path, config):
         return NO_OUTCOME
@@ -41,7 +49,11 @@ def swift_force_unwraps(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
     sites = [node for node in iter_nodes(block.root_node) if _is_force_site(block, node)]
     found = tuple(
         violation_at(
-            block, line_of(node), FORCE_SPEC, message=SWIFT_FORCE_MESSAGE, confidence="structural"
+            block,
+            line_of(node),
+            FORCE_SPEC,
+            message=_site_message(node),
+            confidence="structural",
         )
         for node in sites
         if line_of(node) not in test_lines
@@ -49,16 +61,34 @@ def swift_force_unwraps(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
     return RuleOutcome(found, frozenset())
 
 
-# [L1] Whether A Node Is A `try!` Expression Or A Force-Unwrap Of A Non-Static Operand
+# [L2] The Message For A Site: a forced cast gets its own hint, `try!` and `!` keep the original
+def _site_message(node: TreeSitterNode) -> str:
+    if node.type == SWIFT_AS_EXPRESSION:
+        return SWIFT_CAST_MESSAGE
+    return SWIFT_FORCE_MESSAGE
+
+
+# [L1] Whether A Node Is A `try!` Expression, A Forced Cast Or A Force-Unwrap Of A Non-Static
+# Operand
 def _is_force_site(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == SWIFT_TRY_NODE:
         operator = next((part for part in node.children if part.type == SWIFT_TRY_OPERATOR), None)
         return operator is not None and text_of(block, operator) == SWIFT_FORCE_TRY
+    if node.type == SWIFT_AS_EXPRESSION:
+        return _is_force_cast(block, node) and not _is_literal_call(node.named_children[0])
     if node.type != SWIFT_POSTFIX_NODE or not node.children:
         return False
     if node.children[-1].type != SWIFT_BANG_NODE:
         return False
     return not _is_literal_call(node.named_children[0])
+
+
+# [L3] Whether An `as` Expression Is A Forced Cast: its operator is `as!` and it has an operand
+def _is_force_cast(block: ParsedBlock, node: TreeSitterNode) -> bool:
+    operator = next((part for part in node.children if part.type == SWIFT_AS_OPERATOR), None)
+    if operator is None or not node.named_children:
+        return False
+    return text_of(block, operator) == SWIFT_FORCE_CAST
 
 
 # [L2] Whether A Node Is A Call With At Least One Argument And Only Literal Arguments

@@ -1,0 +1,33 @@
+{
+ "suite": "w9_llm02_errs",
+ "cases": [
+  {
+   "id": "swift-llm02-panic-unwrap-forced-cast",
+   "description": "LLM-02/panic-unwrap: a forced cast as! traps like a force-unwrap; as? does not trap.",
+   "files": {
+    "topdown.toml": "require_tier_tags = false\n",
+    "src/Cast.swift": "func unwrap(view: UIView) -> UILabel {\n    return view as! UILabel\n}\n\nfunc probe(view: UIView) -> UILabel? {\n    return view as? UILabel\n}\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "src/Cast.swift",
+       "line": 2,
+       "rule": "LLM-02",
+       "category": "panic-unwrap"
+      }
+     ],
+     "rules_exact": [
+      "LLM-02/panic-unwrap"
+     ]
+    }
+   ]
+  }
+ ]
+}
