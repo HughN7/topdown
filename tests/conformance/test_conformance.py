@@ -499,6 +499,16 @@ for _suite, _case in ALL_CASES:
 
 
 # ---------------------------------------------------------------- meta tests (suite integrity)
+# Every key that makes check_cli_step / check_text / check_exit / check_files assert something.
+ASSERTION_KEYS = (
+    "exit_code", "exit_code_in", "json", "violations", "rules_exact", "violation_count",
+    "paths_exact", "violations_sorted", "violation_keys", "stdout_contains",
+    "stdout_not_contains", "stderr_contains", "stderr_not_contains", "stdout_regex",
+    "output_regex", "file_json", "file_contains", "file_regex", "file_not_regex",
+    "repeat_identical",
+)  # fmt: skip
+
+
 def collect_labels() -> set[str]:
     labels: set[str] = set()
     for _, case in ALL_CASES:
@@ -519,6 +529,16 @@ class TestSuiteIntegrity(unittest.TestCase):
     def test_all_case_files_load(self) -> None:
         self.assertEqual(LOAD_ERRORS, [])
         self.assertGreater(len(ALL_CASES), 100)
+
+    def test_every_cli_step_asserts_something(self) -> None:
+        # Why: an argv-only step passes whatever topdown prints; it must check at least one thing.
+        bare = [
+            f"{case['id']} step {index}"
+            for _, case in ALL_CASES
+            for index, step in enumerate(case["steps"], start=1)
+            if "argv" in step and not any(key in step for key in ASSERTION_KEYS)
+        ]
+        self.assertEqual(bare, [], msg="argv-only steps assert nothing; add an assertion")
 
     def test_case_ids_are_unique_and_well_formed(self) -> None:
         ids = [case["id"] for _, case in ALL_CASES]
