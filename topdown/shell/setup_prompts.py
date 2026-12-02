@@ -18,6 +18,11 @@ AGENT_CHOICES: tuple[tuple[str, str], ...] = (
     ("cursor", "Cursor"),
     ("generic", "Generic AGENTS.md (skills only)"),
 )
+SETUP_CANCELLED = "Setup cancelled; no changes made."
+GLOBAL_HOOKS_NOTE = (
+    "Global hooks stay silent in repositories without topdown.toml; "
+    "you can re-run topdown setup anytime to add global or local targets."
+)
 SKILLS_PROMPT = (
     f"Install Topdown skills ({', '.join(SKILL_NAMES)}; topdown-audit for Claude Code only)?"
 )
@@ -30,15 +35,12 @@ def prompt_interactive_setup(
     detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
     agents = ask_checkbox("Select harnesses to configure:", AGENT_CHOICES, defaults=detected)
     if not agents:
-        print("Setup cancelled; no changes made.")
+        print(SETUP_CANCELLED)
         return None
     warning = topdown_path_warning()
     if warning is not None:
         print(warning)
-    print(
-        "Global hooks stay silent in repositories without topdown.toml; "
-        "you can re-run topdown setup anytime to add global or local targets."
-    )
+    print(GLOBAL_HOOKS_NOTE)
     scope_choices = (
         ("local", f"Project local ({repo_root})"),
         ("global", f"User global ({options.home_dir})"),
@@ -47,13 +49,13 @@ def prompt_interactive_setup(
     hooks = ask_confirm("Install Topdown PostToolUse hooks?") if options.install_hooks else False
     skills = ask_confirm(SKILLS_PROMPT) if options.install_skills else False
     if _is_cancelled(scope, hooks, skills):
-        print("Setup cancelled; no changes made.")
+        print(SETUP_CANCELLED)
         return None
     tier_tags = options.tier_tags
     if ask_tiers and tier_tags is None:
         tier_tags = ask_confirm(TIER_TAG_QUESTION, default=_current_tier_tags(repo_root))
         if tier_tags is None:
-            print("Setup cancelled; no changes made.")
+            print(SETUP_CANCELLED)
             return None
     return replace(
         options,

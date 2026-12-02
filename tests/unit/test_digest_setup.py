@@ -13,7 +13,7 @@ from pathlib import Path
 from tests.unit._oracle import ROOT_DIR
 from tests.unit._phrases import BANNED_PHRASES
 from topdown.shell.doctor import check_harness_setup
-from topdown.shell.doctor_setup import digest_row
+from topdown.shell.doctor_setup import HOOK_COUNT, SKILL_DIFFERS, SKILL_MISSING, digest_row
 from topdown.shell.harness_hooks import (
     TOPDOWN_DIGEST_COMMAND,
     merge_claude_settings,
@@ -205,7 +205,7 @@ class TestDoctorRows(unittest.TestCase):
         checks = json.loads(proc.stdout)["checks"]
         hooks = [check for check in checks if check["name"].startswith("setup hooks")]
         self.assertEqual([check["status"] for check in hooks], ["warn"])
-        self.assertIn("Stop entry present 2 times (expected 1)", hooks[0]["detail"])
+        self.assertIn(HOOK_COUNT.format(label="Stop", found=2, wanted=1), hooks[0]["detail"])
 
     def test_edited_or_missing_skill_file_warns(self) -> None:
         self.install()
@@ -214,8 +214,8 @@ class TestDoctorRows(unittest.TestCase):
         (skills / "topdown-review" / "SKILL.md").unlink()
         status, detail = self.rows("setup skills")[0]
         self.assertEqual(status, "warn")
-        self.assertIn("topdown/SKILL.md differs", detail)
-        self.assertIn("topdown-review/SKILL.md missing", detail)
+        self.assertIn(SKILL_DIFFERS.format(skill="topdown", path="SKILL.md"), detail)
+        self.assertIn(SKILL_MISSING.format(skill="topdown-review", path="SKILL.md"), detail)
 
     def test_doctor_rows_have_no_banned_trust_phrase(self) -> None:
         path = self.install()
