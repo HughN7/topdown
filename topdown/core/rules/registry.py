@@ -7,8 +7,8 @@ from dataclasses import replace
 
 from topdown.core.config import RuleConfig, TopdownConfig, is_rule_enabled
 from topdown.core.ir.unit_symbols import attach_symbols
-from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, Violation
 from topdown.core.lang_adapters import adapter_for
+from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, Violation
 from topdown.core.rule_levels import apply_levels, with_language_defaults
 from topdown.core.rules import (
     canon01_layout,

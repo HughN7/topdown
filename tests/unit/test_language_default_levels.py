@@ -13,9 +13,7 @@ from topdown.core.rule_levels import with_language_defaults
 from topdown.core.rule_table import ROWS_BY_KEY, format_rule_line
 from topdown.core.rules.registry import evaluate_parsed_file
 
-RECURSIVE = (
-    "def walk(node):\n    if node:\n        walk(node.next)\n    return node\n"
-)
+RECURSIVE = "def walk(node):\n    if node:\n        walk(node.next)\n    return node\n"
 
 
 def _adapters_with(levels: dict[str, str]) -> dict[str, LanguageAdapter]:
