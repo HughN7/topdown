@@ -6,6 +6,7 @@
 - New `topdown rules --digest`: prints a 10-line style digest (`core/digest.md`) meant to be always on in an agent's context.
 - `topdown setup` (and `init`) install a Claude Code `SessionStart` hook that runs `topdown rules --digest`; `topdown uninstall` removes it, and `--no-digest` skips it. Other harnesses are unchanged.
 - `topdown doctor` checks for silent setup failures: each Topdown hook entry (edit, Stop, guard, SessionStart digest) present exactly once, installed skill files matching the packaged version, and the digest within its line budget. Problems are warnings that name the fix.
+- `topdown check --receipt --json` now works (it was a usage error). It prints one JSON document: `status` (`clean`, `warn`, `block`), `complete`, `partial_scopes`, `parse_errors`, `violations_summary`, `baseline` (known and new counts, only with `--baseline`), and a `functions` array covering top-level functions and class members. Each function row has its declared tier, a `declared_surface` (`pure_tagged`, `io_tagged`, `untagged`), the observed `io_signals`, and `needs_unmocked_run`. That flag is true for any function with an I/O signal (I/O call, await, error site, dynamic edge) or an `[L0]` tag; a tier tag never lowers it, because tags are depth claims and not proof of purity. Exit codes are unchanged. The schema ships as `topdown/assets/receipt.schema.json`.
 
 ## 0.9.0
 

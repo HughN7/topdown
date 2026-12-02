@@ -187,7 +187,7 @@ class CliModeTests(unittest.TestCase):
             target = str(root)
             for argv in (
                 ("--outline", "--xray", target),
-                ("--receipt", "--json", target),
+                ("--receipt", "--outline", target),
                 ("--churn", target),
                 (
                     "--write-baseline",
