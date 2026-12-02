@@ -23,13 +23,14 @@ from topdown.core.rules.llm08_index import partner_paths, skeleton_rows
 from topdown.shell import runner
 from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
+from topdown.shell.config_origin import stricter_than_disk_notes
 from topdown.shell.config_walk import config_errors
 from topdown.shell.duplicate_cache import duplicates_key, load_duplicates, save_duplicates
 from topdown.shell.git import BaseRef, _run_git, changed_since_base, head_blob, resolve_commit
 from topdown.shell.git_blobs import cached_blob, prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
-from topdown.shell.hook_basis import HookBasis, basis_for, is_excluded_under, order_notice
+from topdown.shell.hook_basis import HookBasis, basis_for, is_excluded_under
 from topdown.shell.hook_judge import judge_target
 from topdown.shell.skeleton_cache import skeleton_index
 from topdown.shell.stop_cache import (
@@ -124,11 +125,9 @@ class _Run:
             self.outcomes[rel] = outcome
         return outcome is not None
 
-    # [L2] Keep The Order Notice Of A Judged File's Basis; Equal Directions Add Nothing
+    # [L2] Keep The Provenance Notes Of A Judged File's Basis; An Equal Config Adds Nothing
     def note_order(self, basis: HookBasis) -> None:
-        line = order_notice(basis)
-        if line:
-            self.order_notes.append(line)
+        self.order_notes.extend(stricter_than_disk_notes(basis, Path(basis.current.root_posix)))
 
     # [L2] Keep A Fresh Outcome And Remember It In The Cache
     def add(self, rel: str, key: str, outcome: FileOutcome) -> None:

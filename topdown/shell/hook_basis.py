@@ -31,7 +31,7 @@ TRUST_UNREADABLE_NOTICE = (
 ORDER_DIFFERS_NOTICE = (
     "Topdown: CANON-01/order is {hook} in the hooks and Stop (the approved config) "
     "but {disk} in `topdown check` (the on-disk config); "
-    "the hooks and Stop keep {hook} until a human approves the change with `topdown trust`."
+    "the hooks and Stop keep {hook}."
 )
 
 

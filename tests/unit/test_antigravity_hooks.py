@@ -136,6 +136,14 @@ class AntigravityHookTests(unittest.TestCase):
         self.assertEqual(reply["decision"], "continue")
         self.assertIn("CANON-05", str(reply["reason"]))
 
+    def test_a_repeated_stop_changes_only_the_reason_text(self) -> None:
+        self.write_bad()
+        first, second = self.stop(), self.stop()
+        self.assertEqual(set(first), set(second))
+        self.assertEqual((first["decision"], second["decision"]), ("continue", "continue"))
+        self.assertIn("CANON-05", str(second["reason"]))
+        self.assertEqual(self.stop(continuationActive=True), {"decision": "stop"})
+
     def test_stop_lets_a_continuation_end(self) -> None:
         self.write_bad()
         self.assertEqual(self.stop(continuationActive=True), {"decision": "stop"})
