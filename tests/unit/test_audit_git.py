@@ -179,8 +179,30 @@ class RemoteRefMovesTests(GitRepoCase):
         self.assertEqual(update[0].old, self.base)
 
     def test_fetch_entries_are_listed_unclassified(self) -> None:
+        # Why: whether a bare `fetch` writes a reflog entry depends on the git version, so push
+        # from a second clone and fetch the new commit: that always moves refs/remotes/origin/main.
+        other = self.tmp / "other"
+        self.git(
+            "clone", "-q", "-b", "main", str(self.tmp / "remote.git"), str(other), cwd=self.tmp
+        )
+        (other / "pushed.py").write_text("pushed = 1\n", encoding="utf-8")
+        self.git("add", "-A", cwd=other)
+        self.git(
+            "-c",
+            "user.name=other",
+            "-c",
+            "user.email=o@example.com",
+            "commit",
+            "-q",
+            "-m",
+            "p",
+            cwd=other,
+        )
+        self.git("push", "-q", "origin", "HEAD:main", cwd=other)
+        self.git("fetch", "-q", "origin")
         moves = audit_git.remote_ref_moves(self.root, self.base)
-        self.assertTrue(any(move.reason.startswith("fetch") for move in moves))
+        fetched = [move for move in moves if move.ref == "refs/remotes/origin/main"]
+        self.assertTrue(any(move.reason.startswith("fetch") for move in fetched))
 
     def test_each_old_value_is_the_previous_entry(self) -> None:
         second = self.move_remote_tracking_to_new_commit("second")
