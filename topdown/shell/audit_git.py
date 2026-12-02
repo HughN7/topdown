@@ -209,6 +209,25 @@ def trust_ref_moves(root: Path, since: str) -> list[RefMove]:
     return _moves_under(root, since, TRUST_REFS)
 
 
+# [L0] `refs/remotes/*` Refs That Exist But Have No Reflog File, So No Move Of Them Can Be Read
+def remote_refs_without_reflog(root: Path) -> list[str]:
+    return _refs_without_reflog(root, _REMOTE_REFS)
+
+
+# [L0] `refs/topdown/trust/*` Refs With No Reflog File (Git Does Not Log This Namespace)
+def trust_refs_without_reflog(root: Path) -> list[str]:
+    return _refs_without_reflog(root, TRUST_REFS)
+
+
+# [L1] Full Names Of Refs Under A Prefix Whose Reflog File Is Missing (Same Git Calls As Moves)
+def _refs_without_reflog(root: Path, prefix: str) -> list[str]:
+    refs = _refs_under(root, prefix)
+    if not refs:
+        return []
+    _require_files_backend(root)
+    return [ref for ref in refs if not _reflog_path(root, ref).is_file()]
+
+
 # [L1] Every Reflog Move Under A Ref Prefix Whose Entry Is Not Older Than Since's Commit Time
 def _moves_under(root: Path, since: str, prefix: str) -> list[RefMove]:
     if is_option_like(since):
