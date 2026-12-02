@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.support.twins import assert_exempt, rule_findings
 from tests.unit._oracle import check_source
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -62,6 +63,30 @@ class LiteralCallStillExemptTests(unittest.TestCase):
         )
         self.assertEqual(found(source, SOURCE_PATH), [])
 
+    # [L0] One change (the literal argument becomes a variable) makes the same force-unwrap fire
+    def test_force_unwrap_of_a_variable_argument_fires(self) -> None:
+        assert_exempt(
+            self,
+            lambda text: rule_findings(text, SOURCE_PATH, "LLM-02"),
+            "import Foundation\nlet home = URL(string: link)!\n",
+            'import Foundation\nlet home = URL(string: "https://example.com")!\n',
+            (2, "LLM-02/panic-unwrap"),
+        )
+
+    # [L0] One change (the literal argument becomes a variable) makes the same forced cast fire
+    def test_forced_cast_of_a_variable_argument_fires(self) -> None:
+        exempt = (
+            "import Foundation\n"
+            'let kind = NSClassFromString("CAEmitterBehavior") as! NSObject.Type\n'
+        )
+        assert_exempt(
+            self,
+            lambda text: rule_findings(text, SOURCE_PATH, "LLM-02"),
+            "import Foundation\nlet kind = NSClassFromString(name) as! NSObject.Type\n",
+            exempt,
+            (2, "LLM-02/panic-unwrap"),
+        )
+
 
 class SwiftPackRowTests(unittest.TestCase):
     # [L0] The Swift pack's LLM-02 row names the forced cast `as!`, which the rule reports
@@ -85,6 +110,26 @@ class SubscriptTestScopeTests(unittest.TestCase):
             '        let value = dictionary["k"]!\n        XCTAssertNotNil(value)\n    }\n}\n'
         )
         self.assertEqual(found(source, SOURCE_PATH), [])
+
+    # [L0] One change (the file moves out of a Tests folder) makes the same subscript fire
+    def test_same_subscript_outside_a_test_path_fires(self) -> None:
+        source = 'func run(dict: [String: Int]) -> Int {\n    return dict["k"]!\n}\n'
+        twin = rule_findings(source, "Sources/App/Lookup.swift", "LLM-02")
+        self.assertIn((2, "LLM-02/panic-unwrap"), twin)
+
+    # [L0] One change (the class stops being an XCTestCase) makes the same subscript fire
+    def test_same_subscript_in_a_non_xctest_method_fires(self) -> None:
+        body = (
+            "import XCTest\nfinal class FTests: {base} {{\n    func testLookup() {{\n"
+            '        let value = dictionary["k"]!\n        XCTAssertNotNil(value)\n    }}\n}}\n'
+        )
+        assert_exempt(
+            self,
+            lambda text: rule_findings(text, SOURCE_PATH, "LLM-02"),
+            body.format(base="NSObject"),
+            body.format(base="XCTestCase"),
+            (4, "LLM-02/panic-unwrap"),
+        )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.support.twins import assert_exempt, rule_findings
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.rules import llm07_tests
@@ -43,6 +44,25 @@ class JsEnvFlagWriteTests(unittest.TestCase):
             "  process.env.NODE_ENV ??= 'test';\n}\n"
         )
         self.assertEqual(llm07_lines(source, "src/cli-api.ts"), [])
+
+    # [L0] One change (the TEST assignment becomes a read that guards a branch) fires the rule
+    def test_reading_the_test_flag_in_a_branch_fires_on_that_line(self) -> None:
+        exempt = (
+            "export function boot(): void {\n"
+            "  process.env.TEST = 'true';\n"
+            "  process.env.VITEST = 'true';\n"
+            "  process.env.NODE_ENV ??= 'test';\n}\n"
+        )
+        assert_exempt(
+            self,
+            lambda text: rule_findings(text, "src/cli-api.ts", "LLM-07"),
+            exempt.replace(
+                "  process.env.TEST = 'true';\n",
+                "  if (process.env.TEST) process.env.VITEST = 'true';\n",
+            ),
+            exempt,
+            (2, "LLM-07/test-branching"),
+        )
 
 
 class PythonEnvMarkerTests(unittest.TestCase):

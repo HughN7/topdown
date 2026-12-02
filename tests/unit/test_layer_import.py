@@ -16,6 +16,8 @@ LAYERS = 'require_tier_tags = false\n[boundaries]\nlayers = ["app", "shared"]\n'
 PY_APP = "from shared.util import helper\n\n\ndef run():\n    return helper()\n"
 PY_SHARED_CLEAN = "def helper():\n    return 1\n"
 PY_SHARED_UP = "from app.main import run\n\n\ndef helper():\n    return run()\n"
+# The one change to a SameLayerTests project: shared (a lower layer) imports app (a higher one)
+PY_SHARED_IMPORTS_APP = "from app.ui.view import show\n\n\ndef helper():\n    return 1\n"
 
 
 def _check(files: dict[str, str]) -> list[tuple[str, int, str | None, str]]:
@@ -129,6 +131,37 @@ class SameLayerTests(unittest.TestCase):
             "shared/util.py": PY_SHARED_CLEAN,
         }
         self.assertEqual(_check(files), [])
+
+    # [L0] One change (shared/util.py imports app) fires on the same project as the clean case
+    def test_two_folders_in_one_layer_twin_fires_when_shared_imports_app(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "app/ui/__init__.py": "",
+            "app/data/__init__.py": "",
+            "app/ui/view.py": (
+                "from app.data.store import load\n\n\ndef show():\n    return load()\n"
+            ),
+            "app/data/store.py": "def load():\n    return 1\n",
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_IMPORTS_APP,
+        }
+        self.assertEqual(_check(files), [("shared/util.py", 1, "layer-import", "warn")])
+
+    # [L0] One change (shared/util.py imports app) fires on the same project as the own-folder case
+    def test_own_folder_import_twin_fires_when_shared_imports_app(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "app/ui/__init__.py": "",
+            "app/ui/widget.py": "def widget():\n    return 1\n",
+            "app/ui/view.py": (
+                "from app.ui.widget import widget\n\n\ndef show():\n    return widget()\n"
+            ),
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_IMPORTS_APP,
+        }
+        self.assertEqual(_check(files), [("shared/util.py", 1, "layer-import", "warn")])
 
 
 class ForbidEdgeTests(unittest.TestCase):

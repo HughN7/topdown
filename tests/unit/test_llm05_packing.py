@@ -5,6 +5,7 @@ from __future__ import annotations
 import textwrap
 import unittest
 
+from tests.support.twins import assert_exempt, rule_findings
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.rules import llm05_gaming
@@ -244,6 +245,19 @@ class BlockOpenerConditionTests(unittest.TestCase):
             with self.subTest(language=language, source=source):
                 self.assertEqual(packed_lines(source, path), [])
 
+    # [L0] One change (a second statement on the labelled block's body line) is packed
+    def test_second_statement_in_a_labelled_block_body_is_packed(self) -> None:
+        exempt = (
+            "function f(x: number): number {\n  if (x) lbl: {\n    g(x);\n  }\n  return 0;\n}\n"
+        )
+        assert_exempt(
+            self,
+            lambda text: rule_findings(text, "src/t.ts", "LLM-05"),
+            exempt.replace("    g(x);\n", "    g(x); h(x);\n"),
+            exempt,
+            (3, "LLM-05/line-packing"),
+        )
+
 
 class ElseBranchBlockTests(unittest.TestCase):
     """An else branch's own block on the condition line does not exempt the inline consequence."""
@@ -387,6 +401,20 @@ class ZigOpenCallTests(unittest.TestCase):
         for source in cases:
             with self.subTest(source=source):
                 self.assertEqual(packed_lines(source, "src/z.zig"), [])
+
+    # [L0] One change (a statement after a one-line call on the condition line) is packed
+    def test_statement_after_a_one_line_call_on_the_condition_line_is_packed(self) -> None:
+        exempt = (
+            "pub fn f(self: *S, style: S) void {\n"
+            "    if (style.strikethrough) self.add(@intCast(x));\n}\n"
+        )
+        assert_exempt(
+            self,
+            lambda text: rule_findings(text, "src/z.zig", "LLM-05"),
+            exempt.replace("));\n", ")); self.dirty = true;\n"),
+            exempt,
+            (2, "LLM-05/line-packing"),
+        )
 
 
 class OpenCallStillFlaggedTests(unittest.TestCase):
