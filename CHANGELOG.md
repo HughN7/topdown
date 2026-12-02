@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 ### New
 - New `topdown rules --digest`: prints an 11-line style digest (`core/digest.md`) meant to be always on in an agent's context.
