@@ -4,13 +4,24 @@ not-covered lines (F8)."""
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
+from topdown.core.audit.models import (
+    NO_EXTENSION_LABEL,
+    AuditReport,
+    NotCovered,
+    audit_exit_code,
+    unsupported_reason,
+)
+from topdown.core.audit.render import RESULT_CLEAN, group_not_covered, render_json, render_text
 from topdown.shell import audit_moves_run
 from topdown.shell.audit_cmd import run_audit
+from topdown.shell.discovery import describe_file_extension
 
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
 LOOSE_CONFIG = '[rules]\n"CANON-03/arity" = "warn"\n'
@@ -91,6 +102,85 @@ class LoosenedOlderThanWindowTests(OlderThanWindowRepo):
         self.assertEqual(self.moves_of(report, "loosened_to_pass"), [])
         self.assertTrue(
             any("newest 50 of 66 commits" in text for text in self.window_reasons(report))
+        )
+
+
+SINCE = "0123456789abcdef0123456789abcdef01234567"
+GAP = NotCovered("vendor/lib.rs", "Rust macro bodies are only partly checked")
+OLDER_GAP = NotCovered("(audit)", "judged only the newest 50 of 66 commits for waivers")
+COUNT_LINE = re.compile(r"^(\d+) unsupported ")
+
+
+def _unsupported(path: str) -> NotCovered:
+    return NotCovered(path, unsupported_reason(describe_file_extension(Path(path))))
+
+
+def _report(entries: tuple[NotCovered, ...]) -> AuditReport:
+    return AuditReport(SINCE, (), 0, (), entries, 7)
+
+
+class GroupedNotCoveredTests(unittest.TestCase):
+    def test_unsupported_files_are_grouped_per_extension(self) -> None:
+        entries = tuple(
+            [_unsupported(f"docs/p{number}.md") for number in range(300)]
+            + [_unsupported(f"img/p{number}.png") for number in range(62)]
+        )
+        self.assertEqual(
+            group_not_covered(entries), ["300 unsupported .md files", "62 unsupported .png files"]
+        )
+
+    def test_real_gaps_are_listed_by_path_before_grouped_lines(self) -> None:
+        entries = (_unsupported("a.md"), GAP, OLDER_GAP)
+        self.assertEqual(
+            group_not_covered(entries),
+            [
+                f"{OLDER_GAP.path}: {OLDER_GAP.reason}",
+                f"{GAP.path}: {GAP.reason}",
+                "1 unsupported .md file",
+            ],
+        )
+
+    def test_group_is_deterministic_and_counts_every_entry(self) -> None:
+        entries = tuple(
+            [_unsupported(f"a/{number}.md") for number in range(5)]
+            + [_unsupported(f"b/{number}.gif") for number in range(3)]
+            + [_unsupported("Makefile"), GAP]
+        )
+        lines = group_not_covered(entries)
+        self.assertEqual(lines, group_not_covered(tuple(reversed(entries))))
+        counts = [int(COUNT_LINE.match(line).group(1)) for line in lines if COUNT_LINE.match(line)]
+        self.assertEqual(sum(counts), len(entries) - 1)
+
+    def test_odd_names_group_under_their_real_extension_or_none(self) -> None:
+        entries = (
+            _unsupported("Makefile"),
+            _unsupported(".dotfile"),
+            _unsupported("a.tar.gz"),
+            _unsupported("types.d.ts"),
+        )
+        self.assertEqual(
+            group_not_covered(entries),
+            [
+                "2 unsupported files with no extension",
+                "1 unsupported .d.ts file",
+                "1 unsupported .gz file",
+            ],
+        )
+
+    def test_a_no_extension_label_matches_the_shell_describer(self) -> None:
+        self.assertEqual(describe_file_extension(Path("Makefile")), NO_EXTENSION_LABEL)
+
+    def test_unsupported_reason_text_is_unchanged(self) -> None:
+        self.assertEqual(unsupported_reason(".md"), "not a supported source file (.md)")
+
+    def test_exit_code_and_json_are_unchanged_by_grouping(self) -> None:
+        only_unsupported = _report(tuple(_unsupported(f"docs/p{number}.md") for number in range(3)))
+        self.assertEqual(audit_exit_code(only_unsupported), 0)
+        self.assertTrue(render_text(only_unsupported).endswith(RESULT_CLEAN))
+        mixed = _report((*only_unsupported.not_covered, GAP))
+        self.assertEqual(
+            render_json(mixed)["not_covered"],
+            [{"path": item.path, "reason": item.reason} for item in sorted(mixed.not_covered)],
         )
 
 
