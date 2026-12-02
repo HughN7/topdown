@@ -8,10 +8,17 @@ in data that can lack it, so the literal does not prove the force-unwrap safe.
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from tests.unit._oracle import check_source
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
 SOURCE_PATH = "Sources/App/F.swift"
+
+
+# [L0] The LLM-02 Rows Of A Pack's Text
+def llm02_rows(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("| `LLM-02` |")]
 
 
 # [L0] (Line, Level) Of Each panic-unwrap Finding In A Source
@@ -54,6 +61,15 @@ class LiteralCallStillExemptTests(unittest.TestCase):
             'let kind = NSClassFromString("CAEmitterBehavior") as! NSObject.Type\n'
         )
         self.assertEqual(found(source, SOURCE_PATH), [])
+
+
+class SwiftPackRowTests(unittest.TestCase):
+    # [L0] The Swift pack's LLM-02 row names the forced cast `as!`, which the rule reports
+    def test_swift_llm02_row_names_forced_cast(self) -> None:
+        text = (ROOT_DIR / "languages" / "swift.md").read_text(encoding="utf-8")
+        rows = llm02_rows(text)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("`as!`", rows[0])
 
 
 class SubscriptTestScopeTests(unittest.TestCase):

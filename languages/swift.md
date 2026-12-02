@@ -6,10 +6,10 @@
 |---|---|
 | `CANON-01` | Format first with `swift-format`, then measure the function size: target 60 body lines, 80 is the cap. |
 | `CANON-02` | Keep I/O (`URLSession`, `FileManager`, `UserDefaults`, `Date.now`, SwiftData) in `L0` or thin adapters; keep `L1`/`L2`/`L3` pure (`Sendable` value types in -> out). |
-| `CANON-03` / `LLM-04` | Ban `[String: Any]`, `Any`, and parallel lifecycle `Bool` properties (`isLoading` + `isError`); use `struct`s and `enum`s with associated values. Labeled parameters cover 4–6 args; skip one-off DTO structs. Exempt (the API dictates the type): a parameter passed straight to `SecItem*` or `userInfo:`, and an `NSEvent` monitor token. |
+| `CANON-03` / `LLM-04` | Ban `[String: Any]`, `Any`, and parallel lifecycle `Bool` properties (`isLoading` + `isError`); use `struct`s and `enum`s with associated values. Labeled parameters cover 4–6 args; skip one-off DTO structs. Exempt API-dictated types: a parameter passed straight to `SecItem*` or `userInfo:`, and an `NSEvent` monitor token. |
 | `CANON-04` | Prefer `struct` value types and `let` properties; avoid `inout` and mutating `class` state outside `zones/systems-hotpath.md`. |
 | `CANON-05` | Use `guard ... else { return }` early exits and exhaustive `switch`; ban nested `func` declarations; cap ternary chains at 2 conditions (a third flags `CANON-05/nested-ternary`). *(SwiftUI `View` closures in `Views/` follow `zones/frontend-ui.md`; `Domain/` stays strict.)* |
-| `LLM-02` | Ban force-unwrapping (`!`), `try!`, and silent `try?` / `catch {}` error swallowing in non-test code. |
+| `LLM-02` | Ban force-unwrapping (`!`), forced casts (`as!`), `try!`, and silent `try?` / `catch {}` error swallowing in non-test code. |
 | `LLM-06` | Catch unused declarations with `periphery scan`. |
 | `LLM-08` | Inspect module layout with `topdown check --outline src/` before adding helpers; reuse existing 6+ line `L3` leaf primitives. |
 | `CANON-08` | `// topdown-ignore(CANON-05, reason="...")` on the `func` line, preceding line, or target line. |
