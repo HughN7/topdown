@@ -75,6 +75,21 @@ def rule_level(rule: str, category: str | None, overrides: Mapping[str, RuleValu
     return default_level(key)
 
 
+# [L1] Language Defaults Under The User's [rules]: Explicit RULE Or RULE/category Wins
+def with_language_defaults(
+    language_defaults: Mapping[str, Level], overrides: Mapping[str, RuleValue]
+) -> Mapping[str, RuleValue]:
+    if not language_defaults:
+        return overrides
+    merged: dict[str, RuleValue] = {
+        key: level
+        for key, level in language_defaults.items()
+        if key not in overrides and key.split("/", 1)[0] not in overrides
+    }
+    merged.update(overrides)
+    return MappingProxyType(merged)
+
+
 # [L2] True For A Boolean Or One Of block/warn/off/default
 def _is_valid_value(value: object) -> bool:
     if isinstance(value, bool):

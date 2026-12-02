@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
-from topdown.core.config import TopdownConfig, is_rule_enabled
+from topdown.core.config import RuleConfig, TopdownConfig, is_rule_enabled
 from topdown.core.ir.unit_symbols import attach_symbols
+from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import ParsedBlock, ParsedFile, RuleOutcome, Violation
-from topdown.core.rule_levels import apply_levels
+from topdown.core.rule_levels import apply_levels, with_language_defaults
 from topdown.core.rules import (
     canon01_layout,
     canon02_boundaries,
@@ -71,6 +73,7 @@ def evaluate_parsed_file(
     block_rules: Sequence[BlockRule] | None = None,
     file_rules: Sequence[FileRule] | None = None,
 ) -> tuple[Violation, ...]:
+    config = _with_language_defaults(parsed, config)
     active_block = _enabled(BLOCK_RULES if block_rules is None else block_rules, config)
     active_file = _enabled(FILE_RULES if file_rules is None else file_rules, config)
     active_rules = [rule for rule in (*active_block, *active_file) if _rule_active(rule, config)]
@@ -90,6 +93,18 @@ def evaluate_parsed_file(
     kept.extend(_waiver_violations(parsed, config, frozenset(used), evaluated=evaluated))
     leveled = attach_symbols(apply_levels(kept, config.rules.overrides), parsed)
     return tuple(sorted(leveled, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
+
+
+# [L2] The Config With The File's Language Defaults Under Its [rules] (Same Config When None)
+def _with_language_defaults(parsed: ParsedFile, config: TopdownConfig) -> TopdownConfig:
+    if not parsed.blocks:
+        return config
+    defaults = adapter_for(parsed.blocks[0].spec.name).default_rule_levels
+    if not defaults:
+        return config
+    return replace(
+        config, rules=RuleConfig(with_language_defaults(defaults, config.rules.overrides))
+    )
 
 
 # [L2] Run Block Rules Against One Block And Filter Its Waivers
