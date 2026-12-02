@@ -11,7 +11,11 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from datetime import datetime, timezone
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 from tests.grid import _axes, _run
 from tests.grid._known import KNOWN_FAILURES
@@ -24,7 +28,9 @@ def selected_cells() -> list[_axes.Cell]:
     raw = os.environ.get("TOPDOWN_GRID_SAMPLE")
     if raw is not None:
         count = int(raw) if raw.strip().isdigit() else DEFAULT_SAMPLE
-        return _axes.sample(cells, count)
+        seed = _axes.default_seed()
+        print(f"grid seed: {seed}")  # Why: a failing sample can be rerun with the same seed
+        return _axes.sample(cells, count, seed)
     return cells if os.environ.get("TOPDOWN_SLOW") == "1" else []
 
 
@@ -56,6 +62,35 @@ def _make_test(cell: _axes.Cell):
 
 for _cell in CELLS:
     setattr(StopGridTests, f"test_{_cell.name}", _make_test(_cell))
+
+
+class GridSeedTests(unittest.TestCase):
+    """The sample is seeded, the seed is printed, and the same seed picks the same cells."""
+
+    def setUp(self) -> None:
+        self.cells = _axes.all_cells()
+
+    def test_sample_changes_with_seed_and_prints_it(self) -> None:
+        self.assertNotEqual(_axes.sample(self.cells, 40, 1), _axes.sample(self.cells, 40, 2))
+        env = {"TOPDOWN_GRID_SAMPLE": "40", "TOPDOWN_GRID_SEED": "7"}
+        out = StringIO()
+        with mock.patch.dict(os.environ, env), redirect_stdout(out):
+            selected_cells()
+        self.assertEqual(out.getvalue().count("grid seed: 7"), 1)
+
+    def test_same_seed_same_cells(self) -> None:
+        self.assertEqual(_axes.sample(self.cells, 40, 5), _axes.sample(self.cells, 40, 5))
+
+    def test_env_seed_beats_date(self) -> None:
+        with mock.patch.dict(os.environ, {"TOPDOWN_GRID_SEED": "99"}):
+            self.assertEqual(_axes.default_seed(), 99)
+            self.assertEqual(_axes.sample(self.cells, 40), _axes.sample(self.cells, 40, 99))
+
+    def test_non_numeric_seed_falls_back_to_the_utc_date(self) -> None:
+        with mock.patch.dict(os.environ, {"TOPDOWN_GRID_SEED": "abc"}):
+            today = datetime.now(timezone.utc).date()
+            expected = today.year * 10000 + today.month * 100 + today.day
+            self.assertEqual(_axes.default_seed(), expected)
 
 
 if __name__ == "__main__":
