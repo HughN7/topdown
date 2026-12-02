@@ -84,6 +84,14 @@ class PreExistingLooseFiles(LooseFileCase):
         self.assertEqual([block["path"] for block in report["blocks"]], ["gen/new.py"])
         self.assertEqual(report["preexisting_block_count"], 1)
 
+    def test_a_file_stamped_exactly_at_the_commit_time_is_pre_existing(self) -> None:
+        since = self.base()
+        self.write("gen/edge.py", BAD)
+        self.age("gen/edge.py", self.since_time(since))
+        code, report = self.audit_report(since)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["preexisting_block_count"], 1)
+
     def test_a_new_ignored_bad_file_still_blocks(self) -> None:
         since = self.base()
         self.write("gen/bad.py", BAD)
