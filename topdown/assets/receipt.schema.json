@@ -160,7 +160,7 @@
           },
           "needs_unmocked_run": {
             "type": "boolean",
-            "description": "True when the function has ANY observed I/O signal, whatever its tag, or is tagged L0. Tags alone never lower it: a false [L1] on I/O code still reports true."
+            "description": "True means an observed I/O signal or an [L0] tag was found. False means only \"no I/O signal detected\", NOT proof of purity: aliased imports (import subprocess as sp, from os import system as shell), I/O through a helper function and injected clients are not detected. Treat `false` as unknown and decide with your own tests. Tags alone never lower it: a false [L1] on I/O code still reports true."
           }
         }
       }
