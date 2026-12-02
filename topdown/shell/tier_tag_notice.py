@@ -41,7 +41,7 @@ def _hooks_require_tags(governing: Path) -> bool:
 def _key_is_set(governing: Path) -> bool:
     top = git_root_of(governing.parent)
     for folder in (governing.parent, *governing.parent.parents):
-        if _sets_key(folder / CONFIG_FILENAME):
+        if sets_tier_key(folder / CONFIG_FILENAME):
             return True
         if folder == top:
             break
@@ -50,7 +50,7 @@ def _key_is_set(governing: Path) -> bool:
 
 # [L3] Whether One File Sets The Key Under [thresholds] (Parsed, Not Matched Line By Line); An
 # Unreadable Or Unparsable File Counts As Set (Stay Silent)
-def _sets_key(path: Path) -> bool:
+def sets_tier_key(path: Path) -> bool:
     if not path.is_file():
         return False
     try:
