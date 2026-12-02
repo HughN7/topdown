@@ -28,7 +28,7 @@ class LookalikeTests(unittest.TestCase):
         self.assertEqual(row.default_level, "warn")
 
     def test_tight_forms_warn_at_the_comment_when_tags_are_optional(self) -> None:
-        for comment in ("# [T0]", "# [T9] entry point", "# [L4]", "# [L9] x", "# [l0]", "# [l3] y"):
+        for comment in ("# [T0]", "# [T3] entry point", "# [L4]", "# [L9] x", "# [l0]", "# [l3] y"):
             with self.subTest(comment=comment):
                 found = _lookalikes(_found(comment))
                 self.assertEqual([(item.line, item.level) for item in found], [(1, "warn")])
@@ -43,6 +43,8 @@ class LookalikeTests(unittest.TestCase):
             "# [L0]",
             "# [L1]",
             "# [T10]",
+            "# [T4]",
+            "# [T9]",
             "# [L4x]",
             "# TODO [T0]",
             "# [T]",
