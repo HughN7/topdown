@@ -276,5 +276,62 @@ class LayersPerLanguageTests(unittest.TestCase):
         self.assertEqual(_layer(_check({"topdown.toml": LAYERS, **files})), [])
 
 
+class FolderPrefixTests(unittest.TestCase):
+    """A layer folder `app` covers `app/...` only, never the sibling folder `application/...`."""
+
+    def test_sibling_folder_starting_with_the_layer_name_is_in_no_layer(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "application/__init__.py": "",
+            "shared/__init__.py": "",
+            "app/main.py": "def run():\n    return 1\n",
+            "application/x.py": "from app.main import run\n\n\ndef thing():\n    return run()\n",
+            "shared/util.py": PY_SHARED_CLEAN,
+        }
+        self.assertEqual(_check(files), [])
+
+    def test_lower_layer_importing_a_sibling_folder_is_clean(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "application/__init__.py": "",
+            "shared/__init__.py": "",
+            "app/main.py": "def run():\n    return 1\n",
+            "application/x.py": "def thing():\n    return 1\n",
+            "shared/util.py": (
+                "from application.x import thing\n\n\ndef helper():\n    return thing()\n"
+            ),
+        }
+        self.assertEqual(_check(files), [])
+
+
+class ForbidFolderPrefixTests(unittest.TestCase):
+    CONFIG = 'require_tier_tags = false\n[[boundaries.forbid]]\nfrom = "app"\nto = "shared"\n'
+    FILES = {
+        "app/__init__.py": "",
+        "application/__init__.py": "",
+        "shared/__init__.py": "",
+        "shared/util.py": PY_SHARED_CLEAN,
+    }
+    IMPORTS_SHARED = "from shared.util import helper\n\n\ndef thing():\n    return helper()\n"
+
+    def test_forbid_from_app_does_not_cover_the_sibling_application_folder(self) -> None:
+        files = {
+            "topdown.toml": self.CONFIG,
+            **self.FILES,
+            "application/x.py": self.IMPORTS_SHARED,
+        }
+        self.assertEqual(_check(files), [])
+
+    def test_forbid_from_app_still_covers_files_under_app(self) -> None:
+        files = {
+            "topdown.toml": self.CONFIG,
+            **self.FILES,
+            "app/x.py": self.IMPORTS_SHARED,
+        }
+        self.assertEqual(_check(files), [("app/x.py", 1, "layer-import", "warn")])
+
+
 if __name__ == "__main__":
     unittest.main()
