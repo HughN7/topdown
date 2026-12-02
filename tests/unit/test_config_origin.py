@@ -160,8 +160,9 @@ class EnforcementUnchangedTests(GitRepoCase):
         self.assertIn(IGNORED, err)
 
 
-BASE_FIX = "a human merges an un-ignored topdown.toml into the base branch"
-TRUST_FIX = "a human un-ignores and commits topdown.toml, then runs `topdown trust`"
+BASE_FIX = "a human merges topdown.toml into the base branch"
+BASE_FIX_IGNORED = "a human merges an un-ignored topdown.toml into the base branch"
+TRUST_FIX = "a human commits topdown.toml, then runs `topdown trust`"
 
 
 class FixWordingTests(GitRepoCase):
@@ -215,7 +216,7 @@ class FixWordingTests(GitRepoCase):
         notes = stricter_than_disk_notes(basis_for(target, disk), Path(disk.root_posix))
         self.assertTrue(notes)
         self.assertNotIn("(the approved config: remote base)", notes[0])
-        self.assertIn(BASE_FIX, notes[0])
+        self.assertIn(BASE_FIX_IGNORED, notes[0])
         self.write(".gitignore", "")  # the human's fix: merge it un-ignored into the base branch
         self.commit_all("config")
         self.git("push", "-q", "origin", "HEAD:main")
