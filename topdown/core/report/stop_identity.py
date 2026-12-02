@@ -15,13 +15,25 @@ from topdown.core.report.events import STOP_EVENT, rule_key
 BLOCKED = "blocked"
 FIELD_SEP = "\x1f"
 RECORD_SEP = "\x1e"
+HINT_SEP = " -> "
+PARTIAL_MARK = "\x1d+"
 SAME_FINDINGS = "same {count} findings as the last blocked Stop"
 
 
-# [L1] Hash Of The Findings' (path, rule key, symbol, line), Sorted; Any Shifted Line Differs
+# [L1] Hash Of The Findings' (path, rule key, symbol, line, level, message without its hint),
+# Sorted; A Shifted Line, A Changed Measurement Or A New Level Differs
 def findings_hash(findings: Sequence[Violation]) -> str:
     records = sorted(
-        FIELD_SEP.join((entry.path, rule_key(entry), entry.symbol, str(entry.line)))
+        FIELD_SEP.join(
+            (
+                entry.path,
+                rule_key(entry),
+                entry.symbol,
+                str(entry.line),
+                entry.level,
+                entry.message.split(HINT_SEP, 1)[0],
+            )
+        )
         for entry in findings
     )
     return hashlib.sha256(RECORD_SEP.join(records).encode("utf-8")).hexdigest()
@@ -45,9 +57,11 @@ def repeated_block(events: Iterable[dict[str, object]], session: str, current_ha
     return isinstance(logged, str) and logged == current_hash
 
 
-# [L1] Hash Of The Sorted Paths Of The Git-Ignored Source Files The Stop Did Not Check
-def ignored_hash(paths: Iterable[str]) -> str:
-    return hashlib.sha256(RECORD_SEP.join(sorted(paths)).encode("utf-8")).hexdigest()
+# [L1] Hash Of The Sorted Paths Of The Git-Ignored Source Files The Stop Did Not Check (Plus Whether
+# The Listing Was Complete)
+def ignored_hash(paths: Iterable[str], *, complete: bool = True) -> str:
+    body = RECORD_SEP.join(sorted(paths)) + ("" if complete else PARTIAL_MARK)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 # [L1] True When This Session's Last Stop Event Logged The Same Ignored Set (Forged: Hides Text)

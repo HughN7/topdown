@@ -95,7 +95,10 @@ def submodule_lines(root: Path) -> tuple[str, ...]:
 
 # [L2] The Blocked Edit Files Of One Log Still On Disk, Newer Than Its Last Clear Stop
 def _blocked_in(log_root: Path, session: str, *, current: bool) -> list[Path]:
-    events, _ = read_events(log_root)
+    try:
+        events, _ = read_events(log_root)
+    except (OSError, ValueError):  # Why: an unreadable log remembers nothing; Stop must still run
+        return []
     since = _last_clear_stop(events, session)
     # Why: a matching session id is the only way into another checkout's log; without a pair of
     # ids the current checkout's log is read by time alone (parallel agents never block each other).

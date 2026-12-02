@@ -32,12 +32,25 @@ def _finding(path: str = "a.py", line: int = 3, rule: str = "CANON-05") -> Viola
 
 
 class StopIdentityUnitTests(GitRepoCase):
-    def test_hash_ignores_order_and_text_but_not_the_line(self) -> None:
+    def test_hash_ignores_order_and_hint_text_but_not_the_line(self) -> None:
         first, second = _finding(line=3), _finding(line=9)
         self.assertEqual(findings_hash([first, second]), findings_hash([second, first]))
-        reworded = Violation("a.py", 3, "CANON-05", "other words", category="x", symbol="f")
+        reworded = Violation("a.py", 3, "CANON-05", "msg -> other words", category="x", symbol="f")
         self.assertEqual(findings_hash([reworded]), findings_hash([first]))
         self.assertNotEqual(findings_hash([_finding(line=4)]), findings_hash([first]))
+
+    def test_hash_sees_a_changed_measurement_and_a_changed_level_but_not_the_hint(self) -> None:
+        base = Violation("a.py", 3, "R", "depth 5 -> flatten it", category="x", symbol="f")
+        reworded_hint = Violation(
+            "a.py", 3, "R", "depth 5 -> other words", category="x", symbol="f"
+        )
+        measured = Violation("a.py", 3, "R", "depth 6 -> flatten it", category="x", symbol="f")
+        warned = Violation(
+            "a.py", 3, "R", "depth 5 -> flatten it", category="x", symbol="f", level="warn"
+        )
+        self.assertEqual(findings_hash([base]), findings_hash([reworded_hint]))
+        self.assertNotEqual(findings_hash([base]), findings_hash([measured]))
+        self.assertNotEqual(findings_hash([base]), findings_hash([warned]))
 
     def test_short_lines_are_locations_then_the_count(self) -> None:
         lines = same_findings_lines([_finding(line=3), _finding(line=9)])
@@ -240,3 +253,19 @@ class StopRepeatTests(GitRepoCase):
         self.assertNotIn("same 2 findings", guard.stdout + guard.stderr)
         self.assertIn("2 block finding(s) remain", guard.stdout)
         self.assertIn("CANON-05/nested-ternary", guard.stdout)
+
+    def test_a_changed_measurement_on_the_same_line_prints_in_full(self) -> None:
+        self.write("topdown.toml", T)
+        self.write("a.py", CLEAN)
+        self.commit_all()
+        write_trust(self.root)
+        body = (
+            "def f(a: int, b: int, c: int, d: int, e: int, g: int, h: int) -> int:\n    return a\n"
+        )
+        self.write("b.py", body)
+        first = self.stop(session_id="s1")
+        self.assertEqual(first.returncode, BLOCKED)
+        self.write("b.py", body.replace("g: int, h: int", "g: int, h: int, i: int, j: int"))
+        again = self.stop(session_id="s1")
+        self.assertEqual(again.returncode, BLOCKED)
+        self.assertNotIn("same 1 findings", again.stderr)

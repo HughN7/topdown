@@ -26,13 +26,13 @@ ORIGIN_PHRASES: dict[str, str] = {
     "defaults": "built-in defaults",
 }
 STRICTER_NOTICE = (
-    "Topdown: {label} is {approved} in the hooks and Stop (the approved config: "
-    "{origin}) but {disk} in `topdown check` (the on-disk config); "
-    "the hooks and Stop keep {approved} until a human approves the change with `topdown trust`."
+    "Topdown: stricter in the hooks and Stop (the approved config: {origin}) than in "
+    "`topdown check` (the on-disk config): {items}; the hooks and Stop keep the approved values."
 )
-IGNORED_TAIL = (
-    " Fix: un-ignore and commit topdown.toml, or a human approves it with `topdown trust`."
-)
+ITEM = "{label} {approved} (disk {disk})"
+BASE_FIX = " Fix: a human merges an un-ignored topdown.toml into the base branch."
+TRUST_FIX = " Fix: a human un-ignores and commits topdown.toml, then runs `topdown trust`."
+BASE_MISSING_PHRASE = "remote base, which does not hold the governing topdown.toml"
 ORDER_ORIGIN_TAIL = " The approved order comes from: {origin}."
 OFF_HINT_TAIL = " or set " + TIER_TAGS_OFF_HINT
 COMPLEXITY_RANK = {"off": 0, "advisory": 1, "error": 2}
@@ -49,10 +49,16 @@ def stricter_than_disk_notes(basis: HookBasis, root: Path) -> tuple[str, ...]:
         return ()
     ignored = basis.origin == "defaults" and is_git_ignored(root, CONFIG_NAME)
     phrase = origin_phrase(basis.origin, config_ignored=ignored)
+    if basis.origin == "base" and basis.baseline.root_posix != basis.current.root_posix:
+        phrase = BASE_MISSING_PHRASE  # Why: the base holds an outer config, not the governing one
+    fix = BASE_FIX if basis.origin == "base" else TRUST_FIX
     lines = [order + ORDER_ORIGIN_TAIL.format(origin=phrase)] if order else []
-    for label, approved, disk in differences:
-        line = STRICTER_NOTICE.format(label=label, approved=approved, disk=disk, origin=phrase)
-        lines.append(line + (IGNORED_TAIL if phrase == IGNORED_PHRASE else ""))
+    if differences:  # Why: one line per edit, however many settings differ
+        items = ", ".join(
+            ITEM.format(label=label, approved=approved, disk=disk)
+            for label, approved, disk in differences
+        )
+        lines.append(STRICTER_NOTICE.format(origin=phrase, items=items) + fix)
     return tuple(lines)
 
 

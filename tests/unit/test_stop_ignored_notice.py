@@ -11,7 +11,7 @@ from unittest import mock
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.report.stop_identity import ignored_hash
 from topdown.shell.event_log import LOG_DIR, LOG_FILE
-from topdown.shell.git_ignored import ignored_source_files
+from topdown.shell.git_ignored import ignored_listing
 from topdown.shell.trust import write_trust
 
 T = "[thresholds]\nrequire_tier_tags = false\n"
@@ -19,6 +19,10 @@ CLEAN = "def f(value: int) -> int:\n    return value\n"
 NESTED = "def f(value: int) -> int:\n    return (1 if value else 2) if value else 3\n"
 LINE_MARK = "git-ignored source files were not checked"
 BLOCKED = 2
+
+
+def ignored_source_files(root: Path, limit: int) -> tuple[str, ...]:
+    return ignored_listing(root, limit).paths
 
 
 class IgnoredListingTests(GitRepoCase):

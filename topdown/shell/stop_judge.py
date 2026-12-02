@@ -127,7 +127,7 @@ class _Run:
 
     # [L2] Keep The Provenance Notes Of A Judged File's Basis; An Equal Config Adds Nothing
     def note_order(self, basis: HookBasis) -> None:
-        self.order_notes.extend(stricter_than_disk_notes(basis, self.root))
+        self.order_notes.extend(stricter_than_disk_notes(basis, Path(basis.current.root_posix)))
 
     # [L2] Keep A Fresh Outcome And Remember It In The Cache
     def add(self, rel: str, key: str, outcome: FileOutcome) -> None:

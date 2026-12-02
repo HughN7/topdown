@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 from time import monotonic
+from typing import NamedTuple
 
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.discovery import is_skipped_dir_name
@@ -24,13 +25,28 @@ IGNORED_LS_ARGS = (
 )
 
 
-# [L1] Untracked Git-Ignored Source Files (Supported, Outside Skip Dirs), Sorted, At Most LIMIT.
+class IgnoredListing(NamedTuple):
+    """The first ignored source files found, and whether the listing reached its end."""
+
+    paths: tuple[str, ...] = ()
+    complete: bool = True
+
+
+# [L3] Nothing Is Excluded
+def _keep_all(_rel: str) -> bool:
+    return False
+
+
+# [L1] The Listing And Whether It Is Complete: More Than LIMIT Files Or A Spent Deadline Is Not.
 # One `ls-files --directory` call collapses ignored directories (so `node_modules` is never walked);
-# a collapsed directory that is not a skip dir is walked within the time limit. Any failure: ().
-def ignored_source_files(root: Path, limit: int) -> tuple[str, ...]:
+# a collapsed directory that is not a skip dir is walked within the time limit; EXCLUDED paths are
+# dropped before the cap. Any git failure: an empty complete listing (the notice stays silent).
+def ignored_listing(
+    root: Path, limit: int, excluded: Callable[[str], bool] = _keep_all
+) -> IgnoredListing:
     allowed = min(IGNORED_LISTING_SECONDS, git_call_seconds())
     if allowed <= 0:
-        return ()
+        return IgnoredListing()
     deadline = monotonic() + allowed
     try:
         proc = subprocess.run(
@@ -41,13 +57,16 @@ def ignored_source_files(root: Path, limit: int) -> tuple[str, ...]:
             check=False,
         )
         if proc.returncode != 0:
-            return ()
+            return IgnoredListing()
         found: set[str] = set()
         for entry in proc.stdout.decode("utf-8", errors="replace").split("\0"):
-            found.update(_ignored_sources(root, entry, deadline))
+            found.update(
+                rel for rel in _ignored_sources(root, entry, deadline) if not excluded(rel)
+            )
     except (OSError, subprocess.SubprocessError):
-        return ()
-    return tuple(sorted(found)[:limit])
+        return IgnoredListing()
+    complete = len(found) <= limit and monotonic() <= deadline
+    return IgnoredListing(tuple(sorted(found)[:limit]), complete)
 
 
 # [L2] The Source Files One Ignored Listing Entry Stands For (A Collapsed Directory Is Walked)

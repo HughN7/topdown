@@ -40,7 +40,10 @@ def record_crash(cwd: Path, error: str) -> None:
 
 # [L1] The Most Recent `stop_crash` Event Under A Working Directory (None When There Is None)
 def last_crash(cwd: Path) -> dict[str, object] | None:
-    events, _skipped = read_events(crash_log_root(cwd))
+    try:
+        events, _skipped = read_events(crash_log_root(cwd))
+    except (OSError, ValueError):  # Why: an unreadable log has no crash to show
+        return None
     crashes = [entry for entry in events if entry.get("event") == STOP_CRASH_EVENT]
     return crashes[-1] if crashes else None
 

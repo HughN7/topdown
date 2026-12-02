@@ -36,9 +36,10 @@ from topdown.shell.git import (
     memoized_git_roots,
 )
 from topdown.shell.git_deadline import git_stall_text, git_stalled, hook_git_deadline
-from topdown.shell.git_ignored import ignored_source_files
+from topdown.shell.git_ignored import ignored_listing
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.hook_session import session_id
+from topdown.shell.ignored_notice import ApprovedExcluder, ignored_line
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_crash import (
@@ -72,8 +73,6 @@ CONFIG_BLOCK = (
 )
 MAX_GUARD_LINES = 5
 IGNORED_LIMIT = 1000
-IGNORED_NAMED = 3
-IGNORED_LINE = "{count} git-ignored source files were not checked: {names}"
 MAX_SHORT_LINES = 100  # Why: past this the capped full text is shorter than a location list
 LOG_OFF_LINE = (
     "Topdown stop check: cannot recheck edits blocked this session, because the hook log is off"
@@ -184,7 +183,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         | reach.here
     )
     memory = _memory(config, log_root, session_id(payload))
-    ignored = _ignored_notice(root, memory)
+    ignored = _ignored_notice(root, memory, base)
     if not sources and not reach.elsewhere:
         notes = _log(config, log_root, _EMPTY, files=0, start=start, memory=memory, ignored=ignored)
         judged = _Judged(_EMPTY, "", 0)
@@ -371,7 +370,7 @@ def _memory(config: TopdownConfig, log_root: Path, session: str) -> _Memory:
         return _Memory(session, None)
     try:
         events, _skipped = read_events(log_root)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError, MemoryError):
         return _Memory(session, None)
     return _Memory(session, events)
 
@@ -385,15 +384,14 @@ def _repeats_last_block(memory: _Memory, verdict: HookVerdict) -> bool:
 
 # [L2] The Non-Blocking Line For Git-Ignored Source Files: Said Once Per Change Of The Set Within A
 # Session; Without Memory It Is Offered Every Time (Printed Only Beside Output Stop Already Has)
-def _ignored_notice(root: Path, memory: _Memory) -> _Ignored:
-    found = ignored_source_files(root, IGNORED_LIMIT)
-    if not found:
+def _ignored_notice(root: Path, memory: _Memory, base: BaseRef) -> _Ignored:
+    listing = ignored_listing(root, IGNORED_LIMIT, ApprovedExcluder(root, base))
+    if not listing.paths:
         return _Ignored()
-    digest = ignored_hash(found)
+    digest = ignored_hash(listing.paths, complete=listing.complete)
     if memory.events is not None and ignored_unchanged(memory.events, memory.session, digest):
         return _Ignored(digest=digest)
-    line = IGNORED_LINE.format(count=len(found), names=", ".join(found[:IGNORED_NAMED]))
-    return _Ignored(line, digest, alone=memory.events is not None)
+    return _Ignored(ignored_line(listing), digest, alone=memory.events is not None)
 
 
 # [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
