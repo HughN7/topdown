@@ -14,6 +14,13 @@ from typing import NamedTuple
 
 import typer
 
+from topdown.shell.antigravity import (
+    run_antigravity_edit,
+    run_antigravity_pre_invocation,
+    run_antigravity_pre_tool,
+    run_antigravity_session_start,
+    run_antigravity_stop,
+)
 from topdown.shell.assets import run_rules_cli
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.config_cmd import run_config
@@ -43,6 +50,14 @@ class HookEvent(str, Enum):
     EDIT = "edit"
     STOP = "stop"
     SESSION_START = "session-start"
+    PRE_INVOCATION = "pre-invocation"
+
+
+class HookHarness(str, Enum):
+    """`topdown hook --harness` values: whose JSON the hook reads and prints."""
+
+    CLAUDE = "claude"
+    ANTIGRAVITY = "antigravity"
 
 
 class SetupTarget(NamedTuple):
@@ -203,10 +218,18 @@ def hook_command(
     event: HookEvent = typer.Option(
         HookEvent.EDIT,
         "--event",
-        help="edit (post-edit, default), stop (end-of-turn check) or session-start (digest).",
+        help="edit (post-edit, default), stop (end-of-turn check), session-start (digest) or "
+        "pre-invocation (Antigravity: deliver edit findings).",
+    ),
+    harness: HookHarness = typer.Option(
+        HookHarness.CLAUDE, "--harness", help="Hook JSON dialect: claude or antigravity."
     ),
 ) -> None:
     """Harness hook: exit 2 blocks on new violations, 0 is silent-safe."""
+    if harness is HookHarness.ANTIGRAVITY:
+        raise typer.Exit(_antigravity_hook(event, pre_tool=pre_tool, always=always))
+    if event is HookEvent.PRE_INVOCATION:
+        raise typer.BadParameter("--event pre-invocation needs --harness antigravity")
     if pre_tool:
         raise typer.Exit(run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace")))
     if event is HookEvent.STOP:
@@ -215,6 +238,20 @@ def hook_command(
     if event is HookEvent.SESSION_START:
         raise typer.Exit(run_session_start_hook(always=always))
     raise typer.Exit(run_hook_payload(always=always))
+
+
+# [L1] Route One Antigravity Hook Event
+def _antigravity_hook(event: HookEvent, *, pre_tool: bool, always: bool) -> int:
+    raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+    if pre_tool:
+        return run_antigravity_pre_tool(raw_input)
+    if event is HookEvent.STOP:
+        return run_antigravity_stop(raw_input)
+    if event is HookEvent.SESSION_START:
+        return run_antigravity_session_start(raw_input, always=always)
+    if event is HookEvent.PRE_INVOCATION:
+        return run_antigravity_pre_invocation(raw_input)
+    return run_antigravity_edit(raw_input, always=always)
 
 
 # [L0] `topdown doctor`

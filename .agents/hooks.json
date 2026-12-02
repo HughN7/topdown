@@ -6,10 +6,43 @@
         "hooks": [
           {
             "type": "command",
-            "command": "topdown hook",
+            "command": "topdown hook --harness antigravity",
             "timeout": 15
           }
         ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "topdown hook --harness antigravity --pre-tool",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "topdown hook --harness antigravity --event pre-invocation",
+        "timeout": 15
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "topdown hook --harness antigravity --event stop",
+        "timeout": 60
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "topdown hook --harness antigravity --event session-start",
+        "timeout": 15
       }
     ]
   }

@@ -13,6 +13,9 @@ JsonMap = dict[str, object]
 ANTIGRAVITY_MATCHER = (
     "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file"
 )
+ANTIGRAVITY_GUARD_MATCHER = "run_command|" + ANTIGRAVITY_MATCHER
+ANTIGRAVITY_STOP_TIMEOUT = 60  # Why: one Stop call checks every open workspace.
+TOPDOWN_ANTIGRAVITY_COMMAND = "topdown hook --harness antigravity"
 CLAUDE_MATCHER = "Edit|Write|MultiEdit"
 TOPDOWN_HOOK_COMMAND = "topdown hook"
 TOPDOWN_STOP_COMMAND = "topdown hook --event stop"
@@ -208,7 +211,7 @@ def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool, digest: bool = True
     return updated
 
 
-# [L3]
+# [L1]
 def merge_antigravity_hooks(
     payload: JsonMap, *, uninstall: bool, digest: bool = True
 ) -> JsonMap | None:
@@ -217,21 +220,32 @@ def merge_antigravity_hooks(
     if uninstall:
         updated.pop("topdown-guard", None)
         return updated if updated else None
-    updated["topdown-guard"] = {
-        "PostToolUse": [
-            {
-                "matcher": ANTIGRAVITY_MATCHER,
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": TOPDOWN_HOOK_COMMAND,
-                        "timeout": HARNESS_HOOK_TIMEOUT_SECONDS,
-                    }
-                ],
-            }
-        ]
+    block: JsonMap = {
+        "PostToolUse": [_antigravity_tool_hook(ANTIGRAVITY_MATCHER, "")],
+        "PreToolUse": [_antigravity_tool_hook(ANTIGRAVITY_GUARD_MATCHER, " --pre-tool")],
+        "PreInvocation": [_antigravity_handler(" --event pre-invocation")],
+        "Stop": [{**_antigravity_handler(" --event stop"), "timeout": ANTIGRAVITY_STOP_TIMEOUT}],
     }
+    if digest:
+        block["SessionStart"] = [_antigravity_handler(" --event session-start")]
+    updated["topdown-guard"] = block
     return updated
+
+
+# [L2]
+def _antigravity_tool_hook(matcher: str, flags: str) -> JsonMap:
+    """One tool-event entry: a matcher and its handler."""
+    return {"matcher": matcher, "hooks": [_antigravity_handler(flags)]}
+
+
+# [L3]
+def _antigravity_handler(flags: str) -> JsonMap:
+    """One Antigravity command handler."""
+    return {
+        "type": "command",
+        "command": TOPDOWN_ANTIGRAVITY_COMMAND + flags,
+        "timeout": HARNESS_HOOK_TIMEOUT_SECONDS,
+    }
 
 
 # [L1]
@@ -305,7 +319,7 @@ def merge_hooks(
 ) -> JsonMap | None:
     """Merge or remove Topdown's hook block for one agent (`None` means delete the file).
 
-    Only Claude Code has a session-start hook, so `digest` matters for `claude` alone.
+    Only Claude Code and Antigravity have a session-start hook, so `digest` matters for those two.
     """
     merger = HOOK_MERGERS.get(agent)
     if merger is None:

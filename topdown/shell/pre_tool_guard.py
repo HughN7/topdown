@@ -26,6 +26,8 @@ REMOTE_REFS = "refs/remotes/"
 SETTINGS_FILES = (
     ".claude/settings.json",
     ".claude/settings.local.json",
+    ".agents/hooks.json",
+    ".gemini/config/hooks.json",
     ".opencode/plugins/topdown.js",
     "opencode/plugins/topdown.js",
     "opencode.json",

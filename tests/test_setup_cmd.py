@@ -72,7 +72,13 @@ class TestSetupCmd(unittest.TestCase):
             ag_local = json.loads((repo_dir / ".agents" / "hooks.json").read_text(encoding="utf-8"))
             self.assertEqual(
                 ag_local["topdown-guard"]["PostToolUse"][0]["hooks"],
-                [{"type": "command", "command": "topdown hook", "timeout": 15}],
+                [
+                    {
+                        "type": "command",
+                        "command": "topdown hook --harness antigravity",
+                        "timeout": 15,
+                    }
+                ],
             )
             claude_local = json.loads(
                 (repo_dir / ".claude" / "settings.json").read_text(encoding="utf-8")

@@ -3,6 +3,7 @@
 ## 0.10.1
 
 ### New
+- Antigravity is now fully wired: `topdown setup --agent antigravity` installs the end-of-turn check, the guard and the digest as well as the edit check, through `topdown hook --harness antigravity`. Edit findings now reach the agent before its next model call; Antigravity documents no way for the old hook (exit code 2) to show them. Run `topdown setup` again to upgrade.
 - OpenCode support: `topdown setup --agent opencode` installs one plugin for OpenCode 2 (OpenCode 1 is not supported) (edit check, end-of-turn check, guard, digest) and the skills. `topdown doctor` checks the plugin, the audit lists edits to it, and a human is asked before an agent edits it or a file named `opencode.json` or `opencode.jsonc`. `topdown setup` now also detects OpenCode (`.opencode/`, `opencode.json`, `~/.config/opencode`).
 
 ## 0.10.0

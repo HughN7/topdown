@@ -42,6 +42,7 @@ TRUST_PATH = ".topdown/trust.toml"
 SETTINGS_TAILS = (
     "/.claude/settings.json",
     "/.claude/settings.local.json",
+    "/.agents/hooks.json",
     "/.opencode/plugins/topdown.js",
     "/opencode.json",
     "/opencode.jsonc",

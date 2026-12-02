@@ -171,6 +171,8 @@ Topdown is a verifier and advisor: it reports and explains, and you (or your age
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 
+**Antigravity:** `topdown setup --agent antigravity` wires five hooks in `.agents/hooks.json` (`~/.gemini/config/hooks.json` with `--scope global`) through `topdown hook --harness antigravity`. Edit findings are handed to the agent before its next model call. The end-of-turn check sends findings back once and never restarts a turn you cancelled. Guarded commands always ask the human.
+
 **OpenCode (version 2):** `topdown setup --agent opencode` writes one plugin (`.opencode/plugins/topdown.js`, or `~/.config/opencode/plugins/` with `--scope global`; use one scope, not both) plus the skills. Edit findings are added to the tool result. The end-of-turn check sends the findings back to the agent once, then lets the turn end. Guarded commands (`topdown trust`, pushes, hook edits) ask the human. Restart OpenCode after setup. OpenCode 1 is not supported.
 
 Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into Antigravity, Claude Code, Cursor, or OpenCode locally or globally—or add `"command": "topdown hook"` directly to your harness hook config:
