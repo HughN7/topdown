@@ -72,7 +72,7 @@ topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-
 topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--no-tier-tags] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
 topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
 topdown uninstall [dir] [--scope local|global|all] [--agent ...] [--keep-agents-block] [--remove-config] [--dry-run] [--yes] [--json]
-topdown rules [--list|--table [--json]|--digest] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level; --digest prints the 10-line style digest
+topdown rules [--list|--table [--json]|--digest] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level; --digest prints the 11-line style digest
 topdown config show <path>                          # Effective config for one file (nearest topdown.toml, [workspace], [[overrides]])
 topdown hook [--always] [--event edit|stop]         # Built-in PostToolUse hook (edit) or end-of-turn check (stop); gated on topdown.toml unless --always
 topdown triage [--sample 20] [--rule KEY]           # Sample findings into .topdown/triage.jsonl for a tp/fp/meh verdict
