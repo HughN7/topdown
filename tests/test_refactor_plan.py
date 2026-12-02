@@ -342,7 +342,7 @@ class TestRefactorPlan(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(proc.returncode, 2, msg=conflict_flag)
-                self.assertIn("Choose only one of", proc.stderr)
+                self.assertIn("Choose one mode per run", proc.stderr)
 
             wb_proc = subprocess.run(
                 [
@@ -359,7 +359,7 @@ class TestRefactorPlan(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(wb_proc.returncode, 2)
-            self.assertIn("Choose only one of", wb_proc.stderr)
+            self.assertIn("Choose one mode per run", wb_proc.stderr)
 
             svelte_proc = subprocess.run(
                 [sys.executable, "-m", "topdown", "--refactor-plan", str(bad_svelte)],

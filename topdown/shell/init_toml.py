@@ -246,7 +246,9 @@ def boundary_lines(settings: StarterSettings) -> list[str]:
     pure = json.dumps(list(settings.candidate_pure_dirs) or ["src/domain"])
     shell = json.dumps(list(settings.candidate_shell_dirs) or ["src/adapters"])
     return [
-        f"# pure_dirs = {pure}      # candidates detected; confirm before enabling",
+        f"# pure_dirs = {pure}      # candidates detected; confirm before enabling"
+        if settings.candidate_pure_dirs
+        else f"# pure_dirs = {pure}      # example, not detected; set your pure directory",
         f"# shell_dirs = {shell}",
         "# exhaustive_dirs = true  # defaults to true once pure_dirs or shell_dirs is set",
         "use_default_io_imports = true",
@@ -293,14 +295,15 @@ def order_text_lines(manifest: dict[str, object]) -> list[str]:
     above = int(order["callee_above"])
     total = above + int(order["callee_below"])
     written = order.get("written")
-    tail = (
-        f'topdown.toml: order = "{written}"'
-        if written is not None
-        else "topdown.toml exists, order not changed"
-    )
-    proposed = order["proposed"]
+    detected = order["proposed"]
+    if written is None:
+        tail = "topdown.toml exists, order not changed"
+    elif written == detected:
+        tail = f'topdown.toml: order = "{written}"'
+    else:
+        tail = f'kept {written}; to adopt it set order = "{detected}" in topdown.toml'
     return [
-        f"Order direction: proposed {proposed} ({above} of {total} call edges "
+        f"Order direction: detected {detected} ({above} of {total} call edges "
         f"have the callee above its caller); {tail}"
     ]
 

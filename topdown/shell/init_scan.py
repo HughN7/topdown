@@ -15,9 +15,9 @@ from topdown.core.models import ParsedBlock, RuleSpec
 from topdown.core.report.level_proposal import UNLINKED_TODO_KEY, propose_levels, propose_order
 from topdown.core.rules.canon01_order import OrderTally, order_edge_tally
 from topdown.core.testing_scope import is_test_path
-from topdown.shell.discovery import is_skipped_dir_name
+from topdown.shell.discovery import SKIP_DIR_SUFFIXES, SKIP_DIRS, is_skipped_dir_name
 from topdown.shell.runner import evaluate_session, relative_posix, scan_paths
-from topdown.shell.verify_discovery import discover_verify_commands
+from topdown.shell.verify_discovery import discover_verify_commands, discover_verify_notes
 
 EXT_TO_LANG: dict[str, str] = {
     ".py": "python",
@@ -81,6 +81,7 @@ class RepoScan:
     existing_agent_files: tuple[str, ...]
     suggested_excludes: tuple[str, ...]
     suggested_verify_commands: tuple[str, ...] = ()
+    verify_notes: tuple[str, ...] = ()
     source_dirs: tuple[str, ...] = ()
     candidate_pure_dirs: tuple[str, ...] = ()
     candidate_shell_dirs: tuple[str, ...] = ()
@@ -126,11 +127,17 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
             if (root_dir / candidate).is_dir()
         ),
         suggested_verify_commands=discover_verify_commands(root_dir),
+        verify_notes=discover_verify_notes(root_dir),
         source_dirs=dirs,
         candidate_pure_dirs=tuple(name for name in dirs if hint_of(name) == "pure"),
         candidate_shell_dirs=tuple(name for name in dirs if hint_of(name) == "shell"),
         findings=scan_findings(root_dir),
     )
+
+
+# [L3] Names The Scan Always Skips (Fixed In Code; The Scan Does Not Read .gitignore)
+def fixed_skip_names() -> tuple[str, ...]:
+    return (*sorted(SKIP_DIRS), *(f"*{suffix}" for suffix in SKIP_DIR_SUFFIXES))
 
 
 # [L1] Run The Rule Engine Over The Discovered Sources (Same File Set As check)

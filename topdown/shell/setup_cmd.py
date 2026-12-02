@@ -17,6 +17,7 @@ from topdown.shell.harness_configs import (
     sync_text_file,
     validate_json_targets,
 )
+from topdown.shell.init_propose import setup_summary_lines
 from topdown.shell.init_toml import apply_tier_tags_file, tier_tags_toml_error
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
@@ -70,8 +71,18 @@ def run_resolved_options(options: SetupOptions) -> int:
     if exec_err is not None or manifest is None:
         print(exec_err or "Setup failed.", file=sys.stderr)
         return 2
-    print(json.dumps(manifest, indent=2) if resolved.as_json else format_setup_text(manifest))
+    print(setup_report(manifest, resolved))
     return 0
+
+
+# [L2] Text Or JSON Report; A Setup (Not Uninstall) Text Report Ends With init's Coverage Block
+def setup_report(manifest: JsonMap, options: SetupOptions) -> str:
+    if options.as_json:
+        return json.dumps(manifest, indent=2)
+    if options.uninstall:
+        return format_setup_text(manifest)
+    summary = setup_summary_lines(options.target_dir.resolve())
+    return "\n".join([format_setup_text(manifest), *summary])
 
 
 # [L2] Resolve Interactive Prompts Or Enforce Non-Interactive Safety Guards

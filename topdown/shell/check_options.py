@@ -22,9 +22,6 @@ CHANGED_WITH_WRITE_BASELINE = (
     "a baseline must record every finding, not only the new ones."
 )
 ACCEPT_NEW_NEEDS_WRITE = "--accept-new requires --write-baseline."
-MODE_CONFLICT = (
-    "Choose only one of --outline, --xray, --receipt, --refactor-plan, --write-baseline."
-)
 
 
 @dataclass(frozen=True)
@@ -48,13 +45,40 @@ class CheckOptions:
 
 # [L0] Usage Error For An Invalid Flag Combination (None When The Options Are Valid)
 def validate_options(options: CheckOptions) -> str | None:
-    modes = (options.outline, options.xray, options.receipt, options.refactor_plan)
-    if sum(modes) + int(options.write_baseline is not None) > 1:
-        return MODE_CONFLICT
+    mode_err = check_mode_error(options)
+    if mode_err is not None:
+        return mode_err
     for conflicts, message in _flag_conflicts(options):
         if conflicts:
             return message
     return None
+
+
+# [L0] Usage Error Naming The Mode Flags Given Together (None When At Most One Mode Is Given)
+def check_mode_error(options: CheckOptions) -> str | None:
+    given = _mode_flags_given(options)
+    if len(given) <= 1:
+        return None
+    return f"Choose one mode per run; got {_join_flags(given)}."
+
+
+# [L3] The Mode Flags That Are Set, In Usage Order
+def _mode_flags_given(options: CheckOptions) -> list[str]:
+    flags = (
+        ("--outline", options.outline),
+        ("--xray", options.xray),
+        ("--receipt", options.receipt),
+        ("--refactor-plan", options.refactor_plan),
+        ("--write-baseline", options.write_baseline is not None),
+    )
+    return [flag for flag, is_set in flags if is_set]
+
+
+# [L3] "--a and --b" For Two Flags, "--a, --b, and --c" For More
+def _join_flags(flags: list[str]) -> str:
+    if len(flags) == 2:
+        return f"{flags[0]} and {flags[1]}"
+    return ", ".join(flags[:-1]) + f", and {flags[-1]}"
 
 
 # [L3] (Conflict Detected, Usage Message) Pairs For The Pairwise Flag Rules

@@ -46,7 +46,7 @@ def run_init(root: Path, home: Path, *flags: str) -> subprocess.CompletedProcess
 
 
 class InitOrderTests(unittest.TestCase):
-    def test_yes_writes_detected_callees_first(self) -> None:
+    def test_yes_keeps_callers_first_and_prints_detected_style(self) -> None:
         with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as home:
             root = Path(repo)
             write_repo(root)
@@ -59,14 +59,14 @@ class InitOrderTests(unittest.TestCase):
                     "proposed": "callees-first",
                     "callee_above": 10,
                     "callee_below": 0,
-                    "written": "callees-first",
+                    "written": "callers-first",
                 },
             )
             text = (root / "topdown.toml").read_text(encoding="utf-8")
             lines = text.splitlines()
             first_table = next(i for i, ln in enumerate(lines) if ln.startswith("["))
-            self.assertIn('order = "callees-first"', lines[:first_table])
-            self.assertEqual(load_config_from_toml(text, "")[0].order, "callees-first")
+            self.assertIn('order = "callers-first"', lines[:first_table])
+            self.assertEqual(load_config_from_toml(text, "")[0].order, "callers-first")
 
     def test_without_yes_writes_default_and_reports_proposal(self) -> None:
         with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as home:
@@ -97,7 +97,7 @@ class InitOrderTests(unittest.TestCase):
             order = {"proposed": "callees-first", "callee_above": 10, "callee_below": 0}
             manifest["order"] = {**order, "written": "callees-first"}
             written_text = format_init_text(manifest)
-            self.assertIn("proposed callees-first", written_text)
+            self.assertIn("detected callees-first", written_text)
             self.assertIn("10 of 10 call edges", written_text)
             self.assertIn('order = "callees-first"', written_text)
             manifest["order"] = {**order, "written": None}

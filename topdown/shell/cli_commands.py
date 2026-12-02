@@ -21,7 +21,7 @@ from topdown.shell.antigravity import (
     run_antigravity_session_start,
     run_antigravity_stop,
 )
-from topdown.shell.assets import run_rules_cli
+from topdown.shell.assets import collect_rule_pack_paths, run_rules_cli
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.config_cmd import run_config
 from topdown.shell.doctor import run_doctor, run_prefetch
@@ -281,11 +281,25 @@ def rules_command(
     digest: bool = typer.Option(False, "--digest", help="Print the short style digest."),
 ) -> None:
     """Print bundled rule packs (default: core/base.md), the rule table, or the style digest."""
+    pointer = rules_pack_pointer(packs or [])
+    if pointer is not None:
+        typer.echo(pointer, err=True)
+        raise typer.Exit(2)
     raw_args = ["--list"] if list_packs else []
     raw_args += ["--digest"] if digest else []
     raw_args += ["--table"] if table else []
     raw_args += ["--json"] if as_json else []
     raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))
+
+
+# [L3] Pointer To `topdown rules --list` For A Pack Name That Does Not Resolve (None When All Do)
+def rules_pack_pointer(packs: list[str]) -> str | None:
+    for pack in packs:
+        try:
+            collect_rule_pack_paths((pack,))
+        except ValueError:
+            return f"Unknown rule pack: {pack}. Run `topdown rules --list` to see the pack names."
+    return None
 
 
 # [L0] `topdown triage [--sample N] [--rule KEY] [--seed S] [PATH]`
