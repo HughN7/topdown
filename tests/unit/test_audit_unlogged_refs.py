@@ -134,7 +134,9 @@ class CloneCreatedRefTests(GitRepoCase):
         self.base = self.commit_all("base")
         self.make_remote()
         self.clone = self.tmp / "clone"
-        self.git("clone", "-q", str(self.tmp / "remote.git"), str(self.clone), cwd=self.tmp)
+        self.git(
+            "clone", "-q", "-b", "main", str(self.tmp / "remote.git"), str(self.clone), cwd=self.tmp
+        )
 
     def test_the_refs_a_clone_creates_are_not_moves(self) -> None:
         # Why: `git clone` writes a reflog entry ("clone: from ...") for refs/remotes/origin/HEAD,
