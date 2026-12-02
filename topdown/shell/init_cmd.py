@@ -14,14 +14,19 @@ from topdown.shell.check_options import CheckOptions
 from topdown.shell.check_run import run_check
 from topdown.shell.git import git_root_of
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
-from topdown.shell.init_propose import propose_settings
+from topdown.shell.init_propose import (
+    boundary_summary_lines,
+    kept_settings_lines,
+    propose_settings,
+    skip_summary_lines,
+    summary_config,
+)
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
     RepoScan,
     detect_workspace_packages,
     normalize_dirs,
     proposed_levels,
-    proposed_order,
     scan_repo_layout,
 )
 from topdown.shell.init_toml import (
@@ -120,7 +125,10 @@ def run_init(options: InitOptions) -> int:
     toml_path = root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
     manifest = build_init_manifest(scan, toml_status, plan.settings)
-    print(json.dumps(manifest, indent=2) if options.as_json else format_init_text(manifest))
+    if options.as_json:
+        print(json.dumps(manifest, indent=2))
+    else:
+        print(init_summary_text(manifest, root_dir, plan.settings, toml_status))
     return _finish_init(0, options, root_dir, toml_status in WRITTEN_STATUSES)
 
 
@@ -227,7 +235,7 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
     )
     if options.as_json:
         return json.dumps(manifest, indent=2)
-    text = format_init_text(manifest)
+    text = init_summary_text(manifest, plan.scan.root_dir, plan.settings, outcome.toml_status)
     if outcome.setup_manifest is None:
         return text
     return f"{text}\n\n{format_setup_text(outcome.setup_manifest)}"
@@ -250,7 +258,8 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     toml_path = plan.scan.root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(settings))
     toml_written = toml_status in WRITTEN_STATUSES
-    print(format_init_text(build_init_manifest(plan.scan, toml_status, settings)))
+    manifest = build_init_manifest(plan.scan, toml_status, settings)
+    print(init_summary_text(manifest, plan.scan.root_dir, settings, toml_status))
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
         print(SETUP_CANCELLED)
@@ -343,7 +352,7 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         workspace_packages=detect_workspace_packages(scan.root_dir),
         # A clean repo blocks on every finding from the start; any finding keeps the new-only mode.
         block_on="all" if sum(scan.findings.counts.values()) == 0 else "new",
-        order=accepted_order(options, scan),
+        order=accepted_order(),
     )
 
 
@@ -354,9 +363,9 @@ def accepted_levels(options: InitOptions, scan: RepoScan) -> tuple[tuple[str, st
     return tuple(sorted(proposed_levels(scan).items()))
 
 
-# [L2] The Proposed Order Direction Is Written Only When --yes Accepts It (Else The Default)
-def accepted_order(options: InitOptions, scan: RepoScan) -> OrderDirection:
-    return proposed_order(scan) if options.yes else DEFAULT_ORDER
+# [L2] Order Written Is Always The Default (callers-first); The Detected Style Is Printed Instead
+def accepted_order() -> OrderDirection:
+    return DEFAULT_ORDER
 
 
 # [L3] AGENTS.md, Or CLAUDE.md When It Is The Only Agent Doc (Unless --agents-file Is Given)
@@ -418,3 +427,17 @@ def write_config_file(options: InitOptions, toml_path: Path, content: str) -> st
         return f"exists (kept; require_tier_tags not changed: {refusal})"
     edited = apply_tier_tags_file(toml_path, enabled=options.tier_tags, dry_run=options.dry_run)
     return f"exists (kept; require_tier_tags = {str(options.tier_tags).lower()}: {edited})"
+
+
+# [L3] Init Summary: The Text Summary, Then Boundary Coverage, Kept Settings, And Fixed Skips
+def init_summary_text(
+    manifest: dict[str, object], root_dir: Path, settings: StarterSettings, toml_status: str
+) -> str:
+    config = summary_config(root_dir, settings, toml_status)
+    lines = [
+        format_init_text(manifest),
+        *boundary_summary_lines(config),
+        *kept_settings_lines(manifest),
+        *skip_summary_lines(config),
+    ]
+    return "\n".join(lines)

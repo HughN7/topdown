@@ -246,7 +246,9 @@ def boundary_lines(settings: StarterSettings) -> list[str]:
     pure = json.dumps(list(settings.candidate_pure_dirs) or ["src/domain"])
     shell = json.dumps(list(settings.candidate_shell_dirs) or ["src/adapters"])
     return [
-        f"# pure_dirs = {pure}      # candidates detected; confirm before enabling",
+        f"# pure_dirs = {pure}      # candidates detected; confirm before enabling"
+        if settings.candidate_pure_dirs
+        else f"# pure_dirs = {pure}      # example, not detected; set your pure directory",
         f"# shell_dirs = {shell}",
         "# exhaustive_dirs = true  # defaults to true once pure_dirs or shell_dirs is set",
         "use_default_io_imports = true",

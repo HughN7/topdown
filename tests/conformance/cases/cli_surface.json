@@ -286,7 +286,7 @@
       "backend"
      ],
      "stderr_contains": [
-      "Choose only one"
+      "Choose one mode per run"
      ]
     },
     {
@@ -300,7 +300,7 @@
       "backend"
      ],
      "stderr_contains": [
-      "Choose only one"
+      "Choose one mode per run"
      ]
     },
     {
@@ -314,7 +314,7 @@
       "backend"
      ],
      "stderr_contains": [
-      "Choose only one"
+      "Choose one mode per run"
      ]
     },
     {
@@ -329,7 +329,7 @@
       "backend"
      ],
      "stderr_contains": [
-      "Choose only one"
+      "Choose one mode per run"
      ]
     },
     {

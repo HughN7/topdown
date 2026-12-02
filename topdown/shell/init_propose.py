@@ -4,16 +4,28 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 from typing import NamedTuple
 
+from topdown.core.boundary_coverage import boundary_coverage
+from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_order import OrderDirection
-from topdown.shell.init_scan import RepoScan, proposed_levels, proposed_order
-from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
+from topdown.shell.discovery import is_supported_target
+from topdown.shell.init_scan import RepoScan, fixed_skip_names, proposed_levels, proposed_order
+from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings, build_starter_toml
 from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
+from topdown.shell.workspace_config import read_config_file
 
 ORDER_CHOICES = (
     ("callers-first", "callers-first: callers above the helpers they call"),
     ("callees-first", "callees-first: helpers above their callers"),
+)
+# Agent tool folders not already skipped by default; offered for exclusion in interactive init.
+AGENT_FOLDER_CANDIDATES = (".agents", ".gemini", ".opencode", ".windsurf")
+CANDIDATE_LABELS = (("candidate_pure_dirs", "pure_dirs"), ("candidate_shell_dirs", "shell_dirs"))
+NO_BOUNDARIES_NOTE = (
+    "No pure_dirs or shell_dirs chosen, so boundaries stay off (no CANON-02 boundary checks). "
+    "Set them in topdown.toml later to turn boundaries on."
 )
 
 
@@ -35,6 +47,11 @@ def propose_settings(
     shell = _ask_shell_dirs(scan, settings, pure)
     if pure is None or shell is None:
         return None
+    if not (pure or shell):
+        print(NO_BOUNDARIES_NOTE)
+    excluded = _ask_agent_folders(scan)
+    if excluded is None:
+        return None
     answers = _ask_toggles(
         has_dirs=bool(pure or shell), proposals=proposed_levels(scan), tier_tags=tier_tags
     )
@@ -47,6 +64,7 @@ def propose_settings(
         settings,
         pure_dirs=pure,
         shell_dirs=shell,
+        exclude_dirs=tuple(dict.fromkeys((*settings.exclude_dirs, *excluded))),
         exhaustive_dirs=bool(answers.exhaustive),
         require_tier_tags=bool(answers.tiers),
         rule_levels=answers.levels or (),
@@ -65,6 +83,24 @@ def ask_order(scan: RepoScan) -> OrderDirection | None:
     if picked is None:
         return None
     return "callees-first" if picked == "callees-first" else "callers-first"
+
+
+# [L2] Agent Folders To Exclude From Checks (Interactive Only; Default None; Shows What Each Stops)
+def _ask_agent_folders(scan: RepoScan) -> tuple[str, ...] | None:
+    choices: list[tuple[str, str]] = []
+    for name in AGENT_FOLDER_CANDIDATES:
+        folder = scan.root_dir / name
+        if not folder.is_dir():
+            continue
+        count = sum(1 for path in folder.rglob("*") if path.is_file() and is_supported_target(path))
+        choices.append((name, f"{name}/ stops {count} source file(s) being checked"))
+    if not choices:
+        return ()
+    return ask_checkbox(
+        "Exclude agent folders from checks? (none selected = keep checking them)",
+        tuple(choices),
+        defaults=(),
+    )
 
 
 # [L2] pure_dirs Picked By The User (Or Already Given By Flags)
@@ -120,3 +156,64 @@ def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | N
 # [L3] (value, label) Choices For Every Detected Source Directory
 def _dir_choices(scan: RepoScan) -> tuple[tuple[str, str], ...]:
     return tuple((name, name) for name in scan.source_dirs)
+
+
+# [L1] When An Existing topdown.toml Is Kept: Say So, And List The Scan Proposals It Lacks
+def kept_settings_lines(manifest: dict[str, object]) -> list[str]:
+    if manifest.get("proposals_applied") is not False:
+        return []
+    lines = ["", "Kept existing topdown.toml; its settings were not changed."]
+    proposals = unapplied_proposals(manifest)
+    if proposals:
+        lines.append("  Not applied: " + "; ".join(proposals))
+    return lines
+
+
+# [L2] Scan Proposals That A Kept Config Does Not Take: Candidate Dirs, Rule Levels, Order
+def unapplied_proposals(manifest: dict[str, object]) -> list[str]:
+    boundaries = manifest.get("boundaries")
+    boundary_map = boundaries if isinstance(boundaries, dict) else {}
+    found = [
+        f"{label} candidates {', '.join(map(str, boundary_map[key]))}"
+        for key, label in CANDIDATE_LABELS
+        if boundary_map.get(key)
+    ]
+    levels = manifest.get("proposed_levels")
+    if isinstance(levels, dict) and levels:
+        found.append(f"rule levels {', '.join(sorted(map(str, levels)))}")
+    order = manifest.get("order")
+    if isinstance(order, dict):
+        found.append(f"proposed order {order.get('proposed')}")
+    return found
+
+
+# [L2] The Config The Summary Describes: The Kept File When It Stays, Else The Starter Settings
+def summary_config(root_dir: Path, settings: StarterSettings, toml_status: str) -> TopdownConfig:
+    toml_path = root_dir / "topdown.toml"
+    if toml_status.startswith("exists") and toml_path.is_file():
+        config, _ = read_config_file(toml_path)
+        return config
+    config, _ = load_config_from_toml(build_starter_toml(settings), root_dir.as_posix())
+    return config
+
+
+# [L2] One Line Per Boundary Category (On Or Off, Then Its Entries); Says How To Turn Them On
+def boundary_summary_lines(config: TopdownConfig) -> list[str]:
+    lines = ["", "Boundaries:"]
+    for row in boundary_coverage(config):
+        state = "on" if row.active else "off"
+        lines.append(f"  {row.category:<16}{state:<5}{', '.join(row.entries) or 'none'}")
+    if not (config.boundaries.pure_dirs or config.boundaries.shell_dirs):
+        lines.append(
+            "  Boundary checks stay off until pure_dirs or shell_dirs is set in topdown.toml."
+        )
+    return lines
+
+
+# [L2] Fixed Skips (Always On) And Config Exclusions, So Nothing Is Silently Left Out
+def skip_summary_lines(config: TopdownConfig) -> list[str]:
+    lines = ["", "Always skipped by the scan: " + ", ".join(fixed_skip_names())]
+    lines.append("  The scan does not read .gitignore; ignored files are still checked.")
+    if config.exclude_dirs:
+        lines.append("  Excluded by topdown.toml (exclude_dirs): " + ", ".join(config.exclude_dirs))
+    return lines

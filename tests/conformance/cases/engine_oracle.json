@@ -2497,7 +2497,7 @@
     },
     {
       "id": "eng-w9-receipt-conflicting-modes-exit-2",
-      "description": "--outline or --json combined with --receipt are usage errors: exit 2 with a 'Choose only one' or 'cannot be combined' message in the output.",
+      "description": "--outline or --json combined with --receipt are usage errors: exit 2 with a 'Choose one mode per run' or 'cannot be combined' message in the output.",
       "files": {
         "sample.py": "def ok() -> int:\n    return 1\n"
       },
@@ -2510,7 +2510,7 @@
           ],
           "exit_code": 2,
           "output_regex": [
-            "Choose only one of|cannot be combined"
+            "Choose one mode per run|cannot be combined"
           ]
         }
       ]
