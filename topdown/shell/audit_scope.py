@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -9,7 +10,7 @@ from typing import NamedTuple
 from topdown.core.audit.models import COULD_NOT_READ, NotCovered
 from topdown.core.config import TopdownConfig
 from topdown.core.generated import is_generated_source
-from topdown.shell.audit_git import AuditFileSet
+from topdown.shell.audit_git import AuditFileSet, AuditReadError, _committer_time
 from topdown.shell.discovery import (
     describe_file_extension,
     is_skipped_dir_name,
@@ -18,6 +19,15 @@ from topdown.shell.discovery import (
 from topdown.shell.hook_basis import is_excluded
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
+TOPDOWN_STATE_DIR = ".topdown"
+MTIME_LIMIT_REASON = (
+    "git-ignored and untracked files are judged by modification time: changed after the commit "
+    "counts as new, older counts as pre-existing (touch -d can forge a time)"
+)
+COMMIT_TIME_UNREAD = (
+    f"{COULD_NOT_READ} the commit time; git-ignored and untracked files count as new"
+)
+
 
 class Scope(NamedTuple):
     """`texts` are the judged files (repo-relative path to disk text); `generated` the supported
@@ -25,6 +35,14 @@ class Scope(NamedTuple):
 
     texts: dict[str, str]
     generated: tuple[str, ...]
+    not_covered: tuple[NotCovered, ...]
+
+
+class Aging(NamedTuple):
+    """`pre_existing` are the loose (git-ignored or untracked) files last changed at or before the
+    since commit; `not_covered` holds the modification-time limit, or the commit-time failure."""
+
+    pre_existing: frozenset[str]
     not_covered: tuple[NotCovered, ...]
 
 
@@ -38,12 +56,46 @@ def classify_files(root: Path, files: AuditFileSet, configs: Sequence[TopdownCon
         NotCovered("(audit)", f"{COULD_NOT_READ}: {reason}") for reason in files.unreadable
     ]
     for rel in every:
+        if _is_state_path(rel):
+            continue
         reason = _reason_not_judged(root, rel, rel in nested, configs)
         if reason is None:
             reason = _read_into(root, rel, texts, generated)
         if reason is not None:
             skipped.append(NotCovered(rel, reason))
     return Scope(texts, tuple(generated), tuple(skipped))
+
+
+# [L0] Split The Loose Files (Git-Ignored Or Untracked) Into Pre-Existing And New, With The Notice
+def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
+    loose = tuple(rel for rel in (*files.ignored, *files.untracked) if not _is_state_path(rel))
+    if not loose:
+        return Aging(frozenset(), ())
+    try:
+        stamp = _committer_time(root, since)
+    except AuditReadError:
+        return Aging(frozenset(), (NotCovered("(audit)", COMMIT_TIME_UNREAD),))
+    pre_existing = frozenset(rel for rel in loose if _modified_at(root, rel) <= stamp)
+    return Aging(pre_existing, (NotCovered("(audit)", MTIME_LIMIT_REASON),))
+
+
+# [L1] The Scope Without Pre-Existing Loose Files' Generated Markers (Only A New Marker Is A Move)
+def without_pre_existing_generated(scope: Scope, pre_existing: frozenset[str]) -> Scope:
+    kept = tuple(rel for rel in scope.generated if rel not in pre_existing)
+    return Scope(scope.texts, kept, scope.not_covered)
+
+
+# [L3] Whether A Repo-Relative Path Lies Inside Topdown's Own State Folder (`.topdown/`)
+def _is_state_path(rel: str) -> bool:
+    return PurePosixPath(rel).parts[:1] == (TOPDOWN_STATE_DIR,)
+
+
+# [L3] A File's Modification Time In Unix Seconds; Infinity When Unreadable (So It Counts As New)
+def _modified_at(root: Path, rel: str) -> float:
+    try:
+        return (root / rel).stat().st_mtime
+    except OSError:
+        return math.inf
 
 
 # [L2] Why A Path Is Not Judged Before Its Text Is Read, Or None When It Should Be Read
