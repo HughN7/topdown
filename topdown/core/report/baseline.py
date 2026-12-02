@@ -133,7 +133,7 @@ def _probe_for(key: BaselineKey) -> Violation:
     )
 
 
-# [L1] Suppress Up To The Recorded Count Per Key: Symbol, Message, Moved-File, v1 Legacy, v2 Old-Symbol Passes
+# [L1] Suppress Up To The Recorded Count Per Key: Symbol, Message, Moved-File, v1, v2 Old-Symbol
 def filter_with_baseline(
     violations: Sequence[Violation], baseline_counts: BaselineCounts
 ) -> BaselineFilterResult:
