@@ -80,7 +80,7 @@ class PayloadAndFilterTests(unittest.TestCase):
             ]
         )
         entries = payload["entries"]
-        self.assertEqual(payload["version"], 2)
+        self.assertEqual(payload["version"], 3)
         self.assertIsInstance(entries, list)
         assert isinstance(entries, list)
         self.assertEqual([e["path"] for e in entries], ["pkg/a.py", "pkg/b.py"])
@@ -210,7 +210,7 @@ class ParseBaselineCountsTests(unittest.TestCase):
 
     def test_rejects_malformed_payloads_with_labelled_errors(self) -> None:
         self.assertIn("expected a JSON object", self.parse([]) or "")
-        self.assertIn("expected 1 or 2", self.parse({"version": 3}) or "")
+        self.assertIn("expected 1, 2 or 3", self.parse({"version": 4}) or "")
         self.assertIn("Unsupported baseline version", self.parse({"version": True}) or "")
         self.assertIn("'entries' must be a list", self.parse({"version": 1}) or "")
         self.assertIn("expected an object", self.parse({"version": 1, "entries": [1]}) or "")
@@ -449,3 +449,109 @@ class InitBaselineTests(unittest.TestCase):
             self.assertTrue((root / ".topdown-baseline.json").is_file())
             self.assertIn(CI_RATCHET_COMMAND, proc.stderr)
             self.assertIn(CI_RATCHET_NOTE, proc.stderr)
+
+
+FN_LINES = "'{name}' is 200 body lines (cap 150). Aim for about 80, not 149."
+
+
+def size_finding(symbol: str, legacy: str = "", path: str = "src/a.test.ts") -> Violation:
+    message = FN_LINES.format(name=symbol)
+    return Violation(path, 3, "CANON-01", message, "fn-lines", symbol=symbol, legacy_symbol=legacy)
+
+
+def size_payload(version: int, symbol: str, count: int = 1, path: str = "src/a.test.ts") -> dict:
+    entry = {
+        "path": path,
+        "rule": "CANON-01",
+        "category": "fn-lines",
+        "symbol": symbol,
+        "message": FN_LINES.format(name=symbol),
+        "count": count,
+    }
+    return {"version": version, "generated_by": "topdown", "entries": [entry]}
+
+
+def counts_of(payload: dict) -> baseline.BaselineCounts:
+    counts, error = baseline.parse_baseline_counts(payload, "baseline.json")
+    assert counts is not None, error
+    return counts
+
+
+class VersionThreeUpgradeTests(unittest.TestCase):
+    def test_upgrade_keeps_accepted_findings(self) -> None:
+        counts = counts_of(size_payload(2, "<module>#2"))
+        result = baseline.filter_with_baseline([size_finding("d / t", "<module>#2")], counts)
+        self.assertEqual((result.remaining, result.suppressed_count), ([], 1))
+
+    def test_new_finding_never_matches_old_key_in_v3_baseline(self) -> None:
+        counts = counts_of(size_payload(3, "<module>#2"))
+        result = baseline.filter_with_baseline([size_finding("d / t", "<module>#2")], counts)
+        self.assertEqual((len(result.remaining), result.suppressed_count), (1, 0))
+
+    def test_old_key_only_spends_budget_once(self) -> None:
+        counts = counts_of(size_payload(2, "<module>#2"))
+        findings = [size_finding("d / t", "<module>#2"), size_finding("d / u", "<module>#2")]
+        result = baseline.filter_with_baseline(findings, counts)
+        self.assertEqual((len(result.remaining), result.suppressed_count), (1, 1))
+
+    def test_old_key_needs_same_path_rule_and_category(self) -> None:
+        counts = counts_of(size_payload(2, "<module>#2"))
+        other = size_finding("d / t", "<module>#2", path="src/b.test.ts")
+        self.assertEqual(len(baseline.filter_with_baseline([other], counts).remaining), 1)
+
+    def test_inserting_a_test_above_changes_nothing(self) -> None:
+        written = baseline.build_baseline_payload([size_finding("d / t", "<module>#2")])
+        self.assertEqual(written["version"], 3)
+        counts = counts_of(written)
+        moved_down = size_finding("d / t", "<module>#3")  # an old-numbering shift is irrelevant now
+        self.assertEqual(baseline.filter_with_baseline([moved_down], counts).remaining, [])
+
+    def test_unchanged_symbols_still_match_a_v2_baseline(self) -> None:
+        counts = counts_of(size_payload(2, "helper"))
+        self.assertEqual(
+            baseline.filter_with_baseline([size_finding("helper")], counts).remaining, []
+        )
+
+    def test_moved_file_still_matches_a_v2_baseline(self) -> None:
+        counts = counts_of(size_payload(2, "helper"))
+        moved = size_finding("helper", path="src/elsewhere.test.ts")
+        self.assertEqual(baseline.filter_with_baseline([moved], counts).remaining, [])
+
+    def test_v2_module_entry_named_stale(self) -> None:
+        counts = counts_of(size_payload(2, "<module>"))
+        stale = baseline.stale_entries(counts, [size_finding("d / t", "<module>#2")])
+        self.assertEqual(
+            [key[3] for key in stale],
+            [
+                "v2:symbol:<module>"
+                + baseline.IDENT_SEPARATOR
+                + "message:"
+                + FN_LINES.format(name="<module>")
+            ],
+        )
+
+    def test_matched_v2_entry_is_not_stale(self) -> None:
+        counts = counts_of(size_payload(2, "<module>#2"))
+        self.assertEqual(baseline.stale_entries(counts, [size_finding("d / t", "<module>#2")]), [])
+
+    def test_unsupported_version_message_lists_1_to_3(self) -> None:
+        _, error = baseline.parse_baseline_counts({"version": 4, "entries": []}, "b.json")
+        self.assertIn("expected 1, 2 or 3", error or "")
+
+    def test_write_baseline_emits_version_3(self) -> None:
+        self.assertEqual(baseline.build_baseline_payload([])["version"], 3)
+
+    def test_version_bool_rejected(self) -> None:
+        _, error = baseline.parse_baseline_counts({"version": True, "entries": []}, "b.json")
+        self.assertIn("Unsupported baseline version", error or "")
+
+    def test_growth_message_names_stale_entries(self) -> None:
+        stale = baseline.stale_entries(counts_of(size_payload(2, "<module>")), [])
+        grown = baseline.grown_keys_for({}, [size_finding("d / t")])
+        text = baseline.growth_message(grown, stale)
+        self.assertIn("1 version-2 <module> entries (first: src/a.test.ts)", text)
+
+    def test_rewrite_over_v2_names_nothing_grown_when_legacy_matches(self) -> None:
+        old = counts_of(size_payload(2, "<module>#2"))
+        grown = baseline.grown_keys_for(old, [size_finding("d / t", "<module>#2")])
+        self.assertEqual(grown, ())

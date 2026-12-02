@@ -101,7 +101,8 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves: list[Move] = []
     gaps: list[NotCovered] = [ENV_NOT_RECORDED]
     moves += waiver_moves(
-        waiver_sightings(inputs.before_parsed), waiver_sightings(inputs.after_parsed)
+        waiver_sightings(inputs.before_parsed, inputs.before_config),
+        waiver_sightings(inputs.after_parsed, inputs.after_config),
     )
     moves += _config_moves(inputs)
     moves += settings_moves(inputs.changed_paths)
@@ -345,7 +346,10 @@ def _pair_moves(root: Path, pair: Pair, with_waivers: bool) -> list[Move]:
     after_parsed = parse_texts(root, after_texts)
     waivers: list[Move] = []
     if with_waivers:
-        waivers = waiver_moves(waiver_sightings(before_parsed), waiver_sightings(after_parsed))
+        waivers = waiver_moves(
+            waiver_sightings(before_parsed, pair.before.config),
+            waiver_sightings(after_parsed, pair.after.config),
+        )
     loosened = [*config_loosening, *waivers]
     if not loosened:
         return []

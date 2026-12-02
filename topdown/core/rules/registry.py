@@ -91,7 +91,7 @@ def evaluate_parsed_file(
     kept.extend(file_kept)
     used |= file_used
     kept.extend(_waiver_violations(parsed, config, frozenset(used), evaluated=evaluated))
-    leveled = attach_symbols(apply_levels(kept, config.rules.overrides), parsed)
+    leveled = attach_symbols(apply_levels(kept, config.rules.overrides), parsed, config)
     return tuple(sorted(leveled, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
 
 

@@ -37,6 +37,7 @@ from topdown.core.rules.fragment_tree import (
     is_referenced_as_value,
     modifier_children,
 )
+from topdown.core.rules.layer_entry import entry_covers
 from topdown.core.rules.llm05_gaming import check_gaming_names
 from topdown.core.rules.llm06_private import extract_python_all_exports, is_private_function
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
@@ -121,7 +122,7 @@ def _single_use_caller(block: ParsedBlock, entry: FunctionEntry) -> str | None:
 
 # [L1] A Shell-Directory Function Whose Callee Is Not Defined In This File (I/O boundary adapter)
 def _is_io_adapter(block: ParsedBlock, config: TopdownConfig, callee: str) -> bool:
-    if not _in_shell_dirs(block.file_path, config):
+    if not any(entry_covers(entry, block.file_path) for entry in config.boundaries.shell_dirs):
         return False
     return callee not in {entry.name for entry in all_functions(block)}
 
@@ -184,14 +185,6 @@ def _is_decorated(block: ParsedBlock, entry: FunctionEntry) -> bool:
     decorators = DECORATOR_NODES[block.spec.name]
     scanned = (*entry.node.named_children, *modifier_children(entry.node))
     return any(child.type in decorators for child in scanned)
-
-
-# [L3] Whether A Workspace-Relative Posix Path Lies Under A Configured shell_dirs Prefix
-def _in_shell_dirs(rel_posix: str, config: TopdownConfig) -> bool:
-    return any(
-        rel_posix == prefix or rel_posix.startswith(f"{prefix}/")
-        for prefix in config.boundaries.shell_dirs
-    )
 
 
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (

@@ -33,10 +33,10 @@ class OrderNoticeHelperTests(GitRepoCase):
         self.write("topdown.toml", T + disk)
         return basis_for(self.root / "a.py", runner.load_effective_config(self.root, None)[0])
 
-    def test_names_both_directions_and_the_approving_step(self) -> None:
+    def test_names_both_directions_and_no_wrong_fix(self) -> None:
         line = order_notice(self._basis(CALLERS_FIRST, CALLEES_FIRST))
         self.assertEqual(line, DIFFERS)
-        self.assertIn("topdown trust", line)
+        self.assertNotIn("topdown trust", line)  # the origin-specific fix is added by config_origin
 
     def test_empty_when_the_directions_agree(self) -> None:
         self.assertEqual(order_notice(self._basis(CALLERS_FIRST, CALLERS_FIRST)), "")

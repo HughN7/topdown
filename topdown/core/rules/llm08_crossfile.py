@@ -92,7 +92,7 @@ def _judged(
         consumed.update((path, line) for line in used)
     found: list[Violation] = []
     for path, kept in kept_by_path.items():
-        found.extend(attach_symbols(kept, by_path[path]))
+        found.extend(attach_symbols(kept, by_path[path], config))
     return CrossFileOutcome(tuple(sorted(found, key=_sort_key)), frozenset(consumed))
 
 

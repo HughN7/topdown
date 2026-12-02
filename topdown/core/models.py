@@ -67,6 +67,8 @@ class Violation:
     symbol: str = ""
     # The number the message prints (arity size, nesting depth, line count, cc); not identity.
     measure: int | None = field(default=None, compare=False)
+    # Pre-0.11 symbol of a test-callback finding (`Enclosing#N`), kept only to read old baselines.
+    legacy_symbol: str = field(default="", compare=False)
 
 
 class RuleOutcome(NamedTuple):

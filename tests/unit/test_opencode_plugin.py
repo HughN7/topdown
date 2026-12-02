@@ -152,6 +152,23 @@ show(sent.map((one) => one.id))
 """)
         self.assertEqual(out, [1, ["main", "main"]])
 
+    def test_a_repeated_block_changes_only_the_text_of_the_prompt(self) -> None:
+        self.write_bad()
+        out = self.run_host("""
+const hooks = await host()
+const idle = { sessionID: "main", background: [] }
+await hooks["session.experimental.idle"](idle)
+await hooks["session.prompt"]({ sessionID: "main", prompt: { text: "more" } })
+await hooks["session.experimental.idle"](idle)
+show(sent.map((one) => Object.keys(one).sort()))
+show(sent.map((one) => JSON.stringify(one)))
+""")
+        keys, bodies = out
+        assert isinstance(keys, list) and isinstance(bodies, list)
+        self.assertEqual(keys[0], keys[1])
+        for body in bodies:
+            self.assertIn("CANON-05", str(body))
+
     def test_guarded_calls_ask_and_a_deny_stays_a_deny(self) -> None:
         out = self.run_host("""
 const hooks = await host()

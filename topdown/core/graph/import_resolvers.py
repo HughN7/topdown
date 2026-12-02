@@ -62,12 +62,12 @@ def resolve_python_import(token: str, file_path: str, ctx: ResolverContext) -> t
         base_dir = posixpath.dirname(file_path)
         for _ in range(dot_count - 1):
             base_dir = posixpath.dirname(base_dir)
-        candidates = _py_candidates(join_path(base_dir, *parts))
+        candidates = py_candidates(join_path(base_dir, *parts))
     elif parts:
         roots = dict.fromkeys((*ctx.python_roots, _package_root(file_path, ctx.files)))
         candidates = []
         for root in roots:
-            candidates.extend(_py_candidates(join_path(root, *parts)))
+            candidates.extend(py_candidates(join_path(root, *parts)))
     else:
         return ()
     return _first_match(candidates, ctx.files)
@@ -89,7 +89,7 @@ def resolve_ts_import(token: str, file_path: str, ctx: ResolverContext) -> tuple
         return ()
     candidates = []
     for base in bases:
-        candidates.extend(_ts_candidates(base))
+        candidates.extend(ts_candidates(base))
     return _first_match(candidates, ctx.files)
 
 
@@ -161,7 +161,7 @@ def _rust_roots(token: str, mod_base: str, ctx: ResolverContext) -> list[RustSea
 
 
 # [L3] Candidate Paths For A TS/JS/Svelte Base Path
-def _ts_candidates(base: str) -> list[str]:
+def ts_candidates(base: str) -> list[str]:
     suffix = posixpath.splitext(base)[1].lower()
     swaps = JS_TO_TS_SWAP.get(suffix, ())
     stem = base[: -len(suffix)] if suffix else base
@@ -173,7 +173,7 @@ def _ts_candidates(base: str) -> list[str]:
 
 
 # [L3] Candidate Paths For A Python Module Base
-def _py_candidates(base: str) -> list[str]:
+def py_candidates(base: str) -> list[str]:
     return (
         [f"{base}.py", join_path(base, "__init__.py")] if base else [join_path(base, "__init__.py")]
     )
