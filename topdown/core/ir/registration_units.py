@@ -59,7 +59,7 @@ class RegistrationUnit(NamedTuple):
     parent: int  # index of the enclosing registration unit, -1 at the top
     ordinal: int  # unstable units only: position among them under one parent (else 0)
     call: TreeSitterNode  # the whole registration call, callee and arguments included
-    frame: frozenset[int]  # call, callback-opening and title lines: the call's own scaffolding
+    title_node: TreeSitterNode | None  # the first argument when it is not the callback
 
 
 # [L0] Registration Callbacks Of One Block In File Order (Empty Outside TS/JS)
@@ -110,19 +110,7 @@ def _unit(
     symbol = _child_symbol(parent_symbol, normalised or None, seen[key])
     start, end = callback.start_point[0] + 1, callback.end_point[0] + 1
     ordinal = 0 if normalised else seen[key]
-    return RegistrationUnit(
-        symbol, callback, start, end, parent, ordinal, call, _frame(call, callback, title_node)
-    )
-
-
-# [L3] The Lines Holding A Call's Start, Its Callback's Opening, Its End And Its Title
-def _frame(
-    call: TreeSitterNode, callback: TreeSitterNode, title_node: TreeSitterNode | None
-) -> frozenset[int]:
-    lines = {call.start_point[0] + 1, call.end_point[0] + 1, callback.start_point[0] + 1}
-    if title_node is not None:
-        lines.update(range(title_node.start_point[0] + 1, title_node.end_point[0] + 2))
-    return frozenset(lines)
+    return RegistrationUnit(symbol, callback, start, end, parent, ordinal, call, title_node)
 
 
 # [L2] One Segment Under A Parent Symbol: Escaped Title With `~N` Among Same-Titled Siblings

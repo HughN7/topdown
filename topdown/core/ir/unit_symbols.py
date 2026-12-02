@@ -26,6 +26,7 @@ from topdown.core.testing_scope import built_in_test_path, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 MODULE_SYMBOL = "<module>"
+TEST_ROOT = "[test] "
 MODULE_LEVEL_CATEGORIES = frozenset({("CANON-01", "file-lines"), ("CANON-01", "file-target")})
 MODULE_SIZE_CATEGORIES = frozenset({("CANON-01", "fn-lines"), ("CANON-01", "fn-target")})
 TYPE_NODES = frozenset(
@@ -82,7 +83,7 @@ def attach_symbols(
         decision = None if config is None else is_test_path(block.file_path, config)
         block_spans.extend(unit_spans(block, decision))
     table = _line_spans(block_spans)
-    return tuple(_with_symbol(entry, table) for entry in violations)
+    return tuple(_with_symbol(entry, table, _starting_here(block_spans)) for entry in violations)
 
 
 # [L0] Unit Spans Under Every Test-File Decision That Names Them Differently (Fingerprints, Callers)
@@ -125,12 +126,16 @@ def _titles(block: ParsedBlock, test_file: bool | None) -> Titles:
 
 
 # [L2] Symbol And Old Symbol; Module-Level Categories Pin To The Module, Others The Innermost Unit
-def _with_symbol(entry: Violation, table: dict[int, UnitSpan]) -> Violation:
+def _with_symbol(
+    entry: Violation, table: dict[int, UnitSpan], starting: dict[int, UnitSpan]
+) -> Violation:
     if entry.symbol and not _is_module_size(entry):
         return entry
     if (entry.rule, entry.category) in MODULE_LEVEL_CATEGORIES:
         return replace(entry, symbol=MODULE_SYMBOL)
     span = table.get(entry.line)
+    if (entry.rule, entry.category) in MODULE_SIZE_CATEGORIES:
+        span = starting.get(entry.line, span)
     if _is_module_size(entry):  # a test file's <module> size finding: never a callback's identity
         old = "" if span is None else span.legacy_symbol or span.symbol
         return replace(
@@ -139,6 +144,18 @@ def _with_symbol(entry: Violation, table: dict[int, UnitSpan]) -> Violation:
     if span is None:
         return replace(entry, symbol=MODULE_SYMBOL)
     return replace(entry, symbol=span.symbol, legacy_symbol=span.legacy_symbol)
+
+
+# [L2] Per Line, The Largest Unit Starting There When A Test Registration Shares That Line
+def _starting_here(spans: Sequence[UnitSpan]) -> dict[int, UnitSpan]:
+    starting: dict[int, list[UnitSpan]] = {}
+    for span in spans:
+        starting.setdefault(span.start_line, []).append(span)
+    largest: dict[int, UnitSpan] = {}
+    for line, group in starting.items():
+        if len(group) > 1 and any(span.symbol.startswith(TEST_ROOT) for span in group):
+            largest[line] = max(group, key=lambda span: span.end_line - span.start_line)
+    return largest
 
 
 # [L3] A test file's `<module>` size finding, which the size rule names before symbols attach

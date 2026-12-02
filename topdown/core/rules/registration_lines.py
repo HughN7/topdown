@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from topdown.core.ir.registration_units import RegistrationUnit, registration_units
 from topdown.core.models import FunctionEntry, ParsedBlock
 from topdown.core.rules.body_lines import body_line_set
+from topdown.core.rules.registration_frame import Span, owned_spans
 
 NO_CODE_PREFIXES = (b"//", b"/*")
 PUNCTUATION = b" \t\r;,"
@@ -46,22 +47,25 @@ def registration_lines(block: ParsedBlock) -> tuple[OwnLines, frozenset[int]]:
 def _hidden_lines(
     block: ParsedBlock, group: Sequence[tuple[RegistrationUnit, frozenset[int]]]
 ) -> frozenset[int]:
-    edges = _edge_columns([unit for unit, _ in group])
-    hidden: set[int] = set()
+    spans: list[Span] = []
+    candidates: set[int] = set()
     for unit, body in group:
-        hidden.update(
-            line
-            for line in body | unit.frame
-            if line not in edges or not _has_other_code(block, line, edges[line])
-        )
+        spans.extend(owned_spans(unit))
+        candidates.update(body)
+    edges = _edge_columns(spans)
+    for start, end in spans:
+        candidates.update(range(start[0] + 1, end[0] + 2))
+    hidden: set[int] = set()
+    for line in candidates:
+        if line not in edges or not _has_other_code(block, line, edges[line]):
+            hidden.add(line)
     return frozenset(hidden)
 
 
-# [L2] Registration Byte Columns On The Lines Where A Call Starts Or Ends (Interior Lines Need None)
-def _edge_columns(units: Sequence[RegistrationUnit]) -> dict[int, list[tuple[int, int]]]:
+# [L2] Owned Byte Columns On The Lines Where A Span Starts Or Ends (Interior Lines Need None)
+def _edge_columns(spans: Sequence[Span]) -> dict[int, list[tuple[int, int]]]:
     edges: dict[int, list[tuple[int, int]]] = {}
-    for unit in units:
-        start, end = unit.call.start_point, unit.call.end_point
+    for start, end in spans:
         if start[0] == end[0]:
             edges.setdefault(start[0] + 1, []).append((start[1], end[1]))
             continue
@@ -70,7 +74,7 @@ def _edge_columns(units: Sequence[RegistrationUnit]) -> dict[int, list[tuple[int
     return edges
 
 
-# [L3] True When The Line Holds Code Outside The Given (Start, End) Byte Columns Of Registrations
+# [L3] True When The Line Holds Code Outside The (Start, End) Byte Columns Registrations own
 def _has_other_code(block: ParsedBlock, line: int, spans: Sequence[tuple[int, int]]) -> bool:
     text = block.raw_lines[line - 1].encode("utf-8")
     kept = bytearray()
