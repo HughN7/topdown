@@ -1,0 +1,6 @@
+id = "doctor-misses-duplicate-hooks"
+file = "topdown/shell/doctor_setup.py"
+original = "elif found != wanted:"
+replacement = "elif found < wanted:"
+description = "Doctor stays quiet when a hook entry is installed twice"
+tests = ["tests/unit/test_digest_setup.py"]

@@ -1,0 +1,6 @@
+id = "waiver-owner-dropped"
+file = "topdown/core/report/waiver_gate.py"
+original = "owned = {id(entry): f\"{owner}.{entry.name}\" for owner, entry in owned_members(block)}"
+replacement = "owned = {}"
+description = "Waiver identity ignores the owning type, so a waiver can move between same-named methods"
+tests = ["tests/unit/test_waiver_symbol.py"]

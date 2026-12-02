@@ -1,0 +1,6 @@
+id = "digest-hook-not-deduplicated"
+file = "topdown/shell/harness_hooks.py"
+original = "return [*remove_digest_hook(start_list), {\"hooks\": [digest_cmd]}]"
+replacement = "return [*start_list, {\"hooks\": [digest_cmd]}]"
+description = "Re-running setup installs the SessionStart digest twice"
+tests = ["tests/unit/test_digest_setup.py"]

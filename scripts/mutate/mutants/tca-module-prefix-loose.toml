@@ -1,0 +1,6 @@
+id = "tca-module-prefix-loose"
+file = "topdown/core/rules/canon05_depth.py"
+original = "    return target == module or target.startswith(f\"{module}.\")"
+replacement = "    return target.startswith(module)"
+description = "A similarly named module enables the TCA restart"
+tests = ["tests/unit/test_swift_tca_import.py"]

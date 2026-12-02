@@ -1,0 +1,6 @@
+id = "receipt-always-complete"
+file = "topdown/core/report/receipt_json.py"
+original = "\"complete\": not stats.parse_errors and stats.coverage.files_partial == 0"
+replacement = "\"complete\": True"
+description = "The JSON receipt claims full coverage when parsing was partial"
+tests = ["tests/test_receipt_json.py"]

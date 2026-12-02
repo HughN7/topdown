@@ -1,0 +1,6 @@
+id = "receipt-l0-not-unmocked"
+file = "topdown/core/report/receipt_json.py"
+original = "\"needs_unmocked_run\": bool(signals) or tier == \"L0\""
+replacement = "\"needs_unmocked_run\": bool(signals)"
+description = "An [L0] function with no detected I/O is reported as needing no unmocked run"
+tests = ["tests/test_receipt_json.py"]

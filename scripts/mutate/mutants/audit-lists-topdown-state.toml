@@ -1,0 +1,6 @@
+id = "audit-lists-topdown-state"
+file = "topdown/shell/audit_scope.py"
+original = "        if _is_state_path(rel):\n            continue\n"
+replacement = ""
+description = "The audit lists Topdown's own .topdown state as not covered"
+tests = ["tests/unit/test_audit_loose_age.py"]

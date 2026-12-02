@@ -1,0 +1,6 @@
+id = "tca-restart-without-import"
+file = "topdown/core/rules/canon05_depth.py"
+original = "        if file_uses_module(block, gate.module):"
+replacement = "        if True:"
+description = "TCA .run/Reduce restarts nesting in files that don't use TCA"
+tests = ["tests/unit/test_swift_tca_import.py", "tests/unit/test_swift_closure_scopes.py"]

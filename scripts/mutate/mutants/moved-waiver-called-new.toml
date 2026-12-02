@@ -1,0 +1,6 @@
+id = "moved-waiver-called-new"
+file = "topdown/shell/hook_judge.py"
+original = "(MOVED_NOTICE if line in moved else PENDING_NOTICE)"
+replacement = "(PENDING_NOTICE if line in moved else MOVED_NOTICE)"
+description = "A moved waiver is described as new and a new one as moved"
+tests = ["tests/unit/test_waiver_symbol.py"]

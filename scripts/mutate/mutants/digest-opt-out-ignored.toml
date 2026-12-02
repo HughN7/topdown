@@ -1,0 +1,6 @@
+id = "digest-opt-out-ignored"
+file = "topdown/shell/harness_hooks.py"
+original = "if uninstall or not digest:"
+replacement = "if uninstall:"
+description = "--no-digest still installs the SessionStart digest"
+tests = ["tests/unit/test_digest_setup.py"]
