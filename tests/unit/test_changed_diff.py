@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
+from topdown.shell.check_options import CHANGED_WITH_WRITE_BASELINE
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ORDER_BAD = (
@@ -112,7 +113,7 @@ class ChangedDiffTests(GitRepoCase):
             check=False,
         )
         self.assertEqual(result.returncode, 2)
-        self.assertIn("--changed cannot be combined with --write-baseline", result.stderr)
+        self.assertIn(CHANGED_WITH_WRITE_BASELINE, result.stderr)
         self.assertFalse((self.root / "b.json").exists())
 
 

@@ -34,6 +34,9 @@ from topdown.core.toml_edit import SectionEdit, rewrite_section
 
 KNOWN_RULE_KEYS: frozenset[str] = VALID_RULE_IDS | VALID_RULE_CATEGORIES
 OVERRIDE_KEYS = frozenset({"paths", "rules", "thresholds"})
+INVALID_CONFIG_MESSAGE = "Invalid topdown.toml: {error}"
+OVERRIDE_PATHS_MESSAGE = '{label} needs a non-empty "paths" list of strings.'
+NOT_A_STRING_LIST_MESSAGE = "{name} must be a list of strings."
 # Thresholds a [[overrides]] entry may set: scalars, then size bands (or their legacy integers).
 OVERRIDE_SCALAR_KEYS = ("require_tier_tags", "max_complexity")
 OVERRIDE_THRESHOLD_KEYS = frozenset({*OVERRIDE_SCALAR_KEYS, *BAND_NAMES, *LEGACY_BANDS})
@@ -135,20 +138,20 @@ def load_config_from_toml(
     try:
         raw = tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
-        return base, f"Invalid topdown.toml: {exc}"
+        return base, INVALID_CONFIG_MESSAGE.format(error=exc)
     order, order_error = parse_order(raw)
     if order_error is not None:
-        return base, f"Invalid topdown.toml: {order_error}"
+        return base, INVALID_CONFIG_MESSAGE.format(error=order_error)
     inherited, err = _parse_overrides(workspace or {})
     if err is not None:
-        return base, f"Invalid topdown.toml: {err}"
+        return base, INVALID_CONFIG_MESSAGE.format(error=err)
     if workspace is not None:
         own_overrides = raw.get("overrides", [])
         raw = merge_raw(_without_overrides(workspace), _without_overrides(raw))
         raw["overrides"] = own_overrides
     list_error = _list_setting_error(raw)
     if list_error is not None:
-        return base, f"Invalid topdown.toml: {list_error}"
+        return base, INVALID_CONFIG_MESSAGE.format(error=list_error)
     rule_overrides, err = parse_rule_levels(_with_complexity_mapping(raw), KNOWN_RULE_KEYS)
     rules = RuleConfig(rule_overrides) if err is None else RuleConfig()
     thresholds, notices, err = _parse_thresholds(raw) if err is None else (base.thresholds, (), err)
@@ -158,7 +161,7 @@ def load_config_from_toml(
     tagged = (entry._replace(base=workspace_base) for entry in inherited)
     overrides = (*tagged, *overrides)
     if err is not None:
-        return base, f"Invalid topdown.toml: {err}"
+        return base, INVALID_CONFIG_MESSAGE.format(error=err)
     excludes = _str_list(_pick(raw, "exclude_dirs", ()))
     paths = PathsConfig(
         test_globs=tuple(_str_list(_pick(raw, "test_globs", ()))),
@@ -196,7 +199,7 @@ def mutate_rule_config(
     try:
         tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
-        return None, f"Invalid topdown.toml: {exc}"
+        return None, INVALID_CONFIG_MESSAGE.format(error=exc)
     if action == "set":
         return _mutate_setting(toml_text, key, value)
     if action not in ("disable", "enable", "reset"):
@@ -319,7 +322,7 @@ def _parse_override(
         return None, f"{label} has unknown key '{unknown[0]}' (allowed: paths, rules, thresholds)."
     globs = entry.get("paths")
     if not (isinstance(globs, list) and globs and all(isinstance(item, str) for item in globs)):
-        return None, f'{label} needs a non-empty "paths" list of strings.'
+        return None, OVERRIDE_PATHS_MESSAGE.format(label=label)
     rules, rule_error = parse_rule_levels(entry.get("rules"), KNOWN_RULE_KEYS)
     if rule_error is not None:
         return None, f"{label}: {rule_error}"
@@ -395,7 +398,7 @@ def _list_setting_error(raw: dict[str, object]) -> str | None:
         if found is not None and not (
             isinstance(found, list) and all(isinstance(item, str) for item in found)
         ):
-            return f"{name} must be a list of strings."
+            return NOT_A_STRING_LIST_MESSAGE.format(name=name)
     return None
 
 

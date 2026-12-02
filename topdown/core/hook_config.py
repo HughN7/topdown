@@ -8,6 +8,10 @@ from typing import Literal, NamedTuple, cast
 BlockOn = Literal["new", "touched", "all"]
 BLOCK_ON_MODES: tuple[str, ...] = ("new", "touched", "all")
 DEFAULT_BUDGET_MS = 1500
+HOOK_LOG_MESSAGE = "[hook] log must be a boolean."
+HOOK_BUDGET_MESSAGE = "[hook] budget_ms must be a positive integer."
+HOOK_BLOCK_ON_MESSAGE = '[hook] block_on must be one of "new", "touched", "all".'
+HOOK_TABLE_MESSAGE = "[hook] must be a table."
 
 
 @dataclass(frozen=True)
@@ -34,14 +38,14 @@ def parse_hook_config(raw: object) -> tuple[HookConfig, str | None]:
     if raw is None:
         return HookConfig(), None
     if not isinstance(raw, dict):
-        return HookConfig(), "[hook] must be a table."
+        return HookConfig(), HOOK_TABLE_MESSAGE
     block_on = raw.get("block_on", "new")
     if block_on not in BLOCK_ON_MODES:
-        return HookConfig(), '[hook] block_on must be one of "new", "touched", "all".'
+        return HookConfig(), HOOK_BLOCK_ON_MESSAGE
     budget = raw.get("budget_ms", DEFAULT_BUDGET_MS)
     if type(budget) is not int or budget <= 0:
-        return HookConfig(), "[hook] budget_ms must be a positive integer."
+        return HookConfig(), HOOK_BUDGET_MESSAGE
     flag = raw.get("log", True)
     if type(flag) is not bool:
-        return HookConfig(), "[hook] log must be a boolean."
+        return HookConfig(), HOOK_LOG_MESSAGE
     return HookConfig(cast(BlockOn, block_on), budget, flag), None

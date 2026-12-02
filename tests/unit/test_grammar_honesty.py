@@ -26,8 +26,16 @@ from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.shell.check_output import coverage_of
 from topdown.shell.cli import main_entry
 from topdown.shell.discovery import ScanTargets
+from topdown.shell.doctor import (
+    PACK_FAILED,
+    PACK_MISSING,
+    PACK_NETWORK,
+    PACK_REINSTALL,
+    PACK_WHEEL_USED,
+)
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook import run_hook_payload
+from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 
 PY_SOURCE = "def total(count: int) -> int:\n    return count\n"
 
@@ -293,7 +301,7 @@ class MissingGrammarHintTests(unittest.TestCase):
             code, out, _ = _run("doctor")
         self.assertEqual(code, 2)
         row = next(line for line in out.splitlines() if line.startswith("[FAIL] grammar python:"))
-        self.assertIn("run: uv tool install --reinstall git+https://github.com/HughN7/topdown", row)
+        self.assertIn(f"run: {REINSTALL_COMMAND}", row)
         self.assertNotIn("topdown doctor", row)
 
     def test_optional_zig_row_names_the_extra(self) -> None:
@@ -302,15 +310,17 @@ class MissingGrammarHintTests(unittest.TestCase):
             mock.patch.object(parser_loader, "_pack_language", side_effect=_missing_pack),
         ):
             _, out, _ = _run("doctor")
-        self.assertIn(
-            '"topdown-arch[zig] @ git+https://github.com/HughN7/topdown"', _row(out, "WARN", "zig")
-        )
+        self.assertIn(extra_install_command("zig"), _row(out, "WARN", "zig"))
 
 
 def _row(out: str, status: str, lang_name: str) -> str:
     """The doctor row with `status` for one grammar, or "" when the output has none."""
     prefix = f"[{status}] grammar {lang_name}:"
     return next((line for line in out.splitlines() if line.startswith(prefix)), "")
+
+
+def _failed(cause: str) -> str:
+    return PACK_FAILED.format(cause=cause)
 
 
 def _pack_except(failing: str, lang_name: str) -> Language:
@@ -340,8 +350,8 @@ class PrefetchHintTests(unittest.TestCase):
         code, out = self._prefetch({"tree_sitter_rust", parser_loader.PACK_MODULE}, failing="rust")
         self.assertEqual(
             _row(out, "WARN", "rust"),
-            "[WARN] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
-            "the installed wheel is used",
+            "[WARN] grammar rust: "
+            + PACK_WHEEL_USED.format(head=_failed("RuntimeError: offline: cannot fetch rust")),
         )
         self.assertEqual(code, 0)
 
@@ -349,16 +359,18 @@ class PrefetchHintTests(unittest.TestCase):
         _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="rust")
         self.assertEqual(
             _row(out, "FAIL", "rust"),
-            "[FAIL] grammar rust: pack download failed: RuntimeError: offline: cannot fetch rust; "
-            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
+            "[FAIL] grammar rust: "
+            + PACK_REINSTALL.format(
+                head=_failed("RuntimeError: offline: cannot fetch rust"), command=REINSTALL_COMMAND
+            ),
         )
 
     def test_pack_only_grammar_points_to_a_network_retry(self) -> None:
         _, out = self._prefetch({parser_loader.PACK_MODULE}, failing="zig")
         self.assertEqual(
             _row(out, "FAIL", "zig"),
-            "[FAIL] grammar zig: pack download failed: RuntimeError: offline: cannot fetch zig; "
-            "check network or run `topdown doctor --prefetch` online",
+            "[FAIL] grammar zig: "
+            + PACK_NETWORK.format(head=_failed("RuntimeError: offline: cannot fetch zig")),
         )
 
     def test_missing_pack_module_is_named_not_a_failed_download(self) -> None:
@@ -373,8 +385,8 @@ class PrefetchHintTests(unittest.TestCase):
             _, out, _ = _run("doctor", "--prefetch")
         self.assertEqual(
             _row(out, "FAIL", "c"),
-            "[FAIL] grammar c: tree-sitter-language-pack not installed; "
-            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
+            "[FAIL] grammar c: "
+            + PACK_MISSING.format(dist="tree-sitter-language-pack", command=REINSTALL_COMMAND),
         )
         self.assertNotIn("download failed", out)
 
@@ -393,8 +405,8 @@ class PrefetchHintTests(unittest.TestCase):
             _, out, _ = _run("doctor", "--prefetch")
         self.assertEqual(
             _row(out, "WARN", "rust"),
-            "[WARN] grammar rust: tree-sitter-language-pack not installed; "
-            "run: uv tool install --reinstall git+https://github.com/HughN7/topdown",
+            "[WARN] grammar rust: "
+            + PACK_MISSING.format(dist="tree-sitter-language-pack", command=REINSTALL_COMMAND),
         )
 
     def test_broken_installed_wheel_gets_no_reinstall_hint(self) -> None:
@@ -405,17 +417,20 @@ class PrefetchHintTests(unittest.TestCase):
             _, out, _ = _run("doctor")
         self.assertEqual(
             _row(out, "FAIL", "python"),
-            "[FAIL] grammar python: Tree-sitter grammar 'python' is unavailable "
-            "(wheel: ValueError: bad)",
+            "[FAIL] grammar python: "
+            + parser_loader.UNAVAILABLE_MESSAGE.format(
+                lang="python", reason="wheel: ValueError: bad", hint=parser_loader.DOCTOR_HINT
+            ).removesuffix("; " + parser_loader.DOCTOR_HINT + "."),
         )
 
 
 class TestCoverageScopeNames(unittest.TestCase):
     """A missing grammar and a syntax error are two partial scopes in the coverage line."""
 
-    MISSING_NOTE = (
-        "Tree-sitter grammar 'zig' is unavailable (tree-sitter-language-pack is not installed); "
-        "run `topdown doctor` for grammar installation guidance."
+    MISSING_NOTE = parser_loader.UNAVAILABLE_MESSAGE.format(
+        lang="zig",
+        reason="tree-sitter-language-pack is not installed",
+        hint=parser_loader.DOCTOR_HINT,
     )
 
     def setUp(self) -> None:

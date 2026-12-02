@@ -48,7 +48,7 @@ class ResolveSinceTests(GitRepoCase):
         plain = self.tmp / "plain"
         plain.mkdir()
         resolved = audit_git.resolve_since(plain, "HEAD")
-        self.assertEqual(resolved, audit_git.ResolvedSince(None, "not inside a git repository"))
+        self.assertEqual(resolved, audit_git.ResolvedSince(None, audit_git.NOT_A_REPO_ERROR))
 
     def test_shallow_clone_missing_commit_mentions_shallow(self) -> None:
         self.write("a.py", "x = 1\n")

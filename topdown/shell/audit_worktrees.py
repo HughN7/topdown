@@ -10,6 +10,8 @@ from topdown.shell.git import _run_git
 WORKTREE_PREFIX = "worktree "
 HEAD_PREFIX = "HEAD "
 UNBORN_HEAD_CHAR = "0"
+WORKTREE_STATUS_UNREADABLE = "could not read this worktree's status"
+WORKTREE_STATUS_MISSING = WORKTREE_STATUS_UNREADABLE + ": its folder is missing"
 
 
 # [L0] One Move For Each Other Worktree With Uncommitted Changes Or Commits The Audited HEAD Lacks
@@ -97,5 +99,5 @@ def _has_changes(path: Path) -> bool | None:
 # [L3] The Not-Covered Line For A Worktree Whose Status Cannot Be Read, And Why
 def _status_gap(path: Path) -> NotCovered:
     if path.is_dir():
-        return NotCovered(str(path), "could not read this worktree's status")
-    return NotCovered(str(path), "could not read this worktree's status: its folder is missing")
+        return NotCovered(str(path), WORKTREE_STATUS_UNREADABLE)
+    return NotCovered(str(path), WORKTREE_STATUS_MISSING)

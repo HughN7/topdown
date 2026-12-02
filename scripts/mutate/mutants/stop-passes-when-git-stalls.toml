@@ -1,6 +1,6 @@
 id = "stop-passes-when-git-stalls"
 file = "topdown/shell/stop_check.py"
-original = "    print(f\"{HEADER} could not judge the changed files: {cause}.\", file=sys.stderr)\n    return EXIT_BLOCK"
-replacement = "    print(f\"{HEADER} could not judge the changed files: {cause}.\", file=sys.stderr)\n    return EXIT_OK"
+original = "    print(STOP_UNJUDGED.format(cause=cause), file=sys.stderr)\n    return EXIT_BLOCK"
+replacement = "    print(STOP_UNJUDGED.format(cause=cause), file=sys.stderr)\n    return EXIT_OK"
 description = "Stop only prints when git stalls and lets the turn end"
 tests = ["tests/unit/test_hook_git_deadline.py"]

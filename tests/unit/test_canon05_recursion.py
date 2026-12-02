@@ -9,11 +9,9 @@ import unittest
 from typing import NamedTuple
 
 from tests.unit._oracle import check_source
+from topdown.core.rules.canon05_recursion import MESSAGE
 
 RECURSION = ("CANON-05", "recursion")
-MESSAGE = (
-    "recursion: prefer a loop with an explicit stack; a depth/limit parameter documents the bound"
-)
 
 
 class Shapes(NamedTuple):

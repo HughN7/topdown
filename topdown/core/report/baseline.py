@@ -20,6 +20,10 @@ LEGACY_MARK = "v1:"
 SYMBOL_PREFIX = "symbol:"
 MESSAGE_PREFIX = "message:"
 IDENT_SEPARATOR = ""
+GROWTH_MESSAGE = (
+    "Baseline may only shrink: {count} new entries "
+    "(first: {path} {rule}/{category} in {unit}). Fix them or pass --accept-new."
+)
 BaselineKey = tuple[str, str, str, str]
 BaselineCounts = dict[BaselineKey, int]
 
@@ -82,9 +86,8 @@ def grown_keys(old: BaselineCounts, new: Mapping[BaselineKey, int]) -> tuple[Bas
 def growth_message(grown: Sequence[BaselineKey]) -> str:
     path, rule, category, ident = grown[0]
     unit = _symbol_of_ident(ident) or _split_ident(ident)[1].removeprefix(MESSAGE_PREFIX)
-    return (
-        f"Baseline may only shrink: {len(grown)} new entries "
-        f"(first: {path} {rule}/{category} in {unit}). Fix them or pass --accept-new."
+    return GROWTH_MESSAGE.format(
+        count=len(grown), path=path, rule=rule, category=category, unit=unit
     )
 
 

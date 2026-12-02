@@ -70,6 +70,10 @@ LOOP_GUARD_ERROR = (
     "Topdown: the stop check could not run after the agent was asked to fix findings"
     " ({error}); the turn ended anyway."
 )
+STOP_GAP = "Topdown stop check: could not check {names} in {checkout}: {why}."
+STOP_LOG_NOT_WRITTEN = "Topdown stop check: event log not written ({reason})."
+STOP_UNJUDGED = HEADER + " could not judge the changed files: {cause}."
+STOP_SKIPPED = "Topdown stop check skipped: {text}."
 EXIT_OK, EXIT_BLOCK = 0, 2
 _EMPTY = HookVerdict((), (), ())
 
@@ -208,7 +212,7 @@ def _judge_all(
             )
         if other is None:  # Why: named, never silent; the primary result still stands.
             names = ", ".join(sorted(path.name for path in files))
-            gaps.append(f"Topdown stop check: could not check {names} in {checkout}: {why}.")
+            gaps.append(STOP_GAP.format(names=names, checkout=checkout, why=why))
             continue
         judgement = merge_judgements(judgement, other)
     return judgement._replace(notices=(*judgement.notices, *gaps)), None
@@ -316,7 +320,7 @@ def _log(
     reason = append_event(root, event)
     if reason is None:
         return []
-    return [f"Topdown stop check: event log not written ({reason})."]
+    return [STOP_LOG_NOT_WRITTEN.format(reason=reason)]
 
 
 # [L3] The Working Directory The Payload Names (The Process Directory When It Names none)
@@ -341,7 +345,7 @@ def _not_judged(reason: str | None, report_only: bool, *, say_report_only: bool)
     cause = git_stall_text()
     if report_only:  # Why: the loop guard, as for every other unfinished check
         return _say(skip_lines(cause, report_only=True))
-    print(f"{HEADER} could not judge the changed files: {cause}.", file=sys.stderr)
+    print(STOP_UNJUDGED.format(cause=cause), file=sys.stderr)
     return EXIT_BLOCK
 
 
@@ -350,7 +354,7 @@ def skip_lines(reason: str | None, *, report_only: bool) -> list[str]:
     text = (reason or "scan failed").rstrip(".")
     if report_only:
         return [LOOP_GUARD_ERROR.format(error=text)]
-    return [f"Topdown stop check skipped: {text}."]
+    return [STOP_SKIPPED.format(text=text)]
 
 
 # [L3] Non-Blocking Info For The User: Stop-Hook stdout JSON `systemMessage` (Exit 0)

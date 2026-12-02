@@ -10,6 +10,8 @@ from topdown.core.report.outline import owned_members
 from topdown.core.report.xray_signals import NAMED_DEF_SCOPES, collect_scope_signals
 from topdown.core.specs import matches_io_import
 
+PURE_LINE = "  (pure / no async, error, or dynamic edges)"
+
 
 class BlockXray(NamedTuple):
     """Imports, top-level function rows, class member rows, and module-level unknown edges."""
@@ -160,7 +162,7 @@ def _format_file(entry: dict[str, object]) -> str:
             f"    {edge['kind']}@{edge['line']}({edge['detail']})" for edge in module_unknown
         )
     if not has_signals:
-        lines.append("  (pure / no async, error, or dynamic edges)")
+        lines.append(PURE_LINE)
     return "\n".join(lines)
 
 

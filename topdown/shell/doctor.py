@@ -31,6 +31,14 @@ from topdown.shell.stop_crash import last_crash
 MIN_PYTHON = (3, 12)
 CORE_MODULE = "tree_sitter"
 FAIL_EXIT = 2
+PACK_MISSING = "{dist} not installed; run: {command}"
+PACK_FAILED = "pack download failed: {cause}"
+PACK_WHEEL_USED = "{head}; the installed wheel is used"
+PACK_REINSTALL = "{head}; run: {command}"
+PACK_NETWORK = "{head}; check network or run `topdown doctor --prefetch` online"
+PACK_UNVERIFIED = "pack {version} available, not verified; run: topdown doctor --prefetch"
+GRAMMAR_OK = "{source} {version} (ABI {abi})"
+GRAMMAR_OPTIONAL = "optional grammar; run: {command}"
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 REQUIRED_TOOLS = ("Bash", "PowerShell", "Edit")
 
@@ -127,13 +135,12 @@ def grammar_check(provenance: GrammarInfo, facts: GrammarFacts) -> Check:
     if provenance.error is not None:
         return Check(name, "fail", provenance.error, provenance)
     if provenance.abi is None:
-        detail = (
-            f"pack {provenance.version} available, not verified; run: topdown doctor --prefetch"
-        )
+        detail = PACK_UNVERIFIED.format(version=provenance.version)
         return Check(name, "warn", detail, provenance)
-    return Check(
-        name, "ok", f"{provenance.source} {provenance.version} (ABI {provenance.abi})", provenance
+    detail = GRAMMAR_OK.format(
+        source=provenance.source, version=provenance.version, abi=provenance.abi
     )
+    return Check(name, "ok", detail, provenance)
 
 
 # [L3] Status And Detail For A Grammar With No Usable Source; Each Cause Gets Its Own Hint
@@ -145,20 +152,20 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     if cause.startswith("wheel: "):  # the installed wheel itself failed to load: nothing to install
         return "fail", base
     if lang in OPTIONAL_PACK_GRAMMARS and not facts.pack_installed:
-        return "warn", f"optional grammar; run: {extra_install_command(lang)}"
+        return "warn", GRAMMAR_OPTIONAL.format(command=extra_install_command(lang))
     if not cause.startswith("pack: "):
         return "fail", f"{base}; run: {REINSTALL_COMMAND}"
     # A failed pack download is only a warning when the installed wheel still serves this grammar
     serves = lang in WHEEL_ENTRYPOINTS and facts.wheel_installed
     if not facts.pack_installed:  # no pack module means no download was attempted to fail
         status = "warn" if serves else "fail"
-        return status, f"{PACK_DIST} not installed; run: {REINSTALL_COMMAND}"
-    head = f"pack download failed: {cause.removeprefix('pack: ')}"
+        return status, PACK_MISSING.format(dist=PACK_DIST, command=REINSTALL_COMMAND)
+    head = PACK_FAILED.format(cause=cause.removeprefix("pack: "))
     if serves:
-        return "warn", f"{head}; the installed wheel is used"
+        return "warn", PACK_WHEEL_USED.format(head=head)
     if lang in WHEEL_ENTRYPOINTS:
-        return "fail", f"{head}; run: {REINSTALL_COMMAND}"
-    return "fail", f"{head}; check network or run `topdown doctor --prefetch` online"
+        return "fail", PACK_REINSTALL.format(head=head, command=REINSTALL_COMMAND)
+    return "fail", PACK_NETWORK.format(head=head)
 
 
 # [L2] The PreToolUse Guard That Makes Claude Code Ask A Human Before Trust Changes

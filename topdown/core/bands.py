@@ -16,6 +16,11 @@ BAND_NAMES: tuple[str, ...] = (
     "file_lines",
     "nesting_depth",
 )
+LEGACY_IGNORED_NOTICE = "{legacy} ignored: {name} is set."
+BAND_HINT = "{name} = {{ target = 60, max = 80 }}"
+BAND_NOT_TABLE = "{name} must be a table, e.g. {hint}."
+BAND_NEEDS_INTS = "{name} needs integer target and max, e.g. {hint}."
+BAND_TARGET_OVER_MAX = "{name}: target ({target}) must be <= max ({limit})."
 LEGACY_BANDS: dict[str, str] = {
     "max_function_lines": "function_lines",
     "max_module_code_lines": "file_lines",
@@ -166,7 +171,7 @@ def _apply_legacy(raw: Mapping[str, object], base: dict[str, Band], notices: lis
             continue
         value = _int(legacy, raw[legacy])
         if name in raw:
-            notices.append(f"{legacy} ignored: {name} is set.")
+            notices.append(LEGACY_IGNORED_NOTICE.format(legacy=legacy, name=name))
         else:
             base[name] = legacy_band(legacy, value)
     if MODULE_FUNCTIONS_KEY in raw:
@@ -185,14 +190,14 @@ def legacy_band(legacy: str, value: int) -> Band:
 
 # [L3] A Band Entry Is A { target, max } Table Of Integers With target <= max
 def _band(name: str, value: object) -> Band:
-    hint = f"{name} = {{ target = 60, max = 80 }}"
+    hint = BAND_HINT.format(name=name)
     if not isinstance(value, dict):
-        raise _BandError(f"{name} must be a table, e.g. {hint}.")
+        raise _BandError(BAND_NOT_TABLE.format(name=name, hint=hint))
     target, limit = value.get("target"), value.get("max")
     if type(target) is not int or type(limit) is not int:
-        raise _BandError(f"{name} needs integer target and max, e.g. {hint}.")
+        raise _BandError(BAND_NEEDS_INTS.format(name=name, hint=hint))
     if target > limit:
-        raise _BandError(f"{name}: target ({target}) must be <= max ({limit}).")
+        raise _BandError(BAND_TARGET_OVER_MAX.format(name=name, target=target, limit=limit))
     return Band(target, limit)
 
 

@@ -29,6 +29,25 @@ from topdown.core.rules.canon01_effect_layer import (
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.testing_scope import is_test_path
 
+TIER_TAGS_OFF_HINT = "require_tier_tags = false in topdown.toml"
+RANGE_MESSAGE = (
+    "'{name}' is tagged [L{tag}] outside valid tier range ({valid}) "
+    "for depth {depth} and height {height} -> update tier tag."
+)
+CEILING_MESSAGE = (
+    "'{name}' is tagged [L{tag}] in a call chain exceeding L0->L3 ceiling "
+    "(depth {depth}, height {height}) -> flatten call depth."
+)
+MISSING_DEEP_MESSAGE = (
+    "'{name}' is missing a tier signpost comment in a call chain exceeding L0..L3 depth "
+    "(valid: none) -> flatten the call chain to fit within L0..L3 depth and add a tier "
+    "signpost."
+)
+MISSING_MULTI_MESSAGE = (
+    "'{name}' is missing a tier signpost comment in a multi-tier module -> "
+    "add '{prefix} [{first}]' (valid: {label}) above the function "
+    "or set " + TIER_TAGS_OFF_HINT + "."
+)
 _ALL_TIERS = ("L0", "L1", "L2", "L3")  # what "no tier is ruled out" looks like
 
 
@@ -196,14 +215,10 @@ def compute_tier_bounds(
 def _range_message(name: str, tag: int, bounds: TierBounds) -> str:
     valid = [f"[L{tier}]" for tier in range(4) if bounds.lb_0 <= tier <= bounds.ub_0]
     if valid:
-        return (
-            f"'{name}' is tagged [L{tag}] outside valid tier range ({', '.join(valid)}) "
-            f"for depth {bounds.d_max} and height {bounds.height} -> update tier tag."
+        return RANGE_MESSAGE.format(
+            name=name, tag=tag, valid=", ".join(valid), depth=bounds.d_max, height=bounds.height
         )
-    return (
-        f"'{name}' is tagged [L{tag}] in a call chain exceeding L0->L3 ceiling "
-        f"(depth {bounds.d_max}, height {bounds.height}) -> flatten call depth."
-    )
+    return CEILING_MESSAGE.format(name=name, tag=tag, depth=bounds.d_max, height=bounds.height)
 
 
 # [L3] First Tagged Ancestor As (key, tag, distance) That Sits Too Close To A Tag
@@ -237,18 +252,10 @@ def _ancestor_message(name: str, tag: int, ancestor: tuple[FnKey, int, int]) -> 
 # [L3] Missing Tier Signpost Message
 def missing_tier_message(name: str, valid_tiers: list[str], comment_prefix: str) -> str:
     if not valid_tiers:
-        return (
-            f"'{name}' is missing a tier signpost comment in a call chain exceeding L0..L3 depth "
-            "(valid: none) -> flatten the call chain to fit within L0..L3 depth and add a tier "
-            "signpost."
-        )
+        return MISSING_DEEP_MESSAGE.format(name=name)
     first, last = valid_tiers[0], valid_tiers[-1]
     label = f"[{first}]" if len(valid_tiers) == 1 else f"[{first}]..[{last}]"
-    return (
-        f"'{name}' is missing a tier signpost comment in a multi-tier module -> "
-        f"add '{comment_prefix} [{first}]' (valid: {label}) above the function "
-        "or set require_tier_tags = false in topdown.toml."
-    )
+    return MISSING_MULTI_MESSAGE.format(name=name, prefix=comment_prefix, first=first, label=label)
 
 
 # [L3] Deepest Local Call Chain From One Function (And Whether Its End Calls Locally)

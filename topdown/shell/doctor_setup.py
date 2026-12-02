@@ -21,6 +21,13 @@ from topdown.shell.harness_hooks import (
 
 Row = tuple[str, str, str]  # (name, "ok" | "warn", detail)
 FIX = "run `topdown setup`"
+HOOK_MISSING = "{label} entry missing"
+HOOK_COUNT = "{label} entry present {found} times (expected {wanted})"
+HOOKS_OK = "every Topdown hook entry is present exactly once"
+SKILLS_OK = "installed skill files match the packaged version"
+SKILLS_MORE = "; and {extra} more"
+SKILL_MISSING = "{skill}/{path} missing"
+SKILL_DIFFERS = "{skill}/{path} differs from the packaged version"
 # Each Topdown command, the settings event it lives in, and how many times setup writes it.
 EXPECTED_HOOKS: tuple[tuple[str, str, str, int], ...] = (
     ("PostToolUse", TOPDOWN_HOOK_COMMAND, "edit check", 1),
@@ -70,12 +77,12 @@ def _hook_row(settings_path: Path, counts: dict[str, int]) -> Row:
     for _, command, label, wanted in EXPECTED_HOOKS:
         found = counts[command]
         if found == 0:
-            problems.append(f"{label} entry missing")
+            problems.append(HOOK_MISSING.format(label=label))
         elif found != wanted:
-            problems.append(f"{label} entry present {found} times (expected {wanted})")
+            problems.append(HOOK_COUNT.format(label=label, found=found, wanted=wanted))
     name = f"setup hooks ({settings_path})"
     if not problems:
-        return (name, "ok", "every Topdown hook entry is present exactly once")
+        return (name, "ok", HOOKS_OK)
     return (name, "warn", f"{'; '.join(problems)}; {FIX}")
 
 
@@ -89,9 +96,9 @@ def _skills_row(skills_dir: Path) -> Row | None:
         problems.extend(_skill_problems(skills_dir, name))
     name = f"setup skills ({skills_dir})"
     if not problems:
-        return (name, "ok", "installed skill files match the packaged version")
+        return (name, "ok", SKILLS_OK)
     shown = "; ".join(problems[:3]) + (
-        f"; and {len(problems) - 3} more" if len(problems) > 3 else ""
+        SKILLS_MORE.format(extra=len(problems) - 3) if len(problems) > 3 else ""
     )
     return (name, "warn", f"{shown}; {FIX}")
 
@@ -102,9 +109,9 @@ def _skill_problems(skills_dir: Path, skill_name: str) -> list[str]:
     for rel_path, expected in build_skill_file_map(skill_name).items():
         installed = skills_dir / skill_name / rel_path
         if not installed.is_file():
-            problems.append(f"{skill_name}/{rel_path} missing")
+            problems.append(SKILL_MISSING.format(skill=skill_name, path=rel_path))
         elif installed.read_text(encoding="utf-8") != expected:
-            problems.append(f"{skill_name}/{rel_path} differs from the packaged version")
+            problems.append(SKILL_DIFFERS.format(skill=skill_name, path=rel_path))
     return problems
 
 

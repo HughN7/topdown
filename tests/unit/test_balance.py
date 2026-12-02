@@ -8,6 +8,7 @@ from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile
 from topdown.core.report.balance import (
+    CAP_NEAR_LINES,
     Balance,
     balance_of,
     compute_balance,
@@ -15,7 +16,13 @@ from topdown.core.report.balance import (
     tally_balance,
 )
 from topdown.core.report.coverage import CoverageStats
-from topdown.core.report.receipt import ReceiptStats, format_verification_receipt
+from topdown.core.report.receipt import (
+    BALANCE_DETAILS,
+    BALANCE_STATUS,
+    CAP_NOT_THE_GOAL,
+    ReceiptStats,
+    format_verification_receipt,
+)
 
 DEFAULT = TopdownConfig()
 COVERAGE = CoverageStats(1, 0, (), 0, 0, ())
@@ -107,16 +114,17 @@ class BalanceReceiptRowTests(unittest.TestCase):
     def test_receipt_has_balance_row(self) -> None:
         stats = ReceiptStats(1, 0, False, 0, COVERAGE, balance=Balance(0.123, 0.05, 3, 40, 14))
         text = format_verification_receipt(stats, [])
-        self.assertIn(
-            "| **Balance** | B 12.3% · F 5.0% (F ceiling 10%) | "
-            "median body 14 lines; 3 units within 5 lines of a cap; the cap is not the goal |",
-            text,
-        )
+        status = BALANCE_STATUS.format(b_share="12.3%", f_share="5.0%", ceiling="10%", over="")
+        details = BALANCE_DETAILS.format(median=14, hugging=3, near=CAP_NEAR_LINES)
+        self.assertIn(f"| **Balance** | {status} | {details}{CAP_NOT_THE_GOAL} |", text)
 
     def test_f_over_ceiling_is_marked_in_status(self) -> None:
         stats = ReceiptStats(1, 0, False, 0, COVERAGE, balance=Balance(0.0, 0.14, 0, 10, 9))
         text = format_verification_receipt(stats, [])
-        self.assertIn("| B 0.0% · F 14.0% (F ceiling 10%) (F over ceiling) |", text)
+        status = BALANCE_STATUS.format(
+            b_share="0.0%", f_share="14.0%", ceiling="10%", over=" (F over ceiling)"
+        )
+        self.assertIn(f"| {status} |", text)
         self.assertNotIn("the cap is not the goal", text)
 
     def test_no_balance_row_without_balance(self) -> None:

@@ -30,6 +30,13 @@ from topdown.shell.workspace import discover_workspace
 from topdown.shell.workspace_config import read_config_file
 
 CONFIG_FILENAME = "topdown.toml"
+CHANGED_PATHS_FAILED = "Failed to resolve git changed paths."
+UNREADABLE_SOURCE = "{path}: unreadable source file."
+CONFIG_NOT_FOUND = "Config file not found: {path}"
+ROOTS_WARNING = (
+    "topdown: warning: targets resolve to different topdown.toml roots; "
+    "using the first path's root ({root}) for every target."
+)
 # Per start directory: (nearest topdown.toml or None, its config, its load error)
 DirConfigs = dict[Path, tuple[Path | None, TopdownConfig, str | None]]
 __all__ = [
@@ -207,7 +214,7 @@ def _apply_changed_filter(
         return targets, None
     changed, error = resolve_changed_paths(first.resolve(), changed_ref)
     if error is not None or changed is None:
-        return targets, error or "Failed to resolve git changed paths."
+        return targets, error or CHANGED_PATHS_FAILED
     return filter_targets_to_changed(targets, changed), None
 
 
@@ -217,7 +224,7 @@ def _parse_file(path: Path, config_root: Path, facts: Mapping[str, GrammarFacts]
     source = _read_source(path)
     if source is None:
         abs_path = str(path.resolve())
-        return ParsedFile(rel_posix, abs_path, "", (), (f"{rel_posix}: unreadable source file.",))
+        return ParsedFile(rel_posix, abs_path, "", (), (UNREADABLE_SOURCE.format(path=rel_posix),))
     return build_parsed_file(source, rel_posix, str(path.resolve()), facts)
 
 
@@ -296,9 +303,9 @@ def load_effective_config(
 ) -> tuple[TopdownConfig, str | None]:
     start = start_dir.resolve()
     if explicit_config is not None and not explicit_config.is_file():
-        return TopdownConfig(
-            root_posix=start.as_posix()
-        ), f"Config file not found: {explicit_config}"
+        return TopdownConfig(root_posix=start.as_posix()), CONFIG_NOT_FOUND.format(
+            path=explicit_config
+        )
     config_path = explicit_config if explicit_config is not None else find_config_path(start)
     if config_path is None:
         return _cwd_default()
@@ -322,10 +329,7 @@ def _root_warnings(
         roots.add(found.parent.as_posix() if found is not None else "")
     if len(roots) < 2:
         return ()
-    return (
-        "topdown: warning: targets resolve to different topdown.toml roots; "
-        f"using the first path's root ({config_root.as_posix()}) for every target.",
-    )
+    return (ROOTS_WARNING.format(root=config_root.as_posix()),)
 
 
 # [L3] Nearest topdown.toml At Or Above A Directory

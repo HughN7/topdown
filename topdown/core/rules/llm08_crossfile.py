@@ -16,6 +16,9 @@ from topdown.core.rules.suppress import filter_suppressed_with_hits
 
 RULE = "LLM-08"
 CATEGORY = "duplicate-function"
+DUPLICATE_FUNCTION_MESSAGE = (
+    "identical in shape to {path}:{name} (L{line}); call it or move both to one module."
+)
 
 
 class Member(NamedTuple):
@@ -53,8 +56,12 @@ def duplicate_function_outcome(
             continue
         ordered = sorted(members, key=lambda member: (member.path, member.line))
         for member in ordered[1:]:
+            first = ordered[0]
+            message = DUPLICATE_FUNCTION_MESSAGE.format(
+                path=first.path, name=first.name, line=first.line
+            )
             pending.setdefault(id(member.block), (member.block, []))[1].append(
-                _violation(member, ordered[0])
+                Violation(member.path, member.line, RULE, message, category=CATEGORY)
             )
     return _judged(pending, by_path, config)
 
@@ -106,15 +113,6 @@ def hashed_entries(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
         if digest is not None:
             hashed.append((digest, entry))
     return hashed
-
-
-# [L3] The Violation Naming The First Copy
-def _violation(member: Member, first: Member) -> Violation:
-    message = (
-        f"identical in shape to {first.path}:{first.name} (L{first.line}); "
-        "call it or move both to one module."
-    )
-    return Violation(member.path, member.line, RULE, message, category=CATEGORY)
 
 
 # [L3] Report Order: Path, Line

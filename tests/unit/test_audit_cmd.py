@@ -14,7 +14,9 @@ from topdown.core.report.balance import BalanceTally
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import duplicate_cache, skeleton_cache, stop_cache
 from topdown.shell.audit_cmd import run_audit
+from topdown.shell.audit_git import NOT_A_REPO_ERROR, UNKNOWN_COMMIT
 from topdown.shell.audit_moves_run import ENV_NOT_RECORDED
+from topdown.shell.audit_scope import FILE_UNREADABLE
 from topdown.shell.trust import run_trust
 
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
@@ -169,7 +171,7 @@ class EdgeCaseTests(AuditCase):
         self.base()
         code, out, err = self.audit("no-such-commit")
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("unknown commit 'no-such-commit'", err)
+        self.assertIn(UNKNOWN_COMMIT.format(since="no-such-commit"), err)
 
     def test_a_repository_with_no_commits_exits_two(self) -> None:
         code, _out, err = self.audit("HEAD")
@@ -183,7 +185,7 @@ class EdgeCaseTests(AuditCase):
         with redirect_stderr(err):
             code = run_audit("HEAD", elsewhere, False)
         self.assertEqual(code, 2)
-        self.assertIn("not inside a git repository", err.getvalue())
+        self.assertIn(NOT_A_REPO_ERROR, err.getvalue())
 
     def test_json_has_the_documented_shape(self) -> None:
         since = self.base()
@@ -209,6 +211,6 @@ class EdgeCaseTests(AuditCase):
         since = self.base()
         (self.root / "latin.py").write_bytes(b"# \xff\xfe not utf-8\n")
         code, out, _err = self.audit(since)
-        self.assertIn("latin.py: could not read the file", out)
+        self.assertIn("latin.py: " + FILE_UNREADABLE.format(error="UnicodeDecodeError"), out)
         self.assertIn(RESULT_INCOMPLETE_TEMPLATE.format(unread="1 item"), out)
         self.assertEqual(code, 2)

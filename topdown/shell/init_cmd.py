@@ -43,6 +43,7 @@ from topdown.shell.setup_support import detect_harnesses, format_setup_text
 from topdown.shell.trust import write_trust
 from topdown.shell.trust_ref import trust_point_known
 
+SETUP_CANCELLED = "Setup cancelled; no further changes made."
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
 CI_BASELINE_NAME = ".topdown-baseline.json"
 CI_RATCHET_COMMAND = f"CI: topdown check --baseline {CI_BASELINE_NAME} ."
@@ -242,7 +243,7 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
         plan.scan, plan.settings, force=options.force, tier_tags=options.tier_tags
     )
     if settings is None:
-        print("Setup cancelled; no further changes made.")
+        print(SETUP_CANCELLED)
         return 0, False
     plan = replace(plan, settings=settings)
     block, packs = build_repo_managed_block(plan)
@@ -252,7 +253,7 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     print(format_init_text(build_init_manifest(plan.scan, toml_status, settings)))
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
-        print("Setup cancelled; no further changes made.")
+        print(SETUP_CANCELLED)
         return 0, toml_written
     if confirm_agents:
         try:
@@ -270,7 +271,7 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
     confirm_setup = ask_confirm("Configure agent harness hooks and skills now?")
     if not confirm_setup:
         if confirm_setup is None:
-            print("Setup cancelled; no further changes made.")
+            print(SETUP_CANCELLED)
         return 0
     base = SetupOptions(
         target_dir=plan.scan.root_dir,

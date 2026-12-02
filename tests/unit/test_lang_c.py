@@ -7,6 +7,7 @@ import unittest
 from topdown.core.ir.parser_loader import get_language_parser
 from topdown.core.models import Violation
 from topdown.core.rules.canon01_order import ORDER_MESSAGES
+from topdown.core.rules.canon01_prototypes import MISSING_PROTOTYPE_MESSAGE
 
 from ._oracle import check_source, parse
 
@@ -72,8 +73,7 @@ class CGrammarTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(
             found[0].message,
-            "'main' calls 'helper' defined below it with no prototype above "
-            "-> add a prototype in the block after the includes.",
+            MISSING_PROTOTYPE_MESSAGE.format(name="main", callee="helper"),
         )
 
     def test_prototype_below_caller_does_not_help(self) -> None:

@@ -4,6 +4,12 @@ import unittest
 
 from topdown.core.audit.models import Move, NotCovered, RefMove, WaiverSighting
 from topdown.core.audit.moves import (
+    FORBID_LOST,
+    LEVEL_LOOSENED,
+    TIER_TAGS_LOOSENED,
+    UNLOGGED_GAP,
+    UNLOGGED_HEAD,
+    UNLOGGED_MORE,
     UnloggedKind,
     config_moves,
     generated_moves,
@@ -29,6 +35,11 @@ def _config(text: str):
     config, error = load_config_from_toml(text, "")
     assert error is None, error
     return config
+
+
+def _gap_text(count: int, noun: str, why: str, listed: str) -> str:
+    head = UNLOGGED_HEAD.format(count=count, noun=noun, plural="" if count == 1 else "s")
+    return UNLOGGED_GAP.format(head=head, why=why, listed=listed)
 
 
 def _kinds(moves: list[Move]) -> list[str]:
@@ -79,7 +90,10 @@ class ConfigMovesTests(unittest.TestCase):
         moves = config_moves(_config(DEAD_BLOCK), _config(DEAD_WARN), DEAD_BLOCK, DEAD_WARN)
         self.assertEqual(_kinds(moves), ["config_loosened"])
         self.assertEqual(moves[0].subject, "LLM-06/dead-param")
-        self.assertIn("level LLM-06/dead-param: block -> warn", moves[0].detail)
+        self.assertIn(
+            LEVEL_LOOSENED.format(key="LLM-06/dead-param", old="block", new="warn"),
+            moves[0].detail,
+        )
 
     def test_a_rule_level_raised_is_not_a_move(self) -> None:
         moves = config_moves(_config(DEAD_WARN), _config(DEAD_BLOCK), DEAD_WARN, DEAD_BLOCK)
@@ -118,7 +132,7 @@ class ConfigMovesTests(unittest.TestCase):
         after = _config("[thresholds]\nrequire_tier_tags = false\n")
         moves = config_moves(before, after, None, None)
         self.assertEqual(_kinds(moves), ["config_loosened"])
-        self.assertIn("require_tier_tags: true -> false", moves[0].detail)
+        self.assertIn(TIER_TAGS_LOOSENED, moves[0].detail)
 
     def test_tier_tags_turned_on_is_not_a_move(self) -> None:
         before = _config("[thresholds]\nrequire_tier_tags = false\n")
@@ -221,7 +235,7 @@ class ConfigMovesTests(unittest.TestCase):
         edge = '[[boundaries.forbid]]\nfrom = "shared/**"\nto = "features/**"\n'
         gone = config_moves(_config(edge), _config(""), None, None)
         self.assertEqual(_kinds(gone), ["config_loosened"])
-        self.assertIn("forbid lost shared/** -> features/**", gone[0].detail)
+        self.assertIn(FORBID_LOST.format(source="shared/**", target="features/**"), gone[0].detail)
         allowed = _config(edge + 'allow = ["features/a.py"]\n')
         self.assertEqual(
             _kinds(config_moves(_config(edge), allowed, None, None)), ["config_loosened"]
@@ -295,14 +309,16 @@ class UnloggedRefGapTests(unittest.TestCase):
             gap,
             NotCovered(
                 "refs/remotes",
-                "ref moves not checked for 1 remote ref with no reflog (why remotes): origin/a",
+                _gap_text(1, "remote ref", "why remotes", "origin/a"),
             ),
         )
 
     def test_several_refs_share_one_entry(self) -> None:
         gap = unlogged_ref_gap(REMOTE_KIND, ["refs/remotes/origin/a", "refs/remotes/origin/b"])
         self.assertEqual(gap.path, "refs/remotes")
-        self.assertTrue(gap.reason.startswith("ref moves not checked for 2 remote refs "))
+        self.assertTrue(
+            gap.reason.startswith(UNLOGGED_HEAD.format(count=2, noun="remote ref", plural="s"))
+        )
         self.assertTrue(gap.reason.endswith("(why remotes): origin/a, origin/b"))
 
     def test_five_names_are_all_listed_with_no_count(self) -> None:
@@ -317,7 +333,10 @@ class UnloggedRefGapTests(unittest.TestCase):
         refs = [f"refs/remotes/origin/r{number}" for number in range(1, 8)]
         gap = unlogged_ref_gap(REMOTE_KIND, refs)
         self.assertTrue(
-            gap.reason.endswith("origin/r1, origin/r2, origin/r3, origin/r4, origin/r5, and 2 more")
+            gap.reason.endswith(
+                "origin/r1, origin/r2, origin/r3, origin/r4, origin/r5"
+                + UNLOGGED_MORE.format(extra=2)
+            )
         )
 
     def test_no_refs_gives_no_entry(self) -> None:
@@ -329,7 +348,7 @@ class UnloggedRefGapTests(unittest.TestCase):
             gap,
             NotCovered(
                 "refs/topdown/trust",
-                "ref moves not checked for 1 trust ref with no reflog (why trust): abc123",
+                _gap_text(1, "trust ref", "why trust", "abc123"),
             ),
         )
 

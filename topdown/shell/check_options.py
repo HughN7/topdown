@@ -17,6 +17,11 @@ from topdown.core.report.baseline import (
 )
 
 EXIT_OK, EXIT_VIOLATIONS, EXIT_ERROR = 0, 1, 2
+CHANGED_WITH_WRITE_BASELINE = (
+    "--changed cannot be combined with --write-baseline: "
+    "a baseline must record every finding, not only the new ones."
+)
+ACCEPT_NEW_NEEDS_WRITE = "--accept-new requires --write-baseline."
 MODE_CONFLICT = (
     "Choose only one of --outline, --xray, --receipt, --refactor-plan, --write-baseline."
 )
@@ -62,8 +67,7 @@ def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
         ),
         (
             options.write_baseline is not None and options.changed_ref is not None,
-            "--changed cannot be combined with --write-baseline: "
-            "a baseline must record every finding, not only the new ones.",
+            CHANGED_WITH_WRITE_BASELINE,
         ),
         (
             has_baseline and (options.outline or options.xray),
@@ -71,7 +75,7 @@ def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
         ),
         (
             options.accept_new and options.write_baseline is None,
-            "--accept-new requires --write-baseline.",
+            ACCEPT_NEW_NEEDS_WRITE,
         ),
         (options.churn and not options.refactor_plan, "--churn requires --refactor-plan."),
     )

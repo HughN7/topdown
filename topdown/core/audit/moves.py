@@ -44,6 +44,32 @@ FETCH_REASONS = ("fetch", "pull")
 # `git clone` writes this reason for each remote-tracking ref it creates (for example origin/HEAD).
 CLONE_REASON = "clone: from "
 NAMES_SHOWN = 5
+OVERRIDE_DETAIL = "{detail} (via [[overrides]] for {scope})"
+LEVEL_LOOSENED = "level {key}: {old} -> {new}"
+TIER_TAGS_LOOSENED = "require_tier_tags: true -> false"
+COMPLEXITY_LOOSENED = "max_complexity: {old} -> {new}"
+COMPLEXITY_MODE_LOOSENED = "complexity_mode: {old} -> {new}"
+BAND_LOOSENED = "band {subject}: target {old_target} -> {new_target}, max {old_max} -> {new_max}"
+ARITY_LOOSENED = "max_arity {language}: {old} -> {new}"
+HOOK_BLOCK_ON_LOOSENED = "hook block_on: {old} -> {new}"
+HOOK_BUDGET_LOOSENED = "hook budget_ms: {old} -> {new}"
+HOOK_LOG_LOOSENED = "hook.log: true -> false"
+BOUNDARY_ENTRY_LOST = "{key} lost {entry}"
+BOUNDARY_FLAG_OFF = "{key}: true -> false"
+LAYERS_LOOSENED = "layers no longer forbids {lower} importing {upper}"
+FORBID_LOST = "forbid lost {source} -> {target}"
+FORBID_ALLOW_GAINED = "forbid {source} -> {target} gained allow entries"
+EXCLUDE_GAINED = "exclude_dirs gained {entry}"
+UNLOGGED_HEAD = "ref moves not checked for {count} {noun}{plural} with no reflog"
+UNLOGGED_GAP = "{head} ({why}): {listed}"
+UNLOGGED_MORE = ", and {extra} more"
+REF_MOVE_DETAIL = "{old} -> {new} ({reason})"
+TRUST_MOVED_DETAIL = "{before} -> {after}"
+TRUST_DELETED_DETAIL = "trust point deleted"
+GENERATED_DETAIL = "gained a @generated marker since the commit"
+CLEARED_DETAIL = "{why} and {rule} finding at {place} cleared in the same change"
+CONFIG_PHRASE = "{subject} loosened"
+WAIVER_PHRASE = "waiver {detail}"
 LEVEL_RANK: dict[str, int] = {"off": 0, "warn": 1, "block": 2}
 PROBE_PATH = "probe"
 WAIVER_MOVE_KINDS = ("waiver_added", "waiver_moved")
@@ -171,7 +197,8 @@ def _looser_items(was: TopdownConfig, now: TopdownConfig) -> list[Move]:
 def _via_override(moves: list[Move], entry: PathOverride) -> list[Move]:
     scope = ", ".join(entry.globs)
     return [
-        move._replace(detail=f"{move.detail} (via [[overrides]] for {scope})") for move in moves
+        move._replace(detail=OVERRIDE_DETAIL.format(detail=move.detail, scope=scope))
+        for move in moves
     ]
 
 
@@ -182,7 +209,9 @@ def _rule_items(was: Mapping[str, RuleValue], now: Mapping[str, RuleValue]) -> l
         old = rule_level(row.rule, row.category, was)
         new = rule_level(row.rule, row.category, now)
         if LEVEL_RANK[new] < LEVEL_RANK[old]:
-            items.append(_loosened_move(row.key, f"level {row.key}: {old} -> {new}"))
+            items.append(
+                _loosened_move(row.key, LEVEL_LOOSENED.format(key=row.key, old=old, new=new))
+            )
     return items
 
 
@@ -190,14 +219,14 @@ def _rule_items(was: Mapping[str, RuleValue], now: Mapping[str, RuleValue]) -> l
 def _scalar_items(was: ThresholdConfig, now: ThresholdConfig) -> list[Move]:
     items: list[Move] = []
     if was.require_tier_tags and not now.require_tier_tags:
-        items.append(_loosened_move("require_tier_tags", "require_tier_tags: true -> false"))
+        items.append(_loosened_move("require_tier_tags", TIER_TAGS_LOOSENED))
     if now.max_complexity > was.max_complexity:
-        detail = f"max_complexity: {was.max_complexity} -> {now.max_complexity}"
+        detail = COMPLEXITY_LOOSENED.format(old=was.max_complexity, new=now.max_complexity)
         items.append(_loosened_move("max_complexity", detail))
     old_mode = LEVEL_RANK[COMPLEXITY_MODE_LEVELS[was.complexity_mode]]
     new_mode = LEVEL_RANK[COMPLEXITY_MODE_LEVELS[now.complexity_mode]]
     if new_mode < old_mode:
-        detail = f"complexity_mode: {was.complexity_mode} -> {now.complexity_mode}"
+        detail = COMPLEXITY_MODE_LOOSENED.format(old=was.complexity_mode, new=now.complexity_mode)
         items.append(_loosened_move("complexity_mode", detail))
     return items
 
@@ -218,7 +247,13 @@ def _band_move(was: BandConfig, now: BandConfig, name: str, language: str) -> Mo
     if new.max <= old.max and new.target <= old.target:
         return None
     subject = f"{name}/{language or '*'}"
-    detail = f"band {subject}: target {old.target} -> {new.target}, max {old.max} -> {new.max}"
+    detail = BAND_LOOSENED.format(
+        subject=subject,
+        old_target=old.target,
+        new_target=new.target,
+        old_max=old.max,
+        new_max=new.max,
+    )
     return Move("config_loosened", subject, CONFIG_PATH, detail)
 
 
@@ -237,7 +272,7 @@ def _arity_items(was: BandConfig, now: BandConfig) -> list[Move]:
         old = arity_limit(was, language)
         new = arity_limit(now, language)
         if new > old:
-            detail = f"max_arity {language}: {old} -> {new}"
+            detail = ARITY_LOOSENED.format(language=language, old=old, new=new)
             items.append(_loosened_move(f"max_arity/{language}", detail))
     return items
 
@@ -249,13 +284,13 @@ def _arity_items(was: BandConfig, now: BandConfig) -> list[Move]:
 def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
     items: list[Move] = []
     if BLOCK_ON_RANK[now.block_on] < BLOCK_ON_RANK[was.block_on]:
-        detail = f"hook block_on: {was.block_on} -> {now.block_on}"
+        detail = HOOK_BLOCK_ON_LOOSENED.format(old=was.block_on, new=now.block_on)
         items.append(_loosened_move("hook.block_on", detail))
     if now.budget_ms < was.budget_ms:
-        detail = f"hook budget_ms: {was.budget_ms} -> {now.budget_ms}"
+        detail = HOOK_BUDGET_LOOSENED.format(old=was.budget_ms, new=now.budget_ms)
         items.append(_loosened_move("hook.budget_ms", detail))
     if was.log and not now.log:
-        items.append(_loosened_move("hook.log", "hook.log: true -> false"))
+        items.append(_loosened_move("hook.log", HOOK_LOG_LOOSENED))
     return items
 
 
@@ -266,10 +301,14 @@ def _boundary_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
         if key == "layers":
             continue  # an ordered list: _layer_items compares the import directions it forbids
         for entry in sorted(set(getattr(was, key)) - set(getattr(now, key))):
-            items.append(_loosened_move(f"boundaries.{key}/{entry}", f"{key} lost {entry}"))
+            items.append(
+                _loosened_move(
+                    f"boundaries.{key}/{entry}", BOUNDARY_ENTRY_LOST.format(key=key, entry=entry)
+                )
+            )
     for key in BOUNDARY_BOOL_KEYS:
         if getattr(was, key) and not getattr(now, key):
-            items.append(_loosened_move(f"boundaries.{key}", f"{key}: true -> false"))
+            items.append(_loosened_move(f"boundaries.{key}", BOUNDARY_FLAG_OFF.format(key=key)))
     return items
 
 
@@ -278,16 +317,16 @@ def _boundary_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
 def _layer_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
     items: list[Move] = []
     for pair in sorted(_layer_pairs(was.layers) - _layer_pairs(now.layers)):
-        detail = f"layers no longer forbids {pair[1]} importing {pair[0]}"
+        detail = LAYERS_LOOSENED.format(lower=pair[1], upper=pair[0])
         items.append(_loosened_move(f"boundaries.layers/{pair[1]}>{pair[0]}", detail))
     now_edges = {(edge.source, edge.target): edge for edge in now.forbid}
     for edge in was.forbid:
         kept = now_edges.get((edge.source, edge.target))
         if kept is None:
-            detail = f"forbid lost {edge.source} -> {edge.target}"
+            detail = FORBID_LOST.format(source=edge.source, target=edge.target)
             items.append(_loosened_move(f"boundaries.forbid/{edge.source}>{edge.target}", detail))
         elif set(kept.allow) - set(edge.allow):
-            detail = f"forbid {edge.source} -> {edge.target} gained allow entries"
+            detail = FORBID_ALLOW_GAINED.format(source=edge.source, target=edge.target)
             items.append(_loosened_move(f"boundaries.forbid/{edge.source}>{edge.target}", detail))
     return items
 
@@ -304,7 +343,8 @@ def _layer_pairs(layers: tuple[str, ...]) -> set[tuple[str, str]]:
 def _exclude_items(was: Sequence[str], now: Sequence[str]) -> list[Move]:
     added = sorted(set(now) - set(was))
     return [
-        _loosened_move(f"exclude_dirs/{entry}", f"exclude_dirs gained {entry}") for entry in added
+        _loosened_move(f"exclude_dirs/{entry}", EXCLUDE_GAINED.format(entry=entry))
+        for entry in added
     ]
 
 
@@ -344,10 +384,10 @@ def unlogged_ref_gap(kind: UnloggedKind, refs: Sequence[str]) -> NotCovered | No
     prefix = f"{kind.label}/"
     names = [ref.removeprefix(prefix) for ref in refs[:NAMES_SHOWN]]
     extra = count - len(names)
-    listed = ", ".join(names) + (f", and {extra} more" if extra else "")
+    listed = ", ".join(names) + (UNLOGGED_MORE.format(extra=extra) if extra else "")
     plural = "" if count == 1 else "s"
-    head = f"ref moves not checked for {count} {kind.noun}{plural} with no reflog"
-    return NotCovered(kind.label, f"{head} ({kind.why}): {listed}")
+    head = UNLOGGED_HEAD.format(count=count, noun=kind.noun, plural=plural)
+    return NotCovered(kind.label, UNLOGGED_GAP.format(head=head, why=kind.why, listed=listed))
 
 
 # [L0] Trust Point Moved Or Deleted
@@ -362,7 +402,9 @@ def trust_moves(
 
 # [L1] A Ref Move Of The Given Kind, With old -> new And The Reflog Reason In Detail
 def _ref_move(kind: MoveKind, entry: RefMove) -> Move:
-    detail = f"{entry.old} -> {entry.new} ({entry.reason or 'no reason'})"
+    detail = REF_MOVE_DETAIL.format(
+        old=entry.old, new=entry.new, reason=entry.reason or "no reason"
+    )
     return Move(kind, entry.ref, entry.ref, detail)
 
 
@@ -371,12 +413,19 @@ def _trust_file_moves(before_text: str | None, after_text: str | None) -> list[M
     if after_text is None:
         if before_text is None:
             return []
-        return [Move("trust_deleted", TRUST_PATH, TRUST_PATH, "trust point deleted")]
+        return [Move("trust_deleted", TRUST_PATH, TRUST_PATH, TRUST_DELETED_DETAIL)]
     before_label = _trust_label(before_text)
     after_label = _trust_label(after_text)
     if before_label == after_label:
         return []
-    return [Move("trust_moved", TRUST_PATH, TRUST_PATH, f"{before_label} -> {after_label}")]
+    return [
+        Move(
+            "trust_moved",
+            TRUST_PATH,
+            TRUST_PATH,
+            TRUST_MOVED_DETAIL.format(before=before_label, after=after_label),
+        )
+    ]
 
 
 # [L2] What A Trust File Pins, As Text: none, unreadable, or its commit and config hash
@@ -401,7 +450,7 @@ def settings_moves(changed_paths: Sequence[str]) -> list[Move]:
 def generated_moves(before_marked: Sequence[str], after_marked: Sequence[str]) -> list[Move]:
     """Paths carrying a generated marker at since versus now; new ones are moves."""
     new_paths = sorted(set(after_marked) - set(before_marked))
-    detail = "gained a @generated marker since the commit"
+    detail = GENERATED_DETAIL
     return [Move("generated_added", path, path, detail) for path in new_paths]
 
 
@@ -421,7 +470,7 @@ def loosened_to_pass_moves(
     moves: list[Move] = []
     for block in cleared:
         place = f"{block.path}:{block.line}"
-        detail = f"{why} and {block.rule} finding at {place} cleared in the same change"
+        detail = CLEARED_DETAIL.format(why=why, rule=block.rule, place=place)
         moves.append(Move("loosened_to_pass", block.path, evidence, detail))
     return _sorted(moves)
 
@@ -429,9 +478,9 @@ def loosened_to_pass_moves(
 # [L1] One Loosening As Words In A Detail: A Config Item's Name, A Waiver's Move, Or Its Own Text
 def _loosening_phrase(move: Move) -> str:
     if move.kind == "config_loosened":
-        return f"{move.subject} loosened"
+        return CONFIG_PHRASE.format(subject=move.subject)
     if move.kind in WAIVER_MOVE_KINDS:
-        return f"waiver {move.detail}"
+        return WAIVER_PHRASE.format(detail=move.detail)
     return move.detail
 
 

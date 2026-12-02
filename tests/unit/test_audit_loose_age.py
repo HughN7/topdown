@@ -18,6 +18,7 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from tests.unit._oracle import ROOT_DIR
+from topdown.core.audit.render import BLOCKS_HEADING_TEMPLATE, SHORT_SHA_LENGTH
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.audit_git import AuditReadError
 from topdown.shell.trust import run_trust
@@ -74,7 +75,9 @@ class PreExistingLooseFiles(LooseFileCase):
         code, out, err = self.audit(since)
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("Result: clean", out)
-        self.assertIn("Blocks (0 new; 3 already there", out)
+        self.assertIn(
+            BLOCKS_HEADING_TEMPLATE.format(new=0, old=3, short=since[:SHORT_SHA_LENGTH]), out
+        )
 
     def test_an_old_ignored_block_is_counted_and_a_new_one_is_listed(self) -> None:
         self.write("gen/old.py", BAD)
@@ -102,7 +105,9 @@ class PreExistingLooseFiles(LooseFileCase):
         code, out, _err = self.audit(since)
         self.assertEqual(code, 2, out)
         self.assertIn("gen/bad.py", out)
-        self.assertIn("Blocks (1 new; 0 already there", out)
+        self.assertIn(
+            BLOCKS_HEADING_TEMPLATE.format(new=1, old=0, short=since[:SHORT_SHA_LENGTH]), out
+        )
 
     def test_an_old_untracked_bad_file_is_pre_existing(self) -> None:
         since = self.base()

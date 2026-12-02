@@ -18,6 +18,7 @@ from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.report import tier_bounds
+from topdown.core.report.receipt import RECEIPT_HEADING
 from topdown.core.rules import canon01_tiers
 from topdown.core.rules.registry import BLOCK_RULES, FILE_RULES, evaluate_parsed_file
 from topdown.core.rules.rule_types import PlainBlockRule
@@ -206,7 +207,7 @@ class CliModeTests(unittest.TestCase):
         with _temp_project(self.FILES) as root:
             code, out, _ = _run("--receipt", str(root))
             self.assertEqual(code, 0)
-            self.assertIn("## Topdown Verification Receipt", out)
+            self.assertIn(RECEIPT_HEADING, out)
             self.assertIn("Complexity Hotspots", out)
         with _temp_project(
             {

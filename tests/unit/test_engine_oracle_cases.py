@@ -15,6 +15,9 @@ HAS_TREE_SITTER = (
 )
 
 
+from topdown.core.rules.canon01_tiers import TIER_TAGS_OFF_HINT  # noqa: E402
+from topdown.core.rules.llm08_dedup import DUPLICATE_LEAF_MESSAGE  # noqa: E402
+
 from ._oracle import (  # noqa: E402
     BoundaryConfig,
     analyze_source,
@@ -271,15 +274,25 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("bool", bad_err)
 
     def test_coverage_summary_text_helper(self) -> None:
-        from topdown.core.report.coverage import CoverageStats, format_coverage_summary
+        from topdown.core.report.coverage import (
+            COVERAGE_DETAILS,
+            EXTENSIONS_NOTE,
+            FINDINGS_VIOLATIONS,
+            PARTIAL_SCOPES_NOTE,
+            CoverageStats,
+            format_coverage_summary,
+        )
         from topdown.core.specs import SVELTE_PARTIAL_SCOPE
 
+        details = COVERAGE_DETAILS.format(
+            checked=1,
+            partial=PARTIAL_SCOPES_NOTE.format(count=1, scopes=SVELTE_PARTIAL_SCOPE),
+            excluded=2,
+            unsupported=1,
+            ext=EXTENSIONS_NOTE.format(extensions=".md"),
+        )
         self.assertIn(
-            "1 "
-            "checked "
-            "(1 "
-            "partial: "
-            f"{SVELTE_PARTIAL_SCOPE}), 2 excluded, 1 unsupported (.md), 3 violations",
+            f"{details}, {FINDINGS_VIOLATIONS.format(count=3)}",
             format_coverage_summary(
                 CoverageStats(
                     files_checked=1,
@@ -431,6 +444,8 @@ class TestUniversalEngine(unittest.TestCase):
     def test_surface_classifier_helpers(self) -> None:
         from topdown.core.config import TopdownConfig
         from topdown.core.report.surface import (
+            SURFACE_EMPTY,
+            SURFACE_PURE,
             FileSurface,
             classify_verification_surface,
             collect_file_surface,
@@ -441,7 +456,7 @@ class TestUniversalEngine(unittest.TestCase):
 
         self.assertEqual(
             classify_verification_surface(()),
-            ("Advisory", "0 source files matched; no executable surface changes analyzed"),
+            ("Advisory", SURFACE_EMPTY),
         )
         pure_l1_l2_py = (
             "# [L1] Pure workflow\n"
@@ -466,12 +481,7 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(pure_surface, FileSurface("domain/rules.py", False, False, False, False))
         self.assertEqual(
             classify_verification_surface((pure_surface,)),
-            (
-                "Advisory",
-                "Pure "
-                "L1-L3 "
-                "unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)",
-            ),
+            ("Advisory", SURFACE_PURE),
         )
         self.assertTrue(surface_of(explicit_l0_py, "cli.py").has_l0_tag_or_entry)
         self.assertTrue(surface_of(four_tier_untagged_py, "chain.py").has_l0_tag_or_entry)
@@ -479,19 +489,20 @@ class TestUniversalEngine(unittest.TestCase):
     def test_receipt_stats_default_surface_row(self) -> None:
         from topdown.core.report.coverage import CoverageStats
         from topdown.core.report.receipt import ReceiptStats, format_verification_receipt
+        from topdown.core.report.surface import SURFACE_EMPTY
 
         default_receipt = format_verification_receipt(
             ReceiptStats(0, 0, False, 0, CoverageStats(0, 0, (), 0, 0, ())), []
         )
         self.assertIn(
-            "| **Verification Surface** | Advisory | 0 source files matched; "
-            "no executable surface changes analyzed |",
+            f"| **Verification Surface** | Advisory | {SURFACE_EMPTY} |",
             default_receipt,
         )
 
     def test_ui_and_io_surface_helpers(self) -> None:
         from topdown.core.config import TopdownConfig
         from topdown.core.report.surface import (
+            SURFACE_REQUIRED,
             UI_SURFACE_EXTENSIONS,
             FileSurface,
             classify_verification_surface,
@@ -513,12 +524,7 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual(tsx_surface, FileSurface("Badge.tsx", False, False, True, False))
         self.assertEqual(
             classify_verification_surface((tsx_surface,)),
-            (
-                "Advisory",
-                "Executable "
-                "L0/UI/boundary "
-                "run required (touched: 1 UI); compile-only or mocked I/O is INCONCLUSIVE",
-            ),
+            ("Advisory", SURFACE_REQUIRED.format(parts="1 UI")),
         )
 
     def test_load_boundary_config_extra_io_imports_toml(self) -> None:
@@ -584,7 +590,7 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertIn("# [L1]", py_viols[1].message)
         self.assertIn("# [L2]", py_viols[2].message)
         self.assertIn("[L2]..[L3]", py_viols[2].message)
-        self.assertIn("require_tier_tags = false in topdown.toml", py_viols[0].message)
+        self.assertIn(TIER_TAGS_OFF_HINT, py_viols[0].message)
         ts_missing = (
             "export function runJob(amount: number): number {\n"
             "  return addFee(amount + 1);\n"
@@ -598,9 +604,7 @@ class TestUniversalEngine(unittest.TestCase):
             [(viol.line, viol.rule) for viol in ts_viols], [(1, "CANON-01"), (4, "CANON-01")]
         )
         self.assertTrue(all("// [L" in viol.message for viol in ts_viols))
-        self.assertTrue(
-            all("require_tier_tags = false in topdown.toml" in viol.message for viol in ts_viols)
-        )
+        self.assertTrue(all(TIER_TAGS_OFF_HINT in viol.message for viol in ts_viols))
         partial_adapter = (
             "# [L0] Entrypoint\n"
             "def orchestrate(amount_cents: int) -> int:\n"
@@ -708,8 +712,9 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual([v.line for v in py_viols], [11])
         self.assertEqual(
             py_viols[0].message,
-            "Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); "
-            "reuse the existing helper instead of adding a duplicate.",
+            DUPLICATE_LEAF_MESSAGE.format(
+                name="normalize_beta", first_name="normalize_alpha", first_line=1
+            ),
         )
         ts_dups = (
             "export function normalizeAlpha(rawText: string, rows: string[]): string[] {\n"
@@ -733,8 +738,9 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual([v.line for v in ts_viols], [10])
         self.assertEqual(
             ts_viols[0].message,
-            "Function 'normalizeBeta' duplicates leaf helper 'normalizeAlpha' (line 1); "
-            "reuse the existing helper instead of adding a duplicate.",
+            DUPLICATE_LEAF_MESSAGE.format(
+                name="normalizeBeta", first_name="normalizeAlpha", first_line=1
+            ),
         )
         js_single_param_arrow_dups = (
             "const singleAlpha = rawText => {\n"

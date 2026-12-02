@@ -12,6 +12,11 @@ from topdown.core.ir.nodes import node_text
 from topdown.core.models import CallGraph, FnKey, FunctionEntry, ParsedBlock, Violation
 from topdown.core.ts_node import TreeSitterNode
 
+MISSING_PROTOTYPE_MESSAGE = (
+    "'{name}' calls '{callee}' defined below it with no prototype above "
+    "-> add a prototype in the block after the includes."
+)
+
 
 # [L0] Prototype-Aware Order Findings For One Caller: Callees Defined Below It Without A Prototype
 def missing_prototype_violations(
@@ -27,7 +32,8 @@ def missing_prototype_violations(
             continue
         declared = prototyped.get(callee[0], ())
         if not any(line < entry.start_line for line in declared):
-            found.append(_missing_prototype(block.file_path, entry, callee[0]))
+            message = MISSING_PROTOTYPE_MESSAGE.format(name=entry.name, callee=callee[0])
+            found.append(Violation(block.file_path, entry.start_line, "CANON-01", message, "order"))
     return found
 
 
@@ -54,12 +60,3 @@ def _file_scope_declarations(root: TreeSitterNode) -> list[TreeSitterNode]:
         elif node.type.startswith("preproc_"):
             stack.extend(node.named_children)
     return found
-
-
-# [L3] Message For A Callee Defined Below Its Caller With No Prototype Above The Caller
-def _missing_prototype(path: str, entry: FunctionEntry, callee: str) -> Violation:
-    message = (
-        f"'{entry.name}' calls '{callee}' defined below it with no prototype above "
-        "-> add a prototype in the block after the includes."
-    )
-    return Violation(path, entry.start_line, "CANON-01", message, "order")

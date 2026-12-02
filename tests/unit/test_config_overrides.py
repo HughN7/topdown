@@ -18,7 +18,7 @@ from pathlib import Path
 
 from tests.unit._oracle import run_cli
 from topdown.core.bands import Band, band_for
-from topdown.core.config import TopdownConfig, load_config_from_toml
+from topdown.core.config import OVERRIDE_PATHS_MESSAGE, TopdownConfig, load_config_from_toml
 from topdown.core.config_overrides import config_for_path, matching_overrides
 from topdown.core.rule_levels import rule_level
 from topdown.shell.hook import evaluate_hook_target
@@ -116,9 +116,7 @@ class OverrideThresholdTests(unittest.TestCase):
             '[[overrides]]\nrules = { "LLM-03/vague-name" = "block" }\n', ROOT_POSIX
         )
         self.assertIsNotNone(error)
-        self.assertIn(
-            '[[overrides]] entry 1 needs a non-empty "paths" list of strings.', error or ""
-        )
+        self.assertIn(OVERRIDE_PATHS_MESSAGE.format(label="[[overrides]] entry 1"), error or "")
 
     def test_override_rejects_unknown_rule_and_threshold(self) -> None:
         _rules_config, rule_error = load_config_from_toml(

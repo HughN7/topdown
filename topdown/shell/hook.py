@@ -23,6 +23,11 @@ LOCK_ENABLED_VALUES = frozenset({"1", "true", "yes"})
 CURSOR_RULE_PARTS = (".cursor", "rules", "topdown.mdc")
 CONFIG_FILENAME = "topdown.toml"
 APPROVED_ORIGINS = frozenset({"base", "trust"})
+LOCK_REFUSAL = (
+    "Topdown config lock (TOPDOWN_LOCK_CONFIGS=1): Refusing edit to '{target}'. "
+    "Refactor source code instead of weakening rules/config; "
+    "ask a human to approve rule changes."
+)
 PAYLOAD_PATH_KEYS = ("Path", "TargetFile", "AbsolutePath", "file_path", "path")
 
 
@@ -85,12 +90,7 @@ def refuses_locked_edit(target: Path, config_path: Path | None) -> bool:
     root = config_path.parent if config_path is not None else Path.cwd()
     if not (is_lock_enabled() and is_locked_config_path(target, root)):
         return False
-    print(
-        f"Topdown config lock (TOPDOWN_LOCK_CONFIGS=1): Refusing edit to '{target}'. "
-        "Refactor source code instead of weakening rules/config; "
-        "ask a human to approve rule changes.",
-        file=sys.stderr,
-    )
+    print(LOCK_REFUSAL.format(target=target), file=sys.stderr)
     return True
 
 
