@@ -158,9 +158,10 @@ def _relax_callees(best: dict[FnKey, int], current: FnKey, callees: set[FnKey]) 
 # [L3] Longest Simple Paths From One Start Through A Cyclic Graph (Pruned Walk Under A Step Budget)
 def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> tuple[dict[FnPair, int], bool]:
     dist: dict[FnPair, int] = {}
+    # Sorted: set order follows PYTHONHASHSEED, and the prune makes the result order-dependent.
     stack = [
         PathFrame(src, dst, 1, frozenset({src, dst}))
-        for dst in call_graph.get(src, set())
+        for dst in sorted(call_graph.get(src, set()))
         if dst != src
     ]
     steps = 0
@@ -172,7 +173,7 @@ def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> tuple[dict[FnPair, 
         dist[(src, current)] = max(length, dist.get((src, current), 0))
         stack.extend(
             PathFrame(src, nxt, length + 1, visited | {nxt})
-            for nxt in call_graph.get(current, set())
+            for nxt in sorted(call_graph.get(current, set()))
             if nxt not in visited and length + 1 > dist.get((src, nxt), 0)
         )
     return dist, True
