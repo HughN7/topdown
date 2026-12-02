@@ -14,6 +14,7 @@ from pathlib import Path
 from topdown.core.audit.moves import SETTINGS_TAILS
 from topdown.shell.harness_hooks import merge_antigravity_hooks
 from topdown.shell.pre_tool_guard import SETTINGS_REASON, _reason_for
+from topdown.shell.setup_cmd import SetupOptions, execute_setup
 
 REPO = Path(__file__).resolve().parents[2]
 GOOD = "def add_totals(first: int, second: int) -> int:\n    return first + second\n"
@@ -236,6 +237,54 @@ class AntigravitySetupTests(unittest.TestCase):
         for path in ("/work/.agents/hooks.json", "/home/me/.gemini/config/hooks.json"):
             self.assertEqual(_reason_for({"tool_input": {"file_path": path}}), SETTINGS_REASON)
         self.assertIn("/.agents/hooks.json", SETTINGS_TAILS)
+
+
+class AntigravityAuditRuleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name) / "repo"
+        self.home = Path(folder.name) / "home"
+        self.repo.mkdir()
+        self.home.mkdir()
+        self.local = self.repo / ".agents/rules/topdown-audit.md"
+
+    def setup_agent(self, **overrides: object) -> None:
+        options = {"scope": "local", "agents": ("antigravity",), "yes": True, **overrides}
+        _, error = execute_setup(
+            SetupOptions(target_dir=self.repo, home_dir=self.home, **options)  # type: ignore[arg-type]
+        )
+        self.assertIsNone(error)
+
+    def test_the_audit_is_a_manual_rule_the_model_never_loads(self) -> None:
+        self.setup_agent()
+        text = self.local.read_text("utf-8")
+        front, body = text.removeprefix("---\n").split("\n---\n", 1)
+        self.assertIn("trigger: manual", front.splitlines())
+        self.assertNotIn("disable-model-invocation", front)
+        self.assertIn("topdown audit --since <commit> --json", body)
+        self.assertNotIn("$ARGUMENTS", body)
+        self.assertNotIn("/topdown-audit", text)
+        self.assertLess(len(text.encode()), 24_000)
+
+    def test_it_is_never_installed_as_a_skill_the_model_can_see(self) -> None:
+        self.setup_agent()
+        self.assertFalse((self.repo / ".agents/skills/topdown-audit").exists())
+
+    def test_global_scope_uses_the_global_rules_folder(self) -> None:
+        self.setup_agent(scope="global")
+        self.assertTrue((self.home / ".gemini/config/rules/topdown-audit.md").is_file())
+        self.assertFalse(self.local.exists())
+
+    def test_no_skills_skips_it_and_uninstall_removes_only_it(self) -> None:
+        self.setup_agent(install_skills=False)
+        self.assertFalse(self.local.exists())
+        self.setup_agent()
+        mine = self.local.with_name("mine.md")
+        mine.write_text("mine", "utf-8")
+        self.setup_agent(uninstall=True)
+        self.assertFalse(self.local.exists())
+        self.assertTrue(mine.is_file())
 
 
 if __name__ == "__main__":

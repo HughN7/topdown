@@ -948,7 +948,7 @@ class TestSetupCmd(unittest.TestCase):
                     "generic", repo_dir / "noop.json", uninstall=False, dry_run=True
                 )
 
-    def test_topdown_audit_skill_installs_for_claude_only_and_uninstalls(self) -> None:
+    def test_topdown_audit_skill_installs_only_where_it_can_be_hidden_and_uninstalls(self) -> None:
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             repo_dir = Path(repo_tmp)
             home_dir = Path(home_tmp)
@@ -984,7 +984,9 @@ class TestSetupCmd(unittest.TestCase):
                     for entry in manifest["actions"]
                     if entry["kind"] == "skill" and entry["path"].endswith("topdown-audit")
                 ]
-                self.assertEqual([entry["agent"] for entry in audit_rows], ["claude"], msg=scope)
+                self.assertEqual(
+                    [entry["agent"] for entry in audit_rows], ["claude", "opencode"], msg=scope
+                )
 
             self.assertIn("disable-model-invocation: true", claude_local.read_text("utf-8"))
             self.assertTrue(claude_global.is_file())

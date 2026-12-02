@@ -24,9 +24,7 @@ GLOBAL_HOOKS_NOTE = (
     "Global hooks stay silent in repositories without topdown.toml; "
     "you can re-run topdown setup anytime to add global or local targets."
 )
-SKILLS_PROMPT = (
-    f"Install Topdown skills ({', '.join(SKILL_NAMES)}; topdown-audit for Claude Code only)?"
-)
+SKILLS_PROMPT = f"Install Topdown skills ({', '.join(SKILL_NAMES)}; topdown-audit is human-only)?"
 
 
 # [L2] Interactive Prompts For Harness, Scope, Hooks, Skills, And The Tier-Tag Requirement

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+### New
+- The human-only audit is now installed for OpenCode 2 (`/topdown-audit`, hidden from the model) and for the Antigravity app and IDE (`@topdown-audit`, a manual rule that loads only when a person mentions it; the Antigravity CLI has no rule mentions). Run `topdown setup` again to get it.
+
 ## 0.10.1
 
 ### New

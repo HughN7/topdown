@@ -191,8 +191,8 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         f"Add {', '.join(packs)} to AGENTS.md (or CLAUDE.md / .cursor/rules), "
         "or let `topdown init --write-agents` manage the block.",
         "Run `topdown setup` to wire the PostToolUse hook (`topdown hook`) and the bundled "
-        "skills (topdown, topdown-review, topdown-refactor; topdown-audit for Claude Code "
-        "only) into your agent harness.",
+        "skills (topdown, topdown-review, topdown-refactor; topdown-audit is human-only) "
+        "into your agent harness.",
         "A human changes rule levels with `topdown config set <key> <value>`; "
         "`topdown config show` lists them. Hooks apply a change after `topdown trust` or a push "
         "(all rules are ON by default).",

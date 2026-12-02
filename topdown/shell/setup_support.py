@@ -12,7 +12,12 @@ from topdown.shell.harness_configs import (
     JsonMap,
     topdown_path_warning,
 )
-from topdown.shell.managed_docs import locate_managed_block_span
+from topdown.shell.managed_docs import (
+    build_antigravity_audit_rule,
+    build_cursor_rule_mdc,
+    locate_managed_block_span,
+)
+from topdown.shell.opencode_plugin import build_opencode_plugin
 
 GENERIC_HOOK_NOTE = (
     "Generic AGENTS.md has no standard hook config; wire 'topdown hook' into your "
@@ -93,6 +98,21 @@ def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
         if any(marker.exists() for marker in paths):
             found.append(agent)
     return tuple(found)
+
+
+# [L3] Files Whose Whole Text Topdown Owns For One Target: (Kind, Path, Content)
+def owned_texts(
+    options: SetupOptions, target: HarnessTargets, packs: tuple[str, ...]
+) -> list[tuple[str, Path, str]]:
+    texts: list[tuple[str, Path, str]] = []
+    if options.install_hooks and target.plugin_path is not None:
+        plugin = build_opencode_plugin(digest=options.install_digest)
+        texts.append(("plugin", target.plugin_path, plugin))
+    if options.install_skills and target.audit_rule_path is not None:
+        texts.append(("rule", target.audit_rule_path, build_antigravity_audit_rule()))
+    if target.cursor_rule_path is not None:
+        texts.append(("rule", target.cursor_rule_path, build_cursor_rule_mdc(packs)))
+    return texts
 
 
 # [L3] One Setup Action Row For A Harness Target

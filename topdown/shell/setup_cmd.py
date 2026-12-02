@@ -19,10 +19,8 @@ from topdown.shell.harness_configs import (
 )
 from topdown.shell.init_toml import apply_tier_tags_file, tier_tags_toml_error
 from topdown.shell.managed_docs import (
-    build_cursor_rule_mdc,
     remove_managed_agents_block,
 )
-from topdown.shell.opencode_plugin import build_opencode_plugin
 from topdown.shell.prompts import is_interactive_tty
 from topdown.shell.setup_prompts import prompt_interactive_setup, prompt_interactive_uninstall
 from topdown.shell.setup_support import (
@@ -33,6 +31,7 @@ from topdown.shell.setup_support import (
     format_setup_text,
     managed_marker_error,
     non_interactive_guard,
+    owned_texts,
     resolve_home_dir,
     topdown_row,
     validate_setup_options,
@@ -170,20 +169,12 @@ def apply_harness_targets(
                 digest=options.install_digest,
             )
             actions.append(action_row(target, "hooks", hooks_path, status=status))
-        plugin_path = target.plugin_path
-        if options.install_hooks and plugin_path is not None:
-            content = build_opencode_plugin(digest=options.install_digest)
-            status = sync_text_file(plugin_path, content, uninstall=uninstall, dry_run=dry_run)
-            actions.append(action_row(target, "plugin", plugin_path, status=status))
         if options.install_skills and target.skills_dir not in seen:
             seen.add(target.skills_dir)
             actions.extend(sync_skill_directory(target, uninstall=uninstall, dry_run=dry_run))
-        rule_path = target.cursor_rule_path
-        if rule_path is not None and rule_path not in seen:
-            seen.add(rule_path)
-            content = build_cursor_rule_mdc(recommended_packs)
-            status = sync_text_file(rule_path, content, uninstall=uninstall, dry_run=dry_run)
-            actions.append(action_row(target, "rule", rule_path, status=status))
+        for kind, path, content in owned_texts(options, target, recommended_packs):
+            status = sync_text_file(path, content, uninstall=uninstall, dry_run=dry_run)
+            actions.append(action_row(target, kind, path, status=status))
     return actions, build_setup_notes(options, targets)
 
 

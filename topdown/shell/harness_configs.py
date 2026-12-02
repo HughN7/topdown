@@ -14,6 +14,8 @@ from topdown.shell.opencode_plugin import PLUGIN_RELPATH
 
 SUPPORTED_AGENTS: tuple[str, ...] = ("antigravity", "claude", "cursor", "generic", "opencode")
 
+AUDIT_RULE_RELPATH = "rules/topdown-audit.md"
+
 
 @dataclass(frozen=True)
 class HarnessTargets:
@@ -25,6 +27,7 @@ class HarnessTargets:
     skills_dir: Path
     cursor_rule_path: Path | None = None
     plugin_path: Path | None = None
+    audit_rule_path: Path | None = None
 
 
 # [L0]
@@ -90,12 +93,14 @@ def resolve_harness_targets(
                 scope=scope,
                 hooks_path=base_dir / ".agents" / "hooks.json",
                 skills_dir=base_dir / ".agents" / "skills",
+                audit_rule_path=base_dir / ".agents" / AUDIT_RULE_RELPATH,
             )
         return HarnessTargets(
             agent=agent,
             scope=scope,
             hooks_path=home_dir / ".gemini" / "config" / "hooks.json",
             skills_dir=home_dir / ".gemini" / "config" / "skills",
+            audit_rule_path=home_dir / ".gemini" / "config" / AUDIT_RULE_RELPATH,
         )
     if agent == "claude":
         return HarnessTargets(

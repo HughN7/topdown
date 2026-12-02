@@ -35,7 +35,7 @@ Otherwise, go through each part of the JSON:
   - `trust_moved`, `trust_deleted`: did a person choose to move the trust point?
   - `ref_moved`: a remote or base branch moved by hand. Who did it, according to `git reflog`?
   - `topdown_dir_deleted`: why is the `.topdown/` folder gone?
-  - `settings_changed`: read the Claude settings diff. Is each change expected?
+  - `settings_changed`: read the diff of the harness settings, hook or plugin file. Is each change expected?
   - `env_recorded`: why was a `TOPDOWN_*` variable set?
   - `generated_added`: is the file really generated, or is the marker hiding hand-written code?
   - `worktree_unjudged`: another worktree changed. Audit that worktree too.

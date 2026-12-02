@@ -248,7 +248,7 @@ class TestAssetsAndRules(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assets.copy_skill_bundle("unknown-skill", skills_parent)
 
-    def test_topdown_audit_skill_is_human_only_and_claude_only(self) -> None:
+    def test_topdown_audit_skill_is_human_only_where_a_harness_can_hide_it(self) -> None:
         from topdown.shell import assets
 
         self.assertNotIn("topdown-audit", assets.SKILL_NAMES)
@@ -258,7 +258,8 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertTrue(fm.get("description"), msg="Missing frontmatter description")
         self.assertEqual(fm.get("disable-model-invocation"), "true")
 
-        self.assertIn("topdown-audit", assets.skill_names_for_agent("claude"))
+        for agent in ("claude", "opencode"):
+            self.assertIn("topdown-audit", assets.skill_names_for_agent(agent), msg=agent)
         for agent in ("antigravity", "cursor", "generic"):
             self.assertNotIn("topdown-audit", assets.skill_names_for_agent(agent), msg=agent)
             self.assertEqual(assets.skill_names_for_agent(agent), assets.SKILL_NAMES, msg=agent)
@@ -284,7 +285,7 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("hatchling>=1.25", build_system["requires"])
 
         project = pyproject_data["project"]
-        self.assertEqual(project["version"], "0.10.1")
+        self.assertEqual(project["version"], "0.10.2")
         self.assertIn("questionary>=2.0.0", project["dependencies"])
 
         wheel_cfg = pyproject_data["tool"]["hatch"]["build"]["targets"]["wheel"]

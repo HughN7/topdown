@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from topdown.shell.assets import read_asset_text
+
+AUDIT_RULE_HEAD = (
+    "---\ntrigger: manual\n"
+    "description: Human-only audit of agent work. A person starts it with @topdown-audit.\n---\n"
+)
 START_MARKER = "<!-- TOPDOWN_START -->"
 END_MARKER = "<!-- TOPDOWN_END -->"
 PRE_CODE_GATE = (
@@ -133,6 +139,21 @@ def build_agents_managed_block(
     lines.append(HUMAN_AUDIT_LINE)
     lines.append(END_MARKER)
     return "\n".join(lines)
+
+
+# [L1]
+def build_antigravity_audit_rule() -> str:
+    """The audit skill as an Antigravity manual rule: loaded only when a person @-mentions it.
+
+    Antigravity documents no way to hide a skill from the model, so it is never a skill there.
+    """
+    _, _, body = (
+        read_asset_text("skills/topdown-audit/SKILL.md").removeprefix("---\n").partition("\n---\n")
+    )
+    body = body.replace(
+        " Use the commit they give you, `$ARGUMENTS`.", " Use the commit they give you."
+    )
+    return AUDIT_RULE_HEAD + body.replace("/topdown-audit", "@topdown-audit")
 
 
 # [L2]

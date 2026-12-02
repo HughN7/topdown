@@ -16,7 +16,7 @@ DIGEST_MAX_LINES = 12
 SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review", "topdown-refactor")
 # Skills only a person can start (`disable-model-invocation: true`), mapped to the harnesses
 # that can hide a skill from the model. Every other harness installs nothing for them.
-HUMAN_ONLY_SKILL_AGENTS: dict[str, tuple[str, ...]] = {"topdown-audit": ("claude",)}
+HUMAN_ONLY_SKILL_AGENTS: dict[str, tuple[str, ...]] = {"topdown-audit": ("claude", "opencode")}
 
 
 # [L0]

@@ -35,14 +35,14 @@ def _unreleased_section() -> str:
 
 
 class TestReadmeAuditEntries(unittest.TestCase):
-    def test_skills_row_names_audit_as_human_only_for_claude_code(self) -> None:
+    def test_skills_row_names_audit_as_human_only(self) -> None:
         rows = _readme_lines_starting("| **Skills**")
         self.assertEqual(len(rows), 1)
         self.assertIn("skills/topdown-audit/SKILL.md", rows[0])
         self.assertIn("`/topdown-audit`", rows[0])
         self.assertIn("human-only", rows[0])
-        self.assertIn("Claude Code only", rows[0])
-        self.assertIn("not installed for other harnesses", rows[0])
+        for harness in ("Claude Code", "OpenCode 2", "Antigravity"):
+            self.assertIn(harness, rows[0])
 
     def test_cli_list_names_audit_with_plain_words(self) -> None:
         lines = _readme_lines_starting(AUDIT_COMMAND_LINE_PREFIX)
@@ -55,7 +55,7 @@ class TestReadmeAuditEntries(unittest.TestCase):
         section = text[text.index("## Legacy Codebase Audit") : text.index("## Contributing")]
         self.assertIn("skills/topdown-audit/SKILL.md", section)
         self.assertIn("human-only", section)
-        self.assertIn("Claude Code only", section)
+        self.assertIn("only where the harness can keep it from the model", section)
 
 
 class TestChangelogUnreleased(unittest.TestCase):
@@ -73,10 +73,10 @@ class TestChangelogUnreleased(unittest.TestCase):
 
 
 class TestPromptAndSetupText(unittest.TestCase):
-    def test_skills_prompt_names_audit_for_claude_code_only(self) -> None:
-        self.assertIn("topdown-audit for Claude Code only", SKILLS_PROMPT)
+    def test_skills_prompt_names_audit(self) -> None:
+        self.assertIn("topdown-audit is human-only", SKILLS_PROMPT)
 
-    def test_next_steps_name_audit_for_claude_code_only(self) -> None:
+    def test_next_steps_name_audit(self) -> None:
         scan = RepoScan(
             root_dir=Path("."),
             languages=("python",),
@@ -86,7 +86,7 @@ class TestPromptAndSetupText(unittest.TestCase):
             suggested_excludes=(),
         )
         steps = " ".join(build_next_steps(scan, ("core/base.md",), True))
-        self.assertIn("topdown-audit for Claude Code only", steps)
+        self.assertIn("topdown-audit is human-only", steps)
 
 
 class TestManagedBlockAuditLine(unittest.TestCase):
