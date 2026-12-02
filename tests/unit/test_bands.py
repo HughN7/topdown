@@ -9,17 +9,13 @@ from topdown.core.bands import (
     BAND_NOT_TABLE,
     BAND_TARGET_OVER_MAX,
     LEGACY_IGNORED_NOTICE,
+    MODULE_FUNCTIONS_NOTICE,
     Band,
     arity_limit,
     band_for,
     parse_bands,
 )
 from topdown.core.config import load_config_from_toml
-
-MODULE_FUNCTIONS_NOTICE = (
-    "max_module_functions is no longer used (the 15-function module limit was removed); "
-    "delete it from topdown.toml."
-)
 
 
 class BandConfigTests(unittest.TestCase):

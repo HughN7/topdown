@@ -152,7 +152,7 @@ class StopOutputContractTests(_RepoCase):
         self.write("c.py", ORDER_BAD)
         result = self._stop()
         self.assertEqual((result.returncode, result.stdout), (2, ""))
-        self.assertIn("Topdown end-of-turn check:", result.stderr)
+        self.assertIn(stop_check.HEADER, result.stderr)
 
     def test_trade_line_survives_three_warn_lines(self) -> None:
         self.write("a.py", FINE)

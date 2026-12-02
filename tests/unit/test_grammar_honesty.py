@@ -427,9 +427,10 @@ class PrefetchHintTests(unittest.TestCase):
 class TestCoverageScopeNames(unittest.TestCase):
     """A missing grammar and a syntax error are two partial scopes in the coverage line."""
 
-    MISSING_NOTE = (
-        "Tree-sitter grammar 'zig' is unavailable (tree-sitter-language-pack is not installed); "
-        "run `topdown doctor` for grammar installation guidance."
+    MISSING_NOTE = parser_loader.UNAVAILABLE_MESSAGE.format(
+        lang="zig",
+        reason="tree-sitter-language-pack is not installed",
+        hint=parser_loader.DOCTOR_HINT,
     )
 
     def setUp(self) -> None:

@@ -7,11 +7,7 @@ import unittest
 
 from tests.unit._oracle import check_source
 from topdown.core.rule_table import ROWS_BY_KEY, default_level
-
-MESSAGE = (
-    "Parameter '{name}' of '{fn}' is never read -> delete it "
-    "(or prefix with _ when a signature forces it)."
-)
+from topdown.core.rules.llm06_params import MESSAGE
 
 
 # [L0] (Line, Message) Of Every LLM-06/dead-param Finding In One Source

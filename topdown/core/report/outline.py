@@ -22,6 +22,7 @@ class MemberView(NamedTuple):
 
 
 NO_MEMBER_VIEW = MemberView((), (), ())
+NO_FUNCTIONS_LINE = "  (no top-level functions)"
 
 
 # [L0] Outline JSON Payload For One File (legacy --outline --json element; label overrides path)
@@ -37,7 +38,7 @@ def render_outline_text(parsed: ParsedFile, label: str | None = None) -> str:
     functions = _file_rows(parsed)
     members = _file_members(parsed)
     if not functions and not members:
-        lines.append("  (no top-level functions)")
+        lines.append(NO_FUNCTIONS_LINE)
         return "\n".join(lines)
     lines.extend(_format_row(row) for row in functions)
     lines.extend(_format_member(row) for row in members)

@@ -32,7 +32,7 @@ from topdown.core.report.coverage import (
     FindingCounts,
     format_coverage_summary,
 )
-from topdown.core.report.outline import outline_payload, render_outline_text
+from topdown.core.report.outline import NO_FUNCTIONS_LINE, outline_payload, render_outline_text
 from topdown.core.report.receipt import (
     BASELINE_ROW,
     BOUNDARY_PASS,
@@ -43,9 +43,15 @@ from topdown.core.report.receipt import (
     count_waivers,
     format_verification_receipt,
 )
-from topdown.core.report.refactor_plan_fmt import format_refactor_plan_text
+from topdown.core.report.refactor_plan_fmt import (
+    CYCLES_HEADER,
+    DEAD_CODE_HEADER,
+    DEAD_CODE_NONE,
+    EMPTY_QUEUE,
+    format_refactor_plan_text,
+)
 from topdown.core.report.surface import SURFACE_EMPTY, collect_file_surface
-from topdown.core.report.xray import format_xray_text, xray_payload
+from topdown.core.report.xray import PURE_LINE, format_xray_text, xray_payload
 
 COVERAGE = CoverageStats(1, 0, (), 0, 0, ())
 
@@ -225,16 +231,14 @@ class TestRefactorPlan(unittest.TestCase):
 
     def test_text_rendering(self) -> None:
         text = format_refactor_plan_text(build_refactor_plan_data(_request()))
-        self.assertIn("Cycles:\n  cycle-1: cyc_a.py, cyc_b.py", text)
+        self.assertIn(f"{CYCLES_HEADER}\n  cycle-1: cyc_a.py, cyc_b.py", text)
         self.assertIn("[Phase 0]", text)
         self.assertIn("[Phase 1]", text)
         self.assertIn("  [pure] leaf.py — 0 violations, 0 hotspots, deps=[]", text)
         self.assertIn("deps=[leaf.py]", text)
-        self.assertTrue(text.endswith("Phase 3 Dead-Code Verify:\n  vulture ."))
+        self.assertTrue(text.endswith(f"{DEAD_CODE_HEADER}\n  vulture ."))
         empty = format_refactor_plan_text({"queue": [], "cycles": []})
-        self.assertEqual(
-            empty, "(no files in refactor queue)\nPhase 3 Dead-Code Verify: none discovered"
-        )
+        self.assertEqual(empty, f"{EMPTY_QUEUE}\n{DEAD_CODE_NONE}")
 
 
 APP_SRC = (
@@ -267,7 +271,7 @@ class TestOutlineXrayReceipt(unittest.TestCase):
             "app.py\n  [L0] main (L2-L7, 6L) -> helper\n  [L3] helper (L11-L12, 2L) <- main",
         )
         empty = _parse({"e.py": "X = 1\n"})[0]
-        self.assertEqual(render_outline_text(empty), "e.py\n  (no top-level functions)")
+        self.assertEqual(render_outline_text(empty), f"e.py\n{NO_FUNCTIONS_LINE}")
 
     def test_outline_svelte_script_kind(self) -> None:
         src = '<script lang="ts">\n  function a(): number { return 1; }\n</script>\n'
@@ -297,7 +301,7 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         pure = format_xray_text(
             [xray_payload(_parse({"p.py": "def f() -> int:\n    return 1\n"})[0])]
         )
-        self.assertTrue(pure.endswith("  (pure / no async, error, or dynamic edges)"))
+        self.assertTrue(pure.endswith(PURE_LINE))
 
     def test_receipt_counts_waivers_from_ast_not_regex(self) -> None:
         waived = (
@@ -451,7 +455,7 @@ class TestOutlineMembers(unittest.TestCase):
         text = render_outline_text(parse(SWIFT_STORE, "m.swift"))
         self.assertIn("  [member] Store.load (L2-L4, 3L)", text)
         self.assertIn("  [member] Store.parse (L6-L8, 3L)", text)
-        self.assertNotIn("(no top-level functions)", text)
+        self.assertNotIn(NO_FUNCTIONS_LINE.strip(), text)
 
     def test_rust_impl_methods_listed(self) -> None:
         text = render_outline_text(parse(RUST_STORE, "m.rs"))
@@ -507,7 +511,7 @@ class TestOutlineMembers(unittest.TestCase):
         self.assertIn("  [member] [L0..L2] Loader.load (L2-L6, 5L) -> read", text)
         self.assertIn("  [member] [L0..L3] Loader.read (L8-L10, 3L) <- load", text)
         self.assertIn("  [member] Loader.fetch_text (L12-L13, 2L)\n", text + "\n")
-        self.assertNotIn("(no top-level functions)", text)
+        self.assertNotIn(NO_FUNCTIONS_LINE.strip(), text)
         self.assertEqual(outline_payload(parsed)["functions"], [])
 
     def test_svelte_ts_class_methods_listed(self) -> None:

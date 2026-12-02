@@ -4,26 +4,31 @@ from __future__ import annotations
 
 from topdown.core.report.narrow import dict_rows, items
 
+CYCLES_HEADER = "Cycles:"
+EMPTY_QUEUE = "(no files in refactor queue)"
+DEAD_CODE_HEADER = "Phase 3 Dead-Code Verify:"
+DEAD_CODE_NONE = "Phase 3 Dead-Code Verify: none discovered"
+
 
 # [L0] Render Cycles, Phase-Grouped Queue, And The Dead-Code Verify Footer
 def format_refactor_plan_text(plan_payload: dict[str, object]) -> str:
     lines: list[str] = []
     cycles = dict_rows(plan_payload.get("cycles"))
     if cycles:
-        lines.append("Cycles:")
+        lines.append(CYCLES_HEADER)
         for row in cycles:
             files = ", ".join(str(file_path) for file_path in items(row.get("files")))
             lines.append(f"  {row['id']}: {files}")
     queue = dict_rows(plan_payload.get("queue"))
     lines.extend(_queue_lines(queue))
     if not queue:
-        lines.append("(no files in refactor queue)")
+        lines.append(EMPTY_QUEUE)
     dead_cmds = [str(cmd) for cmd in items(plan_payload.get("suggested_dead_code_commands"))]
     if dead_cmds:
-        lines.append("Phase 3 Dead-Code Verify:")
+        lines.append(DEAD_CODE_HEADER)
         lines.extend(f"  {cmd}" for cmd in dead_cmds)
     else:
-        lines.append("Phase 3 Dead-Code Verify: none discovered")
+        lines.append(DEAD_CODE_NONE)
     return "\n".join(lines)
 
 

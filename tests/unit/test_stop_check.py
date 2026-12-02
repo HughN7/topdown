@@ -14,6 +14,7 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.balance_trade import TRADE_LINE, trade_line
 from topdown.core.report.balance import Balance
 from topdown.shell.harness_hooks import merge_claude_settings, validate_parsed_json_shape
+from topdown.shell.stop_check import HEADER
 from topdown.shell.trust import write_trust
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -79,7 +80,7 @@ class StopCheckTests(GitRepoCase):
         self._regress()
         result = self._stop()
         self.assertEqual(result.returncode, 2)
-        self.assertTrue(result.stderr.startswith("Topdown end-of-turn check:"))
+        self.assertTrue(result.stderr.startswith(HEADER))
         self.assertIn("CANON-01", result.stderr)
         self.assertIn("a.py", result.stderr)
 

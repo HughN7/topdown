@@ -14,7 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 from topdown.core.ir.builder import build_parsed_file  # noqa: E402
-from topdown.core.report.xray import format_xray_text, xray_payload  # noqa: E402
+from topdown.core.report.xray import PURE_LINE, format_xray_text, xray_payload  # noqa: E402
 
 
 def xray_source(
@@ -513,7 +513,7 @@ class TestEngineXray(unittest.TestCase):
             self.assertIn("errors=", text_proc.stdout)
             self.assertIn("unknown=", text_proc.stdout)
             self.assertIn("Module unknown:", text_proc.stdout)
-            self.assertIn("(pure / no async, error, or dynamic edges)", text_proc.stdout)
+            self.assertIn(PURE_LINE.strip(), text_proc.stdout)
             self.assertIn("topdown [tree-sitter]:", text_proc.stderr)
             self.assertNotIn("topdown [tree-sitter]:", text_proc.stdout)
 

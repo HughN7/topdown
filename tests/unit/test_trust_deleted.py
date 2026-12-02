@@ -14,7 +14,16 @@ from unittest import mock
 
 from tests.unit._gitrepo import REPO_ROOT, GitRepoCase
 from topdown.shell.git import HEAD_FALLBACK_NOTICE
-from topdown.shell.setup_health import NO_TRUST_NO_ORIGIN, TRUST_MISSING, TRUST_OTHER_WORKTREE
+from topdown.shell.setup_health import (
+    CONFIG_REMOVED,
+    NO_TRUST_NO_ORIGIN,
+    NO_TRUST_NO_REMOTE,
+    TRUST_BAD,
+    TRUST_MISSING,
+    TRUST_NO_BACKUP,
+    TRUST_OTHER_WORKTREE,
+)
+from topdown.shell.stop_check import UNHEALTHY
 from topdown.shell.stop_report import UNRECORDED, StopState, bypass_lines
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, run_trust, write_trust
 from topdown.shell.trust_ref import trust_ref_for
@@ -23,15 +32,9 @@ T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
 DELETED = TRUST_MISSING
-CONFIG_REMOVED = (
-    "topdown.toml was removed (git shows it existed before); "
-    "if it was committed, restore it with git checkout -- topdown.toml; "
-    "otherwise a human runs topdown init --force (Claude Code asks for approval)"
-)
-NO_BACKUP = "trust file has no git backup for this checkout"
+NO_BACKUP = TRUST_NO_BACKUP
 MISMATCH = "does not match its git backup"
-NO_TRUST = "no remote and no trust point"
-UNHEALTHY = "Topdown setup is unhealthy:"
+NO_TRUST = NO_TRUST_NO_REMOTE
 FINDING = "a.py:2: [CANON-05/nested-ternary]"
 
 
@@ -205,7 +208,7 @@ def _expected_problems(remote: str, trust: str, before: bool, config: bool) -> l
             {
                 "file_only": NO_BACKUP,
                 "backup_only": DELETED,
-                "tampered": "trust file is invalid or was changed by hand",
+                "tampered": TRUST_BAD,
                 "none": _no_trust_wording(remote),
             }[trust]
         )

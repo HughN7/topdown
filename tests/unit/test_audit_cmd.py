@@ -14,7 +14,7 @@ from topdown.core.report.balance import BalanceTally
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import duplicate_cache, skeleton_cache, stop_cache
 from topdown.shell.audit_cmd import run_audit
-from topdown.shell.audit_git import UNKNOWN_COMMIT
+from topdown.shell.audit_git import NOT_A_REPO_ERROR, UNKNOWN_COMMIT
 from topdown.shell.audit_moves_run import ENV_NOT_RECORDED
 from topdown.shell.audit_scope import FILE_UNREADABLE
 from topdown.shell.trust import run_trust
@@ -185,7 +185,7 @@ class EdgeCaseTests(AuditCase):
         with redirect_stderr(err):
             code = run_audit("HEAD", elsewhere, False)
         self.assertEqual(code, 2)
-        self.assertIn("not inside a git repository", err.getvalue())
+        self.assertIn(NOT_A_REPO_ERROR, err.getvalue())
 
     def test_json_has_the_documented_shape(self) -> None:
         since = self.base()

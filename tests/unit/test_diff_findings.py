@@ -192,7 +192,7 @@ class FingerprintTests(unittest.TestCase):
         self.assertNotEqual(first["a"], first["b"])
 
 
-SUFFIX = " (split off {callers} to resolve {key}; the cut must pay for itself)"
+SUFFIX = INHERITED_SUFFIX
 
 
 class SplitInheritanceTests(unittest.TestCase):
