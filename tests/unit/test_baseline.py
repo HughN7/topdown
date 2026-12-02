@@ -12,7 +12,8 @@ from pathlib import Path
 
 from topdown.core.models import Violation
 from topdown.core.report import baseline
-from topdown.shell.init_cmd import CI_RATCHET_NOTE
+from topdown.shell.check_options import ACCEPT_NEW_NEEDS_WRITE
+from topdown.shell.init_cmd import CI_RATCHET_COMMAND, CI_RATCHET_NOTE
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 ORDER_ONE = "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
@@ -379,8 +380,9 @@ class GrownKeysTests(unittest.TestCase):
         key = baseline.baseline_key(Violation("pkg\\a.py", 3, "CANON-01", "x", "order", symbol="f"))
         self.assertEqual(
             baseline.growth_message((key,)),
-            "Baseline may only shrink: 1 new entries (first: pkg/a.py CANON-01/order in f). "
-            "Fix them or pass --accept-new.",
+            baseline.GROWTH_MESSAGE.format(
+                count=1, path="pkg/a.py", rule="CANON-01", category="order", unit="f"
+            ),
         )
 
 
@@ -404,8 +406,16 @@ class RatchetCliTests(unittest.TestCase):
             (src / "order.py").write_text(ORDER_TWO, encoding="utf-8")
             refused = run_topdown("--write-baseline", str(baseline_file), str(src))
             self.assertEqual(refused.returncode, 2, msg=refused.stdout + refused.stderr)
-            self.assertIn("Baseline may only shrink: 1 new entries", refused.stderr)
-            self.assertIn("Fix them or pass --accept-new.", refused.stderr)
+            self.assertIn(
+                baseline.GROWTH_MESSAGE.format(
+                    count=1,
+                    path="src/order.py",
+                    rule="CANON-01",
+                    category="order",
+                    unit="caller_two",
+                ),
+                refused.stderr,
+            )
             self.assertEqual(baseline_file.read_text(encoding="utf-8"), recorded)
 
     def test_accept_new_allows_growth(self) -> None:
@@ -425,7 +435,7 @@ class RatchetCliTests(unittest.TestCase):
             src = self.make_repo(Path(tmp), ORDER_ONE)
             proc = run_topdown("--accept-new", str(src))
             self.assertEqual(proc.returncode, 2, msg=proc.stderr)
-            self.assertIn("--accept-new requires --write-baseline.", proc.stderr)
+            self.assertIn(ACCEPT_NEW_NEEDS_WRITE, proc.stderr)
 
 
 class InitBaselineTests(unittest.TestCase):
@@ -437,5 +447,5 @@ class InitBaselineTests(unittest.TestCase):
             proc = run_topdown("init", str(root), "--baseline")
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertTrue((root / ".topdown-baseline.json").is_file())
-            self.assertIn("CI: topdown check --baseline .topdown-baseline.json .", proc.stderr)
+            self.assertIn(CI_RATCHET_COMMAND, proc.stderr)
             self.assertIn(CI_RATCHET_NOTE, proc.stderr)

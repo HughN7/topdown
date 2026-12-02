@@ -174,7 +174,9 @@ class CognitiveComplexityTests(unittest.TestCase):
             parsed, strict, block_rules=canon05_complexity.BLOCK_RULES, file_rules=()
         )
         self.assertEqual([(entry.line, entry.category) for entry in found], [(3, "complexity")])
-        self.assertIn("'go' has cognitive complexity 6 (max 5)", found[0].message)
+        self.assertEqual(
+            found[0].message, canon05_complexity.COMPLEXITY_MESSAGE.format(name="go", cc=6, limit=5)
+        )
 
     def test_swift_guard_costs_nothing(self) -> None:
         # Early exits are the preferred style, so `guard` adds no cognitive complexity at all.

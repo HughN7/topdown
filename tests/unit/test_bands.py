@@ -4,7 +4,16 @@ from __future__ import annotations
 
 import unittest
 
-from topdown.core.bands import Band, arity_limit, band_for, parse_bands
+from topdown.core.bands import (
+    BAND_HINT,
+    BAND_NOT_TABLE,
+    BAND_TARGET_OVER_MAX,
+    LEGACY_IGNORED_NOTICE,
+    Band,
+    arity_limit,
+    band_for,
+    parse_bands,
+)
 from topdown.core.config import load_config_from_toml
 
 MODULE_FUNCTIONS_NOTICE = (
@@ -47,19 +56,26 @@ class BandConfigTests(unittest.TestCase):
             {"max_function_lines": 100, "function_lines": {"target": 50, "max": 70}}
         )
         self.assertIsNone(error)
-        self.assertEqual(notices, ("max_function_lines ignored: function_lines is set.",))
+        self.assertEqual(
+            notices,
+            (LEGACY_IGNORED_NOTICE.format(legacy="max_function_lines", name="function_lines"),),
+        )
         self.assertEqual(band_for(bands, "function_lines", "python"), Band(50, 70))
 
     def test_bare_int_band_rejected(self) -> None:
         _, _, error = parse_bands({"function_lines": 60})
         self.assertEqual(
             error,
-            "function_lines must be a table, e.g. function_lines = { target = 60, max = 80 }.",
+            BAND_NOT_TABLE.format(
+                name="function_lines", hint=BAND_HINT.format(name="function_lines")
+            ),
         )
 
     def test_target_gt_max_rejected(self) -> None:
         _, _, error = parse_bands({"function_lines": {"target": 90, "max": 80}})
-        self.assertEqual(error, "function_lines: target (90) must be <= max (80).")
+        self.assertEqual(
+            error, BAND_TARGET_OVER_MAX.format(name="function_lines", target=90, limit=80)
+        )
 
     def test_language_override(self) -> None:
         bands, _, error = parse_bands({"python": {"function_lines": {"target": 50, "max": 70}}})

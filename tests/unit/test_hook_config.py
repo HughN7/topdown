@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from topdown.core.config import load_config_from_toml
-from topdown.core.hook_config import HookConfig, parse_hook_config
+from topdown.core.config import INVALID_CONFIG_MESSAGE, load_config_from_toml
+from topdown.core.hook_config import HOOK_LOG_MESSAGE, HookConfig, parse_hook_config
 from topdown.shell.config_cmd import config_payload, format_config_text
 
 
@@ -43,7 +43,7 @@ class HookConfigTests(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual((cfg.hook.block_on, cfg.hook.budget_ms), ("all", 1500))
         _, err = load_config_from_toml("[hook]\nlog = 1\n", "/repo")
-        self.assertEqual(err, "Invalid topdown.toml: [hook] log must be a boolean.")
+        self.assertEqual(err, INVALID_CONFIG_MESSAGE.format(error=HOOK_LOG_MESSAGE))
 
     def test_config_show_lists_hook(self) -> None:
         cfg, _ = load_config_from_toml("[hook]\nbudget_ms = 900\n", "/repo")

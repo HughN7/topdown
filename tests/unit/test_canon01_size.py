@@ -7,7 +7,12 @@ import unittest
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedBlock, Violation
-from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
+from topdown.core.rules.canon01_size import (
+    FN_LINES_MESSAGE,
+    FN_TARGET_MESSAGE,
+    file_band_violations,
+    function_band_violations,
+)
 
 from ._oracle import check_source
 
@@ -99,15 +104,15 @@ class FunctionBandTests(unittest.TestCase):
         found = _fn_violations(_python_fn("f", 70))
         self.assertEqual(
             found[0].message,
-            "'f' is 70 body lines (target 60). Fine if it reads straight through. "
-            "No change needed for this alone.",
+            FN_TARGET_MESSAGE.format(name="f", count=70, target=60),
         )
 
     def test_lines_message_copy(self) -> None:
         found = _fn_violations(_python_fn("f", 90))
         self.assertEqual(_categories(found), ["fn-lines"])
         self.assertTrue(
-            found[0].message.startswith("'f' is 90 body lines (cap 80). Aim for about 60, not 79."),
+            found[0].message
+            == FN_LINES_MESSAGE.format(name="f", count=90, cap=80, target=60, below_cap=79),
             found[0].message,
         )
 

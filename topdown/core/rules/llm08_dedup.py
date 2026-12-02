@@ -26,6 +26,10 @@ MIN_STATEMENTS = 6
 BRACE_ONLY = frozenset({"{", "}", "};"})
 STATEMENT_WRAPPERS = frozenset({"statements", "statement_list"})
 SEPARATOR_SHAPES = {"positional_separator": "/", "keyword_separator": "*"}
+DUPLICATE_LEAF_MESSAGE = (
+    "Function '{name}' duplicates leaf helper '{first_name}' (line {first_line}); "
+    "reuse the existing helper instead of adding a duplicate."
+)
 
 
 # [L0] LLM-08/duplicate-leaf: A 6+ Line Non-Entry Leaf Whose Skeleton Matches An Earlier One
@@ -194,9 +198,8 @@ def _domain_leaves(block: ParsedBlock, domain: OrderDomain) -> list[FunctionEntr
 
 # [L3] Duplicate-Leaf Violation Pointing At The First Occurrence
 def _duplicate(path: str, entry: FunctionEntry, first: FnKey) -> Violation:
-    message = (
-        f"Function '{entry.name}' duplicates leaf helper '{first[0]}' (line {first[1]}); "
-        "reuse the existing helper instead of adding a duplicate."
+    message = DUPLICATE_LEAF_MESSAGE.format(
+        name=entry.name, first_name=first[0], first_line=first[1]
     )
     return Violation(path, entry.start_line, "LLM-08", message, category="duplicate-leaf")
 

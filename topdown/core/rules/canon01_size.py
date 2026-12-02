@@ -19,6 +19,24 @@ from topdown.core.ts_node import TreeSitterNode
 _OPENER_CHARS = b"{: \t\r"
 _COMMENT_PREFIXES = ("//", "#", "/*")
 MODULE_UNIT_NAME = "<module>"
+FN_LINES_MESSAGE = (
+    "'{name}' is {count} body lines (cap {cap}). Aim for about {target}, not {below_cap}. "
+    "Try in order: (1) delete or simplify; (2) table or match instead of branches; "
+    "(3) move one cohesive step of 8+ lines that has a domain name. "
+    "Do not split into single-use pieces."
+)
+FN_TARGET_MESSAGE = (
+    "'{name}' is {count} body lines (target {target}). Fine if it reads straight through. "
+    "No change needed for this alone."
+)
+FILE_LINES_MESSAGE = (
+    "Module has {count} code lines (over {cap}) -> split by responsibility: "
+    'each module is one thing you can name without "and".'
+)
+FILE_TARGET_MESSAGE = (
+    "Module has {count} code lines (target {target}). "
+    "Consider whether it holds more than one responsibility."
+)
 MODULE_EXCLUDED_CHILDREN = frozenset({"assignment", "string"})
 MODULE_DEFINITION_NODES = frozenset(
     {
@@ -161,28 +179,13 @@ def _code_line_count(block: ParsedBlock, *, first: int, last: int, skipped: froz
 # [L2] The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
 def _band_verdict(name: str, count: int, band: Band) -> tuple[str, str] | None:
     if count > band.max:
-        return "fn-lines", _lines_message(name, count, target=band.target, cap=band.max)
+        message = FN_LINES_MESSAGE.format(
+            name=name, count=count, cap=band.max, target=band.target, below_cap=band.max - 1
+        )
+        return "fn-lines", message
     if count > band.target:
-        return "fn-target", _target_message(name, count, band.target)
+        return "fn-target", FN_TARGET_MESSAGE.format(name=name, count=count, target=band.target)
     return None
-
-
-# [L3] fn-lines Copy (bands 1.6): Cap, Aim-For Target, Ordered Options, No Single-Use Splits
-def _lines_message(name: str, count: int, *, target: int, cap: int) -> str:
-    return (
-        f"'{name}' is {count} body lines (cap {cap}). Aim for about {target}, not {cap - 1}. "
-        "Try in order: (1) delete or simplify; (2) table or match instead of branches; "
-        "(3) move one cohesive step of 8+ lines that has a domain name. "
-        "Do not split into single-use pieces."
-    )
-
-
-# [L3] fn-target Copy (bands 1.6): Warn Only, Never Says Extract, Never Shows Headroom
-def _target_message(name: str, count: int, target: int) -> str:
-    return (
-        f"'{name}' is {count} body lines (target {target}). Fine if it reads straight through. "
-        "No change needed for this alone."
-    )
 
 
 # [L2] The Module Unit's Code Lines And First Line: Non-Blank, Non-Comment Lines Under It
@@ -228,9 +231,12 @@ def file_band_violations(
     count = sum(1 for line_no in code if line_no not in block.cfg_test_lines)
     band = band_for(config.thresholds.bands, "file_lines", block.spec.name)
     if count > band.max:
-        category, message = "file-lines", _file_lines_message(count, band.max)
+        category, message = "file-lines", FILE_LINES_MESSAGE.format(count=count, cap=band.max)
     elif count > band.target:
-        category, message = "file-target", _file_target_message(count, band.target)
+        category, message = (
+            "file-target",
+            FILE_TARGET_MESSAGE.format(count=count, target=band.target),
+        )
     else:
         return [], frozenset()
     first_code_line = code[0] if code else len(block.raw_lines) + 1
@@ -256,20 +262,4 @@ def _preamble_waivers(block: ParsedBlock, category: str, first_code_line: int) -
         line_no
         for line_no, directive in block.directives.items()
         if line_no < first_code_line and directive_matches("CANON-01", category, directive)
-    )
-
-
-# [L3] file-lines Copy: Over The Max, Split By Responsibility
-def _file_lines_message(count: int, cap: int) -> str:
-    return (
-        f"Module has {count} code lines (over {cap}) -> split by responsibility: "
-        'each module is one thing you can name without "and".'
-    )
-
-
-# [L3] file-target Copy: Warn Only, Never Says Extract, Never Shows Headroom
-def _file_target_message(count: int, target: int) -> str:
-    return (
-        f"Module has {count} code lines (target {target}). "
-        "Consider whether it holds more than one responsibility."
     )

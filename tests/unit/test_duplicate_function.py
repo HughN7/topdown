@@ -7,7 +7,10 @@ import unittest
 
 from tests.unit._oracle import parse
 from topdown.core.config import load_config_from_toml
-from topdown.core.rules.llm08_crossfile import duplicate_function_findings
+from topdown.core.rules.llm08_crossfile import (
+    DUPLICATE_FUNCTION_MESSAGE,
+    duplicate_function_findings,
+)
 from topdown.core.rules.registry import evaluate_parsed_file
 
 KEY = ("LLM-08", "duplicate-function")
@@ -55,7 +58,7 @@ class DuplicateFunctionTests(unittest.TestCase):
         self.assertEqual((found[0].path, found[0].line), ("b.py", 1))
         self.assertEqual(
             found[0].message,
-            "identical in shape to a.py:alpha (L1); call it or move both to one module.",
+            DUPLICATE_FUNCTION_MESSAGE.format(path="a.py", name="alpha", line=1),
         )
         self.assertEqual(found[0].level, "warn")
 

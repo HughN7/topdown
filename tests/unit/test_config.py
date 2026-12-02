@@ -5,10 +5,15 @@ from __future__ import annotations
 import unittest
 
 from topdown.core.bands import Band
-from topdown.core.config import is_rule_enabled, load_config_from_toml, mutate_rule_config
+from topdown.core.config import (
+    NOT_A_STRING_LIST_MESSAGE,
+    is_rule_enabled,
+    load_config_from_toml,
+    mutate_rule_config,
+)
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.specs import is_svelte_path, spec_for_language, spec_for_path
-from topdown.core.toml_edit import SectionEdit, _value_end, rewrite_section
+from topdown.core.toml_edit import INVALID_TOML_MESSAGE, SectionEdit, _value_end, rewrite_section
 
 
 class DefaultConfigTests(unittest.TestCase):
@@ -117,7 +122,7 @@ class MultilineValueTests(unittest.TestCase):
     def test_rewrite_refuses_to_write_invalid_toml(self) -> None:
         text, err = rewrite_section("[rules]\n", SectionEdit("rules", frozenset(), ("oops ===",)))
         self.assertIsNone(text)
-        self.assertIn("Refusing to write invalid topdown.toml", err or "")
+        self.assertTrue((err or "").startswith(INVALID_TOML_MESSAGE.format(error="")), err)
 
     def test_value_end_falls_back_to_section_end_for_unterminated_value(self) -> None:
         lines = ["a = [", '  "x",', "b = 1"]
@@ -134,11 +139,11 @@ class ListSettingTypeTests(unittest.TestCase):
             ("exclude_dirs", 'exclude_dirs = "dist"\n'),
         ):
             _, err = load_config_from_toml(text, "/repo")
-            self.assertIn(f"{key} must be a list of strings", err or "", msg=key)
+            self.assertIn(NOT_A_STRING_LIST_MESSAGE.format(name=key), err or "", msg=key)
 
     def test_non_string_list_item_is_an_error(self) -> None:
         _, err = load_config_from_toml('[boundaries]\npure_dirs = ["a", 1]\n', "/repo")
-        self.assertIn("pure_dirs must be a list of strings", err or "")
+        self.assertIn(NOT_A_STRING_LIST_MESSAGE.format(name="pure_dirs"), err or "")
 
     def test_rule_overrides_are_read_only(self) -> None:
         cfg, _ = load_config_from_toml('[rules]\n"LLM-03" = false\n', "/repo")

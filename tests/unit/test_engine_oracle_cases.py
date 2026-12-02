@@ -15,6 +15,8 @@ HAS_TREE_SITTER = (
 )
 
 
+from topdown.core.rules.llm08_dedup import DUPLICATE_LEAF_MESSAGE  # noqa: E402
+
 from ._oracle import (  # noqa: E402
     BoundaryConfig,
     analyze_source,
@@ -708,8 +710,9 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual([v.line for v in py_viols], [11])
         self.assertEqual(
             py_viols[0].message,
-            "Function 'normalize_beta' duplicates leaf helper 'normalize_alpha' (line 1); "
-            "reuse the existing helper instead of adding a duplicate.",
+            DUPLICATE_LEAF_MESSAGE.format(
+                name="normalize_beta", first_name="normalize_alpha", first_line=1
+            ),
         )
         ts_dups = (
             "export function normalizeAlpha(rawText: string, rows: string[]): string[] {\n"
@@ -733,8 +736,9 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertEqual([v.line for v in ts_viols], [10])
         self.assertEqual(
             ts_viols[0].message,
-            "Function 'normalizeBeta' duplicates leaf helper 'normalizeAlpha' (line 1); "
-            "reuse the existing helper instead of adding a duplicate.",
+            DUPLICATE_LEAF_MESSAGE.format(
+                name="normalizeBeta", first_name="normalizeAlpha", first_line=1
+            ),
         )
         js_single_param_arrow_dups = (
             "const singleAlpha = rawText => {\n"

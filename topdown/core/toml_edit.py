@@ -7,6 +7,7 @@ import tomllib
 from typing import NamedTuple
 
 SECTION_PATTERN = re.compile(r"^\s*\[+\s*([^\[\]]+?)\s*\]+\s*(?:#.*)?$")
+INVALID_TOML_MESSAGE = "Refusing to write invalid topdown.toml: {error}"
 KEY_PATTERN = re.compile(r'^\s*(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*=')
 
 
@@ -34,7 +35,7 @@ def rewrite_section(text: str, edit: SectionEdit) -> tuple[str | None, str | Non
     try:
         tomllib.loads(out)
     except tomllib.TOMLDecodeError as exc:
-        return None, f"Refusing to write invalid topdown.toml: {exc}"
+        return None, INVALID_TOML_MESSAGE.format(error=exc)
     return out, None
 
 
