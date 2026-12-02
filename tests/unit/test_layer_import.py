@@ -8,6 +8,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
 from topdown.shell.cli import main_entry
@@ -20,8 +21,17 @@ PY_SHARED_UP = "from app.main import run\n\n\ndef helper():\n    return run()\n"
 PY_SHARED_IMPORTS_APP = "from app.ui.view import show\n\n\ndef helper():\n    return 1\n"
 
 
-def _check(files: dict[str, str]) -> list[tuple[str, int, str | None, str]]:
-    """(path, line, category, level) of every finding `topdown --json` reports for the project."""
+class Finding(NamedTuple):
+    """One CANON-02 finding from `topdown --json`: where it is, its category and its level."""
+
+    path: str
+    line: int
+    category: str | None
+    level: str
+
+
+def _check(files: dict[str, str]) -> list[Finding]:
+    """Every CANON-02 finding `topdown --json` reports for the project."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         for rel, text in files.items():
@@ -32,12 +42,14 @@ def _check(files: dict[str, str]) -> list[tuple[str, int, str | None, str]]:
             main_entry(["--json", str(root)])
     found = json.loads(out.getvalue())["violations"]
     return [
-        (v["path"], v["line"], v["category"], v["level"]) for v in found if v["rule"] == "CANON-02"
+        Finding(v["path"], v["line"], v["category"], v["level"])
+        for v in found
+        if v["rule"] == "CANON-02"
     ]
 
 
-def _layer(found: list[tuple[str, int, str | None, str]]) -> list[tuple[str, int, str | None, str]]:
-    return [entry for entry in found if entry[2] == "layer-import"]
+def _layer(found: list[Finding]) -> list[Finding]:
+    return [entry for entry in found if entry.category == "layer-import"]
 
 
 class LayersOrderTests(unittest.TestCase):
