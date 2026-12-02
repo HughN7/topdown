@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import NamedTuple
 
 import typer
@@ -19,6 +19,7 @@ from topdown.core.ir.parser_loader import (
 )
 from topdown.core.models import CcHotspot, ParsedFile, Violation, format_rule_label
 from topdown.core.report.coverage import CoverageStats, FindingCounts, format_coverage_summary
+from topdown.core.report.order_group import group_by_caller
 from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.receipt import ReceiptStats, count_waivers
 from topdown.core.report.surface import FileSurface, collect_file_surface
@@ -65,10 +66,9 @@ def emit_violations(
         envelope["grammars"] = grammar_rows(grammars_for_scan(parsed))
         typer.echo(json.dumps(envelope, indent=2))
         return
-    for row in rows:
-        label = format_rule_label(row.violation.rule, row.violation.category)
-        suffix = " [warn]" if row.violation.level == "warn" else ""
-        typer.echo(f"{row.shown}:{row.violation.line}: {label} {row.violation.message}{suffix}")
+    printed = [replace(row.violation, path=row.shown) for row in rows]
+    for line in group_by_caller(printed, render=_text_line):
+        typer.echo(line)
     summary = format_coverage_summary(
         coverage,
         counts=FindingCounts(
@@ -84,6 +84,13 @@ def emit_violations(
             f"{preexisting} pre-existing finding(s) hidden (new since {changed_filter} only)",
             err=True,
         )
+
+
+# [L3] `path:line: [RULE/cat] message [warn]` For One Finding, Its Path As Printed
+def _text_line(entry: Violation) -> str:
+    label = format_rule_label(entry.rule, entry.category)
+    suffix = " [warn]" if entry.level == "warn" else ""
+    return f"{entry.path}:{entry.line}: {label} {entry.message}{suffix}"
 
 
 # [L2] Findings With Their Printed Path And Root, Ordered By Printed Path Then Line

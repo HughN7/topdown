@@ -15,7 +15,8 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
-from topdown.core.report.warn_select import finding_line, warn_lines
+from topdown.core.report.order_group import group_by_caller
+from topdown.core.report.warn_select import warn_lines
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.config_origin import stricter_than_disk_notes
 from topdown.shell.event_log import append_event, utc_timestamp
@@ -195,14 +196,16 @@ def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
 
 
 # [L3] `<level> path:line: [RULE/cat] message` Lines, Level Per Finding, Capped Per Rule Key
+# The cap counts raw findings; the shown ones are then grouped by caller (text only).
 def per_rule_lines(findings: Sequence[Violation]) -> list[str]:
-    lines: list[str] = []
+    kept: list[Violation] = []
     shown: dict[str, int] = {}
     for entry in findings:
         label = format_rule_label(entry.rule, entry.category)
         shown[label] = shown.get(label, 0) + 1
         if shown[label] <= MAX_PER_RULE:
-            lines.append(finding_line(entry))
+            kept.append(entry)
+    lines = group_by_caller(kept)
     for label, count in shown.items():
         if count > MAX_PER_RULE:
             lines.append(RULE_OVERFLOW.format(label=label, extra=count - MAX_PER_RULE))
