@@ -216,3 +216,44 @@ class UnreadableCommitTime(LooseFileCase):
         self.assertEqual(code, 2, out)
         self.assertIn("gen/bad.py", out)
         self.assertIn("could not read", not_covered_section(out))
+
+
+class LooseFileJudgedFromTheCli(LooseFileCase):
+    """The same loose-file judgments as above, through `python -m topdown audit` in a subprocess."""
+
+    def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "topdown", "audit", *args, "."],
+            cwd=str(self.root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**os.environ, "PYTHONPATH": str(ROOT_DIR)},
+            check=False,
+        )
+
+    def test_a_backdated_untracked_bad_file_still_blocks(self) -> None:
+        since = self.base()
+        self.write("old.py", BAD)
+        self.age("old.py", self.since_time(since) - DAY_SECONDS)
+        proc = self.cli("--since", since, "--json")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual([block["path"] for block in report["blocks"]], ["old.py"])
+
+    def test_a_source_file_inside_the_state_folder_still_blocks(self) -> None:
+        since = self.base()
+        self.write(".topdown/impl.py", BAD)
+        self.age(".topdown/impl.py", self.since_time(since) + 60)
+        proc = self.cli("--since", since, "--json")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual([block["path"] for block in report["blocks"]], [".topdown/impl.py"])
+
+    def test_a_configured_layer_rule_is_stated_as_not_checked(self) -> None:
+        self.write("topdown.toml", CONFIG + '[boundaries]\nlayers = ["app", "lib"]\n')
+        self.write("clean.py", CLEAN)
+        self.write(".gitignore", IGNORE)
+        since = self.commit_all()
+        proc = self.cli("--since", since)
+        self.assertIn(LAYER_LINE, proc.stdout)
