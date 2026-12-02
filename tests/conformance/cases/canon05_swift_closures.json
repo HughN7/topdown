@@ -130,6 +130,31 @@
           ]
         }
       ]
+    },
+    {
+      "id": "swift-tca-near-miss-module-does-not-restart",
+      "description": "The TCA restart needs the exact module name: ComposableArchitectureExtras is not ComposableArchitecture, so the reducer's nested ifs count to nesting-max instead of restarting at Reduce and .run.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/App/Feature.swift": "import ComposableArchitectureExtras\nstruct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    if state.enabled {\n                        if state.a {\n                            await send(.loaded)\n                        }\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "Sources/App/Feature.swift",
+              "line": 3,
+              "rule": "CANON-05",
+              "category": "nesting-max"
+            }
+          ],
+          "rules_exact": [
+            "CANON-05/nesting-max"
+          ]
+        }
+      ]
     }
   ]
 }

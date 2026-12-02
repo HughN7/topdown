@@ -128,12 +128,31 @@ class ReceiptJsonTests(unittest.TestCase):
         _, payload = self.run_receipt({"src/a.ts": source})
         self.assertTrue(self.by_name(payload)["entry"]["needs_unmocked_run"])
 
+    def test_l0_tagged_class_member_without_io_needs_unmocked_run(self) -> None:
+        source = (
+            "export class Store {\n  // [L0] Reset\n  reset(): number {\n    return 0;\n  }\n}\n"
+        )
+        _, payload = self.run_receipt({"src/store.ts": source})
+        row = self.by_name(payload)["Store.reset"]
+        self.assertEqual(row["io_signals"], [])
+        self.assertEqual(row["declared_surface"], "io_tagged")
+        self.assertTrue(row["needs_unmocked_run"])
+
     def test_partial_coverage_is_incomplete_and_exit_code_unchanged(self) -> None:
         files = {"src/a.ts": FALSE_L1, "src/bad.py": "def broken(:\n    pass\n"}
         code, payload = self.run_receipt(files)
         self.assertEqual(code, 2)
         self.assertFalse(payload["complete"])
         self.assertTrue(payload["parse_errors"])
+        self.assertEqual(payload["status"], "warn")
+
+    def test_typescript_grammar_gap_is_incomplete_through_the_cli(self) -> None:
+        # The TypeScript grammar rejects `typeof import(...)` used as a type argument.
+        gap = 'export function run(): void {\n  f<typeof import("./x")>();\n}\n'
+        code, payload = self.run_receipt({"src/gap.ts": gap})
+        self.assertEqual(code, 2)
+        self.assertFalse(payload["complete"])
+        self.assertEqual(payload["partial_scopes"], ["syntax-error"])
         self.assertEqual(payload["status"], "warn")
 
     def test_blocking_finding_exits_one_with_block_status(self) -> None:

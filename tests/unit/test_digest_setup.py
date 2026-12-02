@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -186,6 +187,25 @@ class TestDoctorRows(unittest.TestCase):
         self.assertIn("digest entry missing", detail)
         self.assertIn("Stop entry present 2 times", detail)
         self.assertIn("topdown setup", detail)
+
+    def test_doctor_command_warns_about_a_doubled_stop_entry(self) -> None:
+        path = self.install()
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        loaded["hooks"]["Stop"] = loaded["hooks"]["Stop"] * 2
+        path.write_text(json.dumps(loaded), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, "-m", "topdown", "doctor", "--json"],
+            cwd=str(self.repo),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**os.environ, "HOME": str(self.home), "PYTHONPATH": str(ROOT_DIR)},
+            check=False,
+        )
+        checks = json.loads(proc.stdout)["checks"]
+        hooks = [check for check in checks if check["name"].startswith("setup hooks")]
+        self.assertEqual([check["status"] for check in hooks], ["warn"])
+        self.assertIn("Stop entry present 2 times (expected 1)", hooks[0]["detail"])
 
     def test_edited_or_missing_skill_file_warns(self) -> None:
         self.install()
