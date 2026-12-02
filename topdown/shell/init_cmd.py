@@ -15,9 +15,8 @@ from topdown.shell.check_run import run_check
 from topdown.shell.git import git_root_of
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import (
-    coverage_summary_lines,
     propose_settings,
-    summary_config,
+    summary_block,
 )
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
@@ -446,6 +445,6 @@ def init_summary_text(
     *,
     verify_notes: tuple[str, ...] = (),
 ) -> str:
-    config = summary_config(root_dir, settings, toml_status)
-    lines = [format_init_text(manifest), *coverage_summary_lines(config, manifest, verify_notes)]
+    block = summary_block(root_dir, toml_status, settings, verify_notes, proposals=manifest)
+    lines = [format_init_text(manifest), *block]
     return "\n".join(lines)

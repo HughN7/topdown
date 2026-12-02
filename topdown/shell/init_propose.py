@@ -7,24 +7,24 @@ from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
 
-from topdown.core.boundary_coverage import boundary_coverage
+from topdown.core.boundary_coverage import coverage_lines
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_order import OrderDirection
+from topdown.core.rule_levels import rule_level
 from topdown.shell.discovery import is_supported_target
 from topdown.shell.init_scan import (
     RepoScan,
     fixed_skip_names,
     proposed_levels,
     proposed_order,
-    scan_repo_layout,
 )
 from topdown.shell.init_toml import (
     TIER_TAG_QUESTION,
     StarterSettings,
-    build_init_manifest,
     build_starter_toml,
 )
 from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
+from topdown.shell.verify_discovery import discover_verify_notes
 from topdown.shell.workspace_config import read_config_file
 
 ORDER_CHOICES = (
@@ -35,8 +35,12 @@ ORDER_CHOICES = (
 # .claude, .codex and .cursor are skipped by default already (discovery.SKIP_DIRS), so not offered.
 AGENT_FOLDER_CANDIDATES = (".agents", ".gemini", ".opencode", ".windsurf", ".superpowers")
 CANDIDATE_LABELS = (("candidate_pure_dirs", "pure_dirs"), ("candidate_shell_dirs", "shell_dirs"))
+BOUNDARIES_OFF_NOTE = (
+    "Boundary checks stay off until pure_dirs or shell_dirs is set in topdown.toml."
+)
 NO_BOUNDARIES_NOTE = (
-    "No pure_dirs or shell_dirs chosen, so boundaries stay off (no CANON-02 boundary checks). "
+    "No pure_dirs or shell_dirs chosen, so boundaries stay off "
+    "(no CANON-02 boundary checks). "
     "Set them in topdown.toml later to turn boundaries on."
 )
 
@@ -105,7 +109,10 @@ def _ask_agent_folders(scan: RepoScan) -> tuple[str, ...] | None:
         if not folder.is_dir():
             continue
         count = sum(1 for path in folder.rglob("*") if path.is_file() and is_supported_target(path))
-        label = f"{name}/ stops checking this folder ({count} source file(s) now checked)"
+        label = (
+            f"{name}/ stops checking this folder in topdown check; hooks and Stop keep checking "
+            f"until a human approves this config ({count} source file(s) now checked)"
+        )
         choices.append((name, label))
     if not choices:
         return ()
@@ -171,29 +178,34 @@ def _dir_choices(scan: RepoScan) -> tuple[tuple[str, str], ...]:
     return tuple((name, name) for name in scan.source_dirs)
 
 
-# [L0] setup's Summary Block: The Same Lines init Prints, Read From The Repo's Own topdown.toml
+# [L0] setup's Summary: The Config On Disk And The Lockfile Notes Only (It Never Runs The Repo Scan)
 def setup_summary_lines(root_dir: Path) -> list[str]:
-    scan = scan_repo_layout(root_dir)
-    if not (root_dir / "topdown.toml").is_file():
-        status = "not written by setup"
-        absent = ["", "No topdown.toml here; `topdown init` writes one."]
-    else:
-        status, absent = "exists (kept)", []
-    manifest = build_init_manifest(scan, status, StarterSettings())
-    config = summary_config(root_dir, StarterSettings(), status)
-    return [*absent, *coverage_summary_lines(config, manifest, scan.verify_notes)]
+    notes = discover_verify_notes(root_dir)
+    if (root_dir / "topdown.toml").is_file():
+        return summary_block(root_dir, "exists (kept)", StarterSettings(), notes)
+    absent = "No topdown.toml here; `topdown init` writes one."
+    return [absent, *summary_block(root_dir, "not written by setup", StarterSettings(), notes)]
 
 
-# [L1] The Summary Block init And setup Both Print: Verify Notes, Boundaries, Kept Settings, Skips
-def coverage_summary_lines(
-    config: TopdownConfig, manifest: dict[str, object], verify_notes: tuple[str, ...]
+# [L1] The Block init And setup Print After Their Report: Notes, Boundaries, Config Status, Skips
+def summary_block(
+    root_dir: Path,
+    toml_status: str,
+    settings: StarterSettings,
+    verify_notes: tuple[str, ...],
+    *,
+    proposals: dict[str, object] | None = None,
 ) -> list[str]:
-    return [
-        *verify_note_lines(verify_notes),
-        *boundary_summary_lines(config),
-        *kept_settings_lines(manifest),
-        *skip_summary_lines(config),
-    ]
+    config, read_error = summary_config(root_dir, settings, toml_status)
+    if read_error is not None:
+        unreadable = ["", f"Existing topdown.toml cannot be read: {read_error}"]
+        return [*verify_note_lines(verify_notes), *unreadable, *skip_summary_lines(config)]
+    lines = [*verify_note_lines(verify_notes), "", "Boundaries:"]
+    lines.extend(f"  {line}" for line in coverage_lines(config))
+    if not (config.boundaries.pure_dirs or config.boundaries.shell_dirs):
+        lines.append(f"  {BOUNDARIES_OFF_NOTE}")
+    lines.extend(config_status_lines(config, toml_status, proposals))
+    return [*lines, *skip_summary_lines(config)]
 
 
 # [L2] "Verify notes:" Block, Printed Only When Some Lockfile Or Config Note Exists
@@ -203,46 +215,69 @@ def verify_note_lines(notes: tuple[str, ...]) -> list[str]:
     return ["", "Verify notes:", *(f"  {note}" for note in notes)]
 
 
-# [L2] When An Existing topdown.toml Is Kept: Say So, And List The Scan Proposals It Lacks
-def kept_settings_lines(manifest: dict[str, object]) -> list[str]:
-    if manifest.get("proposals_applied") is not False:
-        return []
-    lines = ["", "Kept existing topdown.toml; its settings were not changed."]
-    proposals = unapplied_proposals(manifest)
-    if proposals:
-        lines.append("  Not applied: " + "; ".join(proposals))
-    return lines
-
-
-# [L3] Scan Proposals That A Kept Config Does Not Take: Candidate Dirs, Rule Levels, Order
-def unapplied_proposals(manifest: dict[str, object]) -> list[str]:
-    boundaries = manifest.get("boundaries")
-    boundary_map = boundaries if isinstance(boundaries, dict) else {}
-    found = [
-        f"{label} candidates {', '.join(map(str, boundary_map[key]))}"
-        for key, label in CANDIDATE_LABELS
-        if boundary_map.get(key)
+# [L2] A Kept topdown.toml Is Said Unchanged, With Proposals Not Applied; A New One Lists Candidates
+def config_status_lines(
+    config: TopdownConfig, toml_status: str, proposals: dict[str, object] | None
+) -> list[str]:
+    if not toml_status.startswith("exists"):
+        pairs = _candidate_pairs(config, proposals)
+        if not pairs:
+            return []
+        listed = "; ".join(f"{label} {names}" for label, names in pairs)
+        return ["", f"Candidates not applied (confirm before enabling): {listed}"]
+    lines = [
+        "",
+        "Kept existing topdown.toml; its settings were not changed.",
+        "  The hooks judge under the approved config; `topdown config show` lists both.",
     ]
-    levels = manifest.get("proposed_levels")
-    if isinstance(levels, dict) and levels:
-        found.append(f"rule levels {', '.join(sorted(map(str, levels)))}")
-    order = manifest.get("order")
-    if isinstance(order, dict):
-        found.append(f"detected order {order.get('proposed')} (not applied)")
-    return found
-
-
-# [L2] One Line Per Boundary Category (On Or Off, Then Its Entries); Says How To Turn Them On
-def boundary_summary_lines(config: TopdownConfig) -> list[str]:
-    lines = ["", "Boundaries:"]
-    for row in boundary_coverage(config):
-        state = "on" if row.active else "off"
-        lines.append(f"  {row.category:<16}{state:<5}{', '.join(row.entries) or 'none'}")
-    if not (config.boundaries.pure_dirs or config.boundaries.shell_dirs):
-        lines.append(
-            "  Boundary checks stay off until pure_dirs or shell_dirs is set in topdown.toml."
-        )
+    if proposals is None:
+        lines.append("  Proposals: run `topdown init --dry-run` to preview them.")
+        return lines
+    unapplied = [
+        *(f"candidates {label} {names}" for label, names in _candidate_pairs(config, proposals)),
+        *_level_items(config, proposals),
+        *_order_items(config, proposals),
+    ]
+    if unapplied:
+        lines.append("  Not applied: " + "; ".join(unapplied))
     return lines
+
+
+# [L3] (label, names) For Each Candidate Dir Kind The Config Does Not Already Set
+def _candidate_pairs(
+    config: TopdownConfig, manifest: dict[str, object] | None
+) -> list[tuple[str, str]]:
+    boundaries = (manifest or {}).get("boundaries")
+    boundary_map = boundaries if isinstance(boundaries, dict) else {}
+    taken = {*config.boundaries.pure_dirs, *config.boundaries.shell_dirs}
+    pairs: list[tuple[str, str]] = []
+    for key, label in CANDIDATE_LABELS:
+        names = [str(name) for name in boundary_map.get(key) or () if name not in taken]
+        if names:
+            pairs.append((label, ", ".join(names)))
+    return pairs
+
+
+# [L3] One "rule levels" Item: Proposed Levels Whose Effective Kept Level Differs (rule/category)
+def _level_items(config: TopdownConfig, manifest: dict[str, object]) -> list[str]:
+    levels = manifest.get("proposed_levels")
+    if not isinstance(levels, dict):
+        return []
+    differing: list[str] = []
+    for key, row in levels.items():
+        rule, _, category = str(key).partition("/")
+        kept = rule_level(rule, category or None, config.rules.overrides)
+        if isinstance(row, dict) and kept != row.get("level"):
+            differing.append(str(key))
+    return [f"rule levels {', '.join(sorted(differing))}"] if differing else []
+
+
+# [L3] One "detected order" Item, Only When The Detected Order Differs From The Kept Order
+def _order_items(config: TopdownConfig, manifest: dict[str, object]) -> list[str]:
+    order = manifest.get("order")
+    if not isinstance(order, dict) or order.get("proposed") == config.order:
+        return []
+    return [f"detected order {order.get('proposed')} (not applied)"]
 
 
 # [L2] Fixed Skips (Always On) And Config Exclusions, So Nothing Is Silently Left Out
@@ -254,11 +289,12 @@ def skip_summary_lines(config: TopdownConfig) -> list[str]:
     return lines
 
 
-# [L2] The Config The Summary Describes: The Kept File When It Stays, Else The Starter Settings
-def summary_config(root_dir: Path, settings: StarterSettings, toml_status: str) -> TopdownConfig:
+# [L2] The Config The Summary Describes, And Why It Could Not Be Read (None When It Was)
+def summary_config(
+    root_dir: Path, settings: StarterSettings, toml_status: str
+) -> tuple[TopdownConfig, str | None]:
     toml_path = root_dir / "topdown.toml"
     if toml_status.startswith("exists") and toml_path.is_file():
-        config, _ = read_config_file(toml_path)
-        return config
+        return read_config_file(toml_path)
     config, _ = load_config_from_toml(build_starter_toml(settings), root_dir.as_posix())
-    return config
+    return config, None

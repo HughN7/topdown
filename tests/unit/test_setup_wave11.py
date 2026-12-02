@@ -47,8 +47,8 @@ class InitSummaryTests(unittest.TestCase):
     def test_boundary_summary_shows_off_categories(self) -> None:
         out = _run_init_text(self.root)
         self.assertIn("Boundaries", out)
-        self.assertRegex(out, r"layer-import\s+off")
-        self.assertRegex(out, r"forbid\s+off")
+        self.assertIn("layer-import: inactive (needs layers)", out)
+        self.assertIn("forbid: inactive (needs [[boundaries.forbid]])", out)
 
     def test_fixed_skips_listed(self) -> None:
         out = _run_init_text(self.root)
@@ -203,18 +203,17 @@ class SetupSummaryTests(unittest.TestCase):
     def test_setup_prints_every_category_with_kept_toml(self) -> None:
         out = _setup_text(self.root)
         for category in CATEGORIES:
-            self.assertRegex(out, rf"{category}\s+off")
+            self.assertRegex(out, rf"{category}: (off by \[rules\]|inactive)")
         self.assertIn("Kept existing topdown.toml", out)
-        self.assertIn("Not applied:", out)
-        self.assertIn("detected order callers-first (not applied)", out)
-        self.assertNotIn("proposed order", out)
+        self.assertNotIn("Not applied", out)
+        self.assertIn("topdown init --dry-run", out)
 
     def test_setup_boundary_lines_are_the_init_lines(self) -> None:
+        from topdown.core.boundary_coverage import coverage_lines
         from topdown.core.config import load_config_from_toml
-        from topdown.shell.init_propose import boundary_summary_lines
 
         config = load_config_from_toml(BUN_TOML, self.root.as_posix())[0]
-        expected = boundary_summary_lines(config)
+        expected = coverage_lines(config)
         setup_out = _setup_text(self.root)
         init_out = _run_init_text(self.root)
         for line in expected:
@@ -241,7 +240,7 @@ class SetupSummaryTests(unittest.TestCase):
             code = run_setup(asked)
         self.assertEqual(code, 0)
         self.assertIn("Kept existing topdown.toml", buf.getvalue())
-        self.assertIn("io-import       off", buf.getvalue())
+        self.assertIn("io-import: inactive", buf.getvalue())
 
     def test_setup_yes_and_json_paths(self) -> None:
         self.assertIn("Boundaries:", _setup_text(self.root, yes=True))
@@ -354,7 +353,11 @@ class AgentFolderCandidateTests(unittest.TestCase):
             propose_settings(scan, StarterSettings(), force=False)
         labels = dict(seen["choices"])  # type: ignore[arg-type]
         self.assertEqual(sorted(labels), [".superpowers"])
-        self.assertIn("stops checking this folder", labels[".superpowers"])
+        self.assertIn(
+            "stops checking this folder in topdown check; hooks and Stop keep checking",
+            labels[".superpowers"],
+        )
+        self.assertIn("until a human approves this config", labels[".superpowers"])
         self.assertEqual(seen["defaults"], ())
 
 
