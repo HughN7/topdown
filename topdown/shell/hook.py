@@ -10,6 +10,7 @@ from pathlib import Path
 
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.core.specs import is_svelte_path, spec_for_path
+from topdown.shell.assets import run_digest_cli
 from topdown.shell.git import memoized_git_roots
 from topdown.shell.git_deadline import hook_git_deadline
 from topdown.shell.hook_basis import basis_for, is_excluded_under
@@ -48,6 +49,28 @@ def run_hook_payload(
             target, always=always, block_rules=block_rules, file_rules=file_rules
         )
     return finish_clean_hook(has_event, outcome.context) if outcome.code == 0 else outcome.code
+
+
+# [L0] `topdown hook --event session-start`: the digest only where a topdown.toml governs the cwd
+def run_session_start_hook(raw_input: str | None = None, *, always: bool = False) -> int:
+    if raw_input is None:
+        raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+    # Why: the SessionStart hook is global, so it must stay silent in repos that do not use Topdown.
+    if not always and find_config_path(_session_cwd(raw_input)) is None:
+        return 0
+    return run_digest_cli(["--digest"])
+
+
+# [L3] The Working Folder Of A SessionStart Payload (the process cwd when the payload has none)
+def _session_cwd(raw_input: str) -> Path:
+    try:
+        payload = json.loads(raw_input) if raw_input.strip() else None
+    except json.JSONDecodeError:
+        payload = None
+    raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
+    if isinstance(raw_cwd, str) and raw_cwd.strip():
+        return Path(raw_cwd)
+    return Path.cwd()
 
 
 # [L3] The Session Id In A Raw Hook Payload ("" When It Has None Or Is Not JSON)

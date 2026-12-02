@@ -22,6 +22,9 @@ from topdown.shell.harness_hooks import (
 
 DIGEST_TEXT = (ROOT_DIR / "core" / "digest.md").read_text(encoding="utf-8")
 BASE_TEXT = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
+# The SessionStart command older releases wrote; setup must upgrade it, never keep both.
+LEGACY_DIGEST_COMMAND = "topdown rules --digest"
+SESSION_START_COMMAND = "topdown hook --event session-start"
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -106,6 +109,22 @@ class TestDigestHook(unittest.TestCase):
         error = validate_parsed_json_shape("claude", Path("s.json"), {"hooks": {"SessionStart": 3}})
         self.assertIn("SessionStart", error or "")
 
+    def test_legacy_rules_digest_entry_is_upgraded_without_a_duplicate(self) -> None:
+        foreign = {"hooks": [{"type": "command", "command": "echo hi"}]}
+        legacy = {"hooks": [{"type": "command", "command": LEGACY_DIGEST_COMMAND}]}
+        old_settings = {"hooks": {"SessionStart": [foreign, legacy]}}
+        upgraded = merge_claude_settings(old_settings, uninstall=False)
+        self.assertEqual(session_commands(upgraded), ["echo hi", SESSION_START_COMMAND])
+        self.assertEqual(merge_claude_settings(upgraded, uninstall=False), upgraded)
+
+    def test_uninstall_removes_a_legacy_rules_digest_entry(self) -> None:
+        legacy = {
+            "hooks": {
+                "SessionStart": [{"hooks": [{"type": "command", "command": LEGACY_DIGEST_COMMAND}]}]
+            }
+        }
+        self.assertEqual(merge_claude_settings(legacy, uninstall=True), {})
+
 
 class TestSetupCli(unittest.TestCase):
     def setUp(self) -> None:
@@ -141,6 +160,18 @@ class TestSetupCli(unittest.TestCase):
             self.assertNotIn("digest", text)
         self.assertEqual(run_cli(*self.setup_args("--uninstall")).returncode, 0)
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), {})
+
+    def test_setup_upgrades_a_legacy_rules_digest_entry_in_place(self) -> None:
+        self.settings.parent.mkdir(parents=True)
+        legacy = {
+            "hooks": {
+                "SessionStart": [{"hooks": [{"type": "command", "command": LEGACY_DIGEST_COMMAND}]}]
+            }
+        }
+        self.settings.write_text(json.dumps(legacy), encoding="utf-8")
+        self.assertEqual(run_cli(*self.setup_args()).returncode, 0)
+        loaded = json.loads(self.settings.read_text(encoding="utf-8"))
+        self.assertEqual(session_commands(loaded), [SESSION_START_COMMAND])
 
     def test_no_digest_flag_skips_the_session_start_hook(self) -> None:
         self.assertEqual(run_cli(*self.setup_args("--no-digest")).returncode, 0)
@@ -186,6 +217,16 @@ class TestDoctorRows(unittest.TestCase):
         self.assertEqual(status, "warn")
         self.assertIn("digest entry missing", detail)
         self.assertIn("Stop entry present 2 times", detail)
+        self.assertIn("topdown setup", detail)
+
+    def test_legacy_rules_digest_command_warns_until_setup_is_rerun(self) -> None:
+        path = self.install()
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        loaded["hooks"]["SessionStart"][0]["hooks"][0]["command"] = LEGACY_DIGEST_COMMAND
+        path.write_text(json.dumps(loaded), encoding="utf-8")
+        status, detail = self.rows("setup hooks")[0]
+        self.assertEqual(status, "warn")
+        self.assertIn("digest entry missing", detail)
         self.assertIn("topdown setup", detail)
 
     def test_doctor_command_warns_about_a_doubled_stop_entry(self) -> None:

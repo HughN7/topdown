@@ -108,6 +108,33 @@ class TestHookCmd(unittest.TestCase):
             self.assertEqual(usage_proc.returncode, 2, msg=str(bad_args))
             self.assertIn("Usage: topdown hook", usage_proc.stderr)
 
+    def test_session_start_prints_digest_only_where_a_topdown_toml_governs_the_cwd(self) -> None:
+        digest = (ROOT_DIR / "core" / "digest.md").read_text(encoding="utf-8").rstrip("\n")
+        session_args = ["--event", "session-start"]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir) / "repo"
+            nested = root / "pkg"
+            nested.mkdir(parents=True)
+            payload = json.dumps({"hook_event_name": "SessionStart", "cwd": str(nested)})
+
+            bare = run_cli_hook_subprocess(payload, args=session_args, cwd=nested)
+            self.assertEqual((bare.returncode, bare.stdout, bare.stderr), (0, "", ""))
+
+            (root / "topdown.toml").write_text("# Topdown config\n", encoding="utf-8")
+            governed = run_cli_hook_subprocess(payload, args=session_args, cwd=nested)
+            self.assertEqual(governed.returncode, 0, msg=governed.stderr)
+            self.assertEqual(governed.stdout.rstrip("\n"), digest)
+
+            # The payload's cwd decides, not the process cwd (which sits under the config).
+            elsewhere = json.dumps({"hook_event_name": "SessionStart", "cwd": tmp_dir})
+            unrelated = run_cli_hook_subprocess(elsewhere, args=session_args, cwd=root)
+            self.assertEqual((unrelated.returncode, unrelated.stdout), (0, ""))
+
+            (root / "topdown.toml").unlink()
+            forced = run_cli_hook_subprocess(payload, args=[*session_args, "--always"], cwd=nested)
+            self.assertEqual(forced.returncode, 0, msg=forced.stderr)
+            self.assertEqual(forced.stdout.rstrip("\n"), digest)
+
     def test_hook_enforces_languages_boundaries_excludes_and_caps_with_topdown_toml(self) -> None:
         from topdown.shell.hook import is_locked_config_path, run_hook_payload
 
