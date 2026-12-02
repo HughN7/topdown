@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-import re
+import tomllib
 from pathlib import Path
 
 from topdown.shell.git import git_root_of
+from topdown.shell.hook_basis import basis_for
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path
+from topdown.shell.workspace_config import read_config_file
 
-KEY_LINE = re.compile(r"^\s*require_tier_tags\s*=", re.MULTILINE)
+KEY_NAME = "require_tier_tags"
 UPGRADE_NOTICE = (
     "Topdown: tier-tag comments are now optional. This project's topdown.toml does not set "
     "require_tier_tags, which used to default to true, so missing tags are no longer reported. "
@@ -21,7 +23,18 @@ def tier_tag_default_notice(start: Path, config_path: Path | None = None) -> str
     governing = config_path or find_config_path(start)
     if governing is None:
         return ""
-    return "" if _key_is_set(governing.resolve()) else UPGRADE_NOTICE
+    if _key_is_set(governing.resolve()):
+        return ""
+    return "" if _hooks_require_tags(governing.resolve()) else UPGRADE_NOTICE
+
+
+# [L2] Whether The Hooks Judge Tags As Required At The Root: The Approved Or The On-Disk Config
+def _hooks_require_tags(governing: Path) -> bool:
+    config, error = read_config_file(governing)
+    if error is not None:
+        return True  # Why: a config that does not load makes no claim either way
+    basis = basis_for(governing, config)
+    return basis.baseline.thresholds.require_tier_tags or basis.current.thresholds.require_tier_tags
 
 
 # [L2] Whether The Governing File Or A Config Above It (Up To The Git Root) Sets The Key
@@ -35,11 +48,14 @@ def _key_is_set(governing: Path) -> bool:
     return False
 
 
-# [L3] Whether One File sets the key; An Unreadable File Counts As Set (Stay Silent)
+# [L3] Whether One File Sets The Key Under [thresholds] (Parsed, Not Matched Line By Line); An
+# Unreadable Or Unparsable File Counts As Set (Stay Silent)
 def _sets_key(path: Path) -> bool:
     if not path.is_file():
         return False
     try:
-        return KEY_LINE.search(path.read_text(encoding="utf-8")) is not None
-    except (OSError, UnicodeDecodeError):
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return True
+    thresholds = raw.get("thresholds")
+    return isinstance(thresholds, dict) and KEY_NAME in thresholds
