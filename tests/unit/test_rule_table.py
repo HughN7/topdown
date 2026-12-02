@@ -59,6 +59,7 @@ SPLIT_CATEGORIES = frozenset(
         "CANON-01/order",
         "CANON-01/tier-tag",
         "CANON-01/call-depth",
+        "CANON-01/l0-caller",
         "CANON-01/fn-lines",
         "CANON-01/fn-target",
         "CANON-01/file-target",
@@ -128,6 +129,7 @@ BLOCK_KEYS = frozenset(
 WARN_KEYS = frozenset(
     {
         "CANON-02/layer-import",
+        "CANON-01/l0-caller",
         "CANON-01/fn-target",
         "CANON-01/file-target",
         "CANON-01/file-lines",
