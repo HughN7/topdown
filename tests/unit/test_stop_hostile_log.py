@@ -9,7 +9,6 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.config import TopdownConfig
 from topdown.shell import stop_check
 from topdown.shell.event_log import LOG_DIR, LOG_FILE, read_events
-from topdown.shell.stop_crash import last_crash
 from topdown.shell.trust import write_trust
 
 NESTED_TWO = (
@@ -33,19 +32,37 @@ class HostileLogTests(GitRepoCase):
         self.write("b.py", NESTED_TWO)
         return self.root / LOG_DIR / LOG_FILE
 
-    def test_hostile_lines_never_crash_and_print_full_text(self) -> None:
+    def test_a_hostile_line_anywhere_skips_only_that_line(self) -> None:
         log = self._start()
         self.stop(session_id="s1")
         good = log.read_text(encoding="utf-8")
         for name, line in HOSTILE.items():
-            with self.subTest(name=name):
-                log.write_text(good + line + "\n", encoding="utf-8")
-                again = self.stop(session_id="s1")
-                self.assertEqual(again.returncode, 2, again.stderr[-300:])
-                self.assertNotIn(NO_CRASH, again.stderr.lower())
-                self.assertNotIn("Traceback", again.stderr)
-                self.assertIn("block b.py:2:", again.stderr)
-                self.assertNotIn("same 2 findings", again.stderr)
+            for where, body in (
+                ("first", line + "\n" + good),
+                ("last", good + line + "\n"),
+                ("middle", good + line + "\n" + good),
+                ("several", line + "\n" + good + line + "\n" + line + "\n"),
+            ):
+                with self.subTest(name=name, where=where):
+                    log.write_text(body, encoding="utf-8")
+                    again = self.stop(session_id="s1")
+                    self.assertEqual(again.returncode, 2, again.stderr[-300:])
+                    self.assertNotIn("Traceback", again.stderr)
+                    self.assertIn("b.py:2", again.stderr)
+
+    def test_the_log_remembers_a_blocked_edit_through_a_hostile_line(self) -> None:
+        self.write(".gitignore", "scratch.py\n.topdown/\n")
+        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        self.write("a.py", "def f(a: int) -> int:\n    return a\n")
+        self.commit_all()
+        write_trust(self.root)
+        scratch = self.write("scratch.py", NESTED_TWO)
+        self.hook(scratch)
+        log = self.root / LOG_DIR / LOG_FILE
+        log.write_text(log.read_text(encoding="utf-8") + "[" * 200000 + "\n", encoding="utf-8")
+        again = self.stop(session_id="")
+        self.assertEqual(again.returncode, 2, again.stderr[-300:])
+        self.assertIn("scratch.py", again.stderr)
 
     def test_hostile_log_with_stop_hook_active_does_not_crash(self) -> None:
         log = self._start()
@@ -56,27 +73,19 @@ class HostileLogTests(GitRepoCase):
         self.assertIn("2 block finding(s) remain", guard.stdout)
         self.assertNotIn(NO_CRASH, guard.stdout.lower())
 
-    def test_a_hostile_line_makes_the_whole_log_unread(self) -> None:
-        log = self._start()
+    def test_memory_error_reading_the_log_is_no_repeat_memory(self) -> None:
+        self._start()
         self.stop(session_id="s1")
-        good = log.read_text(encoding="utf-8")
-        log.write_text(HOSTILE["brackets"] + "\n" + good, encoding="utf-8")
-        with self.assertRaises(ValueError):
-            read_events(self.root)
-
-    def test_memory_error_reading_the_log_is_no_memory(self) -> None:
-        log = self._start()
-        self.stop(session_id="s1")
-        self.assertTrue(log.is_file())
-        config = TopdownConfig()
         with mock.patch.object(Path, "read_text", side_effect=MemoryError):
-            memory = stop_check._memory(config, self.root, "s1")
+            memory = stop_check._memory(TopdownConfig(), self.root, "s1")
             self.assertIsNone(memory.events)
-            self.assertIsNone(last_crash(self.root))
+            with self.assertRaises(OSError):  # callers that must fail closed see it
+                read_events(self.root)
 
-    def test_memory_error_while_parsing_a_line_is_unread(self) -> None:
+    def test_memory_error_while_parsing_a_line_skips_that_line(self) -> None:
         self._start()
         self.stop(session_id="s1")
         with mock.patch("topdown.shell.event_log.json.loads", side_effect=MemoryError):
-            with self.assertRaises(ValueError):
-                read_events(self.root)
+            events, skipped = read_events(self.root)
+        self.assertEqual(events, ())
+        self.assertGreater(skipped, 0)

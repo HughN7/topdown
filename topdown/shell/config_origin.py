@@ -52,7 +52,7 @@ def stricter_than_disk_notes(basis: HookBasis, root: Path) -> tuple[str, ...]:
     if basis.origin == "base" and basis.baseline.root_posix != basis.current.root_posix:
         phrase = BASE_MISSING_PHRASE  # Why: the base holds an outer config, not the governing one
     fix = BASE_FIX if basis.origin == "base" else TRUST_FIX
-    lines = [order + ORDER_ORIGIN_TAIL.format(origin=phrase)] if order else []
+    lines = [order + ORDER_ORIGIN_TAIL.format(origin=phrase) + fix] if order else []
     if differences:  # Why: one line per edit, however many settings differ
         items = ", ".join(
             ITEM.format(label=label, approved=approved, disk=disk)

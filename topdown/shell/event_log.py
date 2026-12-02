@@ -46,8 +46,8 @@ def _ends_cleanly(log_path: Path) -> bool:
         return handle.read(1) == b"\n"
 
 
-# [L0] Events Logged So Far (Oldest First) And How Many Lines Were Skipped As Unparsable;
-# OSError/ValueError When The Log Is Unreadable Or Hostile (Too Deep Or Large To Parse)
+# [L0] Events Logged So Far (Oldest First) And How Many Lines Were Skipped As Unparsable; An
+# Existing Log That Cannot Be Read At All Raises OSError (Callers Fail Closed, As Before)
 def read_events(config_root: Path) -> tuple[tuple[dict[str, object], ...], int]:
     log_path = config_root / LOG_DIR / LOG_FILE
     if not log_path.is_file():
@@ -88,8 +88,6 @@ def prepare_log_dir(log_dir: Path) -> None:
 def _parse_event(line: str) -> dict[str, object] | None:
     try:
         value = json.loads(line)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError, MemoryError):  # Why: a hostile line is skipped alone
         return None
-    except (RecursionError, MemoryError) as exc:  # Why: a hostile line makes the whole log unread
-        raise ValueError("the event log holds a line too deep or large to read") from exc
     return value if isinstance(value, dict) else None

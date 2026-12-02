@@ -119,4 +119,5 @@ class GuardThenRepeatTests(GitRepoCase):
         self.assertIn("block b.py:2:", first.stderr)
         self.assertIn("2 block finding(s) remain", guard.stdout)
         self.assertNotIn("same 2 findings", guard.stdout + guard.stderr)
-        self.assertIn("b.py:2 [CANON-05/nested-ternary]", third.stderr)
+        self.assertIn("block b.py:2:", third.stderr)  # a guard run stores no hash: full text
+        self.assertNotIn("same 2 findings", third.stderr)

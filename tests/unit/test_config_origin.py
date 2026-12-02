@@ -259,3 +259,24 @@ class FixWordingTests(GitRepoCase):
         current = replace(_tiers(False), order="callers-first")
         notes = stricter_than_disk_notes(_basis(baseline, current, "trust"), self.root)
         self.assertEqual(len(notes), 2)
+
+    def test_order_note_names_the_fix_for_its_origin(self) -> None:
+        baseline = replace(_tiers(False), order="callees-first")
+        current = replace(_tiers(False), order="callers-first")
+        base = stricter_than_disk_notes(_basis(baseline, current, "base"), self.root)
+        trust = stricter_than_disk_notes(_basis(baseline, current, "trust"), self.root)
+        self.assertTrue(base[0].endswith(BASE_FIX + "."))
+        self.assertNotIn("topdown trust", base[0])
+        self.assertTrue(trust[0].endswith(TRUST_FIX + "."))
+
+    def test_a_hint_that_is_not_spent_is_kept(self) -> None:
+        from topdown.core.models import Violation
+        from topdown.shell.config_origin import OFF_HINT_TAIL, without_spent_tier_hint
+
+        finding = Violation("a.py", 1, "CANON-01", "missing tag -> add" + OFF_HINT_TAIL)
+        for approved, disk in ((False, False), (False, True), (True, True)):
+            with self.subTest(approved=approved, disk=disk):
+                basis = _basis(_tiers(approved), _tiers(disk))
+                self.assertEqual(without_spent_tier_hint([finding], basis), (finding,))
+        spent = without_spent_tier_hint([finding], _basis(_tiers(True), _tiers(False)))
+        self.assertNotIn(OFF_HINT_TAIL, spent[0].message)

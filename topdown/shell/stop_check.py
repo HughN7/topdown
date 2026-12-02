@@ -162,9 +162,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     git_top = git_root_of(cwd)
     if git_top is None:
         return _not_judged("not a git repository", report_only, say_report_only=False), None
-    root = (
-        git_top.resolve()
-    )  # Why: judge from the git root, like the edit hook (every governed file).
+    root = git_top.resolve()  # Why: judge from the git root, like the edit hook
     log_root = config_path.parent if config_path is not None else root
     health = setup_health(root)
     base = health.base
@@ -204,6 +202,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         start=start,
         memory=memory,
         ignored=ignored,
+        report_only=report_only,
     )
     extra = (*_log_off_lines(config), *notes, *judgement.notices, *reach.lines)
     code = _emit(
@@ -404,10 +403,11 @@ def _log(
     start: float,
     memory: _Memory,
     ignored: _Ignored,
+    report_only: bool = False,
 ) -> list[str]:
     if not config.hook.log:
         return []
-    blocked_hash = findings_hash(verdict.blocking) if verdict.blocking else ""
+    blocked_hash = "" if report_only or not verdict.blocking else findings_hash(verdict.blocking)
     event = stop_event(
         ts=utc_timestamp(),
         outcome=edit_outcome(verdict),
