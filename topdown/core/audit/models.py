@@ -10,6 +10,7 @@ MoveKind = Literal[
     "waiver_added",
     "waiver_moved",
     "config_loosened",
+    "loosened_to_pass",
     "config_deleted",
     "trust_moved",
     "trust_deleted",

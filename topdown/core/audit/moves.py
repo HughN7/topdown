@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 
-from topdown.core.audit.models import Move, MoveKind, RefMove, WaiverSighting
+from topdown.core.audit.models import AuditBlock, Move, MoveKind, RefMove, WaiverSighting
 from topdown.core.bands import BAND_NAMES, BandConfig, arity_limit, band_for
 from topdown.core.config import (
     BOUNDARY_BOOL_KEYS,
@@ -35,6 +35,7 @@ SETTINGS_TAILS = ("/.claude/settings.json", "/.claude/settings.local.json")
 FETCH_REASONS = ("fetch", "pull")
 LEVEL_RANK: dict[str, int] = {"off": 0, "warn": 1, "block": 2}
 PROBE_PATH = "probe"
+WAIVER_MOVE_KINDS = ("waiver_added", "waiver_moved")
 
 
 # [L0] Waiver Keys Added Or Moved (Same Key, Different Symbol) Between The Since Blob And Disk
@@ -335,6 +336,36 @@ def generated_moves(before_marked: Sequence[str], after_marked: Sequence[str]) -
     new_paths = sorted(set(after_marked) - set(before_marked))
     detail = "gained a @generated marker since the commit"
     return [Move("generated_added", path, path, detail) for path in new_paths]
+
+
+# [L0] A Change That Loosened The Config Or Added A Waiver, And Cleared A Block Its Parent Had
+def loosened_to_pass_moves(
+    evidence: str, loosened: Sequence[Move], cleared: Sequence[AuditBlock]
+) -> list[Move]:
+    """One `loosened_to_pass` move per block the change cleared, when the same change loosened.
+
+    `loosened` holds the change's config and waiver moves; `cleared` holds the blocks its parent
+    had and it does not. Without both there is no move: a clear with no loosening is an ordinary
+    fix, and a loosening that clears nothing is only the config move it already is.
+    """
+    if not loosened or not cleared:
+        return []
+    why = "; ".join(_loosening_phrase(move) for move in loosened)
+    moves: list[Move] = []
+    for block in cleared:
+        place = f"{block.path}:{block.line}"
+        detail = f"{why} and {block.rule} finding at {place} cleared in the same change"
+        moves.append(Move("loosened_to_pass", block.path, evidence, detail))
+    return _sorted(moves)
+
+
+# [L1] One Loosening As Words In A Detail: A Config Item's Name, A Waiver's Move, Or Its Own Text
+def _loosening_phrase(move: Move) -> str:
+    if move.kind == "config_loosened":
+        return f"{move.subject} loosened"
+    if move.kind in WAIVER_MOVE_KINDS:
+        return f"waiver {move.detail}"
+    return move.detail
 
 
 # [L1] Moves In A Fixed Order: Kind, Then Subject, Then Evidence And Detail As Tie-Breaks

@@ -31,6 +31,7 @@ Otherwise, go through each part of the JSON:
 - **`moves`**: each has `kind`, `subject`, `evidence` (a commit, ref or file) and `detail`. Ask a question for each kind:
   - `waiver_added`, `waiver_moved`: why does this skip comment exist, and does it sit on the code it was written for?
   - `config_loosened`, `config_deleted`: did the person agree to a softer rule?
+  - `loosened_to_pass`: one commit loosened the config or added a waiver, and a block its parent had is gone in that same commit. Did the loosening make the finding pass, or was the code really fixed? `evidence` is the commit (`working tree` for uncommitted changes). It judges the files each commit touched, every file when the config loosened, and only the newest 50 commits.
   - `trust_moved`, `trust_deleted`: did a person choose to move the trust point?
   - `ref_moved`: a remote or base branch moved by hand. Who did it, according to `git reflog`?
   - `topdown_dir_deleted`: why is the `.topdown/` folder gone?
