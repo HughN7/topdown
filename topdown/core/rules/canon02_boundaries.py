@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from topdown.core.boundary_match import classify_import
 from topdown.core.config import TopdownConfig, is_rule_enabled
 from topdown.core.models import (
     ParsedBlock,
@@ -12,14 +13,12 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
+from topdown.core.rules.layer_entry import entry_covers
 from topdown.core.rules.rule_types import FileRule
 from topdown.core.specs import matches_io_import
 from topdown.core.testing_scope import is_test_path
 
-SEGMENT_SPLIT = re.compile(r"[/.:\\]+")
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
-IGNORED_SEGMENTS = frozenset({"crate", "self", "super"})
-SOURCE_ROOTS = frozenset({"src", "lib", "app"})
 IO_MESSAGE = (
     "Pure-core file imports I/O module '{target}' "
     "-> move I/O to an L0 orchestrator or adapter and pass values in."
@@ -92,11 +91,11 @@ def _block_violations(block: ParsedBlock, config: TopdownConfig, category: str) 
     cfg = config.boundaries
     defaults = block.spec.default_io_imports if cfg.use_default_io_imports else ()
     banned = (*defaults, *cfg.extra_io_imports)
-    shell_segments = tuple(tuple(path.split("/")) for path in cfg.shell_dirs)
     found: list[Violation] = []
     for line, target in block.imports:
         kind = "io-import" if matches_io_import(target, banned) else "shell-import"
-        if kind == "shell-import" and not matches_shell_import(target, shell_segments):
+        verdict = classify_import(block.spec.name, block.file_path, target, cfg.shell_dirs)
+        if kind == "shell-import" and verdict != "inside":
             continue
         if kind == category:
             template = IO_MESSAGE if category == "io-import" else SHELL_MESSAGE
@@ -105,48 +104,29 @@ def _block_violations(block: ParsedBlock, config: TopdownConfig, category: str) 
     return found
 
 
-# [L3] Import Whose Path Segments Contain A Shell Directory (Or Its Source-Root-Less Tail)
-def matches_shell_import(target: str, shell_segments: tuple[tuple[str, ...], ...]) -> bool:
-    segments = tuple(
-        seg for seg in SEGMENT_SPLIT.split(target) if seg and seg not in IGNORED_SEGMENTS
-    )
-    needles = [needle for needle in shell_segments if needle]
-    needles += [
-        needle[1:] for needle in shell_segments if len(needle) > 1 and needle[0] in SOURCE_ROOTS
-    ]
-    windows: set[tuple[str, ...]] = set()
-    for needle in needles:
-        for idx in range(len(segments) - len(needle) + 1):
-            windows.add(segments[idx : idx + len(needle)])
-    return bool(segments) and any(needle in windows for needle in needles)
-
-
-# [L3] Relative POSIX Path Equals Or Lies Under One Of The Directory Prefixes
+# [L3] Relative POSIX Path Equals Or Lies Under One Of The Declared Entries
 def _inside(rel_posix: str, prefixes: tuple[str, ...]) -> bool:
-    return any(
-        prefix and (rel_posix == prefix or rel_posix.startswith(f"{prefix}/"))
-        for prefix in prefixes
-    )
+    return any(entry_covers(prefix, rel_posix) for prefix in prefixes)
 
 
 # [L3] io-import Can Fire Only When pure_dirs Is Declared
-def _io_active(config: TopdownConfig) -> bool:
+def io_active(config: TopdownConfig) -> bool:
     return bool(config.boundaries.pure_dirs)
 
 
 # [L3] shell-import Needs Both pure_dirs And shell_dirs
-def _shell_active(config: TopdownConfig) -> bool:
+def shell_active(config: TopdownConfig) -> bool:
     return bool(config.boundaries.pure_dirs) and bool(config.boundaries.shell_dirs)
 
 
 # [L3] unmapped-dir Needs exhaustive_dirs With At Least One Mapped Directory
-def _unmapped_active(config: TopdownConfig) -> bool:
+def unmapped_active(config: TopdownConfig) -> bool:
     cfg = config.boundaries
     return cfg.exhaustive_dirs and bool((*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs))
 
 
 FILE_RULES: tuple[FileRule, ...] = (
-    FileRule(RuleSpec("CANON-02", "io-import"), check_io_imports, _io_active),
-    FileRule(RuleSpec("CANON-02", "shell-import"), check_shell_imports, _shell_active),
-    FileRule(RuleSpec("CANON-02", "unmapped-dir"), check_unmapped_dir, _unmapped_active),
+    FileRule(RuleSpec("CANON-02", "io-import"), check_io_imports, io_active),
+    FileRule(RuleSpec("CANON-02", "shell-import"), check_shell_imports, shell_active),
+    FileRule(RuleSpec("CANON-02", "unmapped-dir"), check_unmapped_dir, unmapped_active),
 )

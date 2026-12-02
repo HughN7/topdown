@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, ParsedFile
 from topdown.core.report.tier_bounds import block_tier_bounds
+from topdown.core.rules.layer_entry import entry_covers
 from topdown.core.specs import matches_io_import
 
 UI_SURFACE_EXTENSIONS = (".svelte", ".tsx", ".jsx")
@@ -35,7 +36,7 @@ class FileSurface:
 def collect_file_surface(parsed: ParsedFile, config: TopdownConfig) -> FileSurface:
     rel = parsed.rel_posix_path
     shell_dirs = config.boundaries.shell_dirs
-    in_shell = any(rel == prefix or rel.startswith(f"{prefix}/") for prefix in shell_dirs)
+    in_shell = any(entry_covers(prefix, rel) for prefix in shell_dirs)
     has_l0 = any(_block_has_l0(block) for block in parsed.blocks)
     has_io = any(_block_has_io(block, config) for block in parsed.blocks)
     return FileSurface(rel, has_l0, has_io, rel.lower().endswith(UI_SURFACE_EXTENSIONS), in_shell)

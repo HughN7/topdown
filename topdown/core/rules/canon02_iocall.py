@@ -16,6 +16,7 @@ from topdown.core.roles.io_calls import (
     NO_ARGUMENT_ONLY_NAMES,
     PROPERTY_READ_NODES,
 )
+from topdown.core.rules.layer_entry import entry_covers
 from topdown.core.rules.rule_types import BlockRule
 from topdown.core.ts_node import TreeSitterNode
 
@@ -39,7 +40,7 @@ GO_SPEC_PATTERN = re.compile(r'^(?:(\w+)\s+)?"([^"]+)"$')
 
 # [L0] CANON-02/io-call: I/O Calls In One Block When Its File Lies Under pure_dirs
 def check_io_calls(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    if not _under_pure_dirs(block.file_path, config.boundaries.pure_dirs):
+    if not any(entry_covers(entry, block.file_path) for entry in config.boundaries.pure_dirs):
         return RuleOutcome((), frozenset())
     entries = adapter_for(block.spec.name).io_calls
     aliases = _alias_map(block)
@@ -228,14 +229,6 @@ def _callee_node(node: TreeSitterNode) -> TreeSitterNode | None:
         if callee is not None:
             return callee
     return node.named_children[0] if node.named_child_count else None
-
-
-# [L3] Path Equals Or Lies Under One Of The Declared Pure Directories
-def _under_pure_dirs(file_path: str, pure_dirs: tuple[str, ...]) -> bool:
-    return any(
-        bool(prefix) and (file_path == prefix or file_path.startswith(f"{prefix}/"))
-        for prefix in pure_dirs
-    )
 
 
 # [L3] io-call Can Fire Only When pure_dirs Is Declared
