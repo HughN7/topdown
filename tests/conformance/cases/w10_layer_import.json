@@ -1,0 +1,111 @@
+{
+ "suite": "w10_layer_import",
+ "cases": [
+  {
+   "id": "py-layer-import-order",
+   "description": "CANON-02/layer-import (warn, opt-in): shared imports app against layers = [app, shared].",
+   "files": {
+    "app/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/main.py": "from shared.util import helper\n\n\ndef run():\n    return helper()\n",
+    "shared/util.py": "from app.main import run\n\n\ndef helper():\n    return run()\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\nlayers = [\"app\", \"shared\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "shared/util.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "layer-import",
+       "message_contains": "layers"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/layer-import"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-layer-import-down-is-clean",
+   "description": "Importing a later layer is allowed.",
+   "files": {
+    "app/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/main.py": "from shared.util import helper\n\n\ndef run():\n    return helper()\n",
+    "shared/util.py": "def helper():\n    return 1\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\nlayers = [\"app\", \"shared\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-layer-import-forbid-edge",
+   "description": "A [[boundaries.forbid]] edge fires at the import line.",
+   "files": {
+    "app/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/main.py": "from shared.util import helper\n\n\ndef run():\n    return helper()\n",
+    "shared/util.py": "from app.main import run\n\n\ndef helper():\n    return run()\n",
+    "topdown.toml": "require_tier_tags = false\n[[boundaries.forbid]]\nfrom = \"shared/**\"\nto = \"app/**\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "shared/util.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "layer-import",
+       "message_contains": "forbids"
+      }
+     ],
+     "rules_exact": [
+      "CANON-02/layer-import"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-layer-import-off-without-config",
+   "description": "No layers or forbid written: the rule does nothing.",
+   "files": {
+    "app/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/main.py": "from shared.util import helper\n\n\ndef run():\n    return helper()\n",
+    "shared/util.py": "from app.main import run\n\n\ndef helper():\n    return run()\n",
+    "topdown.toml": "require_tier_tags = false\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violation_count": 0
+    }
+   ]
+  }
+ ]
+}

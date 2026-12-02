@@ -76,6 +76,14 @@ class ConfigTightenTests(unittest.TestCase):
         second = load_config_from_toml(BASE_TOML + '[rules]\n"CANON-05" = "off"\n', "/b")[0]
         self.assertFalse(same_rules(first, second))
 
+    def test_same_rules_sees_a_removed_forbid_edge_or_layer(self) -> None:
+        edge = '[[boundaries.forbid]]\nfrom = "shared/**"\nto = "features/**"\n'
+        approved = load_config_from_toml(BASE_TOML + edge, "/a")[0]
+        on_disk = load_config_from_toml(BASE_TOML, "/a")[0]
+        self.assertFalse(same_rules(approved, on_disk))
+        layered = load_config_from_toml(BASE_TOML + '[boundaries]\nlayers = ["a", "b"]\n', "/a")[0]
+        self.assertFalse(same_rules(layered, on_disk))
+
     def test_same_rules_ignores_the_hook_table(self) -> None:
         first = load_config_from_toml(BASE_TOML, "/a")[0]
         second = load_config_from_toml(BASE_TOML + "[hook]\nbudget_ms = 1\n", "/b")[0]

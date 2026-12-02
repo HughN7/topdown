@@ -162,6 +162,7 @@ def _looser_items(was: TopdownConfig, now: TopdownConfig) -> list[Move]:
         *_arity_items(was.thresholds.bands, now.thresholds.bands),
         *_hook_items(was.hook, now.hook),
         *_boundary_items(was.boundaries, now.boundaries),
+        *_layer_items(was.boundaries, now.boundaries),
         *_exclude_items(was.exclude_dirs, now.exclude_dirs),
     ]
 
@@ -262,12 +263,41 @@ def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
 def _boundary_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
     items: list[Move] = []
     for key in BOUNDARY_LIST_KEYS:
+        if key == "layers":
+            continue  # an ordered list: _layer_items compares the import directions it forbids
         for entry in sorted(set(getattr(was, key)) - set(getattr(now, key))):
             items.append(_loosened_move(f"boundaries.{key}/{entry}", f"{key} lost {entry}"))
     for key in BOUNDARY_BOOL_KEYS:
         if getattr(was, key) and not getattr(now, key):
             items.append(_loosened_move(f"boundaries.{key}", f"{key}: true -> false"))
     return items
+
+
+# [L2] Import Directions That Stopped Being Checked: A Lost Forbid Edge Or Allow Entry, A Pair Of
+# Layers That No Longer Rank In Order (A Removed Or Moved Layer), Or A Layer Listed No More
+def _layer_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
+    items: list[Move] = []
+    for pair in sorted(_layer_pairs(was.layers) - _layer_pairs(now.layers)):
+        detail = f"layers no longer forbids {pair[1]} importing {pair[0]}"
+        items.append(_loosened_move(f"boundaries.layers/{pair[1]}>{pair[0]}", detail))
+    now_edges = {(edge.source, edge.target): edge for edge in now.forbid}
+    for edge in was.forbid:
+        kept = now_edges.get((edge.source, edge.target))
+        if kept is None:
+            detail = f"forbid lost {edge.source} -> {edge.target}"
+            items.append(_loosened_move(f"boundaries.forbid/{edge.source}>{edge.target}", detail))
+        elif set(kept.allow) - set(edge.allow):
+            detail = f"forbid {edge.source} -> {edge.target} gained allow entries"
+            items.append(_loosened_move(f"boundaries.forbid/{edge.source}>{edge.target}", detail))
+    return items
+
+
+# [L3] (Higher Layer, Lower Layer) For Every Pair A Layers List Forbids Importing Upward
+def _layer_pairs(layers: tuple[str, ...]) -> set[tuple[str, str]]:
+    pairs: set[tuple[str, str]] = set()
+    for above, upper in enumerate(layers):
+        pairs.update((upper, lower) for lower in layers[above + 1 :])
+    return pairs
 
 
 # [L2] exclude_dirs Entries Added Since At (Each Stops Judging Files Under It)

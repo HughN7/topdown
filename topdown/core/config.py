@@ -17,6 +17,7 @@ from topdown.core.bands import (
     default_bands,
     parse_bands,
 )
+from topdown.core.config_forbid import ForbidEdge, layers_error, parse_forbid
 from topdown.core.config_layer import COMPLEXITY_KEY, COMPLEXITY_MODE_LEVELS
 from topdown.core.config_merge import merge_raw
 from topdown.core.config_order import (
@@ -51,7 +52,7 @@ THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
     "max_complexity": 15,
     "complexity_mode": "advisory",
 }
-BOUNDARY_LIST_KEYS = ("pure_dirs", "shell_dirs", "extra_io_imports")
+BOUNDARY_LIST_KEYS = ("pure_dirs", "shell_dirs", "extra_io_imports", "layers")
 BOUNDARY_BOOL_KEYS = ("exhaustive_dirs", "use_default_io_imports")
 ARITY_LIST_KEYS = ("arity_exempt_decorators", "ambient_params")
 SETTING_SECTIONS: dict[str, str] = {
@@ -85,6 +86,10 @@ class BoundaryConfig:
     extra_io_imports: tuple[str, ...] = ()
     use_default_io_imports: bool = True
     exhaustive_dirs: bool = False
+    # Opt-in CANON-02/layer-import: top layer first (a folder may import only layers after it),
+    # plus explicit forbidden edges. Both empty means the rule does nothing.
+    layers: tuple[str, ...] = ()
+    forbid: tuple[ForbidEdge, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -277,7 +282,13 @@ def _parse_boundaries(raw: dict[str, object]) -> tuple[BoundaryConfig, str | Non
         flags[name] = found if isinstance(found, bool) else name == "use_default_io_imports"
         if name == "exhaustive_dirs" and found is None:
             flags[name] = bool(pure or shell)
-    return BoundaryConfig(pure, shell, lists["extra_io_imports"], **flags), None
+    layers = tuple(map(_norm_dir, lists["layers"]))
+    forbid, forbid_error = parse_forbid(raw)
+    error = forbid_error or layers_error(layers)
+    if error is not None:
+        return BoundaryConfig(), error
+    extra = lists["extra_io_imports"]
+    return BoundaryConfig(pure, shell, extra, layers=layers, forbid=forbid, **flags), None
 
 
 # [L1] Every [[overrides]] Entry In File Order; The First Invalid Entry Is Reported

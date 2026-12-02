@@ -193,9 +193,10 @@ def _verdict(fresh: Sequence[Violation], preexisting: int, notices: tuple[str, .
     return HookVerdict(blocking, context, notices, preexisting)
 
 
-# [L3] Drop CANON-02 Findings Unless Boundaries Were Declared (pure_dirs or exhaustive_dirs)
+# [L3] Drop CANON-02 Findings Unless Boundaries Were Declared (pure_dirs, layers, forbid, ...)
 def gate_violations(violations: Sequence[Violation], config: TopdownConfig) -> list[Violation]:
     boundaries = config.boundaries
-    if bool(boundaries.pure_dirs) or boundaries.exhaustive_dirs:
+    declared = (boundaries.pure_dirs, boundaries.layers, boundaries.forbid)
+    if any(declared) or boundaries.exhaustive_dirs:
         return list(violations)
     return [entry for entry in violations if entry.rule != BOUNDARY_RULE]

@@ -81,6 +81,7 @@ WAVE7_CATEGORIES = frozenset(
     }
 )
 WAVE8_CATEGORIES = frozenset({"CANON-05/guard-clause"})
+WAVE10_CATEGORIES = frozenset({"CANON-02/layer-import"})
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -126,6 +127,7 @@ BLOCK_KEYS = frozenset(
 )
 WARN_KEYS = frozenset(
     {
+        "CANON-02/layer-import",
         "CANON-01/fn-target",
         "CANON-01/file-target",
         "CANON-01/file-lines",
@@ -158,7 +160,13 @@ WARN_KEYS = frozenset(
 
 class RuleTableKeyTests(unittest.TestCase):
     def test_table_keys_equal_wave6_split_and_type_band(self) -> None:
-        expected = WAVE6_CATEGORIES | SPLIT_CATEGORIES | WAVE7_CATEGORIES | WAVE8_CATEGORIES
+        expected = (
+            WAVE6_CATEGORIES
+            | SPLIT_CATEGORIES
+            | WAVE7_CATEGORIES
+            | WAVE8_CATEGORIES
+            | WAVE10_CATEGORIES
+        )
         self.assertEqual(RULE_CATEGORIES, expected)
         self.assertEqual(len(CHECKED_TABLE), len(expected))
         self.assertEqual(len(ROWS_BY_KEY), len(CHECKED_TABLE))
@@ -175,6 +183,7 @@ class RuleTableKeyTests(unittest.TestCase):
             "CANON-08/stale-waiver",
             "CANON-01/tier-tag",
             "LLM-08/duplicate-function",  # cross-file, session level
+            "CANON-02/layer-import",  # cross-file, session level, opt-in
         }
         self.assertEqual(registered | emitted_outside_registry, RULE_CATEGORIES)
         for row in RULE_TABLE:
@@ -243,6 +252,7 @@ class RuleTableLevelTests(unittest.TestCase):
                 "CANON-07/edit-narration",
                 "CANON-02/io-call",
                 "LLM-08/duplicate-function",
+                "CANON-02/layer-import",
                 "LLM-06/dead-param",
                 "LLM-01",
             },

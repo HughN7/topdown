@@ -72,6 +72,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "CANON-05/nested-fn", "CANON-05/nested-ternary", "CANON-05/complex-comprehension",
         "CANON-07/edit-narration",
         "CANON-02/io-call",
+        "CANON-02/layer-import",
         "LLM-08/duplicate-function",
         "CANON-05/recursion", "CANON-05/guard-clause",
         "CANON-08/missing-reason", "CANON-08/stale-waiver",
