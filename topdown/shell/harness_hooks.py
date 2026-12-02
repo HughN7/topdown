@@ -19,7 +19,9 @@ TOPDOWN_STOP_COMMAND = "topdown hook --event stop"
 TOPDOWN_PRE_TOOL_COMMAND = "topdown hook --pre-tool"
 PRE_TOOL_SHELL_MATCHER = "Bash|PowerShell"
 PRE_TOOL_EDIT_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
-TOPDOWN_DIGEST_COMMAND = "topdown rules --digest"
+TOPDOWN_DIGEST_COMMAND = "topdown hook --event session-start"
+# Written by earlier releases; setup and uninstall replace or remove it, never keep it.
+LEGACY_DIGEST_COMMAND = "topdown rules --digest"
 LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
 
 
@@ -81,8 +83,11 @@ def remove_digest_hook(start_list: list[object]) -> list[object]:
 
 # [L3]
 def _is_digest_hook(hook: object) -> bool:
-    """True for the hook object that runs Topdown's digest command."""
-    return isinstance(hook, dict) and hook.get("command") == TOPDOWN_DIGEST_COMMAND
+    """True for the hook object that runs Topdown's digest (current command or the legacy one)."""
+    return isinstance(hook, dict) and hook.get("command") in (
+        TOPDOWN_DIGEST_COMMAND,
+        LEGACY_DIGEST_COMMAND,
+    )
 
 
 # [L3]

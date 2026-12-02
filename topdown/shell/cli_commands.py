@@ -19,7 +19,7 @@ from topdown.shell.audit_cmd import run_audit
 from topdown.shell.config_cmd import run_config
 from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
-from topdown.shell.hook import run_hook_payload
+from topdown.shell.hook import run_hook_payload, run_session_start_hook
 from topdown.shell.init_cmd import InitOptions, run_init
 from topdown.shell.pre_tool_guard import run_pre_tool
 from topdown.shell.report_cmd import ReportOptions, run_report
@@ -42,6 +42,7 @@ class HookEvent(str, Enum):
 
     EDIT = "edit"
     STOP = "stop"
+    SESSION_START = "session-start"
 
 
 class SetupTarget(NamedTuple):
@@ -200,7 +201,9 @@ def hook_command(
         False, "--pre-tool", help="PreToolUse guard: ask the human before trust/setup changes."
     ),
     event: HookEvent = typer.Option(
-        HookEvent.EDIT, "--event", help="edit (post-edit, default) or stop (end-of-turn check)."
+        HookEvent.EDIT,
+        "--event",
+        help="edit (post-edit, default), stop (end-of-turn check) or session-start (digest).",
     ),
 ) -> None:
     """Harness hook: exit 2 blocks on new violations, 0 is silent-safe."""
@@ -209,6 +212,8 @@ def hook_command(
     if event is HookEvent.STOP:
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
         raise typer.Exit(run_stop_check(raw_input))
+    if event is HookEvent.SESSION_START:
+        raise typer.Exit(run_session_start_hook(always=always))
     raise typer.Exit(run_hook_payload(always=always))
 
 

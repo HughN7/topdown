@@ -167,7 +167,7 @@ Topdown is a verifier and advisor: it reports and explains, and you (or your age
 - **CI ratchet:** run `topdown check --baseline .topdown-baseline.json src/` in CI so only new findings fail. Refreshing with `--write-baseline <path>` refuses to add entries unless you pass `--accept-new`, so the baseline can only shrink by accident.
 - **Event log and field testing:** the hook appends to a git-ignored `.topdown/events.jsonl`. `topdown triage --sample 20` samples findings for a `tp`/`fp`/`meh` verdict and `topdown report` summarizes block rate, hook timing and per-rule false-positive rates.
 
-`topdown setup` also adds a Claude Code `SessionStart` hook that runs `topdown rules --digest`, so each session opens with the short style digest (skip it with `--no-digest`; `topdown doctor` warns when a hook entry is missing or doubled).
+`topdown setup` also adds a Claude Code `SessionStart` hook that runs `topdown hook --event session-start`, so each session in a repository with a `topdown.toml` opens with the short style digest and other repositories stay silent (skip it with `--no-digest`; `topdown doctor` warns when a hook entry is missing or doubled).
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 
