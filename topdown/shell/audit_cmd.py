@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from topdown.core.audit.blocks import new_blocks
+from topdown.core.audit.blocks import block_counts, new_blocks
 from topdown.core.audit.models import AuditReport, audit_exit_code
 from topdown.core.audit.render import render_json, render_text
 from topdown.core.config import TopdownConfig
@@ -21,6 +21,8 @@ from topdown.shell.audit_moves_run import MoveInputs, collect_moves
 from topdown.shell.audit_scope import (
     age_loose_files,
     classify_files,
+    layer_limit_notes,
+    pre_existing_block_notes,
     without_pre_existing_generated,
 )
 from topdown.shell.base_config import config_from_texts
@@ -61,9 +63,8 @@ def build_report(root: Path, since: str) -> AuditReport:
     after = parse_texts(root, scope.texts)
     then = _texts_at_since(root, since, scope.texts, aging.pre_existing)
     before = parse_texts(root, {rel: text for rel, text in then.items() if text is not None})
-    blocks, preexisting = new_blocks(
-        judge_parsed(root, after, configs), judge_parsed(root, before, configs)
-    )
+    judged_now = judge_parsed(root, after, configs)
+    blocks, preexisting = new_blocks(judged_now, judge_parsed(root, before, configs))
     inputs = MoveInputs(
         root, since, approved, disk, before, after, scope, (*files.changed, *files.untracked)
     )
@@ -71,6 +72,8 @@ def build_report(root: Path, since: str) -> AuditReport:
     gaps = (
         *scope.not_covered,
         *aging.not_covered,
+        *pre_existing_block_notes(aging.pre_existing, block_counts(judged_now)),
+        *layer_limit_notes(configs),
         *moved.not_covered,
         *partial_parse_entries(after),
     )

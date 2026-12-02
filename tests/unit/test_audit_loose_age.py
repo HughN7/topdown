@@ -24,7 +24,7 @@ from topdown.shell.audit_git import AuditReadError
 from topdown.shell.trust import run_trust
 
 DAY_SECONDS = 86_400
-IGNORE = "Pods/\nDerivedData/\nscratch/\ngen/\n"
+IGNORE = "Pods/\nDerivedData/\nscratch/\ngen/\n.topdown/\n"
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
 CLEAN = (
     "# [L0] Add Two Numbers\ndef add(first: int, second: int) -> int:\n    return first + second\n"
@@ -34,6 +34,9 @@ BAD = (
     "def many(first: int, second: int, third: int, fourth: int, fifth: int) -> int:\n"
     "    return first + second + third + fourth + fifth\n"
 )
+
+
+LAYER_LINE = "CANON-02/layer-import is checked by `topdown check .` / `--changed` only"
 
 
 def not_covered_section(out: str) -> str:
@@ -109,14 +112,39 @@ class PreExistingLooseFiles(LooseFileCase):
             BLOCKS_HEADING_TEMPLATE.format(new=1, old=0, short=since[:SHORT_SHA_LENGTH]), out
         )
 
-    def test_an_old_untracked_bad_file_is_pre_existing(self) -> None:
+    def test_a_backdated_untracked_bad_file_is_still_new(self) -> None:
         since = self.base()
         self.write("old.py", BAD)
         self.age("old.py", self.since_time(since) - DAY_SECONDS)
         code, report = self.audit_report(since)
-        self.assertEqual(code, 0)
-        self.assertEqual(report["blocks"], [])
-        self.assertEqual(report["preexisting_block_count"], 1)
+        self.assertEqual(code, 2)
+        self.assertEqual([block["path"] for block in report["blocks"]], ["old.py"])
+
+    def test_an_old_ignored_file_with_a_block_is_named_with_its_count(self) -> None:
+        since = self.base()
+        self.write("gen/old.py", BAD)
+        self.age("gen/old.py", self.since_time(since) - DAY_SECONDS)
+        code, out, _err = self.audit(since)
+        self.assertEqual(code, 0, out)
+        self.assertIn(
+            "gen/old.py: judged as pre-existing by modification time (1 block)",
+            not_covered_section(out),
+        )
+
+    def test_an_old_ignored_file_without_a_block_is_not_named(self) -> None:
+        self.write("gen/old.py", CLEAN)
+        self.age("gen/old.py", time.time() - 2 * DAY_SECONDS)
+        since = self.base()
+        _code, out, _err = self.audit(since)
+        self.assertNotIn("gen/old.py", out)
+
+    def test_a_source_file_inside_the_state_folder_is_judged(self) -> None:
+        since = self.base()
+        self.write(".topdown/impl.py", BAD)
+        self.age(".topdown/impl.py", self.since_time(since) + 60)
+        code, report = self.audit_report(since)
+        self.assertEqual(code, 2)
+        self.assertEqual([block["path"] for block in report["blocks"]], [".topdown/impl.py"])
 
     def test_an_old_generated_ignored_file_is_not_a_new_marker(self) -> None:
         self.write("Pods/gen_pb2.py", BAD)
@@ -160,7 +188,21 @@ class LooseFileNotCovered(LooseFileCase):
         since = self.base()
         _code, out, _err = self.audit(since)
         self.assertIn("modification time", not_covered_section(out))
-        self.assertIn("touch", not_covered_section(out))
+        self.assertNotIn("touch", not_covered_section(out))
+        self.assertNotIn("forge", not_covered_section(out))
+
+    def test_a_configured_layer_rule_is_stated_as_not_checked_by_the_audit(self) -> None:
+        self.write("topdown.toml", CONFIG + '[boundaries]\nlayers = ["app", "lib"]\n')
+        self.write("clean.py", CLEAN)
+        self.write(".gitignore", IGNORE)
+        since = self.commit_all()
+        _code, out, _err = self.audit(since)
+        self.assertIn(LAYER_LINE, not_covered_section(out))
+
+    def test_no_layer_line_without_layers_or_forbid(self) -> None:
+        since = self.base()
+        _code, out, _err = self.audit(since)
+        self.assertNotIn("layer-import", out)
 
 
 class UnreadableCommitTime(LooseFileCase):

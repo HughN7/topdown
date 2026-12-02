@@ -22,8 +22,13 @@ from topdown.shell.workspace_config import CONFIG_FILENAME
 TOPDOWN_STATE_DIR = ".topdown"
 FILE_UNREADABLE = COULD_NOT_READ + " the file: {error}"
 MTIME_LIMIT_REASON = (
-    "git-ignored and untracked files are judged by modification time: changed after the commit "
-    "counts as new, older counts as pre-existing (touch -d can forge a time)"
+    "git-ignored files are judged by modification time: changed after the commit counts as new, "
+    "older counts as pre-existing (a modification time can be set by hand, or kept by a copy)"
+)
+PRE_EXISTING_REASON = "judged as pre-existing by modification time ({count})"
+LAYER_LIMIT_REASON = (
+    "CANON-02/layer-import is checked by `topdown check .` / `--changed` only, "
+    "not by the audit or hooks"
 )
 COMMIT_TIME_UNREAD = (
     f"{COULD_NOT_READ} the commit time; git-ignored and untracked files count as new"
@@ -40,7 +45,7 @@ class Scope(NamedTuple):
 
 
 class Aging(NamedTuple):
-    """`pre_existing` are the loose (git-ignored or untracked) files last changed at or before the
+    """`pre_existing` are the git-ignored files last changed at or before the
     since commit; `not_covered` holds the modification-time limit, or the commit-time failure."""
 
     pre_existing: frozenset[str]
@@ -67,9 +72,9 @@ def classify_files(root: Path, files: AuditFileSet, configs: Sequence[TopdownCon
     return Scope(texts, tuple(generated), tuple(skipped))
 
 
-# [L0] Split The Loose Files (Git-Ignored Or Untracked) Into Pre-Existing And New, With The Notice
+# [L0] Split The Git-Ignored Files Into Pre-Existing And New, With The Notice
 def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
-    loose = tuple(rel for rel in (*files.ignored, *files.untracked) if not _is_state_path(rel))
+    loose = tuple(rel for rel in files.ignored if not _is_state_path(rel))
     if not loose:
         return Aging(frozenset(), ())
     try:
@@ -80,15 +85,37 @@ def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
     return Aging(pre_existing, (NotCovered("(audit)", MTIME_LIMIT_REASON),))
 
 
+# [L1] One Not-Covered Entry Per Pre-Existing Loose File That Holds Blocks, With Its Block Count
+def pre_existing_block_notes(
+    pre_existing: frozenset[str], block_counts: dict[str, int]
+) -> tuple[NotCovered, ...]:
+    notes = []
+    for rel in sorted(pre_existing):
+        count = block_counts.get(rel, 0)
+        if count:
+            label = f"{count} block" if count == 1 else f"{count} blocks"
+            notes.append(NotCovered(rel, PRE_EXISTING_REASON.format(count=label)))
+    return tuple(notes)
+
+
+# [L1] The Layer-Import Limit When Any Config Declares Layers Or Forbidden Edges, Else Nothing
+def layer_limit_notes(configs: Sequence[TopdownConfig]) -> tuple[NotCovered, ...]:
+    if any(config.boundaries.layers or config.boundaries.forbid for config in configs):
+        return (NotCovered("(audit)", LAYER_LIMIT_REASON),)
+    return ()
+
+
 # [L1] The Scope Without Pre-Existing Loose Files' Generated Markers (Only A New Marker Is A Move)
 def without_pre_existing_generated(scope: Scope, pre_existing: frozenset[str]) -> Scope:
     kept = tuple(rel for rel in scope.generated if rel not in pre_existing)
     return Scope(scope.texts, kept, scope.not_covered)
 
 
-# [L3] Whether A Repo-Relative Path Lies Inside Topdown's Own State Folder (`.topdown/`)
+# [L3] Whether A Path Is One Of Topdown's Own State Files (Inside `.topdown/`, Not Source Code)
 def _is_state_path(rel: str) -> bool:
-    return PurePosixPath(rel).parts[:1] == (TOPDOWN_STATE_DIR,)
+    if PurePosixPath(rel).parts[:1] != (TOPDOWN_STATE_DIR,):
+        return False
+    return not is_supported_target(Path(rel))
 
 
 # [L3] A File's Modification Time In Unix Seconds; Infinity When Unreadable (So It Counts As New)

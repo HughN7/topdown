@@ -31,6 +31,11 @@ def new_blocks(
     return tuple(fresh), preexisting
 
 
+# [L2] How Many Block-Level Findings Each Path Holds
+def block_counts(entries: Sequence[Violation]) -> dict[str, int]:
+    return dict(Counter(entry.path for entry in entries if entry.level == "block"))
+
+
 # [L3] Identity Of A Block For The Before/After Match: Path, Rule And Enclosing Symbol
 def _block_key(entry: Violation) -> BlockKey:
     return (entry.path, entry.rule, entry.symbol)
