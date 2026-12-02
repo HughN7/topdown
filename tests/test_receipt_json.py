@@ -42,35 +42,41 @@ MEMBERS = (
 )
 
 
-# [L3] Hand-Rolled Subset Of JSON Schema: type, enum, const, required, properties, items, minimum
+# [L1] Hand-Rolled Subset Of JSON Schema: type, enum, const, required, properties, items, minimum
 def schema_errors(value: object, schema: dict, where: str = "$") -> list[str]:
-    errors: list[str] = []
-    if "const" in schema and value != schema["const"]:
-        errors.append(f"{where}: expected {schema['const']!r}")
-    if "enum" in schema and value not in schema["enum"]:
-        errors.append(f"{where}: {value!r} not in enum")
+    errors = _const_enum_errors(value, schema, where)
     kind = schema.get("type")
     if kind is not None and not TYPE_CHECKS[kind](value):
         return [*errors, f"{where}: expected {kind}"]
     if isinstance(value, int) and "minimum" in schema and value < schema["minimum"]:
         errors.append(f"{where}: below minimum")
     if isinstance(value, dict):
-        errors.extend(_object_errors(value, schema, where))
+        errors.extend(_key_errors(value, schema, where))
+        present = [(key, sub) for key, sub in schema.get("properties", {}).items() if key in value]
+        for key, sub in present:
+            errors.extend(schema_errors(value[key], sub, f"{where}.{key}"))
     if isinstance(value, list) and "items" in schema:
         for index, item in enumerate(value):
             errors.extend(schema_errors(item, schema["items"], f"{where}[{index}]"))
     return errors
 
 
-# [L3] Object Part Of The Subset Validator
-def _object_errors(value: dict, schema: dict, where: str) -> list[str]:
+# [L3] The Const And Enum Checks, Which Run Before The Type Check
+def _const_enum_errors(value: object, schema: dict, where: str) -> list[str]:
+    errors: list[str] = []
+    if "const" in schema and value != schema["const"]:
+        errors.append(f"{where}: expected {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append(f"{where}: {value!r} not in enum")
+    return errors
+
+
+# [L3] Object Keys: Missing Required Keys, Then Unexpected Keys When Extra Keys Are Forbidden
+def _key_errors(value: dict, schema: dict, where: str) -> list[str]:
     props = schema.get("properties", {})
     errors = [f"{where}: missing {key}" for key in schema.get("required", []) if key not in value]
     if schema.get("additionalProperties") is False:
         errors.extend(f"{where}: unexpected {key}" for key in value if key not in props)
-    for key, sub in props.items():
-        if key in value:
-            errors.extend(schema_errors(value[key], sub, f"{where}.{key}"))
     return errors
 
 

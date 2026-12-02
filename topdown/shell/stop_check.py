@@ -16,16 +16,30 @@ from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_tighten import stricter_hook
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
+from topdown.core.report.stop_identity import (
+    findings_hash,
+    ignored_hash,
+    ignored_unchanged,
+    repeated_block,
+    same_findings_lines,
+)
 from topdown.core.report.warn_select import warn_lines
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.core.trust_point import config_tree_hash
 from topdown.shell.base_config import base_config_for
 from topdown.shell.config_walk import config_errors
-from topdown.shell.event_log import append_event, utc_timestamp
-from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized_git_roots
+from topdown.shell.event_log import append_event, read_events, utc_timestamp
+from topdown.shell.git import (
+    BaseRef,
+    changed_since_base,
+    git_root_of,
+    memoized_git_roots,
+)
 from topdown.shell.git_deadline import git_stall_text, git_stalled, hook_git_deadline
+from topdown.shell.git_ignored import ignored_listing
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.hook_session import session_id
+from topdown.shell.ignored_notice import ApprovedExcluder, ignored_line
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_crash import (
@@ -58,6 +72,8 @@ CONFIG_BLOCK = (
     "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
 )
 MAX_GUARD_LINES = 5
+IGNORED_LIMIT = 1000
+MAX_SHORT_LINES = 100  # Why: past this the capped full text is shorter than a location list
 LOG_OFF_LINE = (
     "Topdown stop check: cannot recheck edits blocked this session, because the hook log is off"
     " ([hook] log = false in the approved config)."
@@ -87,6 +103,21 @@ class _Judged(NamedTuple):
     pending: tuple[tuple[str, int, str], ...] = ()
     unchecked: tuple[str, ...] = ()
     duplicates_unfinished: bool = False
+
+
+class _Memory(NamedTuple):
+    """The session id and the event log read once before this stop writes its own event."""
+
+    session: str
+    events: tuple[dict[str, object], ...] | None
+
+
+class _Ignored(NamedTuple):
+    """The git-ignored sources line, the set's hash to log, and whether it may print alone."""
+
+    line: str = ""
+    digest: str = ""
+    alone: bool = False
 
 
 class _Report(NamedTuple):
@@ -131,9 +162,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     git_top = git_root_of(cwd)
     if git_top is None:
         return _not_judged("not a git repository", report_only, say_report_only=False), None
-    root = (
-        git_top.resolve()
-    )  # Why: judge from the git root, like the edit hook (every governed file).
+    root = git_top.resolve()  # Why: judge from the git root, like the edit hook
     log_root = config_path.parent if config_path is not None else root
     health = setup_health(root)
     base = health.base
@@ -151,16 +180,46 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         )
         | reach.here
     )
+    memory = _memory(config, log_root, session_id(payload))
+    ignored = _ignored_notice(root, memory, base)
     if not sources and not reach.elsewhere:
-        notes = _log(config, log_root, _EMPTY, files=0, start=start, session=session_id(payload))
+        notes = _log(config, log_root, _EMPTY, files=0, start=start, memory=memory, ignored=ignored)
         judged = _Judged(_EMPTY, "", 0)
         errors = tuple(config_errors(root))
         extra = (*_log_off_lines(config), *notes, *reach.lines)
-        return _emit(judged, extra, errors, report, report_only=report_only), report
+        code = _emit(judged, extra, errors, report, report_only=report_only, ignored=ignored)
+        return code, report
     judgement, reason = _judge_all(root, base, sources, reach, start=start, report_only=report_only)
     if judgement is None:
         return _not_judged(reason, report_only, say_report_only=report_only), None
-    judged = _Judged(
+    judged = _judged_from(judgement)
+    repeated = _repeats_last_block(memory, judged.verdict)  # before `_log` writes
+    notes = _log(
+        config,
+        log_root,
+        judged.verdict,
+        files=judged.files,
+        start=start,
+        memory=memory,
+        ignored=ignored,
+        report_only=report_only,
+    )
+    extra = (*_log_off_lines(config), *notes, *judgement.notices, *reach.lines)
+    code = _emit(
+        judged,
+        extra,
+        judgement.config_errors,
+        report,
+        report_only=report_only,
+        repeated=repeated,
+        ignored=ignored,
+    )
+    return code, report
+
+
+# [L3] The Stop Judgement As The Fields The Report Reads
+def _judged_from(judgement: StopJudgement) -> _Judged:
+    return _Judged(
         judgement.verdict,
         judgement.trade,
         judgement.files,
@@ -168,17 +227,6 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         judgement.unchecked,
         judgement.duplicates_unfinished,
     )
-    notes = _log(
-        config,
-        log_root,
-        judged.verdict,
-        files=judged.files,
-        start=start,
-        session=session_id(payload),
-    )
-    extra = (*_log_off_lines(config), *notes, *judgement.notices, *reach.lines)
-    errors = judgement.config_errors
-    return _emit(judged, extra, errors, report, report_only=report_only), report
 
 
 # [L2] Judge This Repo's Files, Then The Blocked Files Of Sibling Checkouts Against Their Own Base
@@ -245,6 +293,8 @@ def _emit(
     report: _Report,
     *,
     report_only: bool,
+    repeated: bool = False,
+    ignored: _Ignored = _Ignored(),
 ) -> int:
     verdict = judged.verdict
     warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
@@ -254,6 +304,8 @@ def _emit(
     tail = list(dict.fromkeys([*warns, *trade, *verdict.notices, *extra, *report.lines, *pending]))
     unfinished = bool(judged.unchecked) or judged.duplicates_unfinished
     incomplete = unfinished and not report_only  # Why: never a silent pass
+    loud = bool(verdict.blocking or config_errors or incomplete or report.problems)
+    tail = _with_ignored(tail, ignored, loud=loud)
     if report.problems and not report_only:
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
@@ -264,11 +316,26 @@ def _emit(
     if verdict.blocking or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
-        listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
+        listed = _listed_blocks(verdict, repeated=repeated, held_back=bool(broken or incomplete))
         print("\n".join([*(broken or [HEADER]), *listed, *tail]), file=sys.stderr)
         return EXIT_BLOCK
     return _say(tail)
+
+
+# [L3] The Tail With The Git-Ignored Line Added: Alone When The Session Remembers The Set, Else Only
+# Beside Output Stop Already Has (A Note: Never A Finding, Never The Exit Code)
+def _with_ignored(tail: list[str], ignored: _Ignored, *, loud: bool) -> list[str]:
+    if ignored.line and (ignored.alone or loud or tail):
+        return [*tail, ignored.line]
+    return tail
+
+
+# [L3] The Block Lines: Every Location Without Hint Text For A Repeated Block, Else The Full Text
+def _listed_blocks(verdict: HookVerdict, *, repeated: bool, held_back: bool) -> list[str]:
+    if repeated and not held_back and 0 < len(verdict.blocking) <= MAX_SHORT_LINES:
+        return same_findings_lines(verdict.blocking)
+    return cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
 
 
 # [L3] The Loop-Guard Message: How Many Block Findings Remain, A Few Of Them, And The Tail
@@ -296,6 +363,36 @@ def _log_off_lines(config: TopdownConfig) -> tuple[str, ...]:
     return () if config.hook.log else (LOG_OFF_LINE,)
 
 
+# [L2] What The Event Log Remembers For This Session; No Memory (None) When It Is Off Or Unreadable
+def _memory(config: TopdownConfig, log_root: Path, session: str) -> _Memory:
+    if not config.hook.log or not session:
+        return _Memory(session, None)
+    try:
+        events, _skipped = read_events(log_root)
+    except (OSError, ValueError, RecursionError, MemoryError):
+        return _Memory(session, None)
+    return _Memory(session, events)
+
+
+# [L2] Whether This Session's Last Stop Blocked With These Same Findings (Any Doubt: False)
+def _repeats_last_block(memory: _Memory, verdict: HookVerdict) -> bool:
+    if memory.events is None or not verdict.blocking:
+        return False
+    return repeated_block(memory.events, memory.session, findings_hash(verdict.blocking))
+
+
+# [L2] The Non-Blocking Line For Git-Ignored Source Files: Said Once Per Change Of The Set Within A
+# Session; Without Memory It Is Offered Every Time (Printed Only Beside Output Stop Already Has)
+def _ignored_notice(root: Path, memory: _Memory, base: BaseRef) -> _Ignored:
+    listing = ignored_listing(root, IGNORED_LIMIT, ApprovedExcluder(root, base))
+    if not listing.paths:
+        return _Ignored()
+    digest = ignored_hash(listing.paths, complete=listing.complete)
+    if memory.events is not None and ignored_unchanged(memory.events, memory.session, digest):
+        return _Ignored(digest=digest)
+    return _Ignored(ignored_line(listing), digest, alone=memory.events is not None)
+
+
 # [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
 def _log(
     config: TopdownConfig,
@@ -304,10 +401,13 @@ def _log(
     *,
     files: int,
     start: float,
-    session: str,
+    memory: _Memory,
+    ignored: _Ignored,
+    report_only: bool = False,
 ) -> list[str]:
     if not config.hook.log:
         return []
+    blocked_hash = "" if report_only or not verdict.blocking else findings_hash(verdict.blocking)
     event = stop_event(
         ts=utc_timestamp(),
         outcome=edit_outcome(verdict),
@@ -315,7 +415,9 @@ def _log(
         files=files,
         ms=int((monotonic() - start) * 1000),
         version=topdown.__version__,
-        session=session,
+        session=memory.session,
+        findings_hash=blocked_hash,
+        ignored_hash=ignored.digest,
     )
     reason = append_event(root, event)
     if reason is None:

@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import json
 import sys
+import tomllib
 from dataclasses import asdict
 from pathlib import Path
 
 from topdown.core.bands import band_payload
-from topdown.core.config import TopdownConfig, mutate_rule_config
+from topdown.core.boundary_coverage import coverage_sections
+from topdown.core.config import (
+    TopdownConfig,
+    load_config_from_toml,
+    mutate_rule_config,
+)
 from topdown.core.config_overrides import config_for_path, matching_overrides
+from topdown.shell.config_origin import origin_phrase, stricter_than_disk_notes
+from topdown.shell.git import blob_text, git_root_of, probe_dir_of
 from topdown.shell.hook import is_lock_enabled
+from topdown.shell.hook_basis import HookBasis, basis_for
 from topdown.shell.runner import (
     CONFIG_FILENAME,
     find_config_path,
@@ -23,6 +32,11 @@ ACTIONS = ("show", "enable", "disable", "set", "reset")
 USAGE = (
     "Usage: topdown config show [--json] [<path>] | enable <rule> | disable <rule> | "
     "set <key> <value> | reset <rule>"
+)
+COVERAGE_HEADING = "[boundary coverage]"
+UNREADABLE_NOTICE = (
+    "Topdown: the approved {rel} at the base cannot be read ({error}); the hooks and Stop skip it "
+    "and judge with {using}. Fix: a human merges a readable topdown.toml into the base branch."
 )
 
 
@@ -64,7 +78,22 @@ def show_config(config_path: Path | None, *, as_json: bool, target: str | None =
         return 2
     source = config_path or find_config_path(Path.cwd())
     payload = config_payload(config, source)
-    print(json.dumps(payload, indent=2) if as_json else format_config_text(payload))
+    if as_json:
+        print(json.dumps(payload, indent=2))
+        return 0
+    root_file = (
+        Path(config.root_posix) / CONFIG_FILENAME
+    )  # Why: no file given; judge the root's config
+    basis = basis_for(root_file, config)
+    notes = approved_notes(basis, unreadable_approved(root_file.parent, basis))
+    coverage = coverage_sections(basis.current, basis.baseline)
+    lines = [
+        *notes,
+        format_config_text(payload),
+        COVERAGE_HEADING,
+        *(f"  {line}" for line in coverage),
+    ]
+    print("\n".join(lines))
     return 0
 
 
@@ -84,9 +113,49 @@ def show_path_config(target: Path, config_path: Path | None, *, as_json: bool) -
     payload |= path_payload(config, rel_posix, governing)
     if as_json:
         print(json.dumps(payload, indent=2))
-    else:
-        print(f"{format_path_header(payload)}\n{format_config_text(payload)}")
+        return 0
+    judged = target if not target.is_dir() else target / CONFIG_FILENAME
+    basis = basis_for(judged, config)  # the same basis the hooks build for this file
+    notes = approved_notes(basis, unreadable_approved(judged.parent, basis))
+    coverage = coverage_sections(basis.current, basis.baseline)
+    lines = [format_path_header(payload), *notes, format_config_text(payload)]
+    print("\n".join([*lines, COVERAGE_HEADING, *(f"  {line}" for line in coverage)]))
     return 0
+
+
+# [L3] The Notices A Show Prints: Stricter-Than-Disk Lines, Then The Unreadable-Base Line
+# ("cannot be read" already names the built-in defaults, so no second defaults line)
+def approved_notes(basis: HookBasis, unreadable: tuple[str, ...]) -> list[str]:
+    stricter = stricter_than_disk_notes(basis, Path(basis.current.root_posix))
+    if unreadable and basis.origin == "defaults":
+        return [*unreadable]
+    return [*stricter, *unreadable]
+
+
+# [L3] Notice When The Nearest topdown.toml At The Base Cannot Be Read (Empty Otherwise)
+def unreadable_approved(folder: Path, basis: HookBasis) -> tuple[str, ...]:
+    ref = basis.base.ref
+    git_root = None if ref is None else git_root_of(probe_dir_of(folder))
+    if ref is None or git_root is None:
+        return ()
+    try:
+        parts = list(folder.resolve().relative_to(git_root.resolve()).parts)
+    except ValueError:
+        return ()
+    for count in range(len(parts), -1, -1):
+        rel = "/".join([*parts[:count], CONFIG_FILENAME])
+        text = blob_text(git_root, ref, rel)
+        if text is None:
+            continue
+        try:
+            _, error = load_config_from_toml(text, Path(basis.current.root_posix).as_posix())
+        except tomllib.TOMLDecodeError as exc:
+            error = str(exc)
+        if error is None:
+            return ()
+        using = origin_phrase(basis.origin, config_ignored=False, source=basis.base.source)
+        return (UNREADABLE_NOTICE.format(rel=rel, error=error, using=using),)
+    return ()
 
 
 # [L3] What `config show <path>` Adds: Governing File, Its Workspace File, And Applied Globs

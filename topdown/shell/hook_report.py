@@ -15,11 +15,13 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile, Violation, format_rule_label
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
-from topdown.core.report.warn_select import finding_line, warn_lines
+from topdown.core.report.order_group import group_by_caller
+from topdown.core.report.warn_select import warn_lines
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
+from topdown.shell.config_origin import stricter_than_disk_notes
 from topdown.shell.event_log import append_event, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.hook_basis import HookBasis, judged_config, order_notice
+from topdown.shell.hook_basis import HookBasis, judged_config
 from topdown.shell.hook_diff import SYNTAX_MARK
 from topdown.shell.hook_judge import judge_target
 from topdown.shell.hook_session import current_session
@@ -86,7 +88,7 @@ def analyze_and_report(
         return _log_outcome(config, rel_posix, None, deadline=deadline, outcome=unchecked)
     verdict = verdict._replace(
         skipped=(*verdict.skipped, *outline_skipped),
-        notices=(*verdict.notices, *order_notes(basis)),  # a note: context on 0, stderr on 2
+        notices=(*verdict.notices, *provenance_notes(basis)),  # a note: context on 0, stderr on 2
     )
     if verdict.skipped:
         print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
@@ -104,10 +106,9 @@ def _print_other_notes(parsed: ParsedFile) -> None:
             print(PARSE_NOTE.format(note=note), file=sys.stderr)
 
 
-# [L3] The Order Notice As A Verdict Note (Empty When The Hooks' Direction Matches `check`'s)
-def order_notes(basis: HookBasis) -> tuple[str, ...]:
-    line = order_notice(basis)
-    return (line,) if line else ()
+# [L3] Where A Stricter Approved Config Came From, As Verdict Notes (Empty When It Matches The Disk)
+def provenance_notes(basis: HookBasis) -> tuple[str, ...]:
+    return stricter_than_disk_notes(basis, Path(basis.current.root_posix))
 
 
 # [L3] A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)
@@ -195,14 +196,16 @@ def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
 
 
 # [L3] `<level> path:line: [RULE/cat] message` Lines, Level Per Finding, Capped Per Rule Key
+# The cap counts raw findings; the shown ones are then grouped by caller (text only).
 def per_rule_lines(findings: Sequence[Violation]) -> list[str]:
-    lines: list[str] = []
+    kept: list[Violation] = []
     shown: dict[str, int] = {}
     for entry in findings:
         label = format_rule_label(entry.rule, entry.category)
         shown[label] = shown.get(label, 0) + 1
         if shown[label] <= MAX_PER_RULE:
-            lines.append(finding_line(entry))
+            kept.append(entry)
+    lines = group_by_caller(kept)
     for label, count in shown.items():
         if count > MAX_PER_RULE:
             lines.append(RULE_OVERFLOW.format(label=label, extra=count - MAX_PER_RULE))

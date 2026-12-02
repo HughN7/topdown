@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import itertools
+import os
 import random
+from datetime import datetime, timezone
 from typing import NamedTuple
 
 REMOTES = ("none", "origin_shared", "origin_unrelated", "other_named")
@@ -55,9 +57,22 @@ def raw_count() -> int:
     return len(REMOTES) * len(TRUSTS) * len(STATES) * len(HEADS) * len(CONFIGS) * len(ENVS)
 
 
-def sample(cells: list[Cell], count: int) -> list[Cell]:
-    """A deterministic random sample, stable across runs."""
-    return random.Random(20261201).sample(cells, min(count, len(cells)))
+GRID_SEED_ENV = "TOPDOWN_GRID_SEED"
+
+
+def sample(cells: list[Cell], count: int, seed: int | None = None) -> list[Cell]:
+    """A seeded random sample; the same seed gives the same cells (default: `default_seed()`)."""
+    chosen = default_seed() if seed is None else seed
+    return random.Random(chosen).sample(cells, min(count, len(cells)))
+
+
+def default_seed() -> int:
+    """`TOPDOWN_GRID_SEED` when it is a whole number, else today's UTC date (e.g. 20261202)."""
+    raw = os.environ.get(GRID_SEED_ENV, "").strip()
+    if raw.isdigit():
+        return int(raw)
+    today = datetime.now(timezone.utc).date()
+    return today.year * 10000 + today.month * 100 + today.day
 
 
 def env_for(cell: Cell, index: int) -> dict[str, str]:

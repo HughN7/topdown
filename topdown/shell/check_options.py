@@ -10,10 +10,10 @@ from topdown.core.models import Violation
 from topdown.core.report.baseline import (
     BaselineCounts,
     build_baseline_payload,
-    count_violations,
-    grown_keys,
+    grown_keys_for,
     growth_message,
     parse_baseline_counts,
+    stale_entries,
 )
 
 EXIT_OK, EXIT_VIOLATIONS, EXIT_ERROR = 0, 1, 2
@@ -132,8 +132,8 @@ def _growth_refusal(baseline_path: Path, violations: tuple[Violation, ...]) -> s
         return (
             f"{error or f'Invalid baseline file: {baseline_path}'} Pass --accept-new to rewrite it."
         )
-    grown = grown_keys(recorded, count_violations(violations))
-    return growth_message(grown) if grown else None
+    grown = grown_keys_for(recorded, violations)
+    return growth_message(grown, stale_entries(recorded, violations)) if grown else None
 
 
 # [L3] Read And Validate A Baseline File Into Multiset Counts

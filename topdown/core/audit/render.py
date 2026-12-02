@@ -8,6 +8,7 @@ from operator import attrgetter
 from typing import Final
 
 from topdown.core.audit.models import (
+    NO_EXTENSION_LABEL,
     AuditBlock,
     AuditReport,
     Move,
@@ -15,6 +16,7 @@ from topdown.core.audit.models import (
     NotCovered,
     audit_exit_code,
     unread_count,
+    unsupported_extension,
 )
 
 SHORT_SHA_LENGTH: Final = 7
@@ -55,7 +57,7 @@ def render_text(report: AuditReport) -> str:
         short=_short_since(report.since), files=counted(report.files_judged, "file")
     )
     not_covered_heading = NOT_COVERED_HEADING_TEMPLATE.format(count=len(report.not_covered))
-    not_covered = [f"{item.path}: {item.reason}" for item in _sorted_not_covered(report)]
+    not_covered = group_not_covered(report.not_covered)
     sections = (
         [header],
         _blocks_section(report),
@@ -105,7 +107,27 @@ def _result_section(report: AuditReport) -> list[str]:
     return [line]
 
 
-# [L0] A Count With Its Noun In The Right Number ("1 file", "2 files")
+# [L0] Not-Covered Lines For Text: Real Gaps By Path First, Then One Count Per Unsupported Extension
+def group_not_covered(entries: Sequence[NotCovered]) -> list[str]:
+    gaps: list[str] = []
+    unsupported: dict[str, int] = {}
+    for item in sorted(entries):
+        extension = unsupported_extension(item.reason)
+        if extension is None:
+            gaps.append(f"{item.path}: {item.reason}")
+        else:
+            unsupported[extension] = unsupported.get(extension, 0) + 1
+    return [*gaps, *(_unsupported_line(ext, unsupported[ext]) for ext in sorted(unsupported))]
+
+
+# [L1] One Grouped Line For Unsupported Files Of One Extension ("3 unsupported .md files")
+def _unsupported_line(extension: str, count: int) -> str:
+    if extension == NO_EXTENSION_LABEL:
+        return f"{counted(count, 'unsupported file')} with no extension"
+    return counted(count, f"unsupported {extension} file")
+
+
+# [L3] A Count With Its Noun In The Right Number ("1 file", "2 files")
 def counted(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
@@ -119,7 +141,7 @@ def render_json(report: AuditReport) -> dict[str, object]:
         "preexisting_block_count": report.preexisting_block_count,
         "moves": [_move_dict(move) for move in _sorted_moves(report)],
         "not_covered": [
-            {"path": item.path, "reason": item.reason} for item in _sorted_not_covered(report)
+            {"path": item.path, "reason": item.reason} for item in sorted(report.not_covered)
         ],
         "exit_code": audit_exit_code(report),
     }
@@ -143,11 +165,6 @@ def _sorted_moves(report: AuditReport) -> list[Move]:
 # [L0] Sort Key For A Move: Its Kind's Rank, Then The Move Itself; Unknown Kinds Raise KeyError
 def _move_sort_key(move: Move) -> tuple[int, Move]:
     return (_KIND_RANK[move.kind], move)
-
-
-# [L0] Not Covered Paths In Stable Order (NamedTuple Fields Sort By Path, Then Reason)
-def _sorted_not_covered(report: AuditReport) -> list[NotCovered]:
-    return sorted(report.not_covered)
 
 
 # [L0] Indent Lines Under A Heading

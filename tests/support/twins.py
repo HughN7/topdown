@@ -24,6 +24,7 @@ def assert_exempt(
     flagged: Callable[[str], Sequence[Finding]],
     source_that_fires: str,
     exempt_variant: str,
+    *,
     expected: Finding,
 ) -> None:
     test.assertIn(expected, flagged(source_that_fires), "the one-change twin must fire")

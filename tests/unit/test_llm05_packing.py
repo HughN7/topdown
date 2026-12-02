@@ -255,7 +255,7 @@ class BlockOpenerConditionTests(unittest.TestCase):
             lambda text: rule_findings(text, "src/t.ts", "LLM-05"),
             exempt.replace("    g(x);\n", "    g(x); h(x);\n"),
             exempt,
-            (3, "LLM-05/line-packing"),
+            expected=(3, "LLM-05/line-packing"),
         )
 
 
@@ -413,7 +413,7 @@ class ZigOpenCallTests(unittest.TestCase):
             lambda text: rule_findings(text, "src/z.zig", "LLM-05"),
             exempt.replace("));\n", ")); self.dirty = true;\n"),
             exempt,
-            (2, "LLM-05/line-packing"),
+            expected=(2, "LLM-05/line-packing"),
         )
 
 
