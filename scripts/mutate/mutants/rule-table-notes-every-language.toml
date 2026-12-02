@@ -3,4 +3,4 @@ file = "topdown/core/rule_table.py"
 original = "!= row.default_level"
 replacement = "!= \"\""
 description = "The rule table annotates every language default, even ones equal to the base"
-tests = ["tests/unit/test_language_default_levels.py", "tests/unit/test_rule_levels.py", "tests/unit/test_rule_table.py"]
+tests = ["tests/unit/test_language_default_levels.py", "tests/unit/test_rule_levels.py", "tests/unit/test_rule_table.py", "tests/unit/test_rule_table_cli.py"]

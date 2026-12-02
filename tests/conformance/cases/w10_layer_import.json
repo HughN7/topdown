@@ -106,6 +106,52 @@
      "violation_count": 0
     }
    ]
+  },
+  {
+   "id": "py-layer-import-same-layer-is-clean",
+   "description": "Two folders inside one layer may import each other, and a file may import its own folder.",
+   "files": {
+    "app/__init__.py": "",
+    "app/ui/__init__.py": "",
+    "app/data/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/ui/widget.py": "def widget():\n    return 1\n",
+    "app/ui/view.py": "from app.data.store import load\nfrom app.ui.widget import widget\n\n\ndef show():\n    return load() + widget()\n",
+    "app/data/store.py": "def load():\n    return 1\n",
+    "shared/util.py": "def helper():\n    return 1\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\nlayers = [\"app\", \"shared\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-layer-import-forbid-allow-list-exempts",
+   "description": "A file the [[boundaries.forbid]] allow list names stays legal even under the forbidden target.",
+   "files": {
+    "app/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/main.py": "def run():\n    return 1\n",
+    "shared/util.py": "from app.main import run\n\n\ndef helper():\n    return run()\n",
+    "topdown.toml": "require_tier_tags = false\n[[boundaries.forbid]]\nfrom = \"shared/**\"\nto = \"app/**\"\nallow = [\"app/main.py\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violation_count": 0
+    }
+   ]
   }
  ]
 }
