@@ -225,7 +225,7 @@ def _commits_to_judge(
     if config_rows is None:
         _history_gap(f"{since[:SHORT_SHA]}..HEAD", gaps)
     older = [(parent, rev) for parent, rev in _parent_pairs(config_rows) if rev not in newest]
-    judged, skipped = _older_loosenings(root, older)
+    judged, skipped = _older_loosenings(root, older, gaps)
     if skipped:
         gaps.append(_older_gap(since, skipped))
     return [
@@ -236,13 +236,18 @@ def _commits_to_judge(
 
 # [L2] Older Loosening Commits, Newest First: The First Limit Judged, The Rest Skipped
 def _older_loosenings(
-    root: Path, older: list[tuple[str, str]]
+    root: Path, older: list[tuple[str, str]], gaps: list[NotCovered]
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     # Why: only the two config blobs of each commit are read here; a tree is judged only when the
     # config loosens, so a commit that only tightens or touches nothing costs no judge.
     loosening: list[tuple[str, str]] = []
     for parent, rev in older:
-        before, after = _commit_side(root, parent), _commit_side(root, rev)
+        try:
+            before, after = _commit_side(root, parent), _commit_side(root, rev)
+        except AuditReadError as error:
+            # Why: an unread config is unknown, not clean; the gap keeps the exit non-zero.
+            gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
+            continue
         if config_moves(before.config, after.config, None, None):
             loosening.append((parent, rev))
     return loosening[:OLDER_LOOSENING_LIMIT], loosening[OLDER_LOOSENING_LIMIT:]
@@ -363,12 +368,18 @@ def _pair_moves(root: Path, pair: Pair, with_waivers: bool) -> list[Move]:
     return loosened_to_pass_moves(pair.evidence, loosened, cleared)
 
 
-# [L3] One Commit's Side Of A Pair: Any Path's Blob Text At That Commit, And The Config It Holds
+# [L3] One Commit's Side Of A Pair: Its topdown.toml Config (None When Absent); Raises When Unread
 def _commit_side(root: Path, rev: str) -> Side:
-    text = since_blob(root, rev, CONFIG_FILENAME)
+    # Why: `ls-tree` tells "absent" (empty output, rc 0) apart from "git could not say" (rc != 0).
+    listed, rc = _run_git(root, ("ls-tree", "-z", "--full-tree", rev, "--", CONFIG_FILENAME))
+    if listed is None or rc != 0:
+        raise AuditReadError(f"{COULD_NOT_READ} {CONFIG_FILENAME} at {rev[:SHORT_SHA]}")
     config = None
-    if text is not None:
-        config = config_from_texts(root, root, {CONFIG_FILENAME: text})
+    if listed:
+        text, rc = _run_git(root, ("show", f"{rev}:{CONFIG_FILENAME}"))
+        if text is None or rc != 0:
+            raise AuditReadError(f"{COULD_NOT_READ} {CONFIG_FILENAME} at {rev[:SHORT_SHA]}")
+        config = config_from_texts(root, root, {CONFIG_FILENAME: text.decode("utf-8", "replace")})
     return Side(lambda rel: since_blob(root, rev, rel), config)
 
 
