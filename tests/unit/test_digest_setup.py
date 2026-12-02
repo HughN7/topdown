@@ -57,7 +57,7 @@ class TestDigestText(unittest.TestCase):
         self.assertIn("400 target, 800 cap", DIGEST_TEXT)
 
     def test_digest_names_the_key_habits(self) -> None:
-        for needle in ("--outline", "Newspaper order", "depth claims", "topdown rules <pack>"):
+        for needle in ("--outline", "Newspaper order", "[L0]", "topdown rules <pack>"):
             self.assertIn(needle, DIGEST_TEXT)
 
     def test_digest_has_no_banned_phrase(self) -> None:
