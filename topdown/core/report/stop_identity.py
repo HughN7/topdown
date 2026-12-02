@@ -38,13 +38,31 @@ def same_findings_lines(findings: Sequence[Violation]) -> list[str]:
 
 # [L1] True Only When This Session's Last Stop Event Blocked With The Same Findings Hash
 def repeated_block(events: Iterable[dict[str, object]], session: str, current_hash: str) -> bool:
-    if not session or not current_hash:
-        return False
-    last: dict[str, object] | None = None
-    for event in events:
-        if event.get("event") == STOP_EVENT and event.get("session") == session:
-            last = event  # Why: file order, not timestamps: a forged ts cannot reorder it
-    if last is None or last.get("outcome") != BLOCKED:
+    last = _last_stop(events, session)
+    if last is None or not current_hash or last.get("outcome") != BLOCKED:
         return False
     logged = last.get("findings_hash")
     return isinstance(logged, str) and logged == current_hash
+
+
+# [L1] Hash Of The Sorted Paths Of The Git-Ignored Source Files The Stop Did Not Check
+def ignored_hash(paths: Iterable[str]) -> str:
+    return hashlib.sha256(RECORD_SEP.join(sorted(paths)).encode("utf-8")).hexdigest()
+
+
+# [L1] True When This Session's Last Stop Event Logged The Same Ignored Set (Forged: Hides Text)
+def ignored_unchanged(events: Iterable[dict[str, object]], session: str, digest: str) -> bool:
+    last = _last_stop(events, session)
+    logged = None if last is None else last.get("ignored_hash")
+    return isinstance(logged, str) and logged == digest
+
+
+# [L3] The Last Stop Event Of A Session In File Order (Not By Timestamp, So A Forged `ts` Is Moot)
+def _last_stop(events: Iterable[dict[str, object]], session: str) -> dict[str, object] | None:
+    if not session:
+        return None
+    last: dict[str, object] | None = None
+    for event in events:
+        if event.get("event") == STOP_EVENT and event.get("session") == session:
+            last = event
+    return last

@@ -79,6 +79,7 @@ def stop_event(
     version: str,
     session: str = "",
     findings_hash: str = "",
+    ignored_hash: str = "",
 ) -> dict[str, object]:
     record: dict[str, object] = {
         "ts": ts,
@@ -95,6 +96,10 @@ def stop_event(
         record["session"] = session
     if findings_hash and outcome == "blocked":  # Why: a hash on a clear stop would mean nothing
         record["findings_hash"] = findings_hash
+    if (
+        ignored_hash
+    ):  # Why: the set of git-ignored sources this stop named, to say it once a session
+        record["ignored_hash"] = ignored_hash
     return record
 
 
