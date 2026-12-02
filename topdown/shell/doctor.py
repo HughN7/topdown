@@ -27,6 +27,7 @@ from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_crash import last_crash
+from topdown.shell.tier_tag_notice import tier_tag_default_notice
 
 MIN_PYTHON = (3, 12)
 CORE_MODULE = "tree_sitter"
@@ -63,7 +64,11 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         *check_setup(Path.cwd()),
         *check_stop_crash(Path.cwd()),
     ]
-    return _emit(checks, as_json)
+    code = _emit(checks, as_json)
+    notice = "" if as_json else tier_tag_default_notice(Path.cwd(), config_path)
+    if notice:  # Why: a human-only line; the JSON envelope stays as it was
+        print(notice)
+    return code
 
 
 # [L0] `topdown doctor --prefetch`: Download And Load Every Grammar Via The Pack; Exit 2 On Failure

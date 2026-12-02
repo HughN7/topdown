@@ -37,6 +37,7 @@ from topdown.shell.setup_support import (
     topdown_row,
     validate_setup_options,
 )
+from topdown.shell.tier_tag_notice import tier_tag_default_notice
 
 UNINSTALL_CLI_NOTE = "To remove the CLI itself, run: uv tool uninstall topdown-arch"
 __all__ = ["SetupOptions", "execute_setup", "resolve_home_dir", "run_setup", "run_uninstall"]
@@ -82,7 +83,8 @@ def setup_report(manifest: JsonMap, options: SetupOptions) -> str:
     if options.uninstall:
         return format_setup_text(manifest)
     summary = setup_summary_lines(options.target_dir.resolve())
-    return "\n".join([format_setup_text(manifest), *summary])
+    notice = tier_tag_default_notice(options.target_dir)
+    return "\n".join([format_setup_text(manifest), *summary, *([notice] if notice else [])])
 
 
 # [L2] Resolve Interactive Prompts Or Enforce Non-Interactive Safety Guards

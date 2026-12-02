@@ -26,6 +26,7 @@ from topdown.shell.runner import (
     load_effective_config,
     relative_posix,
 )
+from topdown.shell.tier_tag_notice import tier_tag_default_notice
 from topdown.shell.workspace_config import workspace_root_for
 
 ACTIONS = ("show", "enable", "disable", "set", "reset")
@@ -89,6 +90,7 @@ def show_config(config_path: Path | None, *, as_json: bool, target: str | None =
     coverage = coverage_sections(basis.current, basis.baseline)
     lines = [
         *notes,
+        *_notice_lines(Path.cwd(), config_path),
         format_config_text(payload),
         COVERAGE_HEADING,
         *(f"  {line}" for line in coverage),
@@ -118,9 +120,20 @@ def show_path_config(target: Path, config_path: Path | None, *, as_json: bool) -
     basis = basis_for(judged, config)  # the same basis the hooks build for this file
     notes = approved_notes(basis, unreadable_approved(judged.parent, basis))
     coverage = coverage_sections(basis.current, basis.baseline)
-    lines = [format_path_header(payload), *notes, format_config_text(payload)]
+    lines = [
+        format_path_header(payload),
+        *notes,
+        *_notice_lines(start, config_path),
+        format_config_text(payload),
+    ]
     print("\n".join([*lines, COVERAGE_HEADING, *(f"  {line}" for line in coverage)]))
     return 0
+
+
+# [L3] The One-Line tier-tag default notice (Text Output Only), As A List
+def _notice_lines(start: Path, config_path: Path | None) -> list[str]:
+    notice = tier_tag_default_notice(start, config_path)
+    return [notice] if notice else []
 
 
 # [L3] The Notices A Show Prints: Stricter-Than-Disk Lines, Then The Unreadable-Base Line
