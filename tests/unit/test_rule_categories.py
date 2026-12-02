@@ -6,7 +6,7 @@ import unittest
 
 from topdown.core.models import Violation
 
-from ._oracle import NO_TIER_TAGS_TOML, check_source
+from ._oracle import NO_TIER_TAGS_TOML, TIER_TAGS_TOML, check_source
 
 ORDER_SOURCE = "def helper(): pass\n\n\ndef main():\n    helper()\n"
 BIG_FUNCTION = "def big():\n" + "    amount = 1\n" * 90
@@ -35,7 +35,7 @@ class CategorySplitTests(unittest.TestCase):
         self.assertIn(("CANON-01", "fn-lines"), _labels(found))
 
     def test_tier_tag_category(self) -> None:
-        found = check_source(UNTAGGED_PAIR, "pkg/pair.py", None)
+        found = check_source(UNTAGGED_PAIR, "pkg/pair.py", TIER_TAGS_TOML)
         self.assertIn(("CANON-01", "tier-tag"), _labels(found))
 
     def test_file_lines_category(self) -> None:

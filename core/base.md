@@ -1,12 +1,12 @@
 # Topdown Core Specification (Universal Invariants)
 **Precedence:** `core/base.md` -> `languages/<lang>.md` -> `zones/<zone>.md` -> `topdown-ignore`.
-Topdown advises; you edit. Labels: `[checked]` enforced, `[partial: scope]` only that scope, `[taught]` guidance only. Levels: `topdown config show`. Full list: `topdown rules --table`. Each rule applies where its construct exists (functions, control flow, types); nesting counts control flow, never markup or brackets. † language-overridable.
+Topdown advises; you edit. Labels: `[checked]` enforced, `[partial: scope]` only that scope, `[taught]` guidance only. Levels: `topdown config show`. Full list: `topdown rules --table`. Rules apply where their construct exists; nesting counts control flow, never markup or brackets. † language-overridable.
 
 ## How code here should look
-- Load-Calibrated Flat Code: start boring and local; reuse helpers; make the smallest complete change. [taught]
+- Load-Calibrated Flat Code: start boring and local; reuse helpers; smallest complete change. [taught]
 - Pre-Code Gate: `topdown check --outline` before adding helpers. [taught]
-- Newspaper order (`order` in topdown.toml: `callers-first` by default; `callees-first` puts helpers on top). `CANON-01/order` [checked]
-- Tier tags `# [L0]..[L3]` are depth claims, not purity proofs. Depth counts per file; cross-file calls are not edges. An `[L0]` whose direct callers are all `[L0]` (or none) is valid at any height. `CANON-01/tier-tag` [checked]; `CANON-01/call-depth` [checked]
+- Newspaper order (`order` in topdown.toml: `callers-first` default; `callees-first` puts helpers on top). `CANON-01/order` [checked]
+- Optional `# [L0]`: outer layer; an entry point or called only by `[L0]`s in its file. Untagged is fine unless `require_tier_tags = true`. `CANON-01/l0-caller` [checked]; `CANON-01/tag-lookalike` [checked]; `CANON-01/tier-tag` [checked]; `CANON-01/call-depth` [checked] counts per file only (no cross-file edges); an `[L0]` with only `[L0]` callers is valid at any height.
 - Early returns and guard clauses; aim for nesting 2. `CANON-05/guard-clause` [checked]
 - Pure core, I/O in the shell. `CANON-02/io-import` [checked]
 - Explicit domain types, no parallel lifecycle booleans. `CANON-03/escape-bag` [checked]†
@@ -30,7 +30,7 @@ Topdown advises; you edit. Labels: `[checked]` enforced, `[partial: scope]` only
 - Dead code: `LLM-06/dead-private` [partial: unused private functions in one file; Rust files with `mod x;` skipped]; unlinked TODOs `LLM-06/unlinked-todo` [checked]
 - Duplicates: `LLM-08/duplicate-leaf` [partial: same file, leaf functions and methods, exact shape]
 - Test-runner branching in production. `LLM-07/test-branching` [checked]
-- Overrides need `topdown-ignore(RULE, reason="...")`; the escape-hatch workflow (`topdown doctor`) has a human sign off. `CANON-08/missing-reason` [checked]
+- Overrides need `topdown-ignore(RULE, reason="...")` and a human sign-off. `CANON-08/missing-reason` [checked]
 
 ## Delivery Gate
-Make surgical edits, format, lint, run `topdown check <paths>`, fix every violation without unapproved `topdown-ignore`, and unit-test new pure logic.
+Edit surgically, format, lint, run `topdown check <paths>`, fix every violation without unapproved `topdown-ignore`, unit-test new pure logic.

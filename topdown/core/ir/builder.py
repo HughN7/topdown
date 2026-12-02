@@ -148,6 +148,7 @@ def _assemble_block(request: BlockInput, source_bytes: bytes, root: TreeSitterNo
         declared_tags=tiers.declared_tags,
         multi_tag_violations=tiers.multi_tag_violations,
         multi_tag_keys=tiers.multi_tag_keys,
+        lookalike_tags=tiers.lookalike_tags,
         imports=extract_imports(root, source_bytes, spec),
         inline_mods=rust_declared_mods(root, source_bytes) if is_rust else (),
         external_text=request.external_text,

@@ -11,6 +11,7 @@ from topdown.shell.init_toml import TIER_TAG_QUESTION
 from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
 from topdown.shell.runner import load_effective_config
 from topdown.shell.setup_support import SetupOptions, detect_harnesses
+from topdown.shell.tier_tag_notice import sets_tier_key
 
 AGENT_CHOICES: tuple[tuple[str, str], ...] = (
     ("antigravity", "Antigravity"),
@@ -52,10 +53,14 @@ def prompt_interactive_setup(
         return None
     tier_tags = options.tier_tags
     if ask_tiers and tier_tags is None:
-        tier_tags = ask_confirm(TIER_TAG_QUESTION, default=_current_tier_tags(repo_root))
+        default = _current_tier_tags(repo_root)
+        tier_tags = ask_confirm(TIER_TAG_QUESTION, default=default)
         if tier_tags is None:
             print(SETUP_CANCELLED)
             return None
+        toml_path = repo_root / "topdown.toml"
+        if tier_tags == default and toml_path.is_file() and not sets_tier_key(toml_path):
+            tier_tags = None  # Why: an unchanged answer leaves an existing config byte for byte
     return replace(
         options,
         target_dir=repo_root,
@@ -67,11 +72,11 @@ def prompt_interactive_setup(
     )
 
 
-# [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default On When There Is None)
+# [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default Off When There Is None)
 def _current_tier_tags(repo_root: Path) -> bool:
     config, error = load_effective_config(repo_root, None)
     if error is not None:
-        return True
+        return False
     return config.thresholds.require_tier_tags
 
 

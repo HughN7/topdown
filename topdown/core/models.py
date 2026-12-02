@@ -115,6 +115,14 @@ class ParsedSymbolRefs:
     private_defs: tuple[tuple[str, int], ...] = ()
 
 
+class LookalikeTag(NamedTuple):
+    """A comment where a tier tag goes that looks like one ([T0], [L4], [l1]) but is not."""
+
+    key: FnKey
+    line: int
+    text: str
+
+
 @dataclass(frozen=True)
 class ParsedBlock:
     file_path: str
@@ -136,6 +144,7 @@ class ParsedBlock:
     inline_mods: tuple[str, ...]
     external_text: str
     cfg_test_lines: frozenset[int]
+    lookalike_tags: tuple[LookalikeTag, ...] = ()
 
 
 @dataclass(frozen=True)

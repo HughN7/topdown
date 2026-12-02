@@ -15,7 +15,7 @@
      "exit_code": 0,
      "json": {
       "thresholds": {
-       "require_tier_tags": true,
+       "require_tier_tags": false,
        "max_function_lines": 80,
        "max_nesting_depth": 2,
        "max_complexity": 15,

@@ -12,14 +12,14 @@ from topdown.core.rule_model import (
     TYPED_LANGUAGES,
     RuleRow,
 )
+from topdown.core.rule_rows_tags import TAG_ROWS
 
 CHECKED_ROWS: tuple[RuleRow, ...] = (
     RuleRow(
         "CANON-01/order",
         "block",
         "checked",
-        "Callee on the wrong side of its caller for the project's order direction "
-        "(callers-first by default).",
+        "Callee on the wrong side of its caller for the project's order (default: callers first).",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -29,13 +29,13 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "Tier tag missing, out of range, contradictory, or multiple on one function.",
         languages=ALL_LANGUAGES,
     ),
+    *TAG_ROWS,
     RuleRow(
         "CANON-01/call-depth",
         "block",
         "checked",
         "Call chain deeper than L0->L1->L2 plus one leaf, counted per file (per type for methods). "
-        "An [L0] whose direct callers are all [L0] (or none) is valid at any height, and depth "
-        "below it counts from it.",
+        "An [L0] with only [L0] callers is valid at any height; depth counts from it.",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(

@@ -14,5 +14,5 @@
 Document the hot-path boundary in the module header comment and link the benchmark command; use `topdown-ignore(CANON-04, reason="hot-path buffer reuse; bench: ...")` if flagged.
 
 - **Hypothesis & Target:** State a falsifiable hypothesis and quantitative target (latency or allocations) before taking `CANON-04` mutation overrides.
-- **Simplicity Criterion:** Revert to pure `L0->L3` decomposition if measured gains are negligible (`< 5%`) or any correctness check fails.
+- **Simplicity Criterion:** Revert to a pure, top-down decomposition if measured gains are negligible (`< 5%`) or any correctness check fails.
 - **Contention Guard:** Never benchmark hot-path changes under parallel CPU/GPU contention.

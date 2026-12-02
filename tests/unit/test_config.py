@@ -26,7 +26,7 @@ class DefaultConfigTests(unittest.TestCase):
             rule, category = entry.split("/")
             self.assertTrue(is_rule_enabled(rule, category, cfg), entry)
         thr = cfg.thresholds
-        self.assertTrue(thr.require_tier_tags)
+        self.assertFalse(thr.require_tier_tags)  # tags are optional unless a project asks
         self.assertEqual(thr.bands.base["file_lines"], Band(400, 800))
         self.assertEqual(thr.max_complexity, 15)
         self.assertEqual(thr.complexity_mode, "advisory")

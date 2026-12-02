@@ -19,6 +19,7 @@ BASE_FIX = "a human merges topdown.toml into the base branch"
 TRUST_FIX = "a human un-ignores and commits topdown.toml, then runs `topdown trust`"
 TIERS_TRUE = "[thresholds]\nrequire_tier_tags = true\n"
 TIERS_FALSE = "[thresholds]\nrequire_tier_tags = false\n"
+WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
 PY_FILE = "def f(v: int) -> int:\n    return v\n"
 STRICTER = "stricter in the hooks and Stop"
 
@@ -63,7 +64,7 @@ class ShowEffectiveHookTests(GitRepoCase):
         self.write("a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
-        self.write("topdown.toml", TIERS_FALSE)  # git-ignored, so the base never holds it
+        self.write("topdown.toml", WEAKER_THAN_DEFAULT)  # git-ignored, so the base never holds it
         code, text, _ = show(self.root / "a.py")
         self.assertEqual(code, 0)
         self.assertIn(IGNORED_PHRASE, text)

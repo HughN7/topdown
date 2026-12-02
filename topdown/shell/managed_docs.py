@@ -13,16 +13,17 @@ AUDIT_RULE_HEAD = (
 START_MARKER = "<!-- TOPDOWN_START -->"
 END_MARKER = "<!-- TOPDOWN_END -->"
 PRE_CODE_GATE = (
-    "- **Pre-Code Gate:** Question & complete first -> reuse L1-L3 -> stdlib first "
-    "-> load-calibrated flat L0->L3."
+    "- **Pre-Code Gate:** Question & complete first -> reuse existing helpers -> stdlib first "
+    "-> load-calibrated flat code."
 )
 INVARIANTS = (
-    "- **Invariants:** Newspaper layout (`[L0]->[L1]->[L2]->[L3]`), "
-    "nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
+    "- **Invariants:** Newspaper layout (callers above callees; optional `[L0]` marks the outer "
+    "layer), nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
     "pure core / I/O shell, explicit boundary types."
 )
 LAYOUT_DEPTH = (
-    "- **Layout & Depth:** Keep functions top-down (`L0 -> L1 -> L2 -> L3`), "
+    "- **Layout & Depth:** Keep functions top-down (callers above callees; optional `[L0]` marks "
+    "the outer layer), "
     "nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
     "pure core / I/O shell."
 )
@@ -46,7 +47,7 @@ TASTE_RULINGS: tuple[str, ...] = (
 ORDER_LINES: dict[str, str] = {
     "callers-first": (
         "- **Order (this project: callers-first):** callers above callees, "
-        "`[L0]` entry points at the top. `CANON-01/order`"
+        "optional `[L0]` entry points at the top. `CANON-01/order`"
     ),
     "callees-first": (
         "- **Order (this project: callees-first):** helpers above their callers, "

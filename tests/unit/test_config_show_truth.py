@@ -29,6 +29,7 @@ PURE = '[boundaries]\npure_dirs = ["core"]\n'
 OFF_IO = '[rules]\n"CANON-02/io-import" = false\n'
 TIERS_TRUE = "[thresholds]\nrequire_tier_tags = true\n"
 TIERS_FALSE = "[thresholds]\nrequire_tier_tags = false\n"
+WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
 IO_IMPORT = "import subprocess\n\n\ndef g() -> int:\n    return 1\n"
 PY_FILE = "def f(v: int) -> int:\n    return v\n"
 APPROVED_LABEL = "approved (hooks use this too)"
@@ -214,7 +215,7 @@ class UntrackedConfigTests(ModeCase):
             write_trust(self.root)
         else:
             self.make_remote()
-        self.write("topdown.toml", TIERS_FALSE)
+        self.write("topdown.toml", WEAKER_THAN_DEFAULT)
         disk = runner.load_effective_config(self.root, None)[0]
         target = self.root / "a.py"
         return " ".join(stricter_than_disk_notes(basis_for(target, disk), Path(disk.root_posix)))
@@ -236,7 +237,7 @@ class UntrackedConfigTests(ModeCase):
         self.write("a.py", PY_FILE)
         self.commit_all()
         write_trust(self.root)
-        self.write("topdown.toml", TIERS_FALSE)
+        self.write("topdown.toml", WEAKER_THAN_DEFAULT)
         disk = runner.load_effective_config(self.root, None)[0]
         notes = stricter_than_disk_notes(basis_for(self.root / "a.py", disk), Path(disk.root_posix))
         self.assertIn("un-ignores and commits topdown.toml, then runs `topdown trust`", notes[0])

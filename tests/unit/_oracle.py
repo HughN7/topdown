@@ -16,6 +16,7 @@ from topdown.core.rules.registry import evaluate_parsed_file
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 NO_TIER_TAGS_TOML = "[thresholds]\nrequire_tier_tags = false\n"
+TIER_TAGS_TOML = "[thresholds]\nrequire_tier_tags = true\n"
 
 
 def parse(source: str, path: str) -> ParsedFile:
@@ -94,10 +95,10 @@ class BoundaryConfig:
 def analyze_source(
     source: str, file_path: str, *, require_tier_tags: bool = True, toml_text: str | None = None
 ) -> list[Violation]:
-    """Every default-ON rule, tier tags required unless switched off (the legacy default)."""
+    """Every default-ON rule, tier tags required (set explicitly) unless switched off."""
     text = toml_text
-    if text is None and not require_tier_tags:
-        text = NO_TIER_TAGS_TOML
+    if text is None:
+        text = TIER_TAGS_TOML if require_tier_tags else NO_TIER_TAGS_TOML
     return check_source(source, file_path, text)
 
 

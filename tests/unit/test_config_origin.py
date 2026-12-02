@@ -19,6 +19,7 @@ from topdown.shell.trust import write_trust
 
 IGNORED = "git-ignored or not committed"
 TIER_HINT = "require_tier_tags = false"
+WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
 TWO_FUNCTIONS = "def g(v: int) -> int:\n    return v\n\n\ndef h(v: int) -> int:\n    return g(v)\n"
 
 
@@ -135,7 +136,7 @@ class OriginNoteTests(GitRepoCase):
 class EnforcementUnchangedTests(GitRepoCase):
     def _field_case(self) -> Path:
         self.write(".gitignore", "topdown.toml\n.topdown/\n")
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        self.write("topdown.toml", WEAKER_THAN_DEFAULT)
         self.write("a.py", "def f(v: int) -> int:\n    return v\n")
         self.commit_all()
         return self.write("b.py", TWO_FUNCTIONS)
@@ -147,15 +148,32 @@ class EnforcementUnchangedTests(GitRepoCase):
         before = judged_config(basis)
         stricter_than_disk_notes(basis, self.root)
         self.assertEqual(judged_config(basis), before)
-        self.assertTrue(basis.baseline.thresholds.require_tier_tags)
-        self.assertFalse(basis.current.thresholds.require_tier_tags)
+        self.assertEqual(basis.baseline.thresholds.max_function_lines, 80)
+        self.assertEqual(basis.current.thresholds.max_function_lines, 200)
 
-    def test_field_case_still_blocks_and_the_hint_is_not_the_disk_value(self) -> None:
-        target = self._field_case()
+    def test_approved_true_still_blocks_after_the_disk_says_false(self) -> None:
+        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
+        self.write("a.py", "# [L0]\ndef f(v: int) -> int:\n    return v\n")
+        self.commit_all()
         self.make_remote()
+        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        target = self.write("b.py", TWO_FUNCTIONS)
         code, _out, err = self.hook(target)
         self.assertEqual(code, 2)
         self.assertIn("CANON-01/tier-tag", err)
+        self.assertNotIn(TIER_HINT, err)
+        self.assertIn("require_tier_tags true (disk false)", err)
+
+    def test_field_case_still_blocks_and_the_hint_is_not_the_disk_value(self) -> None:
+        self._field_case()
+        self.make_remote()
+        long_body = "".join(f"    total += {n}\n" for n in range(90))
+        target = self.write(
+            "c.py", f"def f(v: int) -> int:\n    total = v\n{long_body}    return total\n"
+        )
+        code, _out, err = self.hook(target)
+        self.assertEqual(code, 2)
+        self.assertIn("CANON-01/fn-lines", err)
         self.assertNotIn(TIER_HINT, err)
         self.assertIn(IGNORED, err)
 
@@ -191,7 +209,7 @@ class FixWordingTests(GitRepoCase):
 
     def test_replay_ignored_root_config_fix_clears_the_note(self) -> None:
         self.write(".gitignore", "topdown.toml\n")
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        self.write("topdown.toml", WEAKER_THAN_DEFAULT)
         self.write("a.py", "def f(v: int) -> int:\n    return v\n")
         self.commit_all()
         self.make_remote()

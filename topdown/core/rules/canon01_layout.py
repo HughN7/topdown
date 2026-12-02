@@ -17,6 +17,8 @@ from topdown.core.models import (
     Violation,
 )
 from topdown.core.rules.canon01_chains import chain_depths, full_chain
+from topdown.core.rules.canon01_l0caller import l0_caller_violations
+from topdown.core.rules.canon01_lookalike import lookalike_violations
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.rules.canon01_order import order_violations
 from topdown.core.rules.canon01_size import file_band_violations, function_band_violations
@@ -38,6 +40,16 @@ def check_call_depth(block: ParsedBlock) -> RuleOutcome:
 # [L0] CANON-01/tier-tag: Tier Tag Missing, Out Of Range, Contradictory Or Repeated
 def check_tier_tag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(check_tier_tags(block, config)), frozenset())
+
+
+# [L0] CANON-01/l0-caller: An Untagged Function Calling A Written [L0] In Its File (Warn)
+def check_l0_caller(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(tuple(l0_caller_violations(block, config, recursion_groups)), frozenset())
+
+
+# [L0] CANON-01/tag-lookalike: A Comment Where A Tier Tag Goes That Is Not One (Warn)
+def check_tag_lookalike(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    return RuleOutcome(tuple(lookalike_violations(block, config)), frozenset())
 
 
 # [L0] CANON-01/fn-lines: Function Body Code Lines Over The function_lines Max
@@ -163,6 +175,8 @@ BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     BlockRule(RuleSpec("CANON-01", "order"), check_order),
     PlainBlockRule(RuleSpec("CANON-01", "call-depth"), check_call_depth),
     BlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
+    BlockRule(RuleSpec("CANON-01", "l0-caller"), check_l0_caller),
+    BlockRule(RuleSpec("CANON-01", "tag-lookalike"), check_tag_lookalike),
     BlockRule(RuleSpec("CANON-01", "fn-lines"), check_fn_lines),
     BlockRule(RuleSpec("CANON-01", "fn-target"), check_fn_target),
     BlockRule(RuleSpec("CANON-01", "file-target"), check_file_target),

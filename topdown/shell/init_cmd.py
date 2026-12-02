@@ -354,8 +354,8 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         candidate_pure_dirs=scan.candidate_pure_dirs,
         candidate_shell_dirs=scan.candidate_shell_dirs,
         rule_levels=accepted_levels(options, scan),
-        # None (no flag) keeps the default on; only an explicit --no-tier-tags turns it off.
-        require_tier_tags=options.tier_tags is not False,
+        # Tags are optional by default; the key is still written, so a later default change shows.
+        require_tier_tags=options.tier_tags is True,
         workspace_packages=detect_workspace_packages(scan.root_dir),
         # A clean repo blocks on every finding from the start; any finding keeps the new-only mode.
         block_on="all" if sum(scan.findings.counts.values()) == 0 else "new",

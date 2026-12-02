@@ -49,7 +49,7 @@ THRESHOLD_TYPES: dict[str, type] = {
     "complexity_mode": str,
 }
 THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
-    "require_tier_tags": True,
+    "require_tier_tags": False,
     "max_function_lines": 80,
     "max_nesting_depth": 2,
     "max_complexity": 15,
@@ -71,7 +71,7 @@ class RuleConfig:
 
 @dataclass(frozen=True)
 class ThresholdConfig:
-    require_tier_tags: bool = True
+    require_tier_tags: bool = False
     max_function_lines: int = 80
     max_nesting_depth: int = 2
     max_complexity: int = 15

@@ -264,7 +264,7 @@ def depth_and_tag_cases() -> list[Case]:
             language,
             LANGUAGE_PATHS[language],
             text,
-            toml=None,
+            toml="[thresholds]\nrequire_tier_tags = true\n",
         )
         for language, text in tag_free.items()
     ]

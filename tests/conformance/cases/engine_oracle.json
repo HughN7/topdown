@@ -52,7 +52,8 @@
       "description": "Swift: two reasoned topdown-ignore waivers leave ok.swift clean; a waiver without a reason in bad.swift is reported as CANON-08.",
       "files": {
         "ok.swift": "// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n\n// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n",
-        "bad.swift": "// topdown-ignore(CANON-01)\nfunc applyFee(amountCents: Int) -> Int { return amountCents }\n"
+        "bad.swift": "// topdown-ignore(CANON-01)\nfunc applyFee(amountCents: Int) -> Int { return amountCents }\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
       },
       "steps": [
         {
@@ -1169,12 +1170,13 @@
     },
     {
       "id": "eng-w9-py-tier-signpost-messages",
-      "description": "Default config: an untagged multi-tier Python module reports each function's missing signpost with the suggested tier and the require_tier_tags opt-out hint; partial and multi-tag cases name their valid tier ranges.",
+      "description": "Tags required (require_tier_tags = true): an untagged multi-tier Python module reports each function's missing signpost with the suggested tier and the require_tier_tags opt-out hint; partial and multi-tag cases name their valid tier ranges.",
       "files": {
         "src/pipeline.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
         "src/partial_adapter.py": "# [L0] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
         "src/partial_chain.py": "# [L0] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\n# [L3] Leaf\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/multi_dup.py": "# [L0] First\n# [L1] Conflicting\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# [L3] Leaf\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n"
+        "src/multi_dup.py": "# [L0] First\n# [L1] Conflicting\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# [L3] Leaf\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
       },
       "steps": [
         {
@@ -1262,9 +1264,10 @@
     },
     {
       "id": "eng-w9-ts-tier-signpost-messages",
-      "description": "Default config: an untagged multi-tier TypeScript module reports each missing signpost with a suggested // [L tag and the require_tier_tags hint.",
+      "description": "Tags required (require_tier_tags = true): an untagged multi-tier TypeScript module reports each missing signpost with a suggested // [L tag and the require_tier_tags hint.",
       "files": {
-        "src/job.ts": "export function runJob(amount: number): number {\n  return addFee(amount + 1);\n}\nexport function addFee(amount: number): number {\n  return amount + 10;\n}\n"
+        "src/job.ts": "export function runJob(amount: number): number {\n  return addFee(amount + 1);\n}\nexport function addFee(amount: number): number {\n  return amount + 10;\n}\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
       },
       "steps": [
         {
@@ -1304,13 +1307,14 @@
     },
     {
       "id": "eng-w9-tier-signpost-exemptions",
-      "description": "Default config: a single function, a module with no local calls, a file under tests/, a *.test.ts TypeScript file of the same two-function shape and a file waived with a reasoned CANON-01 are all exempt from the tier-signpost requirement.",
+      "description": "Tags required (require_tier_tags = true): a single function, a module with no local calls, a file under tests/, a *.test.ts TypeScript file of the same two-function shape and a file waived with a reasoned CANON-01 are all exempt from the tier-signpost requirement.",
       "files": {
         "src/solo.py": "def solo_fn(amount_cents: int) -> int:\n    return amount_cents\n",
         "src/utils.py": "def alpha_util(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef beta_util(amount_cents: int) -> int:\n    return amount_cents + 2\n",
         "tests/test_sample.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
         "src/ignored.py": "# topdown-ignore(CANON-01, reason=\"legacy pipeline for tests\")\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# topdown-ignore(CANON-01, reason=\"legacy helper for tests\")\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/job.test.ts": "export function orchestrate(amount: number): number {\n  return applyStep(amount + 1);\n}\n\nexport function applyStep(amount: number): number {\n  return amount + 1;\n}\n"
+        "src/job.test.ts": "export function orchestrate(amount: number): number {\n  return applyStep(amount + 1);\n}\n\nexport function applyStep(amount: number): number {\n  return amount + 1;\n}\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
       },
       "steps": [
         {
@@ -1327,7 +1331,8 @@
       "id": "eng-w9-ts-deep-chain-untagged",
       "description": "TypeScript: five untagged functions in a five-deep call chain each get a CANON-01 missing-signpost finding whose message says valid: none and asks to flatten the call depth; no output mentions [L0].",
       "files": {
-        "deep_chain.ts": "export function f0(val: number): number { return f1(val); }\nfunction f1(val: number): number { return f2(val); }\nfunction f2(val: number): number { return f3(val); }\nfunction f3(val: number): number { return f4(val); }\nfunction f4(val: number): number { return val + 1; }\n"
+        "deep_chain.ts": "export function f0(val: number): number { return f1(val); }\nfunction f1(val: number): number { return f2(val); }\nfunction f2(val: number): number { return f3(val); }\nfunction f3(val: number): number { return f4(val); }\nfunction f4(val: number): number { return val + 1; }\n",
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
       },
       "steps": [
         {

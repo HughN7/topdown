@@ -140,7 +140,7 @@ class SetupTierDefaultTests(unittest.TestCase):
         self.assertIs(seen[TIER_TAG_QUESTION], False)
         self.assertIs(chosen.tier_tags, False)
 
-    def test_fresh_repo_still_defaults_to_on(self) -> None:
+    def test_fresh_repo_defaults_to_off(self) -> None:
         from topdown.shell.init_toml import TIER_TAG_QUESTION
         from topdown.shell.setup_prompts import prompt_interactive_setup
         from topdown.shell.setup_support import SetupOptions
@@ -161,7 +161,44 @@ class SetupTierDefaultTests(unittest.TestCase):
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 prompt_interactive_setup(options, root)
-        self.assertIs(seen[TIER_TAG_QUESTION], True)
+        self.assertIs(seen[TIER_TAG_QUESTION], False)
+
+    def _ask(self, root: Path, answer_for_question):  # noqa: ANN001, ANN202
+        from topdown.shell.setup_prompts import prompt_interactive_setup
+        from topdown.shell.setup_support import SetupOptions
+
+        options = SetupOptions(target_dir=root, home_dir=root / "home")
+        with (
+            mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
+            mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
+            mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=answer_for_question),
+            mock.patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            return prompt_interactive_setup(options, root)
+
+    def test_existing_config_without_the_key_stays_unchanged_on_the_default_answer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "topdown.toml").write_text("[thresholds]\nmax_complexity = 9\n")
+            chosen = self._ask(root, lambda _message, *, default=True: default)
+        self.assertIsNone(chosen.tier_tags)
+
+    def test_existing_config_without_the_key_records_a_changed_answer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "topdown.toml").write_text("[thresholds]\nmax_complexity = 9\n")
+            from topdown.shell.init_toml import TIER_TAG_QUESTION
+
+            def flip(message: str, *, default: bool = True) -> bool:
+                return (not default) if message == TIER_TAG_QUESTION else default
+
+            chosen = self._ask(root, flip)
+        self.assertIs(chosen.tier_tags, True)
+
+    def test_a_new_config_still_gets_the_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            chosen = self._ask(Path(tmp), lambda _message, *, default=True: default)
+        self.assertIs(chosen.tier_tags, False)
 
 
 if __name__ == "__main__":
