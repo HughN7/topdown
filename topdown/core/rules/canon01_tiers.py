@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import NamedTuple
 
 from topdown.core.config import TopdownConfig
@@ -26,6 +27,7 @@ from topdown.core.rules.canon01_effect_layer import (
     effect_layer_of,
     is_effect_shadowed,
 )
+from topdown.core.rules.canon01_lookalike import LOOKALIKE_FOLD
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
 from topdown.core.testing_scope import is_test_path
 
@@ -73,6 +75,7 @@ class TierContext(NamedTuple):
     bounds_map: dict[FnKey, TierBounds]
     comment_prefix: str
     effect_layer: EffectLayer
+    lookalikes: Mapping[FnKey, str] = MappingProxyType({})  # key -> the lookalike comment text
 
 
 # [L0] Tier-Tag Violations (Missing, Out Of Range, Or Too Close To A Tagged Ancestor)
@@ -104,6 +107,7 @@ def _graph_tier_violations(
     ctx = TierContext(
         block.file_path, call_graph, block.declared_tags, dist_map, bounds_map, prefix, layer
     )
+    ctx = ctx._replace(lookalikes={tag.key: tag.text for tag in block.lookalike_tags})
     needs_tags = (
         config.thresholds.require_tier_tags
         and not is_test_path(block.file_path, config)
@@ -129,7 +133,9 @@ def _entry_violation(
     message: str | None = None
     if tag is None:
         if needs_tags and key not in skip_keys:
-            message = missing_tier_message(entry.name, bounds.valid_tiers, ctx.comment_prefix)
+            message = missing_tier_message(
+                entry.name, bounds.valid_tiers, ctx.comment_prefix, ctx.lookalikes.get(key, "")
+            )
     elif tag == 3 and bounds.height > 0:
         message = (
             f"'{entry.name}' is tagged [L3] (leaf) but calls local functions "
@@ -250,12 +256,16 @@ def _ancestor_message(name: str, tag: int, ancestor: tuple[FnKey, int, int]) -> 
 
 
 # [L3] Missing Tier Signpost Message
-def missing_tier_message(name: str, valid_tiers: list[str], comment_prefix: str) -> str:
+def missing_tier_message(
+    name: str, valid_tiers: list[str], comment_prefix: str, lookalike: str = ""
+) -> str:
+    fold = LOOKALIKE_FOLD.format(text=lookalike) if lookalike else ""  # Why: name the valid tags
     if not valid_tiers:
-        return MISSING_DEEP_MESSAGE.format(name=name)
+        return MISSING_DEEP_MESSAGE.format(name=name) + fold
     first, last = valid_tiers[0], valid_tiers[-1]
     label = f"[{first}]" if len(valid_tiers) == 1 else f"[{first}]..[{last}]"
-    return MISSING_MULTI_MESSAGE.format(name=name, prefix=comment_prefix, first=first, label=label)
+    multi = MISSING_MULTI_MESSAGE.format(name=name, prefix=comment_prefix, first=first, label=label)
+    return multi + fold
 
 
 # [L3] Deepest Local Call Chain From One Function (And Whether Its End Calls Locally)

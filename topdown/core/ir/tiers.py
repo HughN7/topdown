@@ -5,13 +5,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from topdown.core.ir.comments import TIER_TAG_PATTERN
+from topdown.core.ir.comments import TAG_LOOKALIKE_PATTERN, TIER_TAG_PATTERN
 from topdown.core.ir.headers import AnchorHeader, entry_anchor_headers, function_anchors
 from topdown.core.models import (
     CallGraph,
     DeclaredTags,
     FnKey,
     FunctionEntry,
+    LookalikeTag,
     OverloadSpan,
     Violation,
 )
@@ -27,6 +28,16 @@ class ModuleTierContext(NamedTuple):
     declared_tags: DeclaredTags
     multi_tag_violations: tuple[Violation, ...]
     multi_tag_keys: frozenset[FnKey]
+    lookalike_tags: tuple[LookalikeTag, ...] = ()
+
+
+class CollectedTags(NamedTuple):
+    """Declared tags, multi-tag findings and keys, and lookalike comments of one function group."""
+
+    declared: DeclaredTags
+    violations: list[Violation]
+    multi_keys: set[FnKey]
+    lookalikes: list[LookalikeTag]
 
 
 class TagScan(NamedTuple):
@@ -71,25 +82,25 @@ def collect_module_tier_context(
         comment_lines=comment_lines,
         lang_name=spec.name,
     )
-    top_declared, top_violations, top_multi = _collect_tags(top_functions, top_headers, scan)
-    member_declared, member_violations, member_multi = _collect_tags(
-        member_functions, member_headers, scan
-    )
+    top = _collect_tags(top_functions, top_headers, scan)
+    member = _collect_tags(member_functions, member_headers, scan)
     return ModuleTierContext(
         call_graph,
-        {**top_declared, **member_declared},
-        (*top_violations, *member_violations),
-        frozenset(top_multi | member_multi),
+        {**top.declared, **member.declared},
+        (*top.violations, *member.violations),
+        frozenset(top.multi_keys | member.multi_keys),
+        (*top.lookalikes, *member.lookalikes),
     )
 
 
 # [L1] Declared Tag, Multi-Tag Violation, And Multi-Tag Key For Every Function Of One Group
 def _collect_tags(
     entries: Sequence[FunctionEntry], headers: Sequence[AnchorHeader], scan: TagScan
-) -> tuple[DeclaredTags, list[Violation], set[FnKey]]:
+) -> CollectedTags:
     declared: DeclaredTags = {}
     violations: list[Violation] = []
     multi_keys: set[FnKey] = set()
+    lookalikes: list[LookalikeTag] = []
     for entry, (header_lines, _anchors) in zip(entries, headers, strict=True):
         candidates = header_lines & scan.line_comment_lines
         tag_val, has_multiple = _function_tier_tags(scan.raw_lines, candidates)
@@ -98,7 +109,25 @@ def _collect_tags(
         if has_multiple:
             multi_keys.add(key)
             violations.append(_multi_tag_violation(entry, scan.file_path))
-    return declared, violations, multi_keys
+        if tag_val is None and not has_multiple:
+            lookalikes.extend(_lookalikes_of(key, candidates, scan.raw_lines))
+    return CollectedTags(declared, violations, multi_keys, lookalikes)
+
+
+# [L2] The Lookalike Tag Comments Among One Function's Header Comment Lines
+def _lookalikes_of(
+    key: FnKey, candidate_lines: frozenset[int], raw_lines: tuple[str, ...]
+) -> list[LookalikeTag]:
+    found: list[LookalikeTag] = []
+    for line_no in sorted(candidate_lines):
+        match = (
+            TAG_LOOKALIKE_PATTERN.match(raw_lines[line_no - 1])
+            if 1 <= line_no <= len(raw_lines)
+            else None
+        )
+        if match is not None:
+            found.append(LookalikeTag(key, line_no, match.group(1)))
+    return found
 
 
 # [L1] Map Each Top-Level Function To Its Local Callees (Self Calls Excluded)

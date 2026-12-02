@@ -46,21 +46,32 @@ def _graph_findings(
 ) -> list[Violation]:
     keys = [(entry.name, entry.start_line) for entry in functions]
     cycles = recursion_groups(keys, call_graph)
-    names = {key: key[0] for key in keys}
+    untagged = [
+        (entry, key)
+        for entry, key in zip(functions, keys, strict=True)
+        if key not in waived
+        and key not in block.multi_tag_keys
+        and block.declared_tags.get(key) is None
+    ]
     found: list[Violation] = []
-    for entry, key in zip(functions, keys, strict=True):
-        if key in waived or key in block.multi_tag_keys or block.declared_tags.get(key) is not None:
-            continue
-        for callee in sorted(call_graph.get(key, ()), key=lambda item: item[1]):
-            if block.declared_tags.get(callee) != 0 or _same_cycle(key, callee, cycles):
-                continue
-            message = L0_CALLER_MESSAGE.format(caller=names[key], callee=callee[0])
+    for entry, key in untagged:
+        for callee in _l0_callees(block, key, call_graph, cycles):
+            message = L0_CALLER_MESSAGE.format(caller=key[0], callee=callee[0])
             found.append(
                 Violation(block.file_path, entry.start_line, "CANON-01", message, "l0-caller")
             )
     return found
 
 
-# [L3] Whether Two Functions Sit In One Mutual-Recursion Cycle
-def _same_cycle(left: FnKey, right: FnKey, cycles: tuple[frozenset[FnKey], ...]) -> bool:
-    return any(left in cycle and right in cycle for cycle in cycles)
+# [L3] The Written [L0] Callees Of One Function That Are Not In Its Mutual-Recursion Cycle
+def _l0_callees(
+    block: ParsedBlock, key: FnKey, call_graph: CallGraph, cycles: tuple[frozenset[FnKey], ...]
+) -> list[FnKey]:
+    found: list[FnKey] = []
+    for callee in sorted(call_graph.get(key, ()), key=lambda item: item[1]):
+        if block.declared_tags.get(callee) != 0:
+            continue
+        if any(key in cycle and callee in cycle for cycle in cycles):
+            continue  # Why: recursion is not a caller leaving the [L0] set
+        found.append(callee)
+    return found
