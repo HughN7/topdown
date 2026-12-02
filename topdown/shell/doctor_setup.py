@@ -18,12 +18,15 @@ from topdown.shell.harness_hooks import (
     TOPDOWN_PRE_TOOL_COMMAND,
     TOPDOWN_STOP_COMMAND,
 )
+from topdown.shell.opencode_plugin import PLUGIN_RELPATH, build_opencode_plugin
 
 Row = tuple[str, str, str]  # (name, "ok" | "warn", detail)
 FIX = "run `topdown setup`"
 HOOK_MISSING = "{label} entry missing"
 HOOK_COUNT = "{label} entry present {found} times (expected {wanted})"
 HOOKS_OK = "every Topdown hook entry is present exactly once"
+PLUGIN_OK = "matches the packaged version"
+PLUGIN_DIFFERS = "differs from the packaged version"
 SKILLS_OK = "installed skill files match the packaged version"
 SKILLS_MORE = "; and {extra} more"
 SKILL_MISSING = "{skill}/{path} missing"
@@ -48,6 +51,20 @@ def harness_setup_rows(places: list[Path]) -> list[Row]:
         if skills_row is not None:
             rows.append(skills_row)
     return [*rows, digest_row()]
+
+
+# [L1] One Row Per OpenCode Folder That Holds Topdown's Plugin
+def opencode_rows(folders: list[Path]) -> list[Row]:
+    rows: list[Row] = []
+    for folder in folders:
+        plugin = folder / PLUGIN_RELPATH
+        if not plugin.is_file():
+            continue
+        known = [build_opencode_plugin(digest=digest) for digest in (True, False)]
+        current = plugin.read_text(encoding="utf-8", errors="replace") in known
+        detail = PLUGIN_OK if current else f"{PLUGIN_DIFFERS}; {FIX}"
+        rows.append((f"opencode plugin ({plugin})", "ok" if current else "warn", detail))
+    return rows
 
 
 # [L3] How Often Each Expected Topdown Command Appears In One Settings File (Unreadable: Zero)

@@ -81,6 +81,12 @@ def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
         "antigravity": (repo_root / ".agents", home_dir / ".gemini"),
         "claude": (repo_root / ".claude", repo_root / "CLAUDE.md", home_dir / ".claude"),
         "cursor": (repo_root / ".cursor", repo_root / ".cursorrules", home_dir / ".cursor"),
+        "opencode": (
+            repo_root / ".opencode",
+            repo_root / "opencode.json",
+            repo_root / "opencode.jsonc",
+            home_dir / ".config" / "opencode",
+        ),
     }
     found: list[str] = []
     for agent, paths in markers.items():

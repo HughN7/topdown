@@ -12,9 +12,9 @@ from topdown.shell.harness_configs import (
     HarnessTargets,
     JsonMap,
     resolve_harness_targets,
-    sync_cursor_rule_file,
     sync_hook_json_file,
     sync_skill_directory,
+    sync_text_file,
     validate_json_targets,
 )
 from topdown.shell.init_toml import apply_tier_tags_file, tier_tags_toml_error
@@ -22,6 +22,7 @@ from topdown.shell.managed_docs import (
     build_cursor_rule_mdc,
     remove_managed_agents_block,
 )
+from topdown.shell.opencode_plugin import build_opencode_plugin
 from topdown.shell.prompts import is_interactive_tty
 from topdown.shell.setup_prompts import prompt_interactive_setup, prompt_interactive_uninstall
 from topdown.shell.setup_support import (
@@ -169,6 +170,11 @@ def apply_harness_targets(
                 digest=options.install_digest,
             )
             actions.append(action_row(target, "hooks", hooks_path, status=status))
+        plugin_path = target.plugin_path
+        if options.install_hooks and plugin_path is not None:
+            content = build_opencode_plugin(digest=options.install_digest)
+            status = sync_text_file(plugin_path, content, uninstall=uninstall, dry_run=dry_run)
+            actions.append(action_row(target, "plugin", plugin_path, status=status))
         if options.install_skills and target.skills_dir not in seen:
             seen.add(target.skills_dir)
             actions.extend(sync_skill_directory(target, uninstall=uninstall, dry_run=dry_run))
@@ -176,7 +182,7 @@ def apply_harness_targets(
         if rule_path is not None and rule_path not in seen:
             seen.add(rule_path)
             content = build_cursor_rule_mdc(recommended_packs)
-            status = sync_cursor_rule_file(rule_path, content, uninstall=uninstall, dry_run=dry_run)
+            status = sync_text_file(rule_path, content, uninstall=uninstall, dry_run=dry_run)
             actions.append(action_row(target, "rule", rule_path, status=status))
     return actions, build_setup_notes(options, targets)
 

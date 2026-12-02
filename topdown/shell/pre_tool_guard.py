@@ -23,7 +23,14 @@ GIT_VALUE_OPTIONS = frozenset({"-c", "--git-dir", "--work-tree", "--namespace"})
 STATE_NAMES = frozenset({".topdown", "topdown.toml"})
 TRUST_REF = "refs/topdown"
 REMOTE_REFS = "refs/remotes/"
-SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")
+SETTINGS_FILES = (
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".opencode/plugins/topdown.js",
+    "opencode/plugins/topdown.js",
+    "opencode.json",
+    "opencode.jsonc",
+)
 EDIT_TARGET_KEYS = ("file_path", "notebook_path", "path")
 ALWAYS_ASK = frozenset({"uninstall"})
 APPROVE_TAIL = "This approves the current code as reviewed; only approve if you reviewed it."

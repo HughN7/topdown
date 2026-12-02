@@ -63,7 +63,8 @@ class TestSetupCmd(unittest.TestCase):
             local_payload = json.loads(local_proc.stdout)
             self.assertEqual(local_payload["scope"], "local")
             self.assertEqual(
-                local_payload["agents"], ["antigravity", "claude", "cursor", "generic"]
+                local_payload["agents"],
+                ["antigravity", "claude", "cursor", "generic", "opencode"],
             )
             self.assertFalse(local_payload["dry_run"])
             self.assertFalse(local_payload["uninstall"])

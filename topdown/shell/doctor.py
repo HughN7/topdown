@@ -19,7 +19,7 @@ from topdown.core.ir.parser_loader import (
     grammar_info,
     prefetch_pack_grammar,
 )
-from topdown.shell.doctor_setup import harness_setup_rows
+from topdown.shell.doctor_setup import harness_setup_rows, opencode_rows
 from topdown.shell.git import git_root_of
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
 from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
@@ -191,7 +191,9 @@ def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Ch
 # [L2] Hook entries, installed skills and the digest, per Claude Code settings folder
 def check_harness_setup(home: Path | None = None, cwd: Path | None = None) -> list[Check]:
     places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
-    return [Check(*row) for row in harness_setup_rows(places)]
+    opencode = [place.parent / ".opencode" for place in places[:-1]]
+    opencode.append(places[-1].parent / ".config" / "opencode")
+    return [Check(*row) for row in [*harness_setup_rows(places), *opencode_rows(opencode)]]
 
 
 # [L3] The `.claude` Folders That Can Hold Settings: Project Folders Up To The Git Root, Then Home

@@ -12,7 +12,7 @@ Install the CLI globally with `uv` (or run zero-install via `uvx`), or copy only
 uv tool install git+https://github.com/HughN7/topdown
 topdown doctor        # verify Python, tree-sitter grammars, PATH, and config
 topdown init          # interactive walkthrough (or `topdown init --yes` / `--write-agents`)
-topdown setup         # add/switch local vs. global harnesses (Antigravity, Claude Code, Cursor, Generic AGENTS.md)
+topdown setup         # add/switch local vs. global harnesses (Antigravity, Claude Code, Cursor, OpenCode, Generic AGENTS.md)
 topdown uninstall     # remove hooks/skills cleanly (`--scope local|global|all`, `--remove-config`)
 ```
 
@@ -70,7 +70,7 @@ uv tool install --reinstall "topdown-arch[zig] @ git+https://github.com/HughN7/t
 topdown doctor [--json]                             # Check Python version, tree-sitter grammars, PATH, and topdown.toml
 topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON; e.g. `topdown config disable LLM-06/dead-private`
 topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--no-tier-tags] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
-topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
+topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|opencode|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
 topdown uninstall [dir] [--scope local|global|all] [--agent ...] [--keep-agents-block] [--remove-config] [--dry-run] [--yes] [--json]
 topdown rules [--list|--table [--json]|--digest] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level; --digest prints the 11-line style digest
 topdown config show <path>                          # Effective config for one file (nearest topdown.toml, [workspace], [[overrides]])
@@ -171,7 +171,9 @@ Topdown is a verifier and advisor: it reports and explains, and you (or your age
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 
-Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into Antigravity, Claude Code, or Cursor locally or globally—or add `"command": "topdown hook"` directly to your harness hook config:
+**OpenCode:** `topdown setup --agent opencode` writes one plugin (`.opencode/plugins/topdown.js`, or `~/.config/opencode/plugins/` with `--scope global`; use one scope, not both) for OpenCode 1 and 2, plus the skills. Edit findings are added to the tool result. The end-of-turn check sends the findings back to the agent once, then lets the turn end. Guarded commands (`topdown trust`, pushes, hook edits) ask the human on OpenCode 2 and are refused on OpenCode 1, which gives plugins no way to ask. On OpenCode 1, `opencode run` may exit before the end-of-turn message is handled. Start OpenCode again after setup.
+
+Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into Antigravity, Claude Code, Cursor, or OpenCode locally or globally—or add `"command": "topdown hook"` directly to your harness hook config:
 
 ```json
 {

@@ -39,7 +39,13 @@ from topdown.core.trust_point import parse_trust
 CONFIG_PATH = "topdown.toml"
 TRUST_PATH = ".topdown/trust.toml"
 # A leading slash makes the match a whole path component, at any depth (`x.claude` never matches).
-SETTINGS_TAILS = ("/.claude/settings.json", "/.claude/settings.local.json")
+SETTINGS_TAILS = (
+    "/.claude/settings.json",
+    "/.claude/settings.local.json",
+    "/.opencode/plugins/topdown.js",
+    "/opencode.json",
+    "/opencode.jsonc",
+)
 FETCH_REASONS = ("fetch", "pull")
 # `git clone` writes this reason for each remote-tracking ref it creates (for example origin/HEAD).
 CLONE_REASON = "clone: from "
@@ -438,11 +444,11 @@ def _trust_label(text: str | None) -> str:
     return f"commit {record.commit} config_hash {record.config_hash}"
 
 
-# [L0] `.claude/settings*.json` Files Changed Since The Commit
+# [L0] Harness Settings Or Plugin Files Changed Since The Commit
 def settings_moves(changed_paths: Sequence[str]) -> list[Move]:
     """One `settings_changed` move per changed settings path."""
     found = sorted({path for path in changed_paths if ("/" + path).endswith(SETTINGS_TAILS)})
-    detail = "Claude settings changed since the commit"
+    detail = "harness settings changed since the commit"
     return _sorted(Move("settings_changed", path, path, detail) for path in found)
 
 

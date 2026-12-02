@@ -17,6 +17,7 @@ AGENT_CHOICES: tuple[tuple[str, str], ...] = (
     ("claude", "Claude Code"),
     ("cursor", "Cursor"),
     ("generic", "Generic AGENTS.md (skills only)"),
+    ("opencode", "OpenCode"),
 )
 SETUP_CANCELLED = "Setup cancelled; no changes made."
 GLOBAL_HOOKS_NOTE = (

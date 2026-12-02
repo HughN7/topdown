@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+### New
+- OpenCode support: `topdown setup --agent opencode` installs one plugin for OpenCode 1 and 2 (edit check, end-of-turn check, guard, digest) and the skills. `topdown doctor` checks the plugin, the audit lists edits to it, and a human is asked before an agent edits it or a file named `opencode.json` or `opencode.jsonc`. `topdown setup` now also detects OpenCode (`.opencode/`, `opencode.json`, `~/.config/opencode`).
+
 ## 0.10.0
 
 ### New

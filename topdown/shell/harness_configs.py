@@ -10,8 +10,9 @@ from pathlib import Path
 from topdown.shell.assets import copy_skill_bundle, skill_names_for_agent
 from topdown.shell.harness_hooks import JsonMap, merge_hooks, validate_parsed_json_shape
 from topdown.shell.install_text import INSTALL_COMMAND
+from topdown.shell.opencode_plugin import PLUGIN_RELPATH
 
-SUPPORTED_AGENTS: tuple[str, ...] = ("antigravity", "claude", "cursor", "generic")
+SUPPORTED_AGENTS: tuple[str, ...] = ("antigravity", "claude", "cursor", "generic", "opencode")
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class HarnessTargets:
     hooks_path: Path | None
     skills_dir: Path
     cursor_rule_path: Path | None = None
+    plugin_path: Path | None = None
 
 
 # [L0]
@@ -118,6 +120,15 @@ def resolve_harness_targets(
             hooks_path=None,
             skills_dir=base_dir / ".agents" / "skills",
         )
+    if agent == "opencode":
+        folder = base_dir / (".opencode" if scope == "local" else ".config/opencode")
+        return HarnessTargets(
+            agent=agent,
+            scope=scope,
+            hooks_path=None,
+            skills_dir=folder / "skills",
+            plugin_path=folder / PLUGIN_RELPATH,
+        )
     raise ValueError(f"Unsupported agent: {agent}")
 
 
@@ -168,21 +179,21 @@ def sync_skill_directory(
 
 
 # [L3]
-def sync_cursor_rule_file(rule_path: Path, content: str, *, uninstall: bool, dry_run: bool) -> str:
-    """Create, update, or remove local `.cursor/rules/topdown.mdc`."""
-    existed = rule_path.exists()
+def sync_text_file(target: Path, content: str, *, uninstall: bool, dry_run: bool) -> str:
+    """Create, update, or remove one file whose whole text Topdown owns."""
+    existed = target.exists()
     if uninstall:
         if not existed:
             return "missing"
         if not dry_run:
-            rule_path.unlink()
+            target.unlink()
         return "would_remove" if dry_run else "removed"
-    if existed and rule_path.read_text(encoding="utf-8") == content:
+    if existed and target.read_text(encoding="utf-8") == content:
         return "unchanged"
     if dry_run:
         return "would_update" if existed else "would_create"
-    rule_path.parent.mkdir(parents=True, exist_ok=True)
-    rule_path.write_text(content, encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
     return "updated" if existed else "created"
 
 
