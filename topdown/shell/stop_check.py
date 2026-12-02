@@ -16,12 +16,13 @@ from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_tighten import stricter_hook
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_outcome, stop_event
+from topdown.core.report.stop_identity import findings_hash, repeated_block, same_findings_lines
 from topdown.core.report.warn_select import warn_lines
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.core.trust_point import config_tree_hash
 from topdown.shell.base_config import base_config_for
 from topdown.shell.config_walk import config_errors
-from topdown.shell.event_log import append_event, utc_timestamp
+from topdown.shell.event_log import append_event, read_events, utc_timestamp
 from topdown.shell.git import BaseRef, changed_since_base, git_root_of, memoized_git_roots
 from topdown.shell.git_deadline import git_stall_text, git_stalled, hook_git_deadline
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
@@ -58,6 +59,7 @@ CONFIG_BLOCK = (
     "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
 )
 MAX_GUARD_LINES = 5
+MAX_SHORT_LINES = 100  # Why: past this the capped full text is shorter than a location list
 LOG_OFF_LINE = (
     "Topdown stop check: cannot recheck edits blocked this session, because the hook log is off"
     " ([hook] log = false in the approved config)."
@@ -168,17 +170,15 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         judgement.unchecked,
         judgement.duplicates_unfinished,
     )
-    notes = _log(
-        config,
-        log_root,
-        judged.verdict,
-        files=judged.files,
-        start=start,
-        session=session_id(payload),
-    )
+    session = session_id(payload)
+    repeated = _repeats_last_block(
+        config, log_root, session, judged.verdict
+    )  # before `_log` writes
+    notes = _log(config, log_root, judged.verdict, files=judged.files, start=start, session=session)
     extra = (*_log_off_lines(config), *notes, *judgement.notices, *reach.lines)
     errors = judgement.config_errors
-    return _emit(judged, extra, errors, report, report_only=report_only), report
+    code = _emit(judged, extra, errors, report, report_only=report_only, repeated=repeated)
+    return code, report
 
 
 # [L2] Judge This Repo's Files, Then The Blocked Files Of Sibling Checkouts Against Their Own Base
@@ -245,6 +245,7 @@ def _emit(
     report: _Report,
     *,
     report_only: bool,
+    repeated: bool = False,
 ) -> int:
     verdict = judged.verdict
     warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
@@ -264,11 +265,18 @@ def _emit(
     if verdict.blocking or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))
-        listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
+        listed = _listed_blocks(verdict, short=repeated and not broken and not incomplete)
         print("\n".join([*(broken or [HEADER]), *listed, *tail]), file=sys.stderr)
         return EXIT_BLOCK
     return _say(tail)
+
+
+# [L3] The Block Lines: Every Location Without Hint Text For A Repeated Block, Else The Full Text
+def _listed_blocks(verdict: HookVerdict, *, short: bool) -> list[str]:
+    if short and 0 < len(verdict.blocking) <= MAX_SHORT_LINES:
+        return same_findings_lines(verdict.blocking)
+    return cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
 
 
 # [L3] The Loop-Guard Message: How Many Block Findings Remain, A Few Of Them, And The Tail
@@ -296,6 +304,19 @@ def _log_off_lines(config: TopdownConfig) -> tuple[str, ...]:
     return () if config.hook.log else (LOG_OFF_LINE,)
 
 
+# [L2] Whether This Session's Last Stop Blocked With These Same Findings (Any Doubt: False)
+def _repeats_last_block(
+    config: TopdownConfig, log_root: Path, session: str, verdict: HookVerdict
+) -> bool:
+    if not config.hook.log or not session or not verdict.blocking:
+        return False
+    try:
+        events, _skipped = read_events(log_root)
+    except (OSError, ValueError):
+        return False
+    return repeated_block(events, session, findings_hash(verdict.blocking))
+
+
 # [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
 def _log(
     config: TopdownConfig,
@@ -308,6 +329,7 @@ def _log(
 ) -> list[str]:
     if not config.hook.log:
         return []
+    blocked_hash = findings_hash(verdict.blocking) if verdict.blocking else ""
     event = stop_event(
         ts=utc_timestamp(),
         outcome=edit_outcome(verdict),
@@ -316,6 +338,7 @@ def _log(
         ms=int((monotonic() - start) * 1000),
         version=topdown.__version__,
         session=session,
+        findings_hash=blocked_hash,
     )
     reason = append_event(root, event)
     if reason is None:

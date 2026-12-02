@@ -45,11 +45,11 @@ def edit_event(
         "file": rel_path,
         "outcome": outcome,
         "block_on": block_on,
-        "new_block": [_rule_key(entry) for entry in verdict.blocking],
-        "warn": [_rule_key(entry) for entry in verdict.context],
+        "new_block": [rule_key(entry) for entry in verdict.blocking],
+        "warn": [rule_key(entry) for entry in verdict.context],
         "findings": [
             {
-                "key": _rule_key(entry),
+                "key": rule_key(entry),
                 "path": entry.path,
                 "line": entry.line,
                 "symbol": entry.symbol,
@@ -78,13 +78,14 @@ def stop_event(
     ms: int,
     version: str,
     session: str = "",
+    findings_hash: str = "",
 ) -> dict[str, object]:
     record: dict[str, object] = {
         "ts": ts,
         "event": STOP_EVENT,
         "outcome": outcome,
-        "new_block": [_rule_key(entry) for entry in verdict.blocking],
-        "warn": [_rule_key(entry) for entry in verdict.context],
+        "new_block": [rule_key(entry) for entry in verdict.blocking],
+        "warn": [rule_key(entry) for entry in verdict.context],
         "files": files,
         "legacy": verdict.preexisting,
         "ms": ms,
@@ -92,11 +93,13 @@ def stop_event(
     }
     if session:  # Why: a Stop clears only the edits of its own session.
         record["session"] = session
+    if findings_hash and outcome == "blocked":  # Why: a hash on a clear stop would mean nothing
+        record["findings_hash"] = findings_hash
     return record
 
 
 # [L3] Rule Key `RULE/category` (Bare `RULE` When The Finding Has No Category)
-def _rule_key(entry: Violation) -> str:
+def rule_key(entry: Violation) -> str:
     return f"{entry.rule}/{entry.category}" if entry.category else entry.rule
 
 
