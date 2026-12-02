@@ -19,6 +19,7 @@ from topdown.core.ir.parser_loader import (
     grammar_info,
     prefetch_pack_grammar,
 )
+from topdown.shell.doctor_setup import harness_setup_rows
 from topdown.shell.git import git_root_of
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
 from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
@@ -49,6 +50,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         *check_grammars(),
         check_path(),
         check_pre_tool_hook(),
+        *check_harness_setup(),
         check_config(config_path or find_config_path(Path.cwd())),
         *check_setup(Path.cwd()),
         *check_stop_crash(Path.cwd()),
@@ -177,6 +179,12 @@ def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Ch
         f"not covering {', '.join(missing)}; run `topdown setup` so a human approves "
         "`topdown trust`, pushes and settings changes",
     )
+
+
+# [L2] Hook entries, installed skills and the digest, per Claude Code settings folder
+def check_harness_setup(home: Path | None = None, cwd: Path | None = None) -> list[Check]:
+    places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
+    return [Check(*row) for row in harness_setup_rows(places)]
 
 
 # [L3] The `.claude` Folders That Can Hold Settings: Project Folders Up To The Git Root, Then Home

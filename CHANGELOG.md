@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### New
+- New `topdown rules --digest`: prints a 10-line style digest (`core/digest.md`) meant to be always on in an agent's context.
+- `topdown setup` (and `init`) install a Claude Code `SessionStart` hook that runs `topdown rules --digest`; `topdown uninstall` removes it, and `--no-digest` skips it. Other harnesses are unchanged.
+- `topdown doctor` checks for silent setup failures: each Topdown hook entry (edit, Stop, guard, SessionStart digest) present exactly once, installed skill files matching the packaged version, and the digest within its line budget. Problems are warnings that name the fix.
+
 ## 0.9.0
 
 ### New

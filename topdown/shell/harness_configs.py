@@ -26,13 +26,15 @@ class HarnessTargets:
 
 
 # [L0]
-def sync_hook_json_file(agent: str, hooks_path: Path, *, uninstall: bool, dry_run: bool) -> str:
+def sync_hook_json_file(
+    agent: str, hooks_path: Path, *, uninstall: bool, dry_run: bool, digest: bool = True
+) -> str:
     """Install or uninstall Topdown's hook block inside a pre-validated JSON file."""
     existed = hooks_path.exists()
     if uninstall and not existed:
         return "missing"
     existing_obj: JsonMap = json.loads(hooks_path.read_text(encoding="utf-8")) if existed else {}
-    merged = merge_hooks(agent, existing_obj, uninstall=uninstall)
+    merged = merge_hooks(agent, existing_obj, uninstall=uninstall, digest=digest)
     if merged is None:
         return _remove_hook_file(hooks_path, dry_run=dry_run)
     if existed and merged == existing_obj:

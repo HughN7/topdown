@@ -70,6 +70,7 @@ class InitOptions:
     agents: tuple[str, ...] = ()
     install_hooks: bool = True
     install_skills: bool = True
+    install_digest: bool = True
     home_dir: Path | None = None
     pure_dirs: tuple[str, ...] = ()
     shell_dirs: tuple[str, ...] = ()
@@ -276,6 +277,7 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
         home_dir=resolve_home_dir(options.home_dir),
         install_hooks=options.install_hooks,
         install_skills=options.install_skills,
+        install_digest=options.install_digest,
         dry_run=options.dry_run,
     )
     chosen = prompt_interactive_setup(base, plan.scan.root_dir, ask_tiers=False)
@@ -398,6 +400,7 @@ def setup_options_for(plan: InitPlan) -> SetupOptions:
         agents=options.agents or detected,
         install_hooks=options.install_hooks,
         install_skills=options.install_skills,
+        install_digest=options.install_digest,
         dry_run=options.dry_run,
         yes=True,
         as_json=options.as_json,

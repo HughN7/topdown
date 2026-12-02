@@ -1,0 +1,119 @@
+"""Doctor rows for silent setup failures: missing or doubled hook entries, stale skills, digest."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from topdown.shell.assets import (
+    DIGEST_ASSET,
+    DIGEST_MAX_LINES,
+    build_skill_file_map,
+    read_asset_text,
+    skill_names_for_agent,
+)
+from topdown.shell.harness_hooks import (
+    TOPDOWN_DIGEST_COMMAND,
+    TOPDOWN_HOOK_COMMAND,
+    TOPDOWN_PRE_TOOL_COMMAND,
+    TOPDOWN_STOP_COMMAND,
+)
+
+Row = tuple[str, str, str]  # (name, "ok" | "warn", detail)
+FIX = "run `topdown setup`"
+# Each Topdown command, the settings event it lives in, and how many times setup writes it.
+EXPECTED_HOOKS: tuple[tuple[str, str, str, int], ...] = (
+    ("PostToolUse", TOPDOWN_HOOK_COMMAND, "edit check", 1),
+    ("Stop", TOPDOWN_STOP_COMMAND, "Stop", 1),
+    ("PreToolUse", TOPDOWN_PRE_TOOL_COMMAND, "guard", 2),
+    ("SessionStart", TOPDOWN_DIGEST_COMMAND, "digest", 1),
+)
+
+
+# [L1] One Row Per Managed Claude Folder For Hooks And Skills, Plus One For The Digest
+def harness_setup_rows(places: list[Path]) -> list[Row]:
+    rows: list[Row] = []
+    for place in places:
+        counts = _hook_counts(place / "settings.json")
+        if any(counts.values()):
+            rows.append(_hook_row(place / "settings.json", counts))
+        skills_row = _skills_row(place / "skills")
+        if skills_row is not None:
+            rows.append(skills_row)
+    return [*rows, digest_row()]
+
+
+# [L3] How Often Each Expected Topdown Command Appears In One Settings File (Unreadable: Zero)
+def _hook_counts(settings_path: Path) -> dict[str, int]:
+    counts = {command: 0 for _, command, _, _ in EXPECTED_HOOKS}
+    try:
+        hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks")
+    except (OSError, ValueError, AttributeError):
+        return counts
+    if not isinstance(hooks, dict):
+        return counts
+    for event, command, _, _ in EXPECTED_HOOKS:
+        entries = hooks.get(event)
+        for entry in entries if isinstance(entries, list) else []:
+            nested = entry.get("hooks") if isinstance(entry, dict) else None
+            counts[command] += sum(
+                1
+                for hook in nested or []
+                if isinstance(hook, dict) and hook.get("command") == command
+            )
+    return counts
+
+
+# [L2] Warn When An Expected Entry Is Missing Or Written More Than Once
+def _hook_row(settings_path: Path, counts: dict[str, int]) -> Row:
+    problems: list[str] = []
+    for _, command, label, wanted in EXPECTED_HOOKS:
+        found = counts[command]
+        if found == 0:
+            problems.append(f"{label} entry missing")
+        elif found != wanted:
+            problems.append(f"{label} entry present {found} times (expected {wanted})")
+    name = f"setup hooks ({settings_path})"
+    if not problems:
+        return (name, "ok", "every Topdown hook entry is present exactly once")
+    return (name, "warn", f"{'; '.join(problems)}; {FIX}")
+
+
+# [L2] Installed Skill Folders Against The Packaged Files (None When No Skill Is Installed Here)
+def _skills_row(skills_dir: Path) -> Row | None:
+    names = skill_names_for_agent("claude")
+    if not any((skills_dir / name).is_dir() for name in names):
+        return None
+    problems: list[str] = []
+    for name in names:
+        problems.extend(_skill_problems(skills_dir, name))
+    name = f"setup skills ({skills_dir})"
+    if not problems:
+        return (name, "ok", "installed skill files match the packaged version")
+    shown = "; ".join(problems[:3]) + (
+        f"; and {len(problems) - 3} more" if len(problems) > 3 else ""
+    )
+    return (name, "warn", f"{shown}; {FIX}")
+
+
+# [L3] What Differs Between One Installed Skill Folder And The Packaged Files
+def _skill_problems(skills_dir: Path, skill_name: str) -> list[str]:
+    problems: list[str] = []
+    for rel_path, expected in build_skill_file_map(skill_name).items():
+        installed = skills_dir / skill_name / rel_path
+        if not installed.is_file():
+            problems.append(f"{skill_name}/{rel_path} missing")
+        elif installed.read_text(encoding="utf-8") != expected:
+            problems.append(f"{skill_name}/{rel_path} differs from the packaged version")
+    return problems
+
+
+# [L3] The Packaged Digest Must Exist And Stay Within Its Line Budget
+def digest_row() -> Row:
+    try:
+        lines = read_asset_text(DIGEST_ASSET).splitlines()
+    except (OSError, ValueError):
+        return ("digest", "warn", f"{DIGEST_ASSET} is not packaged; reinstall topdown")
+    if len(lines) > DIGEST_MAX_LINES:
+        return ("digest", "warn", f"{DIGEST_ASSET} has {len(lines)} lines (max {DIGEST_MAX_LINES})")
+    return ("digest", "ok", f"{DIGEST_ASSET} is {len(lines)} lines (max {DIGEST_MAX_LINES})")
