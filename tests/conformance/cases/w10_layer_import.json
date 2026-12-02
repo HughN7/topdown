@@ -152,6 +152,64 @@
      "violation_count": 0
     }
    ]
+  },
+  {
+   "id": "py-layer-import-sibling-folder-is-in-no-layer",
+   "description": "Folder app does not cover the sibling folder application/: a file under application/ is in no layer, so shared importing it is clean.",
+   "files": {
+    "app/__init__.py": "",
+    "application/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/main.py": "def run():\n    return 1\n",
+    "application/x.py": "from app.main import run\n\n\ndef thing():\n    return run()\n",
+    "shared/util.py": "from application.x import thing\n\n\ndef helper():\n    return thing()\n",
+    "topdown.toml": "require_tier_tags = false\n[boundaries]\nlayers = [\"app\", \"shared\"]\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violation_count": 0
+    }
+   ]
+  },
+  {
+   "id": "py-forbid-from-app-skips-sibling-application",
+   "description": "A [[boundaries.forbid]] from = app covers app/ only: app/x.py importing shared is flagged, application/x.py importing shared is not.",
+   "files": {
+    "app/__init__.py": "",
+    "application/__init__.py": "",
+    "shared/__init__.py": "",
+    "app/x.py": "from shared.util import helper\n\n\ndef thing():\n    return helper()\n",
+    "application/x.py": "from shared.util import helper\n\n\ndef thing():\n    return helper()\n",
+    "shared/util.py": "def helper():\n    return 1\n",
+    "topdown.toml": "require_tier_tags = false\n[[boundaries.forbid]]\nfrom = \"app\"\nto = \"shared\"\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "violations": [
+      {
+       "path": "app/x.py",
+       "line": 1,
+       "rule": "CANON-02",
+       "category": "layer-import",
+       "message_contains": "forbids"
+      }
+     ],
+     "violation_count": 1,
+     "rules_exact": [
+      "CANON-02/layer-import"
+     ]
+    }
+   ]
   }
  ]
 }
