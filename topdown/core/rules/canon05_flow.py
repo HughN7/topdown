@@ -36,7 +36,7 @@ from topdown.core.rules.canon01_size import (
     zig_test_entries,
 )
 from topdown.core.rules.canon05_cognitive import cognitive_complexity
-from topdown.core.rules.canon05_depth import DepthPolicy, max_nesting_depth
+from topdown.core.rules.canon05_depth import DepthPolicy, framework_entries, max_nesting_depth
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.specs import LanguageSpec
 from topdown.core.ts_node import TreeSitterNode
@@ -113,7 +113,7 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
 def _units(block: ParsedBlock) -> list[_Unit]:
     adapter = adapter_for(block.spec.name)
     calls = adapter.ui_builder_calls
-    framework = adapter.framework_closure_calls
+    framework = framework_entries(block, adapter)
     actions = adapter.ui_action_calls
     rows: list[_Unit] = []
     for entry in function_roots(block):

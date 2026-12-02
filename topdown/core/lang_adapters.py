@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NamedTuple
 
 AMBIENT_PARAMS: frozenset[str] = frozenset({"cx", "window", "ctx", "context"})
 ARITY_EXEMPT_DECORATORS: tuple[str, ...] = (
@@ -39,6 +39,12 @@ _SWIFT_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
         "ForEach",
         "task:modifier",  # a method call only (`List {}.task {}`), never a bare `task { }`
         "onAppear:modifier",
+    }
+)
+# TCA closures restart the count only in a file that imports ComposableArchitecture (see
+# `ModuleClosures`): a `.run { }` in any other file is an ordinary closure, not an effect.
+_SWIFT_TCA_CLOSURE_CALLS: frozenset[str] = frozenset(
+    {
         "Reduce",  # TCA `Reduce { state, action in }`: the reducer closure is a fresh scope
         "Effect.run",  # TCA `Effect.run { send in }`, written out with its type
         "run:implicit",  # TCA `return .run { send in }`: a leading-dot member, the same effect
@@ -67,6 +73,14 @@ _RUST_FRAMEWORK_CLOSURE_CALLS: frozenset[str] = frozenset(
 )
 
 
+class ModuleClosures(NamedTuple):
+    """Framework closure entries (same format as `framework_closure_calls`) that apply only in a
+    file that imports `module`, or sits in that module's own `Sources/<module>/` directory."""
+
+    module: str
+    entries: frozenset[str]
+
+
 @dataclass(frozen=True)
 class LanguageAdapter:
     name: str
@@ -82,6 +96,7 @@ class LanguageAdapter:
     ui_builder_attrs: frozenset[str] = frozenset()
     ui_action_calls: frozenset[str] = frozenset()
     framework_closure_calls: frozenset[str] = frozenset()
+    module_gated_closure_calls: tuple[ModuleClosures, ...] = ()
     lifecycle_names: frozenset[str] = frozenset()
     arity_remedy: str = "group extras into a struct or named inputs"
     escape_bag_remedy: str = "use a named domain type"
@@ -226,6 +241,9 @@ ADAPTERS: dict[str, LanguageAdapter] = {
         ui_builder_attrs=frozenset({"ViewBuilder", "resultBuilder"}),
         ui_action_calls=_SWIFT_UI_ACTION_CALLS,
         framework_closure_calls=_SWIFT_FRAMEWORK_CLOSURE_CALLS,
+        module_gated_closure_calls=(
+            ModuleClosures("ComposableArchitecture", _SWIFT_TCA_CLOSURE_CALLS),
+        ),
         lifecycle_names=frozenset({"init", "deinit"}),
         arity_remedy="group extras into a struct",
         escape_bag_remedy="use a struct, enum or protocol (Codable for decoded payloads)",
