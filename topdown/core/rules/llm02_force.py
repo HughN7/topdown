@@ -25,6 +25,9 @@ SWIFT_LITERAL_NODES = frozenset(
 )
 SWIFT_INTERPOLATION_NODE = "interpolated_expression"
 SWIFT_CALL_NODE = "call_expression"
+SWIFT_CALL_SUFFIX_NODE = "call_suffix"
+SWIFT_VALUE_ARGUMENTS_NODE = "value_arguments"
+SWIFT_SUBSCRIPT_OPEN = "["
 SWIFT_ARGUMENT_NODE = "value_argument"
 SWIFT_FORCE_MESSAGE = (
     "Avoid try! and force-unwrap ! in non-test code -> use do/catch, guard let, "
@@ -91,9 +94,22 @@ def _is_force_cast(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return text_of(block, operator) == SWIFT_FORCE_CAST
 
 
-# [L2] Whether A Node Is A Call With At Least One Argument And Only Literal Arguments
+# [L3] Whether A Call Node Is A Subscript (`dict["k"]`): its argument list opens with `[`, where a
+# real call (`f("k")`) opens with `(`
+def _is_subscript(node: TreeSitterNode) -> bool:
+    for suffix in node.children:
+        if suffix.type != SWIFT_CALL_SUFFIX_NODE:
+            continue
+        for part in suffix.children:
+            if part.type == SWIFT_VALUE_ARGUMENTS_NODE:
+                return bool(part.children) and part.children[0].type == SWIFT_SUBSCRIPT_OPEN
+    return False
+
+
+# [L2] Whether A Node Is A Call With At Least One Argument And Only Literal Arguments; a subscript
+# is never exempt, because its literal key is looked up in data that may lack it
 def _is_literal_call(node: TreeSitterNode) -> bool:
-    if node.type != SWIFT_CALL_NODE:
+    if node.type != SWIFT_CALL_NODE or _is_subscript(node):
         return False
     arguments = [part for part in iter_nodes(node) if part.type == SWIFT_ARGUMENT_NODE]
     values = [arg.named_children[-1] for arg in arguments if arg.named_children]
