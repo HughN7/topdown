@@ -1,0 +1,6 @@
+id = "any-sessions-clean-stop-clears"
+file = "topdown/shell/stop_reach.py"
+original = "and (event.get(\"session\") or \"\") == session"
+replacement = "and True"
+description = "Any session's clean Stop clears this session's blocked edits"
+tests = ["tests/unit/test_stop_reach.py", "tests/grid/test_two_session_grid.py"]

@@ -1,0 +1,6 @@
+id = "hook-git-uses-long-timeout"
+file = "topdown/shell/git_deadline.py"
+original = "    hook_end = _HOOK_END.get()\n    if hook_end is None:"
+replacement = "    hook_end = None\n    if hook_end is None:"
+description = "A hook asks git with the long timeout, so a silent git outlives the harness kill"
+tests = ["tests/unit/test_hook_git_deadline.py"]

@@ -1,0 +1,6 @@
+id = "all-pairs-exhausted-reported-finished"
+file = "topdown/core/rules/canon01_chains.py"
+original = "            return dist, False"
+replacement = "            return dist, True"
+description = "A walk that ran out of budget is reported as measured, so partial lengths pass as exact"
+tests = ["tests/unit/test_chain_budget.py"]

@@ -1,0 +1,6 @@
+id = "audit-reads-verdict-cache"
+file = "topdown/shell/audit_judge.py"
+original = "merged: dict[str, tuple[Violation, ...]] = {}"
+replacement = "merged: dict[str, tuple[Violation, ...]] = {}\n    __import__(\"topdown.shell.stop_cache\", fromlist=[\"x\"]).load_verdicts(root)"
+description = "The audit reads the Stop verdict cache (it must judge fresh)"
+tests = ["tests/unit/test_audit_*.py"]

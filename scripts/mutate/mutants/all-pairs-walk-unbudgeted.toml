@@ -1,0 +1,6 @@
+id = "all-pairs-walk-unbudgeted"
+file = "topdown/core/rules/canon01_chains.py"
+original = "        if steps > WALK_STEP_BUDGET:\n            return dist, False"
+replacement = "        if steps > WALK_STEP_BUDGET * 10**9:\n            return dist, False"
+description = "The all-pairs longest-path walk has no step budget"
+tests = ["tests/unit/test_chain_budget.py"]

@@ -1,0 +1,6 @@
+id = "accessor-limit-30-lines"
+file = "topdown/core/rules/member_exemptions.py"
+original = "ACCESSOR_MAX_CODE_LINES = 3"
+replacement = "ACCESSOR_MAX_CODE_LINES = 30"
+description = "A 30-line body still counts as an accessor"
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_imposition_table_*.py", "tests/unit/test_order_property_reads.py"]

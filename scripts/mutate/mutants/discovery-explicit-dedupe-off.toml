@@ -1,0 +1,6 @@
+id = "discovery-explicit-dedupe-off"
+file = "topdown/shell/discovery.py"
+original = "if real_path in tally.seen:"
+replacement = "if False:"
+description = "A file named twice on the command line is scanned twice"
+tests = ["tests/unit/test_discovery_*.py", "tests/test_verify_discovery.py"]

@@ -1,0 +1,6 @@
+id = "audit-exit-ignores-moves"
+file = "topdown/core/audit/models.py"
+original = "if report.blocks or report.moves or unread_count(report):"
+replacement = "if report.blocks or unread_count(report):"
+description = "The audit exits 0 when there are moves"
+tests = ["tests/unit/test_audit_*.py"]

@@ -1,0 +1,6 @@
+id = "no-base-waivers-approved"
+file = "topdown/core/report/waiver_gate.py"
+original = "return tuple(sorted(current))"
+replacement = "return ()"
+description = "With no base text every waiver counts as approved"
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_new_file_waivers.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]

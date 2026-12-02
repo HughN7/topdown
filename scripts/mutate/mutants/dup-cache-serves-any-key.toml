@@ -1,0 +1,6 @@
+id = "dup-cache-serves-any-key"
+file = "topdown/shell/duplicate_cache.py"
+original = "if not isinstance(item, dict) or item[\"key\"] != key:"
+replacement = "if not isinstance(item, dict):"
+description = "A cached duplicate list is served whatever key it was stored under"
+tests = ["tests/unit/test_duplicate_cache.py"]

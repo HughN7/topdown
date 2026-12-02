@@ -1,0 +1,6 @@
+id = "hook-budget-floor-removed"
+file = "topdown/core/config_tighten.py"
+original = "max(base.budget_ms, current.budget_ms, HOOK_BUDGET_FLOOR_MS)"
+replacement = "max(base.budget_ms, current.budget_ms)"
+description = "The hook time budget has no floor"
+tests = ["tests/unit/test_config_tighten.py", "tests/unit/test_hook_basis.py", "tests/unit/test_hook_budget.py", "tests/unit/test_hook_config.py"]

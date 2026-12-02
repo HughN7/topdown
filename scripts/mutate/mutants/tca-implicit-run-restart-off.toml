@@ -1,0 +1,6 @@
+id = "tca-implicit-run-restart-off"
+file = "topdown/core/roles/nesting.py"
+original = "    return site.is_implicit_member"
+replacement = "    return False"
+description = "TCA `return .run { }` no longer restarts the depth count"
+tests = ["tests/unit/test_swift_closure_scopes.py"]

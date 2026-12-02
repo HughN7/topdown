@@ -1,0 +1,6 @@
+id = "svelte-markup-error-raises"
+file = "topdown/core/ir/svelte.py"
+original = "if script_line is not None:"
+replacement = "if script_line is not None or markup_line is not None:"
+description = "A markup-only Svelte syntax error raises again instead of keeping the script findings"
+tests = ["tests/test_svelte.py", "tests/test_svelte_hook.py"]

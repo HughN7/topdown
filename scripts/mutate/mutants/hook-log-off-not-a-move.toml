@@ -1,0 +1,6 @@
+id = "hook-log-off-not-a-move"
+file = "topdown/core/audit/moves.py"
+original = "    if was.log and not now.log:"
+replacement = "    if False:"
+description = "Switching the hook log off is not reported as a config_loosened audit move"
+tests = ["tests/unit/test_audit_moves.py"]

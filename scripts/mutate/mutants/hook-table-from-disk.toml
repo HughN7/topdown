@@ -1,0 +1,6 @@
+id = "hook-table-from-disk"
+file = "topdown/shell/hook_basis.py"
+original = "hook=stricter_hook(basis.baseline.hook, basis.current.hook)"
+replacement = "hook=basis.current.hook"
+description = "The [hook] table is taken from disk instead of the stricter of base and disk"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

@@ -1,0 +1,6 @@
+id = "nesting-warn-lower-bound"
+file = "topdown/core/rules/canon05_flow.py"
+original = "if band.target < depth <= band.max:"
+replacement = "if band.target <= depth <= band.max:"
+description = "nesting-depth warns at the target itself, not above it"
+tests = ["tests/unit/test_nesting_band.py"]

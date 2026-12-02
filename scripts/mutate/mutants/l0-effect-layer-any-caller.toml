@@ -1,0 +1,6 @@
+id = "l0-effect-layer-any-caller"
+file = "topdown/core/rules/canon01_effect_layer.py"
+original = "if all(declared.get(caller) == 0 for caller in callers):"
+replacement = "if True:"
+description = "An [L0] function joins the effect layer even under an [L1] caller"
+tests = ["tests/unit/test_l0_effect_layer*.py", "tests/unit/test_member_tier_*.py"]

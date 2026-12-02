@@ -1,0 +1,6 @@
+id = "nesting-max-off-by-one"
+file = "topdown/core/rules/canon05_flow.py"
+original = "if depth > band.max:"
+replacement = "if depth >= band.max:"
+description = "nesting-max blocks at the cap itself, not above it"
+tests = ["tests/unit/test_nesting_band.py"]

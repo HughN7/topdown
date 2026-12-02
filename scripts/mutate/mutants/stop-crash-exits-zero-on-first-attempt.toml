@@ -1,0 +1,6 @@
+id = "stop-crash-exits-zero-on-first-attempt"
+file = "topdown/shell/stop_check.py"
+original = "    print(INTERNAL_FAILURE.format(error=error), file=sys.stderr)\n    return EXIT_BLOCK"
+replacement = "    print(INTERNAL_FAILURE.format(error=error), file=sys.stderr)\n    return EXIT_OK"
+description = "A Stop internal crash lets the session end on the first attempt"
+tests = ["tests/unit/test_stop_crash.py", "tests/chaos/test_topdown_dir_faults.py"]

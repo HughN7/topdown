@@ -1,0 +1,6 @@
+id = "stop-ignores-event-log-blocked-paths"
+file = "topdown/shell/stop_reach.py"
+original = "for path in blocked_paths(log_root, checkouts, session):"
+replacement = "for path in ():"
+description = "Stop ignores event-log blocked paths"
+tests = ["tests/unit/test_stop_reach.py"]

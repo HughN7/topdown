@@ -1,0 +1,6 @@
+id = "accessor-tier-exemption-dropped"
+file = "topdown/core/rules/canon01_member_graph.py"
+original = "| accessor_keys(block, domain.members, raw)"
+replacement = "| frozenset()"
+description = "Accessors are no longer hidden from the member graph, so they lose their tier-tag exemption"
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_imposition_table_*.py", "tests/unit/test_order_property_reads.py"]

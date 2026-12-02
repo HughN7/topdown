@@ -1,0 +1,6 @@
+id = "order-direction-from-disk"
+file = "topdown/shell/hook_basis.py"
+original = "replace(basis.current, order=basis.baseline.order)"
+replacement = "replace(basis.current, order=basis.current.order)"
+description = "The edit hook reads the order direction from the on-disk config, not the approved base"
+tests = ["tests/unit/test_order_*.py", "tests/unit/test_config_order.py", "tests/test_init_order.py", "tests/unit/test_hook_basis.py", "tests/test_hook_cmd.py", "tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
