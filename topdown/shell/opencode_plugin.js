@@ -1,5 +1,5 @@
 // Topdown for OpenCode, written by `topdown setup`. Do not edit: setup overwrites this file.
-// OpenCode 2 calls setup(); OpenCode 1 calls server(). Both run the same `topdown hook` commands.
+// Needs OpenCode 2. It runs the same `topdown hook` commands the other harnesses use.
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import path from "node:path"
@@ -7,14 +7,13 @@ import path from "node:path"
 const DIGEST = true
 const HOOK_TIMEOUT_MS = 30000
 const EXIT_BLOCK = 2
-const EDIT_TOOLS = new Set(["edit", "write", "patch", "apply_patch", "multiedit"])
+const EDIT_TOOLS = new Set(["edit", "write", "patch"])
 const PATCH_FILE = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm
 const NOT_SENT = "topdown: OpenCode did not take the end-of-turn findings"
-const ASK_A_HUMAN = "A human must do this step: tell the user what to run and why."
 
-export default { id: "topdown", setup, server }
+export default { id: "topdown", setup }
 
-// [L0] OpenCode 2: Register Hooks On The Plugin Context
+// [L0] Register Hooks On The OpenCode Plugin Context
 async function setup(ctx) {
   const directory = ctx.location.directory
   const parentOf = async (sessionID) => (await ctx.session.get({ sessionID })).parentID
@@ -63,64 +62,7 @@ async function setup(ctx) {
   })
 }
 
-// [L0] OpenCode 1: Return The Hook Table
-async function server({ client, directory }) {
-  const parentOf = async (id) => (await client.session.get({ path: { id } })).data?.parentID
-  const bridge = createBridge(directory, parentOf)
-  const turns = { interrupted: new Set(), prompted: new Set() }
-  return {
-    "tool.execute.before": async ({ tool }, { args }) => {
-      const reason = await bridge.guardReason(tool, args)
-      if (reason) {
-        throw new Error(`${reason} ${ASK_A_HUMAN}`)
-      }
-    },
-    "tool.execute.after": async ({ tool, args, sessionID }, output) => {
-      const report = await bridge.editReport(tool, args, sessionID)
-      if (report) {
-        output.output = `${output.output}\n\n${report}`
-      }
-    },
-    "chat.message": async ({ sessionID }, { parts }) => {
-      if (parts.some((part) => turns.prompted.has(part.text))) {
-        return
-      }
-      turns.interrupted.delete(sessionID)
-      bridge.userSpoke(sessionID)
-    },
-    "experimental.chat.system.transform": async (_input, output) => {
-      const digest = await bridge.digest()
-      if (digest) {
-        output.system.push(digest)
-      }
-    },
-    event: async ({ event }) => endOfTurnV1(event, { client, bridge, turns }),
-  }
-}
-
-// [L1] OpenCode 1: Run The End-Of-Turn Check When A Session Goes Idle (Not After An Interrupt)
-async function endOfTurnV1(event, { client, bridge, turns }) {
-  const sessionID = event.properties?.sessionID
-  const aborted = event.properties?.error?.name === "MessageAbortedError"
-  if (event.type === "session.error" && aborted) {
-    turns.interrupted.add(sessionID)
-  }
-  if (event.type !== "session.idle" || turns.interrupted.delete(sessionID)) {
-    return
-  }
-  const text = await bridge.stopReport(sessionID)
-  if (!text) {
-    return
-  }
-  turns.prompted.add(text)
-  const body = { parts: [{ type: "text", text }] }
-  const sent = await settled(() => client.session.promptAsync({ path: { id: sessionID }, body }))
-  if (sent.error) {
-    console.error(`${NOT_SENT}: ${sent.error}`)
-  }
-}
-
-// [L1] The Checks Both Versions Share, Bound To One Project Folder
+// [L1] The Checks, Bound To One Project Folder
 function createBridge(directory, parentOf) {
   const roots = new Map()
   const blocked = new Set()
@@ -232,7 +174,7 @@ async function readDigest(directory) {
 
 // [L3] Absolute Paths An Edit Tool Call Names
 function editedFiles(directory, input) {
-  const named = [input?.filePath ?? input?.path]
+  const named = [input?.path]
   if (typeof input?.patchText === "string") {
     const patchText = input.patchText.replaceAll("\r\n", "\n")
     named.push(...[...patchText.matchAll(PATCH_FILE)].map((match) => match[1].trim()))

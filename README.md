@@ -171,7 +171,7 @@ Topdown is a verifier and advisor: it reports and explains, and you (or your age
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 
-**OpenCode:** `topdown setup --agent opencode` writes one plugin (`.opencode/plugins/topdown.js`, or `~/.config/opencode/plugins/` with `--scope global`; use one scope, not both) for OpenCode 1 and 2, plus the skills. Edit findings are added to the tool result. The end-of-turn check sends the findings back to the agent once, then lets the turn end. Guarded commands (`topdown trust`, pushes, hook edits) ask the human on OpenCode 2 and are refused on OpenCode 1, which gives plugins no way to ask. On OpenCode 1, `opencode run` may exit before the end-of-turn message is handled. Start OpenCode again after setup.
+**OpenCode (version 2):** `topdown setup --agent opencode` writes one plugin (`.opencode/plugins/topdown.js`, or `~/.config/opencode/plugins/` with `--scope global`; use one scope, not both) plus the skills. Edit findings are added to the tool result. The end-of-turn check sends the findings back to the agent once, then lets the turn end. Guarded commands (`topdown trust`, pushes, hook edits) ask the human. Restart OpenCode after setup. OpenCode 1 is not supported.
 
 Run `topdown setup` to wire `topdown hook` (and Topdown's bundled skills) into Antigravity, Claude Code, Cursor, or OpenCode locally or globally—or add `"command": "topdown hook"` directly to your harness hook config:
 
