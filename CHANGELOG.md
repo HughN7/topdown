@@ -16,7 +16,7 @@
 - Swift TCA: a `.run { }` closure restarts the nesting count only in a file that imports `ComposableArchitecture`. Projects that re-export TCA from one file (`@_exported import ComposableArchitecture`) may see deeper nesting counts in files that do not import it, so CI without a baseline can report new blocks.
 - Swift: `dict["key"]!` and `value["key"] as!` are no longer exempt from `LLM-02/panic-unwrap`, so they now get the panic-unwrap warning.
 - `topdown audit` now reports a rule that was loosened in the same change that cleared its violation as a `loosened_to_pass` move, which a human must approve. That check reads only the newest 50 commits in the audited range; when there are more, the audit prints a not-covered line saying so.
-- `topdown audit` treats a git-ignored file as already there, not new, when its modification time is at or before the `--since` commit's time. A modification time can be set by hand or by copy and archive tools, so the audit prints a limit line: this is a stated limit, not proof that the file is old.
+- `topdown audit` treats a git-ignored file as already there, not new, when its modification time is at or before the `--since` commit's time. A modification time can be set by hand or by copy and archive tools, so the audit prints a limit line: this is a stated limit, not proof that the file is old. Every such file that has block findings is named with its count, and untracked files that are not git-ignored always count as new.
 
 ### Fixes
 - `topdown audit` names the remote-tracking and trust refs it has no reflog for, as one "ref moves not checked" line per namespace (non-failing), instead of reading that gap as clean.
