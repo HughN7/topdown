@@ -1,0 +1,6 @@
+id = "language-default-beats-bare-rule"
+file = "topdown/core/rule_levels.py"
+original = "if key not in overrides and key.split(\"/\", 1)[0] not in overrides"
+replacement = "if key not in overrides"
+description = "A language default overrides a user's bare RULE level"
+tests = ["tests/unit/test_language_default_levels.py", "tests/unit/test_rule_levels.py", "tests/unit/test_rule_table.py"]
