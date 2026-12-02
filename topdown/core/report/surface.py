@@ -10,6 +10,14 @@ from topdown.core.report.tier_bounds import block_tier_bounds
 from topdown.core.specs import matches_io_import
 
 UI_SURFACE_EXTENSIONS = (".svelte", ".tsx", ".jsx")
+SURFACE_EMPTY = "0 source files matched; no executable surface changes analyzed"
+SURFACE_PURE = (
+    "Pure L1-L3 unit/property tests match touched surface (0 L0/I/O/UI/shell files touched)"
+)
+SURFACE_REQUIRED = (
+    "Executable L0/UI/boundary run required (touched: {parts}); "
+    "compile-only or mocked I/O is INCONCLUSIVE"
+)
 
 
 @dataclass(frozen=True)
@@ -36,7 +44,7 @@ def collect_file_surface(parsed: ParsedFile, config: TopdownConfig) -> FileSurfa
 # [L1] Classify Touched Verification Surface
 def classify_verification_surface(surfaces: tuple[FileSurface, ...]) -> tuple[str, str]:
     if not surfaces:
-        return ("Advisory", "0 source files matched; no executable surface changes analyzed")
+        return ("Advisory", SURFACE_EMPTY)
     categories = (
         (
             sum(1 for surface in surfaces if surface.has_l0_tag_or_entry or surface.has_io_import),
@@ -47,16 +55,8 @@ def classify_verification_surface(surfaces: tuple[FileSurface, ...]) -> tuple[st
     )
     parts = [f"{count} {label}" for count, label in categories if count > 0]
     if not parts:
-        return (
-            "Advisory",
-            "Pure L1-L3 unit/property tests match touched surface "
-            "(0 L0/I/O/UI/shell files touched)",
-        )
-    return (
-        "Advisory",
-        f"Executable L0/UI/boundary run required (touched: {', '.join(parts)}); "
-        "compile-only or mocked I/O is INCONCLUSIVE",
-    )
+        return ("Advisory", SURFACE_PURE)
+    return ("Advisory", SURFACE_REQUIRED.format(parts=", ".join(parts)))
 
 
 # [L3] Does The Block Declare Or Infer An L0 Entry

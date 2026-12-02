@@ -17,6 +17,23 @@ from topdown.core.report.coverage import CoverageStats, format_coverage_details
 from topdown.core.report.surface import FileSurface, classify_verification_surface
 from topdown.core.rule_levels import has_blocking
 
+RECEIPT_HEADING = "## Topdown Verification Receipt"
+STRUCTURAL_ROW = (
+    "| **Structural Compliance** | {status} | "
+    "{files} files checked{scope}, {blocks} block / {warns} warn{parse_note} |"
+)
+BASELINE_ROW = "| **Baseline Ratchet** | Active | {suppressed} preexisting suppressed, {new} new |"
+HOTSPOT_ROW = (
+    "| **Complexity Hotspots (cognitive)** | Advisory | "
+    "{count} functions across {files} files (max cognitive={max_cc}) |"
+)
+BOUNDARY_FAIL = "{blocks} CANON-02 violations{scope}{warn_note}"
+BOUNDARY_PASS = "0 CANON-02 violations{scope}{warn_note}"
+BOUNDARY_SCOPE = " across {count} pure_dirs"
+BALANCE_STATUS = "B {b_share} · F {f_share} (F ceiling {ceiling}){over}"
+CAP_NOT_THE_GOAL = "; the cap is not the goal"
+BALANCE_DETAILS = "median body {median} lines; {hugging} units within {near} lines of a cap"
+
 
 @dataclass(frozen=True)
 class ReceiptStats:
@@ -54,13 +71,18 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
     blocks = sum(1 for entry in violations if entry.level == "block")
     parse_note = f", {len(stats.parse_errors)} parse errors (partial)" if stats.parse_errors else ""
     lines = [
-        "## Topdown Verification Receipt",
+        RECEIPT_HEADING,
         "",
         "| Check | Status | Details |",
         "|---|---|---|",
-        f"| **Structural Compliance** | {_structural_status(stats, violations)} | "
-        f"{stats.files_checked} files checked{scope_suffix}, "
-        f"{blocks} block / {len(violations) - blocks} warn{parse_note} |",
+        STRUCTURAL_ROW.format(
+            status=_structural_status(stats, violations),
+            files=stats.files_checked,
+            scope=scope_suffix,
+            blocks=blocks,
+            warns=len(violations) - blocks,
+            parse_note=parse_note,
+        ),
         f"| **Coverage & Scope** | tree-sitter | {format_coverage_details(stats.coverage)} |",
         f"| **Override Waivers (`CANON-08`)** | {stats.waivers} waivers | "
         "Explicit `topdown-ignore` annotations across checked files |",
@@ -71,10 +93,7 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
     if hotspot_row is not None:
         lines.append(hotspot_row)
     if stats.baseline_suppressed is not None:
-        lines.append(
-            f"| **Baseline Ratchet** | Active | "
-            f"{stats.baseline_suppressed} preexisting suppressed, {len(violations)} new |"
-        )
+        lines.append(BASELINE_ROW.format(suppressed=stats.baseline_suppressed, new=len(violations)))
     lines.append(f"| **Not Statically Verified** | Advisory | {not_proven} |")
     balance_row = _balance_row(stats.balance)
     if balance_row is not None:
@@ -104,12 +123,12 @@ def _boundary_row(stats: ReceiptStats, violations: Sequence[Violation]) -> tuple
     canon02 = [entry for entry in violations if entry.rule == "CANON-02"]
     blocks = sum(1 for entry in canon02 if entry.level == "block")
     warns = len(canon02) - blocks
-    scope = f" across {stats.pure_dirs_count} pure_dirs" if stats.pure_dirs_count > 0 else ""
+    scope = BOUNDARY_SCOPE.format(count=stats.pure_dirs_count) if stats.pure_dirs_count > 0 else ""
     warn_note = f", {warns} warn" if warns else ""
     if blocks:
-        return "FAIL", f"{blocks} CANON-02 violations{scope}{warn_note}"
+        return "FAIL", BOUNDARY_FAIL.format(blocks=blocks, scope=scope, warn_note=warn_note)
     if warns or stats.boundaries_enabled:
-        return "PASS", f"0 CANON-02 violations{scope}{warn_note}"
+        return "PASS", BOUNDARY_PASS.format(scope=scope, warn_note=warn_note)
     return "Opt-in", "No pure_dirs configured in topdown.toml"
 
 
@@ -119,10 +138,7 @@ def _hotspot_row(hotspots: tuple[CcHotspot, ...]) -> str | None:
         return None
     files = len({entry.path for entry in hotspots})
     max_cc = max(entry.complexity for entry in hotspots)
-    return (
-        f"| **Complexity Hotspots (cognitive)** | Advisory | "
-        f"{len(hotspots)} functions across {files} files (max cognitive={max_cc}) |"
-    )
+    return HOTSPOT_ROW.format(count=len(hotspots), files=files, max_cc=max_cc)
 
 
 # [L1] Balance Row (None When No Balance Was Computed): B And F Shares, F Over Ceiling Marked
@@ -130,16 +146,17 @@ def _balance_row(balance: Balance | None) -> str | None:
     if balance is None:
         return None
     over = " (F over ceiling)" if balance.f_share > F_CEILING else ""
-    status = (
-        f"B {_percent(balance.b_share)} · F {_percent(balance.f_share)} "
-        f"(F ceiling {_percent(F_CEILING, digits=0)}){over}"
+    status = BALANCE_STATUS.format(
+        b_share=_percent(balance.b_share),
+        f_share=_percent(balance.f_share),
+        ceiling=_percent(F_CEILING, digits=0),
+        over=over,
     )
-    details = (
-        f"median body {balance.median_body} lines; "
-        f"{balance.cap_hugging} units within {CAP_NEAR_LINES} lines of a cap"
+    details = BALANCE_DETAILS.format(
+        median=balance.median_body, hugging=balance.cap_hugging, near=CAP_NEAR_LINES
     )
     if _cap_not_the_goal(balance):
-        details += "; the cap is not the goal"
+        details += CAP_NOT_THE_GOAL
     return f"| **Balance** | {status} | {details} |"
 
 

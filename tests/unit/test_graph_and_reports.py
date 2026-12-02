@@ -21,11 +21,30 @@ from topdown.core.graph.plan_builder import (
 from topdown.core.graph.tarjan import compute_tarjan_sccs
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import CcHotspot, ParsedFile, Violation
-from topdown.core.report.coverage import CoverageStats, FindingCounts, format_coverage_summary
+from topdown.core.report.coverage import (
+    COVERAGE_DETAILS,
+    FINDINGS_COUNTS,
+    FINDINGS_VIOLATIONS,
+    SCOPE_NOTE,
+    STRUCTURAL_ONLY,
+    SUMMARY_PREFIX,
+    CoverageStats,
+    FindingCounts,
+    format_coverage_summary,
+)
 from topdown.core.report.outline import outline_payload, render_outline_text
-from topdown.core.report.receipt import ReceiptStats, count_waivers, format_verification_receipt
+from topdown.core.report.receipt import (
+    BASELINE_ROW,
+    BOUNDARY_PASS,
+    BOUNDARY_SCOPE,
+    HOTSPOT_ROW,
+    STRUCTURAL_ROW,
+    ReceiptStats,
+    count_waivers,
+    format_verification_receipt,
+)
 from topdown.core.report.refactor_plan_fmt import format_refactor_plan_text
-from topdown.core.report.surface import collect_file_surface
+from topdown.core.report.surface import SURFACE_EMPTY, collect_file_surface
 from topdown.core.report.xray import format_xray_text, xray_payload
 
 COVERAGE = CoverageStats(1, 0, (), 0, 0, ())
@@ -311,17 +330,19 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         text = format_verification_receipt(
             stats, [Violation("shell/run.py", 4, "LLM-03", "bad", "vague-name")]
         )
-        self.assertIn(
-            "| **Structural Compliance** | FAIL | 1 files checked, 1 block / 0 warn |", text
+        structural = STRUCTURAL_ROW.format(
+            status="FAIL", files=1, scope="", blocks=1, warns=0, parse_note=""
         )
+        self.assertIn(structural, text)
         self.assertIn("| **Boundary Integrity (`CANON-02`)** | Opt-in |", text)
         self.assertIn("touched: 1 L0/I/O, 1 shell_dir", text)
-        self.assertIn("1 functions across 1 files (max cognitive=12)", text)
-        self.assertIn("3 preexisting suppressed, 1 new", text)
+        self.assertIn(HOTSPOT_ROW.format(count=1, files=1, max_cc=12), text)
+        self.assertIn(BASELINE_ROW.format(suppressed=3, new=1), text)
         self.assertIn("- block shell/run.py:4: [LLM-03/vague-name] bad", text)
         clean = format_verification_receipt(ReceiptStats(1, 0, True, 2, COVERAGE), [])
-        self.assertIn("| PASS | 0 CANON-02 violations across 2 pure_dirs |", clean)
-        self.assertIn("0 source files matched", clean)
+        scope = BOUNDARY_SCOPE.format(count=2)
+        self.assertIn("| PASS | " + BOUNDARY_PASS.format(scope=scope, warn_note="") + " |", clean)
+        self.assertIn(SURFACE_EMPTY, clean)
 
     def test_boundary_row_fails_only_on_block_canon02(self) -> None:
         stats = ReceiptStats(1, 0, True, 2, COVERAGE)
@@ -330,17 +351,18 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         blocked = format_verification_receipt(stats, [block])
         self.assertIn("| **Boundary Integrity (`CANON-02`)** | FAIL |", blocked)
         warned = format_verification_receipt(stats, [warn])
-        self.assertIn(
-            "| **Boundary Integrity (`CANON-02`)** | PASS | "
-            "0 CANON-02 violations across 2 pure_dirs, 1 warn |",
-            warned,
-        )
+        detail = BOUNDARY_PASS.format(scope=BOUNDARY_SCOPE.format(count=2), warn_note=", 1 warn")
+        self.assertIn(f"| **Boundary Integrity (`CANON-02`)** | PASS | {detail} |", warned)
 
     def test_coverage_summary(self) -> None:
         self.assertEqual(
             format_coverage_summary(COVERAGE, violation_count=2, changed_filter="HEAD"),
-            "topdown [tree-sitter]: 1 checked, 0 excluded, 0 unsupported, 2 violations "
-            "(changed filter: HEAD); structural-only (behavioral/async paths unverified)",
+            SUMMARY_PREFIX
+            + COVERAGE_DETAILS.format(checked=1, partial="", excluded=0, unsupported=0, ext="")
+            + ", "
+            + FINDINGS_VIOLATIONS.format(count=2)
+            + SCOPE_NOTE.format(changed_filter="HEAD")
+            + STRUCTURAL_ONLY,
         )
 
 
@@ -349,7 +371,7 @@ class TestFindingCountsSummary(unittest.TestCase):
         text = format_coverage_summary(
             CoverageStats(1, 0, (), 0, 0, ()), counts=FindingCounts(1, 37)
         )
-        self.assertIn("1 checked, 0 excluded, 0 unsupported, 1 blocking, 37 advisory", text)
+        self.assertIn(FINDINGS_COUNTS.format(blocking=1, advisory=37), text)
         self.assertNotIn("violations", text)
 
     def test_counts_take_precedence_over_violation_count(self) -> None:
