@@ -15,6 +15,16 @@ Topdown keeps rule packs lean so every rule earns its token budget, and ships on
 2. Add a row for the language to the **Language Support Matrix** in [`README.md`](README.md).
 3. Keep the file concise so `core/base.md + languages/<lang>.md + any zone <= 150 lines` (verified by `tests/test_docs_budget.py`).
 
+### Per-language default levels (`default_rule_levels`)
+
+A `LanguageAdapter` (`topdown/core/lang_adapters.py`) may set `default_rule_levels={"RULE/category": "off"}`
+for rules whose advice is imperative-biased: `CANON-05/recursion`, `LLM-03/single-char`,
+`CANON-03/escape-bag`. Example: a Haskell adapter turns `CANON-05/recursion` off. Order, lowest to
+highest: table default, language default, user `[rules]`, `[[overrides]]`, approved-config tightening.
+An explicit `RULE` or `RULE/category` in the user's config always beats the language default.
+The mapping is empty for every current language; `topdown rules --table` appends `{lang: level}` to a
+row whose default differs. A file's language is that of its first block.
+
 ## Adding a Zone Profile (`zones/<zone>.md`)
 
 1. Create `zones/<zone>.md` defining:

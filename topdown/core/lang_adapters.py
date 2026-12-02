@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal, NamedTuple
+
+from topdown.core.rule_model import Level
 
 AMBIENT_PARAMS: frozenset[str] = frozenset({"cx", "window", "ctx", "context"})
 ARITY_EXEMPT_DECORATORS: tuple[str, ...] = (
@@ -102,6 +106,10 @@ class LanguageAdapter:
     escape_bag_remedy: str = "use a named domain type"
     outline_members: bool = False
     guard_remedy: str = "invert the condition, return early and un-indent the body"
+    # Per-language default levels (rule key -> level) that sit under the user's config. Only for
+    # rules whose advice is imperative-biased (CANON-05/recursion, LLM-03/single-char,
+    # CANON-03/escape-bag). Empty for every language today.
+    default_rule_levels: Mapping[str, Level] = field(default_factory=lambda: MappingProxyType({}))
 
 
 _JS_ENTRY_STATEMENTS = frozenset(

@@ -7,8 +7,9 @@ rule_taught.py. This module keeps the public names the engine imports from rule_
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
+from topdown.core.lang_adapters import ADAPTERS, LanguageAdapter
 from topdown.core.rule_model import (
     ALL_LANGUAGES,
     ANNOTATED_LANGUAGES,
@@ -53,10 +54,17 @@ def default_level(key: str) -> Level:
     return "block" if row is None else row.default_level
 
 
-# [L2] One `topdown rules --table` Line: Key, Default Level, Label (With Scope), Summary
-def format_rule_line(row: RuleRow) -> str:
+# [L2] One `topdown rules --table` Line: Key, Default Level, Label (With Scope), Summary, Then Any
+# Language Whose Default Differs (`  {rust: off}`)
+def format_rule_line(row: RuleRow, adapters: Mapping[str, LanguageAdapter] = ADAPTERS) -> str:
     tag = f"{row.label}: {row.scope}" if row.scope else row.label
-    return f"{row.key}  {row.default_level}  [{tag}]  {row.summary}"
+    line = f"{row.key}  {row.default_level}  [{tag}]  {row.summary}"
+    differing = [
+        f"{name}: {adapter.default_rule_levels[row.key]}"
+        for name, adapter in adapters.items()
+        if adapter.default_rule_levels.get(row.key, row.default_level) != row.default_level
+    ]
+    return f"{line}  {{{', '.join(differing)}}}" if differing else line
 
 
 # [L2] Rule Rows As Plain Dicts (the `topdown rules --table --json` shape)
