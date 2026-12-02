@@ -151,6 +151,19 @@ class EnforcementUnchangedTests(GitRepoCase):
         self.assertEqual(basis.baseline.thresholds.max_function_lines, 80)
         self.assertEqual(basis.current.thresholds.max_function_lines, 200)
 
+    def test_approved_true_still_blocks_after_the_disk_says_false(self) -> None:
+        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
+        self.write("a.py", "# [L0]\ndef f(v: int) -> int:\n    return v\n")
+        self.commit_all()
+        self.make_remote()
+        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        target = self.write("b.py", TWO_FUNCTIONS)
+        code, _out, err = self.hook(target)
+        self.assertEqual(code, 2)
+        self.assertIn("CANON-01/tier-tag", err)
+        self.assertNotIn(TIER_HINT, err)
+        self.assertIn("require_tier_tags true (disk false)", err)
+
     def test_field_case_still_blocks_and_the_hint_is_not_the_disk_value(self) -> None:
         self._field_case()
         self.make_remote()
