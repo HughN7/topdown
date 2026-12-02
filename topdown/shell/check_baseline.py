@@ -12,8 +12,15 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
+import typer
+
 from topdown.core.models import Violation
-from topdown.core.report.baseline import BaselineCounts, filter_with_baseline
+from topdown.core.report.baseline import (
+    STALE_NOTE,
+    BaselineCounts,
+    filter_with_baseline,
+    stale_from_leftover,
+)
 from topdown.shell.runner import relative_posix
 
 
@@ -43,6 +50,14 @@ def unsuppressed_positions(
     rebased: Sequence[Violation], counts: BaselineCounts
 ) -> tuple[list[int], int]:
     outcome = filter_with_baseline(rebased, counts)
+    _note_stale(counts, outcome.leftover)
     kept = {id(violation) for violation in outcome.remaining}
     positions = [index for index, violation in enumerate(rebased) if id(violation) in kept]
     return positions, outcome.suppressed_count
+
+
+# [L3] One stderr line naming stale version-2 `<module>` entries; not a finding, exit unchanged
+def _note_stale(counts: BaselineCounts, leftover: BaselineCounts) -> None:
+    stale = stale_from_leftover(counts, leftover)
+    if stale:
+        typer.echo(STALE_NOTE.format(count=len(stale), path=stale[0][0]), err=True)

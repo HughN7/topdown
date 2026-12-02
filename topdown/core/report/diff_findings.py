@@ -10,7 +10,7 @@ from functools import partial
 from itertools import chain
 from typing import NamedTuple
 
-from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan, symbol_for_line, unit_spans
+from topdown.core.ir.unit_symbols import MODULE_SYMBOL, UnitSpan, decision_spans, symbol_for_line
 from topdown.core.models import FunctionEntry, ParsedBlock, ParsedFile, Violation
 from topdown.core.rules.fragment_tree import all_functions, call_sites, innermost_function
 
@@ -57,12 +57,12 @@ class HookVerdict(NamedTuple):
 def unit_fingerprints(parsed: ParsedFile) -> dict[str, str]:
     prints: dict[str, str] = {}
     for block in parsed.blocks:
-        for span in unit_spans(block):
-            prints[span.symbol] = _fingerprint(block, span)
+        for spans in decision_spans(block):  # both test-file decisions: the hooks judge two configs
+            prints.update({span.symbol: _fingerprint(block, span) for span in spans})
     return prints
 
 
-# [L1] Hash Of One Unit's Source After Normalization
+# [L2] Hash Of One Unit's Source After Normalization
 def _fingerprint(block: ParsedBlock, span: UnitSpan) -> str:
     kept = (
         line
@@ -242,10 +242,10 @@ def callers_by_symbol(parsed: ParsedFile) -> dict[str, frozenset[str]]:
 
 # [L1] (Callee Symbol, Caller Symbol) Pairs For Every Function Of One Block
 def _block_call_edges(block: ParsedBlock) -> list[tuple[str, str]]:
-    spans = unit_spans(block)
     edges: list[tuple[str, str]] = []
-    for entry in all_functions(block):
-        edges.extend(_entry_call_edges(block, spans, entry))
+    for spans in decision_spans(block):
+        for entry in all_functions(block):
+            edges.extend(_entry_call_edges(block, spans, entry))
     return edges
 
 

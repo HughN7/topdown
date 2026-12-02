@@ -11,7 +11,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.comments import IGNORE_PATTERN
 from topdown.core.ir.headers import entry_anchor_headers
 from topdown.core.models import ParsedBlock, ParsedFile
-from topdown.core.report.outline import owned_members
+from topdown.core.report.waiver_owner import waiver_owner_symbols
 from topdown.core.rules.canon01_types import type_declaration_spans
 
 
@@ -93,7 +93,7 @@ def waiver_symbols(parsed: ParsedFile) -> dict[int, str]:
 # Their Declaration Line Text; The Same Anchors The Suppression Logic Uses
 def _symbol_spans(block: ParsedBlock) -> list[SymbolSpan]:
     functions = block.top_functions + block.member_functions
-    owned = {id(entry): f"{owner}.{entry.name}" for owner, entry in owned_members(block)}
+    symbols = waiver_owner_symbols(block, functions)
     types = type_declaration_spans(block)
     headers = entry_anchor_headers(
         functions,
@@ -107,9 +107,9 @@ def _symbol_spans(block: ParsedBlock) -> list[SymbolSpan]:
             anchors[0].outer_start_line,
             anchors[0].end_line,
             lines,
-            owned.get(id(entry), entry.name),
+            symbol,
         )
-        for entry, (lines, anchors) in zip(functions, headers, strict=True)
+        for symbol, (lines, anchors) in zip(symbols, headers, strict=True)
     ]
     for span in types:
         label = "type " + block.raw_lines[span.start_line - 1].strip()
