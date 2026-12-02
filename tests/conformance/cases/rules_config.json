@@ -83,6 +83,36 @@
    ]
   },
   {
+   "id": "cfg-optional-tag-advice",
+   "description": "Tags optional: an untagged function calling a written [L0] is a CANON-01/l0-caller warn, and a [T0] comment where a tag goes is a CANON-01/tag-lookalike warn.",
+   "files": {
+    "src/mod.py": "def ordinary(count: int) -> int:\n    return entry(count) + 1\n\n\n# [L0]\ndef entry(count: int) -> int:\n    return count\n",
+    "src/look.py": "# [T0]\ndef alone(count: int) -> int:\n    return count\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "violations": [
+      {
+       "path": "src/mod.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "l0-caller"
+      },
+      {
+       "path": "src/look.py",
+       "line": 1,
+       "rule": "CANON-01",
+       "category": "tag-lookalike"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "cfg-tier-tags-opt-out",
    "description": "[thresholds] require_tier_tags = false removes the signpost requirement.",
    "files": {
