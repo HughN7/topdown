@@ -25,7 +25,7 @@ class TestBaselineRatchet(unittest.TestCase):
             self.assertIsNone(write_err)
             self.assertEqual(written, 2)
             payload = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(payload["version"], 2)
+            self.assertEqual(payload["version"], 3)
             self.assertEqual(payload["generated_by"], "topdown")
             self.assertEqual(
                 payload["entries"],
@@ -65,7 +65,7 @@ class TestBaselineRatchet(unittest.TestCase):
             entry = {"path": "a.py", "rule": "R", "category": "", "message": "m", "count": 1}
             for bad_content in (
                 "{not-json",
-                json.dumps({"version": 3, "entries": []}),
+                json.dumps({"version": 4, "entries": []}),
                 json.dumps({"version": True, "entries": []}),
                 json.dumps({"version": 1, "entries": "nope"}),
                 json.dumps({"version": 1, "entries": [{**entry, "count": True}]}),
@@ -106,7 +106,7 @@ class TestBaselineRatchet(unittest.TestCase):
             )
             self.assertEqual(write_proc.returncode, 0, msg=write_proc.stderr)
             payload = json.loads(baseline_file.read_text(encoding="utf-8"))
-            self.assertEqual(payload["version"], 2)
+            self.assertEqual(payload["version"], 3)
 
             # Insert blank lines above -> violations shift lines but stay suppressed (exit 0)
             legacy.write_text("\n\n" + legacy.read_text(encoding="utf-8"), encoding="utf-8")
