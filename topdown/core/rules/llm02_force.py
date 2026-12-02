@@ -25,6 +25,9 @@ SWIFT_LITERAL_NODES = frozenset(
 )
 SWIFT_INTERPOLATION_NODE = "interpolated_expression"
 SWIFT_CALL_NODE = "call_expression"
+SWIFT_CALL_SUFFIX_NODE = "call_suffix"
+SWIFT_VALUE_ARGUMENTS_NODE = "value_arguments"
+SWIFT_SUBSCRIPT_OPEN = "["
 SWIFT_ARGUMENT_NODE = "value_argument"
 SWIFT_FORCE_MESSAGE = (
     "Avoid try! and force-unwrap ! in non-test code -> use do/catch, guard let, "
@@ -91,9 +94,10 @@ def _is_force_cast(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return text_of(block, operator) == SWIFT_FORCE_CAST
 
 
-# [L2] Whether A Node Is A Call With At Least One Argument And Only Literal Arguments
+# [L2] Whether A Node Is A Call With At Least One Argument And Only Literal Arguments; a subscript
+# is never exempt, because its literal key is looked up in data that may lack it
 def _is_literal_call(node: TreeSitterNode) -> bool:
-    if node.type != SWIFT_CALL_NODE:
+    if node.type != SWIFT_CALL_NODE or _argument_opener(node) == SWIFT_SUBSCRIPT_OPEN:
         return False
     arguments = [part for part in iter_nodes(node) if part.type == SWIFT_ARGUMENT_NODE]
     values = [arg.named_children[-1] for arg in arguments if arg.named_children]
@@ -102,6 +106,20 @@ def _is_literal_call(node: TreeSitterNode) -> bool:
         and len(values) == len(arguments)
         and all(_is_static_literal(value) for value in values)
     )
+
+
+# [L3] The Token That Opens A Call Node's Argument List: `[` for a subscript (`dict["k"]`), `(` for
+# a real call (`f("k")`), or Empty When There Is None
+def _argument_opener(node: TreeSitterNode) -> str:
+    suffix = next((part for part in node.children if part.type == SWIFT_CALL_SUFFIX_NODE), None)
+    if suffix is None:
+        return ""
+    arguments = next(
+        (part for part in suffix.children if part.type == SWIFT_VALUE_ARGUMENTS_NODE), None
+    )
+    if arguments is None or not arguments.children:
+        return ""
+    return arguments.children[0].type
 
 
 # [L3] Whether A Node Is A Literal Without String Interpolation

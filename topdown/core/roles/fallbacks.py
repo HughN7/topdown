@@ -206,7 +206,9 @@ class TryOptionalRoles:
     `implicit_return_owners` are bodies whose lone expression is the returned value (computed
     property, getter). A function body does so only when it declares a `->` return type. A closure
     does so too, unless it is passed to one of `discarding_closure_calls` (a Void `forEach`
-    closure discards its single expression).
+    closure discards its single expression). A `Task { }` closure is not in that list: its value
+    goes to the Task handle, which `llm02_fallback` counts as dropped only for a bare statement or
+    `_ =`, unless that statement is the lone returned expression of a `->` function.
     """
 
     expression_node: str = "try_expression"
