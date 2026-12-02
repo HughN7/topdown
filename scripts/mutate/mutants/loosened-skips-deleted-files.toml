@@ -1,0 +1,6 @@
+id = "loosened-skips-deleted-files"
+file = "topdown/shell/audit_moves_run.py"
+original = "if old is not None:"
+replacement = "if old is not None and new is not None:"
+description = "Deleting the blocked file while loosening is not flagged"
+tests = ["tests/unit/test_audit_loosened.py"]

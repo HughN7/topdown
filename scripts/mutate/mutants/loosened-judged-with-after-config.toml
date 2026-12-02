@@ -1,0 +1,6 @@
+id = "loosened-judged-with-after-config"
+file = "topdown/shell/audit_moves_run.py"
+original = "was = judge_parsed(root, before_parsed, [before_config])"
+replacement = "was = judge_parsed(root, before_parsed, [after_config])"
+description = "The before side is judged with the loosened config, so a loosening never looks like it cleared a block"
+tests = ["tests/unit/test_audit_loosened.py"]

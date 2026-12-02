@@ -1,0 +1,6 @@
+id = "loosened-ignores-waivers"
+file = "topdown/shell/audit_moves_run.py"
+original = "loosened = [*config_loosening, *waivers]"
+replacement = "loosened = [*config_loosening]"
+description = "A waiver added in the commit that clears the block is not a loosened_to_pass move"
+tests = ["tests/unit/test_audit_loosened.py"]
