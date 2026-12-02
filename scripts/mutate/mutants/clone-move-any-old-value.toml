@@ -1,0 +1,6 @@
+id = "clone-move-any-old-value"
+file = "topdown/core/audit/moves.py"
+original = "return entry.reason.startswith(CLONE_REASON) and entry.old == \"\""
+replacement = "return entry.reason.startswith(CLONE_REASON)"
+description = "A clone-labelled entry that moves an existing ref is treated as normal"
+tests = ["tests/unit/test_audit_unlogged_refs.py", "tests/unit/test_audit_git.py", "tests/unit/test_audit_moves.py", "tests/unit/test_audit_cmd.py"]

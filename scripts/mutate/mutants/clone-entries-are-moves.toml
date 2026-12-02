@@ -1,0 +1,6 @@
+id = "clone-entries-are-moves"
+file = "topdown/core/audit/moves.py"
+original = "return entry.reason.startswith(CLONE_REASON) and entry.old == \"\""
+replacement = "return False"
+description = "The refs a fresh clone creates are reported as moved by hand"
+tests = ["tests/unit/test_audit_unlogged_refs.py", "tests/unit/test_audit_git.py", "tests/unit/test_audit_moves.py", "tests/unit/test_audit_cmd.py"]

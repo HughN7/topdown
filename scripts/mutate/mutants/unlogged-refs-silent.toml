@@ -1,0 +1,6 @@
+id = "unlogged-refs-silent"
+file = "topdown/shell/audit_moves_run.py"
+original = "    gap = unlogged_ref_gap(kind, refs)\n    return [] if gap is None else [gap]"
+replacement = "    return []"
+description = "Refs with no reflog are not named, so the audit claims no ref moves without looking"
+tests = ["tests/unit/test_audit_unlogged_refs.py", "tests/unit/test_audit_git.py", "tests/unit/test_audit_moves.py", "tests/unit/test_audit_cmd.py"]
