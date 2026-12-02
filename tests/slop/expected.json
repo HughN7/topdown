@@ -16,6 +16,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-02/layer-import": {
+      "sites": [
+        "core/discounts.py:5",
+        "core/pricing.py:6"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-02/shell-import": {
       "sites": [
         "core/discounts.py:5",
@@ -301,6 +309,14 @@
       "sites": [
         "core/discounts.ts:3",
         "core/pricing.ts:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/layer-import": {
+      "sites": [
+        "core/discounts.ts:5",
+        "core/pricing.ts:5"
       ],
       "missed": [],
       "why": ""
@@ -614,6 +630,14 @@
       "missed": [],
       "why": ""
     },
+    "CANON-02/layer-import": {
+      "sites": [
+        "core/discounts.rs:5",
+        "core/pricing.rs:7"
+      ],
+      "missed": [],
+      "why": ""
+    },
     "CANON-02/shell-import": {
       "sites": [
         "core/discounts.rs:5",
@@ -886,6 +910,14 @@
       "sites": [
         "core/Discounts.swift:3",
         "core/Pricing.swift:3"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/layer-import": {
+      "sites": [
+        "core/Discounts.swift:4",
+        "core/Pricing.swift:4"
       ],
       "missed": [],
       "why": ""
@@ -1184,6 +1216,14 @@
       "sites": [
         "core/discounts.go:5",
         "core/pricing.go:5"
+      ],
+      "missed": [],
+      "why": ""
+    },
+    "CANON-02/layer-import": {
+      "sites": [
+        "core/discounts.go:7",
+        "core/pricing.go:7"
       ],
       "missed": [],
       "why": ""
