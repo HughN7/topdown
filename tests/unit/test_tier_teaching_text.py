@@ -52,6 +52,11 @@ class TestTierTeachingText(unittest.TestCase):
             self.assertIsNone(RANGE_TOKEN.search(text), msg=text)
             self.assertNotIn("[L3]", text)
 
+    def test_base_keeps_the_per_file_depth_rule_and_pure_core(self) -> None:
+        base_text = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
+        self.assertIn("no cross-file edges", base_text)
+        self.assertIn("Pure core, I/O in the shell", base_text)
+
 
 if __name__ == "__main__":
     unittest.main()
