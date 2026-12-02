@@ -40,7 +40,7 @@ SCOPES = frozenset({"local", "global"})
 UNINSTALL_SCOPES = frozenset({"local", "global", "all"})
 CONFIG_HELP = "Path to topdown.toml."
 AGENT_HELP = "Harness(es); comma-separated or repeated."
-TIER_TAGS_HELP = "Turn off [L0]-[L3] tier-tag comments (writes require_tier_tags = false)."
+TIER_TAGS_HELP = "Do not require tier-tag comments (writes require_tier_tags = false)."
 COMMANDS = typer.Typer(add_completion=False)
 
 

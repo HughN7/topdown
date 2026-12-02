@@ -21,7 +21,7 @@ from topdown.shell.init_scan import (
 
 TEST_DIRS_SHOWN = 3
 TIER_TAG_QUESTION = (
-    "Require tier-tag comments ([L0]..[L3]) above functions? "
+    "Require a tier-tag comment above every function? "
     "(off is fine: tags are optional, only an optional [L0] is taught)"
 )
 TIER_LINE = re.compile(r"^\s*require_tier_tags\s*=")
