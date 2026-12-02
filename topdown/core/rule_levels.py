@@ -75,7 +75,7 @@ def rule_level(rule: str, category: str | None, overrides: Mapping[str, RuleValu
     return default_level(key)
 
 
-# [L1] Language Defaults Under The User's [rules]: A Default Yields To An Explicit RULE Or RULE/category
+# [L1] Language Defaults Under The User's [rules]: Explicit RULE Or RULE/category Wins
 def with_language_defaults(
     language_defaults: Mapping[str, Level], overrides: Mapping[str, RuleValue]
 ) -> Mapping[str, RuleValue]:
