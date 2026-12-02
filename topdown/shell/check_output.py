@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 import typer
 
+from topdown.core.config import TopdownConfig
 from topdown.core.config_overrides import config_for_path
 from topdown.core.ir.parser_loader import (
     SVELTE_GRAMMAR,
@@ -22,6 +23,7 @@ from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.receipt import ReceiptStats, count_waivers
 from topdown.core.report.surface import FileSurface, collect_file_surface
 from topdown.core.report.xray import format_xray_text, xray_payload
+from topdown.core.rules.canon02_boundaries import count_unchecked_imports
 from topdown.core.rules.canon05_flow import collect_cc_hotspots
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.discovery import ScanTargets
@@ -157,7 +159,7 @@ def receipt_stats(
         boundaries_enabled=_boundaries_enabled(sessions),
         pure_dirs_count=sum(len(session.config.boundaries.pure_dirs) for session in sessions),
         coverage=merge_coverage(
-            [coverage_of(session.targets, session.parsed) for session in sessions]
+            [coverage_of(session.targets, session.parsed, session.config) for session in sessions]
         ),
         changed_filter=changed_ref,
         surfaces=_surfaces_of(sessions),
@@ -205,7 +207,11 @@ def _session_parse_errors(sessions: Sequence[ScanSession]) -> tuple[str, ...]:
 
 
 # [L2] Coverage Counts From The Scan Targets; Files With Parse Errors Count As Partial
-def coverage_of(targets: ScanTargets, parsed: Sequence[ParsedFile] = ()) -> CoverageStats:
+def coverage_of(
+    targets: ScanTargets,
+    parsed: Sequence[ParsedFile] = (),
+    config: TopdownConfig | None = None,
+) -> CoverageStats:
     resolved = {str(path.resolve()) for path in targets.files}
     failed = [item for item in parsed if item.parse_errors and item.abs_path_str in resolved]
     gaps = [entry for entry in failed if _grammar_gap(entry)]
@@ -224,6 +230,17 @@ def coverage_of(targets: ScanTargets, parsed: Sequence[ParsedFile] = ()) -> Cove
         files_excluded=targets.excluded_count,
         files_unsupported=targets.unsupported_files,
         unsupported_extensions=targets.unsupported_extensions,
+        imports_unchecked=_unchecked_imports(parsed, config),
+    )
+
+
+# [L3] Imports The shell-import Rule Could Not Tell Apart, Over The Files It Judges
+def _unchecked_imports(parsed: Sequence[ParsedFile], config: TopdownConfig | None) -> int:
+    if config is None:
+        return 0
+    return sum(
+        count_unchecked_imports(item, config_for_path(config, item.rel_posix_path))
+        for item in parsed
     )
 
 
@@ -274,6 +291,7 @@ def merge_coverage(parts: Sequence[CoverageStats]) -> CoverageStats:
         files_excluded=sum(part.files_excluded for part in parts),
         files_unsupported=sum(part.files_unsupported for part in parts),
         unsupported_extensions=tuple(sorted(extensions)),
+        imports_unchecked=sum(part.imports_unchecked for part in parts),
     )
 
 

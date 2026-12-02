@@ -87,7 +87,7 @@ def _run_mode(
 
 # [L2] Print --outline Or --xray For The First Root (Always Exit 0)
 def _run_view(options: CheckOptions, session: runner.ScanSession) -> int:
-    coverage = check_output.coverage_of(session.targets, session.parsed)
+    coverage = check_output.coverage_of(session.targets, session.parsed, session.config)
     if options.outline:
         labels = tuple(parsed.rel_posix_path for parsed in session.parsed)
         check_output.emit_outline(
@@ -202,7 +202,7 @@ def _print_violations(
     coverages = []
     parsed: list[ParsedFile] = []
     for session in sessions:
-        coverages.append(check_output.coverage_of(session.targets, session.parsed))
+        coverages.append(check_output.coverage_of(session.targets, session.parsed, session.config))
         parsed.extend(session.parsed)
     check_output.emit_violations(
         findings.violations,

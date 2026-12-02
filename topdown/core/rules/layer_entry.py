@@ -7,8 +7,12 @@ from topdown.core.testing_scope import glob_match
 GLOB_CHARS = frozenset("*?[")
 
 
-# [L3] A Path Is, Or Lies Under, A Written Entry (A Glob, A File, Or A Folder Name)
+# [L3] A Path Is, Or Lies Under, A Written Entry (A Folder Or File Literally, Or A Glob)
 def entry_covers(entry: str, path: str) -> bool:
-    if GLOB_CHARS & set(entry):
-        return glob_match(entry, path)
-    return path == entry or path.startswith(f"{entry}/")
+    folder = entry.replace("\\", "/").rstrip("/")
+    target = path.replace("\\", "/")
+    if not folder:
+        return False
+    if target == folder or target.startswith(f"{folder}/"):
+        return True
+    return bool(GLOB_CHARS & set(folder)) and glob_match(folder, target)
