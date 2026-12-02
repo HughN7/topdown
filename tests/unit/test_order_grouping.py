@@ -101,9 +101,9 @@ TEXT_STDOUT = [
     ),
 ]
 # Pinned from the pre-change `check --json` stdout (commit 61bc935), byte for byte.
-JSON_SHA256 = "98d43e80f60483e9893b56c5f912ac2257a7e7a7fe95b3d37da184d8ffcbbfec"
+JSON_SHA256 = "89c48de0398581341d6d16b0ad6b5535bfc7224d7d9714935328f76478c5cccd"
 SUMMARY = (
-    "topdown [tree-sitter]: 2 checked, 0 excluded, 0 unsupported, 10 blocking, 4 advisory; "
+    "topdown [tree-sitter]: 2 checked, 0 excluded, 1 unsupported (.toml), 10 blocking, 4 advisory; "
     "structural-only (behavioral/async paths unverified)"
 )
 
@@ -303,6 +303,9 @@ class TestCheckOutputFixture(unittest.TestCase):
         self.root = Path(temp_dir.name)
         (self.root / "a.ts").write_text(FIXTURE_A, encoding="utf-8")
         (self.root / "b.ts").write_text(FIXTURE_B, encoding="utf-8")
+        (self.root / "topdown.toml").write_text(  # tags required: the fixture pins their findings
+            "[thresholds]\nrequire_tier_tags = true\n", encoding="utf-8"
+        )
 
     def test_text_output_groups_fixture_callers(self) -> None:
         result = run_check(self.root)

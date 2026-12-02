@@ -140,7 +140,7 @@ class SetupTierDefaultTests(unittest.TestCase):
         self.assertIs(seen[TIER_TAG_QUESTION], False)
         self.assertIs(chosen.tier_tags, False)
 
-    def test_fresh_repo_still_defaults_to_on(self) -> None:
+    def test_fresh_repo_defaults_to_off(self) -> None:
         from topdown.shell.init_toml import TIER_TAG_QUESTION
         from topdown.shell.setup_prompts import prompt_interactive_setup
         from topdown.shell.setup_support import SetupOptions
@@ -161,7 +161,7 @@ class SetupTierDefaultTests(unittest.TestCase):
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 prompt_interactive_setup(options, root)
-        self.assertIs(seen[TIER_TAG_QUESTION], True)
+        self.assertIs(seen[TIER_TAG_QUESTION], False)
 
 
 if __name__ == "__main__":

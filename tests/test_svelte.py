@@ -28,8 +28,8 @@ def _adapters():
 def analyze_source(source, path, require_tier_tags=True, toml_text=None, rule=None):
     load_config_from_toml, build_parsed_file, _, evaluate_parsed_file = _adapters()
     text = toml_text
-    if not require_tier_tags:
-        text = "[thresholds]\nrequire_tier_tags = false\n"
+    if text is None:
+        text = f"[thresholds]\nrequire_tier_tags = {'true' if require_tier_tags else 'false'}\n"
     config, error = load_config_from_toml(text, "/repo")
     assert error is None, error
     parsed = build_parsed_file(source, path, "/repo/" + path)

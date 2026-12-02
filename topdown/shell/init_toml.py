@@ -20,7 +20,10 @@ from topdown.shell.init_scan import (
 )
 
 TEST_DIRS_SHOWN = 3
-TIER_TAG_QUESTION = "Require tier-tag comments ([L0]..[L3]) above functions?"
+TIER_TAG_QUESTION = (
+    "Require tier-tag comments ([L0]..[L3]) above functions? "
+    "(off is fine: tags are optional, only an optional [L0] is taught)"
+)
 TIER_LINE = re.compile(r"^\s*require_tier_tags\s*=")
 THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
 TABLE_HEADER = re.compile(r"^\s*\[")
@@ -65,7 +68,7 @@ class StarterSettings:
     shell_dirs: tuple[str, ...] = ()
     candidate_pure_dirs: tuple[str, ...] = ()
     candidate_shell_dirs: tuple[str, ...] = ()
-    require_tier_tags: bool = True
+    require_tier_tags: bool = False
     exhaustive_dirs: bool = True
     rule_levels: tuple[tuple[str, str], ...] = ()
     workspace_packages: tuple[str, ...] = ()
@@ -369,7 +372,8 @@ def apply_tier_tags_file(toml_path: Path, *, enabled: bool, dry_run: bool) -> st
     return "updated" if existed else "created"
 
 
-# [L2] topdown.toml Text With require_tier_tags Set Under [thresholds] (True Only Replaces A Line)
+# [L2] topdown.toml Text With require_tier_tags Set Under [thresholds]; The Key Is Always Written
+# (Never Left To The Default) So A Later Default Change Shows
 def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
     value_line = f"require_tier_tags = {'true' if enabled else 'false'}"
     lines = toml_text.splitlines()
@@ -379,7 +383,7 @@ def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
         if legacy is not None:
             lines[legacy] = value_line
             return "\n".join(lines) + "\n"
-        return toml_text if enabled else _with_thresholds_table(toml_text, value_line)
+        return _with_thresholds_table(toml_text, value_line)
     end = next(
         (idx for idx in range(header + 1, len(lines)) if TABLE_HEADER.match(lines[idx])),
         len(lines),
@@ -387,10 +391,8 @@ def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
     existing = next((idx for idx in range(header + 1, end) if TIER_LINE.match(lines[idx])), None)
     if existing is not None:
         lines[existing] = value_line
-    elif not enabled:
-        lines.insert(header + 1, value_line)
     else:
-        return toml_text
+        lines.insert(header + 1, value_line)
     return "\n".join(lines) + "\n"
 
 

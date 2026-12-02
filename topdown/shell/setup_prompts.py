@@ -67,11 +67,11 @@ def prompt_interactive_setup(
     )
 
 
-# [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default On When There Is None)
+# [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default Off When There Is None)
 def _current_tier_tags(repo_root: Path) -> bool:
     config, error = load_effective_config(repo_root, None)
     if error is not None:
-        return True
+        return False
     return config.thresholds.require_tier_tags
 
 

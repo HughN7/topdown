@@ -157,7 +157,8 @@ class TestHookCmd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "topdown.toml").write_text(
-                'exclude_dirs = ["ignored_dir"]\n[boundaries]\npure_dirs = ["pure_core"]\n',
+                'exclude_dirs = ["ignored_dir"]\n[boundaries]\npure_dirs = ["pure_core"]\n'
+                "[thresholds]\nrequire_tier_tags = true\n",
                 encoding="utf-8",
             )
 

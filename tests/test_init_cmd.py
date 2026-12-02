@@ -73,7 +73,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertTrue((root / "topdown.toml").is_file())
             self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
             self.assertIn(
-                "require_tier_tags = true", (root / "topdown.toml").read_text(encoding="utf-8")
+                "require_tier_tags = false", (root / "topdown.toml").read_text(encoding="utf-8")
             )
 
             from topdown.shell.runner import load_effective_config
@@ -81,7 +81,7 @@ class TestInitCmd(unittest.TestCase):
             loaded_cfg, cfg_error = load_effective_config(root, None)
             self.assertIsNone(cfg_error)
             self.assertEqual(loaded_cfg.exclude_dirs, ("dist",))
-            self.assertTrue(loaded_cfg.thresholds.require_tier_tags)
+            self.assertFalse(loaded_cfg.thresholds.require_tier_tags)
 
             keep_proc = subprocess.run(
                 [sys.executable, "-m", "topdown", "init", str(root), "--json"],
@@ -193,7 +193,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("zones/frontend-ui.md", text_proc.stdout)
 
             toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
-            self.assertIn("require_tier_tags = true", toml_text)
+            self.assertIn("require_tier_tags = false", toml_text)
             _no_boundaries(root)
 
     def test_init_detects_svelte_rune_modules_and_deduplicates_frontend_zone(self) -> None:
@@ -1005,14 +1005,14 @@ class TestInitLevelProposals(unittest.TestCase):
 
 
 class TestInitTierTagsAndWorkspace(unittest.TestCase):
-    def test_no_tier_tags_flag_writes_false_and_default_stays_on(self) -> None:
+    def test_no_tier_tags_flag_writes_false_and_default_is_written_off(self) -> None:
         import io
         from contextlib import redirect_stdout
         from unittest import mock
 
         from topdown.shell import cli
 
-        for flags, expected in ((["--no-tier-tags"], "false"), ([], "true")):
+        for flags, expected in ((["--no-tier-tags"], "false"), ([], "false")):
             with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home:
                 root = Path(repo_tmp)
                 (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
@@ -1068,8 +1068,11 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
             set_tier_tags_text("[rules]\nx = 1\n", enabled=False),
             "[rules]\nx = 1\n\n[thresholds]\nrequire_tier_tags = false\n",
         )
-        unchanged = "[rules]\nx = 1\n"
-        self.assertEqual(set_tier_tags_text(unchanged, enabled=True), unchanged)
+        # The key is always written (never left to the default), so a default change shows.
+        self.assertEqual(
+            set_tier_tags_text("[rules]\nx = 1\n", enabled=True),
+            "[rules]\nx = 1\n\n[thresholds]\nrequire_tier_tags = true\n",
+        )
 
     def test_scopes_bun_workspaces(self) -> None:
         from topdown.shell.init_scan import detect_workspace_packages

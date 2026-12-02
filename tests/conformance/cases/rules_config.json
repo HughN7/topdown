@@ -26,9 +26,10 @@
    ]
   },
   {
-   "id": "cfg-tier-tags-required-by-default",
-   "description": "Default require_tier_tags = true: multi-tier module without signposts is flagged on each top-level function.",
+   "id": "cfg-tier-tags-required-when-set",
+   "description": "require_tier_tags = true set explicitly: multi-tier module without signposts is flagged on each top-level function.",
    "files": {
+    "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n",
     "src/mod.py": "def entry(count: int) -> int:\n    return middle(count) + 1\n\n\ndef middle(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count\n"
    },
    "steps": [
@@ -61,6 +62,23 @@
      "rules_exact": [
       "CANON-01/tier-tag"
      ]
+    }
+   ]
+  },
+  {
+   "id": "cfg-tier-tags-optional-by-default",
+   "description": "No require_tier_tags setting: the same untagged multi-tier module reports no tier-tag finding.",
+   "files": {
+    "src/mod.py": "def entry(count: int) -> int:\n    return middle(count) + 1\n\n\ndef middle(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count\n"
+   },
+   "steps": [
+    {
+     "argv": [
+      "--json",
+      "."
+     ],
+     "exit_code": 0,
+     "rules_exact": []
     }
    ]
   },

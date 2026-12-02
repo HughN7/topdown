@@ -35,6 +35,7 @@ BLOCK_RULES = (
 )
 FILE_RULES = canon02_boundaries.FILE_RULES
 DEFAULT = TopdownConfig()
+REQUIRE_TAGS = TopdownConfig(thresholds=ThresholdConfig(require_tier_tags=True))
 
 
 def parse(source: str, path: str = "pkg/mod.py") -> ParsedFile:
@@ -83,7 +84,8 @@ class Canon01LayoutTests(unittest.TestCase):
 
             def helper():
                 return 1
-            """
+            """,
+            config=REQUIRE_TAGS,
         )
         self.assertEqual(keys(found), ["CANON-01/tier-tag", "CANON-01/tier-tag"])
         self.assertTrue(all("missing a tier signpost" in v.message for v in found))
@@ -96,10 +98,15 @@ class Canon01LayoutTests(unittest.TestCase):
             # [L0]
             def helper():
                 return 1
-            """
+            """,
+            config=REQUIRE_TAGS,
         )
         self.assertIn("CANON-01/tier-tag", keys(wrong))
         self.assertTrue(any("'entry'" in v.message for v in wrong))
+
+    def test_missing_tags_are_not_required_by_default(self) -> None:
+        source = "def entry():\n    return helper()\n\ndef helper():\n    return 1\n"
+        self.assertEqual(run(source), [])
 
     def test_require_tier_tags_false_silences_missing_tags(self) -> None:
         config = TopdownConfig(thresholds=ThresholdConfig(require_tier_tags=False))
