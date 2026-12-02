@@ -1,0 +1,6 @@
+id = "layer-folder-prefix-loose"
+file = "topdown/core/rules/layer_entry.py"
+original = "path.startswith(f\"{entry}/\")"
+replacement = "path.startswith(entry)"
+description = "A layer folder `app` also matches `application/`"
+tests = ["tests/unit/test_layer_import.py", "tests/conformance/test_conformance.py"]

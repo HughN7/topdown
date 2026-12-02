@@ -1,0 +1,6 @@
+id = "layer-forbid-only-ignored"
+file = "topdown/core/rules/canon02_layers.py"
+original = "if not (boundaries.layers or boundaries.forbid):"
+replacement = "if not boundaries.layers:"
+description = "A config with only forbid edges and no layers checks nothing"
+tests = ["tests/unit/test_layer_import.py", "tests/conformance/test_conformance.py"]
