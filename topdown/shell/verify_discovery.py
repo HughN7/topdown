@@ -20,6 +20,10 @@ LOCKFILE_MANAGERS = (
     ("bun.lock", "bun"),
     ("bun.lockb", "bun"),
 )
+# Config files whose scripts or tasks feed verify commands; each one that is not read gets a note.
+UNREAD_SUBJECTS = {"package.json": "scripts", "deno.json": "tasks", "deno.jsonc": "tasks"}
+# Larger config files are not read at all (a huge file would be loaded whole into memory).
+MAX_CONFIG_BYTES = 1024 * 1024
 
 
 # [L0]
@@ -42,6 +46,24 @@ def discover_dead_code_commands(root_dir: Path) -> tuple[str, ...]:
     _, swift_dead = discover_swift_commands(root_dir)
     _, go_dead = discover_go_commands(root_dir)
     return tuple(dict.fromkeys((*python_dead, *node_dead, *rust_dead, *swift_dead, *go_dead)))
+
+
+# [L0] Notes The Init And Setup Summaries Print: Lockfile Choices, And Config Files Not Read
+def discover_verify_notes(root_dir: Path) -> tuple[str, ...]:
+    notes = unread_notes(root_dir)
+    if _read_json_object(root_dir, "package.json") is None:
+        return notes
+    return (*package_manager(root_dir)[1], *notes)
+
+
+# [L1] One Note Per Config That Exists but Was Not Read, So Its Scripts Or Tasks Were Not Used
+def unread_notes(root_dir: Path) -> tuple[str, ...]:
+    return tuple(
+        f"{name}: not read (comments, not plain JSON, too large, or outside the project); "
+        f"its {subject} were not read"
+        for name, subject in UNREAD_SUBJECTS.items()
+        if (root_dir / name).is_file() and _read_json_object(root_dir, name) is None
+    )
 
 
 # [L3]
@@ -73,7 +95,7 @@ def discover_python_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str
 
 # [L1]
 def discover_node_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    parsed = _read_package_object(root_dir)
+    parsed = _read_json_object(root_dir, "package.json")
     if parsed is None:
         return (), ()
     manager, _ = package_manager(root_dir)
@@ -88,7 +110,7 @@ def discover_node_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, 
 
 # [L2] Package Manager Name (packageManager Field, Then Lockfile, Else npm) Plus Conflict Notes
 def package_manager(root_dir: Path) -> tuple[str, tuple[str, ...]]:
-    declared = _declared_manager(_read_package_object(root_dir))
+    declared = _declared_manager(_read_json_object(root_dir, "package.json"))
     found = [(name, manager) for name, manager in LOCKFILE_MANAGERS if (root_dir / name).is_file()]
     notes = _manager_notes(found, declared)
     if declared is not None:
@@ -118,18 +140,6 @@ def _manager_notes(found: list[tuple[str, str]], declared: str | None) -> tuple[
     return tuple(notes)
 
 
-# [L3] Parsed package.json As A Dict, Or None When Missing, Unreadable, Or Not An Object
-def _read_package_object(root_dir: Path) -> dict[str, object] | None:
-    package_path = root_dir / "package.json"
-    if not package_path.is_file():
-        return None
-    try:
-        parsed = json.loads(package_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
 # [L2]
 def node_script_commands(scripts: dict[str, object], manager: str = "npm") -> list[str]:
     commands: list[str] = []
@@ -149,17 +159,13 @@ def discover_deno_commands(root_dir: Path) -> tuple[str, ...]:
     return tuple(f"deno task {key}" for key in NODE_VERIFY_SCRIPT_KEYS if key in tasks)
 
 
-# [L3] The tasks Map Of The First deno config found; JSONC with comments reads as no tasks
+# [L2] The tasks Map Of The First deno config found; JSONC with comments reads as no tasks
 def _deno_tasks(root_dir: Path) -> dict[str, object]:
     for config_name in ("deno.json", "deno.jsonc"):
-        config_path = root_dir / config_name
-        if not config_path.is_file():
+        if not (root_dir / config_name).is_file():
             continue
-        try:
-            parsed = json.loads(config_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
-            return {}
-        raw_tasks = parsed.get("tasks") if isinstance(parsed, dict) else None
+        parsed = _read_json_object(root_dir, config_name)
+        raw_tasks = parsed.get("tasks") if parsed is not None else None
         return raw_tasks if isinstance(raw_tasks, dict) else {}
     return {}
 
@@ -260,3 +266,17 @@ def discover_go_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ..
         commands.append("golangci-lint run")
         dead_code.append("golangci-lint run")
     return tuple(commands), tuple(dead_code)
+
+
+# [L3] Parsed JSON Object From A Project Config File; None When Missing, Too Large, Or Outside
+def _read_json_object(root_dir: Path, name: str) -> dict[str, object] | None:
+    path = root_dir / name
+    if not path.is_file() or path.stat().st_size > MAX_CONFIG_BYTES:
+        return None
+    if not path.resolve().is_relative_to(root_dir.resolve()):
+        return None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
