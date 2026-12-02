@@ -23,18 +23,32 @@ from tests.grid._known import KNOWN_FAILURES
 DEFAULT_SAMPLE = 40
 
 
+def sample_count(raw: str) -> int:
+    return int(raw) if raw.strip().isdigit() else DEFAULT_SAMPLE
+
+
 def selected_cells() -> list[_axes.Cell]:
     cells = _axes.all_cells()
     raw = os.environ.get("TOPDOWN_GRID_SAMPLE")
     if raw is not None:
-        count = int(raw) if raw.strip().isdigit() else DEFAULT_SAMPLE
         seed = _axes.default_seed()
         print(f"grid seed: {seed}")  # Why: a failing sample can be rerun with the same seed
-        return _axes.sample(cells, count, seed)
+        return _axes.sample(cells, sample_count(raw), seed)
     return cells if os.environ.get("TOPDOWN_SLOW") == "1" else []
 
 
+def rerun_hint() -> str:
+    """How to draw the same sample again, or "" for the full grid (which needs no seed)."""
+    raw = os.environ.get("TOPDOWN_GRID_SAMPLE")
+    if raw is None:
+        return ""
+    count = sample_count(raw)
+    return f"rerun: TOPDOWN_GRID_SAMPLE={count} {_axes.GRID_SEED_ENV}={_axes.default_seed()}"
+
+
 CELLS = selected_cells()
+# Why: read once, with the sample, so the hint names the seed that actually drew it
+RERUN_HINT = rerun_hint()
 
 
 class StopGridTests(unittest.TestCase):
@@ -52,16 +66,18 @@ class StopGridTests(unittest.TestCase):
         self.assertEqual(len(_axes.all_cells()), 1280)
 
 
-def _make_test(cell: _axes.Cell):
+def _make_test(cell: _axes.Cell, hint: str):
+    message = f"{cell.name} ({hint})" if hint else cell.name
+
     def check(self: StopGridTests) -> None:
         failures = _run.judge(cell, self.results[cell.name])
-        self.assertEqual(failures, [], cell.name)
+        self.assertEqual(failures, [], message)
 
     return unittest.expectedFailure(check) if cell.name in KNOWN_FAILURES else check
 
 
 for _cell in CELLS:
-    setattr(StopGridTests, f"test_{_cell.name}", _make_test(_cell))
+    setattr(StopGridTests, f"test_{_cell.name}", _make_test(_cell, RERUN_HINT))
 
 
 class GridSeedTests(unittest.TestCase):
@@ -85,6 +101,24 @@ class GridSeedTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TOPDOWN_GRID_SEED": "99"}):
             self.assertEqual(_axes.default_seed(), 99)
             self.assertEqual(_axes.sample(self.cells, 40), _axes.sample(self.cells, 40, 99))
+
+    def test_failing_sample_message_names_the_rerun_seed(self) -> None:
+        cell = next(item for item in self.cells if item.name not in KNOWN_FAILURES)
+        env = {"TOPDOWN_GRID_SAMPLE": "40", "TOPDOWN_GRID_SEED": "7"}
+        with mock.patch.dict(os.environ, env):
+            hint = rerun_hint()
+            with mock.patch.object(_run, "judge", return_value=["boom"]):
+                check = _make_test(cell, hint)
+                case = StopGridTests("test_axes_counts")
+                case.results = {cell.name: {}}
+                with self.assertRaises(AssertionError) as caught:
+                    check(case)
+        self.assertIn("TOPDOWN_GRID_SAMPLE=40 TOPDOWN_GRID_SEED=7", str(caught.exception))
+
+    def test_full_grid_has_no_rerun_hint(self) -> None:
+        with mock.patch.dict(os.environ):
+            os.environ.pop("TOPDOWN_GRID_SAMPLE", None)
+            self.assertEqual(rerun_hint(), "")
 
     def test_non_numeric_seed_falls_back_to_the_utc_date(self) -> None:
         with mock.patch.dict(os.environ, {"TOPDOWN_GRID_SEED": "abc"}):
