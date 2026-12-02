@@ -3,4 +3,5 @@ require_tier_tags = false
 [boundaries]
 pure_dirs = ["core"]
 shell_dirs = ["app"]
+layers = ["app", "core"]
 exhaustive_dirs = false
