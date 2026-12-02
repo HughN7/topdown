@@ -55,3 +55,7 @@ python3 -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtu
 python3 -m topdown --refactor-plan --json topdown/
 python3 examples/verify_examples.py
 ```
+
+## Stop/Hook Grid Sample
+
+The Stop/hook grid (`tests/grid/`) runs a sample of its cells in CI, and that sample changes daily because its seed defaults to today's UTC date; a failing cell's message gives the `TOPDOWN_GRID_SEED=N` (with `TOPDOWN_GRID_SAMPLE=N`) that draws the same sample again.

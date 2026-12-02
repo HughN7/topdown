@@ -5,6 +5,9 @@ from __future__ import annotations
 from typing import Literal, NamedTuple
 
 COULD_NOT_READ = "could not read"
+UNSUPPORTED_REASON_HEAD = "not a supported source file"
+# Why: the extension label the shell gives a name with no suffix (`describe_file_extension`).
+NO_EXTENSION_LABEL = "(no ext)"
 
 MoveKind = Literal[
     "waiver_added",
@@ -88,3 +91,16 @@ def audit_exit_code(report: AuditReport) -> int:
 # [L0] How Many Not-Covered Entries Are Things The Audit Could Not Read (It Never Calls That Clean)
 def unread_count(report: AuditReport) -> int:
     return sum(1 for item in report.not_covered if item.reason.startswith(COULD_NOT_READ))
+
+
+# [L0] The Reason A Path Is Not Judged Because It Is Not A Supported Source File
+def unsupported_reason(extension: str) -> str:
+    return f"{UNSUPPORTED_REASON_HEAD} ({extension})"
+
+
+# [L0] The Extension Named In An Unsupported-File Reason ("(.md)" Gives ".md"), Else None
+def unsupported_extension(reason: str) -> str | None:
+    prefix = f"{UNSUPPORTED_REASON_HEAD} ("
+    if reason.startswith(prefix) and reason.endswith(")"):
+        return reason[len(prefix) : -1]
+    return None

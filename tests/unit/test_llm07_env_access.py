@@ -61,7 +61,7 @@ class JsEnvFlagWriteTests(unittest.TestCase):
                 "  if (process.env.TEST) process.env.VITEST = 'true';\n",
             ),
             exempt,
-            (2, "LLM-07/test-branching"),
+            expected=(2, "LLM-07/test-branching"),
         )
 
 
