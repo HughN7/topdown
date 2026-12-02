@@ -1,0 +1,6 @@
+id = "digest-ignores-payload-cwd"
+file = "topdown/shell/hook.py"
+original = "        return Path(raw_cwd)"
+replacement = "        return Path.cwd()"
+description = "The session-start digest checks the process cwd instead of the session's cwd"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_digest_setup.py"]

@@ -1,0 +1,6 @@
+id = "digest-prints-without-config"
+file = "topdown/shell/hook.py"
+original = "    if not always and find_config_path(_session_cwd(raw_input)) is None:"
+replacement = "    if False:"
+description = "The session-start digest prints in repos with no topdown.toml"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_digest_setup.py"]
