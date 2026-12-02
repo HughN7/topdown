@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 from tests.unit._oracle import ROOT_DIR
@@ -19,6 +21,7 @@ from topdown.shell.harness_hooks import (
     merge_claude_settings,
     validate_parsed_json_shape,
 )
+from topdown.shell.hook import run_session_start_hook
 
 DIGEST_TEXT = (ROOT_DIR / "core" / "digest.md").read_text(encoding="utf-8")
 BASE_TEXT = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
@@ -268,3 +271,32 @@ class TestDoctorRows(unittest.TestCase):
 
     def test_digest_row_is_ok_for_the_packaged_file(self) -> None:
         self.assertEqual(digest_row()[1], "ok")
+
+
+class TestSessionStartDigestInProcess(unittest.TestCase):
+    """The SessionStart digest rule, called in-process (CLI form: tests/test_hook_cmd.py)."""
+
+    def session_start(self, payload_cwd: Path) -> tuple[int, str]:
+        payload = json.dumps({"hook_event_name": "SessionStart", "cwd": str(payload_cwd)})
+        out = StringIO()
+        with redirect_stdout(out):
+            code = run_session_start_hook(payload)
+        return code, out.getvalue().rstrip("\n")
+
+    def test_a_payload_cwd_with_no_config_above_it_prints_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            self.assertEqual(self.session_start(Path(tmp_dir)), (0, ""))
+
+    def test_the_payload_cwd_decides_not_the_process_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            nested = Path(tmp_dir) / "repo" / "pkg"
+            nested.mkdir(parents=True)
+            config = Path(tmp_dir) / "repo" / "topdown.toml"
+            config.write_text("# Topdown config\n", encoding="utf-8")
+            start = os.getcwd()
+            os.chdir(tmp_dir)  # the process cwd has no config above it; the payload's cwd does
+            try:
+                result = self.session_start(nested)
+            finally:
+                os.chdir(start)
+        self.assertEqual(result, (0, DIGEST_TEXT.rstrip("\n")))
