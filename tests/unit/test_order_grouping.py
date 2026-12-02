@@ -100,7 +100,8 @@ TEXT_STDOUT = [
         "false in topdown.toml."
     ),
 ]
-# Pinned from the pre-change `check --json` stdout (commit 61bc935), byte for byte.
+# Pinned from `check --json` stdout of commit 878188d run on these two files plus the fixture's
+# topdown.toml (tags required; the toml counts as 1 unsupported file), byte for byte.
 JSON_SHA256 = "89c48de0398581341d6d16b0ad6b5535bfc7224d7d9714935328f76478c5cccd"
 SUMMARY = (
     "topdown [tree-sitter]: 2 checked, 0 excluded, 1 unsupported (.toml), 10 blocking, 4 advisory; "
