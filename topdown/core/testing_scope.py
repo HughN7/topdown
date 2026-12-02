@@ -25,7 +25,7 @@ def is_test_path(rel_posix: str, config: TopdownConfig) -> bool:
         return False
     if paths.test_globs:
         return _matches_any(paths.test_globs, rel_posix)
-    return _built_in_test_path(rel_posix)
+    return built_in_test_path(rel_posix)
 
 
 # [L0] Is This Function Entry A Test Item (Rust cfg(test)/attribute, Swift XCTest/@Test/@Suite)
@@ -41,7 +41,7 @@ def is_test_item(block: ParsedBlock, entry: FunctionEntry) -> bool:
 
 
 # [L1] Built-In Path Rules: TEST_PATH_PATTERN, Then The Path's Language Adapter Globs
-def _built_in_test_path(rel_posix: str) -> bool:
+def built_in_test_path(rel_posix: str) -> bool:
     if TEST_PATH_PATTERN.search(rel_posix) is not None:
         return True
     spec = spec_for_path(rel_posix)
