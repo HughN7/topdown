@@ -5,7 +5,6 @@
 ### New
 - New `topdown rules --digest`: prints an 11-line style digest (`core/digest.md`) meant to be always on in an agent's context.
 - New opt-in rule `CANON-02/layer-import` (warn): import direction between folders you write in `topdown.toml`. `[boundaries] layers = ["app", "features", "shared"]` lets a folder import only folders listed after it, and `[[boundaries.forbid]]` (`from`, `to`, optional `allow`) bans an explicit edge. It runs only when one is written, never infers layers, reuses the refactor-plan import resolvers (unresolved imports are skipped), and reports at the import line. Partial: Python, TS/TSX/JS, Svelte, Rust, Go, and Swift only when a folder is named after its module. `topdown audit` flags a removed layer or forbid edge as loosened config.
-- New `topdown rules --digest`: prints a 10-line style digest (`core/digest.md`) meant to be always on in an agent's context.
 - `topdown setup` (and `init`) install a Claude Code `SessionStart` hook that runs `topdown rules --digest`; `topdown uninstall` removes it, and `--no-digest` skips it. Other harnesses are unchanged.
 - `topdown doctor` checks for silent setup failures: each Topdown hook entry (edit, Stop, guard, SessionStart digest) present exactly once, installed skill files matching the packaged version, and the digest within its line budget. Problems are warnings that name the fix.
 - `topdown check --receipt --json` now works (it was a usage error). It prints one JSON document: `status` (`clean`, `warn`, `block`), `complete`, `partial_scopes`, `parse_errors`, `violations_summary`, `baseline` (known and new counts, only with `--baseline`), and a `functions` array covering top-level functions and class members. Each function row has its declared tier, a `declared_surface` (`pure_tagged`, `io_tagged`, `untagged`), the observed `io_signals`, and `needs_unmocked_run`. That flag is true for any function with an I/O signal (I/O call, await, error site, dynamic edge) or an `[L0]` tag; a tier tag never lowers it, because tags are depth claims and not proof of purity. Exit codes are unchanged. The schema ships as `topdown/assets/receipt.schema.json`.
@@ -14,6 +13,12 @@
 ### Fixes
 - `topdown audit` names the remote-tracking and trust refs it has no reflog for, as one "ref moves not checked" line per namespace (non-failing), instead of reading that gap as clean.
 - `topdown audit` no longer counts the refs a `git clone` creates (such as `refs/remotes/origin/HEAD`) as moves.
+
+## 0.9.1
+
+### Fixes
+- CI: the audit's fetch-history test no longer depends on how a particular git version logs a fetch.
+- `tree-sitter-go` minimum raised to 0.25.0: older grammars parse a Go function body without the statement list the rules expect, so two statements on one line were missed.
 
 ## 0.9.0
 
