@@ -24,6 +24,8 @@ NO_COMMITS_ERROR = "nothing to audit: repository has no commits"
 NOT_A_REPO_ERROR = "not inside a git repository"
 SHALLOW_HINT = "this is a shallow clone, so the commit may be cut off; run `git fetch --unshallow`"
 _REMOTE_REFS = "refs/remotes"
+UNKNOWN_COMMIT = "unknown commit '{since}'"
+UNREADABLE_DIR = "could not read {name}: {why}"
 _ZERO_DIGIT = "0"
 
 
@@ -76,7 +78,7 @@ def resolve_since(root: Path, since: str) -> ResolvedSince:
 
 # [L1] The "Unknown Commit" Message, With A Shallow-Clone Hint When The Commit May Be Cut Off
 def _unknown_commit_error(root: Path, since: str) -> str:
-    message = f"unknown commit '{since}'"
+    message = UNKNOWN_COMMIT.format(since=since)
     if is_shallow(root):
         return f"{message}: {SHALLOW_HINT}"
     return message
@@ -143,7 +145,7 @@ def _nested_files(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     for repo_dir in _nested_repo_dirs(base, failures):
         found.extend(_files_under(repo_dir, base, failures))
     reasons = tuple(
-        f"could not read {error.filename or 'a directory'}: {error.strerror or error}"
+        UNREADABLE_DIR.format(name=error.filename or "a directory", why=error.strerror or error)
         for error in failures
     )
     return tuple(sorted(found)), reasons

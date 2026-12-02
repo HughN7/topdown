@@ -20,6 +20,7 @@ from topdown.shell.hook_basis import is_excluded
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 TOPDOWN_STATE_DIR = ".topdown"
+FILE_UNREADABLE = COULD_NOT_READ + " the file: {error}"
 MTIME_LIMIT_REASON = (
     "git-ignored and untracked files are judged by modification time: changed after the commit "
     "counts as new, older counts as pre-existing (touch -d can forge a time)"
@@ -142,4 +143,4 @@ def _read_text(root: Path, rel: str) -> tuple[str | None, str | None]:
     try:
         return (root / rel).read_text(encoding="utf-8"), None
     except (OSError, UnicodeDecodeError) as error:
-        return None, f"{COULD_NOT_READ} the file: {type(error).__name__}"
+        return None, FILE_UNREADABLE.format(error=type(error).__name__)

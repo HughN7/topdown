@@ -10,7 +10,7 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.audit.models import AuditBlock, Move
-from topdown.core.audit.moves import loosened_to_pass_moves
+from topdown.core.audit.moves import CLEARED_DETAIL, loosened_to_pass_moves
 from topdown.core.audit.render import MOVE_LABELS
 from topdown.shell import audit_moves_run
 from topdown.shell.audit_cmd import run_audit
@@ -68,8 +68,10 @@ class LoosenedToPassRepoTests(LoosenedCase):
         self.assertEqual(code, 2)
         self.assertEqual([move["evidence"] for move in moves], [sha])
         self.assertEqual(moves[0]["subject"], "bad.py")
-        self.assertIn("CANON-03/arity loosened and CANON-03 finding at bad.py:", moves[0]["detail"])
-        self.assertIn("cleared in the same change", moves[0]["detail"])
+        self.assertEqual(
+            moves[0]["detail"],
+            CLEARED_DETAIL.format(why="CANON-03/arity loosened", rule="CANON-03", place="bad.py:2"),
+        )
         self.assertIn("config_loosened", [move["kind"] for move in report["moves"]])
         self.assertIn(MOVE_LABELS["loosened_to_pass"], self.audit_text(since))
 
@@ -155,8 +157,9 @@ class LoosenedToPassClassifierTests(unittest.TestCase):
                     "loosened_to_pass",
                     "bad.py",
                     "abc",
-                    "CANON-03/arity loosened and CANON-03 finding at bad.py:2 "
-                    "cleared in the same change",
+                    CLEARED_DETAIL.format(
+                        why="CANON-03/arity loosened", rule="CANON-03", place="bad.py:2"
+                    ),
                 )
             ],
         )

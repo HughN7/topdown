@@ -15,12 +15,13 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.audit.models import COULD_NOT_READ, AuditReport, NotCovered, audit_exit_code
+from topdown.core.audit.moves import UNLOGGED_GAP, UNLOGGED_HEAD, UNLOGGED_MORE
 from topdown.shell.audit_cmd import build_report
 from topdown.shell.audit_git import AuditReadError
 from topdown.shell.trust import run_trust
 from topdown.shell.trust_ref import TRUST_REFS
 
-UNLOGGED_START = "ref moves not checked for "
+UNLOGGED_START = UNLOGGED_HEAD.partition("{")[0]
 REMOTE_WHY = "git logs a remote branch only once a fetch moves it"
 TRUST_WHY = "git does not log refs/topdown/ by default; the trust file diff is the other check"
 
@@ -45,8 +46,11 @@ class UnloggedRemoteRefTests(GitRepoCase):
             [
                 NotCovered(
                     "refs/remotes",
-                    f"{UNLOGGED_START}2 remote refs with no reflog ({REMOTE_WHY}): "
-                    "origin/feature, origin/other",
+                    UNLOGGED_GAP.format(
+                        head=UNLOGGED_HEAD.format(count=2, noun="remote ref", plural="s"),
+                        why=REMOTE_WHY,
+                        listed="origin/feature, origin/other",
+                    ),
                 )
             ],
         )
@@ -59,7 +63,8 @@ class UnloggedRemoteRefTests(GitRepoCase):
         [entry] = unlogged_entries(report)
         self.assertTrue(
             entry.reason.endswith(
-                "origin/r1, origin/r2, origin/r3, origin/r4, origin/r5, and 2 more"
+                "origin/r1, origin/r2, origin/r3, origin/r4, origin/r5"
+                + UNLOGGED_MORE.format(extra=2)
             ),
             entry.reason,
         )
@@ -111,7 +116,11 @@ class UnloggedTrustRefTests(GitRepoCase):
             [
                 NotCovered(
                     TRUST_REFS,
-                    f"{UNLOGGED_START}1 trust ref with no reflog ({TRUST_WHY}): {digest}",
+                    UNLOGGED_GAP.format(
+                        head=UNLOGGED_HEAD.format(count=1, noun="trust ref", plural=""),
+                        why=TRUST_WHY,
+                        listed=digest,
+                    ),
                 )
             ],
         )

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.audit_cmd import run_audit
+from topdown.shell.audit_worktrees import WORKTREE_STATUS_MISSING
 
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
 CLEAN = (
@@ -105,7 +106,7 @@ class SiblingEdgeCaseTests(WorktreeAuditCase):
         code, out, _err = self.audit(since)
         self.assertEqual(code, 2, out)
         self.assertNotIn(MOVE_LABEL, out)
-        self.assertIn("could not read this worktree's status: its folder is missing", out)
+        self.assertIn(WORKTREE_STATUS_MISSING, out)
 
     def test_a_missing_sibling_with_unmerged_commits_is_flagged_and_not_covered(self) -> None:
         since = self.base()
