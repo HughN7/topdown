@@ -5,15 +5,13 @@ from __future__ import annotations
 import json
 import sys
 import tomllib
-from collections.abc import Collection, Sequence
 from dataclasses import asdict
 from pathlib import Path
 
 from topdown.core.bands import band_payload
-from topdown.core.boundary_coverage import CoverageRow, boundary_coverage
+from topdown.core.boundary_coverage import coverage_sections
 from topdown.core.config import (
     TopdownConfig,
-    is_rule_enabled,
     load_config_from_toml,
     mutate_rule_config,
 )
@@ -35,27 +33,6 @@ USAGE = (
     "Usage: topdown config show [--json] [<path>] | enable <rule> | disable <rule> | "
     "set <key> <value> | reset <rule>"
 )
-# Boundary category -> the CANON-02 rule category its [rules] level switches (forbid: layer-import)
-COVERAGE_RULE = {
-    "io-import": "io-import",
-    "shell-import": "shell-import",
-    "unmapped-dir": "unmapped-dir",
-    "layer-import": "layer-import",
-    "forbid": "layer-import",
-}
-ACTIVE_LABEL = {
-    "io-import": "pure_dirs",
-    "shell-import": "shell_dirs",
-    "unmapped-dir": "mapped",
-    "layer-import": "layers",
-}
-INACTIVE_NEEDS = {
-    "io-import": "needs pure_dirs",
-    "shell-import": "needs pure_dirs and shell_dirs",
-    "unmapped-dir": "needs exhaustive_dirs = true and a mapped directory",
-    "layer-import": "needs layers",
-    "forbid": "needs [[boundaries.forbid]]",
-}
 COVERAGE_HEADING = "[boundary coverage]"
 UNREADABLE_NOTICE = (
     "Topdown: the approved {rel} at the base cannot be read ({error}); the hooks and Stop skip it "
@@ -108,11 +85,8 @@ def show_config(config_path: Path | None, *, as_json: bool, target: str | None =
         Path(config.root_posix) / CONFIG_FILENAME
     )  # Why: no file given; judge the root's config
     basis = basis_for(root_file, config)
-    notes = [
-        *stricter_than_disk_notes(basis, Path(basis.current.root_posix)),
-        *unreadable_approved(root_file.parent, basis),
-    ]
-    coverage = coverage_text(boundary_coverage(config), off=off_categories(config))
+    notes = approved_notes(basis, unreadable_approved(root_file.parent, basis))
+    coverage = coverage_sections(basis.current, basis.baseline)
     lines = [
         *notes,
         format_config_text(payload),
@@ -142,14 +116,20 @@ def show_path_config(target: Path, config_path: Path | None, *, as_json: bool) -
         return 0
     judged = target if not target.is_dir() else target / CONFIG_FILENAME
     basis = basis_for(judged, config)  # the same basis the hooks build for this file
-    notes = [
-        *stricter_than_disk_notes(basis, Path(basis.current.root_posix)),
-        *unreadable_approved(judged.parent, basis),
-    ]
-    coverage = coverage_text(boundary_coverage(config), off=off_categories(config))
+    notes = approved_notes(basis, unreadable_approved(judged.parent, basis))
+    coverage = coverage_sections(basis.current, basis.baseline)
     lines = [format_path_header(payload), *notes, format_config_text(payload)]
     print("\n".join([*lines, COVERAGE_HEADING, *(f"  {line}" for line in coverage)]))
     return 0
+
+
+# [L3] The Notices A Show Prints: Stricter-Than-Disk Lines, Then The Unreadable-Base Line
+# ("cannot be read" already names the built-in defaults, so no second defaults line)
+def approved_notes(basis: HookBasis, unreadable: tuple[str, ...]) -> list[str]:
+    stricter = stricter_than_disk_notes(basis, Path(basis.current.root_posix))
+    if unreadable and basis.origin == "defaults":
+        return [*unreadable]
+    return [*stricter, *unreadable]
 
 
 # [L3] Notice When The Nearest topdown.toml At The Base Cannot Be Read (Empty Otherwise)
@@ -173,37 +153,9 @@ def unreadable_approved(folder: Path, basis: HookBasis) -> tuple[str, ...]:
             error = str(exc)
         if error is None:
             return ()
-        using = origin_phrase(basis.origin, config_ignored=False)
+        using = origin_phrase(basis.origin, config_ignored=False, source=basis.base.source)
         return (UNREADABLE_NOTICE.format(rel=rel, error=error, using=using),)
     return ()
-
-
-# [L3] Boundary Categories Whose CANON-02 [rules] level is off
-def off_categories(config: TopdownConfig) -> frozenset[str]:
-    return frozenset(
-        category
-        for category, rule in COVERAGE_RULE.items()
-        if not is_rule_enabled("CANON-02", rule, config)
-    )
-
-
-# [L3] One Line Per Boundary Category: Active (What It Reads), Inactive (What It Needs), Or Off
-def coverage_text(rows: Sequence[CoverageRow], off: Collection[str] = ()) -> list[str]:
-    lines: list[str] = []
-    for row in rows:
-        if row.category in off:
-            rule = COVERAGE_RULE[row.category]
-            lines.append(f"{row.category}: off by [rules] (CANON-02/{rule} = off)")
-        elif not row.active:
-            lines.append(f"{row.category}: inactive ({INACTIVE_NEEDS[row.category]})")
-        elif row.category == "forbid":  # Why: entries are flat (from, to, from, to, ...)
-            pairs = zip(row.entries[0::2], row.entries[1::2], strict=True)
-            reads = ", ".join(f"{source} -> {target}" for source, target in pairs)
-            lines.append(f"forbid: active ({reads})")
-        else:
-            label = ACTIVE_LABEL[row.category]
-            lines.append(f"{row.category}: active ({label}: {', '.join(row.entries)})")
-    return lines
 
 
 # [L3] What `config show <path>` Adds: Governing File, Its Workspace File, And Applied Globs
