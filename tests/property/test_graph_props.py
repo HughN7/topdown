@@ -70,22 +70,54 @@ def old_deepest_chain(start, graph):
     return best
 
 
+# [L0] The Pruned Path Walk In The Same Sorted Order As The Implementation (A Mirror, By Design)
 def old_all_pairs(keys, graph):
     dist = {}
     stack = []
     for src in keys:
         stack.extend(
-            (src, dst, 1, frozenset({src, dst})) for dst in graph.get(src, set()) if dst != src
+            (src, dst, 1, frozenset({src, dst}))
+            for dst in sorted(graph.get(src, set()))
+            if dst != src
         )
     while stack:
         src, current, length, visited = stack.pop()
         dist[(src, current)] = max(length, dist.get((src, current), 0))
         stack.extend(
             (src, nxt, length + 1, visited | {nxt})
-            for nxt in graph.get(current, set())
+            for nxt in sorted(graph.get(current, set()))
             if nxt not in visited and length + 1 > dist.get((src, nxt), 0)
         )
     return dist
+
+
+# [L0] Exact Longest Simple Path Length From `start` To Each Node It Reaches, By Plain Recursion
+def exact_lengths(start, graph) -> dict:
+    best: dict = {}
+
+    def walk(node, length: int, seen: frozenset) -> None:
+        for nxt in graph.get(node, set()):
+            if nxt not in seen:
+                best[nxt] = max(best.get(nxt, 0), length + 1)
+                walk(nxt, length + 1, seen | {nxt})
+
+    walk(start, 0, frozenset({start}))
+    return best
+
+
+# [L0] Random Acyclic Call Graphs On Up To MAX_NODES Functions (Edges Only Point Forward)
+@st.composite
+def acyclic_call_graphs(
+    draw: st.DrawFn,
+) -> tuple[list[tuple[str, int]], dict[tuple[str, int], set]]:
+    count = draw(st.integers(min_value=1, max_value=MAX_NODES))
+    keys = [(f"fn{index}", index * 10 + 1) for index in range(count)]
+    pairs = [(keys[low], keys[high]) for low in range(count) for high in range(low + 1, count)]
+    edges = draw(st.lists(st.sampled_from(pairs), max_size=len(pairs))) if pairs else []
+    graph: dict[tuple[str, int], set] = {key: set() for key in keys}
+    for source, target in edges:
+        graph[source].add(target)
+    return keys, graph
 
 
 class FastVersionsEqualTheEnumerations(unittest.TestCase):
@@ -118,6 +150,30 @@ class DeepestChainProperties(unittest.TestCase):
         for start in keys:
             depth, _ends_with_call = compute_chain_depth(start, graph)
             self.assertEqual(depth, len(deepest_chain(start, graph)) - 1)
+
+
+class AllPairsIndependentOfTheEnumeration(unittest.TestCase):
+    @given(call_graphs())
+    def test_each_length_is_a_real_path_never_above_the_longest(self, drawn) -> None:
+        keys, graph = drawn
+        found = compute_all_pairs_longest_paths(keys, graph)
+        self.assertFalse(found.unknown)  # 8 nodes never exhaust the step budget
+        for start in keys:
+            exact = exact_lengths(start, graph)
+            self.assertEqual({dst for src, dst in found if src == start}, set(exact))
+            for dst, longest in exact.items():
+                self.assertGreaterEqual(found[(start, dst)], 1)
+                self.assertLessEqual(found[(start, dst)], longest)
+
+    @given(acyclic_call_graphs())
+    def test_acyclic_graphs_get_the_exact_longest_path_to_every_callee(self, drawn) -> None:
+        keys, graph = drawn
+        exact = {
+            (start, dst): longest
+            for start in keys
+            for dst, longest in exact_lengths(start, graph).items()
+        }
+        self.assertEqual(dict(compute_all_pairs_longest_paths(keys, graph)), exact)
 
 
 if __name__ == "__main__":
