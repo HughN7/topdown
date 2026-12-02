@@ -110,7 +110,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "warn",
         "partial",
         "Import against a `layers` order or `[[boundaries.forbid]]` edge written in topdown.toml; "
-        "does nothing unless one is declared; check and stop only, never the per-edit hook.",
+        "runs only in `topdown check .`/`--changed`; not hooks, Stop, single-file check, audit.",
         scope="resolved local imports only; Swift needs folder named after module; no C or Zig",
         languages=TYPED_LANGUAGES,
     ),
