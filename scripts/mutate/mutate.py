@@ -32,13 +32,13 @@ from mutate_core import (
     dotted_module,
     is_path_spec,
     parse_failures,
-    parse_mutants,
+    parse_mutant_files,
     render_table,
     results_json,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MUTANTS_FILE = Path(__file__).with_name("mutants.toml")
+MUTANTS_DIR = Path(__file__).with_name("mutants")
 COPIED = (
     "topdown",
     "tests",
@@ -81,9 +81,7 @@ class RunOutcome(NamedTuple):
 # [L0] Parse Arguments, Run The Selected Mutants And Print The Report
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    mutants = _selected(
-        parse_mutants(tomllib.loads(MUTANTS_FILE.read_text(encoding="utf-8"))), args
-    )
+    mutants = _selected(load_mutants(), args)
     stale = _stale_ids(mutants)
     live = [mutant for mutant in mutants if mutant.ident not in stale]
     if args.check:
@@ -93,6 +91,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     results = _results(mutants, stale, outcomes)
     _report(results, as_json=args.json)
     return _exit_code(results, args.require_killers)
+
+
+# [L2] Every Mutant Table File In The Directory, Parsed And Checked (Sorted By Id)
+def load_mutants(directory: Path = MUTANTS_DIR) -> list[Mutant]:
+    files = [(path.stem, _read_toml(path)) for path in sorted(directory.glob("*.toml"))]
+    return parse_mutant_files(files)
+
+
+# [L3] One Table File Read As TOML; A Syntax Error Is Re-raised With The File Name
+def _read_toml(path: Path) -> dict[str, object]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"{path.name}: {error}") from error
 
 
 # [L3] The Command-Line Parser

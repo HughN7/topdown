@@ -1,0 +1,6 @@
+id = "discovery-walk-dedupe-off"
+file = "topdown/shell/discovery.py"
+original = "if real_path in tally.seen or real_path in tally.named:"
+replacement = "if False:"
+description = "A walked file already named or seen is scanned again"
+tests = ["tests/unit/test_discovery_*.py", "tests/test_verify_discovery.py"]

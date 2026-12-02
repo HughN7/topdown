@@ -23,10 +23,21 @@ killers (a stale or errored mutant always counts as fewer). `--timeout` is secon
 
 ## Adding a mutant
 
-Add a `[[mutant]]` to `mutants.toml`: `id`, `file` (under `topdown/`), `original` (exact, once),
-`replacement`, `description`, and `tests`, a short list of module names, path globs under the repo
-root (`tests/unit/test_hook_*.py`) or `["all"]`. Keep the list short so runs stay fast. Run
-`--check` first.
+Each mutant is one file, `mutants/<id>.toml`, so two branches that each add a mutant never touch
+the same file and git merges them cleanly. The file name must equal the `id` (a file named
+`order-direction-from-disk.toml` must set `id = "order-direction-from-disk"`). Two files may not
+share an id. A bad file stops the run with a message that names it. Files load sorted by id.
+
+```toml
+id = "order-direction-from-disk"
+file = "topdown/shell/hook_basis.py"                 # under topdown/
+original = '''replace(basis.current, order=basis.baseline.order)'''    # exact, occurs once
+replacement = '''replace(basis.current, order=basis.current.order)'''
+description = "The edit hook reads the order direction from the on-disk config, not the approved base"
+tests = ["tests/unit/test_order_*.py", "tests/unit/test_hook_basis.py"]  # modules, path globs, or ["all"]
+```
+
+Keep the `tests` list short so runs stay fast. Run `--check` first.
 
 Each run also executes the unmutated copy with the same test list; failures there are never
 counted as kills. `baseline.json` is the committed result on the Wave 9 branch.

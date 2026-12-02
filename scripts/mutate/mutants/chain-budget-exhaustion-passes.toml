@@ -1,0 +1,6 @@
+id = "chain-budget-exhaustion-passes"
+file = "topdown/core/rules/canon01_chains.py"
+original = "return ChainDepth(len(best) - 1, flag, True, None, best)"
+replacement = "return ChainDepth(len(best) - 1, flag, False, None, best)"
+description = "A call-chain walk that runs out of budget reports a finished depth instead of unknown"
+tests = ["tests/unit/test_chain_budget.py"]

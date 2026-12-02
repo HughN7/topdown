@@ -1,0 +1,6 @@
+id = "trust-base-ignored"
+file = "topdown/shell/hook_basis.py"
+original = "base = resolve_base_ref(probe, record.commit if record else None)"
+replacement = "base = resolve_base_ref(probe, None)"
+description = "The fallback base ignores the trust record's commit"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

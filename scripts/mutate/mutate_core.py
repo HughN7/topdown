@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from operator import attrgetter
 from typing import NamedTuple
 
 ALL_TESTS = "all"
@@ -33,31 +34,30 @@ class MutantResult(NamedTuple):
     description: str = ""
 
 
-# [L1] The Mutant Records Of A Parsed Table File (`[[mutant]]` Entries); A Bad Entry Raises
-def parse_mutants(raw: Mapping[str, object]) -> list[Mutant]:
-    entries = raw.get("mutant")
-    if not isinstance(entries, list) or not entries:
-        raise ValueError("the mutant table has no [[mutant]] entries")
-    mutants = [_mutant_of(entry) for entry in entries]
+# [L1] The Mutant Records Of Parsed Table Files, One Per File (File Stem, Parsed TOML); Sorted By Id
+def parse_mutant_files(files: Sequence[tuple[str, Mapping[str, object]]]) -> list[Mutant]:
+    if not files:
+        raise ValueError("no mutant files found")
+    mutants = [_mutant_of(stem, entry) for stem, entry in files]
     counts = Counter(mutant.ident for mutant in mutants)
     repeated = [name for name in counts if counts[name] > 1]
     if repeated:
         raise ValueError(f"duplicate mutant ids: {', '.join(sorted(repeated))}")
-    return mutants
+    return sorted(mutants, key=attrgetter("ident"))
 
 
-# [L2] One Mutant From One Table Entry; Missing Keys, Empty Snippets Or A Bad Test List Raise
-def _mutant_of(entry: object) -> Mutant:
-    if not isinstance(entry, dict):
-        raise ValueError(f"a [[mutant]] entry is not a table: {entry!r}")
+# [L2] One Mutant From One Table File; The File Stem Must Equal The Id; Bad Fields Raise
+def _mutant_of(stem: str, entry: Mapping[str, object]) -> Mutant:
     missing = [key for key in REQUIRED_KEYS if key not in entry]
     if missing:
-        raise ValueError(f"mutant {entry.get('id', '?')}: missing {', '.join(missing)}")
+        raise ValueError(f"mutant {stem}: missing {', '.join(missing)}")
+    if entry["id"] != stem:
+        raise ValueError(f"mutant file {stem}.toml must set id = {stem!r}, not {entry['id']!r}")
     tests = entry["tests"]
     if not isinstance(tests, list) or not tests or not all(isinstance(name, str) for name in tests):
-        raise ValueError(f"mutant {entry['id']}: tests must be a non-empty list of strings")
+        raise ValueError(f"mutant {stem}: tests must be a non-empty list of strings")
     if not entry["original"] or entry["original"] == entry["replacement"]:
-        raise ValueError(f"mutant {entry['id']}: original must be non-empty and differ")
+        raise ValueError(f"mutant {stem}: original must be non-empty and differ")
     return Mutant(
         entry["id"],
         entry["file"],

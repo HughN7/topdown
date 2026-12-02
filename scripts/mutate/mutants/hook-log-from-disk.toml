@@ -1,0 +1,6 @@
+id = "hook-log-from-disk"
+file = "topdown/core/config_tighten.py"
+original = "    return HookConfig(cast(BlockOn, block_on), budget, logging)"
+replacement = "    return HookConfig(cast(BlockOn, block_on), budget, current.log)"
+description = "The hook log switch is read from disk, so an unapproved log = false turns logging off"
+tests = ["tests/unit/test_config_tighten.py", "tests/unit/test_hook_log_approved.py"]

@@ -1,0 +1,6 @@
+id = "conformance-impl-left-out-of-graph"
+file = "topdown/core/rules/canon01_member_graph.py"
+original = "order_domains(block, with_conformances=True)"
+replacement = "order_domains(block)"
+description = "Members of a Rust trait impl or Swift conformance extension are not in the member graph"
+tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_member_tier_graph.py"]

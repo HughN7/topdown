@@ -1,0 +1,6 @@
+id = "trust-unreachable-falls-to-head"
+file = "topdown/shell/hook_basis.py"
+original = "return base if base.source == \"trust\" else BaseRef(None, \"trust\", \"\", base.notice)"
+replacement = "return base"
+description = "An unreachable trust commit falls back to HEAD (the agent's own commit)"
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

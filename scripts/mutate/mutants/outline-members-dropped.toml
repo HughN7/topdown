@@ -1,0 +1,6 @@
+id = "outline-members-dropped"
+file = "topdown/core/report/outline.py"
+original = "if not adapter_for(block.spec.name).outline_members:"
+replacement = "if True:"
+description = "The outline lists no class members"
+tests = ["tests/test_xray.py", "tests/unit/test_graph_and_reports.py"]

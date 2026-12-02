@@ -1,0 +1,6 @@
+id = "dup-cache-key-ignores-file-contents"
+file = "topdown/shell/duplicate_cache.py"
+original = "    names = sorted(f\"{relative_posix(path, root)}\\0{key}\" for path, key in keys.items())"
+replacement = "    names: list[str] = []"
+description = "The duplicate cache key leaves out every file's content key, so an edited partner still hits"
+tests = ["tests/unit/test_duplicate_cache.py"]

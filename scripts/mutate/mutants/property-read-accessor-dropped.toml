@@ -1,0 +1,6 @@
+id = "property-read-accessor-dropped"
+file = "topdown/core/rules/member_exemptions.py"
+original = "if is_computed_property(block, entry) or (entry.name, entry.start_line) in accessors"
+replacement = "if is_computed_property(block, entry)"
+description = "Calling a tiny accessor creates an order edge again"
+tests = ["tests/unit/test_member_*.py", "tests/unit/test_imposition_table_*.py", "tests/unit/test_order_property_reads.py"]

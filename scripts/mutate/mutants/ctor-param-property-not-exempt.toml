@@ -1,0 +1,6 @@
+id = "ctor-param-property-not-exempt"
+file = "topdown/core/rules/llm06_params.py"
+original = "has_modifier = any(kid.type in FIELD_MODIFIERS for kid in param.children)"
+replacement = "has_modifier = False"
+description = "A TypeScript constructor parameter property is flagged as a dead param"
+tests = ["tests/unit/test_dead_param.py", "tests/unit/test_rules_parity.py"]

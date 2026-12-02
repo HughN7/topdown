@@ -1,0 +1,6 @@
+id = "imposed-member-own-tag-required"
+file = "topdown/core/rules/canon01_tiers.py"
+original = "skip_keys=block.multi_tag_keys | waived)"
+replacement = "skip_keys=block.multi_tag_keys)"
+description = "An imposed member's own missing tier tag is reported again"
+tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_imposition_table_*.py"]

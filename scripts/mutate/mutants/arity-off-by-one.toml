@@ -1,0 +1,6 @@
+id = "arity-off-by-one"
+file = "topdown/core/rules/canon03_arity.py"
+original = "if count.positional > limit:"
+replacement = "if count.positional >= limit:"
+description = "The parameter-count limit is hit one parameter early"
+tests = ["tests/unit/test_arity_*.py", "tests/unit/test_rules_parity.py"]

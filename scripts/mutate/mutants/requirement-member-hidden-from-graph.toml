@@ -1,0 +1,6 @@
+id = "requirement-member-hidden-from-graph"
+file = "topdown/core/rules/canon01_member_graph.py"
+original = "    required = requirement_member_keys(block, domain.members, raw) - hidden"
+replacement = "    required = frozenset()\n    hidden |= requirement_member_keys(block, domain.members, raw)"
+description = "Imposed members leave the member graph again, so the chain below them is not measured"
+tests = ["tests/unit/test_imposed_member_chain.py", "tests/unit/test_member_tier_graph.py"]

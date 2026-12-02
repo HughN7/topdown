@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sys
-import tomllib
+import tempfile
 import unittest
 from pathlib import Path
 
 MUTATE_DIR = Path(__file__).resolve().parents[2] / "scripts" / "mutate"
 sys.path.insert(0, str(MUTATE_DIR))
 
+import mutate as runner  # noqa: E402
 import mutate_core as core  # noqa: E402
 
 UNITTEST_OUTPUT = """\
@@ -36,6 +37,17 @@ def _entry(**changes: object) -> dict[str, object]:
         "tests": ["tests/unit/test_a.py"],
     }
     return {**entry, **changes}
+
+
+def _toml(ident: str) -> str:
+    return (
+        f'id = "{ident}"\n'
+        'file = "topdown/a.py"\n'
+        "original = 'x > 1'\n"
+        "replacement = 'x >= 1'\n"
+        'description = "off by one"\n'
+        'tests = ["tests/unit/test_a.py"]\n'
+    )
 
 
 class ApplySnippetTests(unittest.TestCase):
@@ -84,27 +96,63 @@ class ClassifyRunTests(unittest.TestCase):
 
 class MutantTableTests(unittest.TestCase):
     def test_entry_is_parsed(self) -> None:
-        mutants = core.parse_mutants({"mutant": [_entry()]})
+        mutants = core.parse_mutant_files([("one", _entry())])
         self.assertEqual(mutants[0].ident, "one")
         self.assertEqual(mutants[0].tests, ("tests/unit/test_a.py",))
 
+    def test_file_name_must_equal_id(self) -> None:
+        with self.assertRaisesRegex(ValueError, "must set id"):
+            core.parse_mutant_files([("other", _entry())])
+
     def test_duplicate_ids_are_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            core.parse_mutants({"mutant": [_entry(), _entry()]})
+            core.parse_mutant_files([("one", _entry()), ("one", _entry())])
+
+    def test_results_are_sorted_by_id(self) -> None:
+        files = [("b", _entry(id="b")), ("a", _entry(id="a"))]
+        self.assertEqual([item.ident for item in core.parse_mutant_files(files)], ["a", "b"])
+
+    def test_no_files_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no mutant files"):
+            core.parse_mutant_files([])
 
     def test_unchanged_replacement_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "differ"):
-            core.parse_mutants({"mutant": [_entry(replacement="x > 1")]})
+            core.parse_mutant_files([("one", _entry(replacement="x > 1"))])
 
     def test_missing_key_is_rejected(self) -> None:
         broken = _entry()
         del broken["tests"]
         with self.assertRaisesRegex(ValueError, "missing tests"):
-            core.parse_mutants({"mutant": [broken]})
+            core.parse_mutant_files([("one", broken)])
 
-    def test_shipped_table_parses_and_has_30_to_60_mutants(self) -> None:
-        raw = tomllib.loads((MUTATE_DIR / "mutants.toml").read_text(encoding="utf-8"))
-        self.assertTrue(30 <= len(core.parse_mutants(raw)) <= 60)
+
+class MutantDirectoryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.directory = Path(holder.name)
+
+    def _write(self, name: str, text: str) -> None:
+        (self.directory / name).write_text(text, encoding="utf-8")
+
+    def test_files_load_sorted_by_id(self) -> None:
+        self._write("b.toml", _toml("b"))
+        self._write("a.toml", _toml("a"))
+        self.assertEqual([item.ident for item in runner.load_mutants(self.directory)], ["a", "b"])
+
+    def test_file_named_for_another_id_is_rejected(self) -> None:
+        self._write("a.toml", _toml("b"))
+        with self.assertRaisesRegex(ValueError, "must set id"):
+            runner.load_mutants(self.directory)
+
+    def test_syntax_error_names_the_file(self) -> None:
+        self._write("a.toml", "id = \n")
+        with self.assertRaisesRegex(ValueError, "a.toml"):
+            runner.load_mutants(self.directory)
+
+    def test_shipped_directory_keeps_the_wave_9_mutants(self) -> None:
+        self.assertGreaterEqual(len(runner.load_mutants()), 55)
 
 
 class ReportTests(unittest.TestCase):

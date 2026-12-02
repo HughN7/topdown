@@ -1,0 +1,6 @@
+id = "chain-tie-picks-last-callee"
+file = "topdown/core/rules/canon01_chains.py"
+original = "if best is None or below.depth > best.depth:"
+replacement = "if best is None or below.depth >= best.depth:"
+description = "Equal-depth callees no longer keep the smallest one as the reported chain"
+tests = ["tests/unit/test_chain_budget.py", "tests/property/test_graph_props.py"]

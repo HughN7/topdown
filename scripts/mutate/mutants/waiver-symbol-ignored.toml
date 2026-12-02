@@ -1,0 +1,6 @@
+id = "waiver-symbol-ignored"
+file = "topdown/core/report/waiver_gate.py"
+original = "symbols[line] = _symbol_at(line, spans)"
+replacement = "symbols[line] = \"\""
+description = "A waiver's identity no longer includes the symbol it sits on"
+tests = ["tests/unit/test_waiver*.py", "tests/unit/test_new_file_waivers.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py"]

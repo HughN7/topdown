@@ -1,0 +1,6 @@
+id = "tier-unknown-bounds-judged-anyway"
+file = "topdown/core/rules/canon01_tiers.py"
+original = "    if bounds.unknown:\n        return _unknown_bounds_violation("
+replacement = "    if False:\n        return _unknown_bounds_violation("
+description = "Tier tags are judged against bounds that were never fully measured"
+tests = ["tests/unit/test_chain_budget.py"]
