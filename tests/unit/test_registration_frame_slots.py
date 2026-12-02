@@ -81,6 +81,11 @@ class NeighbourSymbolTests(unittest.TestCase):
         source = f"const f = () => {{}}; it('x', () => {BODY});\n"
         self.assertEqual({v.symbol for v in _size(source)}, {"[test] x"})
 
+    def test_shared_line_keeps_the_old_name_for_version_2_baselines(self) -> None:
+        source = f"test.for(xs.map((i) => i))('t', async () => {BODY});\n"
+        found = _size(source)
+        self.assertEqual({(v.symbol, v.legacy_symbol) for v in found}, {("[test] t", "<module>#1")})
+
 
 if __name__ == "__main__":
     unittest.main()

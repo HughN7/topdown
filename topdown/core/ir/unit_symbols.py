@@ -134,8 +134,9 @@ def _with_symbol(
     if (entry.rule, entry.category) in MODULE_LEVEL_CATEGORIES:
         return replace(entry, symbol=MODULE_SYMBOL)
     span = table.get(entry.line)
-    if (entry.rule, entry.category) in MODULE_SIZE_CATEGORIES:
-        span = starting.get(entry.line, span)
+    shared = _shared_line(entry, span, starting)
+    if shared is not None:
+        return shared
     if _is_module_size(entry):  # a test file's <module> size finding: never a callback's identity
         old = "" if span is None else span.legacy_symbol or span.symbol
         return replace(
@@ -156,6 +157,19 @@ def _starting_here(spans: Sequence[UnitSpan]) -> dict[int, UnitSpan]:
         if len(group) > 1 and any(span.symbol.startswith(TEST_ROOT) for span in group):
             largest[line] = max(group, key=lambda span: span.end_line - span.start_line)
     return largest
+
+
+# [L3] A Size Finding On A Line Shared With A Test Registration: Named For The Largest Unit There
+def _shared_line(
+    entry: Violation, old: UnitSpan | None, starting: dict[int, UnitSpan]
+) -> Violation | None:
+    sized = (entry.rule, entry.category) in MODULE_SIZE_CATEGORIES
+    if entry.symbol or not sized or entry.line not in starting:
+        return None
+    owner = starting[entry.line]
+    before = "" if old is None else old.legacy_symbol or old.symbol  # version 2 keeps the old pick
+    legacy = before if before != owner.symbol else owner.legacy_symbol
+    return replace(entry, symbol=owner.symbol, legacy_symbol=legacy)
 
 
 # [L3] A test file's `<module>` size finding, which the size rule names before symbols attach
