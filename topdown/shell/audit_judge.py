@@ -17,6 +17,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.unit_symbols import symbol_for_line, unit_spans
 from topdown.core.models import ParsedBlock, ParsedFile, Violation
 from topdown.core.report.waiver_gate import waiver_key
+from topdown.core.testing_scope import is_test_path
 from topdown.shell.discovery import ScanTargets
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_basis import is_excluded
@@ -68,18 +69,22 @@ def _findings_by_path(
 
 
 # [L0] Every Waiver Directive In The Parsed Files With The Symbol It Sits In
-def waiver_sightings(parsed: Mapping[str, ParsedFile]) -> list[WaiverSighting]:
+def waiver_sightings(
+    parsed: Mapping[str, ParsedFile], config: TopdownConfig | None = None
+) -> list[WaiverSighting]:
     sightings: list[WaiverSighting] = []
     for rel, item in parsed.items():
         lines = item.raw_source.split("\n")
         for block in item.blocks:
-            sightings += _block_sightings(rel, block, lines)
+            sightings += _block_sightings(rel, block, lines, config)
     return sightings
 
 
 # [L2] The Waiver Sightings Of One Block (Directive Line, Key And Enclosing Symbol)
-def _block_sightings(rel: str, block: ParsedBlock, lines: Sequence[str]) -> list[WaiverSighting]:
-    spans = unit_spans(block)
+def _block_sightings(
+    rel: str, block: ParsedBlock, lines: Sequence[str], config: TopdownConfig | None
+) -> list[WaiverSighting]:
+    spans = unit_spans(block, None if config is None else is_test_path(block.file_path, config))
     found: list[WaiverSighting] = []
     for line in sorted(block.directives):
         key = waiver_key(lines[line - 1]) if line <= len(lines) else None

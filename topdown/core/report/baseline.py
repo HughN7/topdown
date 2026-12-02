@@ -26,6 +26,10 @@ GROWTH_MESSAGE = (
     "Baseline may only shrink: {count} new entries "
     "(first: {path} {rule}/{category} in {unit}). Fix them or pass --accept-new."
 )
+STALE_NOTE = (
+    "note: {count} version-2 <module> baseline entries (first: {path}) match nothing now; "
+    "their test file is measured per test. They are dropped when the baseline is rewritten."
+)
 STALE_MESSAGE = (
     " {count} version-2 <module> entries (first: {path}) match nothing now: their test file is "
     "measured per test, so those entries are dropped when the baseline is rewritten."
@@ -97,13 +101,17 @@ def grown_keys_for(old: BaselineCounts, violations: Sequence[Violation]) -> tupl
 
 # [L0] Version-2 `<module>` Entries Nothing Absorbs Any More: Their Unit Was Split Into Test Units
 def stale_entries(counts: BaselineCounts, violations: Sequence[Violation]) -> list[BaselineKey]:
-    budget = filter_with_baseline(violations, counts).leftover
+    return stale_from_leftover(counts, filter_with_baseline(violations, counts).leftover)
+
+
+# [L1] The Same Entries Read Off A Filter Result's Leftover Budget (An Entry Part Used Still Counts)
+def stale_from_leftover(counts: BaselineCounts, budget: BaselineCounts) -> list[BaselineKey]:
     return sorted(
         key
         for key, count in counts.items()
         if key[3].startswith(LEGACY_V2_MARK)
         and _symbol_of_ident(key[3]).startswith(MODULE_SYMBOL_PREFIX)
-        and budget[key] == count
+        and budget[key] > 0
     )
 
 

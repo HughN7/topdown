@@ -7,7 +7,7 @@ import unittest
 from topdown.core.ir.registration_units import title_symbol
 from topdown.core.ir.unit_symbols import unit_spans
 from topdown.core.models import Violation
-from topdown.core.rules.canon01_size import registration_own_lines
+from topdown.core.rules.registration_lines import registration_lines
 
 from ._oracle import check_source, parse
 
@@ -52,7 +52,7 @@ class RegistrationSizeTests(unittest.TestCase):
         found = [v for v in _size(source) if v.category == "fn-lines"]
         self.assertEqual(len(found), 1)
         self.assertGreaterEqual(found[0].measure or 0, 200)
-        self.assertIn("'a'", found[0].message)
+        self.assertIn("'[test] a'", found[0].message)
 
     def test_loop_registrations_are_recognised_small_ones_do_not_sum(self) -> None:
         source = "for (const c of cases) {\n" + _its(40, 4, "  ") + "}\n"
@@ -63,13 +63,13 @@ class RegistrationSizeTests(unittest.TestCase):
             "for (const c of cases) {\n  it('big', () => {\n" + "    work();\n" * 160 + "  });\n}\n"
         )
         found = [v for v in _size(source) if v.category == "fn-lines"]
-        self.assertEqual([v.symbol for v in found], ["big"])
+        self.assertEqual([v.symbol for v in found], ["[test] big"])
         self.assertEqual(found[0].line, 2)
 
     def test_unrecognised_call_stays_counted(self) -> None:
         source = "register('a', () => {\n" + "  work();\n" * 160 + "});\n"
         found = [v for v in _size(source) if v.category == "fn-lines"]
-        self.assertEqual([v.symbol for v in found], ["<module>#1"])
+        self.assertEqual([(v.symbol, v.legacy_symbol) for v in found], [("<module>", "<module>#1")])
 
     def test_non_test_file_unchanged(self) -> None:
         source = "describe('a', () => {\n" + _its(8, 30) + "});\n"
@@ -102,11 +102,12 @@ class RegistrationSizeTests(unittest.TestCase):
         )
         owned = {
             unit.symbol: set(lines)
-            for unit, lines in registration_own_lines(parse(source, TEST_PATH).blocks[0])
+            for unit, lines in registration_lines(parse(source, TEST_PATH).blocks[0])[0]
         }
         self.assertEqual(
-            owned, {"beforeEach": {3, 4}, "d": {6, 7, 11, 12}, "d / t": {8, 9, 10}}
-        )  # lines 2, 5 and 13 stay with the module: every counted line has exactly one owner
+            owned,
+            {"[test] beforeEach": {3, 4}, "[test] d": {6, 11, 12}, "[test] d / t": {8, 9, 10}},
+        )  # lines 1 and 13 stay with the module; scaffolding of nested calls counts for no parent
 
 
 class TitleSymbolTests(unittest.TestCase):
@@ -115,29 +116,32 @@ class TitleSymbolTests(unittest.TestCase):
             "describe('a', () => {\n  describe('b', () => {\n"
             "    it('x', () => { y(); });\n  });\n});\n"
         )
-        self.assertEqual(_symbols(source), ["a", "a / b", "a / b / x"])
+        self.assertEqual(_symbols(source), ["[test] a", "[test] a / b", "[test] a / b / x"])
 
     def test_forged_titles_cannot_collide(self) -> None:
         self.assertNotEqual(title_symbol(("a / b",), "c", 1), title_symbol(("a",), "b / c", 1))
-        self.assertEqual(title_symbol((), "x/y~z#1", 1), r"x\/y\~z\#1")
+        self.assertEqual(title_symbol((), "x/y~z#1", 1), r"[test] x\/y\~z\#1")
 
     def test_whitespace_is_normalised(self) -> None:
-        self.assertEqual(title_symbol((), "  a \n  b ", 1), "a b")
+        self.assertEqual(title_symbol((), "  a \n  b ", 1), "[test] a b")
 
     def test_duplicate_titles_get_sibling_ordinal(self) -> None:
         source = (
             "describe('d', () => {\n  it('t', () => { a(); });\n  it('t', () => { b(); });\n});\n"
             "describe('e', () => {\n  it('t', () => { a(); });\n});\n"
         )
-        self.assertEqual(_symbols(source), ["d", "d / t", "d / t~2", "e", "e / t"])
+        self.assertEqual(
+            _symbols(source),
+            ["[test] d", "[test] d / t", "[test] d / t~2", "[test] e", "[test] e / t"],
+        )
 
     def test_template_title_falls_back_and_says_unstable(self) -> None:
         source = (
             "describe('d', () => {\n  it(`t ${i}`, () => {\n" + "    w();\n" * 160 + "  });\n});\n"
         )
-        self.assertEqual(_symbols(source), ["d", "d#1"])
+        self.assertEqual(_symbols(source), ["[test] d", "[test] d#1"])
         found = [v for v in _size(source) if v.category == "fn-lines"]
-        self.assertEqual([v.symbol for v in found], ["d#1"])
+        self.assertEqual([v.symbol for v in found], ["[test] d#1"])
         self.assertIn("unstable id: #1 can shift", found[0].message)
 
     def test_inserting_a_test_above_changes_no_symbol(self) -> None:
@@ -148,15 +152,15 @@ class TitleSymbolTests(unittest.TestCase):
             "describe('d', () => {\n", "describe('d', () => {\n  it('new', () => { n(); });\n"
         )
         before, after = _symbols(base), _symbols(more)
-        self.assertEqual(before, ["d", "d / a", "d / b"])
-        self.assertEqual(sorted(after), sorted([*before, "d / new"]))
+        self.assertEqual(before, ["[test] d", "[test] d / a", "[test] d / b"])
+        self.assertEqual(sorted(after), sorted([*before, "[test] d / new"]))
 
     def test_hooks_are_named_by_hook(self) -> None:
         source = (
             "beforeEach(() => { a(); });\ndescribe('d', () => {\n"
             "  afterAll(async () => { b(); });\n});\n"
         )
-        self.assertEqual(_symbols(source), ["beforeEach", "d", "d / afterAll"])
+        self.assertEqual(_symbols(source), ["[test] beforeEach", "[test] d", "[test] d / afterAll"])
 
     def test_each_skip_only_forms_are_registrations(self) -> None:
         source = (
@@ -164,7 +168,10 @@ class TitleSymbolTests(unittest.TestCase):
             "  test.concurrent.only('c', async () => { b(); });\n"
             "  it.each`a`('t %s', () => { c(); });\n});\n"
         )
-        self.assertEqual(_symbols(source), ["r %i", "r %i / s", "r %i / c", "r %i / t %s"])
+        self.assertEqual(
+            _symbols(source),
+            ["[test] r %i", "[test] r %i / s", "[test] r %i / c", "[test] r %i / t %s"],
+        )
 
     def test_nested_closure_keeps_old_numbering_under_legacy(self) -> None:
         source = (
@@ -175,17 +182,19 @@ class TitleSymbolTests(unittest.TestCase):
         self.assertEqual(
             [(s.symbol, s.legacy_symbol) for s in spans],
             [
-                ("a", "<module>#1"),
-                ("a / x", "<module>#1#1"),
-                ("a / x.f", "<module>#1#1.f"),
-                ("a / x#1", "<module>#1#1#1"),
+                ("[test] a", "<module>#1"),
+                ("[test] a / x", "<module>#1#1"),
+                ("[test] a / x.f", "<module>#1#1.f"),
+                ("[test] a / x#1", "<module>#1#1#1"),
             ],
         )
 
     def test_finding_symbol_and_legacy_are_attached(self) -> None:
         source = "describe('a', () => {\n  it('x', () => {\n" + "    w();\n" * 160 + "  });\n});\n"
         found = [v for v in _size(source) if v.category == "fn-lines"]
-        self.assertEqual([(v.symbol, v.legacy_symbol) for v in found], [("a / x", "<module>#1#1")])
+        self.assertEqual(
+            [(v.symbol, v.legacy_symbol) for v in found], [("[test] a / x", "<module>#1#1")]
+        )
 
     def test_other_findings_outside_callbacks_keep_old_symbols(self) -> None:
         source = (
@@ -193,20 +202,20 @@ class TitleSymbolTests(unittest.TestCase):
             "const late = () => { z(); };\nrun(() => { z(); });\n"
         )
         symbols = _symbols(source)
-        self.assertEqual(symbols, ["a", "a / x", "late", "<module>#2"])
+        self.assertEqual(symbols, ["[test] a", "[test] a / x", "late", "<module>#2"])
 
     def test_svelte_script_test_file_uses_titles(self) -> None:
         source = (
             "<script>\n  describe('a', () => {\n    it('x', () => { y(); });\n  });\n</script>\n"
         )
-        self.assertEqual(_symbols(source, "src/a.test.svelte"), ["a", "a / x"])
+        self.assertEqual(_symbols(source, "src/a.test.svelte"), ["[test] a", "[test] a / x"])
 
     def test_named_function_callback_gets_title_symbol_and_old_legacy(self) -> None:
         source = "describe('a', function named() {\n  it('x', function () { y(); });\n});\n"
         spans = unit_spans(parse(source, TEST_PATH).blocks[0])
         self.assertEqual(
             [(s.symbol, s.legacy_symbol) for s in spans],
-            [("a", "named"), ("a / x", "named#1")],
+            [("[test] a", "named"), ("[test] a / x", "named#1")],
         )
 
     def test_exotic_titles_stay_distinct(self) -> None:
@@ -217,8 +226,8 @@ class TitleSymbolTests(unittest.TestCase):
         )
         symbols = _symbols(source)
         self.assertEqual(len(symbols), len(set(symbols)))
-        self.assertIn(r"a\/b / c", symbols)
-        self.assertIn("<module>#1 / `x`", symbols)
+        self.assertIn(r"[test] a\/b / c", symbols)
+        self.assertIn("[test] <module>#1 / `x`", symbols)
 
 
 if __name__ == "__main__":

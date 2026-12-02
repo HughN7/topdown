@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import NamedTuple
 
+from topdown.core.config import TopdownConfig
 from topdown.core.ir.registration_units import RegistrationUnit, registration_units
 from topdown.core.ir.unit_names import (
     ANONYMOUS_NODES,
@@ -21,11 +22,12 @@ from topdown.core.ir.unit_names import (
     type_name,
 )
 from topdown.core.models import ParsedBlock, ParsedFile, Violation
-from topdown.core.testing_scope import built_in_test_path
+from topdown.core.testing_scope import built_in_test_path, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
 MODULE_SYMBOL = "<module>"
 MODULE_LEVEL_CATEGORIES = frozenset({("CANON-01", "file-lines"), ("CANON-01", "file-target")})
+MODULE_SIZE_CATEGORIES = frozenset({("CANON-01", "fn-lines"), ("CANON-01", "fn-target")})
 TYPE_NODES = frozenset(
     {
         "class_definition",
@@ -72,19 +74,30 @@ MODULE_SCOPE = _Scope("", ".", "")
 
 
 # [L0] Attach Each Finding's Enclosing Unit Symbol
-def attach_symbols(violations: Sequence[Violation], parsed: ParsedFile) -> tuple[Violation, ...]:
+def attach_symbols(
+    violations: Sequence[Violation], parsed: ParsedFile, config: TopdownConfig | None = None
+) -> tuple[Violation, ...]:
     block_spans: list[UnitSpan] = []
     for block in parsed.blocks:
-        block_spans.extend(unit_spans(block))
+        decision = None if config is None else is_test_path(block.file_path, config)
+        block_spans.extend(unit_spans(block, decision))
     table = _line_spans(block_spans)
     return tuple(_with_symbol(entry, table) for entry in violations)
 
 
-# [L1] Qualified Unit Spans Of One Block In File Order, Overloads Suffixed
-def unit_spans(block: ParsedBlock) -> tuple[UnitSpan, ...]:
+# [L0] Unit Spans Under Every Test-File Decision That Names Them Differently (Fingerprints, Callers)
+def decision_spans(block: ParsedBlock) -> tuple[tuple[UnitSpan, ...], ...]:
+    plain = unit_spans(block, False)
+    titled = unit_spans(block, True)
+    return (plain,) if plain == titled else (plain, titled)
+
+
+# [L1] Qualified Unit Spans Of One Block In File Order, Overloads Suffixed; `test_file` is the
+# caller's test-file decision (None: the built-in path rules, for callers that have no config)
+def unit_spans(block: ParsedBlock, test_file: bool | None = None) -> tuple[UnitSpan, ...]:
     units: list[_Unit] = []
     counters: dict[str, int] = {}
-    titles = _titles(block)
+    titles = _titles(block, test_file)
     stack: list[tuple[TreeSitterNode, _Scope]] = [(block.root_node, MODULE_SCOPE)]
     while stack:
         node, scope = stack.pop()
@@ -102,23 +115,35 @@ def unit_spans(block: ParsedBlock) -> tuple[UnitSpan, ...]:
     )
 
 
-# [L2] Registration Callbacks By Node Span, Only For Test Files With Built-In Test Paths
-def _titles(block: ParsedBlock) -> Titles:
-    if not built_in_test_path(block.file_path):
+# [L2] Registration Callbacks By Node Span, Only For Files Decided To Be Test Files
+def _titles(block: ParsedBlock, test_file: bool | None) -> Titles:
+    if test_file is None:
+        test_file = built_in_test_path(block.file_path)
+    if not test_file:
         return {}
     return {(unit.node.start_byte, unit.node.end_byte): unit for unit in registration_units(block)}
 
 
 # [L2] Symbol And Old Symbol; Module-Level Categories Pin To The Module, Others The Innermost Unit
 def _with_symbol(entry: Violation, table: dict[int, UnitSpan]) -> Violation:
-    if entry.symbol:
+    if entry.symbol and not _is_module_size(entry):
         return entry
     if (entry.rule, entry.category) in MODULE_LEVEL_CATEGORIES:
         return replace(entry, symbol=MODULE_SYMBOL)
     span = table.get(entry.line)
+    if _is_module_size(entry):  # a test file's <module> size finding: never a callback's identity
+        old = "" if span is None else span.legacy_symbol or span.symbol
+        return replace(
+            entry, symbol=MODULE_SYMBOL, legacy_symbol=old if old != MODULE_SYMBOL else ""
+        )
     if span is None:
         return replace(entry, symbol=MODULE_SYMBOL)
     return replace(entry, symbol=span.symbol, legacy_symbol=span.legacy_symbol)
+
+
+# [L3] A test file's `<module>` size finding, which the size rule names before symbols attach
+def _is_module_size(entry: Violation) -> bool:
+    return entry.symbol == MODULE_SYMBOL and (entry.rule, entry.category) in MODULE_SIZE_CATEGORIES
 
 
 # [L2] Innermost Unit For Every Covered Line (Same Winner As symbol_for_line), One Pass

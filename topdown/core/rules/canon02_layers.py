@@ -52,7 +52,7 @@ def layer_import_outcome(
             block_kept, used = filter_suppressed_with_hits(apply_levels(raw, overrides), block)
             kept.extend(block_kept)
             consumed.update((path, line) for line in used)
-        found.extend(attach_symbols(kept, parsed))
+        found.extend(attach_symbols(kept, parsed, config))
     ordered = sorted(found, key=lambda entry: (entry.path, entry.line))
     return CrossFileOutcome(tuple(ordered), frozenset(consumed))
 

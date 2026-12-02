@@ -10,7 +10,7 @@ from __future__ import annotations
 from topdown.core.bands import Band, BandName, band_for
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.headers import directive_matches
-from topdown.core.ir.registration_units import RegistrationUnit, registration_units, unstable_note
+from topdown.core.ir.registration_units import unstable_note
 from topdown.core.ir.zig_nodes import zig_test_nodes
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, Violation
@@ -22,6 +22,7 @@ from topdown.core.rules.body_lines import (
     is_code_line,
 )
 from topdown.core.rules.body_lines import docstring_lines as docstring_lines
+from topdown.core.rules.registration_lines import OwnLines, registration_lines
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
@@ -85,36 +86,17 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
                     measure=count,
                 )
             )
-    owned = registration_own_lines(block) if in_test_file else ()
+    owned, claimed = registration_lines(block) if in_test_file else ((), frozenset())
     found.extend(_registration_findings(block, config, owned))
-    claimed = frozenset().union(*(lines for _, lines in owned))
     found.extend(_module_findings(block, config, in_test_file=in_test_file, claimed=claimed))
     return found
-
-
-# [L1] Each Registration Callback's Own Code Lines: Its Body Minus Nested Registration Callbacks
-def registration_own_lines(
-    block: ParsedBlock,
-) -> tuple[tuple[RegistrationUnit, frozenset[int]], ...]:
-    units = registration_units(block)
-    entries = [
-        FunctionEntry(unit.symbol, unit.node, unit.start_line, unit.end_line) for unit in units
-    ]
-    bodies = [body_line_set(block, entry) for entry in entries]
-    nested: dict[int, set[int]] = {}
-    for unit, body in zip(units, bodies, strict=True):
-        nested.setdefault(unit.parent, set()).update(body)
-    return tuple(
-        (unit, body - nested.get(index, set()))
-        for index, (unit, body) in enumerate(zip(units, bodies, strict=True))
-    )
 
 
 # [L1] fn-lines / fn-target Findings For Registration Callbacks, Reported At The Callback Line
 def _registration_findings(
     block: ParsedBlock,
     config: TopdownConfig,
-    owned: tuple[tuple[RegistrationUnit, frozenset[int]], ...],
+    owned: OwnLines,
 ) -> list[Violation]:
     band = band_for(config.thresholds.bands, "test_function_lines", block.spec.name)
     found: list[Violation] = []
@@ -171,7 +153,12 @@ def _module_findings(
     if verdict is None:
         return []
     category, message = verdict
-    return [Violation(block.file_path, line, "CANON-01", message, category, measure=count)]
+    symbol = MODULE_UNIT_NAME if in_test_file else ""  # a test file's: never a callback's identity
+    return [
+        Violation(
+            block.file_path, line, "CANON-01", message, category, symbol=symbol, measure=count
+        )
+    ]
 
 
 # [L2] The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
