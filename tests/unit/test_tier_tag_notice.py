@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.config_cmd import run_config
 from topdown.shell.doctor import run_doctor
 from topdown.shell.tier_tag_notice import UPGRADE_NOTICE, tier_tag_default_notice
@@ -44,6 +45,26 @@ class NoticeTests(unittest.TestCase):
     def test_a_commented_key_does_not_count(self) -> None:
         (self.root / "topdown.toml").write_text("# require_tier_tags = false\n")
         self.assertEqual(tier_tag_default_notice(self.root), UPGRADE_NOTICE)
+
+
+class ParsedConfigTests(GitRepoCase):
+    OVERRIDE = '[[overrides]]\npaths = ["src/**"]\n[overrides.thresholds]\nrequire_tier_tags = {}\n'
+
+    def test_key_only_in_an_override_is_not_the_project_setting(self) -> None:
+        for value in ("true", "false"):
+            with self.subTest(value=value):
+                self.write("topdown.toml", self.OVERRIDE.format(value))
+                self.assertEqual(tier_tag_default_notice(self.root), UPGRADE_NOTICE)
+
+    def test_a_key_inside_a_string_is_not_the_key(self) -> None:
+        self.write("topdown.toml", '[hook]\nnote = """\nrequire_tier_tags = true\n"""\n')
+        self.assertEqual(tier_tag_default_notice(self.root), UPGRADE_NOTICE)
+
+    def test_head_requiring_tags_means_no_optional_claim_after_a_disk_edit(self) -> None:
+        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
+        self.commit_all()
+        self.write("topdown.toml", "[thresholds]\nmax_complexity = 15\n")
+        self.assertEqual(tier_tag_default_notice(self.root), "")
 
 
 class PlacesTests(unittest.TestCase):
