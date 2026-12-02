@@ -441,6 +441,12 @@ def _parse_porcelain_z_paths(raw_output: bytes) -> tuple[str, ...]:
     return tuple(paths)
 
 
+# [L1] Whether Git Ignores A Root-Relative Path (`check-ignore -q`); A Git Failure Is "Not Ignored"
+def is_git_ignored(root: Path, rel: str) -> bool:
+    out, code = _run_git(root, ("check-ignore", "-q", "--", rel))
+    return out is not None and code == 0
+
+
 # [L3] Run Git, Returning (stdout bytes or None on launch failure, return code)
 def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, int]:
     memo = _RUN_MEMO.get()

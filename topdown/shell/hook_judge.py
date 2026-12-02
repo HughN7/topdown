@@ -17,6 +17,7 @@ from topdown.core.report.waiver_gate import (
     without_waivers,
 )
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
+from topdown.shell.config_origin import without_spent_tier_hint
 from topdown.shell.git import head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_basis import HookBasis, evaluate_under, judged_config
@@ -71,7 +72,12 @@ def judge_target(
         )
         for line in pending
     )
-    return JudgedFile(verdict._replace(notices=(*verdict.notices, *notices)), pending)
+    verdict = verdict._replace(
+        blocking=without_spent_tier_hint(verdict.blocking, basis),
+        context=without_spent_tier_hint(verdict.context, basis),
+        notices=(*verdict.notices, *notices),
+    )
+    return JudgedFile(verdict, pending)
 
 
 # [L2] The Base Text Parsed Under The Probed Grammars, None Without A Base
