@@ -11,16 +11,27 @@ NODE_VERIFY_SCRIPT_KEYS = ("check", "typecheck", "lint", "test", "build")
 VITEST_COMMAND_PATTERN = re.compile(r"\bvitest\b")
 KNIP_COMMAND_PATTERN = re.compile(r"\bknip\b")
 KNIP_CONFIG_FILES = ("knip.json", "knip.jsonc", "knip.ts", "knip.config.ts")
+PACKAGE_MANAGERS = ("npm", "pnpm", "yarn", "bun")
+# Checked in this order; the first one found wins when packageManager does not name a manager.
+LOCKFILE_MANAGERS = (
+    ("package-lock.json", "npm"),
+    ("pnpm-lock.yaml", "pnpm"),
+    ("yarn.lock", "yarn"),
+    ("bun.lock", "bun"),
+    ("bun.lockb", "bun"),
+)
 
 
 # [L0]
 def discover_verify_commands(root_dir: Path) -> tuple[str, ...]:
     python_cmds, _ = discover_python_commands(root_dir)
     node_cmds, _ = discover_node_commands(root_dir)
+    deno_cmds = discover_deno_commands(root_dir)
     rust_cmds, _ = discover_rust_commands(root_dir)
     swift_cmds, _ = discover_swift_commands(root_dir)
     go_cmds, _ = discover_go_commands(root_dir)
-    return tuple(dict.fromkeys((*python_cmds, *node_cmds, *rust_cmds, *swift_cmds, *go_cmds)))
+    all_cmds = (*python_cmds, *node_cmds, *deno_cmds, *rust_cmds, *swift_cmds, *go_cmds)
+    return tuple(dict.fromkeys(all_cmds))
 
 
 # [L0]
@@ -62,35 +73,95 @@ def discover_python_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str
 
 # [L1]
 def discover_node_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    package_path = root_dir / "package.json"
-    if not package_path.is_file():
+    parsed = _read_package_object(root_dir)
+    if parsed is None:
         return (), ()
-    try:
-        parsed = json.loads(package_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return (), ()
-    if not isinstance(parsed, dict):
-        return (), ()
+    manager, _ = package_manager(root_dir)
     raw_scripts = parsed.get("scripts")
     scripts = raw_scripts if isinstance(raw_scripts, dict) else {}
-    commands = [*node_script_commands(scripts), *node_lint_fallback(root_dir, scripts)]
-    knip_cmd = discover_node_knip_command(root_dir, parsed, scripts)
+    commands = [*node_script_commands(scripts, manager), *node_lint_fallback(root_dir, scripts)]
+    knip_cmd = discover_node_knip_command(root_dir, parsed, scripts, manager)
     if knip_cmd is None:
         return tuple(commands), ()
     return (*commands, knip_cmd), (knip_cmd,)
 
 
+# [L2] Package Manager Name (packageManager Field, Then Lockfile, Else npm) Plus Conflict Notes
+def package_manager(root_dir: Path) -> tuple[str, tuple[str, ...]]:
+    declared = _declared_manager(_read_package_object(root_dir))
+    found = [(name, manager) for name, manager in LOCKFILE_MANAGERS if (root_dir / name).is_file()]
+    notes = _manager_notes(found, declared)
+    if declared is not None:
+        return declared, notes
+    if found:
+        return found[0][1], notes
+    return "npm", notes
+
+
+# [L3] Only An Exact Allow-Listed Manager Name Counts; Anything Else Is Ignored
+def _declared_manager(parsed: dict[str, object] | None) -> str | None:
+    raw = parsed.get("packageManager") if parsed is not None else None
+    if not isinstance(raw, str):
+        return None
+    name = raw.split("@", 1)[0]
+    return name if name in PACKAGE_MANAGERS else None
+
+
+# [L3] Notes For Several Lockfiles, And For A packageManager That Disagrees With A Lockfile
+def _manager_notes(found: list[tuple[str, str]], declared: str | None) -> tuple[str, ...]:
+    notes: list[str] = []
+    if len(found) > 1:
+        notes.append("several lockfiles: " + ", ".join(name for name, _ in found))
+    mismatch = next((manager for _, manager in found if manager != declared), None)
+    if declared is not None and mismatch is not None:
+        notes.append(f"packageManager says {declared} but lockfile is {mismatch}")
+    return tuple(notes)
+
+
+# [L3] Parsed package.json As A Dict, Or None When Missing, Unreadable, Or Not An Object
+def _read_package_object(root_dir: Path) -> dict[str, object] | None:
+    package_path = root_dir / "package.json"
+    if not package_path.is_file():
+        return None
+    try:
+        parsed = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 # [L2]
-def node_script_commands(scripts: dict[str, object]) -> list[str]:
+def node_script_commands(scripts: dict[str, object], manager: str = "npm") -> list[str]:
     commands: list[str] = []
     for key in NODE_VERIFY_SCRIPT_KEYS:
         script_cmd = scripts.get(key)
         if not isinstance(script_cmd, str) or not script_cmd.strip():
             continue
-        commands.append(f"npm run {key}")
+        commands.append(run_script_command(manager, key))
         if key == "test" and needs_vitest_run(script_cmd):
             commands.append("vitest run")
     return commands
+
+
+# [L1] Verify Tasks From deno.json (Or deno.jsonc When It Has No Comments) As `deno task <name>`
+def discover_deno_commands(root_dir: Path) -> tuple[str, ...]:
+    tasks = _deno_tasks(root_dir)
+    return tuple(f"deno task {key}" for key in NODE_VERIFY_SCRIPT_KEYS if key in tasks)
+
+
+# [L3] The tasks Map Of The First deno config found; JSONC with comments reads as no tasks
+def _deno_tasks(root_dir: Path) -> dict[str, object]:
+    for config_name in ("deno.json", "deno.jsonc"):
+        config_path = root_dir / config_name
+        if not config_path.is_file():
+            continue
+        try:
+            parsed = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            return {}
+        raw_tasks = parsed.get("tasks") if isinstance(parsed, dict) else None
+        return raw_tasks if isinstance(raw_tasks, dict) else {}
+    return {}
 
 
 # [L3]
@@ -121,13 +192,24 @@ def discover_node_knip_command(
     root_dir: Path,
     parsed: dict[str, object],
     scripts: dict[str, object],
+    manager: str = "npm",
 ) -> str | None:
     knip_script = scripts.get("knip")
     if isinstance(knip_script, str) and knip_script.strip():
-        return "npm run knip"
+        return run_script_command(manager, "knip")
     if _knip_in_verify_scripts(scripts):
         return None
     return "npx knip" if _declares_knip(root_dir, parsed) else None
+
+
+# [L3] Shell Line That Runs One Script; Manager Is Allow-Listed And Script Is A Fixed Key
+def run_script_command(manager: str, script: str) -> str:
+    safe_manager = manager if manager in PACKAGE_MANAGERS else "npm"
+    if safe_manager == "yarn":
+        return f"yarn {script}"
+    if safe_manager == "bun":
+        return f"bun run {script}"
+    return f"{safe_manager} run {script}"
 
 
 # [L3]
