@@ -100,6 +100,37 @@ class LayersOrderTests(unittest.TestCase):
         self.assertEqual(_check(files), [("shared/util.py", 1, "layer-import", "block")])
 
 
+class SameLayerTests(unittest.TestCase):
+    def test_two_folders_in_one_layer_may_import_each_other(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "app/ui/__init__.py": "",
+            "app/data/__init__.py": "",
+            "app/ui/view.py": (
+                "from app.data.store import load\n\n\ndef show():\n    return load()\n"
+            ),
+            "app/data/store.py": "def load():\n    return 1\n",
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_CLEAN,
+        }
+        self.assertEqual(_check(files), [])
+
+    def test_a_file_importing_its_own_folder_is_clean(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "app/ui/__init__.py": "",
+            "app/ui/widget.py": "def widget():\n    return 1\n",
+            "app/ui/view.py": (
+                "from app.ui.widget import widget\n\n\ndef show():\n    return widget()\n"
+            ),
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_CLEAN,
+        }
+        self.assertEqual(_check(files), [])
+
+
 class ForbidEdgeTests(unittest.TestCase):
     CONFIG = (
         'require_tier_tags = false\n[[boundaries.forbid]]\nfrom = "shared/**"\nto = "features/**"\n'
