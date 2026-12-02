@@ -30,6 +30,7 @@ class SetupOptions:
     agents: tuple[str, ...] = ()
     install_hooks: bool = True
     install_skills: bool = True
+    install_digest: bool = True
     uninstall: bool = False
     dry_run: bool = False
     yes: bool = False

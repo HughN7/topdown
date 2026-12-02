@@ -83,6 +83,7 @@ def init_command(
     agent: list[str] = typer.Option([], "--agent", help=AGENT_HELP),
     no_hooks: bool = typer.Option(False, "--no-hooks", help="Skip hook installation."),
     no_skills: bool = typer.Option(False, "--no-skills", help="Skip skill installation."),
+    no_digest: bool = typer.Option(False, "--no-digest", help="Skip the SessionStart digest hook."),
     home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
     pure_dirs: list[str] = typer.Option([], "--pure-dirs", help="Pure (no-I/O) dirs, repeatable."),
     shell_dirs: list[str] = typer.Option([], "--shell-dirs", help="Shell (I/O) dirs, repeatable."),
@@ -113,6 +114,7 @@ def init_command(
         agents=agents,
         install_hooks=not no_hooks,
         install_skills=not no_skills,
+        install_digest=not no_digest,
         home_dir=home_dir,
         pure_dirs=tuple(pure_dirs),
         shell_dirs=tuple(shell_dirs),
@@ -130,6 +132,7 @@ def setup_command(
     agent: list[str] = typer.Option([], "--agent", help=AGENT_HELP),
     no_hooks: bool = typer.Option(False, "--no-hooks", help="Skip hook installation."),
     no_skills: bool = typer.Option(False, "--no-skills", help="Skip skill installation."),
+    no_digest: bool = typer.Option(False, "--no-digest", help="Skip the SessionStart digest hook."),
     uninstall: bool = typer.Option(False, "--uninstall", help="Remove instead of install."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without writing."),
     yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
@@ -147,6 +150,7 @@ def setup_command(
         base,
         install_hooks=not no_hooks,
         install_skills=not no_skills,
+        install_digest=not no_digest,
         uninstall=uninstall,
         dry_run=dry_run,
         yes=yes,
@@ -225,16 +229,18 @@ def doctor_command(
     raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
 
 
-# [L0] `topdown rules [--list | --table [--json]] [<pack> ...]`
+# [L0] `topdown rules [--list | --table [--json] | --digest] [<pack> ...]`
 @COMMANDS.command("rules")
 def rules_command(
     packs: list[str] = typer.Argument(None, help="Rule pack names to print."),
     list_packs: bool = typer.Option(False, "--list", help="List available rule packs."),
     table: bool = typer.Option(False, "--table", help="Print the rule table, one line per row."),
     as_json: bool = typer.Option(False, "--json", help="With --table: print the rows as JSON."),
+    digest: bool = typer.Option(False, "--digest", help="Print the short style digest."),
 ) -> None:
-    """Print bundled rule packs (default: core/base.md), or the rule table with --table."""
+    """Print bundled rule packs (default: core/base.md), the rule table, or the style digest."""
     raw_args = ["--list"] if list_packs else []
+    raw_args += ["--digest"] if digest else []
     raw_args += ["--table"] if table else []
     raw_args += ["--json"] if as_json else []
     raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))

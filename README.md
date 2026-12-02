@@ -72,7 +72,7 @@ topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-
 topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--no-tier-tags] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
 topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
 topdown uninstall [dir] [--scope local|global|all] [--agent ...] [--keep-agents-block] [--remove-config] [--dry-run] [--yes] [--json]
-topdown rules [--list|--table [--json]] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level
+topdown rules [--list|--table [--json]|--digest] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level; --digest prints the 10-line style digest
 topdown config show <path>                          # Effective config for one file (nearest topdown.toml, [workspace], [[overrides]])
 topdown hook [--always] [--event edit|stop]         # Built-in PostToolUse hook (edit) or end-of-turn check (stop); gated on topdown.toml unless --always
 topdown triage [--sample 20] [--rule KEY]           # Sample findings into .topdown/triage.jsonl for a tp/fp/meh verdict
@@ -156,6 +156,8 @@ Topdown is a verifier and advisor: it reports and explains, and you (or your age
 - **Proposals:** `topdown init` scans the repo and proposes `[boundaries]`, excludes, and rule levels; `--yes` accepts them, `--dry-run` previews, `--no-tier-tags` writes `require_tier_tags = false`, and `--baseline` also writes `.topdown-baseline.json`.
 - **CI ratchet:** run `topdown check --baseline .topdown-baseline.json src/` in CI so only new findings fail. Refreshing with `--write-baseline <path>` refuses to add entries unless you pass `--accept-new`, so the baseline can only shrink by accident.
 - **Event log and field testing:** the hook appends to a git-ignored `.topdown/events.jsonl`. `topdown triage --sample 20` samples findings for a `tp`/`fp`/`meh` verdict and `topdown report` summarizes block rate, hook timing and per-rule false-positive rates.
+
+`topdown setup` also adds a Claude Code `SessionStart` hook that runs `topdown rules --digest`, so each session opens with the short style digest (skip it with `--no-digest`; `topdown doctor` warns when a hook entry is missing or doubled).
 
 ### Optional: Auto-Check on Every Edit (`PostToolUse` Hook)
 

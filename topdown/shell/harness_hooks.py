@@ -19,12 +19,13 @@ TOPDOWN_STOP_COMMAND = "topdown hook --event stop"
 TOPDOWN_PRE_TOOL_COMMAND = "topdown hook --pre-tool"
 PRE_TOOL_SHELL_MATCHER = "Bash|PowerShell"
 PRE_TOOL_EDIT_MATCHER = "Edit|Write|MultiEdit|NotebookEdit"
+TOPDOWN_DIGEST_COMMAND = "topdown rules --digest"
 LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
 
 
 # [L0]
-def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
-    """Idempotently merge or remove Topdown's PostToolUse and Stop entries in Claude settings."""
+def merge_claude_settings(payload: JsonMap, *, uninstall: bool, digest: bool = True) -> JsonMap:
+    """Idempotently merge or remove Topdown's Claude entries (edit, Stop, guard, SessionStart)."""
     updated = copy.deepcopy(payload)
     hooks_raw = updated.get("hooks")
     hooks_map: JsonMap = dict(hooks_raw) if isinstance(hooks_raw, dict) else {}
@@ -34,6 +35,12 @@ def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
     post_list = list(post_raw) if isinstance(post_raw, list) else []
     stop_list = list(stop_raw) if isinstance(stop_raw, list) else []
     pre_list = list(pre_raw) if isinstance(pre_raw, list) else []
+    start_raw = hooks_map.get("SessionStart")
+    start_list = list(start_raw) if isinstance(start_raw, list) else []
+    if uninstall or not digest:
+        _set_or_drop(hooks_map, "SessionStart", remove_digest_hook(start_list))
+    else:
+        hooks_map["SessionStart"] = install_claude_digest(start_list)
     if uninstall:
         _set_or_drop(hooks_map, "PostToolUse", uninstall_claude_post_tool_use(post_list))
         _set_or_drop(hooks_map, "Stop", uninstall_claude_post_tool_use(stop_list))
@@ -48,6 +55,34 @@ def merge_claude_settings(payload: JsonMap, *, uninstall: bool) -> JsonMap:
     hooks_map["PreToolUse"] = install_claude_pre_tool(pre_list)
     updated["hooks"] = hooks_map
     return updated
+
+
+# [L1]
+def install_claude_digest(start_list: list[object]) -> list[object]:
+    """Insert Topdown's `SessionStart` digest hook once, leaving other entries alone."""
+    digest_cmd: JsonMap = {"type": "command", "command": TOPDOWN_DIGEST_COMMAND}
+    return [*remove_digest_hook(start_list), {"hooks": [digest_cmd]}]
+
+
+# [L2]
+def remove_digest_hook(start_list: list[object]) -> list[object]:
+    """Remove only Topdown's digest command from `SessionStart` entries."""
+    cleaned: list[object] = []
+    for entry in start_list:
+        hooks = entry.get("hooks") if isinstance(entry, dict) else None
+        if not isinstance(hooks, list) or not any(_is_digest_hook(hook) for hook in hooks):
+            cleaned.append(entry)
+            continue
+        remaining = [hook for hook in hooks if not _is_digest_hook(hook)]
+        if remaining:
+            cleaned.append({**entry, "hooks": remaining})
+    return cleaned
+
+
+# [L3]
+def _is_digest_hook(hook: object) -> bool:
+    """True for the hook object that runs Topdown's digest command."""
+    return isinstance(hook, dict) and hook.get("command") == TOPDOWN_DIGEST_COMMAND
 
 
 # [L3]
@@ -142,7 +177,7 @@ def install_claude_post_tool_use(post_list: list[object]) -> list[object]:
 
 
 # [L2]
-def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool) -> JsonMap:
+def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool, digest: bool = True) -> JsonMap:
     """Idempotently merge or remove Topdown's `afterFileEdit` entry in Cursor hooks."""
     updated = copy.deepcopy(payload)
     hooks_raw = updated.get("hooks")
@@ -169,7 +204,9 @@ def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool) -> JsonMap:
 
 
 # [L3]
-def merge_antigravity_hooks(payload: JsonMap, *, uninstall: bool) -> JsonMap | None:
+def merge_antigravity_hooks(
+    payload: JsonMap, *, uninstall: bool, digest: bool = True
+) -> JsonMap | None:
     """Idempotently set or delete the `topdown-guard` block in Antigravity `hooks.json`."""
     updated = copy.deepcopy(payload)
     if uninstall:
@@ -220,6 +257,9 @@ def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> st
             or validate_claude_post_tool_use(
                 target_path, hooks_obj.get("PreToolUse"), event="PreToolUse"
             )
+            or validate_claude_post_tool_use(
+                target_path, hooks_obj.get("SessionStart"), event="SessionStart"
+            )
         )
     after_edit = hooks_obj.get("afterFileEdit")
     if agent == "cursor" and after_edit is not None and not isinstance(after_edit, list):
@@ -255,18 +295,25 @@ def is_topdown_hook_command(entry: object) -> bool:
 
 
 # [L3]
-def merge_hooks(agent: str, payload: JsonMap, *, uninstall: bool) -> JsonMap | None:
-    """Merge or remove Topdown's hook block for one agent (`None` means delete the file)."""
+def merge_hooks(
+    agent: str, payload: JsonMap, *, uninstall: bool, digest: bool = True
+) -> JsonMap | None:
+    """Merge or remove Topdown's hook block for one agent (`None` means delete the file).
+
+    Only Claude Code has a session-start hook, so `digest` matters for `claude` alone.
+    """
     merger = HOOK_MERGERS.get(agent)
     if merger is None:
         raise ValueError(f"Unsupported hook agent: {agent}")
-    return merger(payload, uninstall=uninstall)
+    return merger(payload, uninstall=uninstall, digest=digest)
 
 
 class HookMerger(Protocol):
     """Callable shape shared by the per-agent hook mergers."""
 
-    def __call__(self, payload: JsonMap, *, uninstall: bool) -> JsonMap | None: ...
+    def __call__(
+        self, payload: JsonMap, *, uninstall: bool, digest: bool = True
+    ) -> JsonMap | None: ...
 
 
 HOOK_MERGERS: dict[str, HookMerger] = {

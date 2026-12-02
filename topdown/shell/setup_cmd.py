@@ -162,7 +162,11 @@ def apply_harness_targets(
         if options.install_hooks and hooks_path is not None and hooks_path not in seen:
             seen.add(hooks_path)
             status = sync_hook_json_file(
-                target.agent, hooks_path, uninstall=uninstall, dry_run=dry_run
+                target.agent,
+                hooks_path,
+                uninstall=uninstall,
+                dry_run=dry_run,
+                digest=options.install_digest,
             )
             actions.append(action_row(target, "hooks", hooks_path, status=status))
         if options.install_skills and target.skills_dir not in seen:

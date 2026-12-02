@@ -11,6 +11,8 @@ from topdown.core.rule_table import RULE_TABLE, format_rule_line, rule_row_dicts
 ASSET_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides", "skills")
 RULE_PACK_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides")
 RULE_PACK_PREFIXES: tuple[str, ...] = tuple(f"{group}/" for group in RULE_PACK_GROUPS)
+DIGEST_ASSET = "core/digest.md"
+DIGEST_MAX_LINES = 12
 SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review", "topdown-refactor")
 # Skills only a person can start (`disable-model-invocation: true`), mapped to the harnesses
 # that can hide a skill from the model. Every other harness installs nothing for them.
@@ -19,11 +21,16 @@ HUMAN_ONLY_SKILL_AGENTS: dict[str, tuple[str, ...]] = {"topdown-audit": ("claude
 
 # [L0]
 def run_rules_cli(raw_args: list[str]) -> int:
+    if "--digest" in raw_args:
+        return run_digest_cli(raw_args)
     if "--table" in raw_args:
         return run_rule_table_cli(raw_args)
     parsed = parse_rules_args(raw_args)
     if parsed is None:
-        print("Usage: topdown rules [--list | --table [--json]] [<pack> ...]", file=sys.stderr)
+        print(
+            "Usage: topdown rules [--list | --table [--json] | --digest] [<pack> ...]",
+            file=sys.stderr,
+        )
         return 2
     list_mode, pack_args = parsed
     if list_mode:
@@ -42,6 +49,19 @@ def run_rules_cli(raw_args: list[str]) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     print("\n---\n".join(contents))
+    return 0
+
+
+# [L1] `topdown rules --digest`: the short always-on style digest (core/digest.md)
+def run_digest_cli(raw_args: list[str]) -> int:
+    if raw_args != ["--digest"]:
+        print("Usage: topdown rules --digest", file=sys.stderr)
+        return 2
+    try:
+        print(read_asset_text(DIGEST_ASSET).rstrip("\n"))
+    except (FileNotFoundError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     return 0
 
 
