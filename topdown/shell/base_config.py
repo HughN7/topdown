@@ -9,7 +9,7 @@ from typing import Literal, NamedTuple
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.shell.git import BaseRef, blob_text, git_root_of, present_paths, probe_dir_of
-from topdown.shell.trust import root_trust
+from topdown.shell.trust import TRUST_DIR, TRUST_NAME, root_trust
 from topdown.shell.workspace_config import CONFIG_FILENAME, declares_inheritance
 
 BaseOrigin = Literal["base", "trust", "defaults", "same"]
@@ -32,7 +32,10 @@ def base_config_for(target_dir: Path, base: BaseRef, disk: TopdownConfig) -> Bas
     if found is not None:
         return BaseConfig(found, "base")
     trusted = _trust_config(target_dir, git_root)
-    return defaults if trusted is None else BaseConfig(trusted, "trust")
+    if trusted is not None:
+        return BaseConfig(trusted, "trust")
+    untrusted = _head_config_without_trust(target_dir, git_root, base)
+    return defaults if untrusted is None else BaseConfig(untrusted, "base")
 
 
 # [L1] Config From The Base Ref's Tree (None When No Candidate Parses Or Git Fails)
@@ -47,6 +50,18 @@ def _base_tree_config(target_dir: Path, git_root: Path, base: BaseRef) -> Topdow
         if text is not None:  # "" is a real (empty) config; only None means absent
             texts[rel] = text
     return config_from_texts(target_dir, git_root, texts)
+
+
+# [L1] HEAD's Config When No Base Ref Exists And No Trust Point Was Ever Written (The Edit Hook's
+# Fallback Basis, So Stop Is Not Looser): A Trust File That Exists But Is Unusable Stays Defaults
+def _head_config_without_trust(
+    target_dir: Path, git_root: Path, base: BaseRef
+) -> TopdownConfig | None:
+    if base.ref is not None or root_trust(git_root) is not None:
+        return None
+    if (git_root / TRUST_DIR / TRUST_NAME).exists():
+        return None
+    return _base_tree_config(target_dir, git_root, BaseRef("HEAD", "head", "HEAD"))
 
 
 # [L1] Config From The Git Root's Trust Copies, Only When They Match The Recorded Hash
