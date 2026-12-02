@@ -19,11 +19,17 @@ TS_LANGUAGES = frozenset({"typescript", "tsx", "javascript", "jsx", "svelte"})
 TS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".svelte")
 ALIAS_PREFIXES = ("@/", "~/", "#", "$lib/")
 RELATIVE_PREFIXES = ("./", "../")
+EXACT_RANK = 10**6
 
 
 # [L1] Whether An Import Lands Inside, Outside Or Cannot Be Told Against Declared Entries
 def classify_import(
-    language: str, importer: str, target: str, dirs: tuple[str, ...]
+    language: str,
+    importer: str,
+    target: str,
+    dirs: tuple[str, ...],
+    *,
+    rivals: tuple[str, ...] = (),
 ) -> ImportVerdict:
     importer_path = importer.replace("\\", "/")
     raw = target.replace("\\", "/")
@@ -34,15 +40,24 @@ def classify_import(
     if family == "tail" or raw.startswith(ALIAS_PREFIXES):
         return "inside" if _tail_match(target.lstrip("#"), entries) else "outside"
     candidates = lexical_candidates(language, importer_path, target)
-    for path in candidates:
-        if any(entry_covers(entry, path) for entry in entries):
-            return "inside"
-    # Python packages sit under roots a path cannot name, so a segment tail still counts there.
-    if family == "python" and _tail_match(target, entries):
+    # With overlapping entries the most specific one owns a path; a tie goes to `dirs`.
+    if any(owned_by(path, entries, rivals) for path in candidates):
         return "inside"
-    if family == "ts" and not raw.startswith((".", "/")) and _tail_match(raw, entries):
+    # Python packages sit under roots a path cannot name, so a segment tail still counts there.
+    # A relative import (leading dots) is exact and gets no tail fallback.
+    if family == "python" and not raw.startswith(".") and _tail_match(target, entries):
+        return "inside"
+    if family == "ts" and raw.startswith("/"):
+        return "unchecked"
+    if family == "ts" and not raw.startswith(".") and _tail_match(raw, entries):
         return "unchecked"
     return "outside"
+
+
+# [L2] Whether The Most Specific Covering Entry Of A Path Is In `mine` (A Tie Goes To `mine`)
+def owned_by(path: str, mine: tuple[str, ...], other: tuple[str, ...]) -> bool:
+    mine_rank = _specificity(path, mine)
+    return mine_rank >= 0 and mine_rank >= _specificity(path, other)
 
 
 # [L2] Candidate Repo-Relative Paths An Import Could Mean (Empty: Not Resolvable By Text)
@@ -82,6 +97,17 @@ def matches_shell_import(target: str, shell_segments: tuple[tuple[str, ...], ...
     return bool(segments) and any(needle in windows for needle in needles)
 
 
+# [L3] Length Of The Longest Entry Covering A Path (An Exact Match Beats Any Folder); -1 If None
+def _specificity(path: str, entries: tuple[str, ...]) -> int:
+    best = -1
+    for entry in entries:
+        if not entry_covers(entry, path):
+            continue
+        exact = path.replace("\\", "/") == entry.replace("\\", "/").rstrip("/")
+        best = max(best, EXACT_RANK if exact else len(entry.rstrip("/")))
+    return best
+
+
 # [L3] Which Resolver Family Reads This Importer's Imports
 def _family(language: str, importer: str) -> str:
     if language == "python" or (not language and importer.endswith(".py")):
@@ -93,9 +119,12 @@ def _family(language: str, importer: str) -> str:
 
 # [L3] Repo-Relative Candidate Paths For A TypeScript Relative Import
 def _ts_relative(importer: str, target: str) -> tuple[str, ...]:
-    if not (target.startswith(RELATIVE_PREFIXES) or target in {".", ".."}):
+    if target.startswith("/"):
+        base = posixpath.normpath(target.lstrip("/") or ".")
+    elif target.startswith(RELATIVE_PREFIXES) or target in {".", ".."}:
+        base = posixpath.normpath(posixpath.join(posixpath.dirname(importer), target))
+    else:
         return ()
-    base = posixpath.normpath(posixpath.join(posixpath.dirname(importer), target))
     if base == ".." or base.startswith(("../", "/")):
         return ()
     return tuple(ts_candidates("" if base == "." else base))

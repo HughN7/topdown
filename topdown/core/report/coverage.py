@@ -14,6 +14,7 @@ FINDINGS_VIOLATIONS = "{count} violations"
 BASELINE_NOTE = ", {count} baseline-suppressed"
 STRUCTURAL_ONLY = "; structural-only (behavioral/async paths unverified)"
 COVERAGE_DETAILS = "{checked} checked{partial}, {excluded} excluded, {unsupported} unsupported{ext}"
+UNCHECKED_NOTE = ", {count} imports not checked"
 PARTIAL_SCOPES_NOTE = " ({count} partial: {scopes})"
 PARTIAL_NOTE = " ({count} partial)"
 EXTENSIONS_NOTE = " ({extensions})"
@@ -28,6 +29,7 @@ class CoverageStats:
     files_unsupported: int
     unsupported_extensions: tuple[str, ...]
     not_proven: tuple[str, ...] = NOT_STATICALLY_PROVEN
+    imports_unchecked: int = 0
 
 
 class FindingCounts(NamedTuple):
@@ -74,10 +76,13 @@ def format_coverage_details(coverage: CoverageStats) -> str:
         if coverage.files_unsupported > 0 and coverage.unsupported_extensions
         else ""
     )
-    return COVERAGE_DETAILS.format(
+    details = COVERAGE_DETAILS.format(
         checked=coverage.files_checked,
         partial=partial_part,
         excluded=coverage.files_excluded,
         unsupported=coverage.files_unsupported,
         ext=ext_part,
     )
+    if coverage.imports_unchecked > 0:
+        return details + UNCHECKED_NOTE.format(count=coverage.imports_unchecked)
+    return details

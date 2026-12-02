@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from topdown.core.boundary_coverage import CoverageRow, boundary_coverage
-from topdown.core.boundary_match import classify_import, lexical_candidates
+from topdown.core.boundary_match import classify_import, lexical_candidates, owned_by
 from topdown.core.config import load_config_from_toml
 from topdown.core.rules.layer_entry import entry_covers
 from topdown.shell.cli import main_entry
@@ -135,11 +135,17 @@ class ClassifyImportTests(unittest.TestCase):
 
     def test_for_each_old_tail_false_hit(self):
         # vitest-shaped: a `src/node` entry used to fire on any import containing a `node` segment
-        for target in ("../other/node/x", "node:fs", "lodash", "./nodes/a"):
+        expected = {
+            "../other/node/x": "outside",
+            "node:fs": "outside",
+            "lodash": "outside",
+            "./nodes/a": "outside",
+            "node/x": "unchecked",
+            "./node/x": "inside",
+        }
+        for target, verdict in expected.items():
             with self.subTest(target=target):
-                self.assertNotEqual(
-                    classify_import("typescript", "src/a.ts", target, NODE), "inside"
-                )
+                self.assertEqual(classify_import("typescript", "src/a.ts", target, NODE), verdict)
 
     def test_empty_entry_matches_nothing(self):
         self.assertEqual(classify_import("typescript", "src/a.ts", "./x", ("",)), "outside")
@@ -149,6 +155,134 @@ class ClassifyImportTests(unittest.TestCase):
         with_slash = classify_import("typescript", "src/a.ts", "./node/x", ("src/node/",))
         self.assertEqual(with_slash, classify_import("typescript", "src/a.ts", "./node/x", NODE))
         self.assertEqual(with_slash, "inside")
+
+
+class RefinementTests(unittest.TestCase):
+    def test_python_relative_import_has_no_tail_fallback(self):
+        dirs = ("shell",)
+        self.assertEqual(classify_import("python", "pkg/core/a.py", "..shell", dirs), "outside")
+        self.assertEqual(classify_import("python", "pkg/core/a.py", "pkg.shell", dirs), "inside")
+
+    def test_root_relative_ts_import(self):
+        self.assertEqual(classify_import("typescript", "a/b.ts", "/src/node/x", NODE), "inside")
+        self.assertEqual(classify_import("typescript", "a/b.ts", "/usr/x", NODE), "unchecked")
+
+    def test_most_specific_entry_owns_a_path(self):
+        self.assertTrue(owned_by("src/shell/a.py", ("src/shell",), ("src",)))
+        self.assertFalse(owned_by("src/shell/a.py", ("src",), ("src/shell",)))
+        self.assertTrue(owned_by("src/a.py", ("src",), ("src",)))  # tie goes to the first list
+        self.assertTrue(owned_by("src/x.ts", ("src/x.ts",), ("src",)))  # exact file is deepest
+
+    def test_overlap_pure_parent_shell_child(self):
+        toml_text = (
+            'require_tier_tags = false\n[boundaries]\npure_dirs = ["src"]\n'
+            'shell_dirs = ["src/shell"]\nexhaustive_dirs = false\n'
+        )
+        files = {
+            "src/shell/a.ts": "import { b } from './b';\nexport const a = b;\n",
+            "src/shell/b.ts": "export const b = 1;\n",
+            "src/a.ts": "import { b } from './shell/b';\nexport const a = b;\n",
+        }
+        found = [item for item in _shell_findings(toml_text, files) if item[2] == "shell-import"]
+        self.assertEqual(found, [("src/a.ts", 1, "shell-import")])
+
+    def test_overlap_shell_parent_pure_child(self):
+        toml_text = (
+            'require_tier_tags = false\n[boundaries]\npure_dirs = ["src/core"]\n'
+            'shell_dirs = ["src"]\nexhaustive_dirs = false\n'
+        )
+        files = {
+            "src/core/a.ts": (
+                "import { io } from '../io';\nimport { b } from './b';\nexport const a = [io, b];\n"
+            ),
+            "src/core/b.ts": "export const b = 1;\n",
+            "src/io.ts": "export const io = 1;\n",
+        }
+        found = [item for item in _shell_findings(toml_text, files) if item[2] == "shell-import"]
+        self.assertEqual(found, [("src/core/a.ts", 1, "shell-import")])
+
+    def test_same_path_in_both_lists_keeps_old_behaviour(self):
+        # pure and shell name the same folder: the file is pure and its sibling import is shell
+        toml_text = (
+            'require_tier_tags = false\n[boundaries]\npure_dirs = ["src"]\n'
+            'shell_dirs = ["src"]\nexhaustive_dirs = false\n'
+        )
+        files = {
+            "src/a.ts": "import { b } from './b';\nexport const a = b;\n",
+            "src/b.ts": "export const b = 1;\n",
+        }
+        found = [item for item in _shell_findings(toml_text, files) if item[2] == "shell-import"]
+        self.assertEqual(found, [("src/a.ts", 1, "shell-import")])
+
+    def test_exact_file_entry_is_most_specific(self):
+        toml_text = (
+            'require_tier_tags = false\n[boundaries]\npure_dirs = ["src/core/pure.ts"]\n'
+            'shell_dirs = ["src/core"]\nexhaustive_dirs = false\n'
+        )
+        files = {
+            "src/core/pure.ts": "import { b } from './b';\nexport const a = b;\n",
+            "src/core/b.ts": "export const b = 1;\n",
+        }
+        found = [item for item in _shell_findings(toml_text, files) if item[2] == "shell-import"]
+        self.assertEqual(found, [("src/core/pure.ts", 1, "shell-import")])
+
+
+class UncheckedNoticeTests(unittest.TestCase):
+    TOML = (
+        'require_tier_tags = false\n[boundaries]\npure_dirs = ["src/core"]\n'
+        'shell_dirs = ["src/node"]\nexhaustive_dirs = false\n'
+    )
+    FILES = {
+        "src/core/a.ts": (
+            'import u from "node/utils";\nimport w from "node/more";\nexport const x = [u, w];\n'
+        ),
+    }
+
+    @staticmethod
+    def _run(toml_text: str, files: dict[str, str]) -> tuple[dict, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "topdown.toml").write_text(toml_text, "utf-8")
+            for rel, text in files.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, "utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                with contextlib.suppress(SystemExit):
+                    main_entry(["--json", str(root)])
+            text_err = err.getvalue()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                with contextlib.suppress(SystemExit):
+                    main_entry([str(root)])
+            return json.loads(out.getvalue()), err.getvalue() + text_err
+
+    def test_unchecked_is_counted_and_never_blocks(self):
+        payload, stderr = self._run(self.TOML, self.FILES)
+        self.assertEqual(payload["coverage"]["imports_unchecked"], 2)
+        self.assertEqual([v for v in payload["violations"] if v["rule"] == "CANON-02"], [])
+        self.assertIn(", 2 imports not checked", stderr)
+
+    def test_no_note_when_nothing_unchecked(self):
+        payload, stderr = self._run(self.TOML, {"src/core/a.ts": "export const x = 1;\n"})
+        self.assertEqual(payload["coverage"]["imports_unchecked"], 0)
+        self.assertNotIn("imports not checked", stderr)
+
+    def test_not_counted_when_rule_is_off_or_file_not_judged(self):
+        no_shell = self.TOML.replace('shell_dirs = ["src/node"]\n', "")
+        self.assertEqual(self._run(no_shell, self.FILES)[0]["coverage"]["imports_unchecked"], 0)
+        elsewhere = {"src/other/a.ts": self.FILES["src/core/a.ts"]}
+        self.assertEqual(self._run(self.TOML, elsewhere)[0]["coverage"]["imports_unchecked"], 0)
+
+
+class ExcludeDirsAgreementTests(unittest.TestCase):
+    def test_exclude_dirs_stay_literal_in_unmapped_dir(self):
+        toml_text = (
+            'require_tier_tags = false\nexclude_dirs = ["src/a*"]\n[boundaries]\n'
+            'pure_dirs = ["core"]\nexhaustive_dirs = true\n'
+        )
+        files = {"core/x.py": "x = 1\n", "src/ab/y.py": "y = 1\n"}
+        found = _shell_findings(toml_text, files)
+        self.assertIn(("src/ab/y.py", 1, "unmapped-dir"), found)
 
 
 class LexicalCandidatesTests(unittest.TestCase):
@@ -171,6 +305,12 @@ class CoverageAgreementTests(unittest.TestCase):
             ("a/b", "a/bc/c.py", False),
             ("", "a.py", False),
             ("/", "a.py", False),
+            ("src/app/[slug]", "src/app/[slug]/page.ts", True),
+            ("src/app/[slug]", "src/app/[slug]", True),
+            ("src/app/[ab]", "src/app/a/page.ts", False),
+            ("src/app/[ab]", "src/app/[ab]/page.ts", True),
+            ("src\\core", "src/core/a.py", True),
+            ("src/core", "src\\core\\a.py", True),
             ("a/*.py", "a/x.py", True),
         )
         for entry, path, expected in cases:
@@ -200,11 +340,15 @@ class CoverageAgreementTests(unittest.TestCase):
         files = {
             "src/core/a.ts": (
                 'import fs from "node:fs";\nimport x from "../other/node/x";\n'
-                "export const y = [fs, x];\n"
+                'import real from "../node/real";\nexport const y = [fs, x, real];\n'
             ),
         }
         found = _shell_findings(toml_text, files)
-        self.assertEqual([item for item in found if item[2] == "shell-import"], [])
+        # the one true import blocks (positive control); the two false hits stay quiet
+        self.assertEqual(
+            [item for item in found if item[2] == "shell-import"],
+            [("src/core/a.ts", 3, "shell-import")],
+        )
 
     def test_exact_file_pure_dirs_entry_still_applies(self):
         toml_text = (

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from topdown.core.boundary_match import classify_import
+from topdown.core.boundary_match import ImportVerdict, classify_import, owned_by
 from topdown.core.config import TopdownConfig, is_rule_enabled
 from topdown.core.models import (
     ParsedBlock,
@@ -45,26 +45,41 @@ def check_boundaries(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
 
 # [L0] CANON-02/io-import: Pure-Core File Importing An I/O Module
 def check_io_imports(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
-    return RuleOutcome(tuple(_import_violations(parsed, config, "io-import")), frozenset())
+    if not _inside(parsed.rel_posix_path, config.boundaries.pure_dirs):
+        return RuleOutcome((), frozenset())
+    found: list[Violation] = []
+    for block in parsed.blocks:
+        found.extend(_io_hits(block, config))
+    return RuleOutcome(tuple(found), frozenset())
 
 
 # [L0] CANON-02/shell-import: Pure-Core File Importing A Shell Directory's Module
 def check_shell_imports(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
-    return RuleOutcome(tuple(_import_violations(parsed, config, "shell-import")), frozenset())
+    cfg = config.boundaries
+    if not owned_by(parsed.rel_posix_path, cfg.pure_dirs, cfg.shell_dirs):
+        return RuleOutcome((), frozenset())
+    found: list[Violation] = []
+    for block in parsed.blocks:
+        found.extend(_shell_hits(block, config))
+    return RuleOutcome(tuple(found), frozenset())
 
 
 # [L0] CANON-02/unmapped-dir: File Under A Directory No Boundary List Mentions
 def check_unmapped_dir(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     cfg = config.boundaries
     mapped = (*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs)
+    covered = (*cfg.pure_dirs, *cfg.shell_dirs)
     rel = parsed.rel_posix_path
+    excluded_literal = any(
+        rel == entry or rel.startswith(f"{entry}/") for entry in config.exclude_dirs
+    )
     # Path fell outside the config root: parent escape or absolute (incl. drive letter).
     outside_root = (
         rel.startswith(("../", "/")) or rel == ".." or DRIVE_PATTERN.match(rel) is not None
     )
     if not cfg.exhaustive_dirs or not mapped or outside_root or "/" not in rel:
         return RuleOutcome((), frozenset())
-    if is_test_path(rel, config) or _inside(rel, mapped):
+    if is_test_path(rel, config) or _inside(rel, covered) or excluded_literal:
         return RuleOutcome((), frozenset())
     directory = rel.rsplit("/", 1)[0]
     message = (
@@ -75,33 +90,57 @@ def check_unmapped_dir(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome
     return RuleOutcome((violation,), frozenset())
 
 
-# [L1] Import Violations Of One Category Across Every Block Of A Pure-Core File
-def _import_violations(parsed: ParsedFile, config: TopdownConfig, category: str) -> list[Violation]:
+# [L1] How Many Imports The Shell-Import Rule Could Not Tell Apart In One File It Judges
+def count_unchecked_imports(parsed: ParsedFile, config: TopdownConfig) -> int:
     cfg = config.boundaries
-    if not _inside(parsed.rel_posix_path, cfg.pure_dirs):
-        return []
-    found: list[Violation] = []
+    if not (shell_active(config) and is_rule_enabled("CANON-02", "shell-import", config)):
+        return 0
+    if not owned_by(parsed.rel_posix_path, cfg.pure_dirs, cfg.shell_dirs):
+        return 0
+    unchecked = 0
     for block in parsed.blocks:
-        found.extend(_block_violations(block, config, category))
-    return found
+        targets = [target for _line, target in _non_io_imports(block, config)]
+        unchecked += sum(1 for target in targets if _verdict(block, config, target) == "unchecked")
+    return unchecked
 
 
-# [L2] Import Violations Of One Category Within One Block
-def _block_violations(block: ParsedBlock, config: TopdownConfig, category: str) -> list[Violation]:
+# [L2] I/O Imports Of One Block
+def _io_hits(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     cfg = config.boundaries
     defaults = block.spec.default_io_imports if cfg.use_default_io_imports else ()
     banned = (*defaults, *cfg.extra_io_imports)
     found: list[Violation] = []
     for line, target in block.imports:
-        kind = "io-import" if matches_io_import(target, banned) else "shell-import"
-        verdict = classify_import(block.spec.name, block.file_path, target, cfg.shell_dirs)
-        if kind == "shell-import" and verdict != "inside":
-            continue
-        if kind == category:
-            template = IO_MESSAGE if category == "io-import" else SHELL_MESSAGE
-            message = template.format(target=target)
-            found.append(Violation(block.file_path, line, "CANON-02", message, category))
+        if matches_io_import(target, banned):
+            message = IO_MESSAGE.format(target=target)
+            found.append(Violation(block.file_path, line, "CANON-02", message, "io-import"))
     return found
+
+
+# [L2] Shell-Directory Imports Of One Block (Imports That Are Not I/O Modules)
+def _shell_hits(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
+    found: list[Violation] = []
+    for line, target in _non_io_imports(block, config):
+        if _verdict(block, config, target) == "inside":
+            message = SHELL_MESSAGE.format(target=target)
+            found.append(Violation(block.file_path, line, "CANON-02", message, "shell-import"))
+    return found
+
+
+# [L3] The Imports Of One Block That Are Not I/O Modules
+def _non_io_imports(block: ParsedBlock, config: TopdownConfig) -> list[tuple[int, str]]:
+    cfg = config.boundaries
+    defaults = block.spec.default_io_imports if cfg.use_default_io_imports else ()
+    banned = (*defaults, *cfg.extra_io_imports)
+    return [(line, tgt) for line, tgt in block.imports if not matches_io_import(tgt, banned)]
+
+
+# [L3] One Import Against shell_dirs; A Deeper pure_dirs Entry Wins Back Its Own Subfolder
+def _verdict(block: ParsedBlock, config: TopdownConfig, target: str) -> ImportVerdict:
+    cfg = config.boundaries
+    return classify_import(
+        block.spec.name, block.file_path, target, cfg.shell_dirs, rivals=cfg.pure_dirs
+    )
 
 
 # [L3] Relative POSIX Path Equals Or Lies Under One Of The Declared Entries
