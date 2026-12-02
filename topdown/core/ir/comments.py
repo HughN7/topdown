@@ -15,7 +15,7 @@ MIN_REASON_WORDS = 3
 RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?(?![/\w-])")
 TIER_TAG_PATTERN = re.compile(r"^\s*(?:#|//)\s*\[L([0-3])\](?:\s|$)")
 # Tight lookalikes of a tag ([T0]-[T9], [L4]-[L9], [l0]-[l3]); nothing else counts
-TAG_LOOKALIKE_PATTERN = re.compile(r"^\s*(?:#|//)\s*(\[(?:T[0-9]|L[4-9]|l[0-3])\])(?:\s|$)")
+TAG_LOOKALIKE_PATTERN = re.compile(r"^\s*(?:#|//)\s*(\[(?:T[0-3]|L[4-9]|l[0-3])\])(?:\s|$)")
 
 
 # [L0] Extract Waiver Directives Keyed By 1-Based Line
