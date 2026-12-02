@@ -1,0 +1,6 @@
+id = "layer-same-rank-forbidden"
+file = "topdown/core/rules/canon02_layers.py"
+original = "target_rank < source_rank"
+replacement = "target_rank <= source_rank"
+description = "Imports within the same layer are reported as layer violations"
+tests = ["tests/unit/test_layer_import.py", "tests/unit/test_audit_moves.py", "tests/conformance/test_conformance.py"]

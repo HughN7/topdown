@@ -1,0 +1,6 @@
+id = "layer-allow-list-ignored"
+file = "topdown/core/rules/canon02_layers.py"
+original = "return not any(entry_covers(allowed, target) for allowed in edge.allow)"
+replacement = "return True"
+description = "A forbid edge's allow list no longer exempts anything"
+tests = ["tests/unit/test_layer_import.py", "tests/unit/test_audit_moves.py", "tests/conformance/test_conformance.py"]
