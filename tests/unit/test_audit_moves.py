@@ -2,13 +2,15 @@
 
 import unittest
 
-from topdown.core.audit.models import Move, RefMove, WaiverSighting
+from topdown.core.audit.models import Move, NotCovered, RefMove, WaiverSighting
 from topdown.core.audit.moves import (
+    UnloggedKind,
     config_moves,
     generated_moves,
     ref_moves,
     settings_moves,
     trust_moves,
+    unlogged_ref_gap,
     waiver_moves,
 )
 from topdown.core.config import load_config_from_toml
@@ -236,6 +238,14 @@ class RefMovesTests(unittest.TestCase):
         entry = RefMove("refs/remotes/origin/main", "a", "b", "pull: Fast-forward")
         self.assertEqual(ref_moves([entry]), [])
 
+    def test_a_clone_creating_a_remote_ref_is_normal(self) -> None:
+        entry = RefMove("refs/remotes/origin/HEAD", "", "a" * 40, "clone: from /src")
+        self.assertEqual(ref_moves([entry]), [])
+
+    def test_a_clone_entry_that_moves_an_existing_ref_is_a_move(self) -> None:
+        entry = RefMove("refs/remotes/origin/HEAD", "b" * 40, "a" * 40, "clone: from /src")
+        self.assertEqual(_kinds(ref_moves([entry])), ["ref_moved"])
+
     def test_an_entry_without_a_reason_is_a_move(self) -> None:
         entry = RefMove("refs/remotes/origin/main", "a", "b", "")
         self.assertEqual(_kinds(ref_moves([entry])), ["ref_moved"])
@@ -247,6 +257,56 @@ class RefMovesTests(unittest.TestCase):
         ]
         subjects = [move.subject for move in ref_moves(entries)]
         self.assertEqual(subjects, ["refs/remotes/origin/a", "refs/remotes/origin/z"])
+
+
+REMOTE_KIND = UnloggedKind("refs/remotes", "remote ref", "why remotes")
+TRUST_KIND = UnloggedKind("refs/topdown/trust", "trust ref", "why trust")
+
+
+class UnloggedRefGapTests(unittest.TestCase):
+    def test_one_ref_gives_one_singular_entry(self) -> None:
+        gap = unlogged_ref_gap(REMOTE_KIND, ["refs/remotes/origin/a"])
+        self.assertEqual(
+            gap,
+            NotCovered(
+                "refs/remotes",
+                "ref moves not checked for 1 remote ref with no reflog (why remotes): origin/a",
+            ),
+        )
+
+    def test_several_refs_share_one_entry(self) -> None:
+        gap = unlogged_ref_gap(REMOTE_KIND, ["refs/remotes/origin/a", "refs/remotes/origin/b"])
+        self.assertEqual(gap.path, "refs/remotes")
+        self.assertTrue(gap.reason.startswith("ref moves not checked for 2 remote refs "))
+        self.assertTrue(gap.reason.endswith("(why remotes): origin/a, origin/b"))
+
+    def test_five_names_are_all_listed_with_no_count(self) -> None:
+        refs = [f"refs/remotes/origin/r{number}" for number in range(1, 6)]
+        gap = unlogged_ref_gap(REMOTE_KIND, refs)
+        self.assertTrue(
+            gap.reason.endswith("origin/r1, origin/r2, origin/r3, origin/r4, origin/r5")
+        )
+        self.assertNotIn("more", gap.reason)
+
+    def test_past_five_names_stop_and_count_the_rest(self) -> None:
+        refs = [f"refs/remotes/origin/r{number}" for number in range(1, 8)]
+        gap = unlogged_ref_gap(REMOTE_KIND, refs)
+        self.assertTrue(
+            gap.reason.endswith("origin/r1, origin/r2, origin/r3, origin/r4, origin/r5, and 2 more")
+        )
+
+    def test_no_refs_gives_no_entry(self) -> None:
+        self.assertIsNone(unlogged_ref_gap(REMOTE_KIND, []))
+
+    def test_trust_refs_show_their_digest_under_the_namespace_label(self) -> None:
+        gap = unlogged_ref_gap(TRUST_KIND, ["refs/topdown/trust/abc123"])
+        self.assertEqual(
+            gap,
+            NotCovered(
+                "refs/topdown/trust",
+                "ref moves not checked for 1 trust ref with no reflog (why trust): abc123",
+            ),
+        )
 
 
 class TrustMovesTests(unittest.TestCase):

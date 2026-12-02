@@ -8,6 +8,10 @@
 - `topdown doctor` checks for silent setup failures: each Topdown hook entry (edit, Stop, guard, SessionStart digest) present exactly once, installed skill files matching the packaged version, and the digest within its line budget. Problems are warnings that name the fix.
 - `topdown check --receipt --json` now works (it was a usage error). It prints one JSON document: `status` (`clean`, `warn`, `block`), `complete`, `partial_scopes`, `parse_errors`, `violations_summary`, `baseline` (known and new counts, only with `--baseline`), and a `functions` array covering top-level functions and class members. Each function row has its declared tier, a `declared_surface` (`pure_tagged`, `io_tagged`, `untagged`), the observed `io_signals`, and `needs_unmocked_run`. That flag is true for any function with an I/O signal (I/O call, await, error site, dynamic edge) or an `[L0]` tag; a tier tag never lowers it, because tags are depth claims and not proof of purity. Exit codes are unchanged. The schema ships as `topdown/assets/receipt.schema.json`.
 
+### Fixes
+- `topdown audit` names the remote-tracking and trust refs it has no reflog for, as one "ref moves not checked" line per namespace (non-failing), instead of reading that gap as clean.
+- `topdown audit` no longer counts the refs a `git clone` creates (such as `refs/remotes/origin/HEAD`) as moves.
+
 ## 0.9.0
 
 ### New

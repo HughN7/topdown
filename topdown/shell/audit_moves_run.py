@@ -10,12 +10,14 @@ from topdown.core.audit.blocks import new_blocks
 from topdown.core.audit.models import COULD_NOT_READ, Move, NotCovered, RefMove
 from topdown.core.audit.moves import (
     TRUST_PATH,
+    UnloggedKind,
     config_moves,
     generated_moves,
     loosened_to_pass_moves,
     ref_moves,
     settings_moves,
     trust_moves,
+    unlogged_ref_gap,
     waiver_moves,
 )
 from topdown.core.config import TopdownConfig
@@ -25,8 +27,10 @@ from topdown.shell.audit_git import (
     AuditReadError,
     _outside_skip_dirs,
     remote_ref_moves,
+    remote_refs_without_reflog,
     since_blob,
     trust_ref_moves,
+    trust_refs_without_reflog,
 )
 from topdown.shell.audit_judge import judge_parsed, parse_texts, waiver_sightings
 from topdown.shell.audit_scope import Scope
@@ -34,7 +38,7 @@ from topdown.shell.audit_worktrees import worktree_moves
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.discovery import is_supported_target
 from topdown.shell.git import _run_git, _z_entries, git_root_of
-from topdown.shell.trust_ref import trust_point_known
+from topdown.shell.trust_ref import TRUST_REFS, trust_point_known
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 TRUST_DIR_NAME = ".topdown"
@@ -43,6 +47,14 @@ LOOSENED_COMMIT_LIMIT = 50
 SHORT_SHA = 7
 WORKING_TREE_EVIDENCE = "working tree"
 DIFF_NAMES = ("diff", "--name-only", "--no-renames", "-z")
+REMOTE_UNLOGGED = UnloggedKind(
+    "refs/remotes", "remote ref", "git logs a remote branch only once a fetch moves it"
+)
+TRUST_UNLOGGED = UnloggedKind(
+    TRUST_REFS,
+    "trust ref",
+    "git does not log refs/topdown/ by default; the trust file diff is the other check",
+)
 
 
 class MoveInputs(NamedTuple):
@@ -134,6 +146,8 @@ def _ref_and_trust_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovere
     gaps: list[NotCovered] = []
     remote = _reflog(lambda: remote_ref_moves(inputs.root, inputs.since), "refs/remotes", gaps)
     trust = _reflog(lambda: trust_ref_moves(inputs.root, inputs.since), "refs/topdown/trust", gaps)
+    gaps += _unlogged_gaps(remote_refs_without_reflog, inputs.root, REMOTE_UNLOGGED)
+    gaps += _unlogged_gaps(trust_refs_without_reflog, inputs.root, TRUST_UNLOGGED)
     before_trust = since_blob(inputs.root, inputs.since, TRUST_PATH)
     after_trust = _read_or_none(inputs.root / TRUST_PATH)
     moves = ref_moves(remote) + trust_moves(before_trust, after_trust, trust)
@@ -147,6 +161,20 @@ def _reflog(read: Callable[[], list[RefMove]], label: str, gaps: list[NotCovered
     except AuditReadError as error:
         gaps.append(NotCovered(label, f"could not read the ref history: {error}"))
         return []
+
+
+# [L2] Refs With No Reflog File As One Named, Non-Failing Not-Covered Entry For Their Namespace
+# Why: the reflog read of the same prefix runs first and names any failure. It makes the same git
+# calls, so a failure here is that one again; adding it a second time would repeat the line.
+def _unlogged_gaps(
+    read: Callable[[Path], list[str]], root: Path, kind: UnloggedKind
+) -> list[NotCovered]:
+    try:
+        refs = read(root)
+    except AuditReadError:
+        return []
+    gap = unlogged_ref_gap(kind, refs)
+    return [] if gap is None else [gap]
 
 
 # [L1] Other Worktrees With Uncommitted Changes Or Commits The Audited HEAD Lacks (Not Judged)

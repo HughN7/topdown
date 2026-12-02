@@ -256,5 +256,50 @@ class TrustRefMovesTests(GitRepoCase):
         self.assertEqual(update[0].old, first)
 
 
+class UnloggedRefsTests(GitRepoCase):
+    """Refs that exist but have no reflog file. Both logging settings are set explicitly, so the
+    result does not depend on git's defaults or on what a clone or fetch happens to write."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("a.py", "a = 1\n")
+        self.base = self.commit_all("base")
+
+    def test_remote_ref_made_with_logging_off_is_listed(self) -> None:
+        self.git("config", "core.logAllRefUpdates", "false")
+        self.git("update-ref", "refs/remotes/origin/feature", self.base)
+        self.assertEqual(
+            audit_git.remote_refs_without_reflog(self.root), ["refs/remotes/origin/feature"]
+        )
+
+    def test_remote_ref_git_logged_is_not_listed(self) -> None:
+        self.git("config", "core.logAllRefUpdates", "true")
+        self.git("update-ref", "refs/remotes/origin/feature", self.base)
+        self.assertEqual(audit_git.remote_refs_without_reflog(self.root), [])
+
+    def test_only_the_unlogged_remote_refs_are_listed(self) -> None:
+        self.git("config", "core.logAllRefUpdates", "false")
+        self.git("update-ref", "refs/remotes/origin/quiet", self.base)
+        self.git("config", "core.logAllRefUpdates", "true")
+        self.git("update-ref", "refs/remotes/origin/logged", self.base)
+        self.assertEqual(
+            audit_git.remote_refs_without_reflog(self.root), ["refs/remotes/origin/quiet"]
+        )
+
+    def test_trust_ref_with_default_logging_is_listed(self) -> None:
+        self.git("config", "core.logAllRefUpdates", "true")
+        self.git("update-ref", f"{TRUST_REFS}/abc123", self.base)
+        self.assertEqual(audit_git.trust_refs_without_reflog(self.root), [f"{TRUST_REFS}/abc123"])
+
+    def test_trust_ref_with_logging_always_is_not_listed(self) -> None:
+        self.git("config", "core.logAllRefUpdates", "always")
+        self.git("update-ref", f"{TRUST_REFS}/abc123", self.base)
+        self.assertEqual(audit_git.trust_refs_without_reflog(self.root), [])
+
+    def test_repository_without_these_refs_lists_nothing(self) -> None:
+        self.assertEqual(audit_git.remote_refs_without_reflog(self.root), [])
+        self.assertEqual(audit_git.trust_refs_without_reflog(self.root), [])
+
+
 if __name__ == "__main__":
     unittest.main()

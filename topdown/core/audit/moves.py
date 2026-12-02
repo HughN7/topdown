@@ -9,8 +9,16 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
+from typing import NamedTuple
 
-from topdown.core.audit.models import AuditBlock, Move, MoveKind, RefMove, WaiverSighting
+from topdown.core.audit.models import (
+    AuditBlock,
+    Move,
+    MoveKind,
+    NotCovered,
+    RefMove,
+    WaiverSighting,
+)
 from topdown.core.bands import BAND_NAMES, BandConfig, arity_limit, band_for
 from topdown.core.config import (
     BOUNDARY_BOOL_KEYS,
@@ -33,6 +41,9 @@ TRUST_PATH = ".topdown/trust.toml"
 # A leading slash makes the match a whole path component, at any depth (`x.claude` never matches).
 SETTINGS_TAILS = ("/.claude/settings.json", "/.claude/settings.local.json")
 FETCH_REASONS = ("fetch", "pull")
+# `git clone` writes this reason for each remote-tracking ref it creates (for example origin/HEAD).
+CLONE_REASON = "clone: from "
+NAMES_SHOWN = 5
 LEVEL_RANK: dict[str, int] = {"off": 0, "warn": 1, "block": 2}
 PROBE_PATH = "probe"
 WAIVER_MOVE_KINDS = ("waiver_added", "waiver_moved")
@@ -272,15 +283,41 @@ def _loosened_move(subject: str, detail: str) -> Move:
     return Move("config_loosened", subject, CONFIG_PATH, detail)
 
 
-# [L0] Remote Or Base Ref Moves That Are Not Plain Fetches
+# [L0] Remote Or Base Ref Moves That Are Not Plain Fetches Or Clone Creations
 def ref_moves(entries: Sequence[RefMove]) -> list[Move]:
-    """Fetch entries are normal; `update-ref` and similar entries are moves."""
-    moves = [
-        _ref_move("ref_moved", entry)
-        for entry in entries
-        if not entry.reason.startswith(FETCH_REASONS)
-    ]
+    """Fetch, pull and clone entries are normal; `update-ref` and similar entries are moves."""
+    moves = [_ref_move("ref_moved", entry) for entry in entries if not _is_normal_ref_entry(entry)]
     return _sorted(moves)
+
+
+# [L1] A Reflog Entry Git Writes When It Syncs A Ref: A Fetch Or Pull, Or A Clone Creating The Ref
+def _is_normal_ref_entry(entry: RefMove) -> bool:
+    if entry.reason.startswith(FETCH_REASONS):
+        return True
+    return entry.reason.startswith(CLONE_REASON) and entry.old == ""
+
+
+class UnloggedKind(NamedTuple):
+    """One namespace whose refs may have no reflog: its path label, a noun, and why that matters."""
+
+    label: str
+    noun: str
+    why: str
+
+
+# [L0] One Not-Covered Entry Naming The Refs Of A Namespace With No Reflog (None If There Are None)
+def unlogged_ref_gap(kind: UnloggedKind, refs: Sequence[str]) -> NotCovered | None:
+    if not refs:
+        return None
+    count = len(refs)
+    # Short names drop the namespace label: `refs/remotes/origin/main` reads as `origin/main`.
+    prefix = f"{kind.label}/"
+    names = [ref.removeprefix(prefix) for ref in refs[:NAMES_SHOWN]]
+    extra = count - len(names)
+    listed = ", ".join(names) + (f", and {extra} more" if extra else "")
+    plural = "" if count == 1 else "s"
+    head = f"ref moves not checked for {count} {kind.noun}{plural} with no reflog"
+    return NotCovered(kind.label, f"{head} ({kind.why}): {listed}")
 
 
 # [L0] Trust Point Moved Or Deleted
