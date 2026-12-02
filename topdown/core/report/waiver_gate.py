@@ -11,6 +11,7 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.comments import IGNORE_PATTERN
 from topdown.core.ir.headers import entry_anchor_headers
 from topdown.core.models import ParsedBlock, ParsedFile
+from topdown.core.report.outline import owned_members
 from topdown.core.rules.canon01_types import type_declaration_spans
 
 
@@ -43,6 +44,17 @@ def pending_waiver_lines(
         else:
             pending.append(line)
     return tuple(pending)
+
+
+# [L0] The Pending Lines Whose Waiver Key Sits At The Base On Another Symbol (Moved Or Renamed)
+def moved_waiver_lines(
+    parsed: ParsedFile, pending: Collection[int], base_parsed: ParsedFile | None
+) -> tuple[int, ...]:
+    if base_parsed is None:
+        return ()
+    base_keys = {key for key, _ in _base_key_counts(base_parsed)}
+    current_lines = parsed.raw_source.split("\n")
+    return tuple(line for line in pending if waiver_key(current_lines[line - 1]) in base_keys)
 
 
 # [L0] The Parsed File With The Given Directive Lines Removed From Every Block
@@ -81,6 +93,7 @@ def waiver_symbols(parsed: ParsedFile) -> dict[int, str]:
 # Their Declaration Line Text; The Same Anchors The Suppression Logic Uses
 def _symbol_spans(block: ParsedBlock) -> list[SymbolSpan]:
     functions = block.top_functions + block.member_functions
+    owned = {id(entry): f"{owner}.{entry.name}" for owner, entry in owned_members(block)}
     types = type_declaration_spans(block)
     headers = entry_anchor_headers(
         functions,
@@ -90,7 +103,12 @@ def _symbol_spans(block: ParsedBlock) -> list[SymbolSpan]:
         lang_name=block.spec.name,
     )
     spans = [
-        SymbolSpan(anchors[0].outer_start_line, anchors[0].end_line, lines, entry.name)
+        SymbolSpan(
+            anchors[0].outer_start_line,
+            anchors[0].end_line,
+            lines,
+            owned.get(id(entry), entry.name),
+        )
         for entry, (lines, anchors) in zip(functions, headers, strict=True)
     ]
     for span in types:
