@@ -58,7 +58,8 @@ def prompt_interactive_setup(
         if tier_tags is None:
             print(SETUP_CANCELLED)
             return None
-        if tier_tags == default and _keyless_config_exists(repo_root):
+        toml_path = repo_root / "topdown.toml"
+        if tier_tags == default and toml_path.is_file() and not sets_tier_key(toml_path):
             tier_tags = None  # Why: an unchanged answer leaves an existing config byte for byte
     return replace(
         options,
@@ -69,12 +70,6 @@ def prompt_interactive_setup(
         install_skills=skills,
         tier_tags=tier_tags,
     )
-
-
-# [L3] Whether The Repo Root Holds A topdown.toml That Never Sets require_tier_tags
-def _keyless_config_exists(repo_root: Path) -> bool:
-    toml_path = repo_root / "topdown.toml"
-    return toml_path.is_file() and not sets_tier_key(toml_path)
 
 
 # [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default Off When There Is None)
