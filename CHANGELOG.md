@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+### Fixes
+- CI: the audit's fetch-history test no longer depends on how a particular git version logs a fetch.
+- `tree-sitter-go` minimum raised to 0.25.0: older grammars parse a Go function body without the statement list the rules expect, so two statements on one line were missed.
+
 ## 0.9.0
 
 ### New
