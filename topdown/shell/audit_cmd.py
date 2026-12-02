@@ -18,7 +18,11 @@ from topdown.core.config import TopdownConfig
 from topdown.shell.audit_git import audit_file_set, resolve_since, since_blob
 from topdown.shell.audit_judge import judge_parsed, parse_texts, partial_parse_entries
 from topdown.shell.audit_moves_run import MoveInputs, collect_moves
-from topdown.shell.audit_scope import classify_files
+from topdown.shell.audit_scope import (
+    age_loose_files,
+    classify_files,
+    without_pre_existing_generated,
+)
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.git import git_root_of, probe_dir_of
 from topdown.shell.git_deadline import clear_git_stall, git_stall_text, git_stalled
@@ -52,9 +56,10 @@ def build_report(root: Path, since: str) -> AuditReport:
     disk = _config_text(_disk_config_text(root), root)
     configs = (approved or _defaults(root), disk or _defaults(root))
     files = audit_file_set(root, since)
-    scope = classify_files(root, files, configs)
+    aging = age_loose_files(root, files, since)
+    scope = without_pre_existing_generated(classify_files(root, files, configs), aging.pre_existing)
     after = parse_texts(root, scope.texts)
-    then = {rel: since_blob(root, since, rel) for rel in scope.texts}
+    then = _texts_at_since(root, since, scope.texts, aging.pre_existing)
     before = parse_texts(root, {rel: text for rel, text in then.items() if text is not None})
     blocks, preexisting = new_blocks(
         judge_parsed(root, after, configs), judge_parsed(root, before, configs)
@@ -63,8 +68,23 @@ def build_report(root: Path, since: str) -> AuditReport:
         root, since, approved, disk, before, after, scope, (*files.changed, *files.untracked)
     )
     moved = collect_moves(inputs)
-    gaps = (*scope.not_covered, *moved.not_covered, *partial_parse_entries(after))
+    gaps = (
+        *scope.not_covered,
+        *aging.not_covered,
+        *moved.not_covered,
+        *partial_parse_entries(after),
+    )
     return AuditReport(since, blocks, preexisting, moved.moves, gaps, len(scope.texts))
+
+
+# [L2] Each Judged File's Text At Since: Its Current Text When It Predates The Commit, Else The Blob
+def _texts_at_since(
+    root: Path, since: str, texts: dict[str, str], pre_existing: frozenset[str]
+) -> dict[str, str | None]:
+    return {
+        rel: text if rel in pre_existing else since_blob(root, since, rel)
+        for rel, text in texts.items()
+    }
 
 
 # [L3] A Root Config Text As A Config, None When There Is No Text Or It Does Not Parse
