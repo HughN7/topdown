@@ -25,6 +25,8 @@ FIX = "run `topdown setup`"
 HOOK_MISSING = "{label} entry missing"
 HOOK_COUNT = "{label} entry present {found} times (expected {wanted})"
 HOOKS_OK = "every Topdown hook entry is present exactly once"
+NO_HOOKS = "no Topdown hooks found in Claude settings"  # neutral: setup history is not known here
+NO_HOOKS_ROW: Row = ("hooks", "warn", f"{NO_HOOKS}; {FIX}")
 PLUGIN_OK = "matches the packaged version"
 PLUGIN_DIFFERS = "differs from the packaged version"
 SKILLS_OK = "installed skill files match the packaged version"
@@ -43,13 +45,19 @@ EXPECTED_HOOKS: tuple[tuple[str, str, str, int], ...] = (
 # [L1] One Row Per Managed Claude Folder For Hooks And Skills, Plus One For The Digest
 def harness_setup_rows(places: list[Path]) -> list[Row]:
     rows: list[Row] = []
+    found = False
     for place in places:
         counts = _hook_counts(place / "settings.json")
         if any(counts.values()):
+            found = True
             rows.append(_hook_row(place / "settings.json", counts))
         skills_row = _skills_row(place / "skills")
         if skills_row is not None:
             rows.append(skills_row)
+    if not found and any(place.is_dir() for place in places):
+        rows.insert(
+            0, NO_HOOKS_ROW
+        )  # Why: Claude Code is here, yet no Topdown hook is: say so once
     return [*rows, digest_row()]
 
 
