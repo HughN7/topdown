@@ -59,11 +59,19 @@ def discover_verify_notes(root_dir: Path) -> tuple[str, ...]:
 # [L1] One Note Per Config That Exists but Was Not Read, So Its Scripts Or Tasks Were Not Used
 def unread_notes(root_dir: Path) -> tuple[str, ...]:
     return tuple(
-        f"{name}: not read (comments, not plain JSON, too large, or outside the project); "
-        f"its {subject} were not read"
+        unread_note(name, subject)
         for name, subject in UNREAD_SUBJECTS.items()
         if (root_dir / name).is_file() and _read_json_object(root_dir, name) is None
     )
+
+
+# [L3] The Note For One Unread Config; Only deno.jsonc Can Hold Comments, So Only It Says So
+def unread_note(name: str, subject: str) -> str:
+    if name == "deno.jsonc":
+        reason = "comments, too large, or outside the project"
+        return f"{name}: not read ({reason}); its {subject} were not read"
+    reason = "could not be read as JSON (or is too large or outside the project)"
+    return f"{name}: {reason}; its {subject} were not read"
 
 
 # [L3]
@@ -208,13 +216,10 @@ def discover_node_knip_command(
     return "npx knip" if _declares_knip(root_dir, parsed) else None
 
 
-# [L3] Shell Line That Runs One Script; Manager Is Allow-Listed And Script Is A Fixed Key
+# [L3] Shell Line That Runs One Script With `run` For Every Manager: Bare `yarn check`, `bun test`
+# Are The Manager's Own Commands, Not The Script; Manager Is Allow-Listed And Script Is A Fixed Key
 def run_script_command(manager: str, script: str) -> str:
     safe_manager = manager if manager in PACKAGE_MANAGERS else "npm"
-    if safe_manager == "yarn":
-        return f"yarn {script}"
-    if safe_manager == "bun":
-        return f"bun run {script}"
     return f"{safe_manager} run {script}"
 
 

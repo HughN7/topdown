@@ -72,7 +72,11 @@ class PackageManagerTests(unittest.TestCase):
                 self.assertTrue(all(";" not in cmd and "curl" not in cmd for cmd in commands))
 
     def test_pnpm_yarn_and_bun_run_their_own_scripts(self) -> None:
-        cases = (("pnpm@9", "pnpm run test"), ("yarn@4", "yarn test"), ("bun@1", "bun run test"))
+        cases = (
+            ("pnpm@9", "pnpm run test"),
+            ("yarn@4", "yarn run test"),
+            ("bun@1", "bun run test"),
+        )
         for field, expected in cases:
             with self.subTest(field=field):
                 _write_package(self.root, {"packageManager": field, "scripts": {"test": "x"}})
