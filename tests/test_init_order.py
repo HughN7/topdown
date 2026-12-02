@@ -97,7 +97,7 @@ class InitOrderTests(unittest.TestCase):
             order = {"proposed": "callees-first", "callee_above": 10, "callee_below": 0}
             manifest["order"] = {**order, "written": "callees-first"}
             written_text = format_init_text(manifest)
-            self.assertIn("proposed callees-first", written_text)
+            self.assertIn("detected callees-first", written_text)
             self.assertIn("10 of 10 call edges", written_text)
             self.assertIn('order = "callees-first"', written_text)
             manifest["order"] = {**order, "written": None}

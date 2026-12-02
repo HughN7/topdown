@@ -60,7 +60,7 @@ class InitSummaryTests(unittest.TestCase):
     def test_yes_keeps_callers_first_and_prints_style(self) -> None:
         out = _run_init_text(self.root, yes=True)
         self.assertIn('order = "callers-first"', out)
-        self.assertRegex(out, r"Order direction: proposed (callers-first|callees-first)")
+        self.assertRegex(out, r"Order direction: detected (callers-first|callees-first)")
 
     def test_gitignore_still_not_honoured_by_scan(self) -> None:
         (self.root / ".gitignore").write_text("hidden/\n", encoding="utf-8")
@@ -152,6 +152,232 @@ class RulesCorePointerTests(unittest.TestCase):
         assert message is not None
         self.assertIn("topdown rules --list", message)
         self.assertIsNone(rules_pack_pointer(["core/base"]))
+
+
+BUN_TOML = "[boundaries]\npure_dirs = []\nshell_dirs = []\n"
+CATEGORIES = ("io-import", "shell-import", "unmapped-dir", "layer-import", "forbid")
+
+
+def _write_bun_fixture(root: Path) -> None:
+    (root / "package.json").write_text(
+        '{"name": "fixture", "packageManager": "bun@1.2.0", '
+        '"scripts": {"test": "bun test", "typecheck": "tsc --noEmit"}}\n',
+        encoding="utf-8",
+    )
+    (root / "bun.lock").write_text("{}\n", encoding="utf-8")
+    (root / "src" / "core").mkdir(parents=True)
+    (root / "src" / "shell").mkdir(parents=True)
+    (root / "src" / "core" / "model.ts").write_text("export const x = 1;\n", encoding="utf-8")
+    (root / "src" / "shell" / "io.ts").write_text("export const y = 2;\n", encoding="utf-8")
+
+
+def _setup_text(root: Path, **overrides: object) -> str:
+    from topdown.shell.setup_cmd import SetupOptions, run_setup
+
+    options = SetupOptions(
+        target_dir=root,
+        home_dir=root / "home",
+        scope="local",
+        agents=("claude",),
+        dry_run=True,
+        **overrides,
+    )
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run_setup(options)
+    return buf.getvalue()
+
+
+class SetupSummaryTests(unittest.TestCase):
+    """Item 1: `topdown setup` prints the same boundary block as `topdown init`."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        _write_bun_fixture(self.root)
+        (self.root / "topdown.toml").write_text(BUN_TOML, encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_setup_prints_every_category_with_kept_toml(self) -> None:
+        out = _setup_text(self.root)
+        for category in CATEGORIES:
+            self.assertRegex(out, rf"{category}\s+off")
+        self.assertIn("Kept existing topdown.toml", out)
+        self.assertIn("Not applied:", out)
+        self.assertIn("detected order callers-first (not applied)", out)
+        self.assertNotIn("proposed order", out)
+
+    def test_setup_boundary_lines_are_the_init_lines(self) -> None:
+        from topdown.core.config import load_config_from_toml
+        from topdown.shell.init_propose import boundary_summary_lines
+
+        config = load_config_from_toml(BUN_TOML, self.root.as_posix())[0]
+        expected = boundary_summary_lines(config)
+        setup_out = _setup_text(self.root)
+        init_out = _run_init_text(self.root)
+        for line in expected:
+            self.assertIn(line, setup_out)
+            self.assertIn(line, init_out)
+
+    def test_setup_without_toml_says_how_to_create_one(self) -> None:
+        (self.root / "topdown.toml").unlink()
+        out = _setup_text(self.root)
+        self.assertIn("No topdown.toml", out)
+        self.assertNotIn("Kept existing topdown.toml", out)
+
+    def test_interactive_setup_prints_same_block(self) -> None:
+        from topdown.shell.setup_cmd import SetupOptions, run_setup
+
+        asked = SetupOptions(target_dir=self.root, home_dir=self.root / "home")
+        chosen = replace(asked, scope="local", agents=("claude",), dry_run=True)
+        buf = io.StringIO()
+        with (
+            mock.patch("topdown.shell.setup_cmd.is_interactive_tty", return_value=True),
+            mock.patch("topdown.shell.setup_cmd.prompt_interactive_setup", return_value=chosen),
+            contextlib.redirect_stdout(buf),
+        ):
+            code = run_setup(asked)
+        self.assertEqual(code, 0)
+        self.assertIn("Kept existing topdown.toml", buf.getvalue())
+        self.assertIn("io-import       off", buf.getvalue())
+
+    def test_setup_yes_and_json_paths(self) -> None:
+        self.assertIn("Boundaries:", _setup_text(self.root, yes=True))
+        buf = io.StringIO()
+        from topdown.shell.setup_cmd import SetupOptions, run_setup
+
+        opts = SetupOptions(
+            target_dir=self.root,
+            home_dir=self.root / "home",
+            scope="local",
+            agents=("claude",),
+            dry_run=True,
+            as_json=True,
+        )
+        with contextlib.redirect_stdout(buf):
+            run_setup(opts)
+        self.assertNotIn("Boundaries:", buf.getvalue())
+
+
+class DenoAndVerifyNoteTests(unittest.TestCase):
+    """Item 4 and item 5 (lockfile notes): the summary says what was not read."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_deno_jsonc_with_comments_says_tasks_not_read(self) -> None:
+        (self.root / "deno.jsonc").write_text(
+            '{\n  // comment\n  "tasks": {"test": "deno test"}\n}\n', encoding="utf-8"
+        )
+        out = _run_init_text(self.root, yes=True)
+        self.assertIn("deno.jsonc: not read", out)
+        self.assertNotIn("deno task", out)
+
+    def test_several_lockfiles_named_in_summary(self) -> None:
+        _write_bun_fixture(self.root)
+        (self.root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+        out = _run_init_text(self.root, yes=True)
+        self.assertIn("several lockfiles", out)
+
+    def test_plain_deno_json_adds_no_note(self) -> None:
+        (self.root / "deno.json").write_text('{"tasks": {"test": "deno test"}}\n', encoding="utf-8")
+        self.assertNotIn("its tasks were not read", _run_init_text(self.root, yes=True))
+
+
+class OrderWordingTests(unittest.TestCase):
+    """Item 5: the detected style is never called proposed when it is not applied."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / "core").mkdir()
+        # Ten call edges, all callee-above: enough for the detector to say callees-first.
+        bodies = (
+            "def f0() -> int:\n    return 0\n",
+            "def f1() -> int:\n    return f0()\n",
+            "def f2() -> int:\n    return f0() + f1()\n",
+            "def f3() -> int:\n    return f0() + f1() + f2()\n",
+            "def f4() -> int:\n    return f0() + f1() + f2() + f3()\n",
+        )
+        (self.root / "core" / "model.py").write_text("\n\n".join(bodies), encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_yes_says_detected_kept_and_how_to_adopt(self) -> None:
+        out = _run_init_text(self.root, yes=True)
+        self.assertIn("Order direction: detected callees-first", out)
+        self.assertIn("kept callers-first", out)
+        self.assertIn('to adopt it set order = "callees-first"', out)
+        self.assertNotIn("proposed", out)
+
+
+class AgentFolderCandidateTests(unittest.TestCase):
+    """Item 2: only folders not already skipped are offered; each line says it stops checking."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / "core").mkdir()
+        (self.root / "core" / "model.py").write_text("x = 1\n", encoding="utf-8")
+        for name in (".superpowers", ".claude", ".codex", ".cursor"):
+            (self.root / name).mkdir()
+            (self.root / name / "tool.py").write_text("x = 1\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_superpowers_offered_unselected_and_says_it_stops_checking(self) -> None:
+        from topdown.shell.init_propose import propose_settings
+
+        scan = scan_repo_layout(self.root)
+        seen: dict[str, object] = {}
+
+        def record(message: str, choices: tuple[tuple[str, str], ...] = (), **kwargs: object):
+            if "agent folder" in message.lower():
+                seen["choices"] = choices
+                seen["defaults"] = kwargs.get("defaults")
+            return ()
+
+        with (
+            mock.patch(f"{INIT_PROPOSE}.ask_checkbox", side_effect=record),
+            mock.patch(f"{INIT_PROPOSE}.ask_select", return_value="callers-first"),
+            mock.patch(f"{INIT_PROPOSE}.ask_confirm", return_value=False),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            propose_settings(scan, StarterSettings(), force=False)
+        labels = dict(seen["choices"])  # type: ignore[arg-type]
+        self.assertEqual(sorted(labels), [".superpowers"])
+        self.assertIn("stops checking this folder", labels[".superpowers"])
+        self.assertEqual(seen["defaults"], ())
+
+
+class ModeHelpTests(unittest.TestCase):
+    """Item 3: every mode flag's help says only one mode per run."""
+
+    def test_each_mode_flag_help_says_one_mode_per_run(self) -> None:
+        import typer.main
+
+        from topdown.shell.cli import app
+
+        check_command = typer.main.get_command(app).commands["check"]
+        helps = {
+            param.opts[0]: param.help or ""
+            for param in check_command.params
+            if param.opts and param.opts[0] in MODE_FLAGS
+        }
+        self.assertEqual(sorted(helps), sorted(MODE_FLAGS))
+        for flag in MODE_FLAGS:
+            self.assertIn("Only one mode per run.", helps[flag], msg=flag)
+
+
+MODE_FLAGS = ("--outline", "--xray", "--receipt", "--refactor-plan", "--write-baseline")
 
 
 if __name__ == "__main__":

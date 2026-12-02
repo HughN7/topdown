@@ -295,14 +295,15 @@ def order_text_lines(manifest: dict[str, object]) -> list[str]:
     above = int(order["callee_above"])
     total = above + int(order["callee_below"])
     written = order.get("written")
-    tail = (
-        f'topdown.toml: order = "{written}"'
-        if written is not None
-        else "topdown.toml exists, order not changed"
-    )
-    proposed = order["proposed"]
+    detected = order["proposed"]
+    if written is None:
+        tail = "topdown.toml exists, order not changed"
+    elif written == detected:
+        tail = f'topdown.toml: order = "{written}"'
+    else:
+        tail = f'kept {written}; to adopt it set order = "{detected}" in topdown.toml'
     return [
-        f"Order direction: proposed {proposed} ({above} of {total} call edges "
+        f"Order direction: detected {detected} ({above} of {total} call edges "
         f"have the callee above its caller); {tail}"
     ]
 

@@ -533,7 +533,7 @@ class TestEngineXray(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(bad_proc.returncode, 2, msg=invalid_flags)
-                self.assertIn("Choose only one of", bad_proc.stderr)
+                self.assertIn("Choose one mode per run", bad_proc.stderr)
 
             svelte_err_proc = subprocess.run(
                 [sys.executable, "-m", "topdown", "--xray", str(bad_svelte)],

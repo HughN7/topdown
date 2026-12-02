@@ -81,16 +81,26 @@ def check(
         "--changed",
         help="Only files changed vs git. Bare --changed = HEAD; use --changed=REF for a ref.",
     ),
-    outline: bool = typer.Option(False, "--outline", help="Per-file function/tier outline."),
-    xray: bool = typer.Option(False, "--xray", help="Per-function async/error/IO signals."),
-    receipt: bool = typer.Option(
-        False, "--receipt", help="Verification receipt (Markdown; JSON with --json)."
+    outline: bool = typer.Option(
+        False, "--outline", help="Per-file function/tier outline. Only one mode per run."
     ),
-    refactor_plan: bool = typer.Option(False, "--refactor-plan", help="Phased refactor queue."),
+    xray: bool = typer.Option(
+        False, "--xray", help="Per-function async/error/IO signals. Only one mode per run."
+    ),
+    receipt: bool = typer.Option(
+        False,
+        "--receipt",
+        help="Verification receipt (Markdown; JSON with --json). Only one mode per run.",
+    ),
+    refactor_plan: bool = typer.Option(
+        False, "--refactor-plan", help="Phased refactor queue. Only one mode per run."
+    ),
     churn: bool = typer.Option(False, "--churn", help="Rank --refactor-plan by git churn."),
     baseline: Path | None = typer.Option(None, "--baseline", help="Suppress known violations."),
     write_baseline: Path | None = typer.Option(
-        None, "--write-baseline", help="Write current violations as a baseline file."
+        None,
+        "--write-baseline",
+        help="Write current violations as a baseline file. Only one mode per run.",
     ),
     accept_new: bool = typer.Option(
         False, "--accept-new", help="Let --write-baseline add entries (default: refuse growth)."

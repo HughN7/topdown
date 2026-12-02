@@ -11,8 +11,19 @@ from topdown.core.boundary_coverage import boundary_coverage
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_order import OrderDirection
 from topdown.shell.discovery import is_supported_target
-from topdown.shell.init_scan import RepoScan, fixed_skip_names, proposed_levels, proposed_order
-from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings, build_starter_toml
+from topdown.shell.init_scan import (
+    RepoScan,
+    fixed_skip_names,
+    proposed_levels,
+    proposed_order,
+    scan_repo_layout,
+)
+from topdown.shell.init_toml import (
+    TIER_TAG_QUESTION,
+    StarterSettings,
+    build_init_manifest,
+    build_starter_toml,
+)
 from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
 from topdown.shell.workspace_config import read_config_file
 
@@ -21,7 +32,8 @@ ORDER_CHOICES = (
     ("callees-first", "callees-first: helpers above their callers"),
 )
 # Agent tool folders not already skipped by default; offered for exclusion in interactive init.
-AGENT_FOLDER_CANDIDATES = (".agents", ".gemini", ".opencode", ".windsurf")
+# .claude, .codex and .cursor are skipped by default already (discovery.SKIP_DIRS), so not offered.
+AGENT_FOLDER_CANDIDATES = (".agents", ".gemini", ".opencode", ".windsurf", ".superpowers")
 CANDIDATE_LABELS = (("candidate_pure_dirs", "pure_dirs"), ("candidate_shell_dirs", "shell_dirs"))
 NO_BOUNDARIES_NOTE = (
     "No pure_dirs or shell_dirs chosen, so boundaries stay off (no CANON-02 boundary checks). "
@@ -93,7 +105,8 @@ def _ask_agent_folders(scan: RepoScan) -> tuple[str, ...] | None:
         if not folder.is_dir():
             continue
         count = sum(1 for path in folder.rglob("*") if path.is_file() and is_supported_target(path))
-        choices.append((name, f"{name}/ stops {count} source file(s) being checked"))
+        label = f"{name}/ stops checking this folder ({count} source file(s) now checked)"
+        choices.append((name, label))
     if not choices:
         return ()
     return ask_checkbox(
@@ -158,7 +171,39 @@ def _dir_choices(scan: RepoScan) -> tuple[tuple[str, str], ...]:
     return tuple((name, name) for name in scan.source_dirs)
 
 
-# [L1] When An Existing topdown.toml Is Kept: Say So, And List The Scan Proposals It Lacks
+# [L0] setup's Summary Block: The Same Lines init Prints, Read From The Repo's Own topdown.toml
+def setup_summary_lines(root_dir: Path) -> list[str]:
+    scan = scan_repo_layout(root_dir)
+    if not (root_dir / "topdown.toml").is_file():
+        status = "not written by setup"
+        absent = ["", "No topdown.toml here; `topdown init` writes one."]
+    else:
+        status, absent = "exists (kept)", []
+    manifest = build_init_manifest(scan, status, StarterSettings())
+    config = summary_config(root_dir, StarterSettings(), status)
+    return [*absent, *coverage_summary_lines(config, manifest, scan.verify_notes)]
+
+
+# [L1] The Summary Block init And setup Both Print: Verify Notes, Boundaries, Kept Settings, Skips
+def coverage_summary_lines(
+    config: TopdownConfig, manifest: dict[str, object], verify_notes: tuple[str, ...]
+) -> list[str]:
+    return [
+        *verify_note_lines(verify_notes),
+        *boundary_summary_lines(config),
+        *kept_settings_lines(manifest),
+        *skip_summary_lines(config),
+    ]
+
+
+# [L2] "Verify notes:" Block, Printed Only When Some Lockfile Or Config Note Exists
+def verify_note_lines(notes: tuple[str, ...]) -> list[str]:
+    if not notes:
+        return []
+    return ["", "Verify notes:", *(f"  {note}" for note in notes)]
+
+
+# [L2] When An Existing topdown.toml Is Kept: Say So, And List The Scan Proposals It Lacks
 def kept_settings_lines(manifest: dict[str, object]) -> list[str]:
     if manifest.get("proposals_applied") is not False:
         return []
@@ -169,7 +214,7 @@ def kept_settings_lines(manifest: dict[str, object]) -> list[str]:
     return lines
 
 
-# [L2] Scan Proposals That A Kept Config Does Not Take: Candidate Dirs, Rule Levels, Order
+# [L3] Scan Proposals That A Kept Config Does Not Take: Candidate Dirs, Rule Levels, Order
 def unapplied_proposals(manifest: dict[str, object]) -> list[str]:
     boundaries = manifest.get("boundaries")
     boundary_map = boundaries if isinstance(boundaries, dict) else {}
@@ -183,18 +228,8 @@ def unapplied_proposals(manifest: dict[str, object]) -> list[str]:
         found.append(f"rule levels {', '.join(sorted(map(str, levels)))}")
     order = manifest.get("order")
     if isinstance(order, dict):
-        found.append(f"proposed order {order.get('proposed')}")
+        found.append(f"detected order {order.get('proposed')} (not applied)")
     return found
-
-
-# [L2] The Config The Summary Describes: The Kept File When It Stays, Else The Starter Settings
-def summary_config(root_dir: Path, settings: StarterSettings, toml_status: str) -> TopdownConfig:
-    toml_path = root_dir / "topdown.toml"
-    if toml_status.startswith("exists") and toml_path.is_file():
-        config, _ = read_config_file(toml_path)
-        return config
-    config, _ = load_config_from_toml(build_starter_toml(settings), root_dir.as_posix())
-    return config
 
 
 # [L2] One Line Per Boundary Category (On Or Off, Then Its Entries); Says How To Turn Them On
@@ -217,3 +252,13 @@ def skip_summary_lines(config: TopdownConfig) -> list[str]:
     if config.exclude_dirs:
         lines.append("  Excluded by topdown.toml (exclude_dirs): " + ", ".join(config.exclude_dirs))
     return lines
+
+
+# [L2] The Config The Summary Describes: The Kept File When It Stays, Else The Starter Settings
+def summary_config(root_dir: Path, settings: StarterSettings, toml_status: str) -> TopdownConfig:
+    toml_path = root_dir / "topdown.toml"
+    if toml_status.startswith("exists") and toml_path.is_file():
+        config, _ = read_config_file(toml_path)
+        return config
+    config, _ = load_config_from_toml(build_starter_toml(settings), root_dir.as_posix())
+    return config

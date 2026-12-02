@@ -15,10 +15,8 @@ from topdown.shell.check_run import run_check
 from topdown.shell.git import git_root_of
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import (
-    boundary_summary_lines,
-    kept_settings_lines,
+    coverage_summary_lines,
     propose_settings,
-    skip_summary_lines,
     summary_config,
 )
 from topdown.shell.init_scan import (
@@ -128,7 +126,8 @@ def run_init(options: InitOptions) -> int:
     if options.as_json:
         print(json.dumps(manifest, indent=2))
     else:
-        print(init_summary_text(manifest, root_dir, plan.settings, toml_status))
+        notes = plan.scan.verify_notes
+        print(init_summary_text(manifest, root_dir, plan.settings, toml_status, verify_notes=notes))
     return _finish_init(0, options, root_dir, toml_status in WRITTEN_STATUSES)
 
 
@@ -235,7 +234,13 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
     )
     if options.as_json:
         return json.dumps(manifest, indent=2)
-    text = init_summary_text(manifest, plan.scan.root_dir, plan.settings, outcome.toml_status)
+    text = init_summary_text(
+        manifest,
+        plan.scan.root_dir,
+        plan.settings,
+        outcome.toml_status,
+        verify_notes=plan.scan.verify_notes,
+    )
     if outcome.setup_manifest is None:
         return text
     return f"{text}\n\n{format_setup_text(outcome.setup_manifest)}"
@@ -259,7 +264,10 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     toml_status = write_config_file(options, toml_path, build_starter_toml(settings))
     toml_written = toml_status in WRITTEN_STATUSES
     manifest = build_init_manifest(plan.scan, toml_status, settings)
-    print(init_summary_text(manifest, plan.scan.root_dir, settings, toml_status))
+    notes = plan.scan.verify_notes
+    print(
+        init_summary_text(manifest, plan.scan.root_dir, settings, toml_status, verify_notes=notes)
+    )
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
         print(SETUP_CANCELLED)
@@ -429,15 +437,15 @@ def write_config_file(options: InitOptions, toml_path: Path, content: str) -> st
     return f"exists (kept; require_tier_tags = {str(options.tier_tags).lower()}: {edited})"
 
 
-# [L3] Init Summary: The Text Summary, Then Boundary Coverage, Kept Settings, And Fixed Skips
+# [L3] Init Summary: The Text Summary, Then The Coverage Block Shared With setup
 def init_summary_text(
-    manifest: dict[str, object], root_dir: Path, settings: StarterSettings, toml_status: str
+    manifest: dict[str, object],
+    root_dir: Path,
+    settings: StarterSettings,
+    toml_status: str,
+    *,
+    verify_notes: tuple[str, ...] = (),
 ) -> str:
     config = summary_config(root_dir, settings, toml_status)
-    lines = [
-        format_init_text(manifest),
-        *boundary_summary_lines(config),
-        *kept_settings_lines(manifest),
-        *skip_summary_lines(config),
-    ]
+    lines = [format_init_text(manifest), *coverage_summary_lines(config, manifest, verify_notes)]
     return "\n".join(lines)
