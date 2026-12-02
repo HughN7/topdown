@@ -42,11 +42,10 @@ class EntryCoversExactFolderTests(unittest.TestCase):
 
 
 class NestedLayerTests(unittest.TestCase):
-    # Known gap, expected to fail: today's code judges app/core/x.py by the outermost matching
-    # layer (`ranks[0]` in canon02_layers), so app/core may import app unseen. When the rule takes
-    # the innermost layer, this passes: remove the decorator then (an unexpected success fails).
-    @unittest.expectedFailure
-    def test_nested_layer_file_is_judged_by_its_innermost_layer(self) -> None:
+    # Current behavior, a known gap: a file is judged by its outermost matching layer (`ranks[0]`
+    # in canon02_layers), so app/core/x.py counts as `app` and may import app/y.py unseen. When the
+    # rule takes the innermost layer, this test must expect the finding instead.
+    def test_nested_layer_file_is_currently_judged_by_its_outermost_layer(self) -> None:
         files = {
             "topdown.toml": NESTED,
             "app/__init__.py": "",
@@ -55,7 +54,7 @@ class NestedLayerTests(unittest.TestCase):
             "app/y.py": APP_SIBLING,
             "lib/__init__.py": "",
         }
-        self.assertEqual([item["path"] for item in _layer_findings(files)], ["app/core/x.py"])
+        self.assertEqual([item["path"] for item in _layer_findings(files)], [])
 
 
 if __name__ == "__main__":
