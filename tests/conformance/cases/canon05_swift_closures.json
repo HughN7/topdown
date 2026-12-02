@@ -6,7 +6,7 @@
       "description": "TCA: a Reduce { } closure with a switch, a .run { } effect and a for loop inside it does not reach nesting-max; Reduce and the implicit .run each restart the depth count.",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "Sources/App/Feature.swift": "struct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    for item in state.items {\n                        await send(.loaded(item))\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
+        "Sources/App/Feature.swift": "import ComposableArchitecture\nstruct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    for item in state.items {\n                        await send(.loaded(item))\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
       },
       "steps": [
         {
@@ -22,7 +22,7 @@
       "description": "TCA: nested logic inside a .run { } effect still counts from the restart, so four nested ifs in the effect reach nesting-max (and the body's cognitive complexity is flagged too).",
       "files": {
         "topdown.toml": "require_tier_tags = false\n",
-        "Sources/App/Feature.swift": "struct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    if state.enabled {\n                        for item in state.items {\n                            if item.ready {\n                                if item.fresh {\n                                    await send(.loaded(item))\n                                }\n                            }\n                        }\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
+        "Sources/App/Feature.swift": "import ComposableArchitecture\nstruct Feature: Reducer {\n    var body: some ReducerOf<Self> {\n        Reduce { state, action in\n            switch action {\n            case .load:\n                return .run { send in\n                    if state.enabled {\n                        for item in state.items {\n                            if item.ready {\n                                if item.fresh {\n                                    await send(.loaded(item))\n                                }\n                            }\n                        }\n                    }\n                }\n            case .clear:\n                return .none\n            }\n        }\n    }\n}\n"
       },
       "steps": [
         {
@@ -31,13 +31,13 @@
           "violations": [
             {
               "path": "Sources/App/Feature.swift",
-              "line": 2,
+              "line": 3,
               "rule": "CANON-05",
               "category": "nesting-max"
             },
             {
               "path": "Sources/App/Feature.swift",
-              "line": 2,
+              "line": 3,
               "rule": "CANON-05",
               "category": "complexity"
             }
@@ -103,6 +103,31 @@
           "exit_code": 0,
           "violations": [],
           "rules_exact": []
+        }
+      ]
+    },
+    {
+      "id": "swift-run-without-tca-import-counts",
+      "description": "No ComposableArchitecture import: a .run { } closure in a snapshot helper is an ordinary closure, so the ifs around and inside it count (nesting-max), not a TCA restart.",
+      "files": {
+        "topdown.toml": "require_tier_tags = false\n",
+        "Sources/Snapshots/Probe.swift": "import SnapshotTesting\nfunc snapshotLoad(_ flag: Bool) {\n    prepare()\n    if flag {\n        if flag {\n            let effect = .run { _ in\n                if flag {\n                    apply()\n                }\n            }\n        }\n    }\n}\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 1,
+          "violations": [
+            {
+              "path": "Sources/Snapshots/Probe.swift",
+              "line": 2,
+              "rule": "CANON-05",
+              "category": "nesting-max"
+            }
+          ],
+          "rules_exact": [
+            "CANON-05/nesting-max"
+          ]
         }
       ]
     }

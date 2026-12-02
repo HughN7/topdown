@@ -39,6 +39,7 @@ def depth_messages(found: list[Violation]) -> list[str]:
 class TcaRestartTests(unittest.TestCase):
     def test_reduce_switch_run_for_is_not_nesting_max(self) -> None:
         source = """
+        import ComposableArchitecture
         struct Feature: Reducer {
             var body: some ReducerOf<Self> {
                 Reduce { state, action in
@@ -60,6 +61,7 @@ class TcaRestartTests(unittest.TestCase):
 
     def test_run_restart_still_counts_real_nested_logic(self) -> None:
         source = """
+        import ComposableArchitecture
         struct Feature: Reducer {
             var body: some ReducerOf<Self> {
                 Reduce { state, action in
@@ -89,6 +91,7 @@ class TcaRestartTests(unittest.TestCase):
 
     def test_effect_run_with_receiver_restarts_the_closure(self) -> None:
         source = """
+        import ComposableArchitecture
         struct Feature: Reducer {
             var body: some ReducerOf<Self> {
                 Reduce { state, action in
@@ -110,6 +113,7 @@ class TcaRestartTests(unittest.TestCase):
 
     def test_reduce_closure_restarts_the_depth_of_its_enclosing_if(self) -> None:
         source = """
+        import ComposableArchitecture
         struct Feature: Reducer {
             let enabled: Bool
             var body: some ReducerOf<Self> {
@@ -134,6 +138,7 @@ class TcaRestartTests(unittest.TestCase):
 
     def test_reduce_switch_case_real_logic_counts_from_the_reduce_scope(self) -> None:
         source = """
+        import ComposableArchitecture
         struct Feature: Reducer {
             var body: some ReducerOf<Self> {
                 Reduce { state, action in

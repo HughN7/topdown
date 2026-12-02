@@ -6,6 +6,8 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 from topdown.core.ir.zig_nodes import zig_generic_function
+from topdown.core.lang_adapters import LanguageAdapter
+from topdown.core.models import ParsedBlock
 from topdown.core.roles.nesting import (
     action_call_closure,
     builder_call_closure,
@@ -123,3 +125,31 @@ def is_framework_scope(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPo
     return is_depth_closure(node, spec.name) and framework_call_closure(
         node, policy.framework_calls
     )
+
+
+# [L1] The Framework Closure Entries For One File: The Base List, Plus Each Group Gated On A Module
+# The File Uses (TCA's `Reduce { }` and `.run { }` restart the count only in files that use TCA)
+def framework_entries(block: ParsedBlock, adapter: LanguageAdapter) -> frozenset[str]:
+    entries = set(adapter.framework_closure_calls)
+    for gate in adapter.module_gated_closure_calls:
+        if file_uses_module(block, gate.module):
+            entries.update(gate.entries)
+    return frozenset(entries)
+
+
+# [L2] True When The File Imports The Module, Or Sits In Its Own Source Directory (A Module Cannot
+# Import Itself, So TCA's own sources use `Reduce { }` with no import)
+def file_uses_module(block: ParsedBlock, module: str) -> bool:
+    if in_module_source_dir(block.file_path, module):
+        return True
+    return any(imports_module(target, module) for _, target in block.imports)
+
+
+# [L3] True When A Path Runs Through The Module's SwiftPM Source Directory (`Sources/<module>/`)
+def in_module_source_dir(file_path: str, module: str) -> bool:
+    return f"/Sources/{module}/" in "/" + file_path.replace("\\", "/")
+
+
+# [L3] True When An Import Target Names The Module Or One Of Its Members (`import struct Module.X`)
+def imports_module(target: str, module: str) -> bool:
+    return target == module or target.startswith(f"{module}.")
