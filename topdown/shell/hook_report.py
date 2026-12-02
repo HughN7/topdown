@@ -33,6 +33,17 @@ CR_LF = chr(13) + chr(10)
 OUTLINE_RULES = frozenset({"CANON-01", "LLM-08"})
 OUTLINE_PHASE = "outline"
 PARTIAL_NOTICE = "Topdown hook: partial, budget {budget} ms exceeded; skipped: {phases}."
+PARSE_NOTE = "Topdown hook: {note}"
+LOG_NOT_WRITTEN = "Topdown hook: event log not written ({reason})."
+UNCHECKED_CONTEXT = "could not check {target}: {reason}"
+UNCHECKED_STDERR = "Topdown " + UNCHECKED_CONTEXT
+VIOLATIONS_HEADER = "Topdown violations in {target}:"
+OUTLINE_HEADER = "Module outline:"
+OUTLINE_TRUNCATED = "... (truncated)"
+PREEXISTING_NOTE = (
+    '{count} pre-existing findings in this file not shown; run "topdown check {target}".'
+)
+RULE_OVERFLOW = "{label} +{extra} more of the same"
 
 
 class HookOutcome(NamedTuple):
@@ -90,7 +101,7 @@ def analyze_and_report(
 def _print_other_notes(parsed: ParsedFile) -> None:
     for note in parsed.parse_errors:
         if SYNTAX_MARK not in note:
-            print(f"Topdown hook: {note}", file=sys.stderr)
+            print(PARSE_NOTE.format(note=note), file=sys.stderr)
 
 
 # [L3] The Order Notice As A Verdict Note (Empty When The Hooks' Direction Matches `check`'s)
@@ -132,7 +143,7 @@ def _log_outcome(
     reason = append_event(Path(config.root_posix), event)
     if reason is not None:
         # The notice is the only effect of a failed log write: the exit code is the outcome's.
-        print(f"Topdown hook: event log not written ({reason}).", file=sys.stderr)
+        print(LOG_NOT_WRITTEN.format(reason=reason), file=sys.stderr)
     return outcome
 
 
@@ -154,20 +165,19 @@ def partial_notice(budget_ms: int, skipped: Sequence[str]) -> str:
 
 # [L3] A File That Could Not Be Checked Is Loud: stderr Line Plus Agent Context (Edit Allowed)
 def unchecked_outcome(target: Path, reason: str) -> HookOutcome:
-    line = f"could not check {target}: {reason}"
-    print(f"Topdown {line}", file=sys.stderr)
-    return HookOutcome(0, line)
+    print(UNCHECKED_STDERR.format(target=target, reason=reason), file=sys.stderr)
+    return HookOutcome(0, UNCHECKED_CONTEXT.format(target=target, reason=reason))
 
 
 # [L1] Stderr Report For A Blocking Edit: Topline, New Findings, Warns, Pre-Existing Count, Outline
 def blocking_report(verdict: HookVerdict, target: Path, outline_text: str) -> str:
-    lines = [f"Topdown violations in {target}:"]
+    lines = [VIOLATIONS_HEADER.format(target=target)]
     lines.extend(cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW))
     lines.extend(tail_lines(verdict, target))
     if outline_text:
         outline_lines = outline_text.rstrip(CR_LF).splitlines()
-        lines.append("Module outline:")
-        lines.extend(cap_lines(outline_lines, MAX_OUTLINE_LINES, "... (truncated)"))
+        lines.append(OUTLINE_HEADER)
+        lines.extend(cap_lines(outline_lines, MAX_OUTLINE_LINES, OUTLINE_TRUNCATED))
     return JOINER.join(lines)
 
 
@@ -180,10 +190,7 @@ def context_text(verdict: HookVerdict, target: Path) -> str:
 def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
     lines = warn_lines(verdict.context)
     if verdict.preexisting:
-        lines.append(
-            f"{verdict.preexisting} pre-existing findings in this file not shown; "
-            f'run "topdown check {target}".'
-        )
+        lines.append(PREEXISTING_NOTE.format(count=verdict.preexisting, target=target))
     return [*lines, *verdict.notices]
 
 
@@ -198,7 +205,7 @@ def per_rule_lines(findings: Sequence[Violation]) -> list[str]:
             lines.append(finding_line(entry))
     for label, count in shown.items():
         if count > MAX_PER_RULE:
-            lines.append(f"{label} +{count - MAX_PER_RULE} more of the same")
+            lines.append(RULE_OVERFLOW.format(label=label, extra=count - MAX_PER_RULE))
     return lines
 
 

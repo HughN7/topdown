@@ -14,7 +14,7 @@ from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
 from topdown.shell.setup_health import TRUST_BAD
-from topdown.shell.stop_check import LOOP_GUARD_ERROR, skip_lines
+from topdown.shell.stop_check import LOOP_GUARD, LOOP_GUARD_ERROR, skip_lines
 from topdown.shell.stop_outcome import StopJudgement
 from topdown.shell.stop_report import (
     BASE_MOVED,
@@ -227,7 +227,7 @@ class StopReportFlowTests(GitRepoCase):
             code = stop_check.run_stop_check(payload)
         self.assertEqual(code, 0)
         message = json.loads(buffer.getvalue())["systemMessage"]
-        self.assertTrue(message.startswith("Topdown: 1 block finding(s) remain"))
+        self.assertTrue(message.startswith(LOOP_GUARD.format(count=1)))
         self.assertEqual(message.splitlines()[-1], trade)
 
 

@@ -19,6 +19,7 @@ from topdown.core.report.diff_findings import HookVerdict
 from topdown.core.report.events import edit_event, edit_outcome
 from topdown.shell.event_log import append_event, read_events
 from topdown.shell.hook import run_hook_payload
+from topdown.shell.hook_report import LOG_NOT_WRITTEN
 
 ORDER_BAD = (
     "def leaf_step(value: int) -> int:\n    return value + 1\n\n\n"
@@ -195,7 +196,7 @@ class HookEventLogTests(GitRepoCase):
         with mock.patch("topdown.shell.hook_report.append_event", return_value="disk full"):
             code, err = self._run_hook(target)
         self.assertEqual(code, 2, err)
-        self.assertIn("Topdown hook: event log not written (disk full).", err)
+        self.assertIn(LOG_NOT_WRITTEN.format(reason="disk full"), err)
 
     def test_unwritable_log_keeps_exit_and_names_it(self) -> None:
         target = self._repo(DEFAULT_CONFIG, ORDER_GOOD)
