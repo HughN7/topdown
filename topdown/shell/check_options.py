@@ -57,10 +57,6 @@ def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
     has_baseline = options.baseline_path is not None
     return (
         (
-            options.receipt and options.as_json,
-            "--receipt emits Markdown and cannot be combined with --json.",
-        ),
-        (
             options.write_baseline is not None and has_baseline,
             "--write-baseline cannot be combined with --baseline.",
         ),

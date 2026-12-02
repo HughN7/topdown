@@ -144,17 +144,31 @@ def _classify(node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec) -> 
         return Signal("error", line, err_kind, "")
     if spec.name == "go" and node.type == "go_statement":
         return Signal("unknown", line, "concurrent-spawn", "go routine")
-    if node.type not in spec.call_nodes:
-        return None
-    callee = node.child_by_field_name("function") or (
-        node.named_children[0] if node.named_children else None
-    )
+    callee = _callee_of(node, spec)
     if callee is None:
         return None
-    text = " ".join(
-        source_bytes[callee.start_byte : callee.end_byte].decode("utf-8", errors="replace").split()
-    )
-    return _classify_call(spec, callee, text, line=line)
+    return _classify_call(spec, callee, _node_text(callee, source_bytes), line=line)
+
+
+# [L0] (Line, Callee Text) Of Every Call In One Scope, Nested Definitions Skipped
+def collect_call_sites(
+    root_node: TreeSitterNode,
+    source_bytes: bytes,
+    *,
+    spec: LanguageSpec,
+    stop_types: frozenset[str] = frozenset(),
+) -> list[tuple[int, str]]:
+    sites: list[tuple[int, str]] = []
+    stack = [root_node]
+    while stack:
+        node = stack.pop()
+        if node is not root_node and node.type in stop_types:
+            continue
+        stack.extend(reversed(node.named_children))
+        callee = _callee_of(node, spec)
+        if callee is not None:
+            sites.append((node.start_point[0] + 1, _node_text(callee, source_bytes)))
+    return sorted(sites)
 
 
 # [L2] Classify One Call Expression By Callee
@@ -176,3 +190,19 @@ def _classify_call(
     ):
         return Signal("unknown", line, "framework-or-timer-edge", text)
     return None
+
+
+# [L3] The Callee Node Of A Call Expression (None For Any Other Node)
+def _callee_of(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitterNode | None:
+    if node.type not in spec.call_nodes:
+        return None
+    return node.child_by_field_name("function") or (
+        node.named_children[0] if node.named_children else None
+    )
+
+
+# [L3] Whitespace-Normalised Source Text Of One Node
+def _node_text(node: TreeSitterNode, source_bytes: bytes) -> str:
+    return " ".join(
+        source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace").split()
+    )

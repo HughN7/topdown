@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -13,6 +14,7 @@ from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.balance import balance_of, merge_tallies, tally_balance
 from topdown.core.report.baseline import BaselineCounts
 from topdown.core.report.receipt import ReceiptStats, format_verification_receipt
+from topdown.core.report.receipt_json import receipt_json_payload
 from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.shell import check_output, plan_run, runner
 from topdown.shell.changed_diff import ChangedOutcome, evaluate_changed
@@ -169,11 +171,28 @@ def _report(
         typer.echo(notice, err=True)
     if options.receipt:
         stats = _receipt_stats(options, sessions, findings)
-        typer.echo(format_verification_receipt(stats, findings.violations))
+        blocked = has_blocking(findings.violations) or findings.syntax_blocked
+        typer.echo(_receipt_text(options, sessions, findings, stats, blocked=blocked))
     else:
         _print_violations(options, sessions, findings)
     blocked = has_blocking(findings.violations) or findings.syntax_blocked
     return EXIT_VIOLATIONS if blocked else EXIT_OK
+
+
+# [L3] The Markdown Receipt, Or The JSON Receipt Document Under --json
+def _receipt_text(
+    options: CheckOptions,
+    sessions: Sequence[runner.ScanSession],
+    findings: Findings,
+    stats: ReceiptStats,
+    *,
+    blocked: bool,
+) -> str:
+    if not options.as_json:
+        return format_verification_receipt(stats, findings.violations)
+    groups = [(session.parsed, session.config.boundaries.extra_io_imports) for session in sessions]
+    payload = receipt_json_payload(stats, findings.violations, groups, blocked=blocked)
+    return json.dumps(payload, indent=2)
 
 
 # [L3] The Violation Report With Coverage And The Parsed Batch Pooled Over Every Group

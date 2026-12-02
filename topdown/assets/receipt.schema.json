@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Topdown receipt (check --receipt --json)",
+  "type": "object",
+  "required": [
+    "version",
+    "status",
+    "complete",
+    "partial_scopes",
+    "parse_errors",
+    "violations_summary",
+    "functions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "clean",
+        "warn",
+        "block"
+      ],
+      "description": "block mirrors exit 1; warn is warnings or a partial parse (exit 0 or 2); clean otherwise."
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "False whenever coverage is partial (parse errors or partially parsed files)."
+    },
+    "partial_scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "parse_errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "violations_summary": {
+      "type": "object",
+      "required": [
+        "block",
+        "warn"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warn": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "required": [
+        "known",
+        "new"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "known": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "new": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "Present only with --baseline."
+    },
+    "functions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "name",
+          "start_line",
+          "end_line",
+          "declared_tier",
+          "declared_surface",
+          "io_signals",
+          "needs_unmocked_run"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Enclosing class, impl or type; present only for class members (name is then owner-qualified)."
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "end_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "declared_tier": {
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3",
+              null
+            ],
+            "description": "The tier tag the author wrote. A depth claim, not proof of purity."
+          },
+          "declared_surface": {
+            "enum": [
+              "pure_tagged",
+              "io_tagged",
+              "untagged"
+            ]
+          },
+          "io_signals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "line",
+                "detail"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "io-call",
+                    "await",
+                    "error-site",
+                    "unknown-edge"
+                  ]
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Observed signals: calls into I/O imports or bare I/O entry points, awaits, error sites, dynamic/unknown edges. A lower bound: absence is not proof of purity."
+          },
+          "needs_unmocked_run": {
+            "type": "boolean",
+            "description": "True when the function has ANY observed I/O signal, whatever its tag, or is tagged L0. Tags alone never lower it: a false [L1] on I/O code still reports true."
+          }
+        }
+      }
+    }
+  }
+}

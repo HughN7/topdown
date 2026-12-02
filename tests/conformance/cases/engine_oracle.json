@@ -2512,17 +2512,6 @@
           "output_regex": [
             "Choose only one of|cannot be combined"
           ]
-        },
-        {
-          "argv": [
-            "--json",
-            "--receipt",
-            "sample.py"
-          ],
-          "exit_code": 2,
-          "output_regex": [
-            "Choose only one of|cannot be combined"
-          ]
         }
       ]
     }

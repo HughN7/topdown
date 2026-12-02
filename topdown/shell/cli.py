@@ -83,7 +83,9 @@ def check(
     ),
     outline: bool = typer.Option(False, "--outline", help="Per-file function/tier outline."),
     xray: bool = typer.Option(False, "--xray", help="Per-function async/error/IO signals."),
-    receipt: bool = typer.Option(False, "--receipt", help="Markdown verification receipt."),
+    receipt: bool = typer.Option(
+        False, "--receipt", help="Verification receipt (Markdown; JSON with --json)."
+    ),
     refactor_plan: bool = typer.Option(False, "--refactor-plan", help="Phased refactor queue."),
     churn: bool = typer.Option(False, "--churn", help="Rank --refactor-plan by git churn."),
     baseline: Path | None = typer.Option(None, "--baseline", help="Suppress known violations."),
