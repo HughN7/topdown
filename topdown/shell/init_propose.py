@@ -158,7 +158,7 @@ def _ask_toggles(
         if has_dirs
         else True
     )
-    tiers = ask_confirm(TIER_TAG_QUESTION) if tier_tags is None else tier_tags
+    tiers = ask_confirm(TIER_TAG_QUESTION, default=False) if tier_tags is None else tier_tags
     levels = _ask_levels(proposals)
     return ToggleAnswers(exhaustive, tiers, levels)
 

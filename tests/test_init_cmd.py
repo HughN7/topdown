@@ -1052,6 +1052,35 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
             self.assertNotIn(TIER_TAG_QUESTION, [call.args[0] for call in asked.call_args_list])
             self.assertFalse(flagged.require_tier_tags)
 
+    def test_interactive_tier_question_defaults_to_no(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        from topdown.shell.init_propose import propose_settings
+        from topdown.shell.init_scan import scan_repo_layout
+        from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
+
+        defaults: dict[str, bool] = {}
+
+        def answer(message: str, *, default: bool = True) -> bool:
+            defaults[message] = default
+            return default
+
+        with tempfile.TemporaryDirectory() as repo_tmp:
+            root = Path(repo_tmp)
+            (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+            scan = scan_repo_layout(root)
+            with (
+                mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer),
+                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
+                redirect_stdout(io.StringIO()),
+            ):
+                settings = propose_settings(scan, StarterSettings(), force=False)
+        self.assertIs(defaults[TIER_TAG_QUESTION], False)
+        self.assertFalse(settings.require_tier_tags)
+
     def test_set_tier_tags_text_turns_off_inserts_table_and_keeps_other_text(self) -> None:
         from topdown.shell.init_toml import set_tier_tags_text
 
