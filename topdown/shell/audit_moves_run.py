@@ -206,7 +206,18 @@ def _commits_to_judge(
 ) -> list[tuple[str, str, bool]]:
     window = _recent_commits(root, since, gaps)
     newest = {rev for _, rev in window}
-    args = ("rev-list", "--parents", f"{since}..HEAD", "--", CONFIG_FILENAME)
+    # Why: default history simplification skips a side branch whose merge matches its first parent,
+    # so a loosening the branch later reverted would be missed. --full-history walks every parent;
+    # --simplify-merges drops the merge that only repeats a side commit (no double report).
+    args = (
+        "rev-list",
+        "--parents",
+        "--full-history",
+        "--simplify-merges",
+        f"{since}..HEAD",
+        "--",
+        CONFIG_FILENAME,
+    )
     config_rows = _rev_rows(root, args)
     if config_rows is None:
         _history_gap(f"{since[:SHORT_SHA]}..HEAD", gaps)
