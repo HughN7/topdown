@@ -44,6 +44,14 @@ class TestTierTeachingText(unittest.TestCase):
             self.assertIn("Optional `# [L0]`", text, msg=doc.name)
             self.assertIn("require_tier_tags = true", text, msg=doc.name)
 
+    def test_setup_question_and_flag_help_do_not_name_the_four_tags(self) -> None:
+        from topdown.shell.cli_commands import TIER_TAGS_HELP
+        from topdown.shell.init_toml import TIER_TAG_QUESTION
+
+        for text in (TIER_TAG_QUESTION, TIER_TAGS_HELP):
+            self.assertIsNone(RANGE_TOKEN.search(text), msg=text)
+            self.assertNotIn("[L3]", text)
+
 
 if __name__ == "__main__":
     unittest.main()
