@@ -44,6 +44,8 @@ from topdown.shell.workspace_config import CONFIG_FILENAME
 TRUST_DIR_NAME = ".topdown"
 ENV_NOT_RECORDED = NotCovered("environment", "environment variables are not recorded")
 LOOSENED_COMMIT_LIMIT = 50
+OLDER_LOOSENING_LIMIT = 50
+OLDER_GAP_SHAS = 3
 SHORT_SHA = 7
 WORKING_TREE_EVIDENCE = "working tree"
 DIFF_NAMES = ("diff", "--name-only", "--no-renames", "-z")
@@ -200,7 +202,7 @@ def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     return moves, gaps
 
 
-# [L1] (Parent, Commit, Waivers?) To Judge: The Newest Window, Then Older Config Commits
+# [L1] (Parent, Commit, Waivers?) To Judge: The Newest Window, Then The Older Loosenings Judged
 def _commits_to_judge(
     root: Path, since: str, gaps: list[NotCovered]
 ) -> list[tuple[str, str, bool]]:
@@ -221,10 +223,38 @@ def _commits_to_judge(
     config_rows = _rev_rows(root, args)
     if config_rows is None:
         _history_gap(f"{since[:SHORT_SHA]}..HEAD", gaps)
-    older = [
-        (parent, rev, False) for parent, rev in _parent_pairs(config_rows) if rev not in newest
+    older = [(parent, rev) for parent, rev in _parent_pairs(config_rows) if rev not in newest]
+    judged, skipped = _older_loosenings(root, older)
+    if skipped:
+        gaps.append(_older_gap(since, skipped))
+    return [
+        *((parent, rev, True) for parent, rev in window),
+        *((parent, rev, False) for parent, rev in judged),
     ]
-    return [*((parent, rev, True) for parent, rev in window), *older]
+
+
+# [L2] Older Loosening Commits, Newest First: The First Limit Judged, The Rest Skipped
+def _older_loosenings(
+    root: Path, older: list[tuple[str, str]]
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    # Why: only the two config blobs of each commit are read here; a tree is judged only when the
+    # config loosens, so a commit that only tightens or touches nothing costs no judge.
+    loosening: list[tuple[str, str]] = []
+    for parent, rev in older:
+        before, after = _commit_side(root, parent), _commit_side(root, rev)
+        if config_moves(before.config, after.config, None, None):
+            loosening.append((parent, rev))
+    return loosening[:OLDER_LOOSENING_LIMIT], loosening[OLDER_LOOSENING_LIMIT:]
+
+
+# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Not A Read Error: Exit Unchanged)
+def _older_gap(since: str, skipped: list[tuple[str, str]]) -> NotCovered:
+    shas = ", ".join(rev[:SHORT_SHA] for _, rev in skipped[:OLDER_GAP_SHAS])
+    reason = (
+        f"{len(skipped)} older commits loosened topdown.toml but their cleared blocks were not "
+        f"judged (at most {OLDER_LOOSENING_LIMIT} are judged; first not judged: {shas})"
+    )
+    return NotCovered(f"{since[:SHORT_SHA]}..HEAD", reason)
 
 
 # [L2] (Parent, Commit) For The Newest Commits In since..HEAD, At Most The Limit; Notes A Cut

@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
+from tests.conformance.test_conformance import GIT_IDENTITY
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.audit.models import (
     NO_EXTENSION_LABEL,
@@ -103,6 +106,96 @@ class LoosenedOlderThanWindowTests(OlderThanWindowRepo):
         self.assertTrue(
             any("newest 50 of 66 commits" in text for text in self.window_reasons(report))
         )
+
+
+def _data(text: str) -> str:
+    """One fast-import `data` block: the UTF-8 byte length, then the text."""
+    return f"data {len(text.encode())}\n{text}\n"
+
+
+class OlderLooseningCapTests(OlderThanWindowRepo):
+    """Older config loosenings: fully judged up to the limit, the rest named in one gap line."""
+
+    def import_steps(self, steps: list[tuple[str, dict[str, str]]]) -> list[str]:
+        """Commit each `(message, {path: text})` step on top of HEAD, in one fast-import call."""
+        base = self.git("rev-parse", "HEAD")
+        feed: list[str] = []
+        for index, (message, files) in enumerate(steps):
+            feed.append(f"commit refs/heads/main\ncommitter t <t@example.com> {index} +0000\n")
+            feed.append(_data(message))
+            if index == 0:
+                feed.append(f"from {base}\n")
+            for path, text in files.items():
+                feed.append(f"M 100644 inline {path}\n" + _data(text))
+            feed.append("\n")
+        command = ["git", *GIT_IDENTITY, "fast-import", "--quiet"]
+        subprocess.run(command, cwd=str(self.root), input="".join(feed), text=True, check=True)
+        self.git("reset", "-q", "--hard")  # Why: the working tree must match HEAD, or it is judged
+        return self.git("rev-list", "--reverse", f"{base}..HEAD").split()
+
+    def window_steps(self) -> list[tuple[str, dict[str, str]]]:
+        return [(f"add note {n}", {f"note_{n}.py": CLEAN}) for n in range(1, WINDOW + 1)]
+
+    def build_loosenings(self, count: int) -> list[str]:
+        """`count` loosenings, each undone by a tightening commit, then the newest-50 window.
+
+        Returns the loosening SHAs, oldest first."""
+        steps: list[tuple[str, dict[str, str]]] = []
+        for index in range(count):
+            steps.append((f"loosen {index}", {"topdown.toml": LOOSE_CONFIG}))
+            steps.append((f"tighten {index}", {"topdown.toml": CONFIG}))
+        shas = self.import_steps(steps + self.window_steps())
+        return shas[0 : 2 * count : 2]
+
+    def not_judged_gaps(self, report: dict[str, object]) -> list[NotCovered]:
+        items = report["not_covered"]
+        assert isinstance(items, list)
+        return [
+            NotCovered(item["path"], item["reason"])
+            for item in items
+            if "were not judged" in item["reason"]
+        ]
+
+    def judged_evidence(self, report: dict[str, object]) -> list[str]:
+        return [move["evidence"] for move in self.moves_of(report, "loosened_to_pass")]
+
+    def test_sixty_older_loosenings_judge_fifty_and_name_the_other_ten(self) -> None:
+        shas = self.build_loosenings(60)
+        report = self.audit_json()
+        self.assertEqual(sorted(self.judged_evidence(report)), sorted(shas[10:]))
+        [gap] = self.not_judged_gaps(report)
+        self.assertIn("10 older commits", gap.reason)
+        # Why: the skipped ones are the oldest 10; the first named is the newest of them.
+        self.assertIn(f"{shas[9][:7]}, {shas[8][:7]}, {shas[7][:7]}", gap.reason)
+        # The gap exits like the window-cap line: the exit code is not changed by either.
+        window = [
+            NotCovered(item["path"], item["reason"])
+            for item in report["not_covered"]
+            if "newest" in item["reason"]
+        ]
+        self.assertTrue(window)
+        self.assertEqual(audit_exit_code(_report((gap,))), 0)
+        self.assertEqual(audit_exit_code(_report(tuple(window))), 0)
+
+    def test_exactly_fifty_older_loosenings_leave_no_gap(self) -> None:
+        shas = self.build_loosenings(50)
+        report = self.audit_json()
+        self.assertEqual(sorted(self.judged_evidence(report)), sorted(shas))
+        self.assertEqual(self.not_judged_gaps(report), [])
+
+    def test_a_non_loosening_config_commit_costs_no_judge(self) -> None:
+        # Why: a window of one makes the touch commit an older one, the path under test.
+        touch = ("touch the config", {"topdown.toml": CONFIG + "# a comment, same rules\n"})
+        self.import_steps([touch, ("add note", {"note.py": CLEAN})])
+        judge = mock.patch.object(
+            audit_moves_run, "judge_parsed", wraps=audit_moves_run.judge_parsed
+        )
+        limit = mock.patch.object(audit_moves_run, "LOOSENED_COMMIT_LIMIT", 1)
+        with judge as spy, limit:
+            report = self.audit_json()
+        self.assertEqual(spy.call_count, 0)
+        self.assertEqual(self.moves_of(report, "loosened_to_pass"), [])
+        self.assertEqual(self.not_judged_gaps(report), [])
 
 
 SINCE = "0123456789abcdef0123456789abcdef01234567"
