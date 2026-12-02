@@ -9,7 +9,7 @@ Topdown advises; you edit. Labels: `[checked]` enforced, `[partial: scope]` only
 - Tier tags `# [L0]..[L3]` are depth claims, not purity proofs. Depth counts per file; cross-file calls are not edges. An `[L0]` whose direct callers are all `[L0]` (or none) is valid at any height. `CANON-01/tier-tag` [checked]; `CANON-01/call-depth` [checked]
 - Early returns and guard clauses; aim for nesting 2. `CANON-05/guard-clause` [checked]
 - Pure core, I/O in the shell. `CANON-02/io-import` [checked]
-- Explicit domain types, no parallel lifecycle booleans. `CANON-03/escape-bag`† [checked]
+- Explicit domain types, no parallel lifecycle booleans. `CANON-03/escape-bag` [checked]†
 - Never mutate arguments; units in names. `CANON-04` [taught]
 - Comments say why, not what changed. `CANON-07/edit-narration` [partial: comments that narrate the edit]
 - Prefer named steps of 4+ lines over fragments of 3 or fewer. `LLM-01/single-use-tiny` [checked]
@@ -21,9 +21,9 @@ Topdown advises; you edit. Labels: `[checked]` enforced, `[partial: scope]` only
 - Nesting: warn at 3, block at 4. `CANON-05/nesting-max` [checked]
 - Complexity (cognitive): aim for 10, warn above 15. `CANON-05/complexity` [checked]
 - Ternary chains: at most 2 conditions. `CANON-05/nested-ternary` [checked]
-- Recursion is discouraged: prefer an explicit-stack loop; a depth param documents the bound. `CANON-05/recursion`† [checked]
+- Recursion is discouraged: prefer an explicit-stack loop; a depth param documents the bound. `CANON-05/recursion` [checked]†
 - Complex comprehensions, long iterator chains. `CANON-05/complex-comprehension` [checked]
-- Single-letter names, except x/y/z/w/u/v in math code. `LLM-03/single-char`† [checked]
+- Single-letter names, except x/y/z/w/u/v in math code. `LLM-03/single-char` [checked]†
 - Vague names (`data`, `item`) past 15 lines of scope. `LLM-03/vague-name` [checked]
 - Swallowed errors: empty catch-all, discarded errors, quiet fallbacks. `LLM-02/empty-catch` [partial: catch handlers in Python, TS/JS and Swift; no Rust, Go, C or Zig detector]
 - Pass-through trampolines. `LLM-01/trampoline` [checked]
