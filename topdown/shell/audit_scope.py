@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from topdown.core.audit.models import COULD_NOT_READ, NotCovered
+from topdown.core.audit.models import COULD_NOT_READ, NotCovered, unsupported_reason
 from topdown.core.config import TopdownConfig
 from topdown.core.generated import is_generated_source
 from topdown.shell.audit_git import AuditFileSet, AuditReadError, _committer_time
@@ -134,7 +134,7 @@ def _reason_not_judged(
     if any(is_skipped_dir_name(part) for part in posix.parts[:-1]):
         return "inside a directory Topdown skips (virtualenv, node_modules and the like)"
     if not is_supported_target(Path(rel)):
-        return f"not a supported source file ({describe_file_extension(Path(rel))})"
+        return unsupported_reason(describe_file_extension(Path(rel)))
     if in_nested_repo and _own_config_above(root, posix) is not None:
         return f"inside a nested repository with its own {CONFIG_FILENAME}"
     if all(is_excluded(rel, config) for config in configs):

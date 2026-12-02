@@ -10,14 +10,22 @@ from __future__ import annotations
 from topdown.core.bands import Band, BandName, band_for
 from topdown.core.config import TopdownConfig
 from topdown.core.ir.headers import directive_matches
-from topdown.core.ir.zig_nodes import zig_returned_containers, zig_test_nodes
+from topdown.core.ir.registration_units import unstable_note
+from topdown.core.ir.zig_nodes import zig_test_nodes
 from topdown.core.lang_adapters import LanguageAdapter, adapter_for
 from topdown.core.models import FunctionEntry, ParsedBlock, Violation
+from topdown.core.rules.body_lines import (
+    body_code_lines as body_code_lines,
+)
+from topdown.core.rules.body_lines import (
+    body_line_set,
+    is_code_line,
+)
+from topdown.core.rules.body_lines import docstring_lines as docstring_lines
+from topdown.core.rules.registration_lines import OwnLines, registration_lines
 from topdown.core.testing_scope import is_test_item, is_test_path
 from topdown.core.ts_node import TreeSitterNode
 
-_OPENER_CHARS = b"{: \t\r"
-_COMMENT_PREFIXES = ("//", "#", "/*")
 MODULE_UNIT_NAME = "<module>"
 FN_LINES_MESSAGE = (
     "'{name}' is {count} body lines (cap {cap}). Aim for about {target}, not {below_cap}. "
@@ -64,7 +72,7 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
             else "function_lines"
         )
         band = band_for(config.thresholds.bands, band_name, block.spec.name)
-        count = body_code_lines(block, entry)
+        count = len(body_line_set(block, entry))
         verdict = _band_verdict(entry.name, count, band)
         if verdict is not None:
             category, message = verdict
@@ -78,7 +86,35 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
                     measure=count,
                 )
             )
-    found.extend(_module_findings(block, config, in_test_file=in_test_file))
+    owned, claimed = registration_lines(block) if in_test_file else ((), frozenset())
+    found.extend(_registration_findings(block, config, owned))
+    found.extend(_module_findings(block, config, in_test_file=in_test_file, claimed=claimed))
+    return found
+
+
+# [L1] fn-lines / fn-target Findings For Registration Callbacks, Reported At The Callback Line
+def _registration_findings(
+    block: ParsedBlock,
+    config: TopdownConfig,
+    owned: OwnLines,
+) -> list[Violation]:
+    band = band_for(config.thresholds.bands, "test_function_lines", block.spec.name)
+    found: list[Violation] = []
+    for unit, lines in owned:
+        verdict = _band_verdict(unit.symbol, len(lines), band)
+        if verdict is None:
+            continue
+        category, message = verdict
+        found.append(
+            Violation(
+                block.file_path,
+                unit.start_line,
+                "CANON-01",
+                message + unstable_note(unit),
+                category,
+                measure=len(lines),
+            )
+        )
     return found
 
 
@@ -108,72 +144,21 @@ def zig_test_entries(block: ParsedBlock) -> list[FunctionEntry]:
 
 # [L1] The <module> Unit's Band Finding: Its Entry Statements Measured Against The Function Band
 def _module_findings(
-    block: ParsedBlock, config: TopdownConfig, *, in_test_file: bool
+    block: ParsedBlock, config: TopdownConfig, *, in_test_file: bool, claimed: frozenset[int]
 ) -> list[Violation]:
     band_name: BandName = "test_function_lines" if in_test_file else "function_lines"
     band = band_for(config.thresholds.bands, band_name, block.spec.name)
-    count, line = module_unit_lines(block, adapter_for(block.spec.name))
+    count, line = module_unit_lines(block, adapter_for(block.spec.name), claimed)
     verdict = _band_verdict(MODULE_UNIT_NAME, count, band)
     if verdict is None:
         return []
     category, message = verdict
-    return [Violation(block.file_path, line, "CANON-01", message, category, measure=count)]
-
-
-# [L1] Body Code Lines Of One Unit: Non-Blank, Non-Comment Lines From The Body Start To The End
-def body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
-    body = entry.node.child_by_field_name("body")
-    if body is None:
-        return _code_line_count(
-            block, first=entry.start_line + 1, last=entry.end_line, skipped=frozenset()
+    symbol = MODULE_UNIT_NAME if in_test_file else ""  # a test file's: never a callback's identity
+    return [
+        Violation(
+            block.file_path, line, "CANON-01", message, category, symbol=symbol, measure=count
         )
-    first = body.start_point[0] + 1
-    skipped = docstring_lines(block, body) | _returned_container_lines(entry)
-    rest = _code_line_count(block, first=first + 1, last=entry.end_line, skipped=skipped)
-    return rest + (1 if _first_line_counts(block, body, first=first, skipped=skipped) else 0)
-
-
-# [L2] Zig Generic Fn: Lines Of The `return struct {...}` Body, Counted As The Container's Own
-def _returned_container_lines(entry: FunctionEntry) -> frozenset[int]:
-    lines: set[int] = set()
-    for container in zig_returned_containers(entry.node):
-        lines.update(range(container.start_point[0] + 2, container.end_point[0] + 2))
-    return frozenset(lines)
-
-
-# [L2] The Body's First Line Counts Only When Code Follows Its Opener On That Line
-def _first_line_counts(
-    block: ParsedBlock, body: TreeSitterNode, *, first: int, skipped: frozenset[int]
-) -> bool:
-    if first in skipped or first in block.comment_lines:
-        return False
-    newline = block.source_bytes.find(b"\n", body.start_byte)
-    tail = block.source_bytes[body.start_byte : None if newline < 0 else newline]
-    text = tail.lstrip(_OPENER_CHARS).decode("utf-8", errors="replace").strip()
-    return bool(text) and not text.startswith(_COMMENT_PREFIXES)
-
-
-# [L2] Python Docstring Lines: The Body's First Statement When It Is A String Expression
-def docstring_lines(block: ParsedBlock, body: TreeSitterNode) -> frozenset[int]:
-    if block.spec.name != "python":
-        return frozenset()
-    statements = [kid for kid in body.named_children if kid.type != "comment"]
-    if not statements or statements[0].type != "expression_statement":
-        return frozenset()
-    strings = [kid for kid in statements[0].named_children if kid.type == "string"]
-    if not strings:
-        return frozenset()
-    doc = strings[0]
-    return frozenset(range(doc.start_point[0] + 1, doc.end_point[0] + 2))
-
-
-# [L2] Count Non-Blank, Non-Comment Lines In An Inclusive Line Range, Skipping Given Lines
-def _code_line_count(block: ParsedBlock, *, first: int, last: int, skipped: frozenset[int]) -> int:
-    return sum(
-        1
-        for line_no in range(first, min(last, len(block.raw_lines)) + 1)
-        if line_no not in skipped and _is_code_line(block, line_no)
-    )
+    ]
 
 
 # [L2] The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
@@ -189,12 +174,14 @@ def _band_verdict(name: str, count: int, band: Band) -> tuple[str, str] | None:
 
 
 # [L2] The Module Unit's Code Lines And First Line: Non-Blank, Non-Comment Lines Under It
-def module_unit_lines(block: ParsedBlock, adapter: LanguageAdapter) -> tuple[int, int]:
+def module_unit_lines(
+    block: ParsedBlock, adapter: LanguageAdapter, claimed: frozenset[int] = frozenset()
+) -> tuple[int, int]:
     row_set: set[int] = set()
     for node in module_entry_statements(block, adapter):
         row_set.update(range(node.start_point[0] + 1, node.end_point[0] + 2))
     rows = sorted(row_set)
-    count = sum(1 for line_no in rows if _is_code_line(block, line_no))
+    count = sum(1 for line_no in rows if line_no not in claimed and is_code_line(block, line_no))
     return count, (rows[0] if rows else 1)
 
 
@@ -214,11 +201,6 @@ def module_entry_statements(block: ParsedBlock, adapter: LanguageAdapter) -> lis
             continue
         kept.append(node)
     return kept
-
-
-# [L3] True When A Line Holds Code: Not Blank And Not A Comment Line
-def _is_code_line(block: ParsedBlock, line_no: int) -> bool:
-    return line_no not in block.comment_lines and bool(block.raw_lines[line_no - 1].strip())
 
 
 # [L0] File Band Findings For One Module: file-lines Over The Max, Else file-target Over The Target

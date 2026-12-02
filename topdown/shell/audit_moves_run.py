@@ -44,6 +44,8 @@ from topdown.shell.workspace_config import CONFIG_FILENAME
 TRUST_DIR_NAME = ".topdown"
 ENV_NOT_RECORDED = NotCovered("environment", "environment variables are not recorded")
 LOOSENED_COMMIT_LIMIT = 50
+OLDER_LOOSENING_LIMIT = 50
+OLDER_GAP_SHAS = 3
 SHORT_SHA = 7
 WORKING_TREE_EVIDENCE = "working tree"
 DIFF_NAMES = ("diff", "--name-only", "--no-renames", "-z")
@@ -99,7 +101,8 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves: list[Move] = []
     gaps: list[NotCovered] = [ENV_NOT_RECORDED]
     moves += waiver_moves(
-        waiver_sightings(inputs.before_parsed), waiver_sightings(inputs.after_parsed)
+        waiver_sightings(inputs.before_parsed, inputs.before_config),
+        waiver_sightings(inputs.after_parsed, inputs.after_config),
     )
     moves += _config_moves(inputs)
     moves += settings_moves(inputs.changed_paths)
@@ -183,39 +186,134 @@ def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     return worktree_moves(top)
 
 
-# [L0] loosened_to_pass Moves: Each Commit In since..HEAD (Newest Capped), Then The Working Tree
+# [L0] loosened_to_pass Moves: Waivers On The Newest Commits, Config On Each Config Commit
 def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     moves: list[Move] = []
-    for parent, rev in _recent_commits(inputs.root, inputs.since, gaps):
+    for parent, rev, with_waivers in _commits_to_judge(inputs.root, inputs.since, gaps):
         try:
-            moves += _pair_moves(inputs.root, _commit_pair(inputs.root, parent, rev))
+            pair = _commit_pair(inputs.root, parent, rev)
+            moves += _pair_moves(inputs.root, pair, with_waivers)
         except AuditReadError as error:
             gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
     try:
-        moves += _pair_moves(inputs.root, _working_pair(inputs.root))
+        moves += _pair_moves(inputs.root, _working_pair(inputs.root), True)
     except AuditReadError as error:
         gaps.append(NotCovered(WORKING_TREE_EVIDENCE, str(error)))
     return moves, gaps
 
 
-# [L2] (Parent, Commit) For Each Commit In since..HEAD, Newest First, At Most The Limit
+# [L1] (Parent, Commit, Waivers?) To Judge: The Newest Window, Then The Older Loosenings Judged
+def _commits_to_judge(
+    root: Path, since: str, gaps: list[NotCovered]
+) -> list[tuple[str, str, bool]]:
+    window = _recent_commits(root, since, gaps)
+    newest = {rev for _, rev in window}
+    # Why: default history simplification skips a side branch whose merge matches its first parent,
+    # so a loosening the branch later reverted would be missed. --full-history walks every parent;
+    # --simplify-merges drops the merge that only repeats a side commit (no double report).
+    args = (
+        "rev-list",
+        "--parents",
+        "--full-history",
+        "--simplify-merges",
+        f"{since}..HEAD",
+        "--",
+        CONFIG_FILENAME,
+    )
+    config_rows = _rev_rows(root, args)
+    if config_rows is None:
+        _history_gap(f"{since[:SHORT_SHA]}..HEAD", gaps)
+    older = [(parent, rev) for parent, rev in _parent_pairs(config_rows) if rev not in newest]
+    judged, skipped = _older_loosenings(root, older, gaps)
+    if skipped:
+        gaps.append(_older_gap(since, skipped))
+    return [
+        *((parent, rev, True) for parent, rev in window),
+        *((parent, rev, False) for parent, rev in judged),
+    ]
+
+
+# [L2] Older Loosening Commits, Newest First: The First Limit Judged, The Rest Skipped
+def _older_loosenings(
+    root: Path, older: list[tuple[str, str]], gaps: list[NotCovered]
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    # Why: only the two config blobs of each commit are read here; a tree is judged only when the
+    # config loosens, so a commit that only tightens or touches nothing costs no judge.
+    loosening: list[tuple[str, str]] = []
+    for parent, rev in older:
+        try:
+            before, after = _commit_side(root, parent), _commit_side(root, rev)
+        except AuditReadError as error:
+            # Why: an unread config is unknown, not clean; the gap keeps the exit non-zero.
+            gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
+            continue
+        if config_moves(before.config, after.config, None, None):
+            loosening.append((parent, rev))
+    return loosening[:OLDER_LOOSENING_LIMIT], loosening[OLDER_LOOSENING_LIMIT:]
+
+
+# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Not A Read Error: Exit Unchanged)
+def _older_gap(since: str, skipped: list[tuple[str, str]]) -> NotCovered:
+    shas = ", ".join(rev[:SHORT_SHA] for _, rev in skipped[:OLDER_GAP_SHAS])
+    reason = (
+        f"{len(skipped)} older commits loosened topdown.toml but their cleared blocks were not "
+        f"judged (at most {OLDER_LOOSENING_LIMIT} are judged; first not judged: {shas})"
+    )
+    return NotCovered(f"{since[:SHORT_SHA]}..HEAD", reason)
+
+
+# [L2] (Parent, Commit) For The Newest Commits In since..HEAD, At Most The Limit; Notes A Cut
 def _recent_commits(root: Path, since: str, gaps: list[NotCovered]) -> list[tuple[str, str]]:
     label = f"{since[:SHORT_SHA]}..HEAD"
-    out, rc = _run_git(root, ("rev-list", "--parents", f"{since}..HEAD"))
-    if out is None or rc != 0:
-        gaps.append(NotCovered(label, f"{COULD_NOT_READ} the commit history"))
+    args = ("rev-list", "--parents", "-n", str(LOOSENED_COMMIT_LIMIT), f"{since}..HEAD")
+    rows = _rev_rows(root, args)
+    if rows is None:
+        _history_gap(label, gaps)
         return []
+    if len(rows) == LOOSENED_COMMIT_LIMIT:
+        total = _commit_count(root, since)
+        if total is None:
+            _history_gap(label, gaps)
+        elif total > LOOSENED_COMMIT_LIMIT:
+            reason = (
+                f"judged only the newest {LOOSENED_COMMIT_LIMIT} of {total} commits for waivers; "
+                "the older ones were checked for config loosening only"
+            )
+            gaps.append(NotCovered(label, reason))
+    return _parent_pairs(rows)
+
+
+# [L3] Commit Rows From One `rev-list --parents` Call (Commit, Then Parents), Or None On Failure
+def _rev_rows(root: Path, args: tuple[str, ...]) -> list[list[str]] | None:
+    out, rc = _run_git(root, args)
+    if out is None or rc != 0:
+        return None
     text = out.decode("utf-8", errors="replace")
-    rows = [line.split() for line in text.split("\n") if line.strip()]
-    if len(rows) > LOOSENED_COMMIT_LIMIT:
-        reason = (
-            f"judged only the newest {LOOSENED_COMMIT_LIMIT} of {len(rows)} commits for "
-            "loosened_to_pass; the older ones were not checked"
-        )
-        gaps.append(NotCovered(label, reason))
-    # Why: a root commit has no parent, so nothing in it can have cleared a block.
-    return [(row[1], row[0]) for row in rows[:LOOSENED_COMMIT_LIMIT] if len(row) > 1]
+    return [line.split() for line in text.split("\n") if line.strip()]
+
+
+# [L3] (Parent, Commit) Pairs From Rows; A Root Commit Has No Parent, So It Cleared Nothing
+def _parent_pairs(rows: list[list[str]] | None) -> list[tuple[str, str]]:
+    if rows is None:
+        return []
+    return [(row[1], row[0]) for row in rows if len(row) > 1]
+
+
+# [L3] How Many Commits Are In since..HEAD (Counted, Not Listed), Or None When git Cannot Say
+def _commit_count(root: Path, since: str) -> int | None:
+    out, rc = _run_git(root, ("rev-list", "--count", f"{since}..HEAD"))
+    if out is None or rc != 0:
+        return None
+    text = out.decode("utf-8", errors="replace").strip()
+    return int(text) if text.isdigit() else None
+
+
+# [L3] Record That The Commit History Could Not Be Read, Once Per Range
+def _history_gap(label: str, gaps: list[NotCovered]) -> None:
+    gap = NotCovered(label, f"{COULD_NOT_READ} the commit history")
+    if gap not in gaps:
+        gaps.append(gap)
 
 
 # [L2] A Commit Against Its First Parent: The Paths It Changed, And Both Sides' Texts And Configs
@@ -237,9 +335,11 @@ def _working_pair(root: Path) -> Pair:
     return Pair(WORKING_TREE_EVIDENCE, "HEAD", _commit_side(root, "HEAD"), after, changed)
 
 
-# [L1] One Pair's loosened_to_pass Moves: A Loosened Config Or Waiver, And The Blocks It Cleared
-def _pair_moves(root: Path, pair: Pair) -> list[Move]:
+# [L1] One Pair's loosened_to_pass Moves: A Loosened Config (Or Waiver), And What It Cleared
+def _pair_moves(root: Path, pair: Pair, with_waivers: bool) -> list[Move]:
     config_loosening = config_moves(pair.before.config, pair.after.config, None, None)
+    if not config_loosening and not with_waivers:
+        return []
     paths = pair.changed
     if config_loosening:
         # Why: a looser config can clear a finding in a file the commit never touched.
@@ -249,7 +349,12 @@ def _pair_moves(root: Path, pair: Pair) -> list[Move]:
     before_texts, after_texts = _judged_texts(pair, paths)
     before_parsed = parse_texts(root, before_texts)
     after_parsed = parse_texts(root, after_texts)
-    waivers = waiver_moves(waiver_sightings(before_parsed), waiver_sightings(after_parsed))
+    waivers: list[Move] = []
+    if with_waivers:
+        waivers = waiver_moves(
+            waiver_sightings(before_parsed, pair.before.config),
+            waiver_sightings(after_parsed, pair.after.config),
+        )
     loosened = [*config_loosening, *waivers]
     if not loosened:
         return []
@@ -263,12 +368,18 @@ def _pair_moves(root: Path, pair: Pair) -> list[Move]:
     return loosened_to_pass_moves(pair.evidence, loosened, cleared)
 
 
-# [L3] One Commit's Side Of A Pair: Any Path's Blob Text At That Commit, And The Config It Holds
+# [L3] One Commit's Side Of A Pair: Its topdown.toml Config (None When Absent); Raises When Unread
 def _commit_side(root: Path, rev: str) -> Side:
-    text = since_blob(root, rev, CONFIG_FILENAME)
+    # Why: `ls-tree` tells "absent" (empty output, rc 0) apart from "git could not say" (rc != 0).
+    listed, rc = _run_git(root, ("ls-tree", "-z", "--full-tree", rev, "--", CONFIG_FILENAME))
+    if listed is None or rc != 0:
+        raise AuditReadError(f"{COULD_NOT_READ} {CONFIG_FILENAME} at {rev[:SHORT_SHA]}")
     config = None
-    if text is not None:
-        config = config_from_texts(root, root, {CONFIG_FILENAME: text})
+    if listed:
+        text, rc = _run_git(root, ("show", f"{rev}:{CONFIG_FILENAME}"))
+        if text is None or rc != 0:
+            raise AuditReadError(f"{COULD_NOT_READ} {CONFIG_FILENAME} at {rev[:SHORT_SHA]}")
+        config = config_from_texts(root, root, {CONFIG_FILENAME: text.decode("utf-8", "replace")})
     return Side(lambda rel: since_blob(root, rev, rel), config)
 
 

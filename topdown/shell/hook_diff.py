@@ -10,7 +10,7 @@ from time import monotonic
 from topdown.core.config import TopdownConfig
 from topdown.core.hook_config import Deadline, expired
 from topdown.core.ir.builder import build_parsed_file
-from topdown.core.ir.unit_symbols import UnitSpan, unit_spans
+from topdown.core.ir.unit_symbols import UnitSpan, decision_spans
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.diff_findings import (
     HookVerdict,
@@ -170,7 +170,8 @@ def _touched(
         return tuple(gated)
     spans: list[UnitSpan] = []
     for block in parsed.blocks:
-        spans.extend(unit_spans(block))
+        for decided in decision_spans(block):
+            spans.extend(decided)
     return touched_findings(gated, spans, diff_hunks(target, rename_from, ref))
 
 

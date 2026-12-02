@@ -70,7 +70,7 @@ class LiteralCallStillExemptTests(unittest.TestCase):
             lambda text: rule_findings(text, SOURCE_PATH, "LLM-02"),
             "import Foundation\nlet home = URL(string: link)!\n",
             'import Foundation\nlet home = URL(string: "https://example.com")!\n',
-            (2, "LLM-02/panic-unwrap"),
+            expected=(2, "LLM-02/panic-unwrap"),
         )
 
     # [L0] One change (the literal argument becomes a variable) makes the same forced cast fire
@@ -84,7 +84,7 @@ class LiteralCallStillExemptTests(unittest.TestCase):
             lambda text: rule_findings(text, SOURCE_PATH, "LLM-02"),
             "import Foundation\nlet kind = NSClassFromString(name) as! NSObject.Type\n",
             exempt,
-            (2, "LLM-02/panic-unwrap"),
+            expected=(2, "LLM-02/panic-unwrap"),
         )
 
 
@@ -128,7 +128,7 @@ class SubscriptTestScopeTests(unittest.TestCase):
             lambda text: rule_findings(text, SOURCE_PATH, "LLM-02"),
             body.format(base="NSObject"),
             body.format(base="XCTestCase"),
-            (4, "LLM-02/panic-unwrap"),
+            expected=(4, "LLM-02/panic-unwrap"),
         )
 
 

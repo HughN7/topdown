@@ -117,7 +117,9 @@ class LoosenedToPassRepoTests(LoosenedCase):
         with mock.patch.object(audit_moves_run, "LOOSENED_COMMIT_LIMIT", 2):
             code, report = self.audit_json(since)
         reasons = [item["reason"] for item in report["not_covered"]]
-        self.assertEqual(self.loosened(report), [])
+        # Config loosening is checked on every topdown.toml commit, so the one outside the window
+        # is still a move; only the waiver scan is capped to the newest commits.
+        self.assertEqual([move["evidence"] for move in self.loosened(report)], [loosen])
         self.assertTrue(any("newest 2 of 3 commits" in reason for reason in reasons), reasons)
 
     def test_deleting_the_blocked_file_while_loosening_is_a_move(self) -> None:
