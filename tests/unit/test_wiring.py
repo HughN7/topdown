@@ -86,7 +86,7 @@ class RegistryWiringTests(unittest.TestCase):
     def test_every_rule_and_category_is_registered(self) -> None:
         specs = [rule.spec for rule in (*BLOCK_RULES, *FILE_RULES)]
         registered = {spec.rule for spec in specs} | {spec.key for spec in specs}
-        implicit = {"CANON-08", "LLM-08/duplicate-function"} | {
+        implicit = {"CANON-08", "LLM-08/duplicate-function", "CANON-02/layer-import"} | {
             key for key in VALID_RULE_CATEGORIES if key.startswith("CANON-08")
         }
         self.assertEqual((VALID_RULE_IDS | VALID_RULE_CATEGORIES) - registered, implicit)

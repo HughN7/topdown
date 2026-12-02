@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### New
+- New opt-in rule `CANON-02/layer-import` (warn): import direction between folders you write in `topdown.toml`. `[boundaries] layers = ["app", "features", "shared"]` lets a folder import only folders listed after it, and `[[boundaries.forbid]]` (`from`, `to`, optional `allow`) bans an explicit edge. It runs only when one is written, never infers layers, reuses the refactor-plan import resolvers (unresolved imports are skipped), and reports at the import line. Partial: Python, TS/TSX/JS, Svelte, Rust, Go, and Swift only when a folder is named after its module. `topdown audit` flags a removed layer or forbid edge as loosened config.
 - New `topdown rules --digest`: prints a 10-line style digest (`core/digest.md`) meant to be always on in an agent's context.
 - `topdown setup` (and `init`) install a Claude Code `SessionStart` hook that runs `topdown rules --digest`; `topdown uninstall` removes it, and `--no-digest` skips it. Other harnesses are unchanged.
 - `topdown doctor` checks for silent setup failures: each Topdown hook entry (edit, Stop, guard, SessionStart digest) present exactly once, installed skill files matching the packaged version, and the digest within its line budget. Problems are warnings that name the fix.

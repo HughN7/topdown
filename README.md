@@ -113,7 +113,17 @@ pure_dirs = ["src/domain"]        # required to enable cross-file CANON-02 check
 shell_dirs = ["src/adapters"]     # optional: pure_dirs cannot import from shell_dirs
 extra_io_imports = ["stripe"]     # optional: project-specific I/O packages
 # exhaustive_dirs = false         # default true when dirs are mapped: set false to skip CANON-02/unmapped-dir
+
+# Opt-in import direction (CANON-02/layer-import, warn): nothing is inferred, so it runs only on what you write.
+layers = ["app", "features", "shared"]   # a folder may import folders listed AFTER it, never before
+
+[[boundaries.forbid]]             # or an explicit edge: files under `from` must not import files under `to`
+from = "shared/**"
+to = "features/**"
+allow = ["features/public"]       # optional: imported paths that stay legal
 ```
+
+`layers` and `[[boundaries.forbid]]` take globs (or bare folder names) relative to the config root. The finding sits on the import line and names the importing folder, the imported folder and the rule. It reuses the refactor-plan import resolvers, so only imports that resolve to a scanned file are judged (unresolved ones are skipped, never guessed). Covered: Python, TS/TSX/JS, Svelte `<script>`, Rust `use crate::` paths, Go package imports, and Swift only when a folder is named after its module. It runs in `topdown check` and the Stop sweep paths that call it, not in the per-edit hook, and `topdown audit` reports removing a layer or forbid edge as a loosened config.
 
 ### Tier Tags (`[L0]`..`[L3]`)
 

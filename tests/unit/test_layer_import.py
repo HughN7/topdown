@@ -1,0 +1,216 @@
+"""CANON-02/layer-import: opt-in import direction from `layers` and `[[boundaries.forbid]]`."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from topdown.core.config import load_config_from_toml
+from topdown.shell.cli import main_entry
+
+LAYERS = 'require_tier_tags = false\n[boundaries]\nlayers = ["app", "shared"]\n'
+PY_APP = "from shared.util import helper\n\n\ndef run():\n    return helper()\n"
+PY_SHARED_CLEAN = "def helper():\n    return 1\n"
+PY_SHARED_UP = "from app.main import run\n\n\ndef helper():\n    return run()\n"
+
+
+def _check(files: dict[str, str]) -> list[tuple[str, int, str | None, str]]:
+    """(path, line, category, level) of every finding `topdown --json` reports for the project."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, "utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            main_entry(["--json", str(root)])
+    found = json.loads(out.getvalue())["violations"]
+    return [
+        (v["path"], v["line"], v["category"], v["level"]) for v in found if v["rule"] == "CANON-02"
+    ]
+
+
+def _layer(found: list[tuple[str, int, str | None, str]]) -> list[tuple[str, int, str | None, str]]:
+    return [entry for entry in found if entry[2] == "layer-import"]
+
+
+class LayersOrderTests(unittest.TestCase):
+    def test_import_against_the_layer_order_fires_as_warn(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "shared/__init__.py": "",
+            "app/main.py": PY_APP,
+            "shared/util.py": PY_SHARED_UP,
+        }
+        self.assertEqual(_check(files), [("shared/util.py", 1, "layer-import", "warn")])
+
+    def test_import_down_the_layer_order_is_clean(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "shared/__init__.py": "",
+            "app/main.py": PY_APP,
+            "shared/util.py": PY_SHARED_CLEAN,
+        }
+        self.assertEqual(_check(files), [])
+
+    def test_message_names_both_folders_and_the_rule(self) -> None:
+        files = {
+            "topdown.toml": LAYERS,
+            "app/__init__.py": "",
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_UP,
+            "app/main.py": PY_APP,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for rel, text in files.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, "utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                main_entry(["--json", str(root)])
+        message = json.loads(out.getvalue())["violations"][0]["message"]
+        for text in ("'shared'", "layer 'app'", "'app'", "layers = ['app', 'shared']"):
+            self.assertIn(text, message)
+
+    def test_no_config_means_no_findings(self) -> None:
+        files = {
+            "topdown.toml": "require_tier_tags = false\n",
+            "app/__init__.py": "",
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_UP,
+            "app/main.py": PY_APP,
+        }
+        self.assertEqual(_check(files), [])
+
+    def test_a_user_can_raise_the_rule_to_block(self) -> None:
+        files = {
+            "topdown.toml": LAYERS + '[rules]\n"CANON-02/layer-import" = "block"\n',
+            "app/__init__.py": "",
+            "shared/__init__.py": "",
+            "shared/util.py": PY_SHARED_UP,
+            "app/main.py": PY_APP,
+        }
+        self.assertEqual(_check(files), [("shared/util.py", 1, "layer-import", "block")])
+
+
+class ForbidEdgeTests(unittest.TestCase):
+    CONFIG = (
+        'require_tier_tags = false\n[[boundaries.forbid]]\nfrom = "shared/**"\nto = "features/**"\n'
+    )
+    FILES = {
+        "features/__init__.py": "",
+        "features/a.py": "def a():\n    return 1\n",
+        "shared/__init__.py": "",
+        "shared/util.py": "from features.a import a\n\n\ndef helper():\n    return a()\n",
+    }
+
+    def test_forbidden_edge_fires(self) -> None:
+        found = _check({"topdown.toml": self.CONFIG, **self.FILES})
+        self.assertEqual(found, [("shared/util.py", 1, "layer-import", "warn")])
+
+    def test_allow_list_exempts_the_imported_file(self) -> None:
+        config = self.CONFIG + 'allow = ["features/a.py"]\n'
+        self.assertEqual(_check({"topdown.toml": config, **self.FILES}), [])
+
+    def test_other_direction_is_clean(self) -> None:
+        files = {
+            "topdown.toml": self.CONFIG,
+            "features/__init__.py": "",
+            "features/a.py": "from shared.util import helper\n\n\ndef a():\n    return helper()\n",
+            "shared/__init__.py": "",
+            "shared/util.py": "def helper():\n    return 1\n",
+        }
+        self.assertEqual(_check(files), [])
+
+    def test_bad_forbid_entry_is_a_config_error(self) -> None:
+        text = "[[boundaries.forbid]]\nfrom = 3\nto = 'x'\n"
+        _config, error = load_config_from_toml(text, "/proj")
+        self.assertIn("boundaries.forbid", error or "")
+        _config, error = load_config_from_toml("[[boundaries.forbid]]\nfrm = 'a'\n", "/proj")
+        self.assertIn("unknown key 'frm'", error or "")
+
+    def test_repeated_layer_is_a_config_error(self) -> None:
+        _config, error = load_config_from_toml('[boundaries]\nlayers = ["a", "b", "a"]\n', "/proj")
+        self.assertIn("more than once", error or "")
+
+
+class LayersPerLanguageTests(unittest.TestCase):
+    def _fires(self, files: dict[str, str], line: int, path: str) -> None:
+        found = _layer(
+            _check({"topdown.toml": LAYERS.replace('"app", "shared"', self.layers), **files})
+        )
+        self.assertEqual(found, [(path, line, "layer-import", "warn")])
+
+    layers = '"app", "shared"'
+
+    def test_typescript(self) -> None:
+        files = {
+            "app/main.ts": "export const run = () => 1;\n",
+            "shared/util.ts": (
+                "import { run } from '../app/main';\n\nexport const helper = () => run();\n"
+            ),
+        }
+        self._fires(files, 1, "shared/util.ts")
+
+    def test_svelte_script_block(self) -> None:
+        files = {
+            "app/main.ts": "export const run = () => 1;\n",
+            "shared/Widget.svelte": (
+                '<script lang="ts">\n  import { run } from "../app/main";\n'
+                "  const value = run();\n</script>\n<p>{value}</p>\n"
+            ),
+        }
+        self._fires(files, 2, "shared/Widget.svelte")
+
+    def test_go(self) -> None:
+        files = {
+            "go.mod": "module example.com/proj\n\ngo 1.21\n",
+            "app/main.go": "package app\n\nfunc Run() int { return 1 }\n",
+            "shared/util.go": (
+                'package shared\n\nimport "example.com/proj/app"\n\n'
+                "func Helper() int { return app.Run() }\n"
+            ),
+        }
+        self._fires(files, 3, "shared/util.go")
+
+    def test_rust(self) -> None:
+        self.layers = '"src/app", "src/shared"'
+        files = {
+            "src/lib.rs": "pub mod app;\npub mod shared;\n",
+            "src/app/mod.rs": "pub fn run() -> i32 {\n    1\n}\n",
+            "src/shared/mod.rs": (
+                "use crate::app::run;\n\npub fn helper() -> i32 {\n    run()\n}\n"
+            ),
+        }
+        self._fires(files, 1, "src/shared/mod.rs")
+
+    def test_swift_module_named_folders(self) -> None:
+        self.layers = '"Sources/App", "Sources/Shared"'
+        files = {
+            "Sources/App/Main.swift": "public func run() -> Int {\n    return 1\n}\n",
+            "Sources/Shared/Util.swift": (
+                "import App\n\npublic func helper() -> Int {\n    return run()\n}\n"
+            ),
+        }
+        self._fires(files, 1, "Sources/Shared/Util.swift")
+
+    def test_unresolved_imports_are_skipped(self) -> None:
+        files = {
+            "app/main.py": "def run():\n    return 1\n",
+            "shared/util.py": "import requests\nfrom nowhere.deep import thing\n",
+        }
+        self._fires_nothing(files)
+
+    def _fires_nothing(self, files: dict[str, str]) -> None:
+        self.assertEqual(_layer(_check({"topdown.toml": LAYERS, **files})), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

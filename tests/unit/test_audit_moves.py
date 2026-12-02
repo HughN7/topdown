@@ -201,6 +201,31 @@ class ConfigMovesTests(unittest.TestCase):
         )
         self.assertEqual(config_moves(before, after, None, None), [])
 
+    def test_a_removed_layer_fires(self) -> None:
+        before = _config('[boundaries]\nlayers = ["app", "features", "shared"]\n')
+        after = _config('[boundaries]\nlayers = ["app", "shared"]\n')
+        moves = config_moves(before, after, None, None)
+        self.assertEqual(_kinds(moves), ["config_loosened", "config_loosened"])
+        self.assertIn("no longer forbids", moves[0].detail)
+
+    def test_a_reordered_layer_fires_and_an_added_one_does_not(self) -> None:
+        before = _config('[boundaries]\nlayers = ["app", "shared"]\n')
+        flipped = _config('[boundaries]\nlayers = ["shared", "app"]\n')
+        self.assertEqual(_kinds(config_moves(before, flipped, None, None)), ["config_loosened"])
+        grown = _config('[boundaries]\nlayers = ["app", "core", "shared"]\n')
+        self.assertEqual(config_moves(before, grown, None, None), [])
+
+    def test_a_removed_forbid_edge_or_new_allow_entry_fires(self) -> None:
+        edge = '[[boundaries.forbid]]\nfrom = "shared/**"\nto = "features/**"\n'
+        gone = config_moves(_config(edge), _config(""), None, None)
+        self.assertEqual(_kinds(gone), ["config_loosened"])
+        self.assertIn("forbid lost shared/** -> features/**", gone[0].detail)
+        allowed = _config(edge + 'allow = ["features/a.py"]\n')
+        self.assertEqual(
+            _kinds(config_moves(_config(edge), allowed, None, None)), ["config_loosened"]
+        )
+        self.assertEqual(config_moves(allowed, _config(edge), None, None), [])
+
     def test_a_new_override_that_lowers_a_rule_fires(self) -> None:
         after = _config(OVERRIDE_OFF)
         moves = config_moves(_config(""), after, None, None)

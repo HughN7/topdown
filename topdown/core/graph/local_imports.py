@@ -19,7 +19,7 @@ def build_local_import_graph(
     rust_crates: tuple[str, ...],
     python_roots: tuple[str, ...] = ("",),
 ) -> dict[str, tuple[str, ...]]:
-    ctx = _build_context(parsed_files, go_modules, rust_crates, python_roots=python_roots)
+    ctx = build_resolver_context(parsed_files, go_modules, rust_crates, python_roots=python_roots)
     graph: dict[str, tuple[str, ...]] = {}
     for parsed in parsed_files:
         deps: set[str] = set()
@@ -45,7 +45,7 @@ def collect_import_tokens(parsed: ParsedFile) -> list[tuple[str, str]]:
 
 
 # [L2] Workspace Resolver Index From Scanned Files And Caller-Supplied Manifests
-def _build_context(
+def build_resolver_context(
     parsed_files: tuple[ParsedFile, ...],
     go_modules: dict[str, str],
     rust_crates: tuple[str, ...],

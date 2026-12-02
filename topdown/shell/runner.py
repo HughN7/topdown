@@ -10,10 +10,12 @@ from pathlib import Path
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.core.config_overrides import config_for_path
+from topdown.core.graph.local_imports import build_resolver_context
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.ir.parser_loader import GrammarFacts
 from topdown.core.models import ParsedFile, Violation
-from topdown.core.rules.llm08_crossfile import duplicate_function_outcome
+from topdown.core.rules.canon02_layers import layer_import_outcome
+from topdown.core.rules.llm08_crossfile import CrossFileOutcome, duplicate_function_outcome
 from topdown.core.rules.registry import evaluate_parsed_file
 from topdown.core.specs import SVELTE_PARTIAL_SCOPE, is_svelte_path
 from topdown.shell.discovery import (
@@ -24,6 +26,7 @@ from topdown.shell.discovery import (
 )
 from topdown.shell.git import collect_git_churn, resolve_changed_paths
 from topdown.shell.grammar_probe import probe_grammar_facts
+from topdown.shell.workspace import discover_workspace
 from topdown.shell.workspace_config import read_config_file
 
 CONFIG_FILENAME = "topdown.toml"
@@ -252,7 +255,28 @@ def evaluate_session(session: ScanSession) -> tuple[Violation, ...]:
         config = config_for_path(session.config, parsed.rel_posix_path)
         found.extend(evaluate_parsed_file(parsed, config))
     outcome = duplicate_function_outcome(session.parsed, session.config)
-    return (*_without_consumed_stale(found, outcome.consumed_waivers), *outcome.violations)
+    layers = _layer_outcome(session)
+    consumed = outcome.consumed_waivers | layers.consumed_waivers
+    return (
+        *_without_consumed_stale(found, consumed),
+        *outcome.violations,
+        *layers.violations,
+    )
+
+
+# [L2] Layer-Import Findings; The Workspace Is Read From Disk Only When Layers Or Forbid Are Written
+def _layer_outcome(session: ScanSession) -> CrossFileOutcome:
+    boundaries = session.config.boundaries
+    if not (boundaries.layers or boundaries.forbid):
+        return CrossFileOutcome((), frozenset())
+    workspace = discover_workspace(session.parsed, session.config_root)
+    context = build_resolver_context(
+        session.parsed,
+        workspace.go_modules,
+        workspace.rust_crates,
+        python_roots=workspace.python_roots,
+    )
+    return layer_import_outcome(session.parsed, session.config, context)
 
 
 # [L3] Drop Stale-Waiver Findings For Directives A Cross-File Finding Consumed
