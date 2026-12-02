@@ -1,0 +1,6 @@
+id = "audit-ages-untracked"
+file = "topdown/shell/audit_scope.py"
+original = "    loose = tuple(rel for rel in files.ignored if not _is_state_path(rel))"
+replacement = "    loose = tuple(rel for rel in (*files.ignored, *files.untracked) if not _is_state_path(rel))"
+description = "A backdated untracked file is treated as pre-existing"
+tests = ["tests/unit/test_audit_loose_age.py", "tests/unit/test_audit_cmd.py", "tests/unit/test_audit_cli_moves.py"]

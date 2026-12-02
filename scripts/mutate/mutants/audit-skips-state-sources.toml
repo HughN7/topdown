@@ -1,0 +1,6 @@
+id = "audit-skips-state-sources"
+file = "topdown/shell/audit_scope.py"
+original = "    return not is_supported_target(Path(rel))"
+replacement = "    return True"
+description = "Source files inside .topdown/ are skipped by the audit"
+tests = ["tests/unit/test_audit_loose_age.py", "tests/unit/test_audit_cmd.py", "tests/unit/test_audit_cli_moves.py"]

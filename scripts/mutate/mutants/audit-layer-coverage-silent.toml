@@ -1,0 +1,6 @@
+id = "audit-layer-coverage-silent"
+file = "topdown/shell/audit_scope.py"
+original = "    if any(config.boundaries.layers or config.boundaries.forbid for config in configs):"
+replacement = "    if False:"
+description = "The audit doesn't say it skips the configured layer rule"
+tests = ["tests/unit/test_audit_loose_age.py", "tests/unit/test_audit_cmd.py", "tests/unit/test_audit_cli_moves.py"]
