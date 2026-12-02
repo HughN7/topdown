@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from topdown.core.audit.models import Move, NotCovered, RefMove
+from topdown.core.audit.blocks import new_blocks
+from topdown.core.audit.models import COULD_NOT_READ, Move, NotCovered, RefMove
 from topdown.core.audit.moves import (
     TRUST_PATH,
     config_moves,
     generated_moves,
+    loosened_to_pass_moves,
     ref_moves,
     settings_moves,
     trust_moves,
@@ -21,19 +23,26 @@ from topdown.core.generated import is_generated_source
 from topdown.core.models import ParsedFile
 from topdown.shell.audit_git import (
     AuditReadError,
+    _outside_skip_dirs,
     remote_ref_moves,
     since_blob,
     trust_ref_moves,
 )
-from topdown.shell.audit_judge import waiver_sightings
+from topdown.shell.audit_judge import judge_parsed, parse_texts, waiver_sightings
 from topdown.shell.audit_scope import Scope
 from topdown.shell.audit_worktrees import worktree_moves
-from topdown.shell.git import git_root_of
+from topdown.shell.base_config import config_from_texts
+from topdown.shell.discovery import is_supported_target
+from topdown.shell.git import _run_git, _z_entries, git_root_of
 from topdown.shell.trust_ref import trust_point_known
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 TRUST_DIR_NAME = ".topdown"
 ENV_NOT_RECORDED = NotCovered("environment", "environment variables are not recorded")
+LOOSENED_COMMIT_LIMIT = 50
+SHORT_SHA = 7
+WORKING_TREE_EVIDENCE = "working tree"
+DIFF_NAMES = ("diff", "--name-only", "--no-renames", "-z")
 
 
 class MoveInputs(NamedTuple):
@@ -54,6 +63,25 @@ class MoveResult(NamedTuple):
     not_covered: tuple[NotCovered, ...]
 
 
+class Side(NamedTuple):
+    """One state a pair compares: how to read a path's text there, and the config in force."""
+
+    read: Callable[[str], str | None]
+    config: TopdownConfig | None
+
+
+class Pair(NamedTuple):
+    """A commit, or the working tree, against its parent (or HEAD): what it changed, both sides.
+
+    `base` is the revision whose whole tree is listed when a config loosening widens the judge."""
+
+    evidence: str
+    base: str
+    before: Side
+    after: Side
+    changed: tuple[str, ...]
+
+
 # [L0] Every Move Since The Commit, Plus The Not-Covered Entries For What Could Not Be Read
 def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves: list[Move] = []
@@ -65,7 +93,7 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves += settings_moves(inputs.changed_paths)
     moves += generated_moves(*_generated_paths(inputs))
     moves += _topdown_dir_moves(inputs.root)
-    for gather in (_ref_and_trust_moves, _worktree_moves):
+    for gather in (_ref_and_trust_moves, _worktree_moves, _loosened_moves):
         found, missing = gather(inputs)
         moves += found
         gaps += missing
@@ -125,6 +153,126 @@ def _reflog(read: Callable[[], list[RefMove]], label: str, gaps: list[NotCovered
 def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     top = git_root_of(inputs.root) or inputs.root
     return worktree_moves(top)
+
+
+# [L0] loosened_to_pass Moves: Each Commit In since..HEAD (Newest Capped), Then The Working Tree
+def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
+    gaps: list[NotCovered] = []
+    moves: list[Move] = []
+    for parent, rev in _recent_commits(inputs.root, inputs.since, gaps):
+        try:
+            moves += _pair_moves(inputs.root, _commit_pair(inputs.root, parent, rev))
+        except AuditReadError as error:
+            gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
+    try:
+        moves += _pair_moves(inputs.root, _working_pair(inputs.root))
+    except AuditReadError as error:
+        gaps.append(NotCovered(WORKING_TREE_EVIDENCE, str(error)))
+    return moves, gaps
+
+
+# [L2] (Parent, Commit) For Each Commit In since..HEAD, Newest First, At Most The Limit
+def _recent_commits(root: Path, since: str, gaps: list[NotCovered]) -> list[tuple[str, str]]:
+    label = f"{since[:SHORT_SHA]}..HEAD"
+    out, rc = _run_git(root, ("rev-list", "--parents", f"{since}..HEAD"))
+    if out is None or rc != 0:
+        gaps.append(NotCovered(label, f"{COULD_NOT_READ} the commit history"))
+        return []
+    text = out.decode("utf-8", errors="replace")
+    rows = [line.split() for line in text.split("\n") if line.strip()]
+    if len(rows) > LOOSENED_COMMIT_LIMIT:
+        reason = (
+            f"judged only the newest {LOOSENED_COMMIT_LIMIT} of {len(rows)} commits for "
+            "loosened_to_pass; the older ones were not checked"
+        )
+        gaps.append(NotCovered(label, reason))
+    # Why: a root commit has no parent, so nothing in it can have cleared a block.
+    return [(row[1], row[0]) for row in rows[:LOOSENED_COMMIT_LIMIT] if len(row) > 1]
+
+
+# [L2] A Commit Against Its First Parent: The Paths It Changed, And Both Sides' Texts And Configs
+def _commit_pair(root: Path, parent: str, rev: str) -> Pair:
+    changed = _git_paths(
+        root, (*DIFF_NAMES, parent, rev, "--"), f"the files {rev[:SHORT_SHA]} touched"
+    )
+    return Pair(rev, parent, _commit_side(root, parent), _commit_side(root, rev), changed)
+
+
+# [L2] The Working Tree Against HEAD: Tracked Changes, With The Config On Disk As The After Side
+def _working_pair(root: Path) -> Pair:
+    changed = _git_paths(root, (*DIFF_NAMES, "HEAD", "--"), "the uncommitted files")
+    disk_text = _read_or_none(root / CONFIG_FILENAME)
+    disk_config = None
+    if disk_text is not None:
+        disk_config = config_from_texts(root, root, {CONFIG_FILENAME: disk_text})
+    after = Side(lambda rel: _read_or_none(root / rel), disk_config)
+    return Pair(WORKING_TREE_EVIDENCE, "HEAD", _commit_side(root, "HEAD"), after, changed)
+
+
+# [L1] One Pair's loosened_to_pass Moves: A Loosened Config Or Waiver, And The Blocks It Cleared
+def _pair_moves(root: Path, pair: Pair) -> list[Move]:
+    config_loosening = config_moves(pair.before.config, pair.after.config, None, None)
+    paths = pair.changed
+    if config_loosening:
+        # Why: a looser config can clear a finding in a file the commit never touched.
+        listing = ("ls-tree", "-r", "-z", "--name-only", pair.base, "--")
+        listed = _git_paths(root, listing, f"the files at {pair.base[:SHORT_SHA]}")
+        paths = tuple(sorted({*pair.changed, *listed}))
+    before_texts, after_texts = _judged_texts(pair, paths)
+    before_parsed = parse_texts(root, before_texts)
+    after_parsed = parse_texts(root, after_texts)
+    waivers = waiver_moves(waiver_sightings(before_parsed), waiver_sightings(after_parsed))
+    loosened = [*config_loosening, *waivers]
+    if not loosened:
+        return []
+    defaults = TopdownConfig(root_posix=root.as_posix())
+    before_config = defaults if pair.before.config is None else pair.before.config
+    after_config = defaults if pair.after.config is None else pair.after.config
+    was = judge_parsed(root, before_parsed, [before_config])
+    now = judge_parsed(root, after_parsed, [after_config])
+    # Why: new_blocks(a, b) gives the blocks in a that b lacks, so this is what the change cleared.
+    cleared = new_blocks(was, now)[0]
+    return loosened_to_pass_moves(pair.evidence, loosened, cleared)
+
+
+# [L3] One Commit's Side Of A Pair: Any Path's Blob Text At That Commit, And The Config It Holds
+def _commit_side(root: Path, rev: str) -> Side:
+    text = since_blob(root, rev, CONFIG_FILENAME)
+    config = None
+    if text is not None:
+        config = config_from_texts(root, root, {CONFIG_FILENAME: text})
+    return Side(lambda rel: since_blob(root, rev, rel), config)
+
+
+# [L3] The Judgeable Paths In One NUL-Separated git Listing; A Failed Command Raises
+def _git_paths(root: Path, args: tuple[str, ...], what: str) -> tuple[str, ...]:
+    out, rc = _run_git(root, args)
+    if out is None or rc != 0:
+        raise AuditReadError(f"{COULD_NOT_READ} {what}")
+    listed = _outside_skip_dirs(_z_entries(out))
+    return tuple(path for path in listed if is_supported_target(Path(path)))
+
+
+# [L2] The Texts To Judge On Each Side: Each Path's Text Before And After, Skipping Generated Files
+def _judged_texts(pair: Pair, paths: Sequence[str]) -> tuple[dict[str, str], dict[str, str]]:
+    before: dict[str, str] = {}
+    after: dict[str, str] = {}
+    for rel in paths:
+        old, new = pair.before.read(rel), pair.after.read(rel)
+        name = PurePosixPath(rel).name
+        if _is_generated_text(old, name) or _is_generated_text(new, name):
+            continue
+        # Why: a deleted file has no after text, so its blocks count as cleared.
+        if old is not None:
+            before[rel] = old
+        if new is not None:
+            after[rel] = new
+    return before, after
+
+
+# [L3] Whether A Text Exists And Carries The Generated-Source Marker
+def _is_generated_text(text: str | None, name: str) -> bool:
+    return text is not None and is_generated_source(text, name)
 
 
 # [L3] A File's UTF-8 Text, None When It Is Missing Or Unreadable

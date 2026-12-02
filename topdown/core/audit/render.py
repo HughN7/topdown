@@ -26,6 +26,7 @@ MOVE_LABELS: Final[Mapping[MoveKind, str]] = {
     "waiver_added": "Waiver added",
     "waiver_moved": "Waiver moved to another symbol",
     "config_loosened": "Config loosened",
+    "loosened_to_pass": "Loosened to clear a block in the same commit",
     "config_deleted": "Config file deleted",
     "trust_moved": "Trust point moved",
     "trust_deleted": "Trust point deleted",
