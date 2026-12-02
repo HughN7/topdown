@@ -11,7 +11,11 @@ from topdown.core.hook_config import Deadline
 from topdown.core.ir.builder import build_parsed_file
 from topdown.core.models import ParsedFile
 from topdown.core.report.diff_findings import HookVerdict
-from topdown.core.report.waiver_gate import pending_waiver_lines, without_waivers
+from topdown.core.report.waiver_gate import (
+    moved_waiver_lines,
+    pending_waiver_lines,
+    without_waivers,
+)
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.git import head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
@@ -20,6 +24,10 @@ from topdown.shell.hook_diff import judge_edit, with_syntax_verdict
 
 PENDING_NOTICE = (
     "topdown-ignore at {path}:{line} is new since the base and is not applied by the hook"
+)
+MOVED_NOTICE = (
+    "topdown-ignore at {path}:{line} moved or was renamed onto a different symbol since the base "
+    "and is not applied by the hook"
 )
 
 
@@ -56,7 +64,13 @@ def judge_target(
         pregated=True,  # evaluate_under gated each side under its own config
     )
     verdict = with_syntax_verdict(verdict, target, parsed, deadline=deadline, ref=basis.base.ref)
-    notices = tuple(PENDING_NOTICE.format(path=basis.rel_current, line=line) for line in pending)
+    moved = set(moved_waiver_lines(parsed, pending, base_parsed))
+    notices = tuple(
+        (MOVED_NOTICE if line in moved else PENDING_NOTICE).format(
+            path=basis.rel_current, line=line
+        )
+        for line in pending
+    )
     return JudgedFile(verdict._replace(notices=(*verdict.notices, *notices)), pending)
 
 
