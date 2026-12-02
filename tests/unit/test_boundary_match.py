@@ -173,6 +173,41 @@ class RefinementTests(unittest.TestCase):
         self.assertTrue(owned_by("src/a.py", ("src",), ("src",)))  # tie goes to the first list
         self.assertTrue(owned_by("src/x.ts", ("src/x.ts",), ("src",)))  # exact file is deepest
 
+    def test_ownership_ranks_by_literal_folder_prefix(self):
+        table = (
+            (("src/core",), ("src/**/*.py",), "src/core/a.py", True),
+            (("src",), ("src/**/*.py",), "src/a.py", True),
+            (("src/**",), ("src",), "src/a.py", True),
+            (("src",), ("src/core/**",), "src/core/a.py", False),
+            (("src/co*",), ("src/core",), "src/core/a.py", False),
+            (("src/app/[slug]",), ("src/app",), "src/app/[slug]/a.py", True),
+            (("src",), ("*/core",), "src/core/a.py", True),
+            (("*/core",), ("src",), "src/core/a.py", False),
+            (("src/core/a.py",), ("src/core/**",), "src/core/a.py", True),
+            (("src",), ("src/core/a.py",), "src/core/a.py", False),
+        )
+        for pure, shell, path, pure_owns in table:
+            with self.subTest(pure=pure, shell=shell):
+                self.assertEqual(owned_by(path, pure, shell), pure_owns)
+                if pure_owns:  # same ranking decides a target: the tie goes to the other list
+                    continue
+                self.assertTrue(owned_by(path, shell, pure))
+
+    def test_glob_shell_entry_does_not_switch_the_check_off(self):
+        for pure in ("src/core", "src"):
+            with self.subTest(pure=pure):
+                toml_text = (
+                    f'require_tier_tags = false\n[boundaries]\npure_dirs = ["{pure}"]\n'
+                    'shell_dirs = ["src/**/*.ts"]\nexhaustive_dirs = false\n'
+                )
+                files = {
+                    "src/core/a.ts": "import { b } from '../other/b';\nexport const a = b;\n",
+                    "src/other/b.ts": "export const b = 1;\n",
+                }
+                found = _shell_findings(toml_text, files)
+                hits = [item for item in found if item[2] == "shell-import"]
+                self.assertEqual(hits, [("src/core/a.ts", 1, "shell-import")])
+
     def test_overlap_pure_parent_shell_child(self):
         toml_text = (
             'require_tier_tags = false\n[boundaries]\npure_dirs = ["src"]\n'

@@ -20,6 +20,7 @@ TS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".s
 ALIAS_PREFIXES = ("@/", "~/", "#", "$lib/")
 RELATIVE_PREFIXES = ("./", "../")
 EXACT_RANK = 10**6
+WILDCARDS = frozenset("*?")
 
 
 # [L1] Whether An Import Lands Inside, Outside Or Cannot Be Told Against Declared Entries
@@ -97,14 +98,19 @@ def matches_shell_import(target: str, shell_segments: tuple[tuple[str, ...], ...
     return bool(segments) and any(needle in windows for needle in needles)
 
 
-# [L3] Length Of The Longest Entry Covering A Path (An Exact Match Beats Any Folder); -1 If None
+# [L3] Literal Folder Depth Of The Best Entry Covering A Path (Exact File Wins); -1 If None
 def _specificity(path: str, entries: tuple[str, ...]) -> int:
     best = -1
+    target = path.replace("\\", "/")
     for entry in entries:
         if not entry_covers(entry, path):
             continue
-        exact = path.replace("\\", "/") == entry.replace("\\", "/").rstrip("/")
-        best = max(best, EXACT_RANK if exact else len(entry.rstrip("/")))
+        folder = entry.replace("\\", "/").rstrip("/")
+        segments = folder.split("/")
+        wild = [idx for idx, segment in enumerate(segments) if WILDCARDS & set(segment)]
+        depth = wild[0] if wild else len(segments)
+        exact = not wild and target == folder
+        best = max(best, EXACT_RANK if exact else depth)
     return best
 
 
