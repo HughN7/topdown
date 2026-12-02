@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import time
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
+from tests.unit._oracle import ROOT_DIR
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.audit_git import AuditReadError
 from topdown.shell.trust import run_trust
@@ -126,6 +129,25 @@ class LooseFileNotCovered(LooseFileCase):
             self.assertEqual(run_trust(self.root), 0)
         _code, out, _err = self.audit(since)
         self.assertNotIn(".topdown", not_covered_section(out))
+
+    def test_audit_json_from_the_cli_lists_no_topdown_state(self) -> None:
+        since = self.base()
+        with redirect_stdout(StringIO()):
+            self.assertEqual(run_trust(self.root), 0)
+        args = [sys.executable, "-m", "topdown", "audit", "--since", since, "--json", "."]
+        proc = subprocess.run(
+            args,
+            cwd=str(self.root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**os.environ, "PYTHONPATH": str(ROOT_DIR)},
+            check=False,
+        )
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["since"], since)
+        listed = [item["path"] for item in report["not_covered"]]
+        self.assertEqual([path for path in listed if path.startswith(".topdown")], [])
 
     def test_the_modification_time_limit_is_stated_when_loose_files_exist(self) -> None:
         self.write("gen/old.py", CLEAN)
