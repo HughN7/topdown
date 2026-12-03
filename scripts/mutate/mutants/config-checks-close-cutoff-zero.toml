@@ -3,4 +3,4 @@ file = "topdown/core/config_checks.py"
 original = "CLOSE_CUTOFF = 0.8"
 replacement = "CLOSE_CUTOFF = 0.0"
 description = "Every unknown key is reported with a did-you-mean guess"
-tests = ["tests/unit/test_config_checks.py"]
+tests = ["tests/unit/test_config_checks.py", "tests/unit/test_second_killers_config.py"]
