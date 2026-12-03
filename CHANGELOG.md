@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.0
+
+### New
+- `topdown config` on a terminal opens a settings menu. It shows each setting with its real value and where it comes from, shows the lines that would change, and asks before it writes. Piped or scripted use is unchanged.
+- `topdown config set` now takes every setting key (not only rules and the old threshold keys), and checks the value before writing. Interactive `setup` offers the same menu after onboarding.
+- `topdown doctor` says when Topdown is an editable install.
+- The README is much shorter, with four new guides (CLI, configuration, hooks, limits) holding the details.
+
+### Behaviour changes users will feel
+- Config edits (`config set`, `enable`, `disable`, `reset`, and the `setup` and `init` flags) now check the file before and after. If an edit would change anything but the one setting you asked for, Topdown refuses, names the setting to edit by hand, and leaves the file untouched.
+- New refusals: a `topdown.toml` that is read-only, one in a read-only folder, or one that mixes line endings (or uses unusual line breaks). Nothing is replaced.
+- A `topdown.toml` with all-CRLF line endings is now edited and keeps its CRLF; a missing final newline stays missing. The file keeps its permissions, and every write goes through a temporary file, so a failed write never truncates it.
+- A `setup` flag that is refused (for example the edit would change another setting, or the file cannot be read) exits 2 and leaves the file as it was. A flag that asks for the value already set still exits 0, and so does bare `init`.
+- `topdown audit` now exits 2 (not covered) where it used to look clean:
+  - a file it could not read (permission, not UTF-8) is named, never treated as missing or clean;
+  - older commits that loosened `topdown.toml` and were skipped past the 50-commit limit;
+  - a git-ignored file with an old timestamp that the edit log shows was changed after the commit is judged as new;
+  - a loosened, deleted or new nested `topdown.toml` is listed as a move. This includes folders with their own `.git`: an empty or fake `.git` no longer hides one.
+
 ## 0.11.0
 
 ### New
