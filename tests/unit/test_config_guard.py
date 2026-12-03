@@ -202,7 +202,9 @@ class NanAndModeTests(_Folder):
         self.assertTrue(tomllib.loads(self.path.read_text(encoding="utf-8"))["rules"]["CANON-05"])
         code, _out, err = run_edit(self.path, "reset", "CANON-05", None)
         self.assertEqual(code, 0, err)
-        self.assertNotIn("CANON-05", tomllib.loads(self.path.read_text(encoding="utf-8")).get("rules", {}))
+        self.assertNotIn(
+            "CANON-05", tomllib.loads(self.path.read_text(encoding="utf-8")).get("rules", {})
+        )
 
     def test_config_set_keeps_the_file_mode(self) -> None:
         for mode in (0o600, 0o755):
@@ -212,3 +214,14 @@ class NanAndModeTests(_Folder):
                 code, _out, err = run_edit(self.path, "set", "max_complexity", "9")
                 self.assertEqual(code, 0, err)
                 self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), mode)
+
+
+class SameValueTests(unittest.TestCase):
+    def test_nan_matches_nan_but_type_changes_still_differ(self) -> None:
+        from topdown.core.config_guard import Expectation, guard_reason
+
+        nothing = Expectation(None, frozenset(), ())
+        self.assertIsNone(guard_reason("a = nan\n", "a = nan\n", nothing))
+        self.assertIsNotNone(guard_reason("a = 1\n", "a = 1.0\n", nothing))
+        self.assertIsNotNone(guard_reason("a = 1\n", "a = true\n", nothing))
+        self.assertIsNotNone(guard_reason("a = nan\n", "a = 1.0\n", nothing))

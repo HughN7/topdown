@@ -139,8 +139,16 @@ class RefusalTests(_Folder):
         self.assertEqual(status, "updated", status)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = main_entry(
-                ["setup", str(self.folder), "--yes", "--agent", "claude", "--no-tier-tags",
-                 "--home", str(self.folder / "home")]
+                [
+                    "setup",
+                    str(self.folder),
+                    "--yes",
+                    "--agent",
+                    "claude",
+                    "--no-tier-tags",
+                    "--home",
+                    str(self.folder / "home"),
+                ]
             )
         self.assertEqual(code, 0)
 

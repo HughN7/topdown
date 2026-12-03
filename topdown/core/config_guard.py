@@ -55,17 +55,33 @@ def guard_reason(before: str, after: str, expectation: Expectation) -> str | Non
 
 
 # [L2] Equal Parsed Values Where nan Equals nan (nan != nan would refuse every file holding one);
-# A type change (True vs 1, 1 vs 1.0) is still a difference
+# A type change (True vs 1, 1 vs 1.0) is still a difference. Explicit stack, no recursion.
 def same_value(left: object, right: object) -> bool:
-    if type(left) is not type(right):
+    pending = [(left, right)]
+    while pending:
+        first, second = pending.pop()
+        if not _same_step(first, second, pending):
+            return False
+    return True
+
+
+# [L3] One Pair Of Parsed Values: Equal Here (Their Parts Queued In `pending`) Or Not
+def _same_step(first: object, second: object, pending: list[tuple[object, object]]) -> bool:
+    if type(first) is not type(second):
         return False
-    if isinstance(left, dict):
-        return left.keys() == right.keys() and all(same_value(left[k], right[k]) for k in left)
-    if isinstance(left, list):
-        return len(left) == len(right) and all(map(same_value, left, right))
-    if isinstance(left, float) and math.isnan(left):
-        return math.isnan(right)
-    return left == right
+    if isinstance(first, dict):
+        if first.keys() != second.keys():
+            return False
+        pending.extend((first[name], second[name]) for name in first)
+        return True
+    if isinstance(first, list):
+        if len(first) != len(second):
+            return False
+        pending.extend(zip(first, second))
+        return True
+    if isinstance(first, float) and math.isnan(first):
+        return math.isnan(second)
+    return first == second
 
 
 # [L2] The Parsed File As It Should Read After One Edit: The Same Settings With Only The Edited
