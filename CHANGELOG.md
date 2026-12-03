@@ -5,6 +5,7 @@
 ### New
 - `topdown config` on a terminal opens a settings menu. It shows each setting with its real value and where it comes from, shows the lines that would change, and asks before it writes. Piped or scripted use is unchanged.
 - `topdown config set` now takes every setting key (not only rules and the old threshold keys), and checks the value before writing. Interactive `setup` offers the same menu after onboarding.
+- The block Topdown writes into a project's `AGENTS.md` or `CLAUDE.md` (and the Cursor rule) tells agents not to change `topdown.toml` unless a person asked. It is a reminder, not a lock. To get it in an existing project, run `topdown init --write-agents` (Cursor rule: `topdown setup`).
 - `topdown doctor` says when Topdown is an editable install.
 - The README is much shorter, with four new guides (CLI, configuration, hooks, limits) holding the details.
 

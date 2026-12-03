@@ -58,6 +58,10 @@ ORDER_DIRECTION_POINTER = (
     "- **Order direction:** read `order` in the project's `topdown.toml` (`callers-first` "
     "when absent; `callees-first` puts helpers on top). The managed AGENTS.md block states it."
 )
+CONFIG_LINE = (
+    "- **Config:** never change `topdown.toml` or run commands that change it unless a person "
+    "asked; show them the edit first. Fix the code, not the setting."
+)
 HUMAN_AUDIT_LINE = (
     "- **Human audit (`/topdown-audit`):** limits and gaming routes are judged by the human audit, "
     "which only a person runs."
@@ -137,7 +141,7 @@ def build_agents_managed_block(
         "- **CLI:** `topdown --outline`, `topdown --xray`, `topdown --changed`, "
         "`topdown --receipt`, `topdown rules`, `topdown doctor`."
     )
-    lines.append(HUMAN_AUDIT_LINE)
+    lines.extend((CONFIG_LINE, HUMAN_AUDIT_LINE))
     lines.append(END_MARKER)
     return "\n".join(lines)
 
@@ -173,6 +177,7 @@ def build_cursor_rule_mdc(packs: tuple[str, ...]) -> str:
         LAYOUT_DEPTH,
         *TASTE_RULINGS,
         ORDER_DIRECTION_POINTER,
+        CONFIG_LINE,
         f"- **Active Rule Packs:** {pack_summary}",
         INSPECT_STEP,
         "",
