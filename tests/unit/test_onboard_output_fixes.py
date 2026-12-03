@@ -13,7 +13,7 @@ from pathlib import Path
 from topdown.shell.setup_cmd import SetupOptions, run_setup
 
 
-class SetupStdoutTests(unittest.TestCase):
+class _SetupCase(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
@@ -28,6 +28,8 @@ class SetupStdoutTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
+
+class SetupStdoutTests(_SetupCase):
     def _stdout(self, **overrides: object) -> str:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -49,21 +51,7 @@ class SetupStdoutTests(unittest.TestCase):
 KEPT_LINE = "Kept existing topdown.toml; its settings were not changed."
 
 
-class SetupConfigStatusTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name)
-        self.options = SetupOptions(
-            target_dir=self.root,
-            home_dir=self.root / "home",
-            scope="local",
-            agents=("claude",),
-            yes=True,
-        )
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
+class SetupConfigStatusTests(_SetupCase):
     def run_out(self, options: SetupOptions) -> str:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
