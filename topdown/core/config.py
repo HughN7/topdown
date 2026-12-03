@@ -217,7 +217,7 @@ def mutate_rule_config(
         return None, planned
     updated, error = rewrite_section(toml_text, planned.edit)
     if updated is None:
-        return None, refusal_line(key, error or "the edit failed")
+        return None, error or refusal_line(key, "the edit failed")
     reason = guard_reason(toml_text, updated, planned.expectation)
     if reason is not None:
         return None, refusal_line(key, reason)
