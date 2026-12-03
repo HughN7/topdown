@@ -42,7 +42,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/fn-lines",
         "block",
         "checked",
-        "Function body code lines over the function_lines max (test units: test_function_lines).",
+        "Function body code lines over the function_lines max (test units: test_function_lines). "
+        "Split only along a domain name; never into single-use pieces.",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -295,7 +296,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "LLM-03/single-char",
         "warn",
         "checked",
-        "One-letter parameter or local name.",
+        "One-letter parameter or local name. Loop-header i, j, k are allowed when "
+        "allow_loop_index_names is true (default false).",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -405,7 +407,9 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "LLM-01/single-use-tiny",
         "warn",
         "checked",
-        "Private fragment of at most three code lines with exactly one same-file caller.",
+        "Private fragment of at most three code lines with exactly one same-file caller. "
+        "Fold it back; a long function is split only along a domain name, never into "
+        "single-use pieces.",
         languages=("python", "typescript", "tsx", "javascript", "rust", "go", "swift"),
     ),
 )
