@@ -1,0 +1,6 @@
+id = "config-write-mode-not-copied"
+file = "topdown/shell/config_write.py"
+original = "        os.chmod(temp, stat.S_IMODE(target.stat().st_mode))"
+replacement = "        pass"
+description = "The rewritten topdown.toml loses the old file mode"
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py"]

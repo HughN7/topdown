@@ -1,6 +1,6 @@
 id = "setup-config-guard-off"
-file = "topdown/shell/setup_config.py"
-original = "if expected is None or written != expected:"
+file = "topdown/core/config_guard.py"
+original = "if expected is None or not same_value(written, expected):"
 replacement = "if expected is None:"
-description = "A setup edit that changes another setting is no longer refused"
-tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]
+description = "An edit that changes another setting is no longer refused"
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py"]

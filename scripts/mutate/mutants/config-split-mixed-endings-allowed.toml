@@ -1,0 +1,6 @@
+id = "config-split-mixed-endings-allowed"
+file = "topdown/core/config_guard.py"
+original = '''    if "\r" in lf_text or lf_text.count("\n") != raw.count("\r\n"):'''
+replacement = "    if False:"
+description = "A file mixing LF and CRLF (or lone CR) is edited instead of refused"
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py", "tests/unit/test_config_editor.py"]

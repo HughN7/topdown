@@ -1,0 +1,6 @@
+id = "settings-legacy-key-not-delegated"
+file = "topdown/core/config_settings.py"
+original = '''    if action != "set" or setting is None or key in LEGACY_SET_KEYS:'''
+replacement = '''    if action != "set" or setting is None:'''
+description = "Legacy-table set keys skip the old writer"
+tests = ["tests/unit/test_config_editor.py", "tests/unit/test_config_guard.py", "tests/unit/test_config_tighten.py"]

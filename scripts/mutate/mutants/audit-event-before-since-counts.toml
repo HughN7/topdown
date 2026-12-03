@@ -1,0 +1,6 @@
+id = "audit-event-before-since-counts"
+file = "topdown/shell/audit_scope.py"
+original = "return moment.timestamp() > stamp"
+replacement = "return moment.timestamp() > 0"
+description = "Any logged edit, however old, makes a backdated file new"
+tests = ["tests/unit/test_audit_exit_rules.py", "tests/unit/test_audit_loose_age.py"]

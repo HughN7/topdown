@@ -1,0 +1,6 @@
+id = "config-write-no-replace"
+file = "topdown/shell/config_write.py"
+original = "        os.replace(temp, target)"
+replacement = "        pass"
+description = "The atomic write never puts the temp file in place"
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py"]

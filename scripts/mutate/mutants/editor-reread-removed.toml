@@ -1,0 +1,6 @@
+id = "editor-reread-removed"
+file = "topdown/shell/config_editor.py"
+original = "    if read_error is not None or now != planned_from:"
+replacement = "    if read_error is not None:"
+description = "The menu writes over a file that changed after the preview"
+tests = ["tests/unit/test_config_editor.py"]

@@ -1,0 +1,6 @@
+id = "settings-int-validation-dropped"
+file = "topdown/core/config_settings.py"
+original = '''    if setting.kind == "int" and text.isascii() and text.isdigit() and int(text) >= 1:'''
+replacement = '''    if setting.kind == "int" and text.isdigit():'''
+description = "Zero and non-ASCII digits are accepted as an int setting"
+tests = ["tests/unit/test_config_editor.py", "tests/unit/test_config_guard.py"]

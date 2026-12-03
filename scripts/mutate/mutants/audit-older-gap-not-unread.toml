@@ -1,0 +1,6 @@
+id = "audit-older-gap-not-unread"
+file = "topdown/shell/audit_moves_run.py"
+original = '''        f"{COULD_NOT_READ} {len(skipped)} older commits that loosened topdown.toml: their cleared "'''
+replacement = '''        f"{len(skipped)} older commits that loosened topdown.toml: their cleared "'''
+description = "Skipped older loosenings are named but no longer count as unread (exit 2)"
+tests = ["tests/unit/test_audit_exit_rules.py", "tests/unit/test_audit_limits.py", "tests/unit/test_audit_loosened.py"]

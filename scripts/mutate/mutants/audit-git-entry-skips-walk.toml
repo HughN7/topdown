@@ -1,0 +1,8 @@
+id = "audit-git-entry-skips-walk"
+file = "topdown/shell/audit_scope.py"
+original = '''        if CONFIG_FILENAME in files:
+            found.append('''
+replacement = '''        if CONFIG_FILENAME in files and ".git" not in names and ".git" not in files:
+            found.append('''
+description = "A .git entry hides a nested topdown.toml from the disk walk"
+tests = ["tests/unit/test_audit_nested_toml_walk.py", "tests/unit/test_audit_nested_toml.py"]

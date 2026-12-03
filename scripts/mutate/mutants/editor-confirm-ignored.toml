@@ -1,0 +1,6 @@
+id = "editor-confirm-ignored"
+file = "topdown/shell/config_editor.py"
+original = '''    if console.ask("Write this change? [y/N] ").strip().lower() not in YES_WORDS:'''
+replacement = '''    if console.ask("Write this change? [y/N] ").strip().lower() is None:'''
+description = "The menu writes whatever the answer to the confirm question is"
+tests = ["tests/unit/test_config_editor.py"]

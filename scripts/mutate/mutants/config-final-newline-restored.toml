@@ -1,0 +1,6 @@
+id = "config-final-newline-restored"
+file = "topdown/core/config_guard.py"
+original = '''        edited = edited.removesuffix("\n")'''
+replacement = "        pass"
+description = "A file with no final newline gains one when edited"
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py"]

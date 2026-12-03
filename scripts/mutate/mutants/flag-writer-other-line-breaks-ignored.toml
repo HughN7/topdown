@@ -1,0 +1,6 @@
+id = "flag-writer-other-line-breaks-ignored"
+file = "topdown/shell/threshold_write.py"
+original = "    if any(mark in raw for mark in OTHER_LINE_BREAKS):"
+replacement = "    if False:"
+description = "A flag edit proceeds on a file with unusual line breaks"
+tests = ["tests/unit/test_flag_writers.py"]

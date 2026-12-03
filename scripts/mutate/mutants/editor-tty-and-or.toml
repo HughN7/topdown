@@ -1,0 +1,6 @@
+id = "editor-tty-and-or"
+file = "topdown/shell/config_editor.py"
+original = "    return sys.stdin.isatty() and sys.stdout.isatty()"
+replacement = "    return sys.stdin.isatty() or sys.stdout.isatty()"
+description = "The menu opens when only one end is a terminal"
+tests = ["tests/unit/test_config_editor.py"]

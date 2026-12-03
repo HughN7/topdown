@@ -1,6 +1,6 @@
 id = "setup-config-replace-target-unresolved"
-file = "topdown/shell/setup_config.py"
-original = "        os.replace(temp, target)"
-replacement = "        os.replace(temp, toml_path)"
+file = "topdown/shell/config_write.py"
+original = "os.replace(temp, target)"
+replacement = "os.replace(temp, toml_path)"
 description = "A symlinked topdown.toml is replaced by a plain file instead of its target being updated"
-tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py"]

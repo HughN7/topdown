@@ -1,0 +1,8 @@
+id = "config-guard-reason-ignored"
+file = "topdown/core/config_guard.py"
+original = '''        if reason is not None:
+            return None, refusal_line(key, reason)'''
+replacement = '''        if False:
+            return None, refusal_line(key, reason)'''
+description = "A guard refusal is computed but the edit goes through anyway"
+tests = ["tests/unit/test_config_guard.py", "tests/unit/test_flag_writers.py", "tests/unit/test_setup_config_edits.py"]

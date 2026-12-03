@@ -1,6 +1,6 @@
 id = "audit-old-loose-files-new"
 file = "topdown/shell/audit_cmd.py"
-original = "rel: text if rel in pre_existing else since_blob(root, since, rel)"
-replacement = "rel: since_blob(root, since, rel)"
+original = "rel: text if rel in pre_existing else _text_at_since(root, since, rel, gaps)"
+replacement = "rel: _text_at_since(root, since, rel, gaps)"
 description = "The audit lists old ignored/untracked files' findings as new"
 tests = ["tests/unit/test_audit_loose_age.py", "tests/unit/test_audit_cmd.py"]

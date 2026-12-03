@@ -1,0 +1,6 @@
+id = "flag-writer-write-skipped"
+file = "topdown/shell/threshold_write.py"
+original = "        write_atomically(toml_path, final)"
+replacement = "        pass"
+description = "A flag writer reports updated but writes nothing"
+tests = ["tests/unit/test_flag_writers.py"]
