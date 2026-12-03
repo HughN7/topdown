@@ -265,11 +265,15 @@ def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | N
     return tuple(sorted(proposals.items())) if accepted else ()
 
 
+WRITTEN_BY_SETUP = "exists (written by setup)"
+
+
 # [L0] setup's Summary: The Config On Disk And The Lockfile Notes Only (It Never Runs The Repo Scan)
-def setup_summary_lines(root_dir: Path) -> list[str]:
+def setup_summary_lines(root_dir: Path, toml_written: bool = False) -> list[str]:
     notes = discover_verify_notes(root_dir)
     if (root_dir / "topdown.toml").is_file():
-        return summary_block(root_dir, "exists (kept)", StarterSettings(), notes)
+        status = WRITTEN_BY_SETUP if toml_written else "exists (kept)"
+        return summary_block(root_dir, status, StarterSettings(), notes)
     absent = "No topdown.toml here; `topdown init` writes one."
     return [absent, *summary_block(root_dir, "not written by setup", StarterSettings(), notes)]
 
@@ -312,9 +316,14 @@ def config_status_lines(
             return []
         listed = "; ".join(f"{label} {names}" for label, names in pairs)
         return ["", f"Candidates not applied (confirm before enabling): {listed}"]
+    headline = (
+        "topdown.toml was written by this setup run."
+        if toml_status == WRITTEN_BY_SETUP
+        else "Kept existing topdown.toml; its settings were not changed."
+    )
     lines = [
         "",
-        "Kept existing topdown.toml; its settings were not changed.",
+        headline,
         "  The hooks judge under the approved config; `topdown config show` lists both.",
     ]
     if proposals is None:

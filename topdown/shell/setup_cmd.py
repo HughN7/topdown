@@ -90,14 +90,7 @@ def run_resolved_options(options: SetupOptions) -> int:
 
 # [L2] One Line Naming The Keys Interactive Answers Changed In topdown.toml, Else No Line
 def changed_config_lines(manifest: JsonMap, options: SetupOptions) -> list[str]:
-    rows = manifest.get("actions")
-    wrote = isinstance(rows, list) and any(
-        isinstance(row, dict)
-        and row.get("kind") == "config"
-        and row.get("status") in {"created", "updated"}
-        for row in rows
-    )
-    if not wrote or not options.config_edits:
+    if not config_written(manifest) or not options.config_edits:
         return []
     keys = ", ".join(key for key, _ in options.config_edits)
     return [f"Changed topdown.toml: {keys}. Hooks use these once a human approves the config."]
@@ -109,9 +102,20 @@ def setup_report(manifest: JsonMap, options: SetupOptions) -> str:
         return json.dumps(manifest, indent=2)
     if options.uninstall:
         return format_setup_text(manifest)
-    summary = setup_summary_lines(options.target_dir.resolve())
+    summary = setup_summary_lines(options.target_dir.resolve(), config_written(manifest))
     notice = tier_tag_default_notice(options.target_dir)
     return "\n".join([format_setup_text(manifest), *summary, *([notice] if notice else [])])
+
+
+# [L3] True When This Run Created Or Updated topdown.toml (A Dry Run Writes Nothing)
+def config_written(manifest: JsonMap) -> bool:
+    rows = manifest.get("actions")
+    return isinstance(rows, list) and any(
+        isinstance(row, dict)
+        and row.get("kind") == "config"
+        and row.get("status") in {"created", "updated"}
+        for row in rows
+    )
 
 
 # [L2] Resolve Interactive Prompts Or Enforce Non-Interactive Safety Guards
