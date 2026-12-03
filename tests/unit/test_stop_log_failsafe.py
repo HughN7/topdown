@@ -9,6 +9,7 @@ truncated, forged clear stop, directory in place of the log 0; FIFO hangs in old
 from __future__ import annotations
 
 import json
+import os
 import shutil
 
 from tests.unit._gitrepo import GitRepoCase
@@ -62,6 +63,8 @@ class LogFailsafeTests(GitRepoCase):
         elif name == "deleted":
             log.unlink()
         elif name == "chmod000":
+            if os.geteuid() == 0:
+                self.skipTest("root reads a chmod 000 file, so it cannot be made unreadable")
             log.chmod(0)
             self.addCleanup(log.chmod, 0o600)
         elif name == "directory":
