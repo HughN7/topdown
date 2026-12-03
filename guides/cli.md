@@ -36,8 +36,9 @@ Or point your coding agent at Topdown with this prompt:
 ## Commands
 
 ```text
-topdown doctor [--json]                             # Check Python version, tree-sitter grammars, PATH, and topdown.toml
-topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON
+topdown doctor [--json]                             # Check Python version, tree-sitter grammars, PATH, and topdown.toml; says when Topdown is an editable install
+topdown config                                      # On a terminal: a settings menu (shows each setting's real value and source, the lines that would change, asks before writing)
+topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON; `set` takes a rule level or any setting key (`allow_loop_index_names true`)
 topdown config show <path>                          # Config for one file (nearest topdown.toml, [workspace], [[overrides]]); hooks judge the stricter of approved and disk
 topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--tier-tags|--no-tier-tags] [--loop-names|--no-loop-names] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
 topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|opencode|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
@@ -46,7 +47,7 @@ topdown rules [--list|--table [--json]|--digest] [<pack> ...] # List or print bu
 topdown hook [--always] [--event edit|stop]         # Built-in PostToolUse hook (edit) or end-of-turn check (stop); gated on topdown.toml unless --always
 topdown triage [--sample 20] [--rule KEY]           # Sample findings into .topdown/triage.jsonl for a tp/fp/meh verdict
 topdown report [--json]                             # Field report: block rate, hook timing, per-rule triage rates
-topdown audit [path] --since <commit> [--json]      # re-checks everything changed since a commit with no caches and lists every risky move (waivers, config loosening, trust or ref moves); human-run backstop
+topdown audit [path] --since <commit> [--json]      # re-checks everything changed since a commit with no caches and lists every risky move (waivers, config loosening, trust or ref moves); human-run backstop. Exit 2 when it could not read something (an unreadable file, older config loosenings it skipped, a nested `topdown.toml` it could not judge) or an ignored file's edit log contradicts its old timestamp; a moved, loosened or new nested `topdown.toml` is listed as a move
 topdown src/                                        # AST checks across every supported language + Svelte scripts (zero config)
 topdown check --changed src/                        # Incremental adoption: only findings new since HEAD in changed files (or --changed=<ref>)
 topdown check --strict src/                         # Promote warn findings to block (never the *-target rules)
