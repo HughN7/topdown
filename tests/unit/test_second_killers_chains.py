@@ -65,6 +65,21 @@ class CycleWalkOrderTests(unittest.TestCase):
         self.assertEqual(len(chains), 1, chains)
 
 
+class AcyclicTieOrderTests(unittest.TestCase):
+    def _acyclic_chain(self, ordering: tuple[object, ...]) -> tuple[object, ...]:
+        graph = {START: _Ordered(ordering), SINK: _Ordered(())}
+        graph.update({branch: _Ordered((SINK,)) for branch in ordering})
+        return full_chain(START, chain_depths([START], graph))
+
+    def test_the_smallest_of_two_tied_callees_wins_when_listed_last(self) -> None:
+        self.assertEqual(self._acyclic_chain((BRANCH_B, BRANCH_A)), (START, BRANCH_A, SINK))
+
+    def test_three_tied_callees_give_the_smallest_in_every_order(self) -> None:
+        branches = (BRANCH_A, BRANCH_B, ("BRANCH_C", 8))
+        chains = {self._acyclic_chain(order) for order in itertools.permutations(branches)}
+        self.assertEqual(chains, {(START, BRANCH_A, SINK)})
+
+
 class PathWalkOrderTests(unittest.TestCase):
     def test_all_pairs_lengths_do_not_depend_on_callee_order(self) -> None:
         self.assertEqual(_all_pairs(reverse=False), _all_pairs(reverse=True))

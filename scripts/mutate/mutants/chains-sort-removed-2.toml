@@ -3,4 +3,4 @@ file = "topdown/core/rules/canon01_chains.py"
 original = "sorted(callee for callee in callees if callee != key)"
 replacement = "(callee for callee in callees if callee != key)"
 description = "CANON-01 chain walk sort number 2 removed: findings depend on hash order"
-tests = ["tests/property/test_graph_props.py", "tests/unit/test_chain_budget.py", "tests/unit/test_chain_determinism.py"]
+tests = ["tests/property/test_graph_props.py", "tests/unit/test_chain_budget.py", "tests/unit/test_chain_determinism.py", "tests/unit/test_second_killers_chains.py"]
