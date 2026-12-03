@@ -59,6 +59,10 @@ def _out_of_swift_io(reason: str) -> dict[str, str]:
 
 
 NOT_APPLICABLE: dict[str, dict[str, str]] = {
+    "loop_index_names.HEADER_FIELDS": {
+        "zig": "Zig has no header field: its loop captures sit in a payload child "
+        "(ZIG_LOOP_NODE, ZIG_CAPTURES)"
+    },
     "quiet_logging.LOG_CALLEE_NAMES": _OUT_OF_QUIET_FALLBACK,
     "quiet_logging.LITERAL_KEYWORDS": _OUT_OF_QUIET_FALLBACK,
     "complexity.LABEL_NODES": {
