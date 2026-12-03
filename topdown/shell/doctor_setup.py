@@ -10,6 +10,7 @@ from topdown.shell.assets import (
     DIGEST_MAX_LINES,
     build_skill_file_map,
     read_asset_text,
+    resolve_assets_root,
     skill_names_for_agent,
 )
 from topdown.shell.harness_hooks import (
@@ -33,6 +34,7 @@ SKILLS_OK = "installed skill files match the packaged version"
 SKILLS_MORE = "; and {extra} more"
 SKILL_MISSING = "{skill}/{path} missing"
 SKILL_DIFFERS = "{skill}/{path} differs from the packaged version"
+EDITABLE_NOTE = "this repo's `core/digest.md` is what every session sees"
 # Each Topdown command, the settings event it lives in, and how many times setup writes it.
 EXPECTED_HOOKS: tuple[tuple[str, str, str, int], ...] = (
     ("PostToolUse", TOPDOWN_HOOK_COMMAND, "edit check", 1),
@@ -140,12 +142,24 @@ def _skill_problems(skills_dir: Path, skill_name: str) -> list[str]:
     return problems
 
 
-# [L3] The Packaged Digest Must Exist And Stay Within Its Line Budget
+# [L2] The Packaged Digest Must Exist And Stay Within Its Line Budget
 def digest_row() -> Row:
     try:
         lines = read_asset_text(DIGEST_ASSET).splitlines()
     except (OSError, ValueError):
         return ("digest", "warn", f"{DIGEST_ASSET} is not packaged; reinstall topdown")
+    note = _editable_note()
     if len(lines) > DIGEST_MAX_LINES:
-        return ("digest", "warn", f"{DIGEST_ASSET} has {len(lines)} lines (max {DIGEST_MAX_LINES})")
-    return ("digest", "ok", f"{DIGEST_ASSET} is {len(lines)} lines (max {DIGEST_MAX_LINES})")
+        return (
+            "digest",
+            "warn",
+            f"{DIGEST_ASSET} has {len(lines)} lines (max {DIGEST_MAX_LINES}){note}",
+        )
+    return ("digest", "ok", f"{DIGEST_ASSET} is {len(lines)} lines (max {DIGEST_MAX_LINES}){note}")
+
+
+# [L3] Names The Editable Install (Assets Read From The Repo, Not A Bundled Copy)
+def _editable_note() -> str:
+    if resolve_assets_root().name == "_assets":
+        return ""
+    return f"; {EDITABLE_NOTE}"
