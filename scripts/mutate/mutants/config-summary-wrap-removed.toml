@@ -7,4 +7,4 @@ replacement = """    return textwrap.wrap(
         text,
         100000,"""
 description = "Summary rows are never wrapped, so long lines are not kept to the summary width"
-tests = ["tests/unit/test_config_summary.py"]
+tests = ["tests/unit/test_config_summary.py", "tests/unit/test_second_killers_config.py"]
