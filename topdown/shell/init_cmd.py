@@ -40,7 +40,12 @@ from topdown.shell.init_toml import (
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
 from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
-from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
+from topdown.shell.setup_cmd import (
+    SetupOptions,
+    execute_setup,
+    offer_settings_menu,
+    resolve_home_dir,
+)
 from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
@@ -121,8 +126,11 @@ def run_init(options: InitOptions) -> int:
         code, toml_written = run_init_apply_mode(plan)
         return _finish_init(code, options, root_dir, toml_written)
     if options.interactive or (is_interactive_tty() and not options.as_json):
-        code, toml_written = run_init_interactive_mode(plan)
-        return _finish_init(code, options, root_dir, toml_written)
+        code, toml_written, finished = run_init_interactive_mode(plan)
+        code = _finish_init(code, options, root_dir, toml_written)
+        if finished and code == 0 and not (options.dry_run or options.as_json):
+            offer_settings_menu(root_dir)  # after the trust point: the offer writes no approval
+        return code
     toml_path = root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
     manifest = build_init_manifest(scan, toml_status, plan.settings)
@@ -251,11 +259,12 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
 
 
 # [L1] TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
-def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
+# Returns (exit code, toml written, finished); finished is False after a cancel
+def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool, bool]:
     options = plan.options
     if not (options.install_hooks or options.install_skills):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
-        return 2, False
+        return 2, False, False
     settings = propose_settings(
         plan.scan,
         plan.settings,
@@ -265,7 +274,7 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     )
     if settings is None:
         print(SETUP_CANCELLED)
-        return 0, False
+        return 0, False, False
     plan = replace(plan, settings=settings)
     block, packs = build_repo_managed_block(plan)
     toml_path = plan.scan.root_dir / "topdown.toml"
@@ -279,25 +288,26 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
         print(SETUP_CANCELLED)
-        return 0, toml_written
+        return 0, toml_written, False
     if confirm_agents:
         try:
             status = upsert_managed_agents_block(plan.agents_path, block, dry_run=options.dry_run)
         except (ValueError, OSError, UnicodeDecodeError) as exc:
             print(str(exc), file=sys.stderr)
-            return 2, toml_written
+            return 2, toml_written, False
         print(f"  {plan.agents_path.name}: {status}")
-    return finish_interactive_setup(plan, packs), toml_written
+    code, finished = finish_interactive_setup(plan, packs)
+    return code, toml_written, finished
 
 
-# [L2] Ask For Harness Setup And Execute It
-def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
+# [L2] Ask For Harness Setup And Execute It; Returns (exit code, finished) like the walkthrough
+def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> tuple[int, bool]:
     options = plan.options
     confirm_setup = ask_confirm("Configure agent harness hooks and skills now?")
     if not confirm_setup:
         if confirm_setup is None:
             print(SETUP_CANCELLED)
-        return 0
+        return 0, confirm_setup is not None  # declining is finished; Ctrl-C/EOF (None) is not
     base = SetupOptions(
         target_dir=plan.scan.root_dir,
         home_dir=resolve_home_dir(options.home_dir),
@@ -308,14 +318,14 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
     )
     chosen = prompt_interactive_setup(base, plan.scan.root_dir, ask_tiers=False)
     if chosen is None:
-        return 0
+        return 0, False
     manifest, error = execute_setup(chosen, recommended_packs=packs)
     if error is not None or manifest is None:
         print(error or "Setup failed.", file=sys.stderr)
-        return 2
+        return 2, False
     print(format_setup_text(manifest))
     print("Run 'topdown setup' anytime to add or switch local/global harnesses.")
-    return 0
+    return 0, True
 
 
 # [L3] Pre-Validate Agents Block And Harness Targets Before Any Write
