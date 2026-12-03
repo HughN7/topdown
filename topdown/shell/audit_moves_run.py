@@ -108,10 +108,13 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves += settings_moves(inputs.changed_paths)
     moves += _generated_moves(inputs, gaps)
     moves += _topdown_dir_moves(inputs.root)
-    for gather in (_ref_and_trust_moves, _worktree_moves, _loosened_moves):
+    for gather in (_ref_and_trust_moves, _worktree_moves):
         found, missing = gather(inputs)
         moves += found
         gaps += missing
+    found, missing = _loosened_moves(inputs, frozenset(item.reason for item in gaps))
+    moves += found
+    gaps += missing
     return MoveResult(tuple(moves), tuple(gaps))
 
 
@@ -119,7 +122,7 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
 def _config_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     try:
         before_text = read_at_since(inputs.root, inputs.since, CONFIG_FILENAME)
-        after_text = _read_disk_text(inputs.root / CONFIG_FILENAME, CONFIG_FILENAME)
+        after_text = read_disk_text(inputs.root / CONFIG_FILENAME, CONFIG_FILENAME)
     except AuditReadError as error:
         # Why: an unread config is unknown, not absent; comparing it would call it deleted or clean.
         gaps.append(NotCovered(CONFIG_FILENAME, str(error)))
@@ -167,7 +170,7 @@ def _ref_and_trust_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovere
 def _trust_texts(inputs: MoveInputs, gaps: list[NotCovered]) -> tuple[str | None, str | None]:
     try:
         before = read_at_since(inputs.root, inputs.since, TRUST_PATH)
-        after = _read_disk_text(inputs.root / TRUST_PATH, TRUST_PATH)
+        after = read_disk_text(inputs.root / TRUST_PATH, TRUST_PATH)
     except AuditReadError as error:
         gaps.append(NotCovered(TRUST_PATH, str(error)))
         return None, None  # Why: no text on either side means no file move; the gap keeps exit 2
@@ -204,7 +207,9 @@ def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
 
 
 # [L0] loosened_to_pass Moves: Waivers On The Newest Commits, Config On Each Config Commit
-def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
+def _loosened_moves(
+    inputs: MoveInputs, named_reasons: frozenset[str]
+) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     moves: list[Move] = []
     named = _unread_paths(inputs)
@@ -213,14 +218,23 @@ def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
             pair = _commit_pair(inputs.root, parent, rev)
             moves += _pair_moves(inputs.root, pair, with_waivers, named)
         except AuditReadError as error:
-            gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
+            _name_once(gaps, named_reasons, rev[:SHORT_SHA], error)
     try:
         working = _working_pair(inputs.root)
         if working is not None:
             moves += _pair_moves(inputs.root, working, True, named)
     except AuditReadError as error:
-        gaps.append(NotCovered(WORKING_TREE_EVIDENCE, str(error)))
+        _name_once(gaps, named_reasons, WORKING_TREE_EVIDENCE, error)
     return moves, gaps
+
+
+# [L2] Name A Failed Read As A Not-Covered Entry, Unless The Same Failure Is Already Named Above
+# Why: a config that cannot be read at a commit is the same failure the config check already named.
+def _name_once(
+    gaps: list[NotCovered], named_reasons: frozenset[str], label: str, error: AuditReadError
+) -> None:
+    if str(error) not in named_reasons:
+        gaps.append(NotCovered(label, str(error)))
 
 
 # [L2] Paths The Scope Already Names As Unread: Not Judged Again, So Each Gets One Line
@@ -355,14 +369,14 @@ def _commit_pair(root: Path, parent: str, rev: str) -> Pair:
 def _working_pair(root: Path) -> Pair | None:
     changed = _git_paths(root, (*DIFF_NAMES, "HEAD", "--"), "the uncommitted files")
     try:
-        disk_text = _read_disk_text(root / CONFIG_FILENAME, CONFIG_FILENAME)
+        disk_text = read_disk_text(root / CONFIG_FILENAME, CONFIG_FILENAME)
     except AuditReadError:
         # Why: _config_moves already names the unread root config; with no config there is no pair.
         return None
     disk_config = None
     if disk_text is not None:
         disk_config = config_from_texts(root, root, {CONFIG_FILENAME: disk_text})
-    after = Side(lambda rel: _read_disk_text(root / rel, rel), disk_config)
+    after = Side(lambda rel: read_disk_text(root / rel, rel), disk_config)
     return Pair(WORKING_TREE_EVIDENCE, "HEAD", _commit_side(root, "HEAD"), after, changed)
 
 
@@ -443,7 +457,7 @@ def _is_generated_text(text: str | None, name: str) -> bool:
 
 
 # [L3] A File's UTF-8 Text On Disk: None When Absent (Or Its Folder Is A File); Raises When Unread
-def _read_disk_text(path: Path, label: str) -> str | None:
+def read_disk_text(path: Path, label: str) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
     except (FileNotFoundError, NotADirectoryError):

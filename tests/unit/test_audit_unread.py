@@ -115,6 +115,29 @@ class UnreadTests(AuditCase):
         self.commit_all("later")
         self._assert_named_unread(since, CONFIG_FILENAME)
 
+    @unittest.skipIf(not NOT_ROOT, ROOT_SKIP)
+    def test_unreadable_root_config_named_once(self) -> None:
+        since = self.base()
+        self.write(CONFIG_FILENAME, CONFIG + "# later\n")  # Why: changed, so the scope reads it too
+        self._lock(CONFIG_FILENAME)
+        out = self._assert_named_unread(since, CONFIG_FILENAME)
+        self.assertEqual(len(self._lines_naming(out, CONFIG_FILENAME)), 1, out)
+
+    def test_invalid_utf8_root_config_named_once(self) -> None:
+        since = self.base()
+        (self.root / CONFIG_FILENAME).write_bytes(b"\xff\xfe[rules]\n")
+        out = self._assert_named_unread(since, CONFIG_FILENAME)
+        self.assertEqual(len(self._lines_naming(out, CONFIG_FILENAME)), 1, out)
+
+    def test_failing_git_show_config_at_since_named_once(self) -> None:
+        since = self.base()
+        self.write(CONFIG_FILENAME, CONFIG + "# later\n")
+        self.commit_all("later")
+        blob = self.git("rev-parse", f"{since}:{CONFIG_FILENAME}").strip()
+        (self.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        out = self._assert_named_unread(since, CONFIG_FILENAME)
+        self.assertEqual(len(self._lines_naming(out, CONFIG_FILENAME)), 1, out)
+
 
 if __name__ == "__main__":
     unittest.main()
