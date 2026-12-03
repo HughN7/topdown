@@ -13,7 +13,7 @@ uv tool install git+https://github.com/HughN7/topdown
 topdown check src/
 ```
 
-Each line is one finding: `file:line`, a rule id, and a fix hint.
+Sample output (excerpt). Each line is one finding: `file:line`, a rule id, and a fix hint.
 
 ```text
 python_before.py:10: [CANON-01/order] 'process_payouts' calls '_fmt' defined above it ...
@@ -65,8 +65,7 @@ topdown setup
 ```
 
 - `init` scans your repo and proposes a `topdown.toml`.
-- `setup` adds hooks and skills for Antigravity, Claude Code, Cursor, OpenCode or a generic `AGENTS.md`.
-- A hook is a command your agent runs after each edit or turn.
+- `setup` adds hooks (commands your agent runs after each edit or turn) and skills for Antigravity, Claude Code, Cursor, OpenCode or a generic `AGENTS.md`.
 - A human runs `topdown trust` (or pushes) to approve the config.
 - `topdown doctor` checks that your install works.
 - To turn one rule off, run `topdown config disable <RULE>`.
@@ -78,7 +77,7 @@ More in [hooks](guides/hooks.md) and [configuration](guides/configuration.md).
 - **Order:** callers come before the helpers they use.
 - **Size:** functions, types and files stay short.
 - **Shape:** nesting and cognitive complexity (how hard code is to follow) stay low.
-- **Layers:** pure code does not import I/O code, once you declare folders in `topdown.toml`.
+- **Layers:** pure code (code that only computes, with no file, network or other outside access) does not import I/O code, once you declare folders in `topdown.toml`.
 - **Errors:** no silent catch blocks or quiet fallbacks.
 - **Types:** no untyped dictionaries; names say what things are.
 
@@ -98,7 +97,7 @@ A rule is `block`, `warn` or `off`. Only `block` findings fail the run.
 |---|---|---|
 | Python | [`python.md`](languages/python.md) | Ruff |
 | TypeScript / JS | [`typescript.md`](languages/typescript.md) | Oxlint / ESLint |
-| Svelte | [`typescript.md`](languages/typescript.md) | none |
+| Svelte | [`typescript.md`](languages/typescript.md) | none; only `<script>` blocks are checked |
 | Rust | [`rust.md`](languages/rust.md) | Clippy |
 | Swift | [`swift.md`](languages/swift.md) | SwiftLint |
 | Go | `core/base.md` | golangci-lint |
@@ -110,7 +109,7 @@ Another language? Use [`core/base.md`](core/base.md) as a template, or see [`CON
 ## Know the limits
 
 - Topdown does not prove behavior. Zero findings is not zero bugs.
-- Some files are skipped: `.git`, `node_modules`, `.venv` and harness folders. Stop prints `N git-ignored source files were not checked` and never blocks.
+- Some files are skipped: `.git`, `node_modules`, `.venv` and harness folders. The end-of-turn hook (Stop) prints `N git-ignored source files were not checked` and never blocks.
 - Some checks need the whole tree, so a single-file run can miss them.
 - A file that fails to parse is reported as a partial check, never as clean.
 - The config lock is a speed bump, not a wall. The real gate is the PR workflow.

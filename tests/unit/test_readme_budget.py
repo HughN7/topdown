@@ -14,6 +14,17 @@ WORD_CAP = 1100
 WORD_TARGET = 900
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*$", re.MULTILINE)
+PACKAGED_FOLDERS = ("core", "languages", "zones", "guides", "skills")
+LIMITS_FACTS = (
+    "## The config lock is a speed bump",
+    "Git-ignored source files are not checked",
+    "counted as a `syntax-error` partial scope",
+    "Hooks never block on a parse error",
+    "`false` means only that no I/O signal was found",
+    "NOT proof of purity",
+    "aliased imports and helpers are missed",
+    "Treat `false` as unknown",
+)
 
 
 def _slug(heading: str) -> str:
@@ -38,6 +49,22 @@ def _broken_links(path: Path) -> list[str]:
     return broken
 
 
+def _escaped_guide_links(path: Path) -> list[str]:
+    escaped: list[str] = []
+    for target in LINK.findall(path.read_text(encoding="utf-8")):
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        file_part = target.partition("#")[0]
+        resolved = (path.parent / file_part).resolve()
+        try:
+            top = resolved.relative_to(ROOT_DIR).parts[0]
+        except (ValueError, IndexError):
+            top = ""
+        if top not in PACKAGED_FOLDERS:
+            escaped.append(f"{path.name}: {target}")
+    return escaped
+
+
 class TestReadmeBudget(unittest.TestCase):
     def test_readme_word_cap_1100_target_900(self) -> None:
         words = len(README.read_text(encoding="utf-8").split())
@@ -57,6 +84,17 @@ class TestReadmeBudget(unittest.TestCase):
             lines = (ROOT_DIR / "guides" / name).read_text(encoding="utf-8").splitlines()
             body = [line for line in lines[1:] if line.strip()]
             self.assertTrue(body[0].startswith("Use this when "), msg=name)
+
+    def test_guide_links_stay_in_packaged_folders(self) -> None:
+        # Why: the wheel ships only these folders, and `topdown setup` copies guides into
+        # references/ where a "../" link to any other folder breaks.
+        escaped = [item for path in GUIDES for item in _escaped_guide_links(path)]
+        self.assertEqual(escaped, [])
+
+    def test_limits_guide_keeps_load_bearing_facts(self) -> None:
+        text = (ROOT_DIR / "guides" / "limits.md").read_text(encoding="utf-8")
+        for fact in LIMITS_FACTS:
+            self.assertIn(fact, text)
 
 
 if __name__ == "__main__":

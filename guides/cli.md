@@ -79,7 +79,9 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 - **Incremental adoption (`check --changed` / `--changed=<ref>`):** Scopes checks, `--outline`, `--xray`, `--refactor-plan` and `--receipt` to files changed in git (committed since `<ref>` plus uncommitted and untracked; bare `--changed` means `HEAD`). Only new findings show.
 - **Baseline ratchet (`--write-baseline <path>`, `--baseline <path>`):** Records existing violations in a line-shift-resilient multiset JSON file (`path`, `rule`, `category`, `message`, `count`) and filters matching counts in scans, `--changed`, `--json`, `--receipt` and `--refactor-plan`, so legacy debt can be frozen and burned down.
 - **CI ratchet:** run `topdown check --baseline .topdown-baseline.json src/` in CI so only new findings fail. Refreshing with `--write-baseline <path>` refuses to add entries unless you pass `--accept-new`, so the baseline can only shrink by accident.
-- **Full-repo refactor planner (`--refactor-plan [--json]`):** Builds the local-import DAG, flags import cycles via Tarjan SCC (`Cycles:`), orders files into a leaf-first `[Phase N]` queue, lists cognitive-complexity hotspots over 15 (`cc_hotspots`), summarizes X-Ray and `Verification Surface` status, and emits `Phase 3 Dead-Code Verify` commands. See [`full-refactor.md`](full-refactor.md) and [`skills/topdown-refactor/SKILL.md`](../skills/topdown-refactor/SKILL.md).
+- **Full-repo refactor planner (`--refactor-plan [--json]`):** Builds the local-import DAG (a map of which files import which), flags import cycles via Tarjan SCC (`Cycles:`), and orders files into a leaf-first `[Phase N]` queue.
+  - The same plan lists cognitive-complexity hotspots over 15 (`cc_hotspots`), summarizes X-Ray and `Verification Surface` status, and emits `Phase 3 Dead-Code Verify` commands.
+  - See [`full-refactor.md`](full-refactor.md) and [`skills/topdown-refactor/SKILL.md`](../skills/topdown-refactor/SKILL.md).
 - **Verify and dead-code discovery (`topdown init`, `--refactor-plan`):** Reads `pyproject.toml`, `package.json`, `Cargo.toml`, `Package.swift`, `.swiftlint.yml`, `.periphery.yml`, `go.mod` and `.golangci.yml` to surface `suggested_verify_commands` (`init --json`) and `suggested_dead_code_commands` (`--refactor-plan --json`; `Phase 3 Dead-Code Verify:` in text; `vulture`, `knip`, `cargo clippy --all-targets`, `swiftlint` / `periphery`, `golangci-lint`).
 - Verify commands follow `packageManager`, then the lockfile (npm, pnpm, yarn, bun).
 - `init` can upsert a managed block in `AGENTS.md` / `CLAUDE.md` (`--write-agents` / `--yes`); harness wiring is `topdown setup`.
@@ -94,7 +96,7 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 
 ## Check the examples
 
-`python3 examples/verify_examples.py` runs `topdown` against the pairs in [`examples/fixtures/`](../examples/fixtures/) and checks that violations drop to zero. It checks structure only: zero violations does not prove the versions behave the same.
+`python3 examples/verify_examples.py` runs `topdown` against the pairs in `examples/fixtures/` and checks that violations drop to zero. It checks structure only: zero violations does not prove the versions behave the same.
 
 | Language | Before Violations | After Violations | Delta | Status |
 |---|---:|---:|---:|---|
@@ -106,7 +108,10 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 
 - **PR & Legacy Audit ([`skills/topdown-review/SKILL.md`](../skills/topdown-review/SKILL.md)):** Use with [`refactor-preflight.md`](refactor-preflight.md) for `--changed` scans, `--xray` inspection, Load-Calibrated Complexity, the Review-Loop Circuit Breaker, state-machine discovery and `--receipt` proof.
 - **Full-Repo Refactor ([`skills/topdown-refactor/SKILL.md`](../skills/topdown-refactor/SKILL.md)):** Follow [`full-refactor.md`](full-refactor.md): snapshot violations (`--write-baseline`), generate the leaf-first queue (`--refactor-plan`), break `Cycles:`, climb `[Phase 0]` to `[L0]`, tighten `[boundaries]`, burn down `--baseline`, run `Phase 3 Dead-Code Verify` tools, and prove on the matching `--receipt` surface.
-- **Human-Only Audit ([`skills/topdown-audit/SKILL.md`](../skills/topdown-audit/SKILL.md)):** A person runs `/topdown-audit` in Claude Code or OpenCode 2, or `@topdown-audit` in Antigravity, after an agent has worked a while. It runs `topdown audit --since <commit>`, lists each risky move, then reads the diff for judgment calls Python cannot make. It is human-only, so it is installed only where the harness can keep it from the model: a hidden skill in Claude Code and OpenCode 2, a manual rule (`.agents/rules/topdown-audit.md`) in the Antigravity app and IDE; the Antigravity CLI has no rule mentions, so run `topdown audit --since <commit>` there.
+- **Human-Only Audit ([`skills/topdown-audit/SKILL.md`](../skills/topdown-audit/SKILL.md)):** A person runs `/topdown-audit` in Claude Code or OpenCode 2, or `@topdown-audit` in Antigravity, after an agent has worked a while. It runs `topdown audit --since <commit>`, lists each risky move, then reads the diff for judgment calls Python cannot make.
+  - It is human-only, so it is installed only where the harness can keep it from the model.
+  - Claude Code and OpenCode 2 get a hidden skill. Antigravity app and IDE get a manual rule (`.agents/rules/topdown-audit.md`).
+  - The Antigravity CLI has no rule mentions, so run `topdown audit --since <commit>` there.
 
 Read-only audit prompt:
 
