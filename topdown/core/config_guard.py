@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import tomllib
 from collections.abc import Callable, Mapping
 from typing import NamedTuple
@@ -48,9 +49,23 @@ def guard_reason(before: str, after: str, expectation: Expectation) -> str | Non
         written = tomllib.loads(after)
     except tomllib.TOMLDecodeError as exc:
         return INVALID_RESULT_REASON.format(error=exc)
-    if expected is None or written != expected:
+    if expected is None or not same_value(written, expected):
         return MORE_THAN_KEY_REASON
     return None
+
+
+# [L2] Equal Parsed Values Where nan Equals nan (nan != nan would refuse every file holding one);
+# A type change (True vs 1, 1 vs 1.0) is still a difference
+def same_value(left: object, right: object) -> bool:
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(same_value(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(map(same_value, left, right))
+    if isinstance(left, float) and math.isnan(left):
+        return math.isnan(right)
+    return left == right
 
 
 # [L2] The Parsed File As It Should Read After One Edit: The Same Settings With Only The Edited

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import os
+import stat
 import tempfile
 import tomllib
 import unittest
@@ -182,3 +184,31 @@ class WriteBehaviourTests(_Folder):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NanAndModeTests(_Folder):
+    def test_set_on_a_file_holding_nan_writes_the_key(self) -> None:
+        self.write(b"[extra]\nscore = nan\n\n[thresholds]\nmax_complexity = 15\n")
+        code, _out, err = run_edit(self.path, "set", "max_complexity", "9")
+        self.assertEqual(code, 0, err)
+        parsed = tomllib.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(parsed["thresholds"]["max_complexity"], 9)
+        self.assertTrue(math.isnan(parsed["extra"]["score"]))
+
+    def test_enable_and_reset_on_a_file_holding_nan_write_the_key(self) -> None:
+        self.write(b'[extra]\nscore = nan\n\n[rules]\n"CANON-05" = false\n')
+        code, _out, err = run_edit(self.path, "enable", "CANON-05", None)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(tomllib.loads(self.path.read_text(encoding="utf-8"))["rules"]["CANON-05"])
+        code, _out, err = run_edit(self.path, "reset", "CANON-05", None)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("CANON-05", tomllib.loads(self.path.read_text(encoding="utf-8")).get("rules", {}))
+
+    def test_config_set_keeps_the_file_mode(self) -> None:
+        for mode in (0o600, 0o755):
+            with self.subTest(mode=oct(mode)):
+                self.write(b"[thresholds]\nmax_complexity = 15\n")
+                os.chmod(self.path, mode)
+                code, _out, err = run_edit(self.path, "set", "max_complexity", "9")
+                self.assertEqual(code, 0, err)
+                self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), mode)

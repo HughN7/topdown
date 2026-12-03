@@ -119,6 +119,31 @@ class RefusalTests(_Folder):
         self.assertTrue(status.startswith("not changed"), status)
         self.assertEqual(self.path.read_bytes(), original)
 
+    def test_unicode_line_separator_refused_with_its_reason(self) -> None:
+        for separator in ("\u2028", "\u2029", "\x0c"):
+            with self.subTest(separator=repr(separator)):
+                original = f"[thresholds]\nmax_complexity = 15 # a{separator}note\n".encode()
+                self.write(original)
+                status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+                self.assertTrue(status.startswith("not changed"), status)
+                self.assertIn("it has a line break other than LF or CRLF", status)
+                self.assertEqual(self.path.read_bytes(), original)
+
+    def test_flags_on_a_file_holding_nan_are_written(self) -> None:
+        self.write(b"[extra]\nscore = nan\n\n[thresholds]\nmax_complexity = 15\n")
+        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertEqual(status, "updated", status)
+        self.assertIn(b"require_tier_tags = false", self.path.read_bytes())
+        self.write(b"[extra]\nscore = nan\n\n[thresholds]\nmax_complexity = 15\n")
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertEqual(status, "updated", status)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            code = main_entry(
+                ["setup", str(self.folder), "--yes", "--agent", "claude", "--no-tier-tags",
+                 "--home", str(self.folder / "home")]
+            )
+        self.assertEqual(code, 0)
+
     def test_invalid_toml_refused_identical(self) -> None:
         original = b"[thresholds\nmax_complexity = 15\n"
         self.write(original)
