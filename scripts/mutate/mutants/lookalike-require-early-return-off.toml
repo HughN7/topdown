@@ -5,4 +5,4 @@ original = """    if config.thresholds.require_tier_tags:
 """
 replacement = ""
 description = "tag-lookalike is reported twice when tags are required"
-tests = ["tests/unit/test_l0_caller.py", "tests/unit/test_tag_lookalike.py"]
+tests = ["tests/unit/test_second_killers_b_rules.py", "tests/unit/test_l0_caller.py", "tests/unit/test_tag_lookalike.py"]

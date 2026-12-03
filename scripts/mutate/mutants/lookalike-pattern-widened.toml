@@ -3,4 +3,4 @@ file = "topdown/core/ir/comments.py"
 original = "T[0-3]|L[4-9]"
 replacement = "T[0-9]|L[4-9]"
 description = "[T4]-[T9] comments count as tag look-alikes"
-tests = ["tests/unit/test_tag_lookalike.py"]
+tests = ["tests/unit/test_second_killers_b_rules.py", "tests/unit/test_tag_lookalike.py"]
