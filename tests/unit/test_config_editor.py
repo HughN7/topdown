@@ -269,7 +269,7 @@ class BareConfigTests(unittest.TestCase):
     ) -> subprocess.CompletedProcess[str]:
         env = {**os.environ, "COLUMNS": "80", "NO_COLOR": "1"}
         env.pop("TOPDOWN_LOCK_CONFIGS", None)
-        for colour_force in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"):
+        for colour_force in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS", "GITHUB_ACTIONS"):
             env.pop(colour_force, None)
         return subprocess.run(
             [sys.executable, "-m", "topdown", "config", *args],
