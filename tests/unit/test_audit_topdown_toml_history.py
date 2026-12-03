@@ -91,15 +91,20 @@ class RenameAndDeleteTests(HistoryCase):
 
 
 class NestedConfigScopeTests(HistoryCase):
-    def test_a_nested_topdown_toml_is_not_read_only_the_root_file_is(self) -> None:
-        # Scope, not a fix: the audit reads and judges with the root topdown.toml only.
+    def test_a_nested_topdown_toml_loosening_is_listed_with_its_own_path(self) -> None:
+        # Wave 12 lane 3a: a package's topdown.toml is compared too, and filed under its own path.
         since = self.base()
         self.write("app/topdown.toml", LOOSE_CONFIG)
         self.write("app/bad.py", BAD)
         self.commit_all("loosen a nested config")
         code, report = self.audit_json(since)
         self.assertEqual(self.loosened_evidence(report), [])
-        self.assertNotIn("config_loosened", self.kinds(report))
+        moves = report["moves"]
+        assert isinstance(moves, list)
+        self.assertIn(
+            ("config_loosened", "app/topdown.toml"),
+            [(move["kind"], move["evidence"]) for move in moves],
+        )
 
 
 class MergedHistoryTests(HistoryCase):

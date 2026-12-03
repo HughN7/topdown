@@ -3,23 +3,36 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+import os
+from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from topdown.core.audit.models import COULD_NOT_READ, NotCovered, unsupported_reason
 from topdown.core.config import TopdownConfig
 from topdown.core.generated import is_generated_source
-from topdown.shell.audit_git import AuditFileSet, AuditReadError, _committer_time
+from topdown.core.report.events import EDIT_EVENT
+from topdown.shell.audit_git import (
+    AuditFileSet,
+    AuditReadError,
+    _committer_time,
+    _outside_skip_dirs,
+    read_at_since,
+)
+from topdown.shell.base_config import config_from_texts
 from topdown.shell.discovery import (
     describe_file_extension,
     is_skipped_dir_name,
     is_supported_target,
 )
+from topdown.shell.event_log import LOG_DIR, LOG_FILE, read_events
+from topdown.shell.git import _run_git, _z_entries
 from topdown.shell.hook_basis import is_excluded
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 TOPDOWN_STATE_DIR = ".topdown"
+SHORT_SHA = 7
 FILE_UNREADABLE = COULD_NOT_READ + " the file: {error}"
 MTIME_LIMIT_REASON = (
     "git-ignored files are judged by modification time: changed after the commit counts as new, "
@@ -30,6 +43,8 @@ LAYER_LIMIT_REASON = (
     "CANON-02/layer-import is checked by `topdown check .` / `--changed` only, "
     "not by the audit or hooks"
 )
+# Why: the event log is forgeable local text; a log this large is skipped, never read whole.
+EVENT_LOG_LIMIT_BYTES = 32 * 1024 * 1024
 COMMIT_TIME_UNREAD = (
     f"{COULD_NOT_READ} the commit time; git-ignored and untracked files count as new"
 )
@@ -81,8 +96,46 @@ def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
         stamp = _committer_time(root, since)
     except AuditReadError:
         return Aging(frozenset(), (NotCovered("(audit)", COMMIT_TIME_UNREAD),))
-    pre_existing = frozenset(rel for rel in loose if _modified_at(root, rel) <= stamp)
+    by_time = frozenset(rel for rel in loose if _modified_at(root, rel) <= stamp)
+    pre_existing = by_time - _edited_after(root, by_time, stamp)
     return Aging(pre_existing, (NotCovered("(audit)", MTIME_LIMIT_REASON),))
+
+
+# [L1] The Files Of `paths` With An Edit Event After `stamp` In The Event Log (It Only Adds)
+# Why: a modification time can be set back by hand; the log is local text and can be forged too,
+# so it may only move a file from "pre-existing" to "new" (an exit 2), never the other way. A
+# missing, corrupt, unreadable or huge log names no file, which is today's result.
+def _edited_after(root: Path, paths: frozenset[str], stamp: int) -> frozenset[str]:
+    if not paths:
+        return frozenset()
+    log_path = root / LOG_DIR / LOG_FILE
+    try:
+        if log_path.stat().st_size > EVENT_LOG_LIMIT_BYTES:
+            return frozenset()
+        events, _skipped = read_events(root)
+    except (OSError, ValueError):
+        return frozenset()
+    edited = {
+        event["file"]
+        for event in events
+        if event.get("event") == EDIT_EVENT
+        and isinstance(event.get("file"), str)
+        and _logged_after(event.get("ts"), stamp)
+    }
+    return paths & edited
+
+
+# [L3] Whether A Logged Timestamp Is A Readable ISO Time Later Than `stamp` (Unix Seconds)
+def _logged_after(logged: object, stamp: int) -> bool:
+    if not isinstance(logged, str):
+        return False
+    try:
+        moment = datetime.fromisoformat(logged)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.timestamp() > stamp
+    except (ValueError, OverflowError, OSError):
+        return False
 
 
 # [L1] One Not-Covered Entry Per Pre-Existing Loose File That Holds Blocks, With Its Block Count
@@ -171,3 +224,75 @@ def _read_text(root: Path, rel: str) -> tuple[str | None, str | None]:
         return (root / rel).read_text(encoding="utf-8"), None
     except (OSError, UnicodeDecodeError) as error:
         return None, FILE_UNREADABLE.format(error=type(error).__name__)
+
+
+# [L2] Every Nested topdown.toml (Not The Root's) Tracked At Since Or On Disk, Outside Skip Dirs
+# Why: a package's own config is compared like the root's; a listing git cannot give is named.
+def nested_config_paths(root: Path, since: str) -> tuple[list[str], list[NotCovered]]:
+    gaps: list[NotCovered] = []
+    try:
+        listed = _listed_at_since(root, since)
+    except AuditReadError as error:
+        listed = []
+        gaps.append(NotCovered("(audit)", str(error)))
+    found = sorted({*listed, *_disk_config_paths(root)})
+    nested = [
+        path
+        for path in found
+        if path != CONFIG_FILENAME and PurePosixPath(path).name == CONFIG_FILENAME
+    ]
+    return nested, gaps
+
+
+# [L2] A Nested Config's Effective Config At Since And Now, And Whether Its File Was Deleted
+def nested_endpoints(
+    root: Path, since: str, rel: str
+) -> tuple[TopdownConfig | None, TopdownConfig | None, bool]:
+    before = _chain_texts(rel, lambda key: read_at_since(root, since, key))
+    after = _chain_texts(rel, lambda key: read_disk_text(root / key, key))
+    folder = root / PurePosixPath(rel).parent
+    before_cfg = config_from_texts(folder, root, before)
+    after_cfg = config_from_texts(folder, root, after)
+    return before_cfg, after_cfg, rel in before and rel not in after
+
+
+# [L3] topdown.toml Texts Of A Config's Folder And Each Ancestor, Keyed By Git-Root-Relative Path
+def _chain_texts(rel: str, read: Callable[[str], str | None]) -> dict[str, str]:
+    parts = PurePosixPath(rel).parent.parts
+    texts: dict[str, str] = {}
+    for count in range(len(parts), -1, -1):
+        key = "/".join([*parts[:count], CONFIG_FILENAME])
+        text = read(key)
+        if text is not None:
+            texts[key] = text
+    return texts
+
+
+# [L3] The Nested topdown.toml Paths git lists at a commit; a failed listing raises
+def _listed_at_since(root: Path, since: str) -> list[str]:
+    out, rc = _run_git(root, ("ls-tree", "-r", "-z", "--full-tree", "--name-only", since))
+    if out is None or rc != 0:
+        raise AuditReadError(f"{COULD_NOT_READ} the file list at {since[:SHORT_SHA]}")
+    return list(_outside_skip_dirs(_z_entries(out)))
+
+
+# [L3] Every topdown.toml path on disk, skipping only the skip dirs (a `.git` entry never skips)
+# Why: a `.git` file or folder is no proof of a nested repository. An agent could hide a loosened
+# topdown.toml behind an empty `.git`, a fake gitdir or a real `git init`, so every one is walked.
+def _disk_config_paths(root: Path) -> list[str]:
+    found: list[str] = []
+    for current, names, files in os.walk(root):
+        names[:] = [name for name in names if not is_skipped_dir_name(name)]
+        if CONFIG_FILENAME in files:
+            found.append((Path(current).relative_to(root) / CONFIG_FILENAME).as_posix())
+    return found
+
+
+# [L3] A File's UTF-8 Text On Disk: None When Absent (Or Its Folder Is A File); Raises When Unread
+def read_disk_text(path: Path, label: str) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise AuditReadError(f"{COULD_NOT_READ} {label} on disk: {type(error).__name__}") from error

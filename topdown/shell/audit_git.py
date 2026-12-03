@@ -13,9 +13,9 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from topdown.core.audit.models import RefMove
+from topdown.core.audit.models import COULD_NOT_READ, RefMove
 from topdown.shell.discovery import is_skipped_dir_name
-from topdown.shell.git import _run_git, _z_entries, blob_text, git_root_of, resolve_commit
+from topdown.shell.git import _run_git, _z_entries, git_root_of, resolve_commit
 from topdown.shell.git_deadline import clear_git_stall, git_stall_text, git_stalled
 from topdown.shell.git_refs import is_option_like
 from topdown.shell.trust_ref import TRUST_REFS, is_shallow
@@ -27,6 +27,7 @@ _REMOTE_REFS = "refs/remotes"
 UNKNOWN_COMMIT = "unknown commit '{since}'"
 UNREADABLE_DIR = "could not read {name}: {why}"
 _ZERO_DIGIT = "0"
+_SHORT_SHA = 7
 
 
 class ResolvedSince(NamedTuple):
@@ -190,9 +191,47 @@ def _walk(directory: Path, failures: list[OSError]) -> Iterator[tuple[str, list[
     return os.walk(directory, onerror=failures.append)
 
 
-# [L0] Text Of `rel` At The Since Commit, None When Absent There
+# [L0] Text Of `rel` At The Since Commit: None When Absent There; Raises When Git Cannot Give It
+def read_at_since(root: Path, since: str, rel: str) -> str | None:
+    raw = _blob_bytes(root, since, rel)
+    if raw is None:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise _unread_at(rel, since) from error
+
+
+# [L0] Text Of `rel` At Since For `audit_cmd`: Absent Or Unread Both Read As None (Lenient)
+# Why: the audit's moves read through `read_at_since`, which names an unread file. This lenient
+# reader still backs the judged-file and approved-config reads in `audit_cmd`, outside this lane.
 def since_blob(root: Path, since: str, rel: str) -> str | None:
-    return blob_text(root, since, rel)
+    try:
+        raw = _blob_bytes(root, since, rel)
+    except AuditReadError:
+        return None
+    return None if raw is None else raw.decode("utf-8", errors="replace")
+
+
+# [L2] The Bytes `git show` gives for `rel` at `since`: None Only When git lists no such path there
+def _blob_bytes(root: Path, since: str, rel: str) -> bytes | None:
+    if is_option_like(since):
+        raise _unread_at(rel, since)
+    out, rc = _run_git(root, ("show", f"{since}:{rel}"))
+    if out is not None and rc == 0:
+        return out
+    # Why: a failed `show` is absent only when `ls-tree` says the path is not in that tree.
+    listed, list_rc = _run_git(
+        root, ("ls-tree", "-z", "--full-tree", "--name-only", since, "--", rel)
+    )
+    if listed is not None and list_rc == 0 and rel not in _z_entries(listed):
+        return None
+    raise _unread_at(rel, since)
+
+
+# [L3] The Error For A Path git could not give at a commit (named, so it never reads as absent)
+def _unread_at(rel: str, since: str) -> AuditReadError:
+    return AuditReadError(f"{COULD_NOT_READ} {rel} at {since[:_SHORT_SHA]}")
 
 
 # [L0] Reflog Entries Of `refs/remotes/*` Newer Than Since (Fetch Entries Included, Unclassified)

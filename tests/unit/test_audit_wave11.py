@@ -167,14 +167,14 @@ class OlderLooseningCapTests(OlderThanWindowRepo):
         self.assertIn("10 older commits", gap.reason)
         # Why: the skipped ones are the oldest 10; the first named is the newest of them.
         self.assertIn(f"{shas[9][:7]}, {shas[8][:7]}, {shas[7][:7]}", gap.reason)
-        # The gap exits like the window-cap line: the exit code is not changed by either.
+        # Wave 12: unjudged older loosenings exit 2; the window-cap line still exits 0.
         window = [
             NotCovered(item["path"], item["reason"])
             for item in report["not_covered"]
             if "newest" in item["reason"]
         ]
         self.assertTrue(window)
-        self.assertEqual(audit_exit_code(_report((gap,))), 0)
+        self.assertEqual(audit_exit_code(_report((gap,))), 2)
         self.assertEqual(audit_exit_code(_report(tuple(window))), 0)
 
     def test_exactly_fifty_older_loosenings_leave_no_gap(self) -> None:

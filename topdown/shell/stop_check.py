@@ -312,7 +312,7 @@ def _emit(
         print("\n".join([*unhealthy, *broken, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
         return EXIT_BLOCK
     tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *tail]
-    # Why: a parse error never blocks Stop (README); its "could not fully check" line is the notice.
+    # Why: a parse error never blocks Stop (guides/hooks.md); "could not fully check" is the notice.
     if verdict.blocking or config_errors or incomplete:
         if report_only:
             return _say(_guard_lines(judged, config_errors, tail))

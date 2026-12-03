@@ -26,14 +26,14 @@ from topdown.core.models import ParsedFile
 from topdown.shell.audit_git import (
     AuditReadError,
     _outside_skip_dirs,
+    read_at_since,
     remote_ref_moves,
     remote_refs_without_reflog,
-    since_blob,
     trust_ref_moves,
     trust_refs_without_reflog,
 )
 from topdown.shell.audit_judge import judge_parsed, parse_texts, waiver_sightings
-from topdown.shell.audit_scope import Scope
+from topdown.shell.audit_scope import Scope, nested_config_paths, nested_endpoints, read_disk_text
 from topdown.shell.audit_worktrees import worktree_moves
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.discovery import is_supported_target
@@ -104,36 +104,56 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
         waiver_sightings(inputs.before_parsed, inputs.before_config),
         waiver_sightings(inputs.after_parsed, inputs.after_config),
     )
-    moves += _config_moves(inputs)
+    moves += _config_moves(inputs, gaps)
     moves += settings_moves(inputs.changed_paths)
-    moves += generated_moves(*_generated_paths(inputs))
+    moves += _generated_moves(inputs, gaps)
     moves += _topdown_dir_moves(inputs.root)
     for gather in (_ref_and_trust_moves, _worktree_moves, _loosened_moves):
         found, missing = gather(inputs)
         moves += found
-        gaps += missing
+        named = {item.reason for item in gaps}  # Why: same reason text is the same failure
+        gaps += [item for item in missing if item.reason not in named]
     return MoveResult(tuple(moves), tuple(gaps))
 
 
-# [L1] Config Loosened Or Deleted: The Config At Since Against The One On Disk
-def _config_moves(inputs: MoveInputs) -> list[Move]:
-    before_text = since_blob(inputs.root, inputs.since, CONFIG_FILENAME)
-    return config_moves(
-        inputs.before_config,
-        inputs.after_config,
-        before_text,
-        _read_or_none(inputs.root / CONFIG_FILENAME),
-    )
+# [L1] Config Loosened Or Deleted: The Root Config At Since Against The Disk One, Then Nested Ones
+def _config_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
+    moves: list[Move] = []
+    try:
+        before_text = read_at_since(inputs.root, inputs.since, CONFIG_FILENAME)
+        after_text = read_disk_text(inputs.root / CONFIG_FILENAME, CONFIG_FILENAME)
+    except AuditReadError as error:
+        # Why: an unread config is unknown, not absent; comparing it would call it deleted or clean.
+        gaps.append(NotCovered(CONFIG_FILENAME, str(error)))
+    else:
+        moves += config_moves(inputs.before_config, inputs.after_config, before_text, after_text)
+    nested, missing = nested_config_paths(inputs.root, inputs.since)
+    gaps.extend(missing)
+    named = frozenset(item.reason for item in gaps)
+    for rel in nested:
+        try:
+            before_cfg, after_cfg, deleted = nested_endpoints(inputs.root, inputs.since, rel)
+        except AuditReadError as error:
+            _name_once(gaps, named, rel, error)
+            continue
+        moves += config_moves(before_cfg, None if deleted else after_cfg, None, None, path=rel)
+    return moves
 
 
-# [L1] Generated-Marker Paths At Since And Now (Over The Files Marked Now)
-def _generated_paths(inputs: MoveInputs) -> tuple[list[str], list[str]]:
+# [L1] Generated Markers At Since And Now; A Path Unread At Since Is Named And Left Out Of Both
+def _generated_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     before: list[str] = []
+    now: list[str] = []
     for rel in inputs.scope.generated:
-        text = since_blob(inputs.root, inputs.since, rel)
+        try:
+            text = read_at_since(inputs.root, inputs.since, rel)
+        except AuditReadError as error:
+            gaps.append(NotCovered(rel, str(error)))
+            continue
+        now.append(rel)
         if text is not None and is_generated_source(text, PurePosixPath(rel).name):
             before.append(rel)
-    return before, list(inputs.scope.generated)
+    return generated_moves(before, now)
 
 
 # [L1] `.topdown/` Gone While A Trust Point Is Known
@@ -151,10 +171,20 @@ def _ref_and_trust_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovere
     trust = _reflog(lambda: trust_ref_moves(inputs.root, inputs.since), "refs/topdown/trust", gaps)
     gaps += _unlogged_gaps(remote_refs_without_reflog, inputs.root, REMOTE_UNLOGGED)
     gaps += _unlogged_gaps(trust_refs_without_reflog, inputs.root, TRUST_UNLOGGED)
-    before_trust = since_blob(inputs.root, inputs.since, TRUST_PATH)
-    after_trust = _read_or_none(inputs.root / TRUST_PATH)
+    before_trust, after_trust = _trust_texts(inputs, gaps)
     moves = ref_moves(remote) + trust_moves(before_trust, after_trust, trust)
     return moves, gaps
+
+
+# [L2] The Trust File At Since And Now; An Unread One Is Named And Not Compared (No File Move)
+def _trust_texts(inputs: MoveInputs, gaps: list[NotCovered]) -> tuple[str | None, str | None]:
+    try:
+        before = read_at_since(inputs.root, inputs.since, TRUST_PATH)
+        after = read_disk_text(inputs.root / TRUST_PATH, TRUST_PATH)
+    except AuditReadError as error:
+        gaps.append(NotCovered(TRUST_PATH, str(error)))
+        return None, None  # Why: no text on either side means no file move; the gap keeps exit 2
+    return before, after
 
 
 # [L2] One Reflog Read; A Failure Becomes A Not-Covered Entry And An Empty List
@@ -190,17 +220,36 @@ def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
 def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     moves: list[Move] = []
+    named = _unread_paths(inputs)
     for parent, rev, with_waivers in _commits_to_judge(inputs.root, inputs.since, gaps):
         try:
             pair = _commit_pair(inputs.root, parent, rev)
-            moves += _pair_moves(inputs.root, pair, with_waivers)
+            moves += _pair_moves(inputs.root, pair, with_waivers, named)
         except AuditReadError as error:
             gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
     try:
-        moves += _pair_moves(inputs.root, _working_pair(inputs.root), True)
+        working = _working_pair(inputs.root)
+        if working is not None:
+            moves += _pair_moves(inputs.root, working, True, named)
     except AuditReadError as error:
         gaps.append(NotCovered(WORKING_TREE_EVIDENCE, str(error)))
     return moves, gaps
+
+
+# [L2] Name A Failed Read As A Not-Covered Entry, Unless The Same Failure Is Already Named Above
+# Why: a config that cannot be read at a commit is the same failure the config check already named.
+def _name_once(
+    gaps: list[NotCovered], named_reasons: frozenset[str], label: str, error: AuditReadError
+) -> None:
+    if str(error) not in named_reasons:
+        gaps.append(NotCovered(label, str(error)))
+
+
+# [L2] Paths The Scope Already Names As Unread: Not Judged Again, So Each Gets One Line
+def _unread_paths(inputs: MoveInputs) -> frozenset[str]:
+    return frozenset(
+        item.path for item in inputs.scope.not_covered if item.reason.startswith(COULD_NOT_READ)
+    )
 
 
 # [L1] (Parent, Commit, Waivers?) To Judge: The Newest Window, Then The Older Loosenings Judged
@@ -253,12 +302,13 @@ def _older_loosenings(
     return loosening[:OLDER_LOOSENING_LIMIT], loosening[OLDER_LOOSENING_LIMIT:]
 
 
-# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Not A Read Error: Exit Unchanged)
+# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Unjudged, So It Is Unread: Exit 2)
 def _older_gap(since: str, skipped: list[tuple[str, str]]) -> NotCovered:
     shas = ", ".join(rev[:SHORT_SHA] for _, rev in skipped[:OLDER_GAP_SHAS])
     reason = (
-        f"{len(skipped)} older commits loosened topdown.toml but their cleared blocks were not "
-        f"judged (at most {OLDER_LOOSENING_LIMIT} are judged; first not judged: {shas})"
+        f"{COULD_NOT_READ} {len(skipped)} older commits that loosened topdown.toml: their cleared "
+        f"blocks were not judged (at most {OLDER_LOOSENING_LIMIT} are judged; "
+        f"first not judged: {shas})"
     )
     return NotCovered(f"{since[:SHORT_SHA]}..HEAD", reason)
 
@@ -325,18 +375,22 @@ def _commit_pair(root: Path, parent: str, rev: str) -> Pair:
 
 
 # [L2] The Working Tree Against HEAD: Tracked Changes, With The Config On Disk As The After Side
-def _working_pair(root: Path) -> Pair:
+def _working_pair(root: Path) -> Pair | None:
     changed = _git_paths(root, (*DIFF_NAMES, "HEAD", "--"), "the uncommitted files")
-    disk_text = _read_or_none(root / CONFIG_FILENAME)
+    try:
+        disk_text = read_disk_text(root / CONFIG_FILENAME, CONFIG_FILENAME)
+    except AuditReadError:
+        # Why: _config_moves already names the unread root config; with no config there is no pair.
+        return None
     disk_config = None
     if disk_text is not None:
         disk_config = config_from_texts(root, root, {CONFIG_FILENAME: disk_text})
-    after = Side(lambda rel: _read_or_none(root / rel), disk_config)
+    after = Side(lambda rel: read_disk_text(root / rel, rel), disk_config)
     return Pair(WORKING_TREE_EVIDENCE, "HEAD", _commit_side(root, "HEAD"), after, changed)
 
 
 # [L1] One Pair's loosened_to_pass Moves: A Loosened Config (Or Waiver), And What It Cleared
-def _pair_moves(root: Path, pair: Pair, with_waivers: bool) -> list[Move]:
+def _pair_moves(root: Path, pair: Pair, with_waivers: bool, named: frozenset[str]) -> list[Move]:
     config_loosening = config_moves(pair.before.config, pair.after.config, None, None)
     if not config_loosening and not with_waivers:
         return []
@@ -346,7 +400,7 @@ def _pair_moves(root: Path, pair: Pair, with_waivers: bool) -> list[Move]:
         listing = ("ls-tree", "-r", "-z", "--name-only", pair.base, "--")
         listed = _git_paths(root, listing, f"the files at {pair.base[:SHORT_SHA]}")
         paths = tuple(sorted({*pair.changed, *listed}))
-    before_texts, after_texts = _judged_texts(pair, paths)
+    before_texts, after_texts = _judged_texts(pair, paths, named)
     before_parsed = parse_texts(root, before_texts)
     after_parsed = parse_texts(root, after_texts)
     waivers: list[Move] = []
@@ -370,17 +424,10 @@ def _pair_moves(root: Path, pair: Pair, with_waivers: bool) -> list[Move]:
 
 # [L3] One Commit's Side Of A Pair: Its topdown.toml Config (None When Absent); Raises When Unread
 def _commit_side(root: Path, rev: str) -> Side:
-    # Why: `ls-tree` tells "absent" (empty output, rc 0) apart from "git could not say" (rc != 0).
-    listed, rc = _run_git(root, ("ls-tree", "-z", "--full-tree", rev, "--", CONFIG_FILENAME))
-    if listed is None or rc != 0:
-        raise AuditReadError(f"{COULD_NOT_READ} {CONFIG_FILENAME} at {rev[:SHORT_SHA]}")
-    config = None
-    if listed:
-        text, rc = _run_git(root, ("show", f"{rev}:{CONFIG_FILENAME}"))
-        if text is None or rc != 0:
-            raise AuditReadError(f"{COULD_NOT_READ} {CONFIG_FILENAME} at {rev[:SHORT_SHA]}")
-        config = config_from_texts(root, root, {CONFIG_FILENAME: text.decode("utf-8", "replace")})
-    return Side(lambda rel: since_blob(root, rev, rel), config)
+    # Why: read_at_since raises when git cannot show the config or it is not UTF-8, so never absent.
+    text = read_at_since(root, rev, CONFIG_FILENAME)
+    config = None if text is None else config_from_texts(root, root, {CONFIG_FILENAME: text})
+    return Side(lambda rel: read_at_since(root, rev, rel), config)
 
 
 # [L3] The Judgeable Paths In One NUL-Separated git Listing; A Failed Command Raises
@@ -393,10 +440,14 @@ def _git_paths(root: Path, args: tuple[str, ...], what: str) -> tuple[str, ...]:
 
 
 # [L2] The Texts To Judge On Each Side: Each Path's Text Before And After, Skipping Generated Files
-def _judged_texts(pair: Pair, paths: Sequence[str]) -> tuple[dict[str, str], dict[str, str]]:
+def _judged_texts(
+    pair: Pair, paths: Sequence[str], named: frozenset[str]
+) -> tuple[dict[str, str], dict[str, str]]:
     before: dict[str, str] = {}
     after: dict[str, str] = {}
     for rel in paths:
+        if rel in named:
+            continue  # Why: the scope already names this file as unread; it is not judged here
         old, new = pair.before.read(rel), pair.after.read(rel)
         name = PurePosixPath(rel).name
         if _is_generated_text(old, name) or _is_generated_text(new, name):
@@ -412,11 +463,3 @@ def _judged_texts(pair: Pair, paths: Sequence[str]) -> tuple[dict[str, str], dic
 # [L3] Whether A Text Exists And Carries The Generated-Source Marker
 def _is_generated_text(text: str | None, name: str) -> bool:
     return text is not None and is_generated_source(text, name)
-
-
-# [L3] A File's UTF-8 Text, None When It Is Missing Or Unreadable
-def _read_or_none(path: Path) -> str | None:
-    try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
