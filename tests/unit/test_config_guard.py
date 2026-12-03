@@ -45,13 +45,16 @@ class _Folder(unittest.TestCase):
 
 
 class RefusalTests(_Folder):
-    def test_duplicate_boundaries_set_pure_dirs_refused(self) -> None:
-        text = '[boundaries]\nshell_dirs = ["s"]\n[boundaries.pure_dirs]\nx = 1\n'
+    def assert_set_pure_dirs_refused(self, text: str) -> None:
         self.write(text.encode())
         code, _out, err = run_edit(self.path, "set", "pure_dirs", "core")
         self.assertEqual(code, 2)
         self.assertEqual(self.path.read_bytes(), text.encode())
         self.assertIn("pure_dirs", err)
+
+    def test_duplicate_boundaries_set_pure_dirs_refused(self) -> None:
+        text = '[boundaries]\nshell_dirs = ["s"]\n[boundaries.pure_dirs]\nx = 1\n'
+        self.assert_set_pure_dirs_refused(text)
 
     def test_array_of_tables_holding_the_key_is_refused_not_overwritten(self) -> None:
         text = (
@@ -66,11 +69,7 @@ class RefusalTests(_Folder):
 
     def test_multiline_string_with_table_header_refused(self) -> None:
         text = '[rules]\nnote = """\n[boundaries]\n"""\n'
-        self.write(text.encode())
-        code, _out, err = run_edit(self.path, "set", "pure_dirs", "core")
-        self.assertEqual(code, 2)
-        self.assertEqual(self.path.read_bytes(), text.encode())
-        self.assertIn("pure_dirs", err)
+        self.assert_set_pure_dirs_refused(text)
 
     def test_refusal_exits_2_file_byte_identical_names_key(self) -> None:
         text = 'x = """\n[rules]\n"CANON-05" = false\n"""\n'
