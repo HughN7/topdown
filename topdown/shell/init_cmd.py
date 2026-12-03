@@ -17,6 +17,7 @@ from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import (
     propose_settings,
     summary_block,
+    summary_config,
 )
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
@@ -37,8 +38,10 @@ from topdown.shell.init_toml import (
     format_init_text,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
+from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
+from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
 from topdown.shell.trust import write_trust
@@ -55,6 +58,7 @@ TRUST_UNCHANGED_MESSAGE = (
     "Trust point unchanged (topdown.toml was kept); "
     "a human runs `topdown trust` to approve the current state."
 )
+UNREADABLE_STATUS = "exists but cannot be read (left untouched; see below)"
 TRUST_KEPT_MESSAGE = "Topdown trust point kept; a human runs `topdown trust` to approve new code."
 
 
@@ -132,10 +136,11 @@ def run_init(options: InitOptions) -> int:
 
 # [L1] Trust Point And Ratchet Baseline After A Successful Init (Skipped On Failure And --dry-run)
 def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
-    if code != 0 or options.dry_run:
-        return code
-    _record_trust_point(root_dir, toml_written, options.force)
-    if not options.baseline:
+    if code == 0 and not options.dry_run:
+        _record_trust_point(root_dir, toml_written, options.force)
+    if code == 0:  # Why: after the trust point, so the approval line says what the hooks will see
+        emit_onboard(root_dir, as_json=options.as_json)
+    if code != 0 or options.dry_run or not options.baseline:
         return code
     return write_ci_baseline(root_dir)
 
@@ -389,15 +394,16 @@ def resolve_agents_doc_path(root_dir: Path, explicit_agents_file: str | None) ->
     return root_dir / "AGENTS.md"
 
 
-# [L3] Managed AGENTS.md Block Text And Recommended Packs
+# [L2] Managed AGENTS.md Block Text And Recommended Packs
 def build_repo_managed_block(plan: InitPlan) -> tuple[str, tuple[str, ...]]:
     scan, toml_path = plan.scan, plan.scan.root_dir / "topdown.toml"
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
     packs = ("core/base.md", *lang_packs, *scan.recommended_zones)
     pure, shell = plan.settings.pure_dirs, plan.settings.shell_dirs
     order: str = load_config_from_toml(build_starter_toml(plan.settings), "")[0].order
-    if not plan.options.force and toml_path.is_file():
-        config, _ = load_config_from_toml(toml_path.read_text(encoding="utf-8"), "")
+    kept_text = None if plan.options.force else read_text_or_none(toml_path)
+    if kept_text is not None:
+        config, _ = load_config_from_toml(kept_text, "")
         pure, shell, order = config.boundaries.pure_dirs, config.boundaries.shell_dirs, config.order
     block = build_agents_managed_block(
         languages=scan.languages,
@@ -459,5 +465,8 @@ def init_summary_text(
     verify_notes: tuple[str, ...] = (),
 ) -> str:
     block = summary_block(root_dir, toml_status, settings, verify_notes, proposals=manifest)
-    lines = [format_init_text(manifest), *block]
+    shown = manifest
+    if toml_status.startswith("exists") and summary_config(root_dir, settings, toml_status)[1]:
+        shown = {**manifest, "topdown_toml_status": UNREADABLE_STATUS}
+    lines = [format_init_text(shown), *block]
     return "\n".join(lines)

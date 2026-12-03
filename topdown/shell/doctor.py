@@ -24,6 +24,7 @@ from topdown.shell.git import git_root_of
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
 from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
 from topdown.shell.install_text import REINSTALL_COMMAND, extra_install_command
+from topdown.shell.onboard_report import check_lines
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_crash import last_crash
@@ -68,6 +69,9 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
     notice = "" if as_json else tier_tag_default_notice(Path.cwd(), config_path)
     if notice:  # Why: a human-only line; the JSON envelope stays as it was
         print(notice)
+    extra = [] if as_json else check_lines(config_path or find_config_path(Path.cwd()))
+    if extra:  # Why: warnings only, text only; the JSON rows and the exit code stay as they were
+        print("\n".join(extra))
     return code
 
 

@@ -132,13 +132,15 @@ class SetupTierDefaultTests(unittest.TestCase):
             with (
                 mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
                 mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-                mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=answer),
+                mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 chosen = prompt_interactive_setup(options, root)
         self.assertIsNotNone(chosen)
-        self.assertIs(seen[TIER_TAG_QUESTION], False)
-        self.assertIs(chosen.tier_tags, False)
+        self.assertNotIn(TIER_TAG_QUESTION, seen)  # the file already sets the key: not asked
+        self.assertNotIn("require_tier_tags", dict(chosen.config_edits))
 
     def test_fresh_repo_defaults_to_off(self) -> None:
         from topdown.shell.init_toml import TIER_TAG_QUESTION
@@ -157,7 +159,9 @@ class SetupTierDefaultTests(unittest.TestCase):
             with (
                 mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
                 mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-                mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=answer),
+                mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
+                mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer),
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 prompt_interactive_setup(options, root)
@@ -171,7 +175,9 @@ class SetupTierDefaultTests(unittest.TestCase):
         with (
             mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
             mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-            mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=answer_for_question),
+            mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
+            mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer_for_question),
+            mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
             mock.patch("sys.stdout", new_callable=io.StringIO),
         ):
             return prompt_interactive_setup(options, root)
@@ -181,7 +187,7 @@ class SetupTierDefaultTests(unittest.TestCase):
             root = Path(tmp)
             (root / "topdown.toml").write_text("[thresholds]\nmax_complexity = 9\n")
             chosen = self._ask(root, lambda _message, *, default=True: default)
-        self.assertIsNone(chosen.tier_tags)
+        self.assertNotIn("require_tier_tags", dict(chosen.config_edits))
 
     def test_existing_config_without_the_key_records_a_changed_answer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -193,12 +199,12 @@ class SetupTierDefaultTests(unittest.TestCase):
                 return (not default) if message == TIER_TAG_QUESTION else default
 
             chosen = self._ask(root, flip)
-        self.assertIs(chosen.tier_tags, True)
+        self.assertIs(dict(chosen.config_edits)["require_tier_tags"], True)
 
     def test_a_new_config_still_gets_the_key(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             chosen = self._ask(Path(tmp), lambda _message, *, default=True: default)
-        self.assertIs(chosen.tier_tags, False)
+        self.assertIs(dict(chosen.config_edits)["require_tier_tags"], False)
 
 
 if __name__ == "__main__":

@@ -39,6 +39,35 @@ def rewrite_section(text: str, edit: SectionEdit) -> tuple[str | None, str | Non
     return out, None
 
 
+# [L1] Text With One Top-Level `key = value` Line Set: Replaced In Place When Present, Otherwise
+# Placed After The Last Top-Level Value (Or After The Leading Comments), Before Any Table Header
+def set_top_level_text(text: str, key: str, value_line: str) -> str:
+    lines = text.splitlines()
+    first_table = next(
+        (index for index, row in enumerate(lines) if SECTION_PATTERN.match(row)), len(lines)
+    )
+    last_end = -1
+    index = 0
+    while index < first_table:
+        match = KEY_PATTERN.match(lines[index])
+        stop = _value_end(lines, index, first_table) if match else index
+        if match and (match.group(1) or match.group(2)) == key:
+            lines[index : stop + 1] = [value_line]
+            return "\n".join(lines) + "\n"
+        last_end = stop if match else last_end
+        index = stop + 1
+    if last_end >= 0:
+        lines.insert(last_end + 1, value_line)
+        return "\n".join(lines) + "\n"
+    lead = 0
+    while lead < first_table and (not lines[lead].strip() or lines[lead].lstrip().startswith("#")):
+        lead += 1
+    lines.insert(lead, value_line)
+    if lead + 1 < len(lines) and lines[lead + 1].strip():
+        lines.insert(lead + 1, "")
+    return "\n".join(lines) + "\n"
+
+
 # [L1] Section Body Lines Without The Dropped Keys (Trailing Blank Lines Trimmed)
 def _kept_lines(lines: list[str], first: int, end: int, *, drop: frozenset[str]) -> list[str]:
     kept: list[str] = []
