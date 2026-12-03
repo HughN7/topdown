@@ -267,8 +267,10 @@ class BareConfigTests(unittest.TestCase):
     def run_cli(
         self, *args: str, stdin: object = subprocess.DEVNULL
     ) -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "COLUMNS": "80"}
+        env = {**os.environ, "COLUMNS": "80", "NO_COLOR": "1"}
         env.pop("TOPDOWN_LOCK_CONFIGS", None)
+        for colour_force in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"):
+            env.pop(colour_force, None)
         return subprocess.run(
             [sys.executable, "-m", "topdown", "config", *args],
             input="y\ny\n" if stdin == "input" else None,
