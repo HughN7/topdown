@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import typer
+from typer.core import TyperCommand
 
 from topdown.shell.antigravity import (
     run_antigravity_edit,
@@ -24,6 +25,7 @@ from topdown.shell.antigravity import (
 from topdown.shell.assets import collect_rule_pack_paths, run_rules_cli
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.config_cmd import run_config
+from topdown.shell.config_editor import is_terminal, run_editor
 from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
 from topdown.shell.hook import run_hook_payload, run_session_start_hook
@@ -72,8 +74,30 @@ class SetupTarget(NamedTuple):
     home: str | None
 
 
+class ConfigCommand(TyperCommand):
+    """`topdown config` that opens the settings menu when typed bare on a terminal."""
+
+    # [L1] Bare (Or Only --config PATH) On A Terminal Opens The Menu; Else Parses As Before
+    def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
+        explicit = _bare_config_path(args)
+        if explicit is not None and is_terminal():
+            ctx.exit(run_editor(explicit or None))
+        return super().parse_args(ctx, args)
+
+
+# [L3] "" For No Arguments, The Path For `--config PATH`/`--config=PATH`, None For Anything Else
+def _bare_config_path(args: list[str]) -> Path | str | None:
+    if not args:
+        return ""
+    if len(args) == 2 and args[0] == "--config":
+        return Path(args[1])
+    if len(args) == 1 and args[0].startswith("--config="):
+        return Path(args[0].split("=", 1)[1])
+    return None
+
+
 # [L0] `topdown config {show,enable,disable,set,reset} [key] [value]`
-@COMMANDS.command("config")
+@COMMANDS.command("config", cls=ConfigCommand)
 def config_command(
     action: str = typer.Argument(..., help="show | enable | disable | set | reset"),
     key: str | None = typer.Argument(

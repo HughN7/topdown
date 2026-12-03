@@ -13,10 +13,10 @@ from topdown.core.boundary_coverage import coverage_sections
 from topdown.core.config import (
     TopdownConfig,
     load_config_from_toml,
-    mutate_rule_config,
 )
 from topdown.core.config_guard import refusal_line, restore_line_endings, split_line_endings
 from topdown.core.config_overrides import config_for_path, matching_overrides
+from topdown.core.config_settings import mutate_config
 from topdown.shell.config_check import config_check_lines
 from topdown.shell.config_origin import origin_phrase, stricter_than_disk_notes
 from topdown.shell.config_write import unwritable_reason, write_atomically
@@ -214,25 +214,33 @@ def format_path_header(payload: dict[str, object]) -> str:
 # Writing; Line Endings And A Missing Final Newline Are Kept)
 def edit_config(action: str, key: str, value: str | None, *, config_path: Path | None) -> int:
     target = config_path or find_config_path(Path.cwd()) or Path.cwd() / CONFIG_FILENAME
-    try:
-        raw = target.read_bytes().decode("utf-8") if target.is_file() else ""
-    except (OSError, UnicodeDecodeError) as exc:
-        print(f"Cannot read {target}: {exc}", file=sys.stderr)
+    raw, final, error = plan_edit(target, action, key, value)
+    if final is None:
+        print(error, file=sys.stderr)
         return 2
-    current, ending, mixed = split_line_endings(raw)
-    if mixed is not None:
-        print(refusal_line(key, mixed), file=sys.stderr)
-        return 2
-    updated, error = mutate_rule_config(current, action=action, key=key, value=value)
-    if updated is None:
-        print(error or "Config update failed.", file=sys.stderr)
-        return 2
-    final = restore_line_endings(updated, current, ending)
     if final != raw and (problem := write_config(target, final)) is not None:
         print(problem, file=sys.stderr)
         return 2
     print(f"topdown config {action} {key}{f' {value}' if value else ''}: {target}")
     return 0
+
+
+# [L2] The File's Current Text, The Text After One Mutation, And Why There Is None (The One Path
+# `config set` And The Settings Menu Share, So Both Write The Same Bytes)
+def plan_edit(
+    target: Path, action: str, key: str, value: str | None
+) -> tuple[str, str | None, str | None]:
+    try:
+        raw = target.read_bytes().decode("utf-8") if target.is_file() else ""
+    except (OSError, UnicodeDecodeError) as exc:
+        return "", None, f"Cannot read {target}: {exc}"
+    current, ending, mixed = split_line_endings(raw)
+    if mixed is not None:
+        return raw, None, refusal_line(key, mixed)
+    updated, error = mutate_config(current, action=action, key=key, value=value)
+    if updated is None:
+        return raw, None, error or "Config update failed."
+    return raw, restore_line_endings(updated, current, ending), None
 
 
 # [L2] Write The Edited Text Atomically (Parent Folders Made First); None On Success, Otherwise
