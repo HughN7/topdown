@@ -260,6 +260,48 @@ class GuardRefusalTests(_Folder):
                 self.assertEqual(toml.read_bytes(), original)
 
 
+class InitRefusalTests(_Folder):
+    def _init(self, *flags: str) -> tuple[int, str]:
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = main_entry(["init", str(self.repo), *flags])
+        return code, err.getvalue()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.repo = self.folder / "repo"
+        self.repo.mkdir()
+        self.toml = self.repo / "topdown.toml"
+
+    def test_init_refused_flag_exit_2_writes_nothing(self) -> None:
+        self.toml.write_bytes(MULTILINE_HEADER)
+        for extra in ((), ("--json",), ("--write-agents",)):
+            with self.subTest(extra=extra):
+                code, err = self._init("--loop-names", *extra)
+                self.assertEqual(code, 2, err)
+                self.assertIn("allow_loop_index_names", err)
+                self.assertEqual([item.name for item in self.repo.iterdir()], ["topdown.toml"])
+                self.assertEqual(self.toml.read_bytes(), MULTILINE_HEADER)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file modes")
+    def test_init_read_only_file_exit_2_unless_value_already_set(self) -> None:
+        original = b"[thresholds]\nallow_loop_index_names = true\n"
+        self.toml.write_bytes(original)
+        os.chmod(self.toml, 0o444)
+        self.addCleanup(os.chmod, self.toml, 0o644)
+        for flags, expected in ((("--no-loop-names",), 2), (("--loop-names",), 0), ((), 0)):
+            with self.subTest(flags=flags):
+                code, err = self._init(*flags)
+                self.assertEqual(code, expected, err)
+                self.assertEqual(self.toml.read_bytes(), original)
+
+    def test_force_replaces_a_file_whose_flag_edit_is_refused(self) -> None:
+        self.toml.write_bytes(MULTILINE_HEADER)
+        code, err = self._init("--loop-names", "--force")
+        self.assertEqual(code, 0, err)
+        self.assertIn(b"allow_loop_index_names = true", self.toml.read_bytes())
+
+
 class DryRunTests(_Folder):
     def test_flag_dry_run_writes_nothing(self) -> None:
         original = b"[thresholds]\r\nmax_complexity = 15\r\n"

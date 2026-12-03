@@ -34,6 +34,7 @@ from topdown.shell.init_toml import (
     build_starter_toml,
     edit_existing_threshold,
     format_init_text,
+    refused_flag,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
 from topdown.shell.onboard_menu import offer_menu_after_init
@@ -95,7 +96,7 @@ class ApplyOutcome(NamedTuple):
 
 # [L0] Entry Point: Returns The Process Exit Code
 def run_init(options: InitOptions) -> int:
-    error = validate_init_options(options)
+    error = validate_init_options(options) or _refused_flag_error(options)
     if error is not None:
         print(error, file=sys.stderr)
         return 2
@@ -317,6 +318,17 @@ def validate_init_options(options: InitOptions) -> str | None:
         return "Cannot combine --interactive and --json."
     both = set(normalize_dirs(options.pure_dirs)) & set(normalize_dirs(options.shell_dirs))
     return f"Directories cannot be both pure and shell: {', '.join(sorted(both))}" if both else None
+
+
+# [L3] Why A Tier-Tag Or Loop-Name Flag Cannot Be Written (--force Replaces The File, So It Can)
+def _refused_flag_error(options: InitOptions) -> str | None:
+    if options.force:
+        return None
+    flags = {
+        "require_tier_tags": options.tier_tags,
+        "allow_loop_index_names": options.loop_names,
+    }
+    return refused_flag(options.target_dir.resolve() / "topdown.toml", flags)
 
 
 # [L1] Starter Settings From CLI Flags And Scan Hints (Explicit Dir Flags Activate Boundaries)

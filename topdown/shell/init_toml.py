@@ -385,7 +385,20 @@ def edit_existing_threshold(
     return f"{key} = {str(chosen).lower()}: {edited}"
 
 
-# [L0] Why One Flag Cannot Be Set To The Value Asked For (The Check Below, Or A Read-Only File Or
+# [L0] The First Refused Flag Edit Of An Existing Config (None When Every Given Flag Can Be Set)
+def refused_flag(toml_path: Path, flags: dict[str, bool | None]) -> str | None:
+    if not toml_path.is_file():
+        return None
+    for key, chosen in flags.items():
+        if chosen is None:
+            continue
+        refusal = threshold_flag_error(toml_path, key, enabled=chosen)
+        if refusal is not None:
+            return f"{key} not changed: {refusal.removeprefix('not changed: ')}"
+    return None
+
+
+# [L1] Why One Flag Cannot Be Set To The Value Asked For (The Check Below, Or A Read-Only File Or
 # Folder), Or None When It Can Be Written Or Already Has That Value
 def threshold_flag_error(toml_path: Path, key: str, *, enabled: bool) -> str | None:
     blocked = threshold_toml_error(toml_path, key)
@@ -395,7 +408,7 @@ def threshold_flag_error(toml_path: Path, key: str, *, enabled: bool) -> str | N
     return status if status.startswith("not changed") else None
 
 
-# [L1] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Unreadable, Invalid TOML,
+# [L2] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Unreadable, Invalid TOML,
 # Inline/Dotted Or Non-Table thresholds, Or A Guard Refusal For Either Value), Or None When It Can
 def threshold_toml_error(toml_path: Path, key: str) -> str | None:
     raw, read_error = read_threshold_text(toml_path)

@@ -69,9 +69,9 @@ class ExistingConfigInitTests(unittest.TestCase):
             home = _repo(root, original)
             args = ("init", "--yes", "--no-tier-tags", "--no-skills", "--home", str(home))
             result = _run(*args, cwd=root)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 2, result.stderr)
             self.assertEqual((root / "topdown.toml").read_text(encoding="utf-8"), original)
-            self.assertIn("inline table or dotted keys", result.stdout)
+            self.assertIn("inline table or dotted keys", result.stderr)
 
     def test_manifest_text_says_proposals_were_not_applied(self) -> None:
         from topdown.shell.init_toml import NOT_APPLIED_LINE, scan_text_lines
