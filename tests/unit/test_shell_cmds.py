@@ -330,7 +330,9 @@ class InitTests(unittest.TestCase):
             self._seed_repo(root)
             plan_options = InitOptions(target_dir=root, interactive=True, install_skills=False)
             picks = [("src/core",), ("src/adapters",)]
-            confirm = mock.Mock(side_effect=[True, True, None])
+            confirm = mock.Mock(
+                side_effect=[True, True, True, None]
+            )  # dirs, tiers, loop names, AGENTS
             with (
                 mock.patch.object(init_propose, "ask_checkbox", side_effect=picks) as checkbox,
                 mock.patch.object(init_propose, "ask_confirm", confirm),

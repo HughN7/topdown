@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from topdown.core.config import TopdownConfig
 from topdown.core.models import ParsedBlock, RuleOutcome, RuleSpec, Violation
 from topdown.core.roles.binding_scope import declared_text, is_indirect_binding, type_word
 from topdown.core.roles.byte_buffers import BYTE_BUFFER_NOUNS, is_byte_buffer_type
+from topdown.core.roles.loop_index_names import is_loop_index_name
 from topdown.core.roles.math_names import MATH_NAMES, is_math_scope
 from topdown.core.rules.canon03_walk import block_functions, line_of, text_of, violation_at
 from topdown.core.rules.llm03_bindings import (
@@ -15,7 +17,7 @@ from topdown.core.rules.llm03_bindings import (
 from topdown.core.rules.llm03_callbacks import is_callback_context
 from topdown.core.rules.llm03_scope import code_line_prefix, vague_scope_exempt
 from topdown.core.rules.llm03_values import declared_names_binding, value_names_binding
-from topdown.core.rules.rule_types import PlainBlockRule
+from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 from topdown.core.testing_scope import is_test_item
 from topdown.core.ts_node import TreeSitterNode
 
@@ -30,13 +32,15 @@ def check_vague_names(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(_scan(block, "vague-name"), frozenset())
 
 
-# [L0] LLM-03/single-char For One-Letter Parameter And Local Names
-def check_single_char_names(block: ParsedBlock) -> RuleOutcome:
-    return RuleOutcome(_scan(block, "single-char"), frozenset())
+# [L0] LLM-03/single-char For One-Letter Parameter And Local Names; allow_loop_index_names lets
+# i/j/k declared in a loop header pass
+def check_single_char_names(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
+    allow_loop = config.thresholds.allow_loop_index_names
+    return RuleOutcome(_scan(block, "single-char", allow_loop=allow_loop), frozenset())
 
 
 # [L1] Violations Of One Category Across The Block (module-scope entries first)
-def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
+def _scan(block: ParsedBlock, category: str, *, allow_loop: bool = False) -> tuple[Violation, ...]:
     unique = {
         ident.start_byte: (ident, exempt_vague)
         for ident, exempt_vague in (
@@ -54,6 +58,8 @@ def _scan(block: ParsedBlock, category: str) -> tuple[Violation, ...]:
             and (_bound_by_role(block, node, name) or vague_scope_exempt(block, prefix, node))
         )
         math = name in MATH_NAMES and is_math_scope(block.spec.name, node)
+        if allow_loop and is_loop_index_name(block.spec.name, name, node):
+            continue
         if _category_of(name, exempt, math) == category:
             hits.append(_violation(block, line_of(node), name=name, category=category))
     return tuple(hits)
@@ -99,7 +105,7 @@ def _violation(block: ParsedBlock, line: int, *, name: str, category: str) -> Vi
     return violation_at(block, line, spec, message=message)
 
 
-BLOCK_RULES: tuple[PlainBlockRule, ...] = (
+BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     PlainBlockRule(VAGUE_SPEC, check_vague_names),
-    PlainBlockRule(SINGLE_SPEC, check_single_char_names),
+    BlockRule(SINGLE_SPEC, check_single_char_names),
 )

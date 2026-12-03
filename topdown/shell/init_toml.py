@@ -6,6 +6,7 @@ import json
 import re
 import tomllib
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from topdown.core.config import THRESHOLD_DEFAULTS
@@ -24,7 +25,10 @@ TIER_TAG_QUESTION = (
     "Require a tier-tag comment above every function? "
     "(off is fine: tags are optional, only an optional [L0] is taught)"
 )
-TIER_LINE = re.compile(r"^\s*require_tier_tags\s*=")
+LOOP_NAME_QUESTION = (
+    "Allow i, j and k as names declared in a loop header (for i in ..., for (let i = 0; ...))? "
+    "(recommended: yes; other one-letter names stay flagged)"
+)
 THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
 TABLE_HEADER = re.compile(r"^\s*\[")
 THRESHOLDS_KEY = re.compile(r"^\s*thresholds\s*[.=]")
@@ -69,6 +73,7 @@ class StarterSettings:
     candidate_pure_dirs: tuple[str, ...] = ()
     candidate_shell_dirs: tuple[str, ...] = ()
     require_tier_tags: bool = False
+    allow_loop_index_names: bool = False
     exhaustive_dirs: bool = True
     rule_levels: tuple[tuple[str, str], ...] = ()
     workspace_packages: tuple[str, ...] = ()
@@ -228,7 +233,11 @@ def apply_starter_toml(toml_path: Path, content: str, *, dry_run: bool, force: b
 
 # [L3] Active [thresholds] Lines From The Shared Defaults
 def threshold_lines(settings: StarterSettings) -> list[str]:
-    values = {**THRESHOLD_DEFAULTS, "require_tier_tags": settings.require_tier_tags}
+    values = {
+        **THRESHOLD_DEFAULTS,
+        "require_tier_tags": settings.require_tier_tags,
+        "allow_loop_index_names": settings.allow_loop_index_names,
+    }
     return [
         f"{name} = {json.dumps(value)}"
         for name, value in values.items()
@@ -359,11 +368,24 @@ def _dirs_text(dirs: list[object]) -> str:
     return f"{shown} +{extra} more"
 
 
-# [L1] Write require_tier_tags Into topdown.toml (Created If Missing); Returns The Status Word
-def apply_tier_tags_file(toml_path: Path, *, enabled: bool, dry_run: bool) -> str:
+# [L0] One Flag's Edit Of An Existing Config As Status Text (Empty When The Flag Was Not Given)
+def edit_existing_threshold(
+    toml_path: Path, key: str, chosen: bool | None, *, dry_run: bool
+) -> str:
+    if chosen is None:
+        return ""
+    refusal = threshold_toml_error(toml_path, key)
+    if refusal is not None:
+        return f"{key} not changed: {refusal}"
+    edited = apply_threshold_file(toml_path, key, enabled=chosen, dry_run=dry_run)
+    return f"{key} = {str(chosen).lower()}: {edited}"
+
+
+# [L1] Write One Boolean [thresholds] Key Into topdown.toml (Created If Missing); The Status Word
+def apply_threshold_file(toml_path: Path, key: str, *, enabled: bool, dry_run: bool) -> str:
     existed = toml_path.is_file()
     current = toml_path.read_text(encoding="utf-8") if existed else ""
-    updated = set_tier_tags_text(current, enabled=enabled)
+    updated = set_threshold_text(current, key, enabled=enabled)
     if updated == current:
         return "unchanged"
     if dry_run:
@@ -372,14 +394,15 @@ def apply_tier_tags_file(toml_path: Path, *, enabled: bool, dry_run: bool) -> st
     return "updated" if existed else "created"
 
 
-# [L2] topdown.toml Text With require_tier_tags Set Under [thresholds]; The Key Is Always Written
+# [L2] topdown.toml Text With One Boolean Key Set Under [thresholds]; The Key Is Always Written
 # (Never Left To The Default) So A Later Default Change Shows
-def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
-    value_line = f"require_tier_tags = {'true' if enabled else 'false'}"
+def set_threshold_text(toml_text: str, key: str, *, enabled: bool) -> str:
+    value_line = f"{key} = {'true' if enabled else 'false'}"
+    line_pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
     lines = toml_text.splitlines()
     header = next((idx for idx, row in enumerate(lines) if THRESHOLDS_HEADER.match(row)), None)
     if header is None:
-        legacy = _top_level_tier_line(lines)
+        legacy = _top_level_line(lines, line_pattern)
         if legacy is not None:
             lines[legacy] = value_line
             return "\n".join(lines) + "\n"
@@ -388,7 +411,7 @@ def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
         (idx for idx in range(header + 1, len(lines)) if TABLE_HEADER.match(lines[idx])),
         len(lines),
     )
-    existing = next((idx for idx in range(header + 1, end) if TIER_LINE.match(lines[idx])), None)
+    existing = next((idx for idx in range(header + 1, end) if line_pattern.match(lines[idx])), None)
     if existing is not None:
         lines[existing] = value_line
     else:
@@ -396,12 +419,19 @@ def set_tier_tags_text(toml_text: str, *, enabled: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-# [L3] Index Of A Wave 6 Top-Level require_tier_tags Line (Before Any Table Header), Or None
-def _top_level_tier_line(lines: list[str]) -> int | None:
+# The require_tier_tags and allow_loop_index_names forms of the writers above
+apply_tier_tags_file = partial(apply_threshold_file, key="require_tier_tags")
+apply_loop_names_file = partial(apply_threshold_file, key="allow_loop_index_names")
+set_tier_tags_text = partial(set_threshold_text, key="require_tier_tags")
+set_loop_names_text = partial(set_threshold_text, key="allow_loop_index_names")
+
+
+# [L3] Index Of A Wave 6 Top-Level Key Line (Before Any Table Header), Or None
+def _top_level_line(lines: list[str], line_pattern: re.Pattern[str]) -> int | None:
     for index, row in enumerate(lines):
         if TABLE_HEADER.match(row):
             return None
-        if TIER_LINE.match(row):
+        if line_pattern.match(row):
             return index
     return None
 
@@ -414,8 +444,8 @@ def _with_thresholds_table(toml_text: str, value_line: str) -> str:
     return f"{base}\n\n[thresholds]\n{value_line}\n"
 
 
-# [L3] Why The Tier-Tag Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted thresholds)
-def tier_tags_toml_error(toml_path: Path) -> str | None:
+# [L3] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted Table)
+def threshold_toml_error(toml_path: Path, key: str) -> str | None:
     if not toml_path.is_file():
         return None
     try:
@@ -426,6 +456,10 @@ def tier_tags_toml_error(toml_path: Path) -> str | None:
     if "thresholds" in parsed and any(THRESHOLDS_KEY.match(row) for row in text.splitlines()):
         return (
             "topdown.toml writes thresholds as an inline table or dotted keys; "
-            "set require_tier_tags there by hand."
+            f"set {key} there by hand."
         )
     return None
+
+
+# The tier-tag form of the check above
+tier_tags_toml_error = partial(threshold_toml_error, key="require_tier_tags")

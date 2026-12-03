@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from functools import partial
 from pathlib import Path
 
 from topdown.shell.git import git_root_of
@@ -48,9 +49,9 @@ def _key_is_set(governing: Path) -> bool:
     return False
 
 
-# [L3] Whether One File Sets The Key Under [thresholds] (Parsed, Not Matched Line By Line); An
+# [L3] Whether One File Sets A Key Under [thresholds] (Parsed, Not Matched Line By Line); An
 # Unreadable Or Unparsable File Counts As Set (Stay Silent)
-def sets_tier_key(path: Path) -> bool:
+def sets_threshold_key(path: Path, key: str) -> bool:
     if not path.is_file():
         return False
     try:
@@ -58,4 +59,8 @@ def sets_tier_key(path: Path) -> bool:
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return True
     thresholds = raw.get("thresholds")
-    return isinstance(thresholds, dict) and KEY_NAME in thresholds
+    return isinstance(thresholds, dict) and key in thresholds
+
+
+# The tier-tag form of the check above
+sets_tier_key = partial(sets_threshold_key, key=KEY_NAME)

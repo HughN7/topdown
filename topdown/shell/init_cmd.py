@@ -31,11 +31,10 @@ from topdown.shell.init_toml import (
     WRITTEN_STATUSES,
     StarterSettings,
     apply_starter_toml,
-    apply_tier_tags_file,
     build_init_manifest,
     build_starter_toml,
+    edit_existing_threshold,
     format_init_text,
-    tier_tags_toml_error,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
@@ -79,6 +78,7 @@ class InitOptions:
     shell_dirs: tuple[str, ...] = ()
     baseline: bool = False
     tier_tags: bool | None = None
+    loop_names: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -252,7 +252,11 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
         return 2, False
     settings = propose_settings(
-        plan.scan, plan.settings, force=options.force, tier_tags=options.tier_tags
+        plan.scan,
+        plan.settings,
+        force=options.force,
+        tier_tags=options.tier_tags,
+        loop_names=options.loop_names,
     )
     if settings is None:
         print(SETUP_CANCELLED)
@@ -356,6 +360,7 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         rule_levels=accepted_levels(options, scan),
         # Tags are optional by default; the key is still written, so a later default change shows.
         require_tier_tags=options.tier_tags is True,
+        allow_loop_index_names=options.loop_names is True,
         workspace_packages=detect_workspace_packages(scan.root_dir),
         # A clean repo blocks on every finding from the start; any finding keeps the new-only mode.
         block_on="all" if sum(scan.findings.counts.values()) == 0 else "new",
@@ -424,16 +429,24 @@ def setup_options_for(plan: InitPlan) -> SetupOptions:
     )
 
 
-# [L3] Starter Config Write; An Existing File Is Kept, Except An Explicit Tier-Tag Flag Edits It
+# [L3] Starter Config Write; An Existing File Is Kept, Except An Explicit Flag Edits Its Own Key
 def write_config_file(options: InitOptions, toml_path: Path, content: str) -> str:
     status = apply_starter_toml(toml_path, content, dry_run=options.dry_run, force=options.force)
-    if status != EXISTS_STATUS or options.tier_tags is None:
+    if status != EXISTS_STATUS:
         return status
-    refusal = tier_tags_toml_error(toml_path)
-    if refusal is not None:
-        return f"exists (kept; require_tier_tags not changed: {refusal})"
-    edited = apply_tier_tags_file(toml_path, enabled=options.tier_tags, dry_run=options.dry_run)
-    return f"exists (kept; require_tier_tags = {str(options.tier_tags).lower()}: {edited})"
+    edits = [
+        text
+        for text in (
+            edit_existing_threshold(
+                toml_path, "require_tier_tags", options.tier_tags, dry_run=options.dry_run
+            ),
+            edit_existing_threshold(
+                toml_path, "allow_loop_index_names", options.loop_names, dry_run=options.dry_run
+            ),
+        )
+        if text
+    ]
+    return f"exists (kept; {'; '.join(edits)})" if edits else status
 
 
 # [L3] Init Summary: The Text Summary, Then The Coverage Block Shared With setup
