@@ -10,22 +10,20 @@ from functools import partial
 from pathlib import Path
 
 from topdown.core.config import THRESHOLD_DEFAULTS
-from topdown.core.config_guard import (
-    Expectation,
-    guard_reason,
-    refusal_line,
-    restore_line_endings,
-    split_line_endings,
-)
 from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
 from topdown.core.report.level_proposal import findings_per_kloc
-from topdown.shell.config_write import unwritable_reason, write_atomically
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
     FindingScan,
     RepoScan,
     proposed_levels,
     proposed_order,
+)
+from topdown.shell.threshold_write import (
+    apply_threshold_file,
+    read_threshold_text,
+    set_threshold_text,
+    threshold_edit_refusal,
 )
 
 TEST_DIRS_SHOWN = 3
@@ -37,8 +35,6 @@ LOOP_NAME_QUESTION = (
     "Allow i, j and k as names declared in a loop header (for i in ..., for (let i = 0; ...))? "
     "(recommended: yes; other one-letter names stay flagged)"
 )
-THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
-TABLE_HEADER = re.compile(r"^\s*\[")
 THRESHOLDS_KEY = re.compile(r"^\s*thresholds\s*[.=]")
 EXISTS_STATUS = "exists (kept; pass --force to overwrite)"
 WRITTEN_STATUSES = frozenset({"created", "overwritten"})
@@ -389,58 +385,28 @@ def edit_existing_threshold(
     return f"{key} = {str(chosen).lower()}: {edited}"
 
 
-# [L1] Write One Boolean [thresholds] Key Into topdown.toml (Created If Missing); The Status Word,
-# Or "not changed" With The Reason When The File Is Left Alone (Unsafe Edit, Read-Only, Failed
-# Write)
-def apply_threshold_file(toml_path: Path, key: str, *, enabled: bool, dry_run: bool) -> str:
-    existed = toml_path.is_file()
-    raw = toml_path.read_bytes().decode("utf-8") if existed else ""
-    if (unsafe := unsafe_edit_reason(raw)) is not None:
-        return f"not changed: {refusal_line(key, unsafe)}"
-    current, ending, _ = split_line_endings(raw)
-    updated = set_threshold_text(current, key, enabled=enabled)
-    parsed = tomllib.loads(current)
-    legacy = key in parsed and "thresholds" not in parsed  # Why: an old top-level key
-    expect = Expectation(None if legacy else "thresholds", frozenset(), ((key, enabled),))
-    if (reason := guard_reason(current, updated, expect)) is not None:
-        return f"not changed: {refusal_line(key, reason)}"
-    final = restore_line_endings(updated, current, ending)
-    if final == raw:
-        return "unchanged"
-    if (blocked := unwritable_reason(toml_path)) is not None:
-        return f"not changed: cannot write {toml_path}: {blocked}."
-    if dry_run:
-        return "would_update" if existed else "would_create"
+# [L1] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Unreadable, Invalid TOML,
+# Inline/Dotted Or Non-Table thresholds, Or A Guard Refusal For Either Value), Or None When It Can
+def threshold_toml_error(toml_path: Path, key: str) -> str | None:
+    raw, read_error = read_threshold_text(toml_path)
+    if read_error is not None:
+        return read_error
     try:
-        write_atomically(toml_path, final)
-    except OSError as exc:
-        return f"not changed: cannot write {toml_path}: {exc.strerror or exc}."
-    return "updated" if existed else "created"
+        parsed = tomllib.loads(raw)
+    except tomllib.TOMLDecodeError as exc:
+        return f"Invalid topdown.toml: {exc}"
+    if "thresholds" in parsed and any(THRESHOLDS_KEY.match(row) for row in raw.splitlines()):
+        return (
+            "topdown.toml writes thresholds as an inline table or dotted keys; "
+            f"set {key} there by hand."
+        )
+    if "thresholds" in parsed and not isinstance(parsed["thresholds"], dict):
+        return f"topdown.toml has a non-table thresholds value; set {key} there by hand."
+    return threshold_edit_refusal(raw, key)
 
 
-# [L2] topdown.toml Text With One Boolean Key Set Under [thresholds]; The Key Is Always Written
-# (Never Left To The Default) So A Later Default Change Shows
-def set_threshold_text(toml_text: str, key: str, *, enabled: bool) -> str:
-    value_line = f"{key} = {'true' if enabled else 'false'}"
-    line_pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
-    lines = toml_text.splitlines()
-    header = next((idx for idx, row in enumerate(lines) if THRESHOLDS_HEADER.match(row)), None)
-    if header is None:
-        legacy = _top_level_line(lines, line_pattern)
-        if legacy is not None:
-            lines[legacy] = value_line
-            return "\n".join(lines) + "\n"
-        return _with_thresholds_table(toml_text, value_line)
-    end = next(
-        (idx for idx in range(header + 1, len(lines)) if TABLE_HEADER.match(lines[idx])),
-        len(lines),
-    )
-    existing = next((idx for idx in range(header + 1, end) if line_pattern.match(lines[idx])), None)
-    if existing is not None:
-        lines[existing] = value_line
-    else:
-        lines.insert(header + 1, value_line)
-    return "\n".join(lines) + "\n"
+# The tier-tag form of the check above
+tier_tags_toml_error = partial(threshold_toml_error, key="require_tier_tags")
 
 
 # The require_tier_tags and allow_loop_index_names forms of the writers above
@@ -448,65 +414,3 @@ apply_tier_tags_file = partial(apply_threshold_file, key="require_tier_tags")
 apply_loop_names_file = partial(apply_threshold_file, key="allow_loop_index_names")
 set_tier_tags_text = partial(set_threshold_text, key="require_tier_tags")
 set_loop_names_text = partial(set_threshold_text, key="allow_loop_index_names")
-
-
-# [L3] Index Of A Wave 6 Top-Level Key Line (Before Any Table Header), Or None
-def _top_level_line(lines: list[str], line_pattern: re.Pattern[str]) -> int | None:
-    for index, row in enumerate(lines):
-        if TABLE_HEADER.match(row):
-            return None
-        if line_pattern.match(row):
-            return index
-    return None
-
-
-# [L3] Text Plus A New [thresholds] Table Holding The Given Line (Existing Text Is Kept)
-def _with_thresholds_table(toml_text: str, value_line: str) -> str:
-    base = toml_text.rstrip("\n")
-    if not base:
-        return f"[thresholds]\n{value_line}\n"
-    return f"{base}\n\n[thresholds]\n{value_line}\n"
-
-
-# [L2] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted Or
-# Non-Table thresholds, Mixed Line Endings), Or None When It Can Be Edited
-def threshold_toml_error(toml_path: Path, key: str) -> str | None:
-    if not toml_path.is_file():
-        return None
-    try:
-        text = toml_path.read_bytes().decode("utf-8")
-        parsed = tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as exc:
-        return f"Invalid topdown.toml: {exc}"
-    if "thresholds" in parsed and any(THRESHOLDS_KEY.match(row) for row in text.splitlines()):
-        return (
-            "topdown.toml writes thresholds as an inline table or dotted keys; "
-            f"set {key} there by hand."
-        )
-    if "thresholds" in parsed and not isinstance(parsed["thresholds"], dict):
-        return f"topdown.toml has a non-table thresholds value; set {key} there by hand."
-    unsafe = unsafe_edit_reason(text)
-    return None if unsafe is None else refusal_line(key, unsafe)
-
-
-# The tier-tag form of the check above
-tier_tags_toml_error = partial(threshold_toml_error, key="require_tier_tags")
-
-
-# Characters str.splitlines() also ends a line on; set_threshold_text would turn them into LF
-OTHER_LINE_BREAKS = ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
-
-
-# [L3] Why The Text Cannot Be Edited Line By Line (None When It Can): Mixed Or Unusual Line Breaks,
-# Or Text That Is Not Valid TOML
-def unsafe_edit_reason(raw: str) -> str | None:
-    _, _, mixed = split_line_endings(raw)
-    if mixed is not None:
-        return mixed
-    if any(mark in raw for mark in OTHER_LINE_BREAKS):
-        return "it has a line break other than LF or CRLF"
-    try:
-        tomllib.loads(raw)
-    except tomllib.TOMLDecodeError as exc:
-        return f"topdown.toml is not valid TOML: {exc}"
-    return None

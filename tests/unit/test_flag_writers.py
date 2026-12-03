@@ -138,6 +138,75 @@ class RefusalTests(_Folder):
         self.assertEqual(self.path.read_bytes(), original)
 
 
+MULTILINE_HEADER = b'title = """\n[thresholds]\n"""\n[thresholds]\nmax_complexity = 15\n'
+
+
+def _setup_exit(repo: Path, *flags: str) -> tuple[int, str]:
+    err = io.StringIO()
+    argv = ["setup", str(repo), "--yes", "--agent", "claude", *flags]
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        code = main_entry([*argv, "--home", str(repo.parent / "home")])
+    return code, err.getvalue()
+
+
+class GuardRefusalTests(_Folder):
+    def test_guard_refusal_precheck_exit_2(self) -> None:
+        # Why: the pre-check passes this file, but the guard refuses the edit at write time
+        self.write(MULTILINE_HEADER)
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        repo = self.folder / "repo"
+        repo.mkdir()
+        (repo / "topdown.toml").write_bytes(MULTILINE_HEADER)
+        code, err = _setup_exit(repo, "--loop-names")
+        self.assertEqual(code, 2, err)
+        self.assertIn("allow_loop_index_names", err)
+        self.assertEqual((repo / "topdown.toml").read_bytes(), MULTILINE_HEADER)
+
+    def test_flag_asking_current_value_exit_0(self) -> None:
+        original = b"[thresholds]\r\nallow_loop_index_names = true\r\n"
+        repo = self.folder / "repo"
+        repo.mkdir()
+        (repo / "topdown.toml").write_bytes(original)
+        code, err = _setup_exit(repo, "--loop-names")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((repo / "topdown.toml").read_bytes(), original)
+
+    def test_bad_utf8_is_one_line_exit_2(self) -> None:
+        original = b"[thresholds]\nmax_complexity = 15 # \xff\n"
+        self.write(original)
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertNotIn("\n", status)
+        repo = self.folder / "repo"
+        repo.mkdir()
+        (repo / "topdown.toml").write_bytes(original)
+        code, err = _setup_exit(repo, "--loop-names")
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual((repo / "topdown.toml").read_bytes(), original)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file modes")
+    def test_unreadable_file_is_one_line_exit_2(self) -> None:
+        original = b"[thresholds]\nmax_complexity = 15\n"
+        repo = self.folder / "repo"
+        repo.mkdir()
+        (repo / "topdown.toml").write_bytes(original)
+        os.chmod(repo / "topdown.toml", 0o000)
+        self.addCleanup(os.chmod, repo / "topdown.toml", 0o644)
+        code, err = _setup_exit(repo, "--loop-names")
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertNotIn("Traceback", err)
+        self.write(original)
+        os.chmod(self.path, 0o000)
+        self.addCleanup(os.chmod, self.path, 0o644)
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertNotIn("\n", status)
+
+
 class DryRunTests(_Folder):
     def test_flag_dry_run_writes_nothing(self) -> None:
         original = b"[thresholds]\r\nmax_complexity = 15\r\n"
