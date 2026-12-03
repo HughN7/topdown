@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.11.0
+
+### New
+- `CANON-01/l0-caller` (warn) and `CANON-01/tag-lookalike` (warn). With `require_tier_tags = false`, an untagged function that calls a written `[L0]` in its file gets the first; a look-alike tag (`[T0]`-`[T3]`, `[L4]`-`[L9]`, `[l0]`-`[l3]`) gets the second. `l0-caller` also covers methods of one type, except Go methods and one-line accessors.
+- New setting `allow_loop_index_names` (default false): `i`, `j` and `k` declared in a loop header pass `LLM-03/single-char`.
+- Setup and init end with a config report: the settings that differ from defaults with their source and the real `topdown config set` command, config checks (unknown keys in every table, missing folders, unusable files; warnings only), and one approval line that says whether the hooks will judge the file you see (approved, uncommitted, untracked, ignored, not on the base branch, trust point stale, no git). `config show` and `doctor` print the same report.
+- Interactive setup and init ask the same config questions (shared code); agent-folder exclusion offers `.superpowers`. Setup skips the repo scan and points to `topdown init --dry-run` for the not-applied list (10.3 s down to 0.13 s).
+- Test-callback units (`it`, `test`, `describe`, and `runIf`/`skipIf`/`for`/`if`/`todoIf` forms) are size units with `[test] ` title symbols; an accepted oversized test that is renamed blocks again.
+- `topdown verify` picks the package manager from `packageManager`, then the lockfile, else npm, and runs yarn, pnpm and bun scripts and deno tasks with their own run command; `package.json` and deno config are read only inside the project and under 1 MiB.
+- A repeated identical Stop block prints a short form; the first repeat after upgrading still prints in full. A non-blocking Stop line names git-ignored source files that were not checked.
+- `CANON-01/order` text lines are grouped by caller. `topdown config show` shows the effective hook setting and boundary coverage.
+
+### Behaviour changes users will feel
+- `require_tier_tags` now defaults to false (it reversed the Wave 7 ruling); an explicit `true` behaves as before. Only the optional `[L0]` is taught. A one-line notice appears when `topdown.toml` never sets the key. Old tier-tag waivers (`[L1]`-`[L3]`) become blocking stale waivers: remove them. Topdown's own `topdown.toml` sets `true`. `[L0]` never exempts the call-depth limit.
+- Boundary entries that name an exact file now block at once; entries are literal-or-glob and the most specific folder prefix owns a file. Imports that cannot be traced are counted in the coverage line as "imports not checked", a notice and not a block. TypeScript and Python imports resolve lexically.
+- Baseline version 3: accepted findings survive a symbol change. Old `<module>` baselines and waivers are named stale. Triage records are offered again. Go receivers and nested classes name the waiver owner.
+- `topdown audit`: every `topdown.toml` commit is judged through merges and side branches; at most 50 older loosenings are judged in full and the rest are named in one gap line; a `topdown.toml` git cannot read at an older commit is a read gap, not clean.
+- `CANON-01` chains are sorted, so findings no longer depend on `PYTHONHASHSEED`. Unhealthy-setup Stop judges under built-in defaults as before.
+- Setup refuses to edit a `topdown.toml` with non-LF line breaks, or an edit that would change another setting, and writes the file atomically (a failed write never truncates it); the message says "written", not "kept", when setup created or updated it.
+- The config report states only what is true and lists only set values; a printed `config set` command is never wrapped.
+- Nightly CI runs only `slow-suites`; `verify` and `declared-deps` are skipped there.
+
 ## 0.10.2
 
 ### New
