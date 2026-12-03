@@ -16,15 +16,19 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from typer.testing import CliRunner
+
 from topdown.core.config import load_config_from_toml
 from topdown.core.config_settings import (
     SETTINGS,
     SETTINGS_BY_KEY,
     mutate_config,
     parse_value,
+    source_of,
     value_in,
 )
-from topdown.shell import config_editor
+from topdown.shell import cli_commands, config_editor
+from topdown.shell.cli_commands import _bare_config_path
 from topdown.shell.config_cmd import run_config
 from topdown.shell.config_editor import run_editor
 from topdown.shell.pre_tool_guard import guarded_action
@@ -341,6 +345,184 @@ class CommandOutputTests(unittest.TestCase):
             code = run_config("bogus")
         self.assertEqual(code, 2)
         self.assertIn("Unknown config action 'bogus'", err.getvalue())
+
+
+# What `config set` wrote at 6cfca4d for START (captured by exporting that commit). Settings it
+# accepted before this lane keep working and keep writing these exact bytes.
+NINE = b"# keep this comment\r\n[thresholds]\r\nmax_complexity = 9  # why\r\n"
+HOOK_LOG = b"[hook]\r\nlog = true\r\n"
+BOUNDARIES = b"\r\n[boundaries]\r\n"
+ORACLE_6CFCA4D = (
+    ("max_function_lines", "0", NINE + b"max_function_lines = 0\r\n\r\n" + HOOK_LOG),
+    ("max_nesting_depth", "0", NINE + b"max_nesting_depth = 0\r\n\r\n" + HOOK_LOG),
+    (
+        "max_complexity",
+        "0",
+        b"# keep this comment\r\n[thresholds]\r\nmax_complexity = 0\r\n\r\n" + HOOK_LOG,
+    ),
+    ("require_tier_tags", "True", NINE + b"require_tier_tags = true\r\n\r\n" + HOOK_LOG),
+    (
+        "allow_loop_index_names",
+        "True",
+        NINE + b"allow_loop_index_names = true\r\n\r\n" + HOOK_LOG,
+    ),
+    (
+        "exhaustive_dirs",
+        "True",
+        NINE + b"\r\n" + HOOK_LOG + BOUNDARIES + b"exhaustive_dirs = true\r\n",
+    ),
+    (
+        "use_default_io_imports",
+        "True",
+        NINE + b"\r\n" + HOOK_LOG + BOUNDARIES + b"use_default_io_imports = true\r\n",
+    ),
+)
+
+
+class AcceptedBeforeTests(EditorCase):
+    def test_config_set_keeps_what_6cfca4d_accepted_and_its_bytes(self) -> None:
+        for key, value, expected in ORACLE_6CFCA4D:
+            with self.subTest(key=key, value=value):
+                self.toml.write_bytes(START)
+                self.assertEqual(run_config("set", key, value, config_path=self.toml), 0)
+                self.assertEqual(self.toml.read_bytes(), expected)
+
+    def test_the_menu_writes_the_same_bytes_for_those_inputs(self) -> None:
+        for key, value, expected in ORACLE_6CFCA4D:
+            with self.subTest(key=key, value=value):
+                self.toml.write_bytes(START)
+                self.edit(self.number_of(key), value, "y", "q")
+                self.assertEqual(self.toml.read_bytes(), expected)
+
+    def test_hook_budget_zero_stays_invalid(self) -> None:
+        self.toml.write_bytes(START)
+        self.assertEqual(run_config("set", "hook.budget_ms", "0", config_path=self.toml), 2)
+        self.assertEqual(self.toml.read_bytes(), START)
+
+
+class ConfirmWindowTests(EditorCase):
+    def test_a_hand_edit_made_during_the_prompt_is_not_overwritten(self) -> None:
+        number = self.number_of("max_complexity")
+        hand_edited = START + b"# typed by hand\r\n"
+        answers = iter((number, "12", "q"))
+
+        def ask(prompt: str) -> str:
+            if prompt.startswith("Write this change"):
+                self.toml.write_bytes(hand_edited)
+                return "y"
+            return next(answers)
+
+        lines: list[str] = []
+        self.assertEqual(run_editor(None, ask=ask, say=lines.append), 0)
+        self.assertEqual(self.toml.read_bytes(), hand_edited)
+        text = "\n".join(lines)
+        self.assertIn("changed", text)
+        self.assertNotIn("Written to", text)
+
+
+class SourceWordingTests(EditorCase):
+    def test_source_of_names_a_value_inherited_from_the_workspace(self) -> None:
+        setting = SETTINGS_BY_KEY["max_function_lines"]
+        self.assertEqual(source_of({"thresholds": {"max_function_lines": 3}}, setting), "file")
+        self.assertEqual(
+            source_of({}, setting, {"thresholds": {"max_function_lines": 42}}), "workspace"
+        )
+        self.assertEqual(
+            source_of(
+                {"thresholds": {"max_function_lines": 3}},
+                setting,
+                {"thresholds": {"max_function_lines": 42}},
+            ),
+            "file",
+        )
+        self.assertEqual(source_of({}, setting), "default")
+
+    def test_menu_names_a_value_inherited_from_the_workspace_root(self) -> None:
+        (self.root / ".git").mkdir()
+        package = self.root / "pkg"
+        package.mkdir()
+        self.toml.write_bytes(b"[workspace]\n[thresholds]\nmax_function_lines = 42\n")
+        (package / "topdown.toml").write_bytes(START)
+        os.chdir(package)
+        lines: list[str] = []
+        run_editor(None, ask=scripted("q")[0], say=lines.append)
+        self.assertIn("max_function_lines = 42  (workspace)", "\n".join(lines))
+
+
+class OverrideWordingTests(EditorCase):
+    def test_one_and_many_path_overrides_read_in_the_right_number(self) -> None:
+        one = (
+            b'[[overrides]]\r\npaths = ["legacy/**"]\r\n'
+            b"[overrides.thresholds]\r\nmax_function_lines = 5\r\n"
+        )
+        two = (
+            one
+            + b'[[overrides]]\npaths = ["gen/**"]\n[overrides.thresholds]\nmax_function_lines = 9\n'
+        )
+        self.toml.write_bytes(START + one)
+        _, lines, _ = self.edit("q")
+        self.assertIn("1 path override changes it for some paths", "\n".join(lines))
+        self.toml.write_bytes(START + two)
+        _, lines, _ = self.edit("q")
+        self.assertIn("2 path overrides change it for some paths", "\n".join(lines))
+
+
+class TerminalGateTests(unittest.TestCase):
+    def gate(self, stdin_tty: bool, stdout_tty: bool) -> bool:
+        fake_in, fake_out = mock.Mock(), mock.Mock()
+        fake_in.isatty.return_value = stdin_tty
+        fake_out.isatty.return_value = stdout_tty
+        with (
+            mock.patch.object(config_editor.sys, "stdin", fake_in),
+            mock.patch.object(config_editor.sys, "stdout", fake_out),
+        ):
+            return config_editor.is_terminal()
+
+    def test_only_a_terminal_on_both_ends_opens_the_menu(self) -> None:
+        self.assertTrue(self.gate(True, True))
+        self.assertFalse(self.gate(True, False))
+        self.assertFalse(self.gate(False, True))
+        self.assertFalse(self.gate(False, False))
+
+
+class BarePathTests(unittest.TestCase):
+    def test_bare_and_config_only_forms_name_the_path(self) -> None:
+        self.assertEqual(_bare_config_path([]), "")
+        self.assertEqual(_bare_config_path(["--config", "x/topdown.toml"]), Path("x/topdown.toml"))
+        self.assertEqual(_bare_config_path(["--config=x/topdown.toml"]), Path("x/topdown.toml"))
+
+    def test_empty_path_and_other_arguments_are_not_bare(self) -> None:
+        for args in (
+            ["--config="],
+            ["--config", ""],
+            ["show"],
+            ["--config=x", "show"],
+            ["--config", "x", "show"],
+        ):
+            with self.subTest(args=args):
+                self.assertIsNone(_bare_config_path(args))
+
+
+class ConfigPathArgumentTests(unittest.TestCase):
+    def invoke(self, *args: str) -> tuple[object, mock.Mock]:
+        with (
+            mock.patch.object(cli_commands, "is_terminal", return_value=True),
+            mock.patch.object(cli_commands, "run_editor", return_value=0) as editor,
+        ):
+            result = CliRunner().invoke(cli_commands.COMMANDS, ["config", *args])
+        return result, editor
+
+    def test_empty_config_path_is_not_the_menu_and_fails_like_6cfca4d(self) -> None:
+        result, editor = self.invoke("--config=")
+        editor.assert_not_called()
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn("Missing argument 'action'.", result.output)
+
+    def test_bare_and_path_forms_open_the_menu_on_a_terminal(self) -> None:
+        _, editor = self.invoke()
+        editor.assert_called_once_with(None)
+        _, editor = self.invoke("--config=x/topdown.toml")
+        editor.assert_called_once_with(Path("x/topdown.toml"))
 
 
 if __name__ == "__main__":

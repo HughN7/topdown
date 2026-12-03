@@ -85,14 +85,15 @@ class ConfigCommand(TyperCommand):
         return super().parse_args(ctx, args)
 
 
-# [L3] "" For No Arguments, The Path For `--config PATH`/`--config=PATH`, None For Anything Else
+# [L3] "" For No Arguments, The Path For `--config PATH`/`--config=PATH` (None When Empty)
 def _bare_config_path(args: list[str]) -> Path | str | None:
     if not args:
         return ""
     if len(args) == 2 and args[0] == "--config":
-        return Path(args[1])
+        return Path(args[1]) if args[1] else None
     if len(args) == 1 and args[0].startswith("--config="):
-        return Path(args[0].split("=", 1)[1])
+        value = args[0].split("=", 1)[1]
+        return Path(value) if value else None
     return None
 
 

@@ -230,10 +230,9 @@ def edit_config(action: str, key: str, value: str | None, *, config_path: Path |
 def plan_edit(
     target: Path, action: str, key: str, value: str | None
 ) -> tuple[str, str | None, str | None]:
-    try:
-        raw = target.read_bytes().decode("utf-8") if target.is_file() else ""
-    except (OSError, UnicodeDecodeError) as exc:
-        return "", None, f"Cannot read {target}: {exc}"
+    raw, read_error = read_current(target)
+    if read_error is not None:
+        return "", None, read_error
     current, ending, mixed = split_line_endings(raw)
     if mixed is not None:
         return raw, None, refusal_line(key, mixed)
@@ -241,6 +240,14 @@ def plan_edit(
     if updated is None:
         return raw, None, error or "Config update failed."
     return raw, restore_line_endings(updated, current, ending), None
+
+
+# [L3] The File's Text As It Is Now ("" When Absent), Or (Text Unused, Why It Cannot Be Read)
+def read_current(target: Path) -> tuple[str, str | None]:
+    try:
+        return (target.read_bytes().decode("utf-8") if target.is_file() else ""), None
+    except (OSError, UnicodeDecodeError) as exc:
+        return "", f"Cannot read {target}: {exc}"
 
 
 # [L2] Write The Edited Text Atomically (Parent Folders Made First); None On Success, Otherwise

@@ -84,15 +84,13 @@ def mutate_config(
     text: str, *, action: str, key: str, value: str | None = None
 ) -> tuple[str | None, str | None]:
     setting = SETTINGS_BY_KEY.get(key)
-    if action != "set" or setting is None:
+    if action != "set" or setting is None or key in LEGACY_SET_KEYS:
         return mutate_rule_config(text, action=action, key=key, value=value)
     if value is None:
         return None, f"Unknown or valueless setting '{key}'."
     parsed, error = parse_value(setting, value)
     if parsed is None:
         return None, error
-    if key in LEGACY_SET_KEYS:
-        return mutate_rule_config(text, action=action, key=key, value=value)
     return _write_new_key(text, setting, parsed)
 
 
@@ -151,9 +149,16 @@ def value_in(config: TopdownConfig, setting: Setting) -> object:
     return list(value) if isinstance(value, tuple) else value
 
 
-# [L1] Where A Setting's Value Comes From: "file" When The File Sets It, "default" When Not
-def source_of(raw: Mapping[str, object], setting: Setting) -> str:
-    return "file" if _in_file(raw, setting) else "default"
+# [L1] Where A Setting's Value Comes From: "file" When The File Sets It, "workspace" When The
+# [workspace] root it inherits from sets it, else "default"
+def source_of(
+    raw: Mapping[str, object], setting: Setting, inherited: Mapping[str, object] | None = None
+) -> str:
+    if _in_file(raw, setting):
+        return "file"
+    if inherited is not None and _in_file(inherited, setting):
+        return "workspace"
+    return "default"
 
 
 # [L3] Does The Parsed File Set This Key (In Its Own Table Or As A Legacy Top-Level Key)?

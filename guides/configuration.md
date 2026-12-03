@@ -51,6 +51,7 @@ Every rule has a level: `block` (exit `1`), `warn` (printed, never affects the e
 - `init` proposes `[boundaries]`, excludes and rule levels. `--yes` accepts them. `--dry-run` previews; `setup` does not list unapplied proposals, so run `topdown init --dry-run`.
 - `--tier-tags` / `--no-tier-tags` set `require_tier_tags`, `--loop-names` / `--no-loop-names` set `allow_loop_index_names`, `--baseline` writes `.topdown-baseline.json`.
 - A read-only `topdown.toml` is never replaced, even in a writable folder: `setup`, `init` and `config set` refuse and leave it as it was, so make it writable or edit it by hand.
+- A writable `topdown.toml` in a read-only folder is refused too, because the safe write first needs a temporary file beside it.
 
 ## Boundaries
 

@@ -23,17 +23,19 @@ from topdown.core.config_settings import (
     source_of,
     value_in,
 )
-from topdown.shell.config_cmd import plan_edit, write_config
+from topdown.shell.config_cmd import plan_edit, read_current, write_config
 from topdown.shell.config_origin import stricter_than_disk_notes
 from topdown.shell.hook import is_lock_enabled
 from topdown.shell.hook_basis import basis_for, order_notice
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path, load_effective_config
+from topdown.shell.workspace_config import workspace_raw_for
 
 YES_WORDS = ("y", "yes")
 RULE_CHOICE = "r"
 QUIT_WORDS = ("q", "quit", "")
 LEVEL_WORDS = ("block", "warn", "off")
 CANCELLED = "Nothing was written."
+CHANGED_NOTE = "Nothing was written: {target} changed after this change was planned. Try again."
 LOCKED_NOTE = (
     "Topdown config lock (TOPDOWN_LOCK_CONFIGS=1): this menu is view only. "
     "Ask a human to change settings."
@@ -86,7 +88,9 @@ def _menu_loop(target: Path, config_path: Path | None, console: Console) -> int:
         if config is None:
             console.say(error)
             return 2
-        numbered = _show_menu(target, config, raw, console)
+        numbered = _show_menu(
+            target, config, raw, inherited=_inherited_raw(config_path), console=console
+        )
         if is_lock_enabled():
             console.say(LOCKED_NOTE)
             return 0
@@ -111,9 +115,22 @@ def _load_state(
     return config, raw, ""
 
 
+# [L2] The Parsed topdown.toml Of The [workspace] Root The Governing File Inherits ({} If None)
+def _inherited_raw(config_path: Path | None) -> dict[str, object]:
+    governing = config_path or find_config_path(Path.cwd())
+    if governing is None:
+        return {}
+    return workspace_raw_for(governing).raw or {}
+
+
 # [L2] Print Every Setting With Its Real Value And Source; Returns The Number Each One Got
 def _show_menu(
-    target: Path, config: TopdownConfig, raw: dict[str, object], console: Console
+    target: Path,
+    config: TopdownConfig,
+    raw: dict[str, object],
+    *,
+    inherited: dict[str, object],
+    console: Console,
 ) -> dict[int, Setting]:
     say = console.say
     say(f"Topdown settings ({target if target.is_file() else 'defaults: no topdown.toml yet'})")
@@ -124,7 +141,7 @@ def _show_menu(
             say(f"  -  {setting.key} = {shown}  [view only]")
             continue
         numbered[len(numbered) + 1] = setting
-        say(f"  {len(numbered)}. {_row(setting, config, raw)}")
+        say(f"  {len(numbered)}. {_row(setting, config, raw, inherited)}")
     say("  Advanced lists are view only; edit them in topdown.toml by hand:")
     say(f"    {', '.join(VIEW_ONLY_LISTS)} ({len(config.overrides)} path overrides set)")
     say("  Rule levels: r (see `topdown config show` for every level).")
@@ -132,11 +149,14 @@ def _show_menu(
 
 
 # [L3] One Menu Row: Key, Real Value, Source And What It Means
-def _row(setting: Setting, config: TopdownConfig, raw: dict[str, object]) -> str:
-    notes = [source_of(raw, setting)]
+def _row(
+    setting: Setting, config: TopdownConfig, raw: dict[str, object], inherited: dict[str, object]
+) -> str:
+    notes = [source_of(raw, setting, inherited)]
     count = override_count(raw, setting)
     if count:
-        notes.append(f"{count} path override{'s' if count > 1 else ''} change it for some paths")
+        noun, verb = ("override", "changes") if count == 1 else ("overrides", "change")
+        notes.append(f"{count} path {noun} {verb} it for some paths")
     shown = display_value(value_in(config, setting))
     return f"{setting.key} = {shown}  ({', '.join(notes)}): {setting.help}"
 
@@ -164,7 +184,7 @@ def _change_one(target: Path, choice: str, numbered: dict[int, Setting], console
     if console.ask("Write this change? [y/N] ").strip().lower() not in YES_WORDS:
         console.say(CANCELLED)
         return False
-    return _write_and_report(target, final, console)
+    return _write_and_report(target, raw, final, console)
 
 
 # [L3] The Setting A Number Names And The Value Typed For It, Or None After Saying Why Not
@@ -190,7 +210,11 @@ def _pick_rule(console: Console) -> Choice | None:
 
 
 # [L3] Write Through The Guarded Writer, Then Say Whether The Hooks Already Use The Change
-def _write_and_report(target: Path, final: str, console: Console) -> bool:
+def _write_and_report(target: Path, planned_from: str, final: str, console: Console) -> bool:
+    now, read_error = read_current(target)
+    if read_error is not None or now != planned_from:
+        console.say(CHANGED_NOTE.format(target=target))
+        return False
     problem = write_config(target, final)
     if problem is not None:
         console.say(problem)
