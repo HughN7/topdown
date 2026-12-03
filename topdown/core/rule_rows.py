@@ -42,7 +42,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/fn-lines",
         "block",
         "checked",
-        "Body code lines over function_lines (tests: test_function_lines); split by domain name only.",
+        "Body lines over function_lines (tests: test_function_lines); split by domain name only.",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
