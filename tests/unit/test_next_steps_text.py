@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.unit._oracle import run_cli
 from tests.unit._phrases import BANNED_TRUST_PHRASES
-from topdown.shell.init_cmd import TRUST_UNCHANGED_MESSAGE
+from topdown.shell.init_finish import TRUST_UNCHANGED_MESSAGE
 from topdown.shell.init_scan import RepoScan
 from topdown.shell.init_toml import build_next_steps
 from topdown.shell.stop_report import PENDING_HEADER

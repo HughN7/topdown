@@ -17,7 +17,8 @@ from tests.unit._gitrepo import GitRepoCase
 from tests.unit._oracle import run_cli
 from topdown.core.config import load_config_from_toml
 from topdown.shell import cli
-from topdown.shell.init_cmd import SETUP_CANCELLED, TRUST_KEPT_MESSAGE, TRUST_UNCHANGED_MESSAGE
+from topdown.shell.init_cmd import SETUP_CANCELLED
+from topdown.shell.init_finish import TRUST_KEPT_MESSAGE, TRUST_UNCHANGED_MESSAGE
 from topdown.shell.trust import TRUST_DIR, TRUST_NAME, root_trust, write_trust
 
 NESTED_TERNARY = "def f(a):\n    return (1 if a else 2) if a else 3\n"

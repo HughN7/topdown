@@ -10,10 +10,8 @@ from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
 from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
-from topdown.shell.check_options import CheckOptions
-from topdown.shell.check_run import run_check
-from topdown.shell.git import git_root_of
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
+from topdown.shell.init_finish import finish_init
 from topdown.shell.init_propose import (
     propose_settings,
     summary_block,
@@ -38,33 +36,20 @@ from topdown.shell.init_toml import (
     format_init_text,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
-from topdown.shell.onboard_report import emit_onboard
+from topdown.shell.onboard_menu import offer_menu_after_init
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import (
     SetupOptions,
     execute_setup,
-    offer_settings_menu,
     resolve_home_dir,
 )
 from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
-from topdown.shell.trust import write_trust
-from topdown.shell.trust_ref import trust_point_known
 
 SETUP_CANCELLED = "Setup cancelled; no further changes made."
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
-CI_BASELINE_NAME = ".topdown-baseline.json"
-CI_RATCHET_COMMAND = f"CI: topdown check --baseline {CI_BASELINE_NAME} ."
-CI_RATCHET_NOTE = (
-    "Violations an agent commits become legacy for the hook; the CI ratchet is what catches them."
-)
-TRUST_UNCHANGED_MESSAGE = (
-    "Trust point unchanged (topdown.toml was kept); "
-    "a human runs `topdown trust` to approve the current state."
-)
 UNREADABLE_STATUS = "exists but cannot be read (left untouched; see below)"
-TRUST_KEPT_MESSAGE = "Topdown trust point kept; a human runs `topdown trust` to approve new code."
 
 
 @dataclass(frozen=True)
@@ -128,8 +113,9 @@ def run_init(options: InitOptions) -> int:
     if options.interactive or (is_interactive_tty() and not options.as_json):
         code, toml_written, finished = run_init_interactive_mode(plan)
         code = _finish_init(code, options, root_dir, toml_written)
-        if finished and code == 0 and not (options.dry_run or options.as_json):
-            offer_settings_menu(root_dir)  # after the trust point: the offer writes no approval
+        offer_menu_after_init(
+            root_dir, finished=finished, code=code, skip=options.dry_run or options.as_json
+        )
         return code
     toml_path = root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
@@ -142,48 +128,17 @@ def run_init(options: InitOptions) -> int:
     return _finish_init(0, options, root_dir, toml_status in WRITTEN_STATUSES)
 
 
-# [L1] Trust Point And Ratchet Baseline After A Successful Init (Skipped On Failure And --dry-run)
+# [L1] Hand The Run's Options To The Post-Write Finish Step
 def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
-    if code == 0 and not options.dry_run:
-        _record_trust_point(root_dir, toml_written, options.force)
-    if code == 0:  # Why: after the trust point, so the approval line says what the hooks will see
-        emit_onboard(root_dir, as_json=options.as_json)
-    if code != 0 or options.dry_run or not options.baseline:
-        return code
-    return write_ci_baseline(root_dir)
-
-
-# [L2] Record The Trust Point Only On A First Setup (Or --force) That Wrote topdown.toml
-def _record_trust_point(root_dir: Path, toml_written: bool, force: bool) -> None:
-    if not toml_written:
-        print(TRUST_UNCHANGED_MESSAGE, file=sys.stderr)
-        return
-    git_top = git_root_of(root_dir)
-    if not force and git_top is not None and trust_point_known(git_top):
-        print(TRUST_KEPT_MESSAGE, file=sys.stderr)
-        return
-    record, reason = write_trust(root_dir)
-    if record is None:
-        print(f"Topdown trust point not recorded: {reason}.", file=sys.stderr)
-        return
-    if reason is not None:
-        print(f"Topdown trust point recorded; backup ref not written: {reason}.", file=sys.stderr)
-    print(
-        "Topdown trust point recorded (.topdown/trust.toml); commit it with topdown.toml.",
-        file=sys.stderr,
+    return finish_init(
+        code,
+        root_dir,
+        toml_written,
+        dry_run=options.dry_run,
+        force=options.force,
+        as_json=options.as_json,
+        baseline=options.baseline,
     )
-
-
-# [L2] Write The CI Ratchet Baseline Through The Check Pipeline, Then Print How CI Uses It
-def write_ci_baseline(root_dir: Path) -> int:
-    code = run_check(
-        CheckOptions(paths=(str(root_dir),), write_baseline=root_dir / CI_BASELINE_NAME)
-    )
-    if code != 0:
-        return code
-    print(CI_RATCHET_COMMAND, file=sys.stderr)
-    print(CI_RATCHET_NOTE, file=sys.stderr)
-    return 0
 
 
 # [L1] Non-Interactive Apply: topdown.toml, Optional Agents Block, Optional Harness Setup

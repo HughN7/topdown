@@ -7,7 +7,6 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from topdown.shell.config_editor import run_editor
 from topdown.shell.harness_configs import (
     SUPPORTED_AGENTS,
     HarnessTargets,
@@ -18,7 +17,6 @@ from topdown.shell.harness_configs import (
     sync_text_file,
     validate_json_targets,
 )
-from topdown.shell.hook import is_lock_enabled
 from topdown.shell.init_propose import setup_summary_lines
 from topdown.shell.init_toml import (
     apply_loop_names_file,
@@ -29,8 +27,9 @@ from topdown.shell.init_toml import (
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
 )
+from topdown.shell.onboard_menu import offer_settings_menu
 from topdown.shell.onboard_report import emit_onboard
-from topdown.shell.prompts import ask_confirm, is_interactive_tty
+from topdown.shell.prompts import is_interactive_tty
 from topdown.shell.setup_config import apply_config_edits, config_edits_error
 from topdown.shell.setup_prompts import prompt_interactive_setup, prompt_interactive_uninstall
 from topdown.shell.setup_support import (
@@ -49,7 +48,6 @@ from topdown.shell.setup_support import (
 from topdown.shell.tier_tag_notice import tier_tag_default_notice
 
 UNINSTALL_CLI_NOTE = "To remove the CLI itself, run: uv tool uninstall topdown-arch"
-SETTINGS_OFFER = "Change any other setting now?"
 __all__ = ["SetupOptions", "execute_setup", "resolve_home_dir", "run_setup", "run_uninstall"]
 
 
@@ -92,16 +90,6 @@ def run_resolved_options(options: SetupOptions) -> int:
     if onboarding:
         offer_settings_menu(resolved.target_dir)
     return 0
-
-
-# [L2] After Interactive Onboarding Only: One Default-No Question, Then The Settings Menu On Yes
-def offer_settings_menu(repo_root: Path) -> None:
-    if is_lock_enabled() or not is_interactive_tty():
-        return
-    if not ask_confirm(SETTINGS_OFFER, default=False):
-        return
-    toml_path = repo_root / "topdown.toml"
-    run_editor(toml_path if toml_path.is_file() else None)
 
 
 # [L2] One Line Naming The Keys Interactive Answers Changed In topdown.toml, Else No Line

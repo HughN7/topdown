@@ -17,6 +17,7 @@ from topdown.shell.setup_cmd import SetupOptions, run_resolved_options, run_setu
 
 QUESTION = "Change any other setting now?"
 SETUP = "topdown.shell.setup_cmd"
+ONBOARD = "topdown.shell.onboard_menu"
 STARTER = b"[thresholds]\nmax_complexity = 15\n"
 
 
@@ -49,11 +50,12 @@ class OnboardOfferTests(unittest.TestCase):
         asked = SetupOptions(target_dir=self.root, home_dir=self.home)
         with (
             mock.patch(f"{SETUP}.is_interactive_tty", return_value=True),
+            mock.patch(f"{ONBOARD}.is_interactive_tty", return_value=True),
             mock.patch(
                 "topdown.shell.setup_cmd.prompt_interactive_setup", return_value=self.chosen
             ),
-            mock.patch(f"{SETUP}.ask_confirm", return_value=answer) as ask,
-            mock.patch(f"{SETUP}.run_editor", return_value=0) as editor,
+            mock.patch(f"{ONBOARD}.ask_confirm", return_value=answer) as ask,
+            mock.patch(f"{ONBOARD}.run_editor", return_value=0) as editor,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             code = run_setup(replace_flags(asked, flags))
@@ -83,11 +85,12 @@ class OnboardOfferTests(unittest.TestCase):
         asked = SetupOptions(target_dir=self.root, home_dir=self.home)
         with (
             mock.patch(f"{SETUP}.is_interactive_tty", return_value=True),
+            mock.patch(f"{ONBOARD}.is_interactive_tty", return_value=True),
             mock.patch(
                 "topdown.shell.setup_cmd.prompt_interactive_setup", return_value=self.chosen
             ),
-            mock.patch(f"{SETUP}.ask_confirm", return_value=True),
-            mock.patch(f"{SETUP}.run_editor", return_value=130),
+            mock.patch(f"{ONBOARD}.ask_confirm", return_value=True),
+            mock.patch(f"{ONBOARD}.run_editor", return_value=130),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(run_setup(asked), 0)
@@ -103,8 +106,9 @@ class OnboardOfferTests(unittest.TestCase):
         asked = SetupOptions(target_dir=self.root, home_dir=self.home, scope="local")
         with (
             mock.patch(f"{SETUP}.is_interactive_tty", return_value=False),
-            mock.patch(f"{SETUP}.ask_confirm", return_value=True) as ask,
-            mock.patch(f"{SETUP}.run_editor", return_value=0) as editor,
+            mock.patch(f"{ONBOARD}.is_interactive_tty", return_value=False),
+            mock.patch(f"{ONBOARD}.ask_confirm", return_value=True) as ask,
+            mock.patch(f"{ONBOARD}.run_editor", return_value=0) as editor,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             run_setup(asked)
@@ -115,7 +119,8 @@ class OnboardOfferTests(unittest.TestCase):
         asked = SetupOptions(target_dir=self.root, home_dir=self.home, agents=("generic",))
         with (
             mock.patch(f"{SETUP}.is_interactive_tty", return_value=True),
-            mock.patch(f"{SETUP}.ask_confirm", return_value=True) as ask,
+            mock.patch(f"{ONBOARD}.is_interactive_tty", return_value=True),
+            mock.patch(f"{ONBOARD}.ask_confirm", return_value=True) as ask,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             run_setup(asked)
@@ -130,8 +135,9 @@ class OnboardOfferTests(unittest.TestCase):
     def test_uninstall_never_asked(self) -> None:
         with (
             mock.patch(f"{SETUP}.is_interactive_tty", return_value=True),
+            mock.patch(f"{ONBOARD}.is_interactive_tty", return_value=True),
             mock.patch(f"{SETUP}.prompt_interactive_uninstall", return_value=None),
-            mock.patch(f"{SETUP}.ask_confirm", return_value=True) as ask,
+            mock.patch(f"{ONBOARD}.ask_confirm", return_value=True) as ask,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             run_uninstall(SetupOptions(target_dir=self.root, home_dir=self.home))
@@ -140,8 +146,9 @@ class OnboardOfferTests(unittest.TestCase):
     def test_cancelled_walkthrough_is_not_offered(self) -> None:
         with (
             mock.patch(f"{SETUP}.is_interactive_tty", return_value=True),
+            mock.patch(f"{ONBOARD}.is_interactive_tty", return_value=True),
             mock.patch(f"{SETUP}.prompt_interactive_setup", return_value=None),
-            mock.patch(f"{SETUP}.ask_confirm", return_value=True) as ask,
+            mock.patch(f"{ONBOARD}.ask_confirm", return_value=True) as ask,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             code = run_resolved_options(SetupOptions(target_dir=self.root, home_dir=self.home))
@@ -168,7 +175,7 @@ class OnboardOfferInitTests(unittest.TestCase):
             mock.patch.object(init_cmd, "validate_init_options", return_value=None),
             mock.patch.object(init_cmd, "run_init_interactive_mode", return_value=outcome),
             mock.patch.object(init_cmd, "_finish_init", side_effect=lambda code, *_: code),
-            mock.patch.object(init_cmd, "offer_settings_menu") as offer,
+            mock.patch(f"{ONBOARD}.offer_settings_menu") as offer,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             code = run_init(options)
