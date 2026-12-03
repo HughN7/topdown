@@ -69,13 +69,12 @@ def payload_table(payload: dict[str, object], name: str) -> dict[str, object]:
 
 # [L2] The Flat Keys The File Spells: In Its Tables, At The Top Level (Legacy), Or As A Band
 def _spelled(raw: dict[str, object]) -> frozenset[str]:
-    names: set[str] = {key for key in raw if not isinstance(raw[key], dict | list)}
+    names: set[str] = {key for key in raw if not isinstance(raw[key], dict)}
     for table in FILE_TABLES:
         found = raw.get(table)
         names.update(found if isinstance(found, dict) else ())
     hook = raw.get("hook")
     names.update(f"hook.{key}" for key in (hook if isinstance(hook, dict) else ()))
-    names.update(key for key in ("exclude_dirs", "order", "overrides") if key in raw)
     thresholds = raw.get("thresholds")
     tables = [value for value in (thresholds or {}).values() if isinstance(value, dict)]
     if names & BAND_SOURCE_KEYS or tables:

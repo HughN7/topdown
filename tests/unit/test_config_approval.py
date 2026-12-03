@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from tests.unit._phrases import ESCAPE_PHRASES
@@ -27,6 +28,29 @@ from topdown.shell.trust import write_trust
 
 CONFIG = "[thresholds]\nrequire_tier_tags = true\n"
 EDITED = "[thresholds]\nrequire_tier_tags = false\n"
+
+
+class MissingGitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name).resolve() / "topdown.toml"
+        self.path.write_text(CONFIG, encoding="utf-8")
+
+    def line_with_git(self, found: str | None) -> str:
+        with mock.patch("topdown.shell.config_approval.shutil.which", return_value=found):
+            return approval_report(self.path)[1]
+
+    def test_missing_git_names_the_missing_tool_and_the_next_step(self) -> None:
+        line = self.line_with_git(None)
+        self.assertIn("git is not installed", line)
+        self.assertNotIn("not a git repository", line)
+        self.assertIn("install git", line)
+
+    def test_git_installed_but_no_repository_says_so(self) -> None:
+        line = self.line_with_git("/usr/bin/git")
+        self.assertIn("not a git repository", line)
+        self.assertNotIn("not installed", line)
 
 
 class ApprovalReplayTests(GitRepoCase):
@@ -70,7 +94,17 @@ class ApprovalReplayTests(GitRepoCase):
         self.commit_all("config")
         self.human_trust()
         self.assertEqual(self.state(), APPROVED)
-        self.assertIn("trust copy", self.line())
+        self.assertIn("the copy `topdown trust` recorded", self.line())
+        self.assertNotIn("trust copy", self.line())
+
+    def test_committed_with_no_remote_and_no_trust_is_not_approved(self) -> None:
+        self.write("topdown.toml", CONFIG)
+        self.commit_all("config")
+        self.assertNotEqual(self.state(), APPROVED)
+        line = self.line()
+        self.assertNotIn("approved", line)
+        self.assertIn("no human approval point is set", line)
+        self.assertIn("a human runs `topdown trust`", line)
 
     def test_uncommitted_edit_then_merged_into_base(self) -> None:
         self.seed_remote(with_config=True)

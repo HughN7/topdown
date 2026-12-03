@@ -22,7 +22,6 @@ CASE_LINE = "{key} lists {entry}, but the folder is spelled {actual} on disk; pa
 MORE_LINE = "{count} more unknown keys not shown."
 UNREADABLE_LINE = "topdown.toml cannot be used: {error}"
 TOO_BIG_LINE = "topdown.toml is over {limit} bytes; config checks were skipped."
-FOLDER_SETTINGS = ("boundaries.pure_dirs", "boundaries.shell_dirs", "boundaries.layers")
 
 
 # [L0] One Line Per Unknown Key In A Parsed topdown.toml, Every Table (Capped)
@@ -95,14 +94,12 @@ def _unknown_in(
     return found
 
 
-# [L0] (Setting, Entry) For Each Folder A Config Names: pure_dirs, shell_dirs, layers, exclude_dirs
+# [L0] (Setting, Entry) For Each Pure Or Shell Folder A Config Names (Generated Ones Not Checked)
 def folder_entries(config: TopdownConfig) -> tuple[tuple[str, str], ...]:
     boundaries = config.boundaries
     pairs = [
         *(("boundaries.pure_dirs", entry) for entry in boundaries.pure_dirs),
         *(("boundaries.shell_dirs", entry) for entry in boundaries.shell_dirs),
-        *(("boundaries.layers", entry) for entry in boundaries.layers),
-        *(("exclude_dirs", entry) for entry in config.exclude_dirs),
     ]
     return tuple(pair for pair in pairs if pair[1])
 

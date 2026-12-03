@@ -80,7 +80,9 @@ def run_resolved_options(options: SetupOptions) -> int:
         print(exec_err or "Setup failed.", file=sys.stderr)
         return 2
     print(setup_report(manifest, resolved))
-    print(*changed_config_lines(manifest, resolved), sep="\n", end="\n")
+    config_lines = changed_config_lines(manifest, resolved)
+    if config_lines:
+        print("\n".join(config_lines))
     if not resolved.uninstall:
         emit_onboard(resolved.target_dir, as_json=resolved.as_json)
     return 0
