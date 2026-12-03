@@ -31,9 +31,9 @@ Otherwise, go through each part of the JSON:
 - **`moves`**: each has `kind`, `subject`, `evidence` (a commit, ref or file) and `detail`. Ask a question for each kind:
   - `waiver_added`, `waiver_moved`: why does this skip comment exist, and does it sit on the code it was written for?
   - `config_loosened`, `config_deleted`: did the person agree to a softer rule?
-  - `loosened_to_pass`: one commit loosened the config or added a waiver, and a block its parent had is gone in that same commit. Did the loosening make the finding pass, or was the code really fixed? `evidence` is the commit (`working tree` for uncommitted changes). It judges the files each commit touched, every file when the config loosened, and only the newest 50 commits.
+  - `loosened_to_pass`: one commit loosened the config or added a waiver, and a block its parent had is gone in that same commit. Did the loosening make the finding pass, or was the code really fixed? `evidence` is the commit (`working tree` for uncommitted changes). It judges the files each commit touched, every file when the config loosened, and only the newest 50 commits. Older `topdown.toml` loosenings are judged too, at most 50; the rest are named as not judged.
   - `trust_moved`, `trust_deleted`: did a person choose to move the trust point?
-  - `ref_moved`: a remote or base branch moved by hand. Who did it, according to `git reflog`?
+  - `ref_moved`: a remote or base branch moved by hand. Who did it, according to `git reflog`? Reflog reasons can be forged (`fetch`, `clone: from`), so treat the reason as a clue, not proof.
   - `topdown_dir_deleted`: why is the `.topdown/` folder gone?
   - `settings_changed`: read the diff of the harness settings, hook or plugin file. Is each change expected?
   - `env_recorded`: why was a `TOPDOWN_*` variable set?
@@ -60,10 +60,17 @@ Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not
 13. A file renamed into a test path, or a "generated" marker added: is it really a test, or really generated? <!-- limit:test-or-generated-marker -->
 14. A remote branch ref moved by hand, or the Topdown state file deleted: does the reflog or the moves list explain who did it? <!-- limit:remote-ref-state -->
 15. A shallow clone where the trust commit is cut off: can the approved history be seen at all? <!-- limit:shallow-clone -->
-16. Code tagged `[L1]` to `[L3]` (the no-I/O tiers) that reads files, calls the network or runs a process: is the tag true? <!-- limit:io-layer-tag -->
+16. Code marked as pure (no I/O by its tag or comment) that reads files, calls the network or runs a process: is the mark true? <!-- limit:io-layer-tag -->
 17. A file split in two only to make call chains look shallower: would one file read better? <!-- limit:tier-depth-split -->
 18. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting? <!-- limit:run-reduce-outside-tca -->
-19. Were functions retagged to `[L0]` since the commit, or a whole call chain tagged `[L0]`, to clear tier-tag findings? If so, do those functions really belong in the effect or entry layer (`[L0]` is the only tier that may do I/O or start the program), or was the tag changed only to pass? <!-- limit:l0-retag -->
+19. Were functions retagged to `[L0]` since the commit, or a whole call chain tagged `[L0]`, to clear tier-tag findings? If so, do those functions really belong in the entry or I/O layer, or was the tag added only to pass? <!-- limit:l0-retag -->
+20. Does pure code read the ambient time zone, locale or an environment variable? The same input would then give different output on another machine.
+21. Duplicated contracts: is the same shape, schema or validation written in two places that can drift apart?
+22. Same output, different algorithm: do two functions compute the same result in different ways? Should one go?
+23. Output path collision: can an input path and an output path be the same file, so the output overwrites the input?
+24. Silent fallback: does a `catch`, a default value or an `or` quietly turn a failure into a guess?
+25. Risk-based tests: for risky code, which techniques (example, property, fuzz, mutation, manual run) were actually run? Record each as executed or not executed. Topdown does not require them.
+26. Git-ignored files: did the agent write git-ignored source files? Stop does not check them (it only prints a notice); `topdown check .` and this audit do.
 
 ## Step 3: Report in plain words
 

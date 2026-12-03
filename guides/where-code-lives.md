@@ -41,4 +41,4 @@ Plain-word evidence from public projects:
 
 ## Folder rules are opt-in
 
-Topdown does not yet check where code lives. The opt-in settings today are `pure_dirs` and `shell_dirs` in `topdown.toml`, which name the pure and I/O folders. A planned `layers` and `forbid` pair in `[boundaries]` would let a project declare which folders may import which. It is not shipped yet, and it will be off by default: a project turns it on by writing those settings itself.
+Topdown checks folder direction only when you ask, and never infers it. The opt-in settings are `pure_dirs` and `shell_dirs` (which folders are pure, and which do I/O), and `layers` and `[[boundaries.forbid]]` in `[boundaries]` (which folders may import which). With none set, those rules do nothing. Topdown does not check folder names or folder size.
