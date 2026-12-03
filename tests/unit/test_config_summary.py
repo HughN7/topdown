@@ -206,5 +206,14 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(any(word.startswith("pure_dirs=") for word in words), words)
 
 
+class ValueTextTests(unittest.TestCase):
+    def test_a_long_tuple_prints_a_count_not_truncated_json(self) -> None:
+        from topdown.core.config_summary import _value_text
+
+        dirs = tuple(f"package_{index}/core" for index in range(6))
+        self.assertEqual(_value_text("pure_dirs", dirs, ()), "[6 items]")
+        self.assertEqual(_value_text("pure_dirs", list(dirs), ()), "[6 items]")
+
+
 if __name__ == "__main__":
     unittest.main()

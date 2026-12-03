@@ -115,7 +115,7 @@ def _value_text(key: str, value: object, default: object) -> str:
         return "default" if value == default else "custom (see `topdown config show`)"
     if value is None:
         return "each language decides"
-    if isinstance(value, list) and value and len(json.dumps(value)) > MAX_VALUE_CHARS:
+    if isinstance(value, (list, tuple)) and value and len(json.dumps(value)) > MAX_VALUE_CHARS:
         return f"[{len(value)} items]"
     text = json.dumps(value, separators=(",", ":"))  # ASCII-escaped: control characters never leak
     return text if len(text) <= MAX_VALUE_CHARS else text[: MAX_VALUE_CHARS - 3] + "..."
