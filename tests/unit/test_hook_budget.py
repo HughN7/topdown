@@ -92,5 +92,14 @@ class HookBudgetTests(GitRepoCase):
         self.assertTrue(any(line.startswith("block ") for line in err.splitlines()), err)
 
 
+class CapLinesTests(unittest.TestCase):
+    def test_lines_past_the_cap_are_dropped_and_the_overflow_line_ends_the_list(self) -> None:
+        from topdown.shell.hook_report import cap_lines
+
+        lines = [f"line {index}" for index in range(20)]
+        self.assertEqual(cap_lines(lines, 15, "more"), [*lines[:15], "more"])
+        self.assertEqual(cap_lines(lines[:15], 15, "more"), lines[:15])
+
+
 if __name__ == "__main__":
     unittest.main()

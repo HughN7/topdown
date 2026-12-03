@@ -1268,5 +1268,26 @@ class TestManagedBlockOrder(unittest.TestCase):
                 self.assertIn("this project: callers-first", agents)
 
 
+class TestInitNoticesAndWrittenOrder(unittest.TestCase):
+    def test_no_boundary_folders_prints_the_boundaries_off_note(self) -> None:
+        from topdown.shell.init_propose import BOUNDARIES_OFF_NOTE, summary_block
+        from topdown.shell.init_toml import StarterSettings
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lines = summary_block(Path(tmp), "created", StarterSettings(), ())
+        self.assertIn(f"  {BOUNDARIES_OFF_NOTE}", lines)
+
+    def test_a_kept_config_reports_no_order_written(self) -> None:
+        from topdown.shell.init_scan import scan_repo_layout
+        from topdown.shell.init_toml import StarterSettings, build_init_manifest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scan = scan_repo_layout(Path(tmp))
+            kept = build_init_manifest(scan, "exists (kept)", StarterSettings())
+            created = build_init_manifest(scan, "created", StarterSettings())
+        self.assertIsNone(kept["order"]["written"])
+        self.assertEqual(created["order"]["written"], StarterSettings().order)
+
+
 if __name__ == "__main__":
     unittest.main()

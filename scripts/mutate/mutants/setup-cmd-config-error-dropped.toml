@@ -4,4 +4,4 @@ original = """    validation_err = validation_err or config_error(options, repo_
 """
 replacement = ""
 description = "Setup no longer checks the config edits before writing anything"
-tests = ["tests/test_setup_cmd.py", "tests/unit/test_setup_config_edits.py", "tests/unit/test_shell_cmds.py"]
+tests = ["tests/test_setup_cmd.py", "tests/unit/test_setup_config_edits.py", "tests/unit/test_shell_cmds.py", "tests/unit/test_setup_questions.py"]

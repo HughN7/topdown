@@ -215,5 +215,14 @@ class ValueTextTests(unittest.TestCase):
         self.assertEqual(_value_text("pure_dirs", list(dirs), ()), "[6 items]")
 
 
+class WrapWidthTests(unittest.TestCase):
+    def test_wrapped_text_never_exceeds_the_summary_width(self) -> None:
+        from topdown.core.config_summary import WRAP_WIDTH, _wrapped
+
+        lines = _wrapped("a_setting_name with_words " * 8 + "change:")
+        self.assertGreater(len(lines), 1, lines)
+        self.assertTrue(all(len(line) <= WRAP_WIDTH for line in lines), lines)
+
+
 if __name__ == "__main__":
     unittest.main()

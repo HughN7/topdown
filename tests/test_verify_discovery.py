@@ -145,5 +145,29 @@ class TestVerifyDiscovery(unittest.TestCase):
             self.assertEqual(discover_dead_code_commands(root), ("golangci-lint run",))
 
 
+class TestVerifyFileLimits(unittest.TestCase):
+    def test_a_package_json_over_one_megabyte_is_ignored(self) -> None:
+        from topdown.shell.verify_discovery import discover_verify_commands
+
+        head = '{"scripts":{"lint":"npx knip && oxlint ."}'
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "package.json").write_text(head + "}", encoding="utf-8")
+            self.assertEqual(discover_verify_commands(root), ("npm run lint",))
+            padding = "x" * (1024 * 1024)
+            (root / "package.json").write_text(head + ',"pad":"' + padding + '"}', encoding="utf-8")
+            self.assertEqual(discover_verify_commands(root), ())
+
+    def test_a_package_json_linked_from_outside_the_project_is_ignored(self) -> None:
+        from topdown.shell.verify_discovery import discover_verify_commands
+
+        with tempfile.TemporaryDirectory() as tmp_dir, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp_dir)
+            target = Path(outside) / "package.json"
+            target.write_text('{"scripts":{"lint":"npx knip && oxlint ."}}', encoding="utf-8")
+            (root / "package.json").symlink_to(target)
+            self.assertEqual(discover_verify_commands(root), ())
+
+
 if __name__ == "__main__":
     unittest.main()
