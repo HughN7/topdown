@@ -21,6 +21,7 @@ from topdown.shell import runner
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK
 from topdown.shell.event_log import LOG_DIR, read_events
 from topdown.shell.init_scan import block_code_lines
+from topdown.shell.log_root import log_root
 from topdown.shell.triage_cmd import TRIAGE_FILE
 
 CODE_LINES_PER_KLOC = 1000
@@ -51,7 +52,7 @@ def run_report(options: ReportOptions) -> int:
     sessions, scan_error = runner.scan_grouped([str(options.path)])
     if scan_error is not None:
         return _fail(scan_error)
-    report = _field_report(Path(config.root_posix), sessions, config.rules.overrides)
+    report = _field_report(log_root(config, start), sessions, config.rules.overrides)
     typer.echo(_render_json(report) if options.as_json else _render_text(report))
     return EXIT_OK
 

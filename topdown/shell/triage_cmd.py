@@ -24,6 +24,7 @@ from topdown.core.report.triage import (
 from topdown.shell import runner
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK
 from topdown.shell.event_log import LOG_DIR, append_log_lines, read_events
+from topdown.shell.log_root import log_root
 
 TRIAGE_FILE = "triage.jsonl"
 
@@ -47,7 +48,7 @@ def run_triage(options: TriageOptions) -> int:
     config, config_error = runner.load_effective_config(start, None)
     if config_error is not None:
         return _fail(config_error)
-    root = Path(config.root_posix)
+    root = log_root(config, start)
     snippets, scan_error = _candidate_snippets(root, options.path)
     if scan_error is not None:
         return _fail(scan_error)
