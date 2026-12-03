@@ -13,7 +13,7 @@ from pathlib import Path
 from topdown.core.models import Violation
 from topdown.core.report import baseline
 from topdown.shell.check_options import ACCEPT_NEW_NEEDS_WRITE
-from topdown.shell.init_cmd import CI_RATCHET_COMMAND, CI_RATCHET_NOTE
+from topdown.shell.init_finish import CI_RATCHET_COMMAND, CI_RATCHET_NOTE
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 ORDER_ONE = "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n"
