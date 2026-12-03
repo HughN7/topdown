@@ -17,7 +17,7 @@ FIELD_SEP = "\x1f"
 RECORD_SEP = "\x1e"
 HINT_SEP = " -> "
 PARTIAL_MARK = "\x1d+"
-SAME_FINDINGS = "same {count} findings as the last blocked Stop"
+SAME_FINDINGS = "same {count} {noun} as the last blocked Stop"
 
 
 # [L1] Hash Of The Findings' (path, rule key, symbol, line, level, message without its hint),
@@ -45,7 +45,8 @@ def same_findings_lines(findings: Sequence[Violation]) -> list[str]:
         f"{entry.path}:{entry.line} {format_rule_label(entry.rule, entry.category)}"
         for entry in findings
     ]
-    return [*lines, SAME_FINDINGS.format(count=len(findings))]
+    noun = "finding" if len(findings) == 1 else "findings"
+    return [*lines, SAME_FINDINGS.format(count=len(findings), noun=noun)]
 
 
 # [L1] True Only When This Session's Last Stop Event Blocked With The Same Findings Hash

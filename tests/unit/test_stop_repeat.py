@@ -268,4 +268,4 @@ class StopRepeatTests(GitRepoCase):
         self.write("b.py", body.replace("g: int, h: int", "g: int, h: int, i: int, j: int"))
         again = self.stop(session_id="s1")
         self.assertEqual(again.returncode, BLOCKED)
-        self.assertNotIn("same 1 findings", again.stderr)
+        self.assertNotIn("same 1 finding", again.stderr)

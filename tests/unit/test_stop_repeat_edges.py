@@ -42,6 +42,12 @@ class ListedBlocksTests(GitRepoCase):
         self.assertIn("same 100 findings", lines[-1])
         self.assertEqual(len(lines), MAX_SHORT_LINES + 1)
 
+    def test_one_repeated_finding_says_finding_not_findings(self) -> None:
+        verdict = HookVerdict(_findings(1), (), ())
+        lines = _listed_blocks(verdict, repeated=True, held_back=False)
+        self.assertIn("same 1 finding as the last blocked Stop", lines[-1])
+        self.assertNotIn("findings", lines[-1])
+
     def test_past_the_cap_the_full_capped_text_prints(self) -> None:
         verdict = HookVerdict(_findings(MAX_SHORT_LINES + 1), (), ())
         lines = _listed_blocks(verdict, repeated=True, held_back=False)
