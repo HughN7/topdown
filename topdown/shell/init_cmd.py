@@ -17,6 +17,7 @@ from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_propose import (
     propose_settings,
     summary_block,
+    summary_config,
 )
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
@@ -37,6 +38,7 @@ from topdown.shell.init_toml import (
     format_init_text,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
+from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
 from topdown.shell.setup_prompts import prompt_interactive_setup
@@ -55,6 +57,7 @@ TRUST_UNCHANGED_MESSAGE = (
     "Trust point unchanged (topdown.toml was kept); "
     "a human runs `topdown trust` to approve the current state."
 )
+UNREADABLE_STATUS = "exists but cannot be read (left untouched; see below)"
 TRUST_KEPT_MESSAGE = "Topdown trust point kept; a human runs `topdown trust` to approve new code."
 
 
@@ -132,10 +135,11 @@ def run_init(options: InitOptions) -> int:
 
 # [L1] Trust Point And Ratchet Baseline After A Successful Init (Skipped On Failure And --dry-run)
 def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
-    if code != 0 or options.dry_run:
-        return code
-    _record_trust_point(root_dir, toml_written, options.force)
-    if not options.baseline:
+    if code == 0 and not options.dry_run:
+        _record_trust_point(root_dir, toml_written, options.force)
+    if code == 0:  # Why: after the trust point, so the approval line says what the hooks will see
+        emit_onboard(root_dir, as_json=options.as_json)
+    if code != 0 or options.dry_run or not options.baseline:
         return code
     return write_ci_baseline(root_dir)
 
@@ -459,5 +463,8 @@ def init_summary_text(
     verify_notes: tuple[str, ...] = (),
 ) -> str:
     block = summary_block(root_dir, toml_status, settings, verify_notes, proposals=manifest)
-    lines = [format_init_text(manifest), *block]
+    shown = manifest
+    if toml_status.startswith("exists") and summary_config(root_dir, settings, toml_status)[1]:
+        shown = {**manifest, "topdown_toml_status": UNREADABLE_STATUS}
+    lines = [format_init_text(shown), *block]
     return "\n".join(lines)

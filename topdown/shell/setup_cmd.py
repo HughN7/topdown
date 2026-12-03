@@ -27,6 +27,7 @@ from topdown.shell.init_toml import (
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
 )
+from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import is_interactive_tty
 from topdown.shell.setup_prompts import prompt_interactive_setup, prompt_interactive_uninstall
 from topdown.shell.setup_support import (
@@ -78,6 +79,8 @@ def run_resolved_options(options: SetupOptions) -> int:
         print(exec_err or "Setup failed.", file=sys.stderr)
         return 2
     print(setup_report(manifest, resolved))
+    if not resolved.uninstall:
+        emit_onboard(resolved.target_dir, as_json=resolved.as_json)
     return 0
 
 

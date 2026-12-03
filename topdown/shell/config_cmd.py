@@ -16,6 +16,7 @@ from topdown.core.config import (
     mutate_rule_config,
 )
 from topdown.core.config_overrides import config_for_path, matching_overrides
+from topdown.shell.config_check import config_check_lines
 from topdown.shell.config_origin import origin_phrase, stricter_than_disk_notes
 from topdown.shell.git import blob_text, git_root_of, probe_dir_of
 from topdown.shell.hook import is_lock_enabled
@@ -91,6 +92,7 @@ def show_config(config_path: Path | None, *, as_json: bool, target: str | None =
     lines = [
         *notes,
         *_notice_lines(Path.cwd(), config_path),
+        *config_check_lines(source),
         format_config_text(payload),
         COVERAGE_HEADING,
         *(f"  {line}" for line in coverage),
