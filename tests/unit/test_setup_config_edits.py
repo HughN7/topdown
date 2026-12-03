@@ -13,7 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from topdown.shell.setup_config import apply_config_edits, config_edits_error
+from topdown.shell.setup_cmd import config_written
+from topdown.shell.setup_config import apply_config_edits, config_edits_error, edit_refusal
 
 try:
     import resource
@@ -77,6 +78,30 @@ AWKWARD_SHAPES = (
         "inline table",
         "boundaries = { shell_dirs = [] }\n",
         PURE_CORE,
+        REFUSED,
+    ),
+    (
+        "CRLF line endings",
+        "[thresholds]\r\nmax_complexity = 15\r\n",
+        PURE_CORE,
+        REFUSED,
+    ),
+    (
+        "inline table holding the edited key",
+        'boundaries = { pure_dirs = ["a"] }\n',
+        PURE_CORE,
+        REFUSED,
+    ),
+    (
+        "dotted key holding the edited key",
+        'boundaries.pure_dirs = ["a"]\n',
+        PURE_CORE,
+        REFUSED,
+    ),
+    (
+        "dotted thresholds key beside an order edit",
+        "thresholds.max_complexity = 15\n",
+        ORDER,
         REFUSED,
     ),
     (
@@ -226,6 +251,35 @@ class UnchangedStatusTests(_TempConfig):
         status = apply_config_edits(self.path, (), dry_run=False)
         self.assertEqual(status, "unchanged")
         self.assertEqual(os.stat(self.path).st_ino, before.st_ino)
+
+
+class RefusalReasonTests(unittest.TestCase):
+    def _reason(self, raw: bytes) -> str | None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "topdown.toml"
+            path.write_bytes(raw)
+            return edit_refusal(path)
+
+    def test_crlf_file_is_refused_with_the_crlf_reason(self) -> None:
+        self.assertEqual(
+            self._reason(b"[thresholds]\r\nmax_complexity = 15\r\n"),
+            "it uses Windows (CRLF) line endings",
+        )
+
+    def test_dotted_or_inline_table_is_refused_with_the_table_reason(self) -> None:
+        expected = "it writes boundaries or thresholds as an inline table or dotted keys"
+        self.assertEqual(self._reason(b'boundaries = { pure_dirs = ["a"] }\n'), expected)
+        self.assertEqual(self._reason(b"thresholds.max_complexity = 15\n"), expected)
+
+
+class ConfigWrittenTests(unittest.TestCase):
+    def test_only_created_or_updated_config_rows_count_as_written(self) -> None:
+        def manifest(status: str) -> dict[str, object]:
+            return {"actions": [{"kind": "config", "status": status}]}
+
+        self.assertTrue(config_written(manifest("created")))
+        self.assertTrue(config_written(manifest("updated")))
+        self.assertFalse(config_written(manifest("unchanged")))
 
 
 if __name__ == "__main__":

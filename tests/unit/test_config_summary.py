@@ -177,6 +177,34 @@ class CommandTests(unittest.TestCase):
         self.assertIn("topdown config set pure_dirs core,shell", text)
         self.assertNotIn("KEY VALUE", text)
 
+    def test_a_long_printed_command_is_never_wrapped(self) -> None:
+        dirs = [
+            "topdown/core",
+            "topdown/shell/very_long_name",
+            "tests/unit/things",
+            "docs/superpowers/specs",
+            "examples/fixtures",
+        ]
+        toml = "[boundaries]\npure_dirs = [" + ", ".join(f'"{item}"' for item in dirs) + "]\n"
+        lines = _summary(toml)
+        command = "topdown config set pure_dirs " + ",".join(dirs)
+        command_lines = [line for line in lines if "topdown config set" in line]
+        self.assertEqual(len(command_lines), 1, lines)
+        self.assertTrue(command_lines[0].strip().endswith(command), command_lines[0])
+
+    def test_other_text_never_breaks_inside_a_word(self) -> None:
+        dirs = [
+            "topdown/core",
+            "topdown/shell/very_long_name",
+            "tests/unit/things",
+            "docs/superpowers/specs",
+            "examples/fixtures",
+        ]
+        toml = "[boundaries]\npure_dirs = [" + ", ".join(f'"{item}"' for item in dirs) + "]\n"
+        words = " ".join(_summary(toml)).split()
+        self.assertIn("change:", words)
+        self.assertTrue(any(word.startswith("pure_dirs=") for word in words), words)
+
 
 if __name__ == "__main__":
     unittest.main()

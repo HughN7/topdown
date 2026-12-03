@@ -22,6 +22,7 @@ SHOWN_HEADING = "  set in topdown.toml (* = an override also sets it for some pa
 DEFAULTS_LINE = "  {count} settings are at their defaults; `topdown config show` lists them."
 OVERRIDE_MARK = "*"
 BANDS_KEY = "size_bands"
+CONTINUATION_INDENT = "      "
 
 
 class SettingRow(NamedTuple):
@@ -59,20 +60,29 @@ def summary_lines(rows: tuple[SettingRow, ...], notes: tuple[str, ...]) -> list[
         lines.append(SHOWN_HEADING)
         for row in shown:
             mark = OVERRIDE_MARK if row.overridden else ""
-            lines.extend(_wrapped(f"{row.key}={row.value}{mark}  change: {row.how}"))
+            lines.extend(_row_lines(f"{row.key}={row.value}{mark}", row.how))
     lines.append(DEFAULTS_LINE.format(count=len(rows) - len(shown)))
     lines.extend(f"  {note}" for note in notes)
     return lines
 
 
-# [L3] A Row Wrapped To The Summary Width, Continuation Lines Indented Under The Row
+# [L2] One Setting As Lines: The Command Stays Whole On One Line, Even When The Row Is Too Wide
+def _row_lines(head: str, how: str) -> list[str]:
+    one_line = f"    {head}  change: {how}"
+    if len(one_line) <= WRAP_WIDTH:
+        return [one_line]
+    return [*_wrapped(f"{head}  change:"), f"{CONTINUATION_INDENT}{how}"]
+
+
+# [L3] A Row Wrapped To The Summary Width, Continuation Lines Indented, Never Split Inside A Word
 def _wrapped(text: str) -> list[str]:
     return textwrap.wrap(
         text,
         WRAP_WIDTH,
         initial_indent="    ",
-        subsequent_indent="      ",
+        subsequent_indent=CONTINUATION_INDENT,
         break_on_hyphens=False,
+        break_long_words=False,
     )
 
 
