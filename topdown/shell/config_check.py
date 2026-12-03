@@ -67,23 +67,30 @@ def _lookup(root: Path, entry: str) -> str | None:
         if segment in ("", "."):
             continue
         names = _names(current)
+        if names is None:
+            return None  # cannot be listed: not judged, so no warning
         if segment in names:
             current, walked = current / segment, [*walked, segment]
             continue
-        if segment == "..":
-            return None  # leaves the folder: not judged
-        if is_glob(segment):
-            matched = segment == "**" or any(fnmatch.fnmatchcase(name, segment) for name in names)
-            return None if matched else ""
-        exact = next((name for name in names if name.lower() == segment.lower()), None)
-        return "" if exact is None else "/".join([*walked, exact])
+        return _absent(segment, names, walked)
     return None
 
 
-# [L3] Names Directly Inside A Folder (Empty When It Cannot Be Listed: Loops, Permissions)
-def _names(folder: Path) -> frozenset[str]:
+# [L3] A Segment Missing From A Listed Folder: Absent (""), Spelled Differently, Or Not Judged
+def _absent(segment: str, names: frozenset[str], walked: list[str]) -> str | None:
+    if segment == "..":
+        return None  # leaves the folder: not judged
+    if is_glob(segment):
+        matched = segment == "**" or any(fnmatch.fnmatchcase(name, segment) for name in names)
+        return None if matched else ""
+    exact = next((name for name in names if name.lower() == segment.lower()), None)
+    return "" if exact is None else "/".join([*walked, exact])
+
+
+# [L3] Names Directly Inside A Folder, Or None When It Cannot Be Listed (Loops, Permissions)
+def _names(folder: Path) -> frozenset[str] | None:
     try:
         with os.scandir(folder) as listing:
             return frozenset(entry.name for entry in listing)
     except (OSError, ValueError):
-        return frozenset()
+        return None

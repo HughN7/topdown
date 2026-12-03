@@ -10,19 +10,36 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 APPROVED = "approved"
+HEAD_ONLY = "head_only"
 NO_GIT = "no_git"
+NO_GIT_TOOL = "no_git_tool"
 NO_BASE = "no_base"
 IGNORED = "ignored"
 UNTRACKED = "untracked"
 UNCOMMITTED = "uncommitted_edit"
 NOT_ON_BASE = "not_on_base"
 TRUST_STALE = "trust_stale"
-STATES = (APPROVED, NO_GIT, NO_BASE, IGNORED, UNTRACKED, UNCOMMITTED, NOT_ON_BASE, TRUST_STALE)
+STATES = (
+    APPROVED,
+    HEAD_ONLY,
+    NO_GIT,
+    NO_GIT_TOOL,
+    NO_BASE,
+    IGNORED,
+    UNTRACKED,
+    UNCOMMITTED,
+    NOT_ON_BASE,
+    TRUST_STALE,
+)
 HUMAN_TRUST = "a human runs `topdown trust`"
 LINES: dict[str, str] = {
     APPROVED: "Approval: topdown.toml is approved ({source}); the hooks judge by it.",
+    HEAD_ONLY: "Approval: no human approval point is set; the hooks use the last commit (HEAD) of "
+    "topdown.toml. Next: {trust}.",
     NO_GIT: "Approval: not a git repository, so the hooks judge the topdown.toml on disk. "
     "To lock it in, put the project under git, then {trust}.",
+    NO_GIT_TOOL: "Approval: git is not installed, so the hooks judge the topdown.toml on disk. "
+    "To lock it in, install git, make the project a git repository, then {trust}.",
     NO_BASE: "Approval: no base branch or trust point yet, so the hooks judge the topdown.toml on "
     "disk. Next: a human commits it, then runs `topdown trust`.",
     IGNORED: "Approval: topdown.toml is git-ignored, so the hooks use {source}. Next: {fix}",
@@ -31,8 +48,8 @@ LINES: dict[str, str] = {
     "Next: {fix}",
     NOT_ON_BASE: "Approval: this topdown.toml is committed but not approved; the hooks use "
     "{source}. Next: {fix}",
-    TRUST_STALE: "Approval: the trust copy differs from the topdown.toml on disk; the hooks judge "
-    "by {source}. Next: {fix}",
+    TRUST_STALE: "Approval: the copy `topdown trust` recorded differs from the topdown.toml on "
+    "disk; the hooks judge by {source}. Next: {fix}",
 }
 
 
@@ -56,7 +73,7 @@ def approval_state(facts: ApprovalFacts) -> str:
     if facts.origin == "same":
         return NO_BASE
     if facts.origin in ("base", "trust") and facts.same_as_approved:
-        return APPROVED
+        return HEAD_ONLY if facts.base_source == "head" else APPROVED
     if facts.ignored:
         return IGNORED
     if not facts.in_head:

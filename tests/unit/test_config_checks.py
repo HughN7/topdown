@@ -7,6 +7,7 @@ import tomllib
 import unittest
 from dataclasses import fields
 from pathlib import Path
+from unittest import mock
 
 from topdown.core.bands import BAND_NAMES
 from topdown.core.config import (
@@ -115,34 +116,30 @@ class FileCheckTests(unittest.TestCase):
         self.assertIn("boundaries.pure_dirs lists nope", lines[0])
         self.assertIn("boundaries.shell_dirs lists nope2", lines[1])
 
-    def test_layers_exclude_exact_file_and_globs(self) -> None:
-        (self.root / "src").mkdir()
-        (self.root / "src" / "one.py").write_text("x = 1\n")
-        (self.root / "a b").mkdir()
-        text = (
-            'exclude_dirs = ["gone", "src/one.py", "a b", "src/*.py", "zz*", "**"]\n'
-            '[boundaries]\nlayers = ["src", "lost"]\n'
+    def test_exclude_dirs_and_layers_are_not_folder_checked(self) -> None:
+        self.assertEqual(
+            self.check('exclude_dirs = ["gone", "zz*"]\n[boundaries]\nlayers = ["lost"]\n'), ()
         )
-        lines = self.check(text)
-        joined = "\n".join(lines)
-        self.assertIn("exclude_dirs lists gone", joined)
-        self.assertIn("exclude_dirs lists zz*", joined)
-        self.assertIn("boundaries.layers lists lost", joined)
-        self.assertEqual(len(lines), 3)
 
     def test_case_mismatch_is_named(self) -> None:
         (self.root / "Src").mkdir()
-        lines = self.check('exclude_dirs = ["src"]\n')
+        lines = self.check('[boundaries]\npure_dirs = ["src"]\n')
         self.assertEqual(len(lines), 1)
         self.assertIn("spelled Src", lines[0])
 
     def test_windows_separators_resolve_like_posix(self) -> None:
         (self.root / "a" / "b").mkdir(parents=True)
-        self.assertEqual(self.check('exclude_dirs = ["a\\\\b"]\n'), ())
+        self.assertEqual(self.check('[boundaries]\npure_dirs = ["a\\\\b"]\n'), ())
 
     def test_glob_character_folder_names(self) -> None:
         (self.root / "we[ir]d").mkdir()
-        self.assertEqual(self.check('exclude_dirs = ["we[ir]d"]\n'), ())
+        self.assertEqual(self.check('[boundaries]\npure_dirs = ["we[ir]d"]\n'), ())
+
+    def test_unlistable_folder_is_not_reported_missing(self) -> None:
+        (self.root / "core").mkdir()
+        denied = mock.patch("topdown.shell.config_check.os.scandir", side_effect=PermissionError)
+        with denied:
+            self.assertEqual(self.check('[boundaries]\npure_dirs = ["core"]\n'), ())
 
     def test_invalid_and_unreadable_files(self) -> None:
         self.assertIn("cannot be used", self.check("this is = = not toml")[0])
@@ -159,9 +156,9 @@ class FileCheckTests(unittest.TestCase):
         (self.root / "pkg" / "topdown.toml").write_text("bogus = 1\n")
         self.assertEqual(self.check("exclude_dirs = []\n"), ())
 
-    def test_symlink_loop_does_not_hang(self) -> None:
+    def test_symlink_loop_does_not_hang_and_is_not_judged(self) -> None:
         (self.root / "loop").symlink_to(self.root / "loop")
-        self.assertEqual(len(self.check('exclude_dirs = ["loop/x"]\n')), 1)
+        self.assertEqual(self.check('[boundaries]\npure_dirs = ["loop/x"]\n'), ())
 
     def test_parse_stays_valid_for_clean_config(self) -> None:
         _config, error = load_config_from_toml('exclude_dirs = ["a"]\n', self.root.as_posix())

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import tempfile
 import unittest
 from dataclasses import fields
@@ -13,9 +14,10 @@ from topdown.core.config import (
     PathsConfig,
     ThresholdConfig,
     TopdownConfig,
+    load_config_from_toml,
     mutate_rule_config,
 )
-from topdown.core.config_summary import BANDS_KEY, SET_HOW, SettingRow, build_rows
+from topdown.core.config_summary import BANDS_KEY, SettingRow, build_rows
 from topdown.core.hook_config import HookConfig
 from topdown.core.rule_table import ROWS_BY_KEY
 from topdown.shell.config_summary import flat_settings, settings_summary
@@ -63,16 +65,27 @@ class CompletenessTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
-    def test_spelled_keys_are_file_and_rest_default(self) -> None:
-        lines = "\n".join(_summary("[thresholds]\nmax_complexity = 20\n"))
-        file_part, _, default_part = lines.partition("defaults (change: `topdown config set")
-        self.assertIn("max_complexity=20", file_part)
-        self.assertNotIn("max_complexity", default_part)
-        self.assertIn("require_tier_tags=false", default_part)
+    def test_spelled_keys_are_listed_and_the_rest_are_counted(self) -> None:
+        text = "\n".join(_summary("[thresholds]\nmax_complexity = 20\n"))
+        self.assertIn("max_complexity=20  change: topdown config set max_complexity 20", text)
+        self.assertNotIn("require_tier_tags", text)
+        total = len(flat_settings(TopdownConfig()))
+        self.assertIn(f"{total - 1} settings are at their defaults", text)
+        self.assertIn("`topdown config show` lists them", text)
+
+    def test_a_spelled_value_equal_to_its_default_is_counted_not_listed(self) -> None:
+        text = "\n".join(_summary("[thresholds]\nmax_complexity = 15\n"))
+        self.assertNotIn("max_complexity=", text)
+        total = len(flat_settings(TopdownConfig()))
+        self.assertIn(f"{total} settings are at their defaults", text)
 
     def test_legacy_top_level_key_counts_as_file(self) -> None:
-        lines = "\n".join(_summary("max_complexity = 21\n"))
-        self.assertLess(lines.index("max_complexity=21"), lines.index("defaults ("))
+        text = "\n".join(_summary("max_complexity = 21\n"))
+        self.assertIn("max_complexity=21  change: topdown config set max_complexity 21", text)
+
+    def test_legacy_top_level_list_counts_as_file(self) -> None:
+        text = "\n".join(_summary('pure_dirs = ["core"]\n'))
+        self.assertIn('pure_dirs=["core"]  change: topdown config set pure_dirs core', text)
 
     def test_override_marks_the_key_and_notes_entries(self) -> None:
         text = '[[overrides]]\npaths = ["gen/**"]\n[overrides.thresholds]\nmax_complexity = 40\n'
@@ -101,11 +114,68 @@ class SourceTests(unittest.TestCase):
 class RowTests(unittest.TestCase):
     def test_settable_row_and_unset_value(self) -> None:
         values = {"a": 1, "b": None}
+        defaults = {"a": 0, "b": None}
         rows = build_rows(
-            values, values, frozenset({"a"}), overridden=frozenset(), settable=frozenset({"a"})
+            values,
+            defaults,
+            frozenset({"a", "b"}),
+            overridden=frozenset(),
+            settable=frozenset({"a"}),
         )
-        self.assertEqual(rows[0], SettingRow("a", "1", "file", SET_HOW, False))
-        self.assertEqual(rows[1].value, "adapter default")
+        self.assertEqual(rows[0], SettingRow("a", "1", "file", "topdown config set a 1", False))
+        self.assertEqual(rows[1].value, "each language decides")
+        self.assertEqual(rows[1].how, "edit topdown.toml")
+
+    def test_size_bands_says_default_only_when_it_equals_the_default(self) -> None:
+        same = build_rows(
+            {BANDS_KEY: {"x": 1}},
+            {BANDS_KEY: {"x": 1}},
+            frozenset(),
+            overridden=frozenset(),
+            settable=frozenset(),
+        )
+        custom = build_rows(
+            {BANDS_KEY: {"x": 2}},
+            {BANDS_KEY: {"x": 1}},
+            frozenset(),
+            overridden=frozenset(),
+            settable=frozenset(),
+        )
+        self.assertEqual(same[0].value, "default")
+        self.assertTrue(custom[0].value.startswith("custom"), custom[0].value)
+
+
+class CommandTests(unittest.TestCase):
+    def test_every_settable_key_prints_a_command_that_sets_its_value(self) -> None:
+        flat = flat_settings(TopdownConfig())
+        rows = build_rows(
+            flat,
+            flat,
+            frozenset(flat),
+            overridden=frozenset(),
+            settable=frozenset(SETTING_SECTIONS),
+        )
+        checked = [row for row in rows if row.key in SETTING_SECTIONS]
+        self.assertEqual(len(checked), len(SETTING_SECTIONS))
+        for row in checked:
+            with self.subTest(key=row.key):
+                words = shlex.split(row.how)
+                self.assertEqual(words[:3], ["topdown", "config", "set"])
+                updated, error = mutate_rule_config("", action="set", key=words[3], value=words[4])
+                self.assertIsNone(error)
+                config, read_error = load_config_from_toml(updated or "", "/")
+                self.assertIsNone(read_error)
+                self.assertEqual(flat_settings(config)[row.key], flat[row.key])
+
+    def test_summary_prints_the_real_command_for_each_key_shown(self) -> None:
+        text = "\n".join(
+            _summary(
+                '[thresholds]\nmax_complexity = 20\n[boundaries]\npure_dirs = ["core", "shell"]\n'
+            )
+        )
+        self.assertIn("topdown config set max_complexity 20", text)
+        self.assertIn("topdown config set pure_dirs core,shell", text)
+        self.assertNotIn("KEY VALUE", text)
 
 
 if __name__ == "__main__":
