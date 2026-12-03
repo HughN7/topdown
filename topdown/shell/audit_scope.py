@@ -276,17 +276,13 @@ def _listed_at_since(root: Path, since: str) -> list[str]:
     return list(_outside_skip_dirs(_z_entries(out)))
 
 
-# [L3] Every topdown.toml path on disk, skipping skip dirs and nested repositories with their own
-# Why: a nested repository (or linked worktree) holding its own topdown.toml is not judged by the
-# audit (`_own_config_above`), so neither it nor anything below it is a move of this repository.
+# [L3] Every topdown.toml path on disk, skipping only the skip dirs (a `.git` entry never skips)
+# Why: a `.git` file or folder is no proof of a nested repository. An agent could hide a loosened
+# topdown.toml behind an empty `.git`, a fake gitdir or a real `git init`, so every one is walked.
 def _disk_config_paths(root: Path) -> list[str]:
     found: list[str] = []
     for current, names, files in os.walk(root):
-        has_git = ".git" in names or ".git" in files
         names[:] = [name for name in names if not is_skipped_dir_name(name)]
-        if has_git and Path(current) != root and CONFIG_FILENAME in files:
-            names[:] = []
-            continue
         if CONFIG_FILENAME in files:
             found.append((Path(current).relative_to(root) / CONFIG_FILENAME).as_posix())
     return found
