@@ -15,9 +15,11 @@ from topdown.core.config import (
     load_config_from_toml,
     mutate_rule_config,
 )
+from topdown.core.config_guard import refusal_line, restore_line_endings, split_line_endings
 from topdown.core.config_overrides import config_for_path, matching_overrides
 from topdown.shell.config_check import config_check_lines
 from topdown.shell.config_origin import origin_phrase, stricter_than_disk_notes
+from topdown.shell.config_write import unwritable_reason, write_atomically
 from topdown.shell.git import blob_text, git_root_of, probe_dir_of
 from topdown.shell.hook import is_lock_enabled
 from topdown.shell.hook_basis import HookBasis, basis_for
@@ -208,23 +210,43 @@ def format_path_header(payload: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-# [L1] Apply One Mutation To topdown.toml (Unknown Rule/Key Exits 2 Without Writing)
+# [L1] Apply One Mutation To topdown.toml (Unknown Rule/Key Or An Unsafe Edit Exits 2 Without
+# Writing; Line Endings And A Missing Final Newline Are Kept)
 def edit_config(action: str, key: str, value: str | None, *, config_path: Path | None) -> int:
     target = config_path or find_config_path(Path.cwd()) or Path.cwd() / CONFIG_FILENAME
     try:
-        current = target.read_text(encoding="utf-8") if target.is_file() else ""
+        raw = target.read_bytes().decode("utf-8") if target.is_file() else ""
     except (OSError, UnicodeDecodeError) as exc:
         print(f"Cannot read {target}: {exc}", file=sys.stderr)
+        return 2
+    current, ending, mixed = split_line_endings(raw)
+    if mixed is not None:
+        print(refusal_line(key, mixed), file=sys.stderr)
         return 2
     updated, error = mutate_rule_config(current, action=action, key=key, value=value)
     if updated is None:
         print(error or "Config update failed.", file=sys.stderr)
         return 2
-    if updated != current:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(updated, encoding="utf-8")
+    final = restore_line_endings(updated, current, ending)
+    if final != raw and (problem := write_config(target, final)) is not None:
+        print(problem, file=sys.stderr)
+        return 2
     print(f"topdown config {action} {key}{f' {value}' if value else ''}: {target}")
     return 0
+
+
+# [L2] Write The Edited Text Atomically (Parent Folders Made First); None On Success, Otherwise
+# One Line Saying Why The File Was Left As It Was
+def write_config(target: Path, text: str) -> str | None:
+    reason = unwritable_reason(target)
+    if reason is not None:
+        return f"Cannot write {target}: {reason}."
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_atomically(target, text)
+    except OSError as exc:
+        return f"Cannot write {target}: {exc.strerror or exc}."
+    return None
 
 
 # [L3] JSON-Ready Snapshot Of The Effective Config

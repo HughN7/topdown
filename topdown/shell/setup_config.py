@@ -8,24 +8,21 @@ uses, only when the file's shape can be edited safely.
 from __future__ import annotations
 
 import codecs
-import contextlib
-import copy
 import json
 import os
 import re
-import secrets
-import stat
 import tomllib
 from dataclasses import replace
 from pathlib import Path
 
+from topdown.core.config_guard import ConfigEdit, Expectation, edited_text
 from topdown.core.config_order import DEFAULT_ORDER
 from topdown.core.toml_edit import (
-    INVALID_TOML_MESSAGE,
     SectionEdit,
     rewrite_section,
     set_top_level_text,
 )
+from topdown.shell.config_write import write_atomically
 from topdown.shell.discovery import is_skipped_dir_name
 from topdown.shell.init_propose import (
     ALL_KEYS,
@@ -46,7 +43,6 @@ REFUSAL_LINE = (
     "topdown.toml cannot be edited safely ({reason}); no config questions were asked. "
     "Edit it by hand."
 )
-ConfigEdit = tuple[str, object]
 
 
 # [L0] Ask The Config Questions Setup Owns; Returns The Options With The Answers As Edits (None:
@@ -101,7 +97,7 @@ def apply_config_edits(toml_path: Path, edits: tuple[ConfigEdit, ...], *, dry_ru
     if refusal is not None:
         return f"not changed: {refusal}"
     current = toml_path.read_text(encoding="utf-8") if existed else ""
-    updated, error = edited_text(current, edits)
+    updated, error = _edited(current, edits)
     if updated is None:
         return f"not changed: {error}"
     if updated == current:
@@ -109,33 +105,10 @@ def apply_config_edits(toml_path: Path, edits: tuple[ConfigEdit, ...], *, dry_ru
     if dry_run:
         return "would_update" if existed else "would_create"
     try:
-        _write_atomically(toml_path, updated)
+        write_atomically(toml_path, updated)
     except OSError as exc:
         return f"not changed: {exc.strerror or exc}"
     return "updated" if existed else "created"
-
-
-# [L2] Replace The File's Text In One Step: A Temp File Beside The Real One (Symlinks Are
-# Followed), Then os.replace; A Failed Write Removes The Temp And Leaves The Old File As It Was
-def _write_atomically(toml_path: Path, text: str) -> None:
-    target = toml_path.resolve()
-    temp = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
-    try:
-        _write_temp(temp, text, target)
-        os.replace(temp, target)
-    except OSError:
-        with contextlib.suppress(OSError):
-            temp.unlink()
-        raise
-
-
-# [L3] Write The Temp File Exclusively (Default Mode), Then Give It The Old File's Mode
-def _write_temp(temp: Path, text: str, target: Path) -> None:
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    if target.exists():
-        os.chmod(temp, stat.S_IMODE(target.stat().st_mode))
 
 
 # [L1] Why The Edits Cannot Be Applied To The Existing File (None When They Can, Or No File Yet)
@@ -145,7 +118,7 @@ def config_edits_error(toml_path: Path, edits: tuple[ConfigEdit, ...]) -> str | 
     refusal = edit_refusal(toml_path)
     if refusal is not None:
         return REFUSAL_LINE.format(reason=refusal)
-    return edited_text(toml_path.read_text(encoding="utf-8"), edits)[1]
+    return _edited(toml_path.read_text(encoding="utf-8"), edits)[1]
 
 
 # [L2] Why topdown.toml cannot be edited safely (CRLF, BOM, not UTF-8, invalid or repeated TOML,
@@ -180,41 +153,6 @@ def _has_other_line_breaks(text: str) -> bool:
         return False
     lf_lines = text[:-1].split("\n") if text.endswith("\n") else text.split("\n")
     return text.splitlines() != lf_lines
-
-
-# [L2] The Text After All Edits, Or (None, Why) When One Would Make Invalid TOML Or Change More
-# Than Its Own Key. The Guard Compares Parsed Settings, So Layout And Comments Are Not Compared
-def edited_text(text: str, edits: tuple[ConfigEdit, ...]) -> tuple[str | None, str | None]:
-    for key, value in edits:
-        updated, error = _with_edit(text, key, value)
-        if updated is None:
-            return None, error
-        try:
-            expected = _expected_parse(tomllib.loads(text), key, value)
-            written = tomllib.loads(updated)
-        except tomllib.TOMLDecodeError as exc:
-            return None, INVALID_TOML_MESSAGE.format(error=exc)
-        if expected is None or written != expected:
-            return None, f"the {key} edit would change more than that one setting"
-        text = updated
-    return text, None
-
-
-# [L3] The Parsed File As It Should Read After One Edit: The Same Settings With Only The Edited
-# Key Changed (None When The Table It Belongs In Is Not A Table, As In An Array Of Tables)
-def _expected_parse(parsed: dict[str, object], key: str, value: object) -> dict[str, object] | None:
-    expected = copy.deepcopy(parsed)
-    if key == "order":
-        expected[key] = value
-        return expected
-    threshold = key in THRESHOLD_KEYS
-    table_name = "thresholds" if threshold else "boundaries"
-    stored = bool(value) if threshold else json.loads(json.dumps(value))
-    table = expected.setdefault(table_name, {})
-    if not isinstance(table, dict):
-        return None
-    table[key] = stored
-    return expected
 
 
 # [L2] The Edits To Write: A New Config Records Every Answer; An Existing One Only What Changed
@@ -279,6 +217,20 @@ def read_text_or_none(path: Path) -> str | None:
         return path.read_text(encoding="utf-8") if path.is_file() else None
     except (OSError, UnicodeDecodeError):
         return None
+
+
+# [L2] The Text After All Setup Edits, Or (None, Why): Each Is Checked By The Shared Guard
+def _edited(text: str, edits: tuple[ConfigEdit, ...]) -> tuple[str | None, str | None]:
+    return edited_text(text, edits, _with_edit, _expectation)
+
+
+# [L3] What One Setup Edit May Change: Its Own Key In The Table That Key Belongs To
+def _expectation(key: str, value: object) -> Expectation:
+    if key == "order":
+        return Expectation(None, frozenset(), ((key, value),))
+    if key in THRESHOLD_KEYS:
+        return Expectation("thresholds", frozenset(), ((key, bool(value)),))
+    return Expectation("boundaries", frozenset(), ((key, json.loads(json.dumps(value))),))
 
 
 # [L3] The Text With One Answer Written By The Writer For Its Kind Of Key

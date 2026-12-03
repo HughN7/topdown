@@ -18,6 +18,7 @@ from topdown.core.bands import (
     parse_bands,
 )
 from topdown.core.config_forbid import ForbidEdge, layers_error, parse_forbid
+from topdown.core.config_guard import Expectation, guard_reason, refusal_line
 from topdown.core.config_layer import COMPLEXITY_KEY, COMPLEXITY_MODE_LEVELS
 from topdown.core.config_merge import merge_raw
 from topdown.core.config_order import (
@@ -64,6 +65,13 @@ SETTING_SECTIONS: dict[str, str] = {
     **{key: "thresholds" for key in THRESHOLD_TYPES},
     **{key: "boundaries" for key in BOUNDARY_LIST_KEYS + BOUNDARY_BOOL_KEYS},
 }
+
+
+class _Plan(NamedTuple):
+    """One edit: the section rewrite and the only change the file may show afterwards."""
+
+    edit: SectionEdit
+    expectation: Expectation
 
 
 @dataclass(frozen=True)
@@ -195,7 +203,8 @@ def is_rule_enabled(rule: str, category: str | None, cfg: TopdownConfig) -> bool
     return rule_level(rule, category, cfg.rules.overrides) != "off"
 
 
-# [L0] Deterministic Edit Of topdown.toml Text (disable|enable|reset|set)
+# [L0] Deterministic Edit Of topdown.toml Text (disable|enable|reset|set); The Result Differs From
+# The Input By Exactly The Requested Key, Or The Edit Is Refused
 def mutate_rule_config(
     toml_text: str, *, action: str, key: str, value: str | None = None
 ) -> tuple[str | None, str | None]:
@@ -203,17 +212,36 @@ def mutate_rule_config(
         tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
         return None, INVALID_CONFIG_MESSAGE.format(error=exc)
+    planned = _plan_edit(action, key, value)
+    if isinstance(planned, str):
+        return None, planned
+    updated, error = rewrite_section(toml_text, planned.edit)
+    if updated is None:
+        return None, error or refusal_line(key, "the edit failed")
+    reason = guard_reason(toml_text, updated, planned.expectation)
+    if reason is not None:
+        return None, refusal_line(key, reason)
+    return updated, None
+
+
+# [L1] The Section Edit For An Action And What That Edit Is Allowed To Change (Or Why It Is Unknown)
+def _plan_edit(action: str, key: str, value: str | None) -> _Plan | str:
     if action == "set":
-        return _mutate_setting(toml_text, key, value)
+        return _plan_setting(key, value)
     if action not in ("disable", "enable", "reset"):
-        return None, f"Unknown config action '{action}'."
+        return f"Unknown config action '{action}'."
     if key not in KNOWN_RULE_KEYS:
-        return None, f"Unknown rule or category '{key}'."
+        return f"Unknown rule or category '{key}'."
     drop = {key} | {known for known in KNOWN_RULE_KEYS if known.startswith(f"{key}/")}
     if action == "enable":
         drop = {key}
-    adds = [] if action == "reset" else [f'"{key}" = {"true" if action == "enable" else "false"}']
-    return rewrite_section(toml_text, SectionEdit("rules", frozenset(drop), tuple(adds)))
+    if action == "reset":
+        return _Plan(
+            SectionEdit("rules", frozenset(drop), ()), Expectation("rules", frozenset(drop), ())
+        )
+    enabled = action == "enable"
+    edit = SectionEdit("rules", frozenset(drop), (f'"{key}" = {"true" if enabled else "false"}',))
+    return _Plan(edit, Expectation("rules", frozenset(drop), ((key, enabled),)))
 
 
 # [L1] Legacy complexity_mode Becomes CANON-05/complexity Unless [rules] Already Names CANON-05
@@ -350,30 +378,31 @@ def _override_threshold_error(table: Mapping[str, object]) -> str | None:
     return error
 
 
-# [L1] Apply `topdown config set <key> <value>`
-def _mutate_setting(toml_text: str, key: str, value: str | None) -> tuple[str | None, str | None]:
+# [L2] Plan `topdown config set <key> <value>`
+def _plan_setting(key: str, value: str | None) -> _Plan | str:
     if key in KNOWN_RULE_KEYS and value is not None:
-        return _set_rule_level(toml_text, key, value)
+        return _plan_rule_level(key, value)
     section = SETTING_SECTIONS.get(key)
     if section is None or value is None:
-        return None, f"Unknown or valueless setting '{key}'."
+        return f"Unknown or valueless setting '{key}'."
     literal, err = _coerce_value(key, value)
     if literal is None:
-        return None, err
+        return err or f"Invalid value '{value}' for {key}."
     edit = SectionEdit(section, frozenset({key}), (f"{key} = {literal}",))
-    return rewrite_section(toml_text, edit)
+    return _Plan(edit, Expectation(section, frozenset({key}), ((key, json.loads(literal)),)))
 
 
-# [L2] Write A Level Into [rules]; A Bare RULE Also Clears Its RULE/* Children
-def _set_rule_level(toml_text: str, key: str, value: str) -> tuple[str | None, str | None]:
+# [L3] Plan A Level In [rules]; A Bare RULE Also Clears Its RULE/* Children
+def _plan_rule_level(key: str, value: str) -> _Plan | str:
     if value not in LEVEL_BY_WORD:
-        return None, f"Invalid level '{value}' for {key} (expected block, warn or off)."
+        return f"Invalid level '{value}' for {key} (expected block, warn or off)."
     children = {known for known in KNOWN_RULE_KEYS if known.startswith(f"{key}/")}
-    edit = SectionEdit("rules", frozenset({key, *children}), (f'"{key}" = "{value}"',))
-    return rewrite_section(toml_text, edit)
+    drop = frozenset({key, *children})
+    edit = SectionEdit("rules", drop, (f'"{key}" = "{value}"',))
+    return _Plan(edit, Expectation("rules", drop, ((key, value),)))
 
 
-# [L2] Coerce CLI String Into A TOML Literal Using The Setting's Declared Type
+# [L3] Coerce CLI String Into A TOML Literal Using The Setting's Declared Type
 def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
     if key in BOUNDARY_LIST_KEYS:
         items = [item.strip() for item in value.split(",") if item.strip()]
