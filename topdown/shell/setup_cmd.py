@@ -27,6 +27,7 @@ from topdown.shell.init_toml import (
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
 )
+from topdown.shell.onboard_menu import offer_settings_menu
 from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import is_interactive_tty
 from topdown.shell.setup_config import apply_config_edits, config_edits_error
@@ -69,6 +70,7 @@ def run_resolved_options(options: SetupOptions) -> int:
     if validation_err is not None:
         print(validation_err, file=sys.stderr)
         return 2
+    onboarding = not options.uninstall and asks_questions(options)
     resolved, mode_err = resolve_execution_options(options)
     if mode_err is not None:
         print(mode_err, file=sys.stderr)
@@ -85,6 +87,8 @@ def run_resolved_options(options: SetupOptions) -> int:
         print("\n".join(config_lines))
     if not resolved.uninstall:
         emit_onboard(resolved.target_dir, as_json=resolved.as_json)
+    if onboarding:
+        offer_settings_menu(resolved.target_dir)
     return 0
 
 
@@ -121,16 +125,22 @@ def config_written(manifest: JsonMap) -> bool:
 # [L2] Resolve Interactive Prompts Or Enforce Non-Interactive Safety Guards
 def resolve_execution_options(options: SetupOptions) -> tuple[SetupOptions | None, str | None]:
     repo_root = options.target_dir.resolve()
-    explicit = bool(options.agents) or options.scope is not None
-    answered = options.yes or options.dry_run or options.as_json or explicit
-    if not answered and is_interactive_tty():
+    if asks_questions(options):
         prompt = prompt_interactive_uninstall if options.uninstall else prompt_interactive_setup
         return prompt(options, repo_root), None
+    explicit = bool(options.agents) or options.scope is not None
     guard_err = non_interactive_guard(options, explicit=explicit)
     if guard_err is not None:
         return None, guard_err
     scope, agents = _scope_and_agents(options, repo_root, full=options.full_uninstall)
     return replace(options, target_dir=repo_root, scope=scope, agents=agents), None
+
+
+# [L3] True When The Run Asks Questions On A Terminal (No Answer Flags Given, Real TTY On Both Ends)
+def asks_questions(options: SetupOptions) -> bool:
+    explicit = bool(options.agents) or options.scope is not None
+    answered = options.yes or options.dry_run or options.as_json or explicit
+    return not answered and is_interactive_tty()
 
 
 # [L2] Pre-Validate Every Target, Then Apply Or Preview Setup/Uninstall

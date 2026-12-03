@@ -22,6 +22,7 @@ PROMPTS = (
     ("tier-tag", "\n"),
     ("Order direction", "\n"),
     ("loop", "\n"),
+    ("Change any other setting", "\n"),
 )
 HARNESS = (
     ("Select harnesses", "\n"),

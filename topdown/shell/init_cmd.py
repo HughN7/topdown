@@ -10,10 +10,8 @@ from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
 from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
-from topdown.shell.check_options import CheckOptions
-from topdown.shell.check_run import run_check
-from topdown.shell.git import git_root_of
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
+from topdown.shell.init_finish import finish_init
 from topdown.shell.init_propose import (
     propose_settings,
     summary_block,
@@ -38,28 +36,20 @@ from topdown.shell.init_toml import (
     format_init_text,
 )
 from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
-from topdown.shell.onboard_report import emit_onboard
+from topdown.shell.onboard_menu import offer_menu_after_init
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
-from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
+from topdown.shell.setup_cmd import (
+    SetupOptions,
+    execute_setup,
+    resolve_home_dir,
+)
 from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
-from topdown.shell.trust import write_trust
-from topdown.shell.trust_ref import trust_point_known
 
 SETUP_CANCELLED = "Setup cancelled; no further changes made."
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
-CI_BASELINE_NAME = ".topdown-baseline.json"
-CI_RATCHET_COMMAND = f"CI: topdown check --baseline {CI_BASELINE_NAME} ."
-CI_RATCHET_NOTE = (
-    "Violations an agent commits become legacy for the hook; the CI ratchet is what catches them."
-)
-TRUST_UNCHANGED_MESSAGE = (
-    "Trust point unchanged (topdown.toml was kept); "
-    "a human runs `topdown trust` to approve the current state."
-)
 UNREADABLE_STATUS = "exists but cannot be read (left untouched; see below)"
-TRUST_KEPT_MESSAGE = "Topdown trust point kept; a human runs `topdown trust` to approve new code."
 
 
 @dataclass(frozen=True)
@@ -121,8 +111,12 @@ def run_init(options: InitOptions) -> int:
         code, toml_written = run_init_apply_mode(plan)
         return _finish_init(code, options, root_dir, toml_written)
     if options.interactive or (is_interactive_tty() and not options.as_json):
-        code, toml_written = run_init_interactive_mode(plan)
-        return _finish_init(code, options, root_dir, toml_written)
+        code, toml_written, finished = run_init_interactive_mode(plan)
+        code = _finish_init(code, options, root_dir, toml_written)
+        offer_menu_after_init(
+            root_dir, finished=finished, code=code, skip=options.dry_run or options.as_json
+        )
+        return code
     toml_path = root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
     manifest = build_init_manifest(scan, toml_status, plan.settings)
@@ -134,48 +128,17 @@ def run_init(options: InitOptions) -> int:
     return _finish_init(0, options, root_dir, toml_status in WRITTEN_STATUSES)
 
 
-# [L1] Trust Point And Ratchet Baseline After A Successful Init (Skipped On Failure And --dry-run)
+# [L1] Hand The Run's Options To The Post-Write Finish Step
 def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
-    if code == 0 and not options.dry_run:
-        _record_trust_point(root_dir, toml_written, options.force)
-    if code == 0:  # Why: after the trust point, so the approval line says what the hooks will see
-        emit_onboard(root_dir, as_json=options.as_json)
-    if code != 0 or options.dry_run or not options.baseline:
-        return code
-    return write_ci_baseline(root_dir)
-
-
-# [L2] Record The Trust Point Only On A First Setup (Or --force) That Wrote topdown.toml
-def _record_trust_point(root_dir: Path, toml_written: bool, force: bool) -> None:
-    if not toml_written:
-        print(TRUST_UNCHANGED_MESSAGE, file=sys.stderr)
-        return
-    git_top = git_root_of(root_dir)
-    if not force and git_top is not None and trust_point_known(git_top):
-        print(TRUST_KEPT_MESSAGE, file=sys.stderr)
-        return
-    record, reason = write_trust(root_dir)
-    if record is None:
-        print(f"Topdown trust point not recorded: {reason}.", file=sys.stderr)
-        return
-    if reason is not None:
-        print(f"Topdown trust point recorded; backup ref not written: {reason}.", file=sys.stderr)
-    print(
-        "Topdown trust point recorded (.topdown/trust.toml); commit it with topdown.toml.",
-        file=sys.stderr,
+    return finish_init(
+        code,
+        root_dir,
+        toml_written,
+        dry_run=options.dry_run,
+        force=options.force,
+        as_json=options.as_json,
+        baseline=options.baseline,
     )
-
-
-# [L2] Write The CI Ratchet Baseline Through The Check Pipeline, Then Print How CI Uses It
-def write_ci_baseline(root_dir: Path) -> int:
-    code = run_check(
-        CheckOptions(paths=(str(root_dir),), write_baseline=root_dir / CI_BASELINE_NAME)
-    )
-    if code != 0:
-        return code
-    print(CI_RATCHET_COMMAND, file=sys.stderr)
-    print(CI_RATCHET_NOTE, file=sys.stderr)
-    return 0
 
 
 # [L1] Non-Interactive Apply: topdown.toml, Optional Agents Block, Optional Harness Setup
@@ -251,11 +214,12 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
 
 
 # [L1] TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
-def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
+# Returns (exit code, toml written, finished); finished is False after a cancel
+def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool, bool]:
     options = plan.options
     if not (options.install_hooks or options.install_skills):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
-        return 2, False
+        return 2, False, False
     settings = propose_settings(
         plan.scan,
         plan.settings,
@@ -265,7 +229,7 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     )
     if settings is None:
         print(SETUP_CANCELLED)
-        return 0, False
+        return 0, False, False
     plan = replace(plan, settings=settings)
     block, packs = build_repo_managed_block(plan)
     toml_path = plan.scan.root_dir / "topdown.toml"
@@ -279,25 +243,26 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
         print(SETUP_CANCELLED)
-        return 0, toml_written
+        return 0, toml_written, False
     if confirm_agents:
         try:
             status = upsert_managed_agents_block(plan.agents_path, block, dry_run=options.dry_run)
         except (ValueError, OSError, UnicodeDecodeError) as exc:
             print(str(exc), file=sys.stderr)
-            return 2, toml_written
+            return 2, toml_written, False
         print(f"  {plan.agents_path.name}: {status}")
-    return finish_interactive_setup(plan, packs), toml_written
+    code, finished = finish_interactive_setup(plan, packs)
+    return code, toml_written, finished
 
 
-# [L2] Ask For Harness Setup And Execute It
-def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
+# [L2] Ask For Harness Setup And Execute It; Returns (exit code, finished) like the walkthrough
+def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> tuple[int, bool]:
     options = plan.options
     confirm_setup = ask_confirm("Configure agent harness hooks and skills now?")
     if not confirm_setup:
         if confirm_setup is None:
             print(SETUP_CANCELLED)
-        return 0
+        return 0, confirm_setup is not None  # declining is finished; Ctrl-C/EOF (None) is not
     base = SetupOptions(
         target_dir=plan.scan.root_dir,
         home_dir=resolve_home_dir(options.home_dir),
@@ -308,14 +273,14 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> int:
     )
     chosen = prompt_interactive_setup(base, plan.scan.root_dir, ask_tiers=False)
     if chosen is None:
-        return 0
+        return 0, False
     manifest, error = execute_setup(chosen, recommended_packs=packs)
     if error is not None or manifest is None:
         print(error or "Setup failed.", file=sys.stderr)
-        return 2
+        return 2, False
     print(format_setup_text(manifest))
     print("Run 'topdown setup' anytime to add or switch local/global harnesses.")
-    return 0
+    return 0, True
 
 
 # [L3] Pre-Validate Agents Block And Harness Targets Before Any Write
