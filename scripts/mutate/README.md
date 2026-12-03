@@ -40,4 +40,4 @@ tests = ["tests/unit/test_order_*.py", "tests/unit/test_hook_basis.py"]  # modul
 Keep the `tests` list short so runs stay fast. Run `--check` first.
 
 Each run also executes the unmutated copy with the same test list; failures there are never
-counted as kills. `baseline.json` is the committed result on the Wave 9 branch.
+counted as kills. `baseline.json` is the committed result for 0.12.0 (f6a65ff).

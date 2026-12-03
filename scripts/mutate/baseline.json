@@ -81,6 +81,15 @@
       "killer_count": 2
     },
     {
+      "id": "audit-event-before-since-counts",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_exit_rules.EventLogTests.test_event_before_since_or_for_another_file_changes_nothing",
+        "tests.unit.test_audit_exit_rules.EventLogTests.test_missing_or_forged_event_log_gives_todays_result"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "audit-exit-ignores-moves",
       "status": "killed",
       "killers": [
@@ -90,8 +99,21 @@
         "tests.unit.test_audit_cmd.AgentMoveTests.test_e_remote_ref_moved_by_hand",
         "tests.unit.test_audit_cmd.EdgeCaseTests.test_another_worktree_with_changes_is_a_move",
         "tests.unit.test_audit_loosened.LoosenedToPassRepoTests.test_a_loosening_that_clears_a_block_in_its_own_commit_is_a_move",
+        "tests.unit.test_audit_nested_toml.NestedTomlMoveTests.test_nested_toml_deleted_lists_move",
+        "tests.unit.test_audit_nested_toml.NestedTomlMoveTests.test_nested_toml_loosened_lists_move_with_path",
+        "tests.unit.test_audit_nested_toml.NestedTomlMoveTests.test_new_looser_nested_file_lists_move",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_empty_git_dir_does_not_hide_a_loosened_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_empty_git_file_does_not_hide_a_loosened_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_fake_gitdir_file_does_not_hide_a_loosened_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_ignored_folder_that_is_scanned_still_compares_its_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_nested_repository_dir_with_its_own_toml_lists_it_as_a_move",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_nested_repository_with_its_own_toml_lists_it_as_a_move",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_nested_repository_without_its_own_toml_still_compares_a_deeper_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_real_git_init_does_not_hide_a_loosened_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_root_config_loosening_is_listed_once",
         "tests.unit.test_audit_render.RenderTextTests.test_moves_alone_never_print_clean",
         "tests.unit.test_audit_unlogged_refs.CloneCreatedRefTests.test_a_hand_made_update_in_a_clone_is_still_a_move",
+        "tests.unit.test_audit_unread.UnreadTests.test_not_a_directory_counts_as_absent",
         "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_a_clean_branch_with_uncommitted_changes_is_flagged",
         "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_a_sibling_with_two_unmerged_commits_is_flagged_with_the_count",
         "tests.unit.test_audit_worktrees.SiblingDecisionTests.test_an_untracked_only_sibling_is_flagged_even_when_untracked_files_are_hidden",
@@ -99,7 +121,17 @@
         "tests.unit.test_audit_worktrees.SiblingEdgeCaseTests.test_a_bare_main_repo_is_skipped_and_its_siblings_still_judged",
         "tests.unit.test_audit_worktrees.SiblingEdgeCaseTests.test_a_detached_sibling_is_judged_by_its_commits"
       ],
-      "killer_count": 14
+      "killer_count": 27
+    },
+    {
+      "id": "audit-git-entry-skips-walk",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_empty_git_file_does_not_hide_a_loosened_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_fake_gitdir_file_does_not_hide_a_loosened_toml",
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_nested_repository_with_its_own_toml_lists_it_as_a_move"
+      ],
+      "killer_count": 3
     },
     {
       "id": "audit-layer-coverage-silent",
@@ -115,7 +147,7 @@
       "status": "killed",
       "killers": [
         "tests.unit.test_audit_loose_age.LooseFileNotCovered.test_audit_json_from_the_cli_lists_no_topdown_state",
-        "tests.unit.test_audit_loose_age.LooseFileNotCovered.test_topdown_state_is_not_listed_as_not_covered"
+        "tests.unit.test_second_killers_audit.TopdownStateUnitTests.test_a_topdown_state_file_is_skipped_and_never_listed"
       ],
       "killer_count": 2
     },
@@ -131,11 +163,29 @@
       "killer_count": 4
     },
     {
+      "id": "audit-older-gap-not-unread",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_exit_rules.OlderLooseningTests.test_older_loosening_gap_exits_2",
+        "tests.unit.test_second_killers_audit.OlderGapReasonTests.test_skipped_older_loosenings_are_worded_as_unread"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "audit-reads-verdict-cache",
       "status": "killed",
       "killers": [
         "tests.unit.test_audit_cmd.PoisonedCacheTests.test_forged_cache_entries_cannot_hide_a_block_and_are_never_touched",
         "tests.unit.test_audit_reads.AuditReadsTests.test_the_verdict_cache_file_is_never_read"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "audit-root-toml-counted-nested",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_audit_nested_toml_walk.NestedTomlWalkTests.test_root_config_loosening_is_listed_once",
+        "tests.unit.test_second_killers_audit.RootConfigIsNotNestedTests.test_the_root_topdown_toml_is_not_reported_as_a_nested_one"
       ],
       "killer_count": 2
     },
@@ -153,11 +203,25 @@
       "status": "killed",
       "killers": [
         "tests.unit.test_audit_cmd.EdgeCaseTests.test_an_unreadable_file_is_not_covered_never_clean",
+        "tests.unit.test_audit_exit_rules.OlderLooseningTests.test_older_loosening_gap_exits_2",
+        "tests.unit.test_audit_older_blob_reads.MissingObjectTests.test_missing_older_blob_exits_2_with_the_gap_named",
         "tests.unit.test_audit_stubs.AuditInterfaceImportTests.test_an_unread_entry_is_never_clean",
         "tests.unit.test_audit_unlogged_refs.UnloggedRemoteRefTests.test_failed_reflog_check_is_named_once_and_fails_the_audit",
+        "tests.unit.test_audit_unread.UnreadTests.test_failing_git_show_config_at_since_named_once",
+        "tests.unit.test_audit_unread.UnreadTests.test_failing_git_show_exit_2",
+        "tests.unit.test_audit_unread.UnreadTests.test_failing_git_show_of_judged_file_exit_2",
+        "tests.unit.test_audit_unread.UnreadTests.test_invalid_utf8_config_at_since_is_named",
+        "tests.unit.test_audit_unread.UnreadTests.test_invalid_utf8_file_exit_2",
+        "tests.unit.test_audit_unread.UnreadTests.test_invalid_utf8_root_config_is_named_not_config_deleted",
+        "tests.unit.test_audit_unread.UnreadTests.test_invalid_utf8_root_config_named_once",
+        "tests.unit.test_audit_unread.UnreadTests.test_unreadable_root_config_named_once",
+        "tests.unit.test_audit_unread.UnreadTests.test_unreadable_root_config_not_reported_config_deleted",
+        "tests.unit.test_audit_unread.UnreadTests.test_unreadable_trust_file_exit_2",
+        "tests.unit.test_audit_unread.UnreadTests.test_unreadable_working_file_exit_2_one_line",
+        "tests.unit.test_audit_wave11.OlderLooseningCapTests.test_sixty_older_loosenings_judge_fifty_and_name_the_other_ten",
         "tests.unit.test_audit_worktrees.SiblingEdgeCaseTests.test_a_missing_sibling_folder_is_not_covered_and_never_crashes"
       ],
-      "killer_count": 4
+      "killer_count": 18
     },
     {
       "id": "base-config-empty-ignored",
@@ -196,9 +260,10 @@
         "tests.unit.test_hook_escapes.EditHookEscapeTests.test_overrides_off",
         "tests.unit.test_stop_dirty.StopDirtyTests.test_config_turning_duplicates_off_does_not_silence_them",
         "tests.unit.test_stop_enforcement.StopEnforcementTests.test_nested_config_loosening",
-        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_overrides_off"
+        "tests.unit.test_stop_enforcement.StopEnforcementTests.test_overrides_off",
+        "tests.unit.test_stop_unhealthy_blocks.UnhealthyStopBlocksTests.test_head_loosening_and_disk_loosening_still_lists_the_block"
       ],
-      "killer_count": 16
+      "killer_count": 17
     },
     {
       "id": "block-on-from-disk",
@@ -228,11 +293,86 @@
       "killer_count": 2
     },
     {
+      "id": "chains-sort-removed-1",
+      "status": "killed",
+      "killers": [
+        "tests.property.test_graph_props.AllPairsIndependentOfTheEnumeration.test_acyclic_graphs_get_the_exact_longest_path_to_every_callee",
+        "tests.property.test_graph_props.AllPairsIndependentOfTheEnumeration.test_each_length_is_a_real_path_never_above_the_longest",
+        "tests.property.test_graph_props.DeepestChainProperties.test_chain_depth_agrees_with_the_chain",
+        "tests.property.test_graph_props.DeepestChainProperties.test_matches_reference_and_is_a_valid_path",
+        "tests.property.test_graph_props.FastVersionsEqualTheEnumerations.test_depth_flag_chain_and_all_pairs_are_identical",
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_acyclic_starts_are_never_flagged_whatever_the_budget",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_dense_acyclic_graph_is_exact_and_immediate",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_equal_depth_ties_pick_the_smallest_callee"
+      ],
+      "killer_count": 8
+    },
+    {
+      "id": "chains-sort-removed-2",
+      "status": "killed",
+      "killers": [
+        "tests.property.test_graph_props.FastVersionsEqualTheEnumerations.test_depth_flag_chain_and_all_pairs_are_identical",
+        "tests.unit.test_second_killers_chains.AcyclicTieOrderTests.test_the_smallest_of_two_tied_callees_wins_when_listed_last",
+        "tests.unit.test_second_killers_chains.AcyclicTieOrderTests.test_three_tied_callees_give_the_smallest_in_every_order"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "chains-sort-removed-3",
+      "status": "killed",
+      "killers": [
+        "tests.property.test_graph_props.AllPairsIndependentOfTheEnumeration.test_each_length_is_a_real_path_never_above_the_longest",
+        "tests.property.test_graph_props.FastVersionsEqualTheEnumerations.test_depth_flag_chain_and_all_pairs_are_identical",
+        "tests.unit.test_chain_budget.AllPairsBudgetTests.test_acyclic_starts_are_never_flagged_whatever_the_budget"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "chains-sort-removed-4",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_chain_determinism.ChainDeterminismTests.test_check_json_is_the_same_under_every_hash_seed",
+        "tests.unit.test_chain_determinism.ChainDeterminismTests.test_walk_lengths_are_the_same_under_every_hash_seed"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "chains-sort-removed-5",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_chain_determinism.ChainDeterminismTests.test_check_json_is_the_same_under_every_hash_seed",
+        "tests.unit.test_second_killers_chains.PathWalkOrderTests.test_all_pairs_lengths_do_not_depend_on_callee_order"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "chains-sort-removed-6",
+      "status": "killed",
+      "killers": [
+        "tests.property.test_graph_props.FastVersionsEqualTheEnumerations.test_depth_flag_chain_and_all_pairs_are_identical",
+        "tests.unit.test_second_killers_chains.CycleWalkOrderTests.test_best_chain_is_the_same_whatever_order_callees_arrive_in",
+        "tests.unit.test_second_killers_chains.CycleWalkOrderTests.test_three_tied_branches_give_one_chain_in_every_order"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "chains-walk-allows-revisit",
+      "status": "killed",
+      "killers": [
+        "tests.property.test_graph_props.DeepestChainProperties.test_matches_reference_and_is_a_valid_path",
+        "tests.property.test_graph_props.FastVersionsEqualTheEnumerations.test_depth_flag_chain_and_all_pairs_are_identical",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_exhausted_budget_reports_unknown_not_a_pass",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_small_cyclic_graph_finishes_exactly",
+        "tests.unit.test_chain_budget.ChainBudgetTests.test_unknown_survives_a_second_graph_and_keeps_the_best_found_depth"
+      ],
+      "killer_count": 5
+    },
+    {
       "id": "clone-entries-are-moves",
       "status": "killed",
       "killers": [
-        "tests.unit.test_audit_moves.RefMovesTests.test_a_clone_creating_a_remote_ref_is_normal",
-        "tests.unit.test_audit_unlogged_refs.CloneCreatedRefTests.test_the_refs_a_clone_creates_are_not_moves"
+        "tests.unit.test_audit_cli_moves.CloneReflogFromTheCliTests.test_a_clone_labelled_creation_of_a_new_ref_is_not_a_move",
+        "tests.unit.test_audit_moves.RefMovesTests.test_a_clone_creating_a_remote_ref_is_normal"
       ],
       "killer_count": 2
     },
@@ -244,6 +384,127 @@
         "tests.unit.test_audit_moves.RefMovesTests.test_a_clone_entry_that_moves_an_existing_ref_is_a_move"
       ],
       "killer_count": 2
+    },
+    {
+      "id": "config-approval-head-only-as-approved",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_approval.ApprovalReplayTests.test_committed_with_no_remote_and_no_trust_is_not_approved",
+        "tests.unit.test_second_killers_config.HeadOnlyStateTests.test_a_base_taken_from_head_is_head_only_not_approved"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-approval-matches-head-true",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_approval.ApprovalReplayTests.test_uncommitted_edit_then_merged_into_base",
+        "tests.unit.test_second_killers_config.TrustedThenEditedTests.test_a_disk_edit_after_trust_reads_as_uncommitted"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-check-unlistable-empty",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_checks.FileCheckTests.test_symlink_loop_does_not_hang_and_is_not_judged",
+        "tests.unit.test_config_checks.FileCheckTests.test_unlistable_folder_is_not_reported_missing"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-checks-close-cutoff-zero",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_checks.UnknownKeyTests.test_wild_names_get_no_suggestion",
+        "tests.unit.test_second_killers_config.UnknownKeyHintTests.test_a_near_miss_gets_a_hint_and_an_unrelated_name_gets_none"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-final-newline-restored",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_guard.ByteKeepingTests.test_inline_comment_and_final_newline_kept",
+        "tests.unit.test_second_killers_config.LineEndingRestoreTests.test_a_file_without_a_final_newline_gains_none_when_edited",
+        "tests.unit.test_second_killers_config.LineEndingRestoreTests.test_crlf_without_a_final_newline_gains_none_when_edited"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "config-guard-reason-ignored",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_config.GuardRefusalTests.test_a_write_that_changes_another_key_is_refused_with_its_reason",
+        "tests.unit.test_setup_config_edits.AwkwardShapeTests.test_each_shape_changes_only_its_key_or_is_refused_untouched"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-keys-paths-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_checks.UnknownKeyTests.test_clean_config_has_no_lines",
+        "tests.unit.test_config_checks.UnknownKeyTests.test_each_table_reports_its_unknown_key",
+        "tests.unit.test_config_checks.UnknownKeyTests.test_every_parsed_key_is_known"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "config-split-mixed-endings-allowed",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_guard.RefusalTests.test_mixed_line_endings_refused_unchanged",
+        "tests.unit.test_flag_writers.RefusalTests.test_flag_writer_refuses_unsafe_edit_exit_2"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-summary-default-compare-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_summary.SourceTests.test_a_spelled_value_equal_to_its_default_is_counted_not_listed",
+        "tests.unit.test_second_killers_config.SummaryDefaultTests.test_a_spelled_flag_at_its_default_is_not_a_file_setting"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-summary-wrap-removed",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_summary.WrapWidthTests.test_wrapped_text_never_exceeds_the_summary_width",
+        "tests.unit.test_second_killers_config.SummaryWrapTests.test_a_long_row_wraps_inside_the_summary_width"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-write-mode-not-copied",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_guard.NanAndModeTests.test_config_set_keeps_the_file_mode",
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_an_existing_files_mode_is_kept"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "config-write-no-replace",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_guard.ByteKeepingTests.test_crlf_bytes_unchanged_outside_edited_line",
+        "tests.unit.test_config_guard.ByteKeepingTests.test_inline_comment_and_final_newline_kept",
+        "tests.unit.test_config_guard.NanAndModeTests.test_enable_and_reset_on_a_file_holding_nan_write_the_key",
+        "tests.unit.test_config_guard.NanAndModeTests.test_set_on_a_file_holding_nan_writes_the_key",
+        "tests.unit.test_config_guard.WriteBehaviourTests.test_readonly_file_symlink_interrupted_write_behave_as_setup",
+        "tests.unit.test_flag_writers.AtomicTests.test_flag_writer_is_atomic",
+        "tests.unit.test_flag_writers.CrlfTests.test_loop_names_flag_keeps_crlf",
+        "tests.unit.test_flag_writers.CrlfTests.test_no_tier_tags_flag_keeps_crlf",
+        "tests.unit.test_flag_writers.RefusalTests.test_flags_on_a_file_holding_nan_are_written",
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_a_new_file_gets_the_mode_a_plain_new_file_gets",
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_a_symlink_stays_a_link_and_its_target_is_updated",
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_failed_write_keeps_the_old_file_and_leaves_no_temp_file",
+        "tests.unit.test_setup_config_edits.AwkwardShapeTests.test_each_shape_changes_only_its_key_or_is_refused_untouched"
+      ],
+      "killer_count": 13
     },
     {
       "id": "conformance-impl-left-out-of-graph",
@@ -360,11 +621,67 @@
       "killer_count": 5
     },
     {
+      "id": "editor-confirm-ignored",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_editor.EditorTests.test_no_or_enter_at_confirm_writes_nothing",
+        "tests.unit.test_second_killers_writes.ConfirmAnswerTests.test_an_answer_other_than_yes_writes_nothing"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "editor-reread-removed",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_editor.ConfirmWindowTests.test_a_hand_edit_made_during_the_prompt_is_not_overwritten",
+        "tests.unit.test_second_killers_writes.PlannedFromTests.test_a_file_that_differs_from_the_plan_is_not_written"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "editor-tty-and-or",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_editor.TerminalGateTests.test_only_a_terminal_on_both_ends_opens_the_menu",
+        "tests.unit.test_second_killers_writes.TerminalEndsTests.test_a_terminal_on_one_end_only_does_not_open_the_menu"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "exclusion-by-either-config",
       "status": "killed",
       "killers": [
         "tests.unit.test_hook_basis.HookBasisTests.test_exclude_needs_both",
         "tests.unit.test_stop_enforcement.StopEnforcementTests.test_new_exclude_dir_is_checked"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "flag-writer-other-line-breaks-ignored",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_flag_writers.RefusalTests.test_unicode_line_separator_refused_with_its_reason",
+        "tests.unit.test_second_killers_writes.UnusualLineBreakTests.test_a_next_line_character_in_a_valid_file_is_refused"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "flag-writer-write-skipped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_flag_writers.AtomicTests.test_flag_writer_is_atomic",
+        "tests.unit.test_flag_writers.CrlfTests.test_loop_names_flag_keeps_crlf",
+        "tests.unit.test_flag_writers.CrlfTests.test_no_tier_tags_flag_keeps_crlf",
+        "tests.unit.test_flag_writers.RefusalTests.test_flags_on_a_file_holding_nan_are_written"
+      ],
+      "killer_count": 4
+    },
+    {
+      "id": "hook-basis-same-rules-true",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_basis.HookBasisTests.test_a_level_the_disk_loosens_is_judged_at_the_stricter_base_level",
+        "tests.unit.test_hook_basis.HookBasisTests.test_amended_trust_commit_never_falls_back_to_head"
       ],
       "killer_count": 2
     },
@@ -421,6 +738,15 @@
       "killer_count": 2
     },
     {
+      "id": "hook-report-cap-never-trims",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_hook_budget.CapLinesTests.test_lines_past_the_cap_are_dropped_and_the_overflow_line_ends_the_list",
+        "tests.unit.test_second_killers_hook_report.CapBoundaryTests.test_exactly_the_cap_fits_and_one_more_line_is_trimmed"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "hook-table-from-disk",
       "status": "killed",
       "killers": [
@@ -442,6 +768,53 @@
       "killer_count": 2
     },
     {
+      "id": "init-cmd-raw-read-text",
+      "status": "killed",
+      "killers": [
+        "tests.test_init_cmd.TestInitCmd.test_init_explicit_agent_or_scope_skips_prompts_and_honors_write_agents_only_when_requested",
+        "tests.test_init_cmd.TestInitCmd.test_init_interactive_no_hooks_no_skills_fails_fast_and_preserves_nested_agents_file",
+        "tests.test_init_cmd.TestInitCmd.test_init_interactive_walkthrough_via_mocked_prompts_including_cancel_and_corrupted_marker",
+        "tests.test_init_cmd.TestInitCmd.test_init_yes_performs_full_local_onboarding_with_temp_home",
+        "tests.test_init_cmd.TestInitLevelProposals.test_init_yes_writes_levels",
+        "tests.test_init_cmd.TestInitTierTagsAndWorkspace.test_init_writes_workspace_table_for_detected_packages",
+        "tests.test_init_cmd.TestInitTierTagsAndWorkspace.test_no_tier_tags_flag_writes_false_and_default_is_written_off",
+        "tests.test_init_cmd.TestManagedBlockOrder.test_fresh_init_uses_starter_order",
+        "tests.test_init_cmd.TestStarterTomlHonesty.test_no_config_disable_hint",
+        "tests.test_init_cmd.TestStarterTomlHonesty.test_no_max_nesting_depth",
+        "tests.test_init_cmd.TestStarterTomlHonesty.test_starter_nesting_band_is_default",
+        "tests.unit.test_shell_cmds.InitTests.test_interactive_walkthrough_proposes_boundaries_and_cancels_cleanly",
+        "tests.unit.test_shell_cmds.InitTests.test_yes_applies_agents_block_and_local_setup"
+      ],
+      "killer_count": 13
+    },
+    {
+      "id": "init-propose-kept-level-filter",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_init.KeptLevelItemTests.test_only_the_level_that_differs_is_listed_as_not_applied",
+        "tests.unit.test_setup_review_fixes.ProposalFilterTests.test_rule_level_already_set_in_kept_config_is_not_listed"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "init-propose-no-dirs-line-off",
+      "status": "killed",
+      "killers": [
+        "tests.test_init_cmd.TestInitNoticesAndWrittenOrder.test_no_boundary_folders_prints_the_boundaries_off_note",
+        "tests.unit.test_second_killers_b_init.BoundariesOffNoteTests.test_the_off_note_shows_only_when_no_boundary_folder_is_set"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "init-toml-written-none-false",
+      "status": "killed",
+      "killers": [
+        "tests.test_init_cmd.TestInitNoticesAndWrittenOrder.test_a_kept_config_reports_no_order_written",
+        "tests.unit.test_second_killers_b_init.KeptOrderTextTests.test_kept_config_text_says_the_order_was_not_changed"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "l0-effect-layer-any-caller",
       "status": "killed",
       "killers": [
@@ -449,6 +822,26 @@
         "tests.unit.test_l0_effect_layer_callers.L0UnderOtherCallersTests.test_cli_reports_the_l0_callee"
       ],
       "killer_count": 2
+    },
+    {
+      "id": "l0caller-cycle-check-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_l0_caller.L0CallerTests.test_mutual_recursion_is_not_a_finding",
+        "tests.unit.test_second_killers_b_rules.CallCycleTests.test_a_three_function_cycle_is_not_an_l0_caller_finding"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "l0caller-tag-test-inverted",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_l0_caller.L0CallerTests.test_entry_calling_ordinary_code_is_not_a_finding",
+        "tests.unit.test_l0_caller.L0CallerTests.test_one_finding_per_caller_callee_pair",
+        "tests.unit.test_l0_caller.L0CallerTests.test_type_members_use_their_own_graph",
+        "tests.unit.test_l0_caller.L0CallerTests.test_untagged_function_calling_an_l0_is_one_finding_at_the_caller"
+      ],
+      "killer_count": 4
     },
     {
       "id": "language-default-beats-bare-rule",
@@ -507,7 +900,48 @@
       "status": "killed",
       "killers": [
         "tests.unit.test_config_tighten.ConfigTightenTests.test_base_only_finding_is_kept_and_sorted_first",
-        "tests.unit.test_config_tighten.ConfigTightenTests.test_shared_finding_keeps_current_message_and_blocks_if_either_blocks"
+        "tests.unit.test_config_tighten.ConfigTightenTests.test_shared_finding_keeps_current_message_and_blocks_if_either_blocks",
+        "tests.unit.test_stop_unhealthy_blocks.UnhealthyStopBlocksTests.test_head_loosening_a_rule_does_not_loosen_stop"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "llm03-allow-loop-always",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_llm03_math_names.PythonMathScopeTests.test_loop_index_stays_flagged_in_math_scope",
+        "tests.unit.test_loop_names.LoopNameHookTests.test_disk_edit_cannot_loosen_hooks",
+        "tests.unit.test_loop_names.LoopNameHookTests.test_disk_only_override_cannot_loosen_hooks",
+        "tests.unit.test_loop_names.LoopNameHookTests.test_stricter_disk_still_judged_stricter",
+        "tests.unit.test_loop_names.LoopNameRuleTests.test_default_keeps_warning_for_loop_index",
+        "tests.unit.test_loop_names.LoopNameRuleTests.test_override_table_may_set_it_per_path"
+      ],
+      "killer_count": 6
+    },
+    {
+      "id": "lookalike-pattern-widened",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_rules.TagLookalikeTests.test_typescript_comments_with_tags_four_to_nine_are_not_lookalikes",
+        "tests.unit.test_tag_lookalike.LookalikeTests.test_ordinary_bracketed_comments_are_left_alone"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "lookalike-require-early-return-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_rules.TagLookalikeTests.test_required_tags_report_a_nested_lookalike_once_as_missing_tag",
+        "tests.unit.test_tag_lookalike.LookalikeTests.test_required_tags_fold_the_advice_into_the_missing_tag_message"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "loop-names-header-range-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_loop_names.LoopNameRuleTests.test_i_j_k_declared_in_a_loop_body_stay_flagged",
+        "tests.unit.test_second_killers_b_rules.LoopNameScopeTests.test_k_declared_in_a_three_clause_loop_body_stays_flagged"
       ],
       "killer_count": 2
     },
@@ -549,6 +983,15 @@
         "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_hook_blocks_waiver_moved_to_new_function"
       ],
       "killer_count": 3
+    },
+    {
+      "id": "moves-loop-loosening-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_loop_names.LoopNameConfigTests.test_audit_lists_loosening",
+        "tests.unit.test_second_killers_b_rules.AuditLooseningTests.test_config_moves_reports_the_loop_name_loosening_only_when_loosened"
+      ],
+      "killer_count": 2
     },
     {
       "id": "nesting-max-off-by-one",
@@ -602,6 +1045,24 @@
         "tests.unit.test_order_notice.OrderNoticeHookTests.test_a_blocking_edit_names_the_notice_once_on_stderr"
       ],
       "killer_count": 3
+    },
+    {
+      "id": "order-group-level-hardcoded",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_order_grouping.TestGroupByCaller.test_blocking_and_warn_levels_not_merged",
+        "tests.unit.test_order_grouping.TestGroupByCaller.test_same_level_members_still_group_beside_other_level"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "order-group-path-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_order_grouping.TestGroupByCaller.test_same_caller_name_in_two_files_not_merged",
+        "tests.unit.test_second_killers_b_config.OrderReportPathTests.test_same_caller_name_and_line_in_two_files_render_apart_on_the_cli"
+      ],
+      "killer_count": 2
     },
     {
       "id": "outline-members-dropped",
@@ -691,6 +1152,110 @@
       "killer_count": 3
     },
     {
+      "id": "settings-int-validation-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_editor.SettableKeyTests.test_config_set_covers_missing_keys_with_shared_validation",
+        "tests.unit.test_second_killers_b_config.SettingIntTests.test_zero_and_non_ascii_digits_are_refused_for_an_int_setting"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "settings-legacy-key-not-delegated",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_editor.AcceptedBeforeTests.test_config_set_keeps_what_6cfca4d_accepted_and_its_bytes",
+        "tests.unit.test_config_editor.AcceptedBeforeTests.test_the_menu_writes_the_same_bytes_for_those_inputs"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-cmd-config-error-dropped",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_config.SetupStopsFirstTests.test_dotted_key_config_stops_setup_before_any_harness_file",
+        "tests.unit.test_setup_questions.BackstopTests.test_edits_for_a_file_that_turned_unsafe_abort_before_any_write"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-cmd-config-written-counts-unchanged",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_config.ChangedLineTests.test_an_unchanged_config_row_prints_no_changed_topdown_toml_line",
+        "tests.unit.test_setup_config_edits.ConfigWrittenTests.test_only_created_or_updated_config_rows_count_as_written"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-config-atomic-write-plain",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_failed_write_keeps_the_old_file_and_leaves_no_temp_file",
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_file_size_limit_mid_write_reports_not_changed_without_a_traceback"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-config-changed-answer-always",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_setup_questions.ExistingConfigTests.test_all_enter_leaves_the_file_byte_identical",
+        "tests.unit.test_setup_questions.ExistingConfigTests.test_changed_answers_touch_only_their_own_lines_and_keep_comments"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-config-crlf-check-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_config.CrlfEditRefusalTests.test_config_edits_refuse_a_crlf_file_and_leave_its_bytes",
+        "tests.unit.test_setup_config_edits.RefusalReasonTests.test_crlf_file_is_refused_with_the_crlf_reason"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-config-guard-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_guard.EveryShapeTests.test_every_shape_every_action_changes_only_intended_key_or_nothing",
+        "tests.unit.test_config_guard.RefusalTests.test_multiline_string_with_table_header_refused",
+        "tests.unit.test_config_guard.RefusalTests.test_refusal_exits_2_file_byte_identical_names_key",
+        "tests.unit.test_config_guard.SameValueTests.test_nan_matches_nan_but_type_changes_still_differ",
+        "tests.unit.test_flag_writers.GuardRefusalTests.test_guard_refusal_precheck_exit_2",
+        "tests.unit.test_flag_writers.InitRefusalTests.test_init_refused_flag_exit_2_writes_nothing",
+        "tests.unit.test_setup_config_edits.AwkwardShapeTests.test_each_shape_changes_only_its_key_or_is_refused_untouched"
+      ],
+      "killer_count": 7
+    },
+    {
+      "id": "setup-config-replace-target-unresolved",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_config_guard.WriteBehaviourTests.test_readonly_file_symlink_interrupted_write_behave_as_setup",
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_a_symlink_stays_a_link_and_its_target_is_updated"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-config-unchanged-check-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_setup_config_edits.UnchangedStatusTests.test_an_edit_that_changes_nothing_reports_unchanged_and_does_not_rewrite",
+        "tests.unit.test_setup_config_edits.UnchangedStatusTests.test_no_edits_leave_the_file_unchanged"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "setup-config-w-ok-check-off",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_setup_config_edits.AtomicWriteTests.test_a_read_only_file_is_refused_even_though_the_folder_is_writable",
+        "tests.unit.test_setup_questions.RefusalTests.test_unsafe_shapes_are_refused_with_one_line_and_no_write"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "stop-config-error-not-blocking",
       "status": "killed",
       "killers": [
@@ -735,9 +1300,10 @@
         "tests.unit.test_stop_budget.StopBudgetTests.test_over_budget_first_stop_blocks_and_names_the_count",
         "tests.unit.test_stop_budget.StopBudgetTests.test_unchecked_block_finding_is_reported_on_the_next_stop",
         "tests.unit.test_stop_dirty.StopDirtyTests.test_budget_skip_is_reported",
-        "tests.unit.test_stop_dirty.StopDirtyTests.test_total_budget_reports_unchecked_files"
+        "tests.unit.test_stop_dirty.StopDirtyTests.test_total_budget_reports_unchecked_files",
+        "tests.unit.test_stop_repeat_edges.ListedBlocksTests.test_a_repeat_with_an_unfinished_check_prints_in_full"
       ],
-      "killer_count": 7
+      "killer_count": 8
     },
     {
       "id": "stop-invalid-trust-line",
@@ -832,6 +1398,25 @@
       "killer_count": 4
     },
     {
+      "id": "tier-notice-any-line-regex",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_tier_tag_notice.NoticeTests.test_a_commented_key_does_not_count",
+        "tests.unit.test_tier_tag_notice.ParsedConfigTests.test_a_key_inside_a_string_is_not_the_key",
+        "tests.unit.test_tier_tag_notice.ParsedConfigTests.test_key_only_in_an_override_is_not_the_project_setting"
+      ],
+      "killer_count": 3
+    },
+    {
+      "id": "tier-notice-baseline-or-current",
+      "status": "killed",
+      "killers": [
+        "tests.unit.test_second_killers_b_config.TierNoticeTests.test_a_key_commented_out_on_disk_keeps_the_approved_claim_silent",
+        "tests.unit.test_tier_tag_notice.ParsedConfigTests.test_head_requiring_tags_means_no_optional_claim_after_a_disk_edit"
+      ],
+      "killer_count": 2
+    },
+    {
       "id": "tier-unknown-bounds-judged-anyway",
       "status": "killed",
       "killers": [
@@ -882,6 +1467,35 @@
       "killer_count": 4
     },
     {
+      "id": "verify-config-size-cap-x10",
+      "status": "killed",
+      "killers": [
+        "tests.test_verify_discovery.TestVerifyFileLimits.test_a_package_json_over_one_megabyte_is_ignored",
+        "tests.unit.test_second_killers_b_verify.ConfigSizeCapTests.test_a_package_json_of_three_megabytes_is_ignored_while_a_small_one_is_read"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "verify-config-symlink-escape",
+      "status": "killed",
+      "killers": [
+        "tests.test_verify_discovery.TestVerifyFileLimits.test_a_package_json_linked_from_outside_the_project_is_ignored",
+        "tests.unit.test_second_killers_b_verify.SymlinkBoundaryTests.test_a_link_into_a_sibling_folder_named_like_the_project_is_ignored"
+      ],
+      "killer_count": 2
+    },
+    {
+      "id": "verify-script-without-run",
+      "status": "killed",
+      "killers": [
+        "tests.test_verify_discovery.TestVerifyDiscovery.test_discovers_verify_and_dead_code_across_five_languages",
+        "tests.test_verify_discovery.TestVerifyDiscovery.test_node_knip_script_and_config_variants",
+        "tests.test_verify_discovery.TestVerifyDiscovery.test_node_knip_script_dedup_and_malformed_manifests",
+        "tests.test_verify_discovery.TestVerifyFileLimits.test_a_package_json_over_one_megabyte_is_ignored"
+      ],
+      "killer_count": 4
+    },
+    {
       "id": "waiver-owner-dropped",
       "status": "killed",
       "killers": [
@@ -894,13 +1508,19 @@
       "id": "waiver-symbol-ignored",
       "status": "killed",
       "killers": [
+        "tests.unit.test_waiver_owner.GoReceiverOwnerTests.test_go_same_named_methods_have_distinct_owners",
+        "tests.unit.test_waiver_owner.GoReceiverOwnerTests.test_go_waiver_moved_between_receivers_is_reported_as_moved",
+        "tests.unit.test_waiver_owner.NestedClassOwnerTests.test_nested_class_uses_full_path",
+        "tests.unit.test_waiver_owner.NestedClassOwnerTests.test_single_level_class_method_unchanged",
+        "tests.unit.test_waiver_owner.NestedClassOwnerTests.test_top_level_function_unchanged",
+        "tests.unit.test_waiver_owner.NestedClassOwnerTests.test_waiver_moved_between_same_named_nested_classes_is_pending",
         "tests.unit.test_waiver_symbol.WaiverOwnerTests.test_hook_blocks_waiver_moved_between_methods",
         "tests.unit.test_waiver_symbol.WaiverOwnerTests.test_waiver_moved_between_same_named_methods_is_pending",
         "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_hook_blocks_waiver_moved_to_new_function",
         "tests.unit.test_waiver_symbol.WaiverSymbolHookTests.test_stop_lists_waiver_moved_to_new_function_as_pending",
         "tests.unit.test_waiver_symbol.WaiverSymbolUnitTests.test_renamed_function_with_waiver_kept_is_pending"
       ],
-      "killer_count": 5
+      "killer_count": 11
     }
   ]
 }

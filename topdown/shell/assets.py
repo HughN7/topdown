@@ -7,6 +7,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 from topdown.core.rule_table import RULE_TABLE, format_rule_line, rule_row_dicts
+from topdown.core.skill_links import relink_reference
 
 ASSET_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides", "skills")
 RULE_PACK_GROUPS: tuple[str, ...] = ("core", "languages", "zones", "guides")
@@ -110,8 +111,11 @@ def build_skill_file_map(skill_name: str) -> dict[str, str]:
         for rel_path in list_asset_files()
         if rel_path.startswith(RULE_PACK_PREFIXES) and rel_path.endswith(".md")
     ]
+    references = frozenset(reference_paths)
     for rel_path in reference_paths:
-        file_map[f"references/{rel_path}"] = read_asset_text(rel_path)
+        file_map[f"references/{rel_path}"] = relink_reference(
+            read_asset_text(rel_path), rel_path, references=references, skills=SKILL_NAMES
+        )
     return file_map
 
 
