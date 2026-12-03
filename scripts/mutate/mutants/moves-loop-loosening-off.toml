@@ -3,4 +3,4 @@ file = "topdown/core/audit/moves.py"
 original = "if now.allow_loop_index_names and not was.allow_loop_index_names:"
 replacement = "if False:"
 description = "Audit does not report allow_loop_index_names false -> true as a loosening"
-tests = ["tests/unit/test_audit_moves.py", "tests/unit/test_loop_names.py"]
+tests = ["tests/unit/test_second_killers_b_rules.py", "tests/unit/test_audit_moves.py", "tests/unit/test_loop_names.py"]

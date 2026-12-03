@@ -3,4 +3,4 @@ file = "topdown/shell/init_toml.py"
 original = "None if toml_status.startswith(\"exists\") else settings.order"
 replacement = "settings.order"
 description = "The manifest says an order was written when an existing config was kept"
-tests = ["tests/test_init_cmd.py", "tests/unit/test_shell_cmds.py"]
+tests = ["tests/unit/test_second_killers_b_init.py", "tests/test_init_cmd.py", "tests/unit/test_shell_cmds.py"]

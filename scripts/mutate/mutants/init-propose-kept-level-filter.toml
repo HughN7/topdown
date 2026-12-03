@@ -3,4 +3,4 @@ file = "topdown/shell/init_propose.py"
 original = "if isinstance(row, dict) and kept != row.get(\"level\"):"
 replacement = "if isinstance(row, dict):"
 description = "Every rule level is listed as differing from the proposal"
-tests = ["tests/test_init_cmd.py", "tests/unit/test_shell_cmds.py", "tests/unit/test_setup_review_fixes.py"]
+tests = ["tests/unit/test_second_killers_b_init.py", "tests/test_init_cmd.py", "tests/unit/test_shell_cmds.py", "tests/unit/test_setup_review_fixes.py"]

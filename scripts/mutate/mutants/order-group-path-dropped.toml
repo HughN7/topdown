@@ -3,4 +3,4 @@ file = "topdown/core/report/order_group.py"
 original = "_Key(entry.path, entry.line, unit.name, entry.level, unit.direction)"
 replacement = "_Key(\"\", entry.line, unit.name, entry.level, unit.direction)"
 description = "Grouped order lines merge findings from different files"
-tests = ["tests/unit/test_order_grouping.py"]
+tests = ["tests/unit/test_second_killers_b_config.py", "tests/unit/test_order_grouping.py"]
