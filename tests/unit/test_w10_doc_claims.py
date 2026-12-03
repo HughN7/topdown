@@ -10,6 +10,8 @@ from topdown.core.rule_table import ROWS_BY_KEY
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 README = ROOT_DIR / "README.md"
+LIMITS = ROOT_DIR / "guides" / "limits.md"
+DOCS = (README, LIMITS, ROOT_DIR / "guides" / "configuration.md")
 SCHEMA = ROOT_DIR / "topdown" / "assets" / "receipt.schema.json"
 
 
@@ -29,10 +31,10 @@ class TestLayerImportWhereItRuns(unittest.TestCase):
         self.assertNotIn("check and stop", summary)
         self.assertIn("`topdown check .`", summary)
 
-    def test_readme_does_not_claim_stop_sweep_runs_it(self) -> None:
-        text = README.read_text(encoding="utf-8")
-        self.assertNotIn("Stop sweep paths that call it", text)
-        self.assertIn("runs only in `topdown check .`", text)
+    def test_docs_do_not_claim_stop_sweep_runs_it(self) -> None:
+        for path in DOCS:
+            self.assertNotIn("Stop sweep paths that call it", path.read_text(encoding="utf-8"))
+        self.assertIn("runs only in `topdown check .`", LIMITS.read_text(encoding="utf-8"))
 
 
 class TestReceiptFalseIsUnknown(unittest.TestCase):
@@ -46,8 +48,8 @@ class TestReceiptFalseIsUnknown(unittest.TestCase):
         self.assertIn("treat `false` as unknown", text)
         self.assertIn("aliased", text)
 
-    def test_readme_says_false_is_unknown_not_proof(self) -> None:
-        text = README.read_text(encoding="utf-8").lower()
+    def test_limits_guide_says_false_is_unknown_not_proof(self) -> None:
+        text = LIMITS.read_text(encoding="utf-8").lower()
         self.assertIn("not proof of purity", text)
         self.assertIn("treat `false` as unknown", text)
 

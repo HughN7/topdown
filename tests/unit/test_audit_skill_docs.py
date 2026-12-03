@@ -1,4 +1,4 @@
-"""The human-only audit is named in the README, the CHANGELOG, the setup prompt, the next steps and
+"""The human-only audit is named in the guides, the CHANGELOG, the setup prompt, the next steps and
 the managed block, and every place says it is for Claude Code only."""
 
 from __future__ import annotations
@@ -12,7 +12,8 @@ from topdown.shell.managed_docs import HUMAN_AUDIT_LINE, build_agents_managed_bl
 from topdown.shell.setup_prompts import SKILLS_PROMPT
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-README = ROOT_DIR / "README.md"
+CLI_GUIDE = ROOT_DIR / "guides" / "cli.md"
+CONFIG_GUIDE = ROOT_DIR / "guides" / "configuration.md"
 CHANGELOG = ROOT_DIR / "CHANGELOG.md"
 AUDIT_COMMAND_LINE_PREFIX = "topdown audit "
 AUDIT_PLAIN_WORDS = (
@@ -21,9 +22,9 @@ AUDIT_PLAIN_WORDS = (
 )
 
 
-def _readme_lines_starting(prefix: str) -> list[str]:
+def _lines_starting(path: Path, prefix: str) -> list[str]:
     return [
-        line for line in README.read_text(encoding="utf-8").splitlines() if line.startswith(prefix)
+        line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith(prefix)
     ]
 
 
@@ -34,9 +35,9 @@ def _unreleased_section() -> str:
     return text[start:end]
 
 
-class TestReadmeAuditEntries(unittest.TestCase):
+class TestGuideAuditEntries(unittest.TestCase):
     def test_skills_row_names_audit_as_human_only(self) -> None:
-        rows = _readme_lines_starting("| **Skills**")
+        rows = _lines_starting(CONFIG_GUIDE, "| **Skills**")
         self.assertEqual(len(rows), 1)
         self.assertIn("skills/topdown-audit/SKILL.md", rows[0])
         self.assertIn("`/topdown-audit`", rows[0])
@@ -45,14 +46,14 @@ class TestReadmeAuditEntries(unittest.TestCase):
             self.assertIn(harness, rows[0])
 
     def test_cli_list_names_audit_with_plain_words(self) -> None:
-        lines = _readme_lines_starting(AUDIT_COMMAND_LINE_PREFIX)
+        lines = _lines_starting(CLI_GUIDE, AUDIT_COMMAND_LINE_PREFIX)
         self.assertEqual(len(lines), 1)
         self.assertIn("topdown audit [path] --since <commit> [--json]", lines[0])
         self.assertIn(AUDIT_PLAIN_WORDS, lines[0])
 
     def test_legacy_audit_section_has_a_human_only_bullet(self) -> None:
-        text = README.read_text(encoding="utf-8")
-        section = text[text.index("## Legacy Codebase Audit") : text.index("## Contributing")]
+        text = CLI_GUIDE.read_text(encoding="utf-8")
+        section = text[text.index("## Legacy Codebase Audit") : text.index("## Troubleshooting")]
         self.assertIn("skills/topdown-audit/SKILL.md", section)
         self.assertIn("human-only", section)
         self.assertIn("only where the harness can keep it from the model", section)

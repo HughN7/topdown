@@ -9,6 +9,10 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 README = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
+HOOKS = (ROOT_DIR / "guides" / "hooks.md").read_text(encoding="utf-8")
+GUIDES_TEXT = "\n".join(
+    path.read_text(encoding="utf-8") for path in sorted((ROOT_DIR / "guides").glob("*.md"))
+)
 AUDIT = (ROOT_DIR / "skills" / "topdown-audit" / "SKILL.md").read_text(encoding="utf-8")
 REVIEW = (ROOT_DIR / "skills" / "topdown-review" / "SKILL.md").read_text(encoding="utf-8")
 CHECKLIST_KEYWORDS = (
@@ -45,12 +49,13 @@ class TestWave11Docs(unittest.TestCase):
             self.assertNotIn(phrase, REVIEW)
 
     def test_stop_baseline_explained_once(self) -> None:
-        self.assertEqual(README.count("It never uses the turn start."), 1)
+        self.assertEqual(HOOKS.count("It never uses the turn start."), 1)
+        self.assertEqual(README.count("It never uses the turn start."), 0)
 
     def test_readme_tier_snippet_uses_current_key(self) -> None:
         blocks = [
             block
-            for block in re.findall(r"```toml\n(.*?)```", README, re.DOTALL)
+            for block in re.findall(r"```toml\n(.*?)```", README + GUIDES_TEXT, re.DOTALL)
             if "require_tier_tags" in block
         ]
         self.assertEqual(len(blocks), 1)
@@ -59,8 +64,9 @@ class TestWave11Docs(unittest.TestCase):
         self.assertNotIn("require_tier_tags", data)
 
     def test_no_stale_count_ten(self) -> None:
-        self.assertNotIn("| Python | 10 |", README)
-        self.assertNotIn("· 10 violations)", README)
+        for text in (README, GUIDES_TEXT):
+            self.assertNotIn("| Python | 10 |", text)
+            self.assertNotIn("· 10 violations)", text)
 
     def test_core_base_still_50_lines(self) -> None:
         base = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
