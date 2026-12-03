@@ -51,6 +51,17 @@ class RefusalTests(_Folder):
         self.assertEqual(self.path.read_bytes(), text.encode())
         self.assertIn("pure_dirs", err)
 
+    def test_array_of_tables_holding_the_key_is_refused_not_overwritten(self) -> None:
+        text = (
+            '[[boundaries]]\nname = "a"\npure_dirs = ["core"]\n\n'
+            '[[boundaries]]\nname = "b"\npure_dirs = ["shell"]\n'
+        )
+        self.write(text.encode())
+        code, out, err = run_edit(self.path, "set", "pure_dirs", "shell")
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(self.path.read_bytes(), text.encode())
+        self.assertIn("pure_dirs", err)
+
     def test_multiline_string_with_table_header_refused(self) -> None:
         text = '[rules]\nnote = """\n[boundaries]\n"""\n'
         self.write(text.encode())

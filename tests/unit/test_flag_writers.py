@@ -1,0 +1,155 @@
+"""The --loop-names and --no-tier-tags writers: CRLF kept, atomic, unsafe edits refused, dry run."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from topdown.shell.cli import main_entry
+from topdown.shell.init_toml import (
+    apply_loop_names_file,
+    apply_tier_tags_file,
+    threshold_toml_error,
+)
+
+# Two CRLF lines and one LF line: the file mixes endings, so it cannot be edited safely
+MIXED_ENDINGS = b"[thresholds]\r\nmax_complexity = 15\nrequire_tier_tags = true\r\n"
+
+
+class _Folder(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.folder = Path(self._tmp.name)
+        self.path = self.folder / "topdown.toml"
+
+    def write(self, data: bytes) -> None:
+        self.path.write_bytes(data)
+
+
+class CrlfTests(_Folder):
+    def test_loop_names_flag_keeps_crlf(self) -> None:
+        self.write(b'[boundaries]\r\nshell_dirs = ["s"]\r\n')
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertEqual(status, "updated")
+        self.assertEqual(
+            self.path.read_bytes(),
+            b'[boundaries]\r\nshell_dirs = ["s"]\r\n\r\n[thresholds]\r\n'
+            b"allow_loop_index_names = true\r\n",
+        )
+
+    def test_no_tier_tags_flag_keeps_crlf(self) -> None:
+        self.write(b"[thresholds]\r\nmax_complexity = 15\r\nrequire_tier_tags = true\r\n")
+        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertEqual(status, "updated")
+        self.assertEqual(
+            self.path.read_bytes(),
+            b"[thresholds]\r\nmax_complexity = 15\r\nrequire_tier_tags = false\r\n",
+        )
+
+    def test_unchanged_file_is_not_rewritten(self) -> None:
+        original = b"[thresholds]\r\nrequire_tier_tags = false\r\n"
+        self.write(original)
+        with mock.patch("topdown.shell.config_write.os.replace") as replace:
+            status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertEqual(status, "unchanged")
+        replace.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), original)
+
+
+class AtomicTests(_Folder):
+    def test_flag_writer_is_atomic(self) -> None:
+        original = b"[thresholds]\nmax_complexity = 15\n"
+        self.write(original)
+        with mock.patch("topdown.shell.config_write.os.replace", side_effect=OSError("disk full")):
+            status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertIn("disk full", status)
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertEqual(sorted(os.listdir(self.folder)), ["topdown.toml"])
+
+
+class RefusalTests(_Folder):
+    def test_flag_writer_refuses_unsafe_edit_exit_2(self) -> None:
+        self.write(MIXED_ENDINGS)
+        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertIn("require_tier_tags", status)
+        self.assertIn("by hand", status)
+        self.assertEqual(self.path.read_bytes(), MIXED_ENDINGS)
+        self.assertIn("by hand", threshold_toml_error(self.path, "require_tier_tags") or "")
+
+        repo, home = self.folder / "repo", self.folder / "home"
+        repo.mkdir()
+        (repo / "topdown.toml").write_bytes(MIXED_ENDINGS)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = main_entry(
+                [
+                    "setup",
+                    str(repo),
+                    "--yes",
+                    "--agent",
+                    "claude",
+                    "--no-tier-tags",
+                    "--home",
+                    str(home),
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("require_tier_tags", err.getvalue())
+        self.assertEqual((repo / "topdown.toml").read_bytes(), MIXED_ENDINGS)
+
+    def test_array_of_tables_thresholds_refused_identical(self) -> None:
+        original = b"[[thresholds]]\nmax_complexity = 15\n"
+        self.write(original)
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_other_line_break_refused_identical(self) -> None:
+        original = "[thresholds]\nmax_complexity = 15 # a note\n".encode()
+        self.write(original)
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_invalid_toml_refused_identical(self) -> None:
+        original = b"[thresholds\nmax_complexity = 15\n"
+        self.write(original)
+        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertEqual(self.path.read_bytes(), original)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file modes")
+    def test_read_only_file_refused_identical(self) -> None:
+        original = b"[thresholds]\nmax_complexity = 15\n"
+        self.write(original)
+        os.chmod(self.path, 0o444)
+        self.addCleanup(os.chmod, self.path, 0o644)
+        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        self.assertTrue(status.startswith("not changed"), status)
+        self.assertIn("read-only", status)
+        self.assertEqual(self.path.read_bytes(), original)
+
+
+class DryRunTests(_Folder):
+    def test_flag_dry_run_writes_nothing(self) -> None:
+        original = b"[thresholds]\r\nmax_complexity = 15\r\n"
+        self.write(original)
+        status = apply_loop_names_file(self.path, enabled=True, dry_run=True)
+        self.assertEqual(status, "would_update")
+        self.assertEqual(self.path.read_bytes(), original)
+
+        status = apply_loop_names_file(self.folder / "new.toml", enabled=True, dry_run=True)
+        self.assertEqual(status, "would_create")
+        self.assertFalse((self.folder / "new.toml").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

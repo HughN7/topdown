@@ -10,8 +10,16 @@ from functools import partial
 from pathlib import Path
 
 from topdown.core.config import THRESHOLD_DEFAULTS
+from topdown.core.config_guard import (
+    Expectation,
+    guard_reason,
+    refusal_line,
+    restore_line_endings,
+    split_line_endings,
+)
 from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
 from topdown.core.report.level_proposal import findings_per_kloc
+from topdown.shell.config_write import unwritable_reason, write_atomically
 from topdown.shell.init_scan import (
     LANG_PACK_PATHS,
     FindingScan,
@@ -381,16 +389,32 @@ def edit_existing_threshold(
     return f"{key} = {str(chosen).lower()}: {edited}"
 
 
-# [L1] Write One Boolean [thresholds] Key Into topdown.toml (Created If Missing); The Status Word
+# [L1] Write One Boolean [thresholds] Key Into topdown.toml (Created If Missing); The Status Word,
+# Or "not changed" With The Reason When The File Is Left Alone (Unsafe Edit, Read-Only, Failed
+# Write)
 def apply_threshold_file(toml_path: Path, key: str, *, enabled: bool, dry_run: bool) -> str:
     existed = toml_path.is_file()
-    current = toml_path.read_text(encoding="utf-8") if existed else ""
+    raw = toml_path.read_bytes().decode("utf-8") if existed else ""
+    if (unsafe := unsafe_edit_reason(raw)) is not None:
+        return f"not changed: {refusal_line(key, unsafe)}"
+    current, ending, _ = split_line_endings(raw)
     updated = set_threshold_text(current, key, enabled=enabled)
-    if updated == current:
+    parsed = tomllib.loads(current)
+    legacy = key in parsed and "thresholds" not in parsed  # Why: an old top-level key
+    expect = Expectation(None if legacy else "thresholds", frozenset(), ((key, enabled),))
+    if (reason := guard_reason(current, updated, expect)) is not None:
+        return f"not changed: {refusal_line(key, reason)}"
+    final = restore_line_endings(updated, current, ending)
+    if final == raw:
         return "unchanged"
+    if (blocked := unwritable_reason(toml_path)) is not None:
+        return f"not changed: cannot write {toml_path}: {blocked}."
     if dry_run:
         return "would_update" if existed else "would_create"
-    toml_path.write_text(updated, encoding="utf-8")
+    try:
+        write_atomically(toml_path, final)
+    except OSError as exc:
+        return f"not changed: cannot write {toml_path}: {exc.strerror or exc}."
     return "updated" if existed else "created"
 
 
@@ -444,12 +468,13 @@ def _with_thresholds_table(toml_text: str, value_line: str) -> str:
     return f"{base}\n\n[thresholds]\n{value_line}\n"
 
 
-# [L3] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted Table)
+# [L2] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Invalid TOML, Inline/Dotted Or
+# Non-Table thresholds, Mixed Line Endings), Or None When It Can Be Edited
 def threshold_toml_error(toml_path: Path, key: str) -> str | None:
     if not toml_path.is_file():
         return None
     try:
-        text = toml_path.read_text(encoding="utf-8")
+        text = toml_path.read_bytes().decode("utf-8")
         parsed = tomllib.loads(text)
     except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as exc:
         return f"Invalid topdown.toml: {exc}"
@@ -458,8 +483,30 @@ def threshold_toml_error(toml_path: Path, key: str) -> str | None:
             "topdown.toml writes thresholds as an inline table or dotted keys; "
             f"set {key} there by hand."
         )
-    return None
+    if "thresholds" in parsed and not isinstance(parsed["thresholds"], dict):
+        return f"topdown.toml has a non-table thresholds value; set {key} there by hand."
+    unsafe = unsafe_edit_reason(text)
+    return None if unsafe is None else refusal_line(key, unsafe)
 
 
 # The tier-tag form of the check above
 tier_tags_toml_error = partial(threshold_toml_error, key="require_tier_tags")
+
+
+# Characters str.splitlines() also ends a line on; set_threshold_text would turn them into LF
+OTHER_LINE_BREAKS = ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
+
+
+# [L3] Why The Text Cannot Be Edited Line By Line (None When It Can): Mixed Or Unusual Line Breaks,
+# Or Text That Is Not Valid TOML
+def unsafe_edit_reason(raw: str) -> str | None:
+    _, _, mixed = split_line_endings(raw)
+    if mixed is not None:
+        return mixed
+    if any(mark in raw for mark in OTHER_LINE_BREAKS):
+        return "it has a line break other than LF or CRLF"
+    try:
+        tomllib.loads(raw)
+    except tomllib.TOMLDecodeError as exc:
+        return f"topdown.toml is not valid TOML: {exc}"
+    return None
