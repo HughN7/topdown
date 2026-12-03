@@ -24,7 +24,7 @@ Stress-test your design against these five failure modes:
 
 ## 3. Layer-Isolated Atomic Edits
 
-1. **Pure core first (`L1–L3`):** Stabilize explicit domain types, state transitions, and business rules in pure functions; add zero-mock unit tests.
+1. **Pure core first:** Stabilize explicit domain types, state transitions, and business rules in pure functions; add zero-mock unit tests.
 2. **Thin shell second (`L0`):** Wire I/O adapters, cancellation tokens, and teardown around the tested core.
 3. **Commit per cohesive chain:** Land one cohesive module or call chain at a time. In legacy repositories, scope checks to your active work with `topdown --changed` (vs. `HEAD`) or `topdown --changed=<ref>` (e.g. `origin/main`).
 
@@ -36,6 +36,6 @@ Never split a clear 15–30 line workflow into single-use 1-method wrapper class
 
 Match your verification proof to the execution surface you changed (surfaced in `topdown --receipt`'s **`Verification Surface`** row; use `topdown init` to discover repo verify commands):
 
-- **Pure `L1–L3` changes:** Verify with pure unit or property tests (no mocks needed).
+- **Pure changes:** Verify with pure unit or property tests (no mocks needed).
 - **`L0` orchestrators, I/O imports, `shell_dirs`, or UI files (`zones/frontend-ui.md`, `.svelte` / `.tsx` / `.jsx`):** Verify with an unmocked executable check (CLI run, HTTP/filesystem round-trip, or rendered UI interaction).
 - **`INCONCLUSIVE` proof:** Compile-only checks (`"it compiles"`), static analysis alone, or tests that mock out the `L0` boundary you just changed do **not** prove `L0` or UI behavior.
