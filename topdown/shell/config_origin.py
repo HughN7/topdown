@@ -109,7 +109,12 @@ def _other_families(
     families = [name for name in FAMILY_FIELDS if getattr(approved, name) != getattr(disk, name)]
     known = {
         name: getattr(disk.thresholds, name)
-        for name in ("require_tier_tags", "complexity_mode", *LOWER_IS_STRICTER)
+        for name in (
+            "require_tier_tags",
+            "allow_loop_index_names",
+            "complexity_mode",
+            *LOWER_IS_STRICTER,
+        )
     }
     disk_only_stricter = replace(approved.thresholds, **known) == disk.thresholds
     threshold_named = any(not label.startswith("[hook]") for label, _, _ in named)
@@ -141,6 +146,8 @@ def _differences(approved: TopdownConfig, disk: TopdownConfig) -> list[tuple[str
     found: list[tuple[str, str, str]] = []
     if approved.thresholds.require_tier_tags and not disk.thresholds.require_tier_tags:
         found.append(("require_tier_tags", "true", "false"))
+    if disk.thresholds.allow_loop_index_names and not approved.thresholds.allow_loop_index_names:
+        found.append(("allow_loop_index_names", "false", "true"))
     for name in LOWER_IS_STRICTER:
         theirs, mine = getattr(approved.thresholds, name), getattr(disk.thresholds, name)
         if theirs < mine:

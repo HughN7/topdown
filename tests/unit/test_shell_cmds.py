@@ -234,7 +234,7 @@ class InitTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("x = 1\n", "utf-8")
 
-    def test_default_run_writes_default_on_toml_and_proposes_without_activating(self) -> None:
+    def test_default_run_writes_starter_toml_and_proposes_without_activating(self) -> None:
         with temp_repo() as root:
             self._seed_repo(root)
             code, out, _ = call(run_init, InitOptions(target_dir=root, as_json=True))
@@ -251,7 +251,7 @@ class InitTests(unittest.TestCase):
             self.assertIsNone(err)
             self.assertEqual(cfg.boundaries.pure_dirs, ())
             self.assertEqual(cfg.rules.overrides, {})
-            self.assertTrue(cfg.thresholds.require_tier_tags)
+            self.assertFalse(cfg.thresholds.require_tier_tags)
 
     def test_next_steps_never_reference_legacy_hook_script(self) -> None:
         with temp_repo() as root:
@@ -330,7 +330,9 @@ class InitTests(unittest.TestCase):
             self._seed_repo(root)
             plan_options = InitOptions(target_dir=root, interactive=True, install_skills=False)
             picks = [("src/core",), ("src/adapters",)]
-            confirm = mock.Mock(side_effect=[True, True, None])
+            confirm = mock.Mock(
+                side_effect=[True, True, True, None]
+            )  # dirs, tiers, loop names, AGENTS
             with (
                 mock.patch.object(init_propose, "ask_checkbox", side_effect=picks) as checkbox,
                 mock.patch.object(init_propose, "ask_confirm", confirm),

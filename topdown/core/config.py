@@ -38,11 +38,12 @@ INVALID_CONFIG_MESSAGE = "Invalid topdown.toml: {error}"
 OVERRIDE_PATHS_MESSAGE = '{label} needs a non-empty "paths" list of strings.'
 NOT_A_STRING_LIST_MESSAGE = "{name} must be a list of strings."
 # Thresholds a [[overrides]] entry may set: scalars, then size bands (or their legacy integers).
-OVERRIDE_SCALAR_KEYS = ("require_tier_tags", "max_complexity")
+OVERRIDE_SCALAR_KEYS = ("require_tier_tags", "max_complexity", "allow_loop_index_names")
 OVERRIDE_THRESHOLD_KEYS = frozenset({*OVERRIDE_SCALAR_KEYS, *BAND_NAMES, *LEGACY_BANDS})
 COMPLEXITY_MODES = ("advisory", "error", "off")
 THRESHOLD_TYPES: dict[str, type] = {
     "require_tier_tags": bool,
+    "allow_loop_index_names": bool,
     "max_function_lines": int,
     "max_nesting_depth": int,
     "max_complexity": int,
@@ -50,6 +51,7 @@ THRESHOLD_TYPES: dict[str, type] = {
 }
 THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
     "require_tier_tags": False,
+    "allow_loop_index_names": False,
     "max_function_lines": 80,
     "max_nesting_depth": 2,
     "max_complexity": 15,
@@ -72,6 +74,7 @@ class RuleConfig:
 @dataclass(frozen=True)
 class ThresholdConfig:
     require_tier_tags: bool = False
+    allow_loop_index_names: bool = False
     max_function_lines: int = 80
     max_nesting_depth: int = 2
     max_complexity: int = 15

@@ -19,6 +19,7 @@ from topdown.shell.init_scan import (
     proposed_order,
 )
 from topdown.shell.init_toml import (
+    LOOP_NAME_QUESTION,
     TIER_TAG_QUESTION,
     StarterSettings,
     build_starter_toml,
@@ -50,12 +51,18 @@ class ToggleAnswers(NamedTuple):
 
     exhaustive: bool | None
     tiers: bool | None
+    loop_names: bool | None
     levels: tuple[tuple[str, str], ...] | None
 
 
 # [L0] Interactive Boundary/Tier/Level Proposals (Detected Dirs Are Defaults, Never Silent)
 def propose_settings(
-    scan: RepoScan, settings: StarterSettings, *, force: bool, tier_tags: bool | None = None
+    scan: RepoScan,
+    settings: StarterSettings,
+    *,
+    force: bool,
+    tier_tags: bool | None = None,
+    loop_names: bool | None = None,
 ) -> StarterSettings | None:
     if (scan.root_dir / "topdown.toml").exists() and not force:
         return settings
@@ -69,7 +76,10 @@ def propose_settings(
     if excluded is None:
         return None
     answers = _ask_toggles(
-        has_dirs=bool(pure or shell), proposals=proposed_levels(scan), tier_tags=tier_tags
+        has_dirs=bool(pure or shell),
+        proposals=proposed_levels(scan),
+        tier_tags=tier_tags,
+        loop_names=loop_names,
     )
     if None in answers:
         return None
@@ -83,6 +93,7 @@ def propose_settings(
         exclude_dirs=tuple(dict.fromkeys((*settings.exclude_dirs, *excluded))),
         exhaustive_dirs=bool(answers.exhaustive),
         require_tier_tags=bool(answers.tiers),
+        allow_loop_index_names=bool(answers.loop_names),
         rule_levels=answers.levels or (),
         order=order,
     )
@@ -149,18 +160,24 @@ def _ask_shell_dirs(
     )
 
 
-# [L2] exhaustive_dirs, Tier-Tag Requirement (Skipped When A Flag Already Chose It), And Rule Levels
+# [L2] exhaustive_dirs, Tier-Tag Requirement And Loop Index Names (Each Skipped When A Flag Chose
+# It), And Rule Levels
 def _ask_toggles(
-    *, has_dirs: bool, proposals: Mapping[str, str], tier_tags: bool | None
+    *,
+    has_dirs: bool,
+    proposals: Mapping[str, str],
+    tier_tags: bool | None,
+    loop_names: bool | None,
 ) -> ToggleAnswers:
     exhaustive = (
         ask_confirm("Require every source dir to be mapped (exhaustive_dirs)?")
         if has_dirs
         else True
     )
-    tiers = ask_confirm(TIER_TAG_QUESTION) if tier_tags is None else tier_tags
+    tiers = ask_confirm(TIER_TAG_QUESTION, default=False) if tier_tags is None else tier_tags
+    names = ask_confirm(LOOP_NAME_QUESTION, default=True) if loop_names is None else loop_names
     levels = _ask_levels(proposals)
-    return ToggleAnswers(exhaustive, tiers, levels)
+    return ToggleAnswers(exhaustive, tiers, names, levels)
 
 
 # [L3] One Confirmation For All Proposed Levels (Nothing Proposed Means Nothing Is Asked)

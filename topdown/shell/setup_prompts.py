@@ -7,11 +7,11 @@ from pathlib import Path
 
 from topdown.shell.assets import SKILL_NAMES
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, topdown_path_warning
-from topdown.shell.init_toml import TIER_TAG_QUESTION
+from topdown.shell.init_toml import LOOP_NAME_QUESTION, TIER_TAG_QUESTION
 from topdown.shell.prompts import ask_checkbox, ask_confirm, ask_select
 from topdown.shell.runner import load_effective_config
 from topdown.shell.setup_support import SetupOptions, detect_harnesses
-from topdown.shell.tier_tag_notice import sets_tier_key
+from topdown.shell.tier_tag_notice import sets_threshold_key
 
 AGENT_CHOICES: tuple[tuple[str, str], ...] = (
     ("antigravity", "Antigravity"),
@@ -21,6 +21,8 @@ AGENT_CHOICES: tuple[tuple[str, str], ...] = (
     ("opencode", "OpenCode"),
 )
 SETUP_CANCELLED = "Setup cancelled; no changes made."
+TIER_KEY = "require_tier_tags"
+LOOP_KEY = "allow_loop_index_names"
 GLOBAL_HOOKS_NOTE = (
     "Global hooks stay silent in repositories without topdown.toml; "
     "you can re-run topdown setup anytime to add global or local targets."
@@ -51,16 +53,14 @@ def prompt_interactive_setup(
     if _is_cancelled(scope, hooks, skills):
         print(SETUP_CANCELLED)
         return None
-    tier_tags = options.tier_tags
+    tier_tags, loop_names, cancelled = options.tier_tags, options.loop_names, False
     if ask_tiers and tier_tags is None:
-        default = _current_tier_tags(repo_root)
-        tier_tags = ask_confirm(TIER_TAG_QUESTION, default=default)
-        if tier_tags is None:
-            print(SETUP_CANCELLED)
-            return None
-        toml_path = repo_root / "topdown.toml"
-        if tier_tags == default and toml_path.is_file() and not sets_tier_key(toml_path):
-            tier_tags = None  # Why: an unchanged answer leaves an existing config byte for byte
+        tier_tags, cancelled = _ask_threshold(repo_root, TIER_TAG_QUESTION, TIER_KEY, None)
+    if ask_tiers and loop_names is None and not cancelled:
+        loop_names, cancelled = _ask_threshold(repo_root, LOOP_NAME_QUESTION, LOOP_KEY, True)
+    if cancelled:
+        print(SETUP_CANCELLED)
+        return None
     return replace(
         options,
         target_dir=repo_root,
@@ -69,15 +69,26 @@ def prompt_interactive_setup(
         install_hooks=hooks,
         install_skills=skills,
         tier_tags=tier_tags,
+        loop_names=loop_names,
     )
 
 
-# [L3] The Tier-Tag Requirement The Repo's Config Already Gives (Default Off When There Is None)
-def _current_tier_tags(repo_root: Path) -> bool:
+# [L3] (Answer To Record, Cancelled) For One Yes/No [thresholds] Question. The default is what the
+# config already gives; a new config recommends `new_default` instead (None: no recommendation).
+# An answer equal to the default on an existing config that never sets the key records nothing
+def _ask_threshold(
+    repo_root: Path, question: str, key: str, new_default: bool | None
+) -> tuple[bool | None, bool]:
+    toml_path = repo_root / "topdown.toml"
     config, error = load_effective_config(repo_root, None)
-    if error is not None:
-        return False
-    return config.thresholds.require_tier_tags
+    current = error is None and bool(getattr(config.thresholds, key))
+    default = new_default if new_default is not None and not toml_path.is_file() else current
+    answer = ask_confirm(question, default=default)
+    if answer is None:
+        return None, True
+    if answer == default and toml_path.is_file() and not sets_threshold_key(toml_path, key):
+        return None, False
+    return answer, False
 
 
 # [L3] True When Any Answer Was Cancelled Or Neither Hooks Nor Skills Were Chosen

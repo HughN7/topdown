@@ -666,7 +666,8 @@ class TestSetupCmd(unittest.TestCase):
                     ),
                     mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
                     mock.patch(
-                        "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, True]
+                        "topdown.shell.setup_prompts.ask_confirm",
+                        side_effect=[True, True, True, True],
                     ),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
@@ -680,7 +681,8 @@ class TestSetupCmd(unittest.TestCase):
                     ),
                     mock.patch("topdown.shell.setup_prompts.ask_select", return_value="global"),
                     mock.patch(
-                        "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, True]
+                        "topdown.shell.setup_prompts.ask_confirm",
+                        side_effect=[True, True, True, True],
                     ),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
@@ -763,7 +765,7 @@ class TestSetupCmd(unittest.TestCase):
                 )
             self.assertFalse((repo_dir / "topdown.toml").exists())
 
-    def test_setup_interactive_tier_tag_question_defaults_on_and_can_turn_off(self) -> None:
+    def test_setup_interactive_tier_tag_question_answer_is_written(self) -> None:
         with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home_tmp:
             repo_dir = Path(repo_tmp)
             home_dir = Path(home_tmp)
@@ -772,7 +774,7 @@ class TestSetupCmd(unittest.TestCase):
                 mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
                 mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
                 mock.patch(
-                    "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, False]
+                    "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, False, True]
                 ) as confirm,
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):

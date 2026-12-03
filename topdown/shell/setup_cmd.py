@@ -18,7 +18,12 @@ from topdown.shell.harness_configs import (
     validate_json_targets,
 )
 from topdown.shell.init_propose import setup_summary_lines
-from topdown.shell.init_toml import apply_tier_tags_file, tier_tags_toml_error
+from topdown.shell.init_toml import (
+    apply_loop_names_file,
+    apply_tier_tags_file,
+    threshold_toml_error,
+    tier_tags_toml_error,
+)
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
 )
@@ -121,12 +126,13 @@ def execute_setup(
         options, targets, repo_root, validate_local_docs=include_extras
     )
     validation_err = validation_err or tier_tags_error(options, repo_root)
+    validation_err = validation_err or loop_names_error(options, repo_root)
     if validation_err is not None:
         return None, validation_err
     actions, notes = apply_harness_targets(options, targets, recommended_packs)
-    tier_row = tier_tags_row(options, repo_root)
-    if tier_row is not None:
-        actions.append(tier_row)
+    for config_row in (tier_tags_row(options, repo_root), loop_names_row(options, repo_root)):
+        if config_row is not None:
+            actions.append(config_row)
     if include_extras:
         actions.extend(apply_full_uninstall_extras(options, repo_root))
         notes.append(UNINSTALL_CLI_NOTE)
@@ -218,6 +224,24 @@ def tier_tags_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
         toml_path, enabled=bool(options.tier_tags), dry_run=options.dry_run
     )
     return topdown_row("config", toml_path, status)
+
+
+# [L3] Topdown.toml Action Row For The Loop-Name Choice (None When Nothing Was Chosen On Install)
+def loop_names_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
+    if options.uninstall or options.loop_names is None:
+        return None
+    toml_path = repo_root / "topdown.toml"
+    status = apply_loop_names_file(
+        toml_path, enabled=bool(options.loop_names), dry_run=options.dry_run
+    )
+    return topdown_row("config", toml_path, status)
+
+
+# [L3] Error When The Existing topdown.toml Cannot Be Edited For The Loop-Name Choice
+def loop_names_error(options: SetupOptions, repo_root: Path) -> str | None:
+    if options.uninstall or options.loop_names is None:
+        return None
+    return threshold_toml_error(repo_root / "topdown.toml", "allow_loop_index_names")
 
 
 # [L3] Error When The Repo's Existing topdown.toml Cannot Be Edited For The Tier-Tag Choice

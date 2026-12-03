@@ -54,6 +54,7 @@ NAMES_SHOWN = 5
 OVERRIDE_DETAIL = "{detail} (via [[overrides]] for {scope})"
 LEVEL_LOOSENED = "level {key}: {old} -> {new}"
 TIER_TAGS_LOOSENED = "require_tier_tags: true -> false"
+LOOP_NAMES_LOOSENED = "allow_loop_index_names: false -> true"
 COMPLEXITY_LOOSENED = "max_complexity: {old} -> {new}"
 COMPLEXITY_MODE_LOOSENED = "complexity_mode: {old} -> {new}"
 BAND_LOOSENED = "band {subject}: target {old_target} -> {new_target}, max {old_max} -> {new_max}"
@@ -222,11 +223,13 @@ def _rule_items(was: Mapping[str, RuleValue], now: Mapping[str, RuleValue]) -> l
     return items
 
 
-# [L2] Scalar Thresholds Looser Now: Tier Tags Off, A Higher Complexity Limit, A Quieter Mode
+# [L2] Scalar Thresholds Looser Now: Tier Tags Off, Loop Names On, Higher Complexity, Quieter Mode
 def _scalar_items(was: ThresholdConfig, now: ThresholdConfig) -> list[Move]:
     items: list[Move] = []
     if was.require_tier_tags and not now.require_tier_tags:
         items.append(_loosened_move("require_tier_tags", TIER_TAGS_LOOSENED))
+    if now.allow_loop_index_names and not was.allow_loop_index_names:
+        items.append(_loosened_move("allow_loop_index_names", LOOP_NAMES_LOOSENED))
     if now.max_complexity > was.max_complexity:
         detail = COMPLEXITY_LOOSENED.format(old=was.max_complexity, new=now.max_complexity)
         items.append(_loosened_move("max_complexity", detail))
