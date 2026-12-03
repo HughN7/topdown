@@ -132,8 +132,8 @@ For TypeScript, JavaScript, Svelte and Python, a `pure_dirs` or `shell_dirs` ent
 
 An `[L0]` comment above a function marks an entry point: a function with no callers in its file, or one called only by other `[L0]`s in that file. Nothing inside it calls back out to it. It is a depth claim, not a proof of purity. `require_tier_tags` defaults to false.
 
-- **Per file.** Depth is counted inside one file (for class methods, inside one type). A call into another file is not an edge, so a chain stops at the file boundary.
-- **Warnings.** With `require_tier_tags = false`, an untagged function that calls an `[L0]` in the same file gets `CANON-01/l0-caller` (warn), and a look-alike tag such as `[T0]`, `[L4]` or `[l1]` gets `CANON-01/tag-lookalike` (warn, advice: use `[L0]` or no tag). An `[L0]` never exempts the call-depth limit.
+- **Per file.** Depth is counted inside one file (for class methods, inside one type). A call into another file is not an edge.
+- **Warnings.** With `require_tier_tags = false`, an untagged function that calls an `[L0]` in the same file gets `CANON-01/l0-caller` (warn; also methods of one type, except in Go and for one-line accessors), and a look-alike tag such as `[T0]`, `[L4]` or `[l1]` gets `CANON-01/tag-lookalike` (warn). An `[L0]` never exempts the call-depth limit.
 - **Not edges.** Module-level registrations, such as Svelte `$effect`, `onMount`, listener registration and markup event handlers, are not call-depth edges.
 
 Upgrading: a project that never sets `require_tier_tags` sees a one-line notice, and its old `tier-tag` waivers become stale and block. To keep every tag required, set `require_tier_tags = true` under `[thresholds]` and approve your config to lock in `true` (push it, or a human runs `topdown trust`); unapproved, a disk edit back to `false` takes effect at once.
