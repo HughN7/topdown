@@ -1,0 +1,6 @@
+id = "audit-root-toml-counted-nested"
+file = "topdown/shell/audit_scope.py"
+original = "if path != CONFIG_FILENAME and PurePosixPath(path).name == CONFIG_FILENAME"
+replacement = "if PurePosixPath(path).name == CONFIG_FILENAME"
+description = "The root topdown.toml is compared again as a nested one, so each loosening is listed twice"
+tests = ["tests/unit/test_audit_nested_toml_walk.py"]

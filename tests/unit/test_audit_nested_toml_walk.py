@@ -43,6 +43,14 @@ class NestedTomlWalkTests(AuditCase):
         code, out, _ = self.audit(since)
         return code, out
 
+    def test_root_config_loosening_is_listed_once(self) -> None:
+        self.write("topdown.toml", "[thresholds]\nmax_function_lines = 40\n")
+        since = self.base()
+        self.write("topdown.toml", "[thresholds]\nmax_function_lines = 200\n")
+        code, out, _ = self.audit(since)
+        self.assertEqual(code, 2, out)
+        self.assertEqual(out.count("band function_lines/*"), 1, out)
+
     def test_empty_git_file_does_not_hide_a_loosened_toml(self) -> None:
         code, out = self._package_hiding_a_loosening("empty_file")
         self.assertEqual(code, 2, out)
