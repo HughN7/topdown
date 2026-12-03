@@ -83,7 +83,8 @@ def attach_symbols(
         decision = None if config is None else is_test_path(block.file_path, config)
         block_spans.extend(unit_spans(block, decision))
     table = _line_spans(block_spans)
-    return tuple(_with_symbol(entry, table, _starting_here(block_spans)) for entry in violations)
+    starting = _starting_here(block_spans)
+    return tuple(_with_symbol(entry, table, starting) for entry in violations)
 
 
 # [L0] Unit Spans Under Every Test-File Decision That Names Them Differently (Fingerprints, Callers)

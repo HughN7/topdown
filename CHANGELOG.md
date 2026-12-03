@@ -14,6 +14,7 @@
 - New refusals: a `topdown.toml` that is read-only, one in a read-only folder, or one that mixes line endings (or uses unusual line breaks). Nothing is replaced.
 - A `topdown.toml` with all-CRLF line endings is now edited and keeps its CRLF; a missing final newline stays missing. The file keeps its permissions, and every write goes through a temporary file, so a failed write never truncates it.
 - A `setup` or `init` flag that is refused (for example the edit would change another setting, or the file cannot be read or is read-only) exits 2 and leaves the file as it was. A flag that asks for the value already set still exits 0.
+- Fixed a 0.11.0 slowdown: checking a file with thousands of functions took time growing with the square of their number (10,000 functions: about 25 s; 0.10.2 took about 2 s).
 - Links in the guides that `topdown setup` copies into the topdown skill now resolve: to the skill beside it, or to the repository.
 - `topdown report PATH` and `topdown triage PATH` use the log of the project PATH is in. Without a `topdown.toml` they read, and triage wrote, the log of the current folder.
 - `topdown audit` now exits 2 (not covered) where it used to look clean:
