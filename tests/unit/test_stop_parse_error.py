@@ -1,5 +1,5 @@
-"""Stop: a parse error never blocks (README: "A parse error never blocks the edit hook or the stop
-hook"); the non-blocking "could not fully check" line names the file and the line."""
+"""Stop: a parse error never blocks (guides/hooks.md: "A parse error never blocks the edit hook
+or the stop hook"); the non-blocking "could not fully check" line names the file and the line."""
 
 from __future__ import annotations
 
