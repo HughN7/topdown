@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
@@ -10,13 +11,13 @@ from topdown.core.bands import BAND_SOURCE_KEYS, band_payload
 from topdown.core.config import SETTING_SECTIONS, TopdownConfig
 from topdown.core.config_checks import show
 from topdown.core.config_summary import BANDS_KEY, build_rows, summary_lines
-from topdown.core.models import VALID_RULE_IDS
 from topdown.core.rule_levels import rule_level
-from topdown.core.rule_table import default_level
+from topdown.core.rule_table import ROWS_BY_KEY, default_level
 from topdown.shell.config_cmd import config_payload
 from topdown.shell.workspace_config import read_config_file
 
 MAX_NAMED = 5
+LEVELS = ("block", "warn", "off")
 FILE_TABLES = ("thresholds", "boundaries", "paths")
 
 
@@ -94,21 +95,30 @@ def _overridden(raw: dict[str, object]) -> frozenset[str]:
     return frozenset(names)
 
 
-# [L2] "rules: N at default levels" Or The Named Ones That Differ From Their Defaults
+# [L2] "rules: N checks (counts by effective level)", Then Which [rules] Entries Move Any Check Off
+# Its Default. Counted Over The Rule Table, So A Rule Switched Off Counts Each Check It Covers
 def _rules_note(config: TopdownConfig) -> str:
-    differing = []
-    for key, value in config.rules.overrides.items():
+    overrides = config.rules.overrides
+    counts = Counter[str]()
+    moved: set[str] = set()
+    for key in ROWS_BY_KEY:
         rule, _, category = key.partition("/")
-        level = rule_level(rule, category or None, config.rules.overrides)
+        level = rule_level(rule, category or None, overrides)
+        counts[level] += 1
         if level != default_level(key):
-            differing.append(f"{show(key)}={show(level)}")
-    if not differing:
-        return f"rules: {len(VALID_RULE_IDS)} rules, all at their default levels"
-    shown = ", ".join(differing[:MAX_NAMED])
-    more = f" (+{len(differing) - MAX_NAMED} more)" if len(differing) > MAX_NAMED else ""
-    return (
-        f"rules: {len(differing)} differ from default: {shown}{more}; edit [rules] in topdown.toml"
-    )
+            moved.add(key)
+    split = ", ".join(f"{counts[level]} {level}" for level in LEVELS if counts[level])
+    head = f"rules: {len(ROWS_BY_KEY)} checks ({split})"
+    if not moved:
+        return f"{head}, all at their default levels"
+    named = []
+    for key in overrides:
+        rule, _, category = key.partition("/")
+        if any(row == key or row.startswith(f"{key}/") for row in moved):
+            named.append(f"{show(key)}={show(rule_level(rule, category or None, overrides))}")
+    shown = ", ".join(named[:MAX_NAMED])
+    more = f" (+{len(named) - MAX_NAMED} more)" if len(named) > MAX_NAMED else ""
+    return f"{head}; {len(moved)} differ from default: {shown}{more}; edit [rules] in topdown.toml"
 
 
 # [L2] One Line About [[overrides]] Entries When There Are Any (Their Globs, Capped)

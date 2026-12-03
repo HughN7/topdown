@@ -41,6 +41,7 @@ from topdown.shell.managed_docs import build_agents_managed_block, upsert_manage
 from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import SetupOptions, execute_setup, resolve_home_dir
+from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
 from topdown.shell.trust import write_trust
@@ -393,15 +394,16 @@ def resolve_agents_doc_path(root_dir: Path, explicit_agents_file: str | None) ->
     return root_dir / "AGENTS.md"
 
 
-# [L3] Managed AGENTS.md Block Text And Recommended Packs
+# [L2] Managed AGENTS.md Block Text And Recommended Packs
 def build_repo_managed_block(plan: InitPlan) -> tuple[str, tuple[str, ...]]:
     scan, toml_path = plan.scan, plan.scan.root_dir / "topdown.toml"
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
     packs = ("core/base.md", *lang_packs, *scan.recommended_zones)
     pure, shell = plan.settings.pure_dirs, plan.settings.shell_dirs
     order: str = load_config_from_toml(build_starter_toml(plan.settings), "")[0].order
-    if not plan.options.force and toml_path.is_file():
-        config, _ = load_config_from_toml(toml_path.read_text(encoding="utf-8"), "")
+    kept_text = None if plan.options.force else read_text_or_none(toml_path)
+    if kept_text is not None:
+        config, _ = load_config_from_toml(kept_text, "")
         pure, shell, order = config.boundaries.pure_dirs, config.boundaries.shell_dirs, config.order
     block = build_agents_managed_block(
         languages=scan.languages,

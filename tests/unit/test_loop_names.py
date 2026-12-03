@@ -310,7 +310,9 @@ class LoopNameCommandTests(unittest.TestCase):
         with (
             mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
             mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-            mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=answer_for_question),
+            mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
+            mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer_for_question),
+            mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
             redirect_stdout(io.StringIO()),
         ):
             return prompt_interactive_setup(options, root)
@@ -325,15 +327,14 @@ class LoopNameCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             chosen = self._setup_answer(Path(tmp), answer)
         self.assertIs(seen[LOOP_NAME_QUESTION], True)
-        self.assertIs(chosen.loop_names, True)
+        self.assertIs(dict(chosen.config_edits)["allow_loop_index_names"], True)
 
     def test_setup_enter_on_existing_config_without_the_key_writes_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "topdown.toml").write_text("[thresholds]\nmax_complexity = 9\n")
             chosen = self._setup_answer(root, lambda _message, *, default=True: default)
-        self.assertIsNone(chosen.loop_names)
-        self.assertIsNone(chosen.tier_tags)
+        self.assertEqual(chosen.config_edits, ())
 
     def test_setup_changed_answer_on_existing_config_is_recorded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -344,7 +345,7 @@ class LoopNameCommandTests(unittest.TestCase):
                 return (not default) if message == LOOP_NAME_QUESTION else default
 
             chosen = self._setup_answer(root, flip)
-        self.assertIs(chosen.loop_names, True)
+        self.assertEqual(dict(chosen.config_edits), {"allow_loop_index_names": True})
 
     def test_setup_flag_writes_key_through_run_setup(self) -> None:
         from topdown.shell.setup_cmd import execute_setup

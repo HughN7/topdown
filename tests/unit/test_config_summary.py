@@ -17,6 +17,7 @@ from topdown.core.config import (
 )
 from topdown.core.config_summary import BANDS_KEY, SET_HOW, SettingRow, build_rows
 from topdown.core.hook_config import HookConfig
+from topdown.core.rule_table import ROWS_BY_KEY
 from topdown.shell.config_summary import flat_settings, settings_summary
 
 
@@ -82,7 +83,8 @@ class SourceTests(unittest.TestCase):
     def test_rules_note_lists_only_non_default(self) -> None:
         self.assertIn("all at their default levels", "\n".join(_summary("")))
         lines = "\n".join(_summary('[rules]\n"CANON-01" = "off"\n'))
-        self.assertIn("1 differ from default: CANON-01=off", lines)
+        covered = [key for key in ROWS_BY_KEY if key.startswith("CANON-01/")]
+        self.assertIn(f"{len(covered)} differ from default: CANON-01=off", lines)
 
     def test_unreadable_or_absent_config_gives_nothing(self) -> None:
         self.assertEqual(settings_summary(None), [])

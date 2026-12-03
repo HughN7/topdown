@@ -45,6 +45,7 @@ class SetupOptions:
     full_uninstall: bool = False
     tier_tags: bool | None = None  # None leaves topdown.toml's require_tier_tags alone
     loop_names: bool | None = None  # None leaves allow_loop_index_names alone
+    config_edits: tuple[tuple[str, object], ...] = ()  # (key, value) answers setup writes
 
 
 # [L3] Validate Option Values Before Any Prompt Or Write

@@ -665,9 +665,10 @@ class TestSetupCmd(unittest.TestCase):
                         "topdown.shell.setup_prompts.ask_checkbox", return_value=("antigravity",)
                     ),
                     mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
+                    mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
+                    mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True),
                     mock.patch(
-                        "topdown.shell.setup_prompts.ask_confirm",
-                        side_effect=[True, True, True, True],
+                        "topdown.shell.init_propose.ask_select", return_value="callers-first"
                     ),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
@@ -680,9 +681,10 @@ class TestSetupCmd(unittest.TestCase):
                         return_value=("antigravity", "cursor"),
                     ),
                     mock.patch("topdown.shell.setup_prompts.ask_select", return_value="global"),
+                    mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
+                    mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True),
                     mock.patch(
-                        "topdown.shell.setup_prompts.ask_confirm",
-                        side_effect=[True, True, True, True],
+                        "topdown.shell.init_propose.ask_select", return_value="callers-first"
                     ),
                     mock.patch("sys.stdout", new_callable=io.StringIO),
                 ):
@@ -773,9 +775,11 @@ class TestSetupCmd(unittest.TestCase):
                 mock.patch("topdown.shell.setup_cmd.is_interactive_tty", return_value=True),
                 mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
                 mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
+                mock.patch("topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True]),
                 mock.patch(
-                    "topdown.shell.setup_prompts.ask_confirm", side_effect=[True, True, False, True]
+                    "topdown.shell.init_propose.ask_confirm", side_effect=[False, True]
                 ) as confirm,
+                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
                 mock.patch("sys.stdout", new_callable=io.StringIO),
             ):
                 self.assertEqual(run_setup_cli([str(repo_dir), "--home", str(home_dir)]), 0)

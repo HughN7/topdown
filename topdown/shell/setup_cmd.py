@@ -29,6 +29,7 @@ from topdown.shell.managed_docs import (
 )
 from topdown.shell.onboard_report import emit_onboard
 from topdown.shell.prompts import is_interactive_tty
+from topdown.shell.setup_config import apply_config_edits, config_edits_error
 from topdown.shell.setup_prompts import prompt_interactive_setup, prompt_interactive_uninstall
 from topdown.shell.setup_support import (
     SetupOptions,
@@ -79,9 +80,25 @@ def run_resolved_options(options: SetupOptions) -> int:
         print(exec_err or "Setup failed.", file=sys.stderr)
         return 2
     print(setup_report(manifest, resolved))
+    print(*changed_config_lines(manifest, resolved), sep="\n", end="\n")
     if not resolved.uninstall:
         emit_onboard(resolved.target_dir, as_json=resolved.as_json)
     return 0
+
+
+# [L2] One Line Naming The Keys Interactive Answers Changed In topdown.toml, Else No Line
+def changed_config_lines(manifest: JsonMap, options: SetupOptions) -> list[str]:
+    rows = manifest.get("actions")
+    wrote = isinstance(rows, list) and any(
+        isinstance(row, dict)
+        and row.get("kind") == "config"
+        and row.get("status") in {"created", "updated"}
+        for row in rows
+    )
+    if not wrote or not options.config_edits:
+        return []
+    keys = ", ".join(key for key, _ in options.config_edits)
+    return [f"Changed topdown.toml: {keys}. Hooks use these once a human approves the config."]
 
 
 # [L2] Text Or JSON Report; A Setup (Not Uninstall) Text Report Ends With init's Coverage Block
@@ -130,10 +147,16 @@ def execute_setup(
     )
     validation_err = validation_err or tier_tags_error(options, repo_root)
     validation_err = validation_err or loop_names_error(options, repo_root)
+    validation_err = validation_err or config_error(options, repo_root)
     if validation_err is not None:
         return None, validation_err
     actions, notes = apply_harness_targets(options, targets, recommended_packs)
-    for config_row in (tier_tags_row(options, repo_root), loop_names_row(options, repo_root)):
+    config_rows = (
+        config_edits_row(options, repo_root),
+        tier_tags_row(options, repo_root),
+        loop_names_row(options, repo_root),
+    )
+    for config_row in config_rows:
         if config_row is not None:
             actions.append(config_row)
     if include_extras:
@@ -216,6 +239,22 @@ def apply_full_uninstall_extras(options: SetupOptions, repo_root: Path) -> list[
         status = "would_remove" if options.dry_run else "removed"
         actions.append(topdown_row("config", toml_path, status))
     return actions
+
+
+# [L3] Topdown.toml Action Row For The Interactive Answers (None When Nothing Was Answered)
+def config_edits_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
+    if options.uninstall or not options.config_edits:
+        return None
+    toml_path = repo_root / "topdown.toml"
+    status = apply_config_edits(toml_path, options.config_edits, dry_run=options.dry_run)
+    return topdown_row("config", toml_path, status)
+
+
+# [L3] Error When The Interactive Answers Cannot Be Written To The Existing topdown.toml
+def config_error(options: SetupOptions, repo_root: Path) -> str | None:
+    if options.uninstall:
+        return None
+    return config_edits_error(repo_root / "topdown.toml", options.config_edits)
 
 
 # [L3] Topdown.toml Action Row For The Tier-Tag Choice (None When Nothing Was Chosen On Install)

@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 from topdown.core.boundary_coverage import coverage_lines
 from topdown.core.config import TopdownConfig, load_config_from_toml
-from topdown.core.config_order import OrderDirection
+from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
 from topdown.core.rule_levels import rule_level
 from topdown.shell.discovery import is_supported_target
 from topdown.shell.init_scan import (
@@ -46,13 +46,52 @@ NO_BOUNDARIES_NOTE = (
 )
 
 
-class ToggleAnswers(NamedTuple):
-    """Answers to the yes/no questions asked after the directory choices; None means cancelled."""
+PURE_QUESTION = "Select pure_dirs (no I/O imports allowed):"
+SHELL_QUESTION = "Select shell_dirs (I/O adapters, CLIs, entry points):"
+EXHAUSTIVE_QUESTION = "Require every source dir to be mapped (exhaustive_dirs)?"
+ORDER_QUESTION = "Order direction for CANON-01/order"
+ALL_KEYS = frozenset(
+    {
+        "pure_dirs",
+        "shell_dirs",
+        "exhaustive_dirs",
+        "require_tier_tags",
+        "order",
+        "allow_loop_index_names",
+    }
+)
 
-    exhaustive: bool | None
-    tiers: bool | None
-    loop_names: bool | None
-    levels: tuple[tuple[str, str], ...] | None
+
+class _Cancelled(Exception):
+    """A prompt came back cancelled (Ctrl-C or EOF); nothing has been written yet."""
+
+
+class DirHints(NamedTuple):
+    """Folder choices offered for pure_dirs and shell_dirs, and the ones their names suggest."""
+
+    source_dirs: tuple[str, ...] = ()
+    candidate_pure_dirs: tuple[str, ...] = ()
+    candidate_shell_dirs: tuple[str, ...] = ()
+
+
+class ConfigAnswers(NamedTuple):
+    """One value per onboarding question; None is not asked (or not given)."""
+
+    pure_dirs: tuple[str, ...] | None = None
+    shell_dirs: tuple[str, ...] | None = None
+    exhaustive_dirs: bool | None = None
+    require_tier_tags: bool | None = None
+    order: OrderDirection | None = None
+    allow_loop_index_names: bool | None = None
+
+
+class ConfigDefaults(NamedTuple):
+    """What Enter means for the yes/no and order questions, and how the order note reads."""
+
+    tier_tags: bool = False
+    loop_names: bool = True
+    order: OrderDirection = DEFAULT_ORDER
+    order_note: str = "callers-first is the default"
 
 
 # [L0] Interactive Boundary/Tier/Level Proposals (Detected Dirs Are Defaults, Never Silent)
@@ -66,47 +105,129 @@ def propose_settings(
 ) -> StarterSettings | None:
     if (scan.root_dir / "topdown.toml").exists() and not force:
         return settings
-    pure = _ask_pure_dirs(scan, settings)
-    shell = _ask_shell_dirs(scan, settings, pure)
-    if pure is None or shell is None:
-        return None
-    if not (pure or shell):
-        print(NO_BOUNDARIES_NOTE)
     excluded = _ask_agent_folders(scan)
     if excluded is None:
         return None
-    answers = _ask_toggles(
-        has_dirs=bool(pure or shell),
-        proposals=proposed_levels(scan),
-        tier_tags=tier_tags,
-        loop_names=loop_names,
+    proposed = proposed_order(scan)
+    answers = ask_config_answers(
+        DirHints(scan.source_dirs, scan.candidate_pure_dirs, scan.candidate_shell_dirs),
+        ALL_KEYS,
+        ConfigAnswers(
+            pure_dirs=settings.pure_dirs or None,
+            shell_dirs=settings.shell_dirs or None,
+            require_tier_tags=tier_tags,
+            allow_loop_index_names=loop_names,
+        ),
+        ConfigDefaults(order=proposed, order_note=f"existing code suggests {proposed}"),
     )
-    if None in answers:
-        return None
-    order = ask_order(scan)
-    if order is None:
+    levels = _ask_levels(proposed_levels(scan)) if answers is not None else None
+    if answers is None or levels is None:
         return None
     return replace(
         settings,
-        pure_dirs=pure,
-        shell_dirs=shell,
+        pure_dirs=answers.pure_dirs or (),
+        shell_dirs=answers.shell_dirs or (),
         exclude_dirs=tuple(dict.fromkeys((*settings.exclude_dirs, *excluded))),
-        exhaustive_dirs=bool(answers.exhaustive),
-        require_tier_tags=bool(answers.tiers),
-        allow_loop_index_names=bool(answers.loop_names),
-        rule_levels=answers.levels or (),
-        order=order,
+        exhaustive_dirs=answers.exhaustive_dirs is not False,
+        require_tier_tags=bool(answers.require_tier_tags),
+        allow_loop_index_names=bool(answers.allow_loop_index_names),
+        rule_levels=levels,
+        order=answers.order or DEFAULT_ORDER,
     )
+
+
+# [L1] The Config Questions Init And Setup Share, In One Order: pure_dirs, shell_dirs,
+# exhaustive_dirs (Only When A Dir Was Chosen), Tier Tags, Order, Loop Names. `wanted` limits which
+# are asked; a `preset` value is used without asking. None back means the user cancelled
+def ask_config_answers(
+    hints: DirHints, wanted: frozenset[str], preset: ConfigAnswers, defaults: ConfigDefaults
+) -> ConfigAnswers | None:
+    try:
+        pure, shell, exhaustive = _ask_boundaries(hints, wanted, preset)
+        tags, order, names = _ask_choices(wanted, preset, defaults)
+    except _Cancelled:
+        return None
+    return ConfigAnswers(pure, shell, exhaustive, tags, order, names)
+
+
+# [L2] pure_dirs, shell_dirs And (When Any Dir Was Chosen) exhaustive_dirs; Raises _Cancelled
+def _ask_boundaries(
+    hints: DirHints, wanted: frozenset[str], preset: ConfigAnswers
+) -> tuple[tuple[str, ...] | None, tuple[str, ...] | None, bool | None]:
+    pure = shell = None
+    if "pure_dirs" in wanted:
+        pure = _ask_dirs(
+            preset.pure_dirs, PURE_QUESTION, hints.source_dirs, hints.candidate_pure_dirs
+        )
+    if "shell_dirs" in wanted:
+        taken = pure or ()
+        shell = _ask_dirs(
+            preset.shell_dirs,
+            SHELL_QUESTION,
+            tuple(name for name in hints.source_dirs if name not in taken),
+            tuple(name for name in hints.candidate_shell_dirs if name not in taken),
+        )
+    if {"pure_dirs", "shell_dirs"} <= wanted and not (pure or shell):
+        print(NO_BOUNDARIES_NOTE)
+    exhaustive = preset.exhaustive_dirs
+    if "exhaustive_dirs" in wanted and exhaustive is None and (pure or shell):
+        exhaustive = ask_confirm(EXHAUSTIVE_QUESTION)
+        if exhaustive is None:
+            raise _Cancelled
+    return pure, shell, exhaustive
+
+
+# [L2] Tier Tags, Order And Loop Names; Raises _Cancelled
+def _ask_choices(
+    wanted: frozenset[str], preset: ConfigAnswers, defaults: ConfigDefaults
+) -> tuple[bool | None, OrderDirection | None, bool | None]:
+    tags = order = names = None
+    if "require_tier_tags" in wanted:
+        tags = _ask_flag(preset.require_tier_tags, TIER_TAG_QUESTION, defaults.tier_tags)
+    order = preset.order
+    if "order" in wanted and order is None:
+        order = ask_order_direction(defaults.order_note, defaults.order)
+        if order is None:
+            raise _Cancelled
+    if "allow_loop_index_names" in wanted:
+        names = _ask_flag(preset.allow_loop_index_names, LOOP_NAME_QUESTION, defaults.loop_names)
+    return tags, order, names
+
+
+# [L3] One directory question: given by a flag -> that; no folders -> (); else the user's pick
+def _ask_dirs(
+    preset: tuple[str, ...] | None,
+    question: str,
+    choices: tuple[str, ...],
+    defaults: tuple[str, ...],
+) -> tuple[str, ...]:
+    if preset or not choices:
+        return preset or ()
+    picked = ask_checkbox(question, tuple((name, name) for name in choices), defaults=defaults)
+    if picked is None:
+        raise _Cancelled
+    return picked
+
+
+# [L3] One yes/no question: given by a flag -> that; else Enter means `default`
+def _ask_flag(preset: bool | None, question: str, default: bool) -> bool:
+    if preset is not None:
+        return preset
+    answer = ask_confirm(question, default=default)
+    if answer is None:
+        raise _Cancelled
+    return answer
 
 
 # [L2] Order Direction Picked By The User (The Detected Direction Is The Default)
 def ask_order(scan: RepoScan) -> OrderDirection | None:
     proposed = proposed_order(scan)
-    picked = ask_select(
-        f"Order direction for CANON-01/order (existing code suggests {proposed}):",
-        ORDER_CHOICES,
-        default=proposed,
-    )
+    return ask_order_direction(f"existing code suggests {proposed}", proposed)
+
+
+# [L3] The order prompt with its note in the parentheses; None when cancelled
+def ask_order_direction(note: str, default: OrderDirection) -> OrderDirection | None:
+    picked = ask_select(f"{ORDER_QUESTION} ({note}):", ORDER_CHOICES, default=default)
     if picked is None:
         return None
     return "callees-first" if picked == "callees-first" else "callers-first"
@@ -134,52 +255,6 @@ def _ask_agent_folders(scan: RepoScan) -> tuple[str, ...] | None:
     )
 
 
-# [L2] pure_dirs Picked By The User (Or Already Given By Flags)
-def _ask_pure_dirs(scan: RepoScan, settings: StarterSettings) -> tuple[str, ...] | None:
-    if settings.pure_dirs or not scan.source_dirs:
-        return settings.pure_dirs
-    return ask_checkbox(
-        "Select pure_dirs (no I/O imports allowed):",
-        _dir_choices(scan),
-        defaults=scan.candidate_pure_dirs,
-    )
-
-
-# [L2] shell_dirs Picked From The Dirs Not Already Chosen As Pure
-def _ask_shell_dirs(
-    scan: RepoScan, settings: StarterSettings, pure: tuple[str, ...] | None
-) -> tuple[str, ...] | None:
-    if pure is None or settings.shell_dirs:
-        return settings.shell_dirs
-    choices = tuple(choice for choice in _dir_choices(scan) if choice[0] not in pure)
-    if not choices:
-        return settings.shell_dirs
-    defaults = tuple(name for name in scan.candidate_shell_dirs if name not in pure)
-    return ask_checkbox(
-        "Select shell_dirs (I/O adapters, CLIs, entry points):", choices, defaults=defaults
-    )
-
-
-# [L2] exhaustive_dirs, Tier-Tag Requirement And Loop Index Names (Each Skipped When A Flag Chose
-# It), And Rule Levels
-def _ask_toggles(
-    *,
-    has_dirs: bool,
-    proposals: Mapping[str, str],
-    tier_tags: bool | None,
-    loop_names: bool | None,
-) -> ToggleAnswers:
-    exhaustive = (
-        ask_confirm("Require every source dir to be mapped (exhaustive_dirs)?")
-        if has_dirs
-        else True
-    )
-    tiers = ask_confirm(TIER_TAG_QUESTION, default=False) if tier_tags is None else tier_tags
-    names = ask_confirm(LOOP_NAME_QUESTION, default=True) if loop_names is None else loop_names
-    levels = _ask_levels(proposals)
-    return ToggleAnswers(exhaustive, tiers, names, levels)
-
-
 # [L3] One Confirmation For All Proposed Levels (Nothing Proposed Means Nothing Is Asked)
 def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | None:
     if not proposals:
@@ -188,11 +263,6 @@ def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | N
     if accepted is None:
         return None
     return tuple(sorted(proposals.items())) if accepted else ()
-
-
-# [L3] (value, label) Choices For Every Detected Source Directory
-def _dir_choices(scan: RepoScan) -> tuple[tuple[str, str], ...]:
-    return tuple((name, name) for name in scan.source_dirs)
 
 
 # [L0] setup's Summary: The Config On Disk And The Lockfile Notes Only (It Never Runs The Repo Scan)
