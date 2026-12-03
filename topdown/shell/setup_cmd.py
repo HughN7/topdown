@@ -21,8 +21,7 @@ from topdown.shell.init_propose import setup_summary_lines
 from topdown.shell.init_toml import (
     apply_loop_names_file,
     apply_tier_tags_file,
-    threshold_toml_error,
-    tier_tags_toml_error,
+    threshold_flag_error,
 )
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
@@ -299,14 +298,18 @@ def loop_names_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
 def loop_names_error(options: SetupOptions, repo_root: Path) -> str | None:
     if options.uninstall or options.loop_names is None:
         return None
-    return threshold_toml_error(repo_root / "topdown.toml", "allow_loop_index_names")
+    toml_path = repo_root / "topdown.toml"
+    return threshold_flag_error(
+        toml_path, "allow_loop_index_names", enabled=bool(options.loop_names)
+    )
 
 
 # [L3] Error When The Repo's Existing topdown.toml Cannot Be Edited For The Tier-Tag Choice
 def tier_tags_error(options: SetupOptions, repo_root: Path) -> str | None:
     if options.uninstall or options.tier_tags is None:
         return None
-    return tier_tags_toml_error(repo_root / "topdown.toml")
+    toml_path = repo_root / "topdown.toml"
+    return threshold_flag_error(toml_path, "require_tier_tags", enabled=bool(options.tier_tags))
 
 
 # [L3] Effective Scope And Agents (Explicit Flags, Else Full-Uninstall Or Detected Defaults)

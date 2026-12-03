@@ -385,6 +385,16 @@ def edit_existing_threshold(
     return f"{key} = {str(chosen).lower()}: {edited}"
 
 
+# [L0] Why One Flag Cannot Be Set To The Value Asked For (The Check Below, Or A Read-Only File Or
+# Folder), Or None When It Can Be Written Or Already Has That Value
+def threshold_flag_error(toml_path: Path, key: str, *, enabled: bool) -> str | None:
+    blocked = threshold_toml_error(toml_path, key)
+    if blocked is not None:
+        return blocked
+    status = apply_threshold_file(toml_path, key, enabled=enabled, dry_run=True)
+    return status if status.startswith("not changed") else None
+
+
 # [L1] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Unreadable, Invalid TOML,
 # Inline/Dotted Or Non-Table thresholds, Or A Guard Refusal For Either Value), Or None When It Can
 def threshold_toml_error(toml_path: Path, key: str) -> str | None:

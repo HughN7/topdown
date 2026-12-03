@@ -285,7 +285,7 @@ class TestAssetsAndRules(unittest.TestCase):
         self.assertIn("hatchling>=1.25", build_system["requires"])
 
         project = pyproject_data["project"]
-        self.assertEqual(project["version"], "0.11.0")
+        self.assertEqual(project["version"], "0.12.0")
         self.assertIn("questionary>=2.0.0", project["dependencies"])
 
         wheel_cfg = pyproject_data["tool"]["hatch"]["build"]["targets"]["wheel"]

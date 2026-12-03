@@ -239,6 +239,26 @@ class GuardRefusalTests(_Folder):
         self.assertTrue(status.startswith("not changed"), status)
         self.assertNotIn("\n", status)
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores file modes")
+    def test_setup_read_only_file_exit_2_unless_value_already_set(self) -> None:
+        repo = self.folder / "repo"
+        repo.mkdir()
+        toml = repo / "topdown.toml"
+        original = b"[thresholds]\nallow_loop_index_names = true\nrequire_tier_tags = true\n"
+        toml.write_bytes(original)
+        os.chmod(toml, 0o444)
+        self.addCleanup(os.chmod, toml, 0o644)
+        for flag, expected in (
+            ("--no-loop-names", 2),
+            ("--no-tier-tags", 2),
+            ("--loop-names", 0),
+        ):
+            with self.subTest(flag=flag):
+                code, err = _setup_exit(repo, flag)
+                self.assertEqual(code, expected, err)
+                self.assertEqual("read-only" in err, expected == 2, err)
+                self.assertEqual(toml.read_bytes(), original)
+
 
 class DryRunTests(_Folder):
     def test_flag_dry_run_writes_nothing(self) -> None:
