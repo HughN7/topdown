@@ -74,6 +74,8 @@ UNLOGGED_MORE = ", and {extra} more"
 REF_MOVE_DETAIL = "{old} -> {new} ({reason})"
 TRUST_MOVED_DETAIL = "{before} -> {after}"
 TRUST_DELETED_DETAIL = "trust point deleted"
+ROOT_DELETED_DETAIL = "topdown.toml deleted; built-in defaults apply now"
+NESTED_DELETED_DETAIL = "{path} deleted; the config above it applies now"
 GENERATED_DETAIL = "gained a @generated marker since the commit"
 CLEARED_DETAIL = "{why} and {rule} finding at {place} cleared in the same change"
 CONFIG_PHRASE = "{subject} loosened"
@@ -154,11 +156,14 @@ def _symbol_label(symbol: str) -> str:
 
 
 # [L0] Config Loosening Or Deletion Between The Config At Since And The Config On Disk
+# Why: `path` files the moves under a nested topdown.toml's own path; the root one is the default.
 def config_moves(
     before_cfg: TopdownConfig | None,
     after_cfg: TopdownConfig | None,
     _before_text: str | None,
     _after_text: str | None,
+    *,
+    path: str = CONFIG_PATH,
 ) -> list[Move]:
     """`None` config means no config file.
 
@@ -167,7 +172,7 @@ def config_moves(
     `--since` is compared against the built-in defaults, which is what the hooks would have used.
     """
     if after_cfg is None:
-        return _deleted_moves(before_cfg)
+        return _deleted_moves(before_cfg, path)
     baseline = TopdownConfig() if before_cfg is None else before_cfg
     moves = _looser_items(baseline, after_cfg)
     for entry in after_cfg.overrides:
@@ -176,15 +181,18 @@ def config_moves(
         everywhere = entry._replace(globs=("**",), base="")
         widened = config_for_path(replace(baseline, overrides=(everywhere,)), PROBE_PATH)
         moves += _via_override(_looser_items(baseline, widened), entry)
-    return _sorted(moves)
+    return [
+        move._replace(evidence=path) if move.evidence == CONFIG_PATH else move
+        for move in _sorted(moves)
+    ]
 
 
 # [L1] One config_deleted Move When A Config Existed At Since (Nothing Else To Compare)
-def _deleted_moves(before_cfg: TopdownConfig | None) -> list[Move]:
+def _deleted_moves(before_cfg: TopdownConfig | None, path: str) -> list[Move]:
     if before_cfg is None:
         return []
-    detail = "topdown.toml deleted; built-in defaults apply now"
-    return [Move("config_deleted", CONFIG_PATH, CONFIG_PATH, detail)]
+    detail = ROOT_DELETED_DETAIL if path == CONFIG_PATH else NESTED_DELETED_DETAIL.format(path=path)
+    return [Move("config_deleted", path, path, detail)]
 
 
 # [L1] Every Item That Is Looser Now Than At Since: Rule Levels, Thresholds, [hook], exclude_dirs

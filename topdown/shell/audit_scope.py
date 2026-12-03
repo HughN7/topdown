@@ -3,23 +3,33 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+import os
+from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from topdown.core.audit.models import COULD_NOT_READ, NotCovered, unsupported_reason
 from topdown.core.config import TopdownConfig
 from topdown.core.generated import is_generated_source
-from topdown.shell.audit_git import AuditFileSet, AuditReadError, _committer_time
+from topdown.shell.audit_git import (
+    AuditFileSet,
+    AuditReadError,
+    _committer_time,
+    _outside_skip_dirs,
+    read_at_since,
+)
+from topdown.shell.base_config import config_from_texts
 from topdown.shell.discovery import (
     describe_file_extension,
     is_skipped_dir_name,
     is_supported_target,
 )
+from topdown.shell.git import _run_git, _z_entries
 from topdown.shell.hook_basis import is_excluded
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 TOPDOWN_STATE_DIR = ".topdown"
+SHORT_SHA = 7
 FILE_UNREADABLE = COULD_NOT_READ + " the file: {error}"
 MTIME_LIMIT_REASON = (
     "git-ignored files are judged by modification time: changed after the commit counts as new, "
@@ -171,3 +181,73 @@ def _read_text(root: Path, rel: str) -> tuple[str | None, str | None]:
         return (root / rel).read_text(encoding="utf-8"), None
     except (OSError, UnicodeDecodeError) as error:
         return None, FILE_UNREADABLE.format(error=type(error).__name__)
+
+
+# [L2] Every Nested topdown.toml (Not The Root's) Tracked At Since Or On Disk, Outside Skip Dirs
+# Why: a package's own config is compared like the root's; a listing git cannot give is named.
+def nested_config_paths(root: Path, since: str) -> tuple[list[str], list[NotCovered]]:
+    gaps: list[NotCovered] = []
+    try:
+        listed = _listed_at_since(root, since)
+    except AuditReadError as error:
+        listed = []
+        gaps.append(NotCovered("(audit)", str(error)))
+    found = sorted({*listed, *_disk_config_paths(root)})
+    nested = [
+        path
+        for path in found
+        if path != CONFIG_FILENAME and PurePosixPath(path).name == CONFIG_FILENAME
+    ]
+    return nested, gaps
+
+
+# [L2] A Nested Config's Effective Config At Since And Now, And Whether Its File Was Deleted
+def nested_endpoints(
+    root: Path, since: str, rel: str
+) -> tuple[TopdownConfig | None, TopdownConfig | None, bool]:
+    before = _chain_texts(rel, lambda key: read_at_since(root, since, key))
+    after = _chain_texts(rel, lambda key: read_disk_text(root / key, key))
+    folder = root / PurePosixPath(rel).parent
+    before_cfg = config_from_texts(folder, root, before)
+    after_cfg = config_from_texts(folder, root, after)
+    return before_cfg, after_cfg, rel in before and rel not in after
+
+
+# [L3] topdown.toml Texts Of A Config's Folder And Each Ancestor, Keyed By Git-Root-Relative Path
+def _chain_texts(rel: str, read: Callable[[str], str | None]) -> dict[str, str]:
+    parts = PurePosixPath(rel).parent.parts
+    texts: dict[str, str] = {}
+    for count in range(len(parts), -1, -1):
+        key = "/".join([*parts[:count], CONFIG_FILENAME])
+        text = read(key)
+        if text is not None:
+            texts[key] = text
+    return texts
+
+
+# [L3] The Nested topdown.toml Paths git lists at a commit; a failed listing raises
+def _listed_at_since(root: Path, since: str) -> list[str]:
+    out, rc = _run_git(root, ("ls-tree", "-r", "-z", "--full-tree", "--name-only", since))
+    if out is None or rc != 0:
+        raise AuditReadError(f"{COULD_NOT_READ} the file list at {since[:SHORT_SHA]}")
+    return list(_outside_skip_dirs(_z_entries(out)))
+
+
+# [L3] Every topdown.toml path on disk, skipping skip dirs (git ignore is not applied)
+def _disk_config_paths(root: Path) -> list[str]:
+    found: list[str] = []
+    for current, names, files in os.walk(root):
+        names[:] = [name for name in names if not is_skipped_dir_name(name)]
+        if CONFIG_FILENAME in files:
+            found.append((Path(current).relative_to(root) / CONFIG_FILENAME).as_posix())
+    return found
+
+
+# [L3] A File's UTF-8 Text On Disk: None When Absent (Or Its Folder Is A File); Raises When Unread
+def read_disk_text(path: Path, label: str) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise AuditReadError(f"{COULD_NOT_READ} {label} on disk: {type(error).__name__}") from error

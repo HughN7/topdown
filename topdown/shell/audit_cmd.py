@@ -17,12 +17,13 @@ from topdown.core.audit.render import render_json, render_text
 from topdown.core.config import TopdownConfig
 from topdown.shell.audit_git import AuditReadError, audit_file_set, read_at_since, resolve_since
 from topdown.shell.audit_judge import judge_parsed, parse_texts, partial_parse_entries
-from topdown.shell.audit_moves_run import MoveInputs, collect_moves, read_disk_text
+from topdown.shell.audit_moves_run import MoveInputs, collect_moves
 from topdown.shell.audit_scope import (
     age_loose_files,
     classify_files,
     layer_limit_notes,
     pre_existing_block_notes,
+    read_disk_text,
     without_pre_existing_generated,
 )
 from topdown.shell.base_config import config_from_texts
@@ -62,7 +63,7 @@ def build_report(root: Path, since: str) -> AuditReport:
     aging = age_loose_files(root, files, since)
     scope = without_pre_existing_generated(classify_files(root, files, configs), aging.pre_existing)
     after = parse_texts(root, scope.texts)
-    then = _texts_at_since(root, since, scope.texts, aging.pre_existing, read_gaps)
+    then = _texts_at_since(root, since, scope.texts, aging.pre_existing, gaps=read_gaps)
     before = parse_texts(root, {rel: text for rel, text in then.items() if text is not None})
     judged_now = judge_parsed(root, after, configs)
     blocks, preexisting = new_blocks(judged_now, judge_parsed(root, before, configs))
@@ -90,6 +91,7 @@ def _texts_at_since(
     since: str,
     texts: dict[str, str],
     pre_existing: frozenset[str],
+    *,
     gaps: list[NotCovered],
 ) -> dict[str, str | None]:
     return {
@@ -98,7 +100,7 @@ def _texts_at_since(
     }
 
 
-# [L2] The Text Of `rel` At Since: None When Absent; A Failed Read Is Named Once And Reads As None
+# [L3] The Text Of `rel` At Since: None When Absent; A Failed Read Is Named Once And Reads As None
 def _text_at_since(root: Path, since: str, rel: str, gaps: list[NotCovered]) -> str | None:
     try:
         return read_at_since(root, since, rel)

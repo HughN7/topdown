@@ -33,7 +33,7 @@ from topdown.shell.audit_git import (
     trust_refs_without_reflog,
 )
 from topdown.shell.audit_judge import judge_parsed, parse_texts, waiver_sightings
-from topdown.shell.audit_scope import Scope
+from topdown.shell.audit_scope import Scope, nested_config_paths, nested_endpoints, read_disk_text
 from topdown.shell.audit_worktrees import worktree_moves
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.discovery import is_supported_target
@@ -108,26 +108,36 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves += settings_moves(inputs.changed_paths)
     moves += _generated_moves(inputs, gaps)
     moves += _topdown_dir_moves(inputs.root)
-    for gather in (_ref_and_trust_moves, _worktree_moves):
+    for gather in (_ref_and_trust_moves, _worktree_moves, _loosened_moves):
         found, missing = gather(inputs)
         moves += found
-        gaps += missing
-    found, missing = _loosened_moves(inputs, frozenset(item.reason for item in gaps))
-    moves += found
-    gaps += missing
+        named = {item.reason for item in gaps}  # Why: same reason text is the same failure
+        gaps += [item for item in missing if item.reason not in named]
     return MoveResult(tuple(moves), tuple(gaps))
 
 
-# [L1] Config Loosened Or Deleted: The Config At Since Against The One On Disk; Unread Is Named
+# [L1] Config Loosened Or Deleted: The Root Config At Since Against The Disk One, Then Nested Ones
 def _config_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
+    moves: list[Move] = []
     try:
         before_text = read_at_since(inputs.root, inputs.since, CONFIG_FILENAME)
         after_text = read_disk_text(inputs.root / CONFIG_FILENAME, CONFIG_FILENAME)
     except AuditReadError as error:
         # Why: an unread config is unknown, not absent; comparing it would call it deleted or clean.
         gaps.append(NotCovered(CONFIG_FILENAME, str(error)))
-        return []
-    return config_moves(inputs.before_config, inputs.after_config, before_text, after_text)
+    else:
+        moves += config_moves(inputs.before_config, inputs.after_config, before_text, after_text)
+    nested, missing = nested_config_paths(inputs.root, inputs.since)
+    gaps.extend(missing)
+    named = frozenset(item.reason for item in gaps)
+    for rel in nested:
+        try:
+            before_cfg, after_cfg, deleted = nested_endpoints(inputs.root, inputs.since, rel)
+        except AuditReadError as error:
+            _name_once(gaps, named, rel, error)
+            continue
+        moves += config_moves(before_cfg, None if deleted else after_cfg, None, None, path=rel)
+    return moves
 
 
 # [L1] Generated Markers At Since And Now; A Path Unread At Since Is Named And Left Out Of Both
@@ -207,9 +217,7 @@ def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
 
 
 # [L0] loosened_to_pass Moves: Waivers On The Newest Commits, Config On Each Config Commit
-def _loosened_moves(
-    inputs: MoveInputs, named_reasons: frozenset[str]
-) -> tuple[list[Move], list[NotCovered]]:
+def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     moves: list[Move] = []
     named = _unread_paths(inputs)
@@ -218,13 +226,13 @@ def _loosened_moves(
             pair = _commit_pair(inputs.root, parent, rev)
             moves += _pair_moves(inputs.root, pair, with_waivers, named)
         except AuditReadError as error:
-            _name_once(gaps, named_reasons, rev[:SHORT_SHA], error)
+            gaps.append(NotCovered(rev[:SHORT_SHA], str(error)))
     try:
         working = _working_pair(inputs.root)
         if working is not None:
             moves += _pair_moves(inputs.root, working, True, named)
     except AuditReadError as error:
-        _name_once(gaps, named_reasons, WORKING_TREE_EVIDENCE, error)
+        gaps.append(NotCovered(WORKING_TREE_EVIDENCE, str(error)))
     return moves, gaps
 
 
@@ -454,13 +462,3 @@ def _judged_texts(
 # [L3] Whether A Text Exists And Carries The Generated-Source Marker
 def _is_generated_text(text: str | None, name: str) -> bool:
     return text is not None and is_generated_source(text, name)
-
-
-# [L3] A File's UTF-8 Text On Disk: None When Absent (Or Its Folder Is A File); Raises When Unread
-def read_disk_text(path: Path, label: str) -> str | None:
-    try:
-        return path.read_text(encoding="utf-8")
-    except (FileNotFoundError, NotADirectoryError):
-        return None
-    except (OSError, UnicodeDecodeError) as error:
-        raise AuditReadError(f"{COULD_NOT_READ} {label} on disk: {type(error).__name__}") from error
