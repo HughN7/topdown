@@ -166,9 +166,20 @@ def edit_refusal(toml_path: Path) -> str | None:
         return "it is not valid UTF-8"
     except tomllib.TOMLDecodeError as exc:
         return f"it is not valid TOML: {exc}"
+    if _has_other_line_breaks(text):
+        return "it has a line break other than LF (such as U+2028)"
     if any(TABLE_SHAPE.match(line) for line in text.splitlines()):
         return "it writes boundaries or thresholds as an inline table or dotted keys"
     return None if os.access(toml_path, os.W_OK) else "it is read-only"
+
+
+# [L3] Whether The Text Has A Line Break Other Than LF: str.splitlines Splits Where Splitting On
+# LF Does Not (A Final Newline Is Ignored), So Edited Lines Would Not Be The Lines Read
+def _has_other_line_breaks(text: str) -> bool:
+    if not text:
+        return False
+    lf_lines = text[:-1].split("\n") if text.endswith("\n") else text.split("\n")
+    return text.splitlines() != lf_lines
 
 
 # [L2] The Text After All Edits, Or (None, Why) When One Would Make Invalid TOML Or Change More

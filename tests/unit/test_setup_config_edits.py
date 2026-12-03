@@ -68,6 +68,12 @@ AWKWARD_SHAPES = (
         REFUSED,
     ),
     (
+        "literal U+2028 inside a comment",
+        "# note\u2028[boundaries]\n",
+        PURE_CORE,
+        REFUSED,
+    ),
+    (
         "inline table",
         "boundaries = { shell_dirs = [] }\n",
         PURE_CORE,
