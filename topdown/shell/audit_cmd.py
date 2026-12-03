@@ -1,8 +1,10 @@
 """`topdown audit --since <commit> [--json] [PATH]`: re-judge everything since a commit, fresh.
 
 Read-only: it never writes the repository, `.topdown/`, a ref, the event log or any cache, and it
-never reads the stop, skeleton or verdict caches or the stop state. Exit 0 is clean; 2 means blocks,
-moves, or that the audit could not run.
+never reads the stop, skeleton or verdict caches or the stop state. It reads the event log only to
+find a git-ignored file edited after the commit despite an older modification time, which can add
+an exit 2 and never remove one. Exit 0 is clean; 2 means blocks, moves, or that the audit could
+not run or could not judge something.
 """
 
 from __future__ import annotations

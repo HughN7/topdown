@@ -302,12 +302,13 @@ def _older_loosenings(
     return loosening[:OLDER_LOOSENING_LIMIT], loosening[OLDER_LOOSENING_LIMIT:]
 
 
-# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Not A Read Error: Exit Unchanged)
+# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Unjudged, So It Is Unread: Exit 2)
 def _older_gap(since: str, skipped: list[tuple[str, str]]) -> NotCovered:
     shas = ", ".join(rev[:SHORT_SHA] for _, rev in skipped[:OLDER_GAP_SHAS])
     reason = (
-        f"{len(skipped)} older commits loosened topdown.toml but their cleared blocks were not "
-        f"judged (at most {OLDER_LOOSENING_LIMIT} are judged; first not judged: {shas})"
+        f"{COULD_NOT_READ} {len(skipped)} older commits that loosened topdown.toml: their cleared "
+        f"blocks were not judged (at most {OLDER_LOOSENING_LIMIT} are judged; "
+        f"first not judged: {shas})"
     )
     return NotCovered(f"{since[:SHORT_SHA]}..HEAD", reason)
 

@@ -5,12 +5,14 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from topdown.core.audit.models import COULD_NOT_READ, NotCovered, unsupported_reason
 from topdown.core.config import TopdownConfig
 from topdown.core.generated import is_generated_source
+from topdown.core.report.events import EDIT_EVENT
 from topdown.shell.audit_git import (
     AuditFileSet,
     AuditReadError,
@@ -24,6 +26,7 @@ from topdown.shell.discovery import (
     is_skipped_dir_name,
     is_supported_target,
 )
+from topdown.shell.event_log import LOG_DIR, LOG_FILE, read_events
 from topdown.shell.git import _run_git, _z_entries
 from topdown.shell.hook_basis import is_excluded
 from topdown.shell.workspace_config import CONFIG_FILENAME
@@ -40,6 +43,8 @@ LAYER_LIMIT_REASON = (
     "CANON-02/layer-import is checked by `topdown check .` / `--changed` only, "
     "not by the audit or hooks"
 )
+# Why: the event log is forgeable local text; a log this large is skipped, never read whole.
+EVENT_LOG_LIMIT_BYTES = 32 * 1024 * 1024
 COMMIT_TIME_UNREAD = (
     f"{COULD_NOT_READ} the commit time; git-ignored and untracked files count as new"
 )
@@ -91,8 +96,46 @@ def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
         stamp = _committer_time(root, since)
     except AuditReadError:
         return Aging(frozenset(), (NotCovered("(audit)", COMMIT_TIME_UNREAD),))
-    pre_existing = frozenset(rel for rel in loose if _modified_at(root, rel) <= stamp)
+    by_time = frozenset(rel for rel in loose if _modified_at(root, rel) <= stamp)
+    pre_existing = by_time - _edited_after(root, by_time, stamp)
     return Aging(pre_existing, (NotCovered("(audit)", MTIME_LIMIT_REASON),))
+
+
+# [L1] The Files Of `paths` With An Edit Event After `stamp` In The Event Log (It Only Adds)
+# Why: a modification time can be set back by hand; the log is local text and can be forged too,
+# so it may only move a file from "pre-existing" to "new" (an exit 2), never the other way. A
+# missing, corrupt, unreadable or huge log names no file, which is today's result.
+def _edited_after(root: Path, paths: frozenset[str], stamp: int) -> frozenset[str]:
+    if not paths:
+        return frozenset()
+    log_path = root / LOG_DIR / LOG_FILE
+    try:
+        if log_path.stat().st_size > EVENT_LOG_LIMIT_BYTES:
+            return frozenset()
+        events, _skipped = read_events(root)
+    except (OSError, ValueError):
+        return frozenset()
+    edited = {
+        event["file"]
+        for event in events
+        if event.get("event") == EDIT_EVENT
+        and isinstance(event.get("file"), str)
+        and _logged_after(event.get("ts"), stamp)
+    }
+    return paths & edited
+
+
+# [L3] Whether A Logged Timestamp Is A Readable ISO Time Later Than `stamp` (Unix Seconds)
+def _logged_after(logged: object, stamp: int) -> bool:
+    if not isinstance(logged, str):
+        return False
+    try:
+        moment = datetime.fromisoformat(logged)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.timestamp() > stamp
+    except (ValueError, OverflowError, OSError):
+        return False
 
 
 # [L1] One Not-Covered Entry Per Pre-Existing Loose File That Holds Blocks, With Its Block Count
@@ -233,11 +276,17 @@ def _listed_at_since(root: Path, since: str) -> list[str]:
     return list(_outside_skip_dirs(_z_entries(out)))
 
 
-# [L3] Every topdown.toml path on disk, skipping skip dirs (git ignore is not applied)
+# [L3] Every topdown.toml path on disk, skipping skip dirs and nested repositories with their own
+# Why: a nested repository (or linked worktree) holding its own topdown.toml is not judged by the
+# audit (`_own_config_above`), so neither it nor anything below it is a move of this repository.
 def _disk_config_paths(root: Path) -> list[str]:
     found: list[str] = []
     for current, names, files in os.walk(root):
+        has_git = ".git" in names or ".git" in files
         names[:] = [name for name in names if not is_skipped_dir_name(name)]
+        if has_git and Path(current) != root and CONFIG_FILENAME in files:
+            names[:] = []
+            continue
         if CONFIG_FILENAME in files:
             found.append((Path(current).relative_to(root) / CONFIG_FILENAME).as_posix())
     return found
