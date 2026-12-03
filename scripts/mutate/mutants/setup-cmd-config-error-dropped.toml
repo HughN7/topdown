@@ -1,0 +1,7 @@
+id = "setup-cmd-config-error-dropped"
+file = "topdown/shell/setup_cmd.py"
+original = """    validation_err = validation_err or config_error(options, repo_root)
+"""
+replacement = ""
+description = "Setup no longer checks the config edits before writing anything"
+tests = ["tests/test_setup_cmd.py", "tests/unit/test_setup_config_edits.py", "tests/unit/test_shell_cmds.py"]

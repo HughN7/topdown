@@ -1,0 +1,6 @@
+id = "tier-notice-baseline-or-current"
+file = "topdown/shell/tier_tag_notice.py"
+original = "basis.baseline.thresholds.require_tier_tags or basis.current.thresholds.require_tier_tags"
+replacement = "basis.current.thresholds.require_tier_tags"
+description = "The upgrade notice ignores the approved config the hooks really use"
+tests = ["tests/unit/test_tier_tag_notice.py"]

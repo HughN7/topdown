@@ -1,0 +1,8 @@
+id = "lookalike-require-early-return-off"
+file = "topdown/core/rules/canon01_lookalike.py"
+original = """    if config.thresholds.require_tier_tags:
+        return []
+"""
+replacement = ""
+description = "tag-lookalike is reported twice when tags are required"
+tests = ["tests/unit/test_l0_caller.py", "tests/unit/test_tag_lookalike.py"]

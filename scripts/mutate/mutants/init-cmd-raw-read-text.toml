@@ -1,0 +1,6 @@
+id = "init-cmd-raw-read-text"
+file = "topdown/shell/init_cmd.py"
+original = "kept_text = None if plan.options.force else read_text_or_none(toml_path)"
+replacement = "kept_text = None if plan.options.force else toml_path.read_text(encoding=\"utf-8\")"
+description = "init crashes on a missing or non-UTF-8 topdown.toml"
+tests = ["tests/test_init_cmd.py", "tests/unit/test_setup_config_edits.py", "tests/unit/test_shell_cmds.py"]

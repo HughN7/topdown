@@ -1,0 +1,6 @@
+id = "verify-script-without-run"
+file = "topdown/shell/verify_discovery.py"
+original = "return f\"{safe_manager} run {script}\""
+replacement = "return f\"{safe_manager} {script}\""
+description = "Verify runs a script as `manager script`, not `manager run script`"
+tests = ["tests/test_verify_discovery.py"]

@@ -1,0 +1,6 @@
+id = "chains-sort-removed-4"
+file = "topdown/core/rules/canon01_chains.py"
+original = "sorted(call_graph.get(src, set()))"
+replacement = "call_graph.get(src, set())"
+description = "CANON-01 chain walk sort number 4 removed: findings depend on hash order"
+tests = ["tests/property/test_graph_props.py", "tests/unit/test_chain_budget.py", "tests/unit/test_chain_determinism.py"]

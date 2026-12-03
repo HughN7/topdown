@@ -1,0 +1,6 @@
+id = "config-approval-head-only-as-approved"
+file = "topdown/core/config_approval.py"
+original = "return HEAD_ONLY if facts.base_source == \"head\" else APPROVED"
+replacement = "return APPROVED"
+description = "A config approved only by HEAD is reported as approved by a human"
+tests = ["tests/unit/test_config_approval.py"]

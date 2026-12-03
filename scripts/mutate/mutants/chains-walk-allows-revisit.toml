@@ -1,0 +1,6 @@
+id = "chains-walk-allows-revisit"
+file = "topdown/core/rules/canon01_chains.py"
+original = "if callee not in path\n"
+replacement = "if len(path) < 4\n"
+description = "The all-pairs chain walk may revisit a function on a cycle, so a chain is no longer a simple path"
+tests = ["tests/property/test_graph_props.py", "tests/unit/test_chain_budget.py", "tests/unit/test_chain_determinism.py"]

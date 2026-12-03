@@ -1,0 +1,8 @@
+id = "setup-config-unchanged-check-off"
+file = "topdown/shell/setup_config.py"
+original = """    if updated == current:
+        return "unchanged"
+"""
+replacement = ""
+description = "An edit that changes nothing still rewrites the file"
+tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]

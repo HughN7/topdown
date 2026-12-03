@@ -1,0 +1,7 @@
+id = "config-keys-paths-dropped"
+file = "topdown/core/config_keys.py"
+original = """        "paths": _with_extensions(paths),
+"""
+replacement = ""
+description = "Every key in [paths] is reported as unknown"
+tests = ["tests/unit/test_config_checks.py"]

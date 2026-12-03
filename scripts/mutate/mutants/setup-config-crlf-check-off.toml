@@ -1,0 +1,6 @@
+id = "setup-config-crlf-check-off"
+file = "topdown/shell/setup_config.py"
+original = "    if b\"\\r\" in raw:"
+replacement = "    if False:"
+description = "A CRLF topdown.toml is edited instead of refused"
+tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]

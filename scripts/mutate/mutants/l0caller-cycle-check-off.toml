@@ -1,0 +1,6 @@
+id = "l0caller-cycle-check-off"
+file = "topdown/core/rules/canon01_l0caller.py"
+original = "if any(key in cycle and callee in cycle for cycle in cycles):"
+replacement = "if False:"
+description = "l0-caller reports mutual recursion as a caller leaving the [L0] set"
+tests = ["tests/unit/test_l0_caller.py"]

@@ -1,0 +1,6 @@
+id = "l0caller-tag-test-inverted"
+file = "topdown/core/rules/canon01_l0caller.py"
+original = "if block.declared_tags.get(callee) != 0:"
+replacement = "if block.declared_tags.get(callee) == 0:"
+description = "l0-caller reports calls to untagged functions instead of [L0]s"
+tests = ["tests/unit/test_l0_caller.py"]

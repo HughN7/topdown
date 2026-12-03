@@ -1,0 +1,8 @@
+id = "setup-config-atomic-write-plain"
+file = "topdown/shell/setup_config.py"
+original = """        _write_atomically(toml_path, updated)
+"""
+replacement = """        toml_path.write_text(updated, encoding="utf-8")
+"""
+description = "topdown.toml is rewritten in place, so an interrupted write can truncate it"
+tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]

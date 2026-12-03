@@ -1,0 +1,10 @@
+id = "config-check-unlistable-empty"
+file = "topdown/shell/config_check.py"
+original = """    except (OSError, ValueError):
+        return None
+"""
+replacement = """    except (OSError, ValueError):
+        return frozenset()
+"""
+description = "A folder that cannot be listed is reported as missing the named path"
+tests = ["tests/unit/test_config_checks.py"]

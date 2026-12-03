@@ -1,0 +1,6 @@
+id = "setup-config-w-ok-check-off"
+file = "topdown/shell/setup_config.py"
+original = "return None if os.access(toml_path, os.W_OK) else \"it is read-only\""
+replacement = "return None"
+description = "A read-only topdown.toml is not refused up front"
+tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]

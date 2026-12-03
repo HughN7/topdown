@@ -1,0 +1,6 @@
+id = "init-propose-no-dirs-line-off"
+file = "topdown/shell/init_propose.py"
+original = "if not (config.boundaries.pure_dirs or config.boundaries.shell_dirs):"
+replacement = "if False:"
+description = "The no-boundary-folders note is never printed"
+tests = ["tests/test_init_cmd.py", "tests/unit/test_shell_cmds.py"]

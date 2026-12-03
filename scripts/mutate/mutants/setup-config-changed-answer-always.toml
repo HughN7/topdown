@@ -1,0 +1,6 @@
+id = "setup-config-changed-answer-always"
+file = "topdown/shell/setup_config.py"
+original = "if existing and key in unchanged and value == unchanged[key]:"
+replacement = "if False:"
+description = "Interactive setup rewrites answers that did not change in an existing config"
+tests = ["tests/unit/test_setup_config_edits.py", "tests/unit/test_setup_questions.py"]

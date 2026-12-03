@@ -1,0 +1,6 @@
+id = "order-group-level-hardcoded"
+file = "topdown/core/report/order_group.py"
+original = "_Key(entry.path, entry.line, unit.name, entry.level, unit.direction)"
+replacement = "_Key(entry.path, entry.line, unit.name, \"block\", unit.direction)"
+description = "Grouped order lines lose the finding level (a warn is shown as block)"
+tests = ["tests/unit/test_order_grouping.py"]

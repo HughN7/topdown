@@ -1,0 +1,8 @@
+id = "hook-report-cap-never-trims"
+file = "topdown/shell/hook_report.py"
+original = """    if len(lines) <= max_lines:
+        return lines
+    return [*lines[:max_lines], overflow_line]"""
+replacement = "    return lines"
+description = "The hook report never caps its violation or outline lines"
+tests = ["tests/unit/test_hook_budget.py", "tests/unit/test_order_grouping.py", "tests/unit/test_warn_select.py"]

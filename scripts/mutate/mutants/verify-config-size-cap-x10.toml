@@ -1,0 +1,6 @@
+id = "verify-config-size-cap-x10"
+file = "topdown/shell/verify_discovery.py"
+original = "MAX_CONFIG_BYTES = 1024 * 1024"
+replacement = "MAX_CONFIG_BYTES = 10 * 1024 * 1024"
+description = "The project config size cap is ten times larger"
+tests = ["tests/test_verify_discovery.py"]

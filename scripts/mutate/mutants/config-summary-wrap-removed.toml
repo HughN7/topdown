@@ -1,0 +1,10 @@
+id = "config-summary-wrap-removed"
+file = "topdown/core/config_summary.py"
+original = """    return textwrap.wrap(
+        text,
+        WRAP_WIDTH,"""
+replacement = """    return textwrap.wrap(
+        text,
+        100000,"""
+description = "Summary rows are never wrapped, so long lines are not kept to the summary width"
+tests = ["tests/unit/test_config_summary.py"]

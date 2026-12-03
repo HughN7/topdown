@@ -1,0 +1,6 @@
+id = "llm03-allow-loop-always"
+file = "topdown/core/rules/llm03_names.py"
+original = "allow_loop = config.thresholds.allow_loop_index_names"
+replacement = "allow_loop = True"
+description = "Loop-header i/j/k always pass LLM-03/single-char"
+tests = ["tests/unit/test_llm03_math_names.py", "tests/unit/test_llm03_role_exemptions.py", "tests/unit/test_llm03_scope.py", "tests/unit/test_loop_names.py"]

@@ -1,0 +1,6 @@
+id = "loop-names-header-range-dropped"
+file = "topdown/core/roles/loop_index_names.py"
+original = "if header is not None and header.start_byte <= node.start_byte < header.end_byte:"
+replacement = "if header is not None:"
+description = "An i/j/k declared in a loop body passes as a loop-header name"
+tests = ["tests/unit/test_loop_names.py"]

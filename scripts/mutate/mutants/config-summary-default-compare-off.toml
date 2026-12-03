@@ -1,0 +1,6 @@
+id = "config-summary-default-compare-off"
+file = "topdown/core/config_summary.py"
+original = "at_default = value == defaults.get(key)"
+replacement = "at_default = False"
+description = "A setting spelled at its default value is listed as set in the file"
+tests = ["tests/unit/test_config_summary.py"]

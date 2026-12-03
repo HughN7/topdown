@@ -1,0 +1,8 @@
+id = "verify-config-symlink-escape"
+file = "topdown/shell/verify_discovery.py"
+original = """    if not path.resolve().is_relative_to(root_dir.resolve()):
+        return None
+"""
+replacement = ""
+description = "A package.json symlinked outside the project is read"
+tests = ["tests/test_verify_discovery.py"]
