@@ -1,0 +1,98 @@
+"""Parse-before/after guard for topdown.toml edits: only the requested key may change (pure)."""
+
+from __future__ import annotations
+
+import copy
+import tomllib
+from collections.abc import Callable, Mapping
+from typing import NamedTuple
+
+HAND_EDIT_LINE = "topdown.toml cannot be edited safely for {key} ({reason}). Edit {key} by hand."
+INVALID_RESULT_REASON = "the edit would make invalid TOML: {error}"
+MORE_THAN_KEY_REASON = "the edit would change more than that one setting"
+MIXED_ENDINGS_REASON = "it mixes line endings"
+ConfigEdit = tuple[str, object]
+
+
+class Expectation(NamedTuple):
+    """What one edit may change: drop `drop` keys from `section` (None: top level), set `sets`."""
+
+    section: str | None
+    drop: frozenset[str]
+    sets: tuple[tuple[str, object], ...]
+
+
+# [L0] The Text After All Edits, Or (None, Why) When One Would Make Invalid TOML Or Change More
+# Than Its Own Key. `write` makes the edited text, `expect` says what that edit may change.
+def edited_text(
+    text: str,
+    edits: tuple[ConfigEdit, ...],
+    write: Callable[[str, str, object], tuple[str | None, str | None]],
+    expect: Callable[[str, object], Expectation],
+) -> tuple[str | None, str | None]:
+    for key, value in edits:
+        updated, error = write(text, key, value)
+        if updated is None:
+            return None, error
+        reason = guard_reason(text, updated, expect(key, value))
+        if reason is not None:
+            return None, refusal_line(key, reason)
+        text = updated
+    return text, None
+
+
+# [L1] Why `after` may not replace `before` (None when it differs from it by exactly the edit)
+def guard_reason(before: str, after: str, expectation: Expectation) -> str | None:
+    try:
+        expected = expected_parse(tomllib.loads(before), expectation)
+        written = tomllib.loads(after)
+    except tomllib.TOMLDecodeError as exc:
+        return INVALID_RESULT_REASON.format(error=exc)
+    if expected is None or written != expected:
+        return MORE_THAN_KEY_REASON
+    return None
+
+
+# [L2] The Parsed File As It Should Read After One Edit: The Same Settings With Only The Edited
+# Keys Changed (None When The Table It Belongs In Is Not A Table, As In An Array Of Tables)
+def expected_parse(
+    parsed: Mapping[str, object], expectation: Expectation
+) -> dict[str, object] | None:
+    expected = copy.deepcopy(dict(parsed))
+    section, drop, sets = expectation
+    if section is None:
+        table: dict[str, object] = expected
+    else:
+        if section not in expected and not sets:  # Why: a reset on a missing table adds nothing
+            return expected
+        found = expected.setdefault(section, {})
+        if not isinstance(found, dict):
+            return None
+        table = found
+    for name in drop:
+        table.pop(name, None)
+    table.update(sets)
+    return expected
+
+
+# [L3] The Refusal Line For A Key: Names The Key To Edit By Hand And Why
+def refusal_line(key: str, reason: str) -> str:
+    return HAND_EDIT_LINE.format(key=key, reason=reason)
+
+
+# [L3] Text With LF Line Endings, The Ending It Had ("\n" Or "\r\n"), And Why It Cannot Be
+# Edited Safely (None): Mixed Or Lone-CR Endings Cannot Be Put Back As They Were
+def split_line_endings(raw: str) -> tuple[str, str, str | None]:
+    if "\r" not in raw:
+        return raw, "\n", None
+    lf_text = raw.replace("\r\n", "\n")
+    if "\r" in lf_text or lf_text.count("\n") != raw.count("\r\n"):
+        return raw, "\n", MIXED_ENDINGS_REASON
+    return lf_text, "\r\n", None
+
+
+# [L3] Put The Original Line Ending And Final-Newline Habit Back On Edited LF Text
+def restore_line_endings(edited: str, original_lf: str, ending: str) -> str:
+    if original_lf and not original_lf.endswith("\n"):
+        edited = edited.removesuffix("\n")
+    return edited.replace("\n", ending) if ending != "\n" else edited
