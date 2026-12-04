@@ -66,7 +66,7 @@ topdown setup
 
 - `init` scans your repo and proposes a `topdown.toml`.
 - `setup` adds hooks (commands your agent runs after each edit or turn) and skills for Antigravity, Claude Code, Cursor, OpenCode or a generic `AGENTS.md`.
-- A human runs `topdown trust` (or pushes) to approve the config.
+- Commit and push `topdown.toml` so hooks lock to your remote base branch (local-only repos compare against `HEAD`).
 - `topdown doctor` checks that your install works.
 - To turn one rule off, run `topdown config disable <RULE>`.
 

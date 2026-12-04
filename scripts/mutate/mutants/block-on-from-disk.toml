@@ -3,4 +3,4 @@ file = "topdown/core/config_tighten.py"
 original = "block_on = max(base.block_on, current.block_on, key=lambda mode: BLOCK_ON_RANK[mode])"
 replacement = "block_on = current.block_on"
 description = "block_on is the on-disk value, not the stricter of base and disk"
-tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

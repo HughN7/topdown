@@ -282,7 +282,6 @@
      }
     }
    ]
-  },
-  {"id":"trust-records-commit-and-config","description":"topdown trust records HEAD and a copy of topdown.toml in .topdown/trust.toml and reports the trust point.","files":{"topdown.toml":"require_tier_tags = false\n"},"steps":[{"git":["init","-q"]},{"git":["add","-A"]},{"git":["commit","-q","-m","base"]},{"argv":["trust"],"exit_code":0,"stdout_contains":["Topdown trust point: commit"]}]}
+  }
  ]
 }

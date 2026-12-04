@@ -12,7 +12,6 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell import audit_git
-from topdown.shell.trust_ref import TRUST_REFS
 
 FAR_FUTURE_DATE = "2099-01-01T00:00:00Z"
 
@@ -224,36 +223,6 @@ class NoRemoteTests(GitRepoCase):
         self.write("a.py", "a = 1\n")
         base = self.commit_all("base")
         self.assertEqual(audit_git.remote_ref_moves(self.root, base), [])
-        self.assertEqual(audit_git.trust_ref_moves(self.root, base), [])
-
-
-class TrustRefMovesTests(GitRepoCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.write("a.py", "a = 1\n")
-        self.base = self.commit_all("base")
-        self.ref = f"{TRUST_REFS}/abc123"
-
-    def blob(self, text: str) -> str:
-        path = self.write("scratch.toml", text)
-        return self.git("hash-object", "-w", str(path))
-
-    def test_default_config_writes_no_reflog_for_trust_refs(self) -> None:
-        self.git("config", "core.logAllRefUpdates", "true")
-        self.git("update-ref", self.ref, self.blob("one = 1\n"))
-        self.assertEqual(audit_git.trust_ref_moves(self.root, self.base), [])
-
-    def test_logall_always_reflog_is_read_for_blob_valued_trust_refs(self) -> None:
-        self.git("config", "core.logAllRefUpdates", "always")
-        first = self.blob("one = 1\n")
-        second = self.blob("two = 2\n")
-        self.git("update-ref", self.ref, first)
-        self.git("update-ref", self.ref, second)
-        moves = audit_git.trust_ref_moves(self.root, self.base)
-        update = [move for move in moves if move.new == second]
-        self.assertEqual(len(update), 1)
-        self.assertEqual(update[0].ref, self.ref)
-        self.assertEqual(update[0].old, first)
 
 
 class UnloggedRefsTests(GitRepoCase):
@@ -286,19 +255,8 @@ class UnloggedRefsTests(GitRepoCase):
             audit_git.remote_refs_without_reflog(self.root), ["refs/remotes/origin/quiet"]
         )
 
-    def test_trust_ref_with_default_logging_is_listed(self) -> None:
-        self.git("config", "core.logAllRefUpdates", "true")
-        self.git("update-ref", f"{TRUST_REFS}/abc123", self.base)
-        self.assertEqual(audit_git.trust_refs_without_reflog(self.root), [f"{TRUST_REFS}/abc123"])
-
-    def test_trust_ref_with_logging_always_is_not_listed(self) -> None:
-        self.git("config", "core.logAllRefUpdates", "always")
-        self.git("update-ref", f"{TRUST_REFS}/abc123", self.base)
-        self.assertEqual(audit_git.trust_refs_without_reflog(self.root), [])
-
     def test_repository_without_these_refs_lists_nothing(self) -> None:
         self.assertEqual(audit_git.remote_refs_without_reflog(self.root), [])
-        self.assertEqual(audit_git.trust_refs_without_reflog(self.root), [])
 
 
 if __name__ == "__main__":

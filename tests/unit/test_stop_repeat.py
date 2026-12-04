@@ -11,7 +11,6 @@ from topdown.core.report.events import stop_event
 from topdown.core.report.stop_identity import findings_hash, repeated_block, same_findings_lines
 from topdown.shell.event_log import LOG_DIR, LOG_FILE
 from topdown.shell.stop_reach import _last_clear_stop
-from topdown.shell.trust import write_trust
 
 T = "[thresholds]\nrequire_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -119,7 +118,6 @@ class StopRepeatTests(GitRepoCase):
         self.write("topdown.toml", config)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("b.py", NESTED_TWO)
 
     def _log_path(self):
@@ -258,7 +256,6 @@ class StopRepeatTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         body = (
             "def f(a: int, b: int, c: int, d: int, e: int, g: int, h: int) -> int:\n    return a\n"
         )

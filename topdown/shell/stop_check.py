@@ -25,7 +25,6 @@ from topdown.core.report.stop_identity import (
 )
 from topdown.core.report.warn_select import warn_lines
 from topdown.core.specs import is_svelte_path, spec_for_path
-from topdown.core.trust_point import config_tree_hash
 from topdown.shell.base_config import base_config_for
 from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, read_events, utc_timestamp
@@ -50,8 +49,6 @@ from topdown.shell.stop_crash import (
 )
 from topdown.shell.stop_reach import Reach, reached
 from topdown.shell.stop_report import (
-    CONFIG_UNTRUSTED,
-    TRUST_INVALID,
     StopState,
     bypass_lines,
     current_state,
@@ -59,7 +56,6 @@ from topdown.shell.stop_report import (
     read_state,
     write_state,
 )
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME, config_tree_files, root_trust
 from topdown.shell.workspace_config import read_config_file
 
 if TYPE_CHECKING:
@@ -67,7 +63,7 @@ if TYPE_CHECKING:
 
 HEADER = "Topdown end-of-turn check:"
 UNHEALTHY = "Topdown setup is unhealthy:"
-DOCTOR_LINE = "A human must run `topdown doctor` and follow it (usually `topdown trust`)."
+DOCTOR_LINE = "A human must run `topdown doctor` and restore topdown.toml."
 CONFIG_BLOCK = (
     "Topdown end-of-turn check: {error} The project config must parse before the turn can end."
 )
@@ -170,7 +166,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
         return _not_judged(change_error, report_only, say_report_only=report_only), None
-    report = _report_for(root, base, config, health.problems)
+    report = _report_for(root, base, health.problems)
     reach = reached(root, log_root, session_id(payload))
     sources = (
         frozenset(
@@ -266,21 +262,13 @@ def _judge_all(
     return judgement._replace(notices=(*judgement.notices, *gaps)), None
 
 
-# [L2] The Bypass Lines Of This Stop (Base Notice Once Per Change, Untrusted Config, Moves, Env)
-def _report_for(
-    root: Path, base: BaseRef, config: TopdownConfig, problems: tuple[str, ...] = ()
-) -> _Report:
-    record = root_trust(root)
-    state = current_state(base, record, (root / TRUST_DIR / TRUST_NAME).exists())
+# [L2] The Bypass Lines Of This Stop (Base Notice Once Per Change, Moves, Env)
+def _report_for(root: Path, base: BaseRef, problems: tuple[str, ...] = ()) -> _Report:
+    state = current_state(base)
     previous = read_state(root)
     if problems:  # Why: the unhealthy-setup block already says what to do; no second story.
         return _Report(root, state, (), problems)
     lines = [base.notice] if base.notice and previous != state else []
-    if record is not None and base_config_for(root, base, config).origin == "trust":
-        if config_tree_hash(config_tree_files(root)) != record.config_hash:
-            lines.append(CONFIG_UNTRUSTED)
-    if record is None and state.trust_file:
-        lines.append(TRUST_INVALID)
     lines.extend(bypass_lines(previous, state, os.environ))
     return _Report(root, state, tuple(lines), problems)
 

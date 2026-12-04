@@ -11,12 +11,12 @@ from tests.unit._gitrepo import GitRepoCase
 from tests.unit._phrases import ESCAPE_PHRASES
 from topdown.core.config_approval import (
     APPROVED,
+    HEAD_ONLY,
     IGNORED,
     NO_BASE,
     NO_GIT,
     NOT_ON_BASE,
     STATES,
-    TRUST_STALE,
     UNCOMMITTED,
     UNTRACKED,
     ApprovalFacts,
@@ -24,7 +24,6 @@ from topdown.core.config_approval import (
     approval_text,
 )
 from topdown.shell.config_approval import approval_report
-from topdown.shell.trust import write_trust
 
 CONFIG = "[thresholds]\nrequire_tier_tags = true\n"
 EDITED = "[thresholds]\nrequire_tier_tags = false\n"
@@ -71,11 +70,7 @@ class ApprovalReplayTests(GitRepoCase):
         self.git("push", "-q", "origin", "HEAD:main")
         self.git("fetch", "-q", "origin")
 
-    def human_trust(self) -> None:
-        record, _reason = write_trust(self.root)
-        self.assertIsNotNone(record)
-
-    def test_ignored_then_unignored_committed_and_trusted(self) -> None:
+    def test_ignored_then_unignored_committed_and_merged(self) -> None:
         self.write(".gitignore", "topdown.toml\n")
         self.seed_remote(with_config=False)
         self.write("topdown.toml", CONFIG)
@@ -83,28 +78,27 @@ class ApprovalReplayTests(GitRepoCase):
         self.assertIn("un-ignores and commits", self.line())
         self.write(".gitignore", "\n")
         self.commit_all("config")
-        self.human_trust()
+        self.merge_into_base()
         self.assertEqual(self.state(), APPROVED)
 
-    def test_untracked_then_committed_and_trusted(self) -> None:
+    def test_untracked_then_committed_and_merged(self) -> None:
         self.seed_remote(with_config=False)
         self.write("topdown.toml", CONFIG)
         self.assertEqual(self.state(), UNTRACKED)
-        self.assertIn("commits topdown.toml, then runs `topdown trust`", self.line())
+        self.assertIn("commits topdown.toml and merges it into the base branch", self.line())
         self.commit_all("config")
-        self.human_trust()
+        self.merge_into_base()
         self.assertEqual(self.state(), APPROVED)
-        self.assertIn("the copy `topdown trust` recorded", self.line())
-        self.assertNotIn("trust copy", self.line())
+        self.assertIn("the base branch on the remote", self.line())
 
-    def test_committed_with_no_remote_and_no_trust_is_not_approved(self) -> None:
+    def test_committed_with_no_remote_is_head_only(self) -> None:
         self.write("topdown.toml", CONFIG)
         self.commit_all("config")
-        self.assertNotEqual(self.state(), APPROVED)
+        self.assertEqual(self.state(), HEAD_ONLY)
         line = self.line()
         self.assertNotIn("approved", line)
-        self.assertIn("no human approval point is set", line)
-        self.assertIn("a human runs `topdown trust`", line)
+        self.assertIn("no remote base branch is set", line)
+        self.assertIn("origin/main", line)
 
     def test_uncommitted_edit_then_merged_into_base(self) -> None:
         self.seed_remote(with_config=True)
@@ -121,36 +115,15 @@ class ApprovalReplayTests(GitRepoCase):
         self.write("topdown.toml", EDITED)
         self.commit_all("edit")
         self.assertEqual(self.state(), NOT_ON_BASE)
-        self.assertIn("committed but not approved", self.line())
+        self.assertIn("committed but not on the base branch", self.line())
         self.merge_into_base()
         self.assertEqual(self.state(), APPROVED)
 
-    def test_trust_stale_then_retrusted(self) -> None:
-        self.seed_remote(with_config=False)
-        self.write("topdown.toml", CONFIG)
-        self.commit_all("config")
-        self.human_trust()
-        self.assertEqual(self.state(), APPROVED)
-        self.write("topdown.toml", EDITED)
-        self.commit_all("edit")
-        self.assertEqual(self.state(), TRUST_STALE)
-        self.assertIn("a human runs `topdown trust`.", self.line())
-        self.human_trust()
-        self.assertEqual(self.state(), APPROVED)
-
-    def test_init_recorded_trust_counts_as_approved(self) -> None:
-        self.seed_remote(with_config=False)
-        self.write("topdown.toml", CONFIG)
-        self.human_trust()  # what init records before the human commits anything
-        self.assertEqual(self.state(), APPROVED)
-        self.assertNotIn("not approved", self.line())
-
-    def test_no_base_yet_then_committed_and_trusted(self) -> None:
+    def test_no_base_yet_then_committed_in_local_repo(self) -> None:
         self.write("topdown.toml", CONFIG)
         self.assertIn(self.state(), (NO_BASE, UNTRACKED))
         self.commit_all("config")
-        self.human_trust()
-        self.assertEqual(self.state(), APPROVED)
+        self.assertEqual(self.state(), HEAD_ONLY)
 
     def test_no_file_and_broken_file_say_nothing(self) -> None:
         self.assertEqual(approval_report(None), ("", ""))

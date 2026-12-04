@@ -1,4 +1,4 @@
-"""Chaos 2: the `.topdown/` folder (event log, caches, trust) cannot be written or read.
+"""Chaos 2: the `.topdown/` folder (event log, caches) cannot be written or read.
 
 Real OS-level faults: chmod, a file where the folder should be, a directory where the log
 should be, a log that is binary garbage, and (Linux only) a log on a full disk.
@@ -93,15 +93,6 @@ class TopdownDirIsWrongKindTests(ChaosCase):
         results = self.run_all()
         self.assert_rule_holds(list(results.values()))
         self.assert_blocks(results["edit"])
-        self.assert_blocks(results["stop"])
-
-    @slow
-    def test_truncated_trust_file(self) -> None:
-        world.run(["trust"], self.repo)
-        trust = self.repo / ".topdown" / "trust.toml"
-        trust.write_bytes(trust.read_bytes()[:20])
-        results = self.run_all()
-        self.assert_rule_holds(list(results.values()))
         self.assert_blocks(results["stop"])
 
 

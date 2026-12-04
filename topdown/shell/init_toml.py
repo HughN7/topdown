@@ -89,7 +89,7 @@ class StarterSettings:
 def build_starter_toml(settings: StarterSettings) -> str:
     lines = [
         "# topdown.toml - all AST rules default ON. Rule levels are changed by a human.",
-        "# A level takes effect in hooks only after `topdown trust` (or a push).",
+        "# A level takes effect in hooks after you commit and push (or commit locally).",
         "# Use bare directory prefixes relative to this file (do not append /** globs).",
         "",
         f"exclude_dirs = {json.dumps(list(settings.exclude_dirs))}",
@@ -206,18 +206,15 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
         "skills (topdown, topdown-review, topdown-refactor; topdown-audit is human-only) "
         "into your agent harness.",
         "A human changes rule levels with `topdown config set <key> <value>`; "
-        "`topdown config show` lists them. Hooks apply a change after `topdown trust` or a push "
+        "`topdown config show` lists them. Hooks apply a change after you commit and push "
         "(all rules are ON by default).",
         "Run `topdown --receipt <src>` on PRs for a deterministic verification summary.",
-        "Once the current code is reviewed, a human runs `topdown trust` to approve it "
-        "(Claude Code asks before an agent's shell command does).",
     ]
     if not has_boundaries:
         steps.insert(
             3,
             "A human sets pure_dirs/shell_dirs in topdown.toml (or `topdown config set pure_dirs "
-            "a,b`) to enforce CANON-02 boundaries; hooks apply them after `topdown trust` "
-            "or a push.",
+            "a,b`) to enforce CANON-02 boundaries; hooks apply them after you commit and push.",
         )
     if "svelte" in scan.frameworks:
         steps.append(SVELTE_SCRIPT_NOTE)

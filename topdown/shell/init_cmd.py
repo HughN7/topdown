@@ -27,7 +27,6 @@ from topdown.shell.init_scan import (
 )
 from topdown.shell.init_toml import (
     EXISTS_STATUS,
-    WRITTEN_STATUSES,
     StarterSettings,
     apply_starter_toml,
     build_init_manifest,
@@ -109,11 +108,11 @@ def run_init(options: InitOptions) -> int:
         settings=settings_from_options(options, scan),
     )
     if options.yes or options.write_agents or options.agents or options.scope is not None:
-        code, toml_written = run_init_apply_mode(plan)
-        return _finish_init(code, options, root_dir, toml_written)
+        code = run_init_apply_mode(plan)
+        return _finish_init(code, options, root_dir)
     if options.interactive or (is_interactive_tty() and not options.as_json):
-        code, toml_written, finished = run_init_interactive_mode(plan)
-        code = _finish_init(code, options, root_dir, toml_written)
+        code, finished = run_init_interactive_mode(plan)
+        code = _finish_init(code, options, root_dir)
         offer_menu_after_init(
             root_dir, finished=finished, code=code, skip=options.dry_run or options.as_json
         )
@@ -126,30 +125,28 @@ def run_init(options: InitOptions) -> int:
     else:
         notes = plan.scan.verify_notes
         print(init_summary_text(manifest, root_dir, plan.settings, toml_status, verify_notes=notes))
-    return _finish_init(0, options, root_dir, toml_status in WRITTEN_STATUSES)
+    return _finish_init(0, options, root_dir)
 
 
 # [L1] Hand The Run's Options To The Post-Write Finish Step
-def _finish_init(code: int, options: InitOptions, root_dir: Path, toml_written: bool) -> int:
+def _finish_init(code: int, options: InitOptions, root_dir: Path) -> int:
     return finish_init(
         code,
         root_dir,
-        toml_written,
         dry_run=options.dry_run,
-        force=options.force,
         as_json=options.as_json,
         baseline=options.baseline,
     )
 
 
 # [L1] Non-Interactive Apply: topdown.toml, Optional Agents Block, Optional Harness Setup
-def run_init_apply_mode(plan: InitPlan) -> tuple[int, bool]:
+def run_init_apply_mode(plan: InitPlan) -> int:
     options = plan.options
     has_setup_target = options.yes or bool(options.agents) or options.scope is not None
     installs_anything = options.install_hooks or options.install_skills
     if has_setup_target and not installs_anything:
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
-        return 2, False
+        return 2
     block, packs = build_repo_managed_block(plan)
     write_agents = options.write_agents or options.yes
     setup_opts = setup_options_for(plan) if has_setup_target else None
@@ -158,16 +155,15 @@ def run_init_apply_mode(plan: InitPlan) -> tuple[int, bool]:
     )
     if precheck_err is not None:
         print(precheck_err, file=sys.stderr)
-        return 2, False
+        return 2
     toml_status, agents_status = _write_apply_files(plan, block, write_agents=write_agents)
-    toml_written = toml_status in WRITTEN_STATUSES
     setup_manifest, setup_err = _run_apply_setup(setup_opts, packs)
     if setup_err is not None:
         print(setup_err, file=sys.stderr)
-        return 2, toml_written
+        return 2
     outcome = ApplyOutcome(toml_status, agents_status, setup_manifest)
     print(_format_apply_output(plan, outcome))
-    return 0, toml_written
+    return 0
 
 
 # [L2] Write topdown.toml And (Optionally) The Managed Agents Block; Returns Their Statuses
@@ -215,12 +211,12 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
 
 
 # [L1] TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
-# Returns (exit code, toml written, finished); finished is False after a cancel
-def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool, bool]:
+# Returns (exit code, finished); finished is False after a cancel
+def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     options = plan.options
     if not (options.install_hooks or options.install_skills):
         print(NO_FLAGS_MESSAGE, file=sys.stderr)
-        return 2, False, False
+        return 2, False
     settings = propose_settings(
         plan.scan,
         plan.settings,
@@ -230,12 +226,11 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool, bool]:
     )
     if settings is None:
         print(SETUP_CANCELLED)
-        return 0, False, False
+        return 0, False
     plan = replace(plan, settings=settings)
     block, packs = build_repo_managed_block(plan)
     toml_path = plan.scan.root_dir / "topdown.toml"
     toml_status = write_config_file(options, toml_path, build_starter_toml(settings))
-    toml_written = toml_status in WRITTEN_STATUSES
     manifest = build_init_manifest(plan.scan, toml_status, settings)
     notes = plan.scan.verify_notes
     print(
@@ -244,16 +239,15 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool, bool]:
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
         print(SETUP_CANCELLED)
-        return 0, toml_written, False
+        return 0, False
     if confirm_agents:
         try:
             status = upsert_managed_agents_block(plan.agents_path, block, dry_run=options.dry_run)
         except (ValueError, OSError, UnicodeDecodeError) as exc:
             print(str(exc), file=sys.stderr)
-            return 2, toml_written, False
+            return 2, False
         print(f"  {plan.agents_path.name}: {status}")
-    code, finished = finish_interactive_setup(plan, packs)
-    return code, toml_written, finished
+    return finish_interactive_setup(plan, packs)
 
 
 # [L2] Ask For Harness Setup And Execute It; Returns (exit code, finished) like the walkthrough

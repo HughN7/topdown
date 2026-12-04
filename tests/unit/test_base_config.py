@@ -4,12 +4,10 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.config import TopdownConfig, rule_level
-from topdown.core.config_tighten import same_rules
 from topdown.shell.base_config import base_config_for
 from topdown.shell.git import BaseRef, resolve_base_ref
 from topdown.shell.init_toml import workspace_lines
 from topdown.shell.runner import load_effective_config
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 BLOCK = '[rules]\n"CANON-05" = "block"\n'
@@ -55,30 +53,7 @@ class BaseConfigTests(GitRepoCase):
         self.assertEqual(result.config.thresholds.max_complexity, 10)
         self.assertEqual(self._level(result.config), "block")
 
-    def test_trust_copy_is_the_floor_after_change(self) -> None:
-        self.write("README.md", "x\n")
-        self.commit_all()
-        self.write("topdown.toml", T + BLOCK)
-        write_trust(self.root)
-        result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
-        self.assertEqual(result.origin, "trust")
-        self.assertTrue(same_rules(result.config, self._disk()))
-        self.write("topdown.toml", T + OFF)
-        result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
-        self.assertEqual(result.origin, "trust")
-        self.assertEqual(self._level(result.config), "block")
-
-    def test_trust_copy_covers_new_nested_config(self) -> None:
-        self.write("README.md", "x\n")
-        self.commit_all()
-        self.write("topdown.toml", T + BLOCK)
-        write_trust(self.root)
-        nested = self.write("src/gen/topdown.toml", '[rules]\n"CANON-05" = false\n').parent
-        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
-        self.assertEqual(result.origin, "trust")
-        self.assertEqual(result.config.root_posix, self.root.resolve().as_posix())
-
-    def test_no_trust_uses_defaults(self) -> None:
+    def test_uncommitted_or_broken_base_uses_defaults(self) -> None:
         self.write("README.md", "x\n")
         self.commit_all()
         self.write("topdown.toml", T)
@@ -125,41 +100,6 @@ class BaseConfigTests(GitRepoCase):
             result = base_config_for(self.root, BaseRef("HEAD", "head", "HEAD"), disk)
         self.assertEqual(result.origin, "defaults")
         self.assertEqual(result.config, TopdownConfig(root_posix=disk.root_posix))
-
-    def test_tampered_trust_copy_is_absent(self) -> None:
-        self.write("README.md", "x")
-        self.commit_all()
-        self.write("topdown.toml", T + BLOCK)
-        write_trust(self.root)
-        trust = self.root / ".topdown" / "trust.toml"
-        text = trust.read_text(encoding="utf-8")
-        self.assertIn("block", text)
-        trust.write_text(text.replace("block", "off"), encoding="utf-8")
-        result = base_config_for(self.root, resolve_base_ref(self.root), self._disk())
-        self.assertEqual(result.origin, "defaults")
-
-    def test_nested_trust_file_is_ignored(self) -> None:
-        self.write("README.md", "x")
-        self.commit_all()
-        self.write("src/gen/topdown.toml", T + BLOCK)
-        gen = self.root / "src" / "gen"
-        (gen / ".topdown").mkdir()
-        (gen / ".topdown" / "trust.toml").write_text("commit = 1", encoding="utf-8")
-        result = base_config_for(gen, resolve_base_ref(self.root), self._disk(gen))
-        self.assertEqual(result.origin, "defaults")
-
-    def test_trust_of_nested_only_config_lands_at_root_and_is_used(self) -> None:
-        self.write("README.md", "x")
-        self.commit_all()
-        nested = self.write("src/app/topdown.toml", T + BLOCK).parent
-        _, reason = write_trust(nested)
-        self.assertIsNone(reason)
-        self.assertTrue((self.root / ".topdown" / "trust.toml").is_file())
-        self.assertFalse((nested / ".topdown").exists())
-        self.write("src/app/topdown.toml", T + OFF)
-        result = base_config_for(nested, resolve_base_ref(self.root), self._disk(nested))
-        self.assertEqual(result.origin, "trust")
-        self.assertEqual(self._level(result.config), "block")
 
     def test_unparseable_nested_base_falls_to_parent(self) -> None:
         self.write("topdown.toml", T + BLOCK)

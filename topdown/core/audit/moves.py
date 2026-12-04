@@ -34,10 +34,8 @@ from topdown.core.config_tighten import BLOCK_ON_RANK
 from topdown.core.hook_config import HookConfig
 from topdown.core.rule_levels import RuleValue, rule_level
 from topdown.core.rule_table import ROWS_BY_KEY
-from topdown.core.trust_point import parse_trust
 
 CONFIG_PATH = "topdown.toml"
-TRUST_PATH = ".topdown/trust.toml"
 # A leading slash makes the match a whole path component, at any depth (`x.claude` never matches).
 SETTINGS_TAILS = (
     "/.claude/settings.json",
@@ -72,8 +70,6 @@ UNLOGGED_HEAD = "ref moves not checked for {count} {noun}{plural} with no reflog
 UNLOGGED_GAP = "{head} ({why}): {listed}"
 UNLOGGED_MORE = ", and {extra} more"
 REF_MOVE_DETAIL = "{old} -> {new} ({reason})"
-TRUST_MOVED_DETAIL = "{before} -> {after}"
-TRUST_DELETED_DETAIL = "trust point deleted"
 ROOT_DELETED_DETAIL = "topdown.toml deleted; built-in defaults apply now"
 NESTED_DELETED_DETAIL = "{path} deleted; the config above it applies now"
 GENERATED_DETAIL = "gained a @generated marker since the commit"
@@ -408,52 +404,12 @@ def unlogged_ref_gap(kind: UnloggedKind, refs: Sequence[str]) -> NotCovered | No
     return NotCovered(kind.label, UNLOGGED_GAP.format(head=head, why=kind.why, listed=listed))
 
 
-# [L0] Trust Point Moved Or Deleted
-def trust_moves(
-    before_text: str | None, after_text: str | None, ref_entries: Sequence[RefMove]
-) -> list[Move]:
-    """Texts: `.topdown/trust.toml` at since and now. Entries: trust-ref moves."""
-    moves = _trust_file_moves(before_text, after_text)
-    moves += [_ref_move("trust_moved", entry) for entry in ref_entries]
-    return _sorted(moves)
-
-
 # [L1] A Ref Move Of The Given Kind, With old -> new And The Reflog Reason In Detail
 def _ref_move(kind: MoveKind, entry: RefMove) -> Move:
     detail = REF_MOVE_DETAIL.format(
         old=entry.old, new=entry.new, reason=entry.reason or "no reason"
     )
     return Move(kind, entry.ref, entry.ref, detail)
-
-
-# [L1] The Trust File's Own Move: Deleted, Or Its Commit Or Config Hash Changed (Or Unreadable)
-def _trust_file_moves(before_text: str | None, after_text: str | None) -> list[Move]:
-    if after_text is None:
-        if before_text is None:
-            return []
-        return [Move("trust_deleted", TRUST_PATH, TRUST_PATH, TRUST_DELETED_DETAIL)]
-    before_label = _trust_label(before_text)
-    after_label = _trust_label(after_text)
-    if before_label == after_label:
-        return []
-    return [
-        Move(
-            "trust_moved",
-            TRUST_PATH,
-            TRUST_PATH,
-            TRUST_MOVED_DETAIL.format(before=before_label, after=after_label),
-        )
-    ]
-
-
-# [L2] What A Trust File Pins, As Text: none, unreadable, or its commit and config hash
-def _trust_label(text: str | None) -> str:
-    if text is None:
-        return "none"
-    record = parse_trust(text)
-    if record is None:
-        return "unreadable"
-    return f"commit {record.commit} config_hash {record.config_hash}"
 
 
 # [L0] Harness Settings Or Plugin Files Changed Since The Commit

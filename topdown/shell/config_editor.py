@@ -43,7 +43,7 @@ LOCKED_NOTE = (
 HOOKS_USE_NOW = "Hooks use this change now."
 HOOKS_WAIT = (
     "Hooks do not use this change yet: they judge with the approved config. "
-    "A human approves it with `topdown trust` (or by pushing)."
+    "Commit and push topdown.toml (or commit it in a local-only repo)."
 )
 
 

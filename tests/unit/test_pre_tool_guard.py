@@ -31,19 +31,6 @@ from topdown.shell.pre_tool_guard import (
 )
 
 SHOULD_ASK: dict[str, tuple[str, ...]] = {
-    "trust": (
-        "topdown trust",
-        "uvx topdown trust",
-        "python -m topdown trust",
-        "git add . && topdown trust && echo done",
-        'bash -c "topdown trust"',
-        "topdown.exe trust .",
-        ".venv/Scripts/topdown trust",
-        "~/.local/bin/topdown trust",
-        r"C:\Users\a\.local\bin\topdown.exe trust",
-        "uvx topdown@0.8.0 trust",
-        r"& 'C:\tools\topdown.exe' trust",
-    ),
     "hook": (
         "topdown hook --event stop",
         'echo \'{"session_id":"x"}\' | topdown hook --event stop',
@@ -63,11 +50,6 @@ SHOULD_ASK: dict[str, tuple[str, ...]] = {
         "del topdown.toml",
         r"Remove-Item -Recurse .\.topdown",
         'sh -c "cd x && rm sub/topdown.toml"',
-    ),
-    "update-ref": (
-        "git update-ref -d refs/topdown/trust",
-        "git update-ref refs/topdown/trust HEAD",
-        "git -C repo update-ref -d refs/topdown/trust",
     ),
     "push": (
         "git push",
@@ -106,6 +88,7 @@ SHOULD_NOT_ASK = (
     "topdown init",
     "topdown init --dry-run",
     "cat topdown.toml",
+    "topdown trust",
     "grep trust src/a.py",
     "ls .topdown",
     "rm build/output.txt",
@@ -178,7 +161,7 @@ class _Repos(unittest.TestCase):
 class TestRunPreTool(_Repos):
     def test_asks_with_a_plain_reason(self) -> None:
         for tool in ("Bash", "PowerShell"):
-            code, out = self.bash("topdown trust", self.governed, tool)
+            code, out = self.bash("topdown init --force", self.governed, tool)
             self.assertEqual(code, 0)
             decision = json.loads(out)["hookSpecificOutput"]
             self.assertEqual(decision["hookEventName"], "PreToolUse")
@@ -194,7 +177,7 @@ class TestRunPreTool(_Repos):
         self.assertEqual(self.bash(f"cd {self.plain} && git push", self.governed), (0, ""))
         for cwd in (self.plain, self.outside):
             self.assertEqual(self.bash("git push", cwd), (0, ""))
-            self.assertEqual(self.bash("topdown trust", cwd), (0, ""))
+            self.assertEqual(self.bash("topdown init --force", cwd), (0, ""))
         self.assertIn("ask", self.bash("topdown setup --uninstall", self.outside)[1])
         self.assertIn("ask", self.bash(f"cd {self.governed} && git push", self.outside)[1])
         self.assertIn("ask", self.bash(f"git -C {self.governed} push", self.outside)[1])

@@ -43,23 +43,22 @@ def kill_stop_after(repo, delay: float) -> int:
 
 
 class StopKilledTests(ChaosCase):
-    def trusted_clean_pass(self) -> None:
-        """Trust the base and pass Stop on the clean tree, so a cached pass exists on disk."""
+    def clean_pass(self) -> None:
+        """Restore clean a.py and pass Stop on the clean tree, so state exists on disk."""
         (self.repo / "a.py").write_text(world.CLEAN, encoding="utf-8")
-        self.assertEqual(world.run(["trust"], self.repo).code, 0)
         passed = world.run_stop(self.repo)
         self.assertEqual(passed.code, 0, passed.text)
         (self.repo / "a.py").write_text(world.BAD, encoding="utf-8")
 
     def test_smoke_killed_stop_then_rerun_blocks(self) -> None:
-        self.trusted_clean_pass()
+        self.clean_pass()
         kill_stop_after(self.repo, 0.1)
         self.assert_blocks(world.run_stop(self.repo))
 
     @slow
     @POSIX_ONLY
     def test_kill_at_every_delay_then_rerun_blocks(self) -> None:
-        self.trusted_clean_pass()
+        self.clean_pass()
         for delay in KILL_DELAYS_SECONDS:
             with self.subTest(delay=delay):
                 kill_stop_after(self.repo, delay)
@@ -68,7 +67,7 @@ class StopKilledTests(ChaosCase):
     @slow
     @POSIX_ONLY
     def test_repeated_kills_never_leave_a_pass(self) -> None:
-        self.trusted_clean_pass()
+        self.clean_pass()
         for delay in KILL_DELAYS_SECONDS * 3:
             kill_stop_after(self.repo, delay)
         self.assert_blocks(world.run_stop(self.repo))
@@ -78,7 +77,7 @@ class StopKilledTests(ChaosCase):
     @POSIX_ONLY
     def test_kill_while_the_tree_changes(self) -> None:
         """Pass on a clean tree, kill a Stop on the bad tree, fix, break again: still a block."""
-        self.trusted_clean_pass()
+        self.clean_pass()
         kill_stop_after(self.repo, 0.15)
         (self.repo / "a.py").write_text(world.CLEAN, encoding="utf-8")
         self.assertEqual(world.run_stop(self.repo).code, 0)
@@ -89,7 +88,7 @@ class StopKilledTests(ChaosCase):
     @slow
     @POSIX_ONLY
     def test_kill_leaves_an_unparseable_tail_in_the_log(self) -> None:
-        self.trusted_clean_pass()
+        self.clean_pass()
         log = self.repo / ".topdown" / "events.jsonl"
         with log.open("a", encoding="utf-8") as handle:
             handle.write('{"event": "stop", "outcome": "pass", "trunc')

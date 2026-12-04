@@ -1,4 +1,4 @@
-"""`topdown audit` names the remote and trust refs it has no reflog for, once per namespace.
+"""`topdown audit` names the remote refs it has no reflog for, once per namespace.
 
 A ref with no reflog file yields no move, so without a named line the audit would read as clean.
 A missing reflog is a stated limit, not a read error: it is named but does not fail the audit,
@@ -9,8 +9,6 @@ reflog entries a clone writes for the refs it creates are normal, so they are no
 from __future__ import annotations
 
 import unittest
-from contextlib import redirect_stdout
-from io import StringIO
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
@@ -18,12 +16,9 @@ from topdown.core.audit.models import COULD_NOT_READ, AuditReport, NotCovered, a
 from topdown.core.audit.moves import UNLOGGED_GAP, UNLOGGED_HEAD, UNLOGGED_MORE
 from topdown.shell.audit_cmd import build_report
 from topdown.shell.audit_git import AuditReadError
-from topdown.shell.trust import run_trust
-from topdown.shell.trust_ref import TRUST_REFS
 
 UNLOGGED_START = UNLOGGED_HEAD.partition("{")[0]
 REMOTE_WHY = "git logs a remote branch only once a fetch moves it"
-TRUST_WHY = "git does not log refs/topdown/ by default; the trust file diff is the other check"
 
 
 def unlogged_entries(report: AuditReport) -> list[NotCovered]:
@@ -93,38 +88,6 @@ class UnloggedRemoteRefTests(GitRepoCase):
         self.assertEqual([item.path for item in unread], ["refs/remotes"])
         self.assertEqual(unlogged_entries(report), [])
         self.assertEqual(audit_exit_code(report), 2)
-
-
-class UnloggedTrustRefTests(GitRepoCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.write("topdown.toml", '[rules]\n"CANON-03/arity" = "block"\n')
-        self.write("a.py", "a = 1\n")
-        self.commit_all("base")
-
-    def test_trust_ref_without_a_reflog_is_one_entry_and_does_not_fail(self) -> None:
-        # Why: a real trust point, made the way `topdown trust` makes it. With the default config
-        # git writes no reflog for refs/topdown/, so this is the normal state, not a fault.
-        with redirect_stdout(StringIO()):
-            self.assertEqual(run_trust(self.root), 0)
-        since = self.commit_all("trust point")
-        report = build_report(self.root, since)
-        [trust_ref] = self.git("for-each-ref", "--format=%(refname)", TRUST_REFS).split()
-        digest = trust_ref[len(TRUST_REFS) + 1 :]
-        self.assertEqual(
-            unlogged_entries(report),
-            [
-                NotCovered(
-                    TRUST_REFS,
-                    UNLOGGED_GAP.format(
-                        head=UNLOGGED_HEAD.format(count=1, noun="trust ref", plural=""),
-                        why=TRUST_WHY,
-                        listed=digest,
-                    ),
-                )
-            ],
-        )
-        self.assertEqual(audit_exit_code(report), 0)
 
 
 class CloneCreatedRefTests(GitRepoCase):

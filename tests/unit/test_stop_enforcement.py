@@ -10,7 +10,6 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.stop_check import LOOP_GUARD, run_stop_check
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -22,15 +21,13 @@ OVERRIDE_OFF = '[[overrides]]\npaths = ["a.py"]\nrules = { "CANON-05" = "off" }\
 
 
 class StopEnforcementTests(GitRepoCase):
-    def _start(self, source: str = CLEAN, config: str = T, trust: bool = True) -> None:
+    def _start(self, source: str = CLEAN, config: str = T) -> None:
         self.write("topdown.toml", config)
         self.write("a.py", source)
         self.commit_all()
-        if trust:
-            write_trust(self.root)
 
     def test_pushed_commit_is_preexisting(self) -> None:
-        self._start(trust=False)
+        self._start()
         self.make_remote()
         self.write("a.py", NESTED)
         self.commit_all("wip")
@@ -42,7 +39,6 @@ class StopEnforcementTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("src/gen/keep.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("src/gen/sloppy.py", NESTED)
         self.write("src/gen/topdown.toml", T + GEN_OFF)
         self.assertEqual(self.stop().returncode, 2)
@@ -115,7 +111,6 @@ class StopEnforcementTests(GitRepoCase):
         self.write("a.py", CLEAN)
         self.write("src/topdown.toml", "[[[")
         self.commit_all()
-        write_trust(self.root)
         self.write("a.py", NESTED)
         result = self.stop()
         self.assertEqual(result.returncode, 2)
@@ -126,7 +121,6 @@ class StopEnforcementTests(GitRepoCase):
         self.write("backend/a.py", CLEAN)
         self.write("frontend/x.py", CLEAN)
         self.commit_all()
-        write_trust(self.root / "backend")
         self.write("frontend/x.py", NESTED)
         self.assertEqual(self.stop(cwd=str(self.root / "backend")).returncode, 0)
 
@@ -135,7 +129,6 @@ class StopEnforcementTests(GitRepoCase):
         self.write("src/topdown.toml", T)
         self.write("src/b.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         (self.root / "src/topdown.toml").unlink()
         (self.root / "topdown.toml").unlink()
         self.write("src/b.py", NESTED)
@@ -155,7 +148,6 @@ class StopEnforcementTests(GitRepoCase):
         self.write("src/topdown.toml", T)
         self.write("src/b.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("topdown.toml", "[[[")
         self.write("src/b.py", NESTED)
         result = self.stop()
@@ -176,7 +168,6 @@ class StopEnforcementTests(GitRepoCase):
         self.write("a.py", CLEAN)
         self.write("fixtures/bad/topdown.toml", "[[[")
         self.commit_all()
-        write_trust(self.root)
         self.write("a.py", CLEAN + "\n# touched\n")
         result = self.stop()
         self.assertEqual(result.returncode, 0)
@@ -191,7 +182,6 @@ class StopRepoPathGovernanceTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         if os.name != "nt":
             self.skipTest("directory junctions exist only on Windows")
         link = self.root / "link"
@@ -213,7 +203,6 @@ class StopSpeedTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", source)
         self.commit_all()
-        write_trust(self.root)
 
     def test_clean_tree_does_not_scan(self) -> None:
         self._start()

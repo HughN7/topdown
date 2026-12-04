@@ -22,7 +22,7 @@ class TopdownStateUnitTests(unittest.TestCase):
         files = AuditFileSet(
             changed=(),
             untracked=(),
-            ignored=(".topdown/trust.json",),
+            ignored=(".topdown/events.jsonl",),
             nested=(),
             unreadable=(),
         )

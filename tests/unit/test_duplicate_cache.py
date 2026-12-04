@@ -12,7 +12,6 @@ from topdown.core.models import Violation
 from topdown.shell import duplicate_cache, stop_judge
 from topdown.shell.duplicate_cache import DUPLICATES_PATH, load_duplicates, save_duplicates
 from topdown.shell.stop_check import run_stop_check
-from topdown.shell.trust import write_trust
 
 SIX = (
     "def {name}({arg}):\n    first = {arg} + 1\n    second = first * 2\n"
@@ -31,7 +30,6 @@ class DuplicateCacheTests(GitRepoCase):
         self.write("a.py", SIX.format(name="alpha", arg="value"))
         self.write("c.py", OTHER.format(name="gamma", arg="item"))
         self.commit_all("base")
-        write_trust(self.root)
         self.write("b.py", SIX.format(name="beta", arg="other"))
 
     def _stop(self) -> str:
@@ -65,11 +63,10 @@ class DuplicateCacheTests(GitRepoCase):
         self.assertEqual(warm_calls, 0)
 
     def _commit_edit(self, rel: str, text: str) -> None:
-        """An edit already approved (committed and trusted), so the file is not a changed one."""
+        """An edit already committed, so the file is not a changed one against HEAD."""
         self.write(rel, text)
         self.git("add", rel)
         self.git("commit", "-q", "-m", f"edit {rel}")
-        write_trust(self.root)
 
     def test_editing_any_file_of_the_group_invalidates_it(self) -> None:
         self._recomputes()

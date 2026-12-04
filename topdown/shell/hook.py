@@ -13,7 +13,7 @@ from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.assets import run_digest_cli
 from topdown.shell.git import memoized_git_roots
 from topdown.shell.git_deadline import hook_git_deadline
-from topdown.shell.hook_basis import basis_for, is_excluded_under
+from topdown.shell.hook_basis import HookBasis, basis_for, is_excluded_under
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
 from topdown.shell.hook_session import session_id, set_session
 from topdown.shell.runner import find_config_path, load_effective_config
@@ -23,7 +23,7 @@ LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
 LOCK_ENABLED_VALUES = frozenset({"1", "true", "yes"})
 CURSOR_RULE_PARTS = (".cursor", "rules", "topdown.mdc")
 CONFIG_FILENAME = "topdown.toml"
-APPROVED_ORIGINS = frozenset({"base", "trust"})
+APPROVED_ORIGINS = frozenset({"base"})
 LOCK_REFUSAL = (
     "Topdown config lock (TOPDOWN_LOCK_CONFIGS=1): Refusing edit to '{target}'. "
     "Refactor source code instead of weakening rules/config; "
@@ -96,7 +96,7 @@ def evaluate_hook_target(
     config, cfg_error = load_effective_config(target.parent, None)
     basis = basis_for(target, config) if config_path is None and cfg_error is None else None
     if not always and config_path is None:
-        if basis is None or basis.origin not in APPROVED_ORIGINS:
+        if basis is None or not is_governed_basis(basis):
             return HookOutcome(0, "")  # no config on disk and none approved at the base
     if refuses_locked_edit(target, config_path):
         return HookOutcome(2, "")
@@ -195,3 +195,8 @@ def is_locked_config_path(target_path: Path, root: Path) -> bool:
         and lower_parts[0] in LOCKED_RULE_DIRS
         and lower_parts[-1].endswith(".md")
     )
+
+
+# [L3] True When The Base Approves A Config Or Marks A Deleted-Config Fail-Closed Run
+def is_governed_basis(basis: HookBasis) -> bool:
+    return basis.origin in APPROVED_ORIGINS or basis.base.ref is None

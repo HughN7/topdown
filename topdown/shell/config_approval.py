@@ -39,8 +39,6 @@ def approval_report(config_path: Path | None) -> tuple[str, str]:
 
 # [L2] Where The Config The Hooks Use Lives, In Words A Human Reads (No Hook Jargon)
 def _plain_source(origin: str, base_source: str) -> str:
-    if origin == "trust" or base_source == "trust":
-        return "the copy `topdown trust` recorded"
     if origin == "base" and base_source == "remote":
         return "the base branch on the remote"
     if origin == "defaults":

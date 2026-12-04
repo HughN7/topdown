@@ -22,9 +22,8 @@ from topdown.shell.config_cmd import show_path_config
 from topdown.shell.config_origin import stricter_than_disk_notes
 from topdown.shell.git import BaseRef
 from topdown.shell.hook_basis import HookBasis, basis_for
-from topdown.shell.trust import write_trust
 
-MODES = ("remote", "trust", "both", "neither")
+MODES = ("remote", "head")
 PURE = '[boundaries]\npure_dirs = ["core"]\n'
 OFF_IO = '[rules]\n"CANON-02/io-import" = false\n'
 TIERS_TRUE = "[thresholds]\nrequire_tier_tags = true\n"
@@ -56,10 +55,8 @@ class ModeCase(GitRepoCase):
         for rel, text in files.items():
             self.write(rel, text)
         self.commit_all()
-        if mode in ("remote", "both"):
+        if mode == "remote":
             self.make_remote()
-        if mode in ("trust", "both"):
-            write_trust(self.root)
         self.write("topdown.toml", disk)
 
     def disk_basis(self, target: Path) -> HookBasis:
@@ -169,14 +166,6 @@ class RealBaseSourceTests(ModeCase):
         notes = stricter_than_disk_notes(basis_for(target, disk), Path(disk.root_posix))
         return " ".join(notes)
 
-    def test_trust_only_is_called_trust_copy_and_fixed_by_trust(self) -> None:
-        self.prepare("trust", TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
-        text = self.note(self.root / "a.py")
-        self.assertIn("trust copy", text)
-        self.assertNotIn("remote base", text)
-        self.assertIn("runs `topdown trust`", text)
-        self.assertNotIn("base branch", text)
-
     def test_remote_is_called_remote_base_and_fixed_by_merge(self) -> None:
         self.prepare("remote", TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
         text = self.note(self.root / "a.py")
@@ -184,8 +173,8 @@ class RealBaseSourceTests(ModeCase):
         self.assertIn("into the base branch", text)
         self.assertNotIn("topdown trust", text)
 
-    def test_neither_remote_nor_trust_is_not_called_remote(self) -> None:
-        self.prepare("neither", TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
+    def test_head_is_not_called_remote(self) -> None:
+        self.prepare("head", TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
         text = self.note(self.root / "a.py")
         self.assertNotIn("remote base", text)
         self.assertNotIn("base branch", text)
@@ -199,21 +188,17 @@ class RealBaseSourceTests(ModeCase):
                 target = self.root / "a.py"
                 self.assertTrue(self.note(target))
                 self.commit_all("config")
-                if mode in ("remote", "both"):
+                if mode == "remote":
                     self.git("push", "-q", "origin", "HEAD:main")
                     self.git("fetch", "-q", "origin")
-                if mode == "trust":
-                    write_trust(self.root)
                 self.assertEqual(self.note(target), "")
 
 
 class UntrackedConfigTests(ModeCase):
-    def untracked_note(self, with_trust: bool) -> str:
+    def untracked_note(self, with_remote: bool) -> str:
         self.write("a.py", PY_FILE)
         self.commit_all()
-        if with_trust:
-            write_trust(self.root)
-        else:
+        if with_remote:
             self.make_remote()
         self.write("topdown.toml", WEAKER_THAN_DEFAULT)
         disk = runner.load_effective_config(self.root, None)[0]
@@ -224,23 +209,22 @@ class UntrackedConfigTests(ModeCase):
         text = self.untracked_note(False)
         self.assertIn("git-ignored or not committed", text)
         self.assertNotIn("un-ignore", text)
-        self.assertIn("commits topdown.toml, then runs `topdown trust`", text)
+        self.assertIn("commits topdown.toml", text)
 
-    def test_untracked_with_trust_only_names_commit_then_trust(self) -> None:
+    def test_untracked_with_remote_names_merge(self) -> None:
         text = self.untracked_note(True)
         self.assertIn("git-ignored or not committed", text)
         self.assertNotIn("un-ignore", text)
-        self.assertIn("commits topdown.toml, then runs `topdown trust`", text)
+        self.assertIn("merges topdown.toml into the base branch", text)
 
     def test_ignored_still_says_unignore(self) -> None:
         self.write(".gitignore", "topdown.toml\n")
         self.write("a.py", PY_FILE)
         self.commit_all()
-        write_trust(self.root)
         self.write("topdown.toml", WEAKER_THAN_DEFAULT)
         disk = runner.load_effective_config(self.root, None)[0]
         notes = stricter_than_disk_notes(basis_for(self.root / "a.py", disk), Path(disk.root_posix))
-        self.assertIn("un-ignores and commits topdown.toml, then runs `topdown trust`", notes[0])
+        self.assertIn("un-ignores and commits topdown.toml", notes[0])
 
 
 class UnreadableApprovedTests(ModeCase):

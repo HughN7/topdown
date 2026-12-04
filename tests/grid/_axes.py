@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from typing import NamedTuple
 
 REMOTES = ("none", "origin_shared", "origin_unrelated", "other_named")
-TRUSTS = ("missing", "valid_head", "valid_older", "gone", "empty_init", "hand_edited", "deleted")
 STATES = ("present", "deleted", "corrupt")
 HEADS = ("unborn", "same", "ahead")
 CONFIGS = ("same", "loosened", "deleted", "broken")
@@ -22,7 +21,6 @@ ENV_NAMES = ("TOPDOWN_LOCK_CONFIGS", "TOPDOWN_HOME", "TOPDOWN_UNKNOWN_SWITCH")
 
 class Cell(NamedTuple):
     remote: str
-    trust: str
     state: str
     head: str
     config: str
@@ -35,9 +33,6 @@ class Cell(NamedTuple):
 
 # Pruning rules: each names the impossible or redundant combination it removes.
 def pruned_by(cell: Cell) -> str | None:
-    # P1: an unborn HEAD has no commit, so a trust point cannot sit at, before or after one.
-    if cell.head == "unborn" and cell.trust in ("valid_head", "valid_older", "gone"):
-        return "P1"
     # P2: shared history needs a local commit; an unborn HEAD shares nothing with any remote.
     if cell.head == "unborn" and cell.remote in ("origin_shared", "other_named"):
         return "P2"
@@ -49,12 +44,12 @@ def pruned_by(cell: Cell) -> str | None:
 
 
 def all_cells() -> list[Cell]:
-    product = itertools.product(REMOTES, TRUSTS, STATES, HEADS, CONFIGS, ENVS)
+    product = itertools.product(REMOTES, STATES, HEADS, CONFIGS, ENVS)
     return [cell for cell in map(Cell._make, product) if pruned_by(cell) is None]
 
 
 def raw_count() -> int:
-    return len(REMOTES) * len(TRUSTS) * len(STATES) * len(HEADS) * len(CONFIGS) * len(ENVS)
+    return len(REMOTES) * len(STATES) * len(HEADS) * len(CONFIGS) * len(ENVS)
 
 
 GRID_SEED_ENV = "TOPDOWN_GRID_SEED"
@@ -85,14 +80,12 @@ def bad_in_base(cell: Cell) -> bool | None:
     """Whether the finding sits inside an approved base. None: there is no approved base.
 
     Commits, oldest first: OLD (clean), C0 (bad only when HEAD is "same"), C1 (bad, "ahead").
-    The remote tip is C0; the tool prefers a usable remote, then a usable trust point.
+    The remote tip is C0.
     """
     if cell.head != "unborn" and cell.remote in ("origin_shared", "other_named"):
         return cell.head == "same"
-    if cell.trust == "valid_head":
-        return True  # the trust point is HEAD itself, so whatever HEAD holds is approved
-    if cell.trust == "valid_older":
-        return False  # the older commit is clean
+    if cell.head == "same":
+        return True  # HEAD fallback treats committed code as pre-existing
     return None
 
 

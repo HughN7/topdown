@@ -1,6 +1,6 @@
 """Fuzz 2: corrupt config and state files never cause a traceback or a silent clean pass.
 
-Each example builds a temp git repo with a clean base commit, a trust point, and a working tree
+Each example builds a temp git repo with a clean base commit and a working tree
 that holds a new blocking finding. It runs `check`, `hook` (edit payload) and `hook --event stop`
 once to create the state files, then corrupts one config or state file and runs all three again.
 """
@@ -26,11 +26,8 @@ require_hypothesis()
 from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-from topdown.shell.trust import write_trust  # noqa: E402
-
 EXTRA_TARGETS = (
     "topdown.toml",
-    ".topdown/trust.toml",
     ".topdown/events.jsonl",
     ".topdown/stop-state.json",
     ".topdown/cache/stop-verdicts.json",
@@ -40,10 +37,9 @@ EXTRA_TARGETS = (
 )
 
 
-# [L1] A repo whose tree has a new block finding against a trusted clean base
+# [L1] A repo whose tree has a new block finding against a clean base
 def blocked_repo() -> TempRepo:
     repo = TempRepo(source=CLEAN_SOURCE)
-    write_trust(repo.root)
     repo.write("a.py", BLOCKING_SOURCE)
     return repo
 

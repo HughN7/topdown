@@ -96,7 +96,7 @@ REQUIRED_FLAGS: tuple[str, ...] = (
     "--outline", "--xray", "--receipt", "--baseline", "--write-baseline",
     "--refactor-plan", "--changed", "--json", "--config",
 )  # fmt: skip
-REQUIRED_SUBCOMMANDS: tuple[str, ...] = ("config", "init", "doctor", "hook", "trust")
+REQUIRED_SUBCOMMANDS: tuple[str, ...] = ("config", "init", "doctor", "hook")
 
 
 # ---------------------------------------------------------------- command + project plumbing

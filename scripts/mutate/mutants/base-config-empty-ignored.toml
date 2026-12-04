@@ -3,4 +3,4 @@ file = "topdown/shell/base_config.py"
 original = "if text is not None:"
 replacement = "if text:"
 description = "An empty topdown.toml at the base counts as absent"
-tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

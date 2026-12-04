@@ -15,20 +15,16 @@ from topdown.core.audit.moves import (
     generated_moves,
     ref_moves,
     settings_moves,
-    trust_moves,
     unlogged_ref_gap,
     waiver_moves,
 )
 from topdown.core.config import load_config_from_toml
-from topdown.core.trust_point import TrustRecord, render_trust
 
 KEY = "topdown-ignore(LLM-06)"
 DEAD_BLOCK = '[rules]\n"LLM-06/dead-param" = "block"\n'
 DEAD_WARN = '[rules]\n"LLM-06/dead-param" = "warn"\n'
 OVERRIDE_OFF = '[[overrides]]\npaths = ["tests/**"]\nrules = { "LLM-06/dead-param" = "off" }\n'
 OVERRIDE_BLOCK = '[[overrides]]\npaths = ["tests/**"]\nrules = { "LLM-06/dead-param" = "block" }\n'
-TRUST_A = render_trust(TrustRecord("a" * 40, "h" * 64, (("topdown.toml", "x"),)))
-TRUST_B = render_trust(TrustRecord("b" * 40, "h" * 64, (("topdown.toml", "x"),)))
 
 
 def _config(text: str):
@@ -299,7 +295,6 @@ class RefMovesTests(unittest.TestCase):
 
 
 REMOTE_KIND = UnloggedKind("refs/remotes", "remote ref", "why remotes")
-TRUST_KIND = UnloggedKind("refs/topdown/trust", "trust ref", "why trust")
 
 
 class UnloggedRefGapTests(unittest.TestCase):
@@ -341,39 +336,6 @@ class UnloggedRefGapTests(unittest.TestCase):
 
     def test_no_refs_gives_no_entry(self) -> None:
         self.assertIsNone(unlogged_ref_gap(REMOTE_KIND, []))
-
-    def test_trust_refs_show_their_digest_under_the_namespace_label(self) -> None:
-        gap = unlogged_ref_gap(TRUST_KIND, ["refs/topdown/trust/abc123"])
-        self.assertEqual(
-            gap,
-            NotCovered(
-                "refs/topdown/trust",
-                _gap_text(1, "trust ref", "why trust", "abc123"),
-            ),
-        )
-
-
-class TrustMovesTests(unittest.TestCase):
-    def test_a_deleted_trust_point_fires(self) -> None:
-        self.assertEqual(_kinds(trust_moves(TRUST_A, None, [])), ["trust_deleted"])
-
-    def test_an_unchanged_trust_point_is_not_a_move(self) -> None:
-        self.assertEqual(trust_moves(TRUST_A, TRUST_A, []), [])
-
-    def test_a_changed_commit_fires_as_moved(self) -> None:
-        self.assertEqual(_kinds(trust_moves(TRUST_A, TRUST_B, [])), ["trust_moved"])
-
-    def test_a_trust_ref_entry_fires_even_for_a_fetch(self) -> None:
-        entry = RefMove("refs/topdown/trust/main", "a", "b", "fetch origin")
-        moves = trust_moves(TRUST_A, TRUST_A, [entry])
-        self.assertEqual(_kinds(moves), ["trust_moved"])
-        self.assertEqual(moves[0].evidence, "refs/topdown/trust/main")
-
-    def test_a_trust_point_created_since_the_commit_is_a_move(self) -> None:
-        self.assertEqual(_kinds(trust_moves(None, TRUST_A, [])), ["trust_moved"])
-
-    def test_no_trust_point_before_or_after_is_not_a_move(self) -> None:
-        self.assertEqual(trust_moves(None, None, []), [])
 
 
 class SettingsMovesTests(unittest.TestCase):

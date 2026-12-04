@@ -13,16 +13,13 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
-from topdown.shell.setup_health import NO_TRUST_NO_REMOTE, TRUST_BAD
+from topdown.shell.setup_health import CONFIG_REMOVED
 from topdown.shell.stop_check import LOOP_GUARD, LOOP_GUARD_ERROR, skip_lines
 from topdown.shell.stop_outcome import StopJudgement
 from topdown.shell.stop_report import (
     BASE_MOVED,
     ENV_ACTIVE,
     PENDING_HEADER,
-    TRUST_DELETED,
-    TRUST_INVALID,
-    TRUST_MOVED,
     UNRECORDED,
     StopState,
     bypass_lines,
@@ -30,7 +27,6 @@ from topdown.shell.stop_report import (
     read_state,
     write_state,
 )
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME, write_trust
 
 T = "require_tier_tags = false\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
@@ -39,45 +35,39 @@ W = '# topdown-ignore(CANON-05/nested-ternary, reason="legacy wire format")\n'
 
 class StopReportTests(unittest.TestCase):
     def test_unrecorded_stop_names_a_non_default_setup(self) -> None:
-        state = StopState("trust:trust point:" + "a" * 40, "b" * 40 + ":h", True)
-        lines = bypass_lines(None, state, {})
-        self.assertEqual(
-            lines,
-            [UNRECORDED.format(base="trust point " + "a" * 12, trust="b" * 12)],
-        )
-        head = bypass_lines(None, StopState("head:HEAD:HEAD", ""), {})
-        self.assertEqual(head, [UNRECORDED.format(base="HEAD", trust="none")])
-        remote_trust = bypass_lines(None, StopState("remote:origin/main:abc", "c:h", True), {})
-        self.assertEqual(remote_trust, [UNRECORDED.format(base="origin/main abc", trust="c")])
+        head = bypass_lines(None, StopState("head:HEAD:HEAD"), {})
+        self.assertEqual(head, [UNRECORDED.format(base="HEAD")])
+        no_base = bypass_lines(None, StopState("head::-"), {})
+        self.assertEqual(no_base, [UNRECORDED.format(base="no base (every file counts as new)")])
 
     def test_bypass_lines_name_each_move(self) -> None:
-        self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc", ""), {}), [])
-        old = StopState("remote:origin/main:abc", "c:h")
-        new = StopState("remote:origin/main:def", "c:h")
+        self.assertEqual(bypass_lines(None, StopState("remote:origin/main:abc"), {}), [])
+        old = StopState("remote:origin/main:abc")
+        new = StopState("remote:origin/main:def")
         self.assertEqual(
             bypass_lines(old, new, {}),
             [BASE_MOVED.format(old="remote:origin/main:abc", new="remote:origin/main:def")],
         )
         cut_old, cut_new = (
-            StopState("trust:t:" + "a" * 40, ""),
-            StopState("trust:t:" + "b" * 40, ""),
+            StopState("remote:origin/main:" + "a" * 40),
+            StopState("remote:origin/main:" + "b" * 40),
         )
         self.assertEqual(
             bypass_lines(cut_old, cut_new, {}),
-            [BASE_MOVED.format(old="trust:t:" + "a" * 12, new="trust:t:" + "b" * 12)],
+            [
+                BASE_MOVED.format(
+                    old="remote:origin/main:" + "a" * 12,
+                    new="remote:origin/main:" + "b" * 12,
+                )
+            ],
         )
-        lines = bypass_lines(StopState("b", "c:h", True), StopState("b", "d:h", True), {})
-        self.assertEqual(len(lines), 1)
-        self.assertEqual(lines[0], TRUST_MOVED.format(old="c", new="d"))
-        deleted = bypass_lines(StopState("b", "c:h", True), StopState("b", "", False), {})
-        self.assertEqual(deleted, [TRUST_DELETED])
         env = {"TOPDOWN_FUTURE_SWITCH": "1", "PATH": "x"}
         with mock.patch(
             "topdown.shell.stop_report.LOOSENING_VARS", frozenset({"TOPDOWN_FUTURE_SWITCH"})
         ):
             self.assertIn(
                 ENV_ACTIVE.format(names="TOPDOWN_FUTURE_SWITCH"),
-                bypass_lines(None, StopState("b", ""), env),
+                bypass_lines(None, StopState("b"), env),
             )
 
     def test_pending_lines_are_capped(self) -> None:
@@ -95,79 +85,41 @@ class StopReportTests(unittest.TestCase):
 
 
 class StopReportFlowTests(GitRepoCase):
-    def _start(self, trust: bool = True) -> None:
+    def _start(self, *, remote: bool = False) -> None:
         self.write("topdown.toml", T)
         self.write("a.py", "X = 1\n")
         self.commit_all()
-        if trust:
-            write_trust(self.root)
+        if remote:
+            self.make_remote()
 
     def _message(self, result: subprocess.CompletedProcess[str]) -> str:
         return json.loads(result.stdout)["systemMessage"]
 
     def test_state_round_trip(self) -> None:
-        state = StopState("a:b:c", "d:e", True)
+        state = StopState("a:b:c")
         self.assertIsNone(write_state(self.root, state))
         self.assertEqual(read_state(self.root), state)
 
-    def test_trust_move_reported(self) -> None:
-        self._start()
-        self.assertIn("comparing against", self._message(self.stop()))
-        self.assertEqual(self.stop().stdout, "")
-        self.write("README.md", "x\n")
-        self.commit_all("more")
-        write_trust(self.root)
-        self.assertIn("the trust point moved", self._message(self.stop()))
-
-    def _tamper_trust(self) -> None:
-        path = self.root / TRUST_DIR / TRUST_NAME
-        text = path.read_text(encoding="utf-8")
-        path.write_text(text.replace("require_tier_tags = false", "x = 1"), encoding="utf-8")
-
-    def test_tampered_trust_reported_without_a_remote(self) -> None:
-        self._start()
-        self.stop()
-        self._tamper_trust()
-        result = self.stop()  # no remote and no valid trust: an unhealthy setup blocks
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(TRUST_BAD, result.stderr)
-
-    def test_tampered_trust_reported_with_a_remote(self) -> None:
-        self._start()
-        self.make_remote()
-        self.stop()
-        self._tamper_trust()
-        self.assertIn(TRUST_INVALID, self._message(self.stop()))
-        self.assertIn(TRUST_INVALID, self._message(self.stop()))  # reported every stop
-
     def test_a_deleted_state_file_still_names_the_base(self) -> None:
-        self._start()
-        self.make_remote()
+        self._start(remote=True)
         self.stop()
         state_file = self.root / ".topdown" / "stop-state.json"
         self.write("README.md", "x\n")
         self.commit_all("more")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        state_file.unlink()
-        self.assertIn("comparing against origin/main", self._message(self.stop()))
+        self.assertIn("the comparison base changed", self._message(self.stop()))
         self.assertEqual(self.stop().stdout, "")
         self.git("remote", "remove", "origin")
         state_file.unlink()
-        self.assertIn("comparing against trust point", self._message(self.stop()))
-        self.write("README.md", "y\n")
-        self.commit_all("again")
-        write_trust(self.root)
-        state_file.unlink()
-        message = self._message(self.stop())
-        self.assertIn("comparing against trust point", message)
-        self.assertIn("; trust point ", message)
+        self.assertIn("comparing against HEAD", self._message(self.stop()))
+        self.assertEqual(self.stop().stdout, "")
 
-    def test_trust_deletion_reported(self) -> None:
+    def test_deleted_config_blocks_as_unhealthy(self) -> None:
         self._start()
-        self.make_remote()
-        self.stop()
-        (self.root / TRUST_DIR / TRUST_NAME).unlink()
-        self.assertIn(TRUST_DELETED, self._message(self.stop()))
+        (self.root / "topdown.toml").unlink()
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(CONFIG_REMOVED, result.stderr)
 
     def test_pending_waiver_listed(self) -> None:
         self._start()
@@ -184,24 +136,16 @@ class StopReportFlowTests(GitRepoCase):
         self.assertIsNone(read_state(self.root))
 
     def test_head_fallback_notice_once(self) -> None:
-        self._start(trust=False)  # no trust point and no remote: every stop blocks, not once
-        for _ in range(2):
-            result = self.stop()
-            self.assertEqual(result.returncode, 2)
-            self.assertIn(NO_TRUST_NO_REMOTE, result.stderr)
+        self._start()
+        first = self.stop()
+        self.assertEqual(first.returncode, 0)
+        self.assertIn("comparing against HEAD", self._message(first))
+        self.assertEqual(self.stop().stdout, "")
 
     def test_env_override_reported(self) -> None:
         self._start()
         result = self.stop(extra_env={"TOPDOWN_FUTURE_SWITCH": "1"})
         self.assertNotIn(ENV_ACTIVE.split("{", 1)[0], self._message(result))
-
-    def test_untrusted_config_reported(self) -> None:
-        self.write("README.md", "x\n")
-        self.commit_all()
-        self.write("topdown.toml", T)
-        write_trust(self.root)
-        self.write("topdown.toml", "require_tier_tags = true\n")
-        self.assertIn("differs from the trust point", self._message(self.stop()))
 
     def test_loop_guard_lists_pending_waivers(self) -> None:
         self._start()

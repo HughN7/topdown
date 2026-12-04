@@ -12,7 +12,6 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.report.stop_identity import ignored_hash
 from topdown.shell.event_log import LOG_DIR, LOG_FILE
 from topdown.shell.git_ignored import ignored_listing
-from topdown.shell.trust import write_trust
 
 T = "[thresholds]\nrequire_tier_tags = false\n"
 CLEAN = "def f(value: int) -> int:\n    return value\n"
@@ -89,7 +88,6 @@ class IgnoredNoticeStopTests(GitRepoCase):
         self.write("topdown.toml", config)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
 
     def _message(self, result: subprocess.CompletedProcess[str]) -> str:
         text = result.stdout.strip()
@@ -167,7 +165,7 @@ class IgnoredNoticeStopTests(GitRepoCase):
 
     def test_without_a_session_the_line_rides_only_on_output_stop_already_prints(self) -> None:
         self._start()
-        self.stop()  # the first stop says which trust point it compares against
+        self.stop()  # the first stop says which base it compares against
         self.write("scratch.py", CLEAN)
         quiet = self.stop()
         self.assertEqual(quiet.returncode, 0)

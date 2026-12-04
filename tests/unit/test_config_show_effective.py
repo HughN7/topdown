@@ -16,7 +16,7 @@ from topdown.shell.config_origin import IGNORED_PHRASE, stricter_than_disk_notes
 from topdown.shell.hook_basis import basis_for, judged_config
 
 BASE_FIX = "a human merges topdown.toml into the base branch"
-TRUST_FIX = "a human un-ignores and commits topdown.toml, then runs `topdown trust`"
+IGNORED_BASE_FIX = "a human merges an un-ignored topdown.toml into the base branch"
 TIERS_TRUE = "[thresholds]\nrequire_tier_tags = true\n"
 TIERS_FALSE = "[thresholds]\nrequire_tier_tags = false\n"
 WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
@@ -68,7 +68,7 @@ class ShowEffectiveHookTests(GitRepoCase):
         code, text, _ = show(self.root / "a.py")
         self.assertEqual(code, 0)
         self.assertIn(IGNORED_PHRASE, text)
-        self.assertIn(TRUST_FIX, text)
+        self.assertIn(IGNORED_BASE_FIX, text)
 
     def test_show_never_hints_value_already_set(self) -> None:
         self.write("topdown.toml", TIERS_TRUE + '[hook]\nblock_on = "all"\n')

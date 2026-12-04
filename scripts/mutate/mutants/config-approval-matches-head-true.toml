@@ -2,5 +2,5 @@ id = "config-approval-matches-head-true"
 file = "topdown/shell/config_approval.py"
 original = "matches_head=head is not None and head == disk,"
 replacement = "matches_head=True,"
-description = "An uncommitted topdown.toml edit is reported as a stale trust point"
+description = "An uncommitted topdown.toml edit is reported as not on base"
 tests = ["tests/unit/test_config_approval.py", "tests/unit/test_second_killers_config.py"]

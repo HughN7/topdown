@@ -10,9 +10,9 @@ from pathlib import Path
 LOG_DIR = ".topdown"
 LOG_FILE = "events.jsonl"
 GITIGNORE_FILE = ".gitignore"
-# Bodies earlier releases wrote; they ignore trust.toml, so they are upgraded in place.
-OLD_GITIGNORE_BODIES = ("*\n", "*\n!.gitignore\n")
-GITIGNORE_BODY = "*\n!.gitignore\n!trust.toml\n"
+# Upgrade older bodies (including ones that kept !trust.toml) so `.topdown/` stays git-ignored.
+OLD_GITIGNORE_BODIES = ("*\n", "*\n!.gitignore\n!trust.toml\n")
+GITIGNORE_BODY = "*\n!.gitignore\n"
 
 
 # [L1] Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises

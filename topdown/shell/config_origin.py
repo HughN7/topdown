@@ -22,12 +22,10 @@ CONFIG_NAME = "topdown.toml"
 IGNORED_PHRASE = "topdown.toml is git-ignored or not committed"
 ORIGIN_PHRASES: dict[str, str] = {
     "base": "remote base",
-    "trust": "trust copy",
     "defaults": "built-in defaults",
 }
 SOURCE_PHRASES: dict[str, str] = {
     "remote": "remote base",
-    "trust": "trust copy",
     "head": "last commit (HEAD)",
 }
 STRICTER_NOTICE = (
@@ -38,7 +36,6 @@ ITEM = "{label} {approved} (disk {disk})"
 FAMILIES_ITEM = "the approved config also differs in: {families} (the hooks judge under both)"
 FAMILY_FIELDS = ("boundaries", "rules", "thresholds", "exclude_dirs", "paths")
 BASE_FIX = " Fix: a human merges {the_file} into the base branch."
-TRUST_FIX = " Fix: a human {unignore}commits topdown.toml, then runs `topdown trust`."
 HEAD_FIX = " Fix: a human {unignore}commits topdown.toml."
 UNIGNORE = "un-ignores and "
 UNIGNORED_FILE = "an un-ignored topdown.toml"
@@ -82,11 +79,9 @@ def _origin_text(basis: HookBasis, root: Path) -> tuple[str, str]:
     )
     if basis.origin == "base" and basis.baseline.root_posix != basis.current.root_posix:
         phrase = BASE_MISSING_PHRASE.format(phrase=phrase)  # Why: the base holds an outer config
-    if basis.origin == "base" and source == "remote":
+    if source == "remote":
         return phrase, BASE_FIX.format(the_file=UNIGNORED_FILE if ignored else PLAIN_FILE)
-    if basis.origin == "base" and source == "head":
-        return phrase, HEAD_FIX.format(unignore=unignore)
-    return phrase, TRUST_FIX.format(unignore=unignore)
+    return phrase, HEAD_FIX.format(unignore=unignore)
 
 
 # [L3] Whether A topdown.toml Sits On Disk At ROOT That No Commit Holds (Not Ignored)
@@ -172,7 +167,7 @@ def _hook_differences(approved: TopdownConfig, disk: TopdownConfig) -> list[tupl
 
 
 # [L3] The Phrase For The Approved Config's Origin; An Ignored Or Uncommitted topdown.toml Names
-# Itself; A Base Tree Read From A Trust Commit Or HEAD Is Not Called The Remote Base
+# Itself; A Base Tree Read From HEAD Is Not Called The Remote Base
 def origin_phrase(origin: BaseOrigin, *, config_ignored: bool, source: str = "remote") -> str:
     if origin == "defaults" and config_ignored:
         return IGNORED_PHRASE

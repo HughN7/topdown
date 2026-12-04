@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tests.grid import _axes, _build
 from tests.grid._axes import Cell
-from topdown.shell import git, setup_health, stop_report
+from topdown.shell import git, setup_health
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,18 +29,7 @@ def _fragments(template: str) -> list[str]:
 REASONS: tuple[str, ...] = (
     *_fragments(git.HEAD_FALLBACK_NOTICE),
     *_fragments(git.MERGE_BASE_NOTICE),
-    *_fragments(git.TRUST_MISSING_NOTICE),
     setup_health.CONFIG_REMOVED,
-    setup_health.TRUST_MISSING,
-    setup_health.TRUST_BAD,
-    setup_health.TRUST_MISMATCH,
-    setup_health.TRUST_NO_BACKUP,
-    setup_health.TRUST_UNREACHABLE,
-    setup_health.NO_TRUST_NO_REMOTE,
-    setup_health.NO_TRUST,
-    stop_report.CONFIG_UNTRUSTED,
-    stop_report.TRUST_INVALID,
-    stop_report.TRUST_DELETED,
     "shares no history",
 )
 
@@ -72,11 +61,11 @@ def _run(argv: list[str], repo: Path, body: dict[str, object], env: dict[str, st
     return {"code": proc.returncode, "out": proc.stdout, "err": proc.stderr}
 
 
-def _template_job(job: tuple[str, tuple[str, str, str]]) -> None:
-    root, (remote, trust, head) = job
+def _template_job(job: tuple[str, tuple[str, str]]) -> None:
+    root, (remote, head) = job
     _build.pin_environment()
-    cell = Cell(remote, trust, "present", head, "same", "none")
-    _build.build_template(Path(root) / "-".join((remote, trust, head)), cell)
+    cell = Cell(remote, "present", head, "same", "none")
+    _build.build_template(Path(root) / "-".join((remote, head)), cell)
 
 
 def build_templates(root: Path, cells: list[Cell]) -> None:

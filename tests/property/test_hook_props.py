@@ -25,7 +25,6 @@ from topdown.shell import runner  # noqa: E402
 from topdown.shell.git import BaseRef  # noqa: E402
 from topdown.shell.hook_basis import HookBasis, basis_for, evaluate_under  # noqa: E402
 from topdown.shell.hook_judge import judge_target  # noqa: E402
-from topdown.shell.trust import write_trust  # noqa: E402
 
 SOURCE = (
     "def deep(a, b):\n    if a:\n        if b:\n            if a > b:\n                return 1\n"
@@ -111,7 +110,6 @@ class PendingWaiverProperty(unittest.TestCase):
         cls.target.write_text(BASE_TEXT, encoding="utf-8")
         for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
             subprocess.run(["git", *GIT_IDENTITY, *args], cwd=cls.root, check=True)
-        write_trust(cls.root)
 
     def _blocks(self, text: str) -> int:
         self.target.write_text(text, encoding="utf-8")

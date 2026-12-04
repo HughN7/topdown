@@ -29,7 +29,7 @@ from topdown.shell.duplicate_cache import duplicates_key, load_duplicates, save_
 from topdown.shell.git import BaseRef, _run_git, changed_since_base, head_blob, resolve_commit
 from topdown.shell.git_blobs import cached_blob, prefetched_blobs
 from topdown.shell.grammar_probe import probe_grammar_facts
-from topdown.shell.hook import APPROVED_ORIGINS, is_hookable_file
+from topdown.shell.hook import is_governed_basis, is_hookable_file
 from topdown.shell.hook_basis import HookBasis, basis_for, is_excluded_under
 from topdown.shell.hook_judge import judge_target
 from topdown.shell.skeleton_cache import skeleton_index
@@ -65,11 +65,6 @@ DUPLICATES_BLOCK = (
     "it runs first on the next stop."
 )
 UNCHECKED_LISTED = 5
-REVIEW_FILES = 50
-REVIEW_NOTICE = (
-    "Topdown: {count} files changed since the trust point; "
-    "a human should review and run topdown trust."
-)
 DUPLICATES_INCOMPLETE = (
     "Topdown: cross-file duplicate check incomplete: a file could not be read for the index."
 )
@@ -207,7 +202,6 @@ def judge_changed(
     run.save([entry.rel for entry in work])
     notices.extend(run.order_notes)  # Why: one line per distinct notice; tail output dedupes too
     notices.extend(_incomplete_lines(run, report_only=report_only))
-    notices.extend(_review_lines(len(run.outcomes) + len(run.unchecked), base))
     folded = fold(run.ordered(), extra, base)
     return folded._replace(
         config_errors=tuple(dict.fromkeys(run.errors)),
@@ -308,13 +302,6 @@ def _incomplete_lines(run: _Run, *, report_only: bool) -> list[str]:
         return [UNCHECKED_PASSED.format(count=len(paths), names=names, check=check)]
     block = [UNCHECKED_BLOCK.format(count=len(paths)), f"  not checked: {names}; {check}."]
     return [*lines, *block]
-
-
-# [L3] The Human-Review Line When Many Files Are New Against A Trust Point Or No Base
-def _review_lines(count: int, base: BaseRef) -> list[str]:
-    if count > REVIEW_FILES and (base.ref is None or base.source == "trust"):
-        return [REVIEW_NOTICE.format(count=count)]
-    return []
 
 
 # [L3] A Path Relative To The Git Root, POSIX Style ("" When It Lies Outside)
@@ -423,7 +410,7 @@ def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
         return
     basis = basis_for(path, config, run.base)
     ungoverned = config_path is None
-    if (ungoverned and basis.origin not in APPROVED_ORIGINS) or is_excluded_under(basis):
+    if (ungoverned and not is_governed_basis(basis)) or is_excluded_under(basis):
         return  # no config on disk or at the base governs it, or both exclude it
     text = path.read_text(encoding="utf-8", errors="replace")
     blob = head_blob(path, run.base.ref)

@@ -1,6 +1,0 @@
-id = "trust-hash-unchecked"
-file = "topdown/shell/trust.py"
-original = "if record is None or config_tree_hash(record.configs) != record.config_hash:"
-replacement = "if record is None:"
-description = "A hand-edited trust record is accepted without checking its hash"
-tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

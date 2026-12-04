@@ -86,10 +86,10 @@ class SkeletonCacheTests(GitRepoCase):
             result = self.index(Deadline(0.0, 0.0))
         self.assertIs(result.complete, False)
 
-    def test_gitignore_keeps_trust_file_tracked(self) -> None:
+    def test_gitignore_keeps_gitignore_unignored_and_ignores_cache(self) -> None:
         self.index()
         ignored = subprocess.run(
-            ["git", "check-ignore", "-q", ".topdown/trust.toml"], cwd=self.root, check=False
+            ["git", "check-ignore", "-q", ".topdown/.gitignore"], cwd=self.root, check=False
         )
         self.assertEqual(ignored.returncode, 1)
         cache = subprocess.run(

@@ -8,7 +8,6 @@ from tests.unit._gitrepo import GitRepoCase
 from tests.unit._phrases import BANNED_PHRASES
 from topdown.shell import runner
 from topdown.shell.hook_basis import ORDER_DIFFERS_NOTICE, HookBasis, basis_for, order_notice
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CALLERS_FIRST = 'order = "callers-first"\n'
@@ -80,7 +79,6 @@ class OrderNoticeStopTests(GitRepoCase):
         self.write("a.py", ORDER_GOOD)
         self.write("b.py", ORDER_GOOD)
         self.commit_all()
-        write_trust(self.root)
         self.write("topdown.toml", T + CALLEES_FIRST)
         self.write("a.py", ORDER_GOOD + "\n")
         self.write("b.py", ORDER_GOOD + "\n")

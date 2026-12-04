@@ -11,7 +11,6 @@ from pathlib import Path
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.hook import run_hook_payload
 from topdown.shell.stop_reach import SUBMODULE_LINE, blocked_paths
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -23,7 +22,6 @@ class StopReachTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
 
     def _blocked_hook(self, target: Path) -> None:
         code, _, _ = self.hook(target)

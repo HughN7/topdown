@@ -18,8 +18,6 @@ require_hypothesis()
 from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-from topdown.shell.trust import write_trust  # noqa: E402
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLEAN = "def total(value: int) -> int:\n    return value\n"
 NESTED = "def total(value: int) -> int:\n    return (1 if value else 2) if value else 3\n"
@@ -37,7 +35,7 @@ OPERATIONS = (
 
 
 class StopRepo:
-    """A temp git repo with one committed clean file, a trust point, and the tree edited."""
+    """A temp git repo with one committed clean file and the tree edited."""
 
     def __init__(self, tree_text: str) -> None:
         self._temp = tempfile.TemporaryDirectory()
@@ -47,7 +45,6 @@ class StopRepo:
         (self.root / "a.py").write_text(CLEAN, encoding="utf-8")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "base")
-        write_trust(self.root)
         (self.root / "a.py").write_text(tree_text, encoding="utf-8")
         self.branches = 0
 

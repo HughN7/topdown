@@ -1,7 +1,7 @@
 """What the Stop hook tells a human: pending waivers and visible bypass moves (spec R6, R11, R12).
 
-`.topdown/stop-state.json` remembers the comparison base and trust point of the last non-blocking
-stop; a change between two stops is reported, never acted on.
+`.topdown/stop-state.json` remembers the comparison base of the last non-blocking stop; a change
+between two stops is reported, never acted on.
 """
 
 from __future__ import annotations
@@ -12,22 +12,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from topdown.core.trust_point import TrustRecord
 from topdown.shell.event_log import LOG_DIR, prepare_log_dir
 from topdown.shell.git import BaseRef
 
 STATE_FILE = "stop-state.json"
 BASE_MOVED = "Topdown: the comparison base changed since the last stop ({old} -> {new})."
-TRUST_MOVED = "Topdown: the trust point moved since the last stop ({old} -> {new})."
-TRUST_DELETED = "Topdown: the trust file .topdown/trust.toml was deleted since the last stop."
-TRUST_INVALID = "Topdown: .topdown/trust.toml is invalid or was edited by hand; it is ignored."
-UNRECORDED = "Topdown: comparing against {base}; trust point {trust}."
+UNRECORDED = "Topdown: comparing against {base}."
 ENV_ACTIVE = "Topdown: TOPDOWN_* override active: {names}."
 PENDING_HEADER = "Topdown: {count} new waiver(s) not applied until a human approves it:"
-CONFIG_UNTRUSTED = (
-    "Topdown: topdown.toml differs from the trust point and the base has none; "
-    "hooks hold it to the trust-point copy."
-)
 MAX_PENDING_LINES = 10
 # The TOPDOWN_* variables that change what hooks judge. None does today (TOPDOWN_LOCK_CONFIGS only
 # adds protection), so none is reported; add a name here only when a variable loosens a hook.
@@ -37,14 +29,11 @@ _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 class StopState(NamedTuple):
     base: str
-    trust: str
-    trust_file: bool = False
 
 
-# [L0] The State To Remember After A Stop: Base Identity, Trust Point, Whether A Trust File Exists
-def current_state(base: BaseRef, trust: TrustRecord | None, trust_file: bool = False) -> StopState:
-    trust_text = "" if trust is None else f"{trust.commit}:{trust.config_hash}"
-    return StopState(f"{base.source}:{base.label}:{base.ref or '-'}", trust_text, trust_file)
+# [L0] The State To Remember After A Stop: Base Identity
+def current_state(base: BaseRef) -> StopState:
+    return StopState(f"{base.source}:{base.label}:{base.ref or '-'}")
 
 
 # [L2] The Last Remembered State; None When There Is None Or It Does Not Read
@@ -55,10 +44,8 @@ def read_state(root: Path) -> StopState | None:
         return None
     if not isinstance(data, dict):
         return None
-    base, trust = data.get("base"), data.get("trust")
-    if not isinstance(base, str) or not isinstance(trust, str):
-        return None
-    return StopState(base, trust, data.get("trust_file") is True)
+    base = data.get("base")
+    return StopState(base) if isinstance(base, str) else None
 
 
 # [L2] Remember STATE; The Failure Reason Or None, Never Raises
@@ -85,41 +72,26 @@ def bypass_lines(previous: StopState | None, state: StopState, env: Mapping[str,
     return lines
 
 
-# [L2] One Line Naming The Base And Trust Point When No Earlier Stop Is Recorded And Either Is Not
-# The Plain Remote Default (A Deleted State File Must Not Hide A Non-Default Setup)
+# [L2] One Line Naming The Base When No Earlier Stop Is Recorded And It Is Not The Remote Default
+# (A Deleted State File Must Not Hide A Non-Default Setup)
 def _unrecorded_lines(state: StopState) -> list[str]:
-    if state.base.startswith("remote:") and not state.trust:
+    if state.base.startswith("remote:"):
         return []
     source_label, _, ref = state.base.rpartition(":")
     label = source_label.partition(":")[2]
     base = label if ref in ("-", label) else f"{label} {ref[:12]}"
     base = base or "no base (every file counts as new)"
-    return [
-        UNRECORDED.format(base=base, trust=_trust_commit(state.trust).replace("(none)", "none"))
-    ]
+    return [UNRECORDED.format(base=base)]
 
 
-# [L2] The Base, Trust-Point And Trust-File Moves Between Two States
+# [L2] The Base Move Between Two States
 def _moved_lines(previous: StopState, state: StopState) -> list[str]:
-    lines: list[str] = []
-    if previous.base != state.base:
-        old, new = (
-            _FULL_SHA.sub(lambda hit: hit[0][:12], text) for text in (previous.base, state.base)
-        )
-        lines.append(BASE_MOVED.format(old=old, new=new))
-    if previous.trust_file and not state.trust_file:
-        lines.append(TRUST_DELETED)
-    elif previous.trust != state.trust and state.trust:
-        old, new = (_trust_commit(text) for text in (previous.trust, state.trust))
-        lines.append(TRUST_MOVED.format(old=old, new=new))
-    return lines
-
-
-# [L3] The Commit Of A `commit:hash` Trust String, Cut To 12
-def _trust_commit(trust: str) -> str:
-    if not trust:
-        return "(none)"
-    return trust.split(":", 1)[0][:12] or "(no commits)"
+    if previous.base == state.base:
+        return []
+    old, new = (
+        _FULL_SHA.sub(lambda hit: hit[0][:12], text) for text in (previous.base, state.base)
+    )
+    return [BASE_MOVED.format(old=old, new=new)]
 
 
 # [L1] The Pending-Waiver Header And Up To Ten `path:line key` Lines

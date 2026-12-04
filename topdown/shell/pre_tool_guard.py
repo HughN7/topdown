@@ -1,6 +1,5 @@
 """`topdown hook --pre-tool`: Claude Code asks the human before an agent's shell command or
-settings edit approves or removes Topdown's state (the trust point, the config, the trust ref,
-the remotes, the hooks themselves).
+settings edit weakens or removes Topdown's state (the config, the remotes, the hooks themselves).
 
 It only ever answers "ask" (never "deny"), stays quiet outside a Topdown-governed repo (except for
 uninstall and settings edits), and any payload it cannot read falls through to Claude Code's
@@ -21,7 +20,6 @@ REMOVE_WORDS = frozenset(
 REMOTE_EDIT_WORDS = frozenset({"add", "remove", "rm", "rename", "set-url"})
 GIT_VALUE_OPTIONS = frozenset({"-c", "--git-dir", "--work-tree", "--namespace"})
 STATE_NAMES = frozenset({".topdown", "topdown.toml"})
-TRUST_REF = "refs/topdown"
 REMOTE_REFS = "refs/remotes/"
 SETTINGS_FILES = (
     ".claude/settings.json",
@@ -35,10 +33,10 @@ SETTINGS_FILES = (
 )
 EDIT_TARGET_KEYS = ("file_path", "notebook_path", "path")
 ALWAYS_ASK = frozenset({"uninstall"})
-APPROVE_TAIL = "This approves the current code as reviewed; only approve if you reviewed it."
+APPROVE_TAIL = "Only approve if you asked for it."
 PUSH_REASON = (
-    "Pushing makes this code the reviewed base Topdown compares against; "
-    "only approve if you reviewed it."
+    "Pushing updates the remote base Topdown compares against; "
+    "only approve if you are ready to push."
 )
 SETTINGS_REASON = "This changes the hooks that check the agent's work."
 UNINSTALL_REASON = "This removes the hooks that check the agent's work. Only approve if asked."
@@ -104,7 +102,7 @@ def _segment_words(command: str) -> list[list[str]]:
     return result
 
 
-# [L2] Is The Command Running In A Repo Topdown Governs (Config Above, Or Its Trust Directory)
+# [L2] Is The Command Running In A Repo Topdown Governs (Config Above, Or Its State Directory)
 def _is_governed(cwd: object, segments: list[list[str]]) -> bool:
     start = _start_dir(cwd, segments)
     root = next((up for up in [start, *start.parents] if (up / ".git").exists()), None)
@@ -128,11 +126,6 @@ def _start_dir(cwd: object, segments: list[list[str]]) -> Path:
     return (base / Path(target).expanduser()) if target else base
 
 
-# [L2] `topdown trust`
-def _is_trust(words: list[str]) -> bool:
-    return _topdown_args(words)[:1] == ["trust"]
-
-
 # [L2] `topdown hook` (The Harness Runs Hooks Itself; By Hand It Could Forge A Clean Stop)
 def _is_hook(words: list[str]) -> bool:
     return _topdown_args(words)[:1] == ["hook"]
@@ -154,12 +147,6 @@ def _is_remove_state(words: list[str]) -> bool:
     if not REMOVE_WORDS.intersection(words):
         return False
     return any(STATE_NAMES.intersection(word.rstrip("/").split("/")) for word in words)
-
-
-# [L2] `git update-ref` On `refs/topdown`
-def _is_update_ref(words: list[str]) -> bool:
-    sub, rest = _git_call(words)
-    return sub == "update-ref" and any(TRUST_REF in word for word in rest)
 
 
 # [L2] `git update-ref` On `refs/remotes/` (Forging The Remote Base)
@@ -214,10 +201,6 @@ def _git_call(words: list[str]) -> tuple[str, list[str]]:
 
 # One entry per guarded action: name -> (matcher over one segment's lowercase words, the reason)
 GUARDED_ACTIONS: dict[str, tuple[Callable[[list[str]], bool], str]] = {
-    "trust": (
-        _is_trust,
-        "`topdown trust` records the commit and config as trusted. " + APPROVE_TAIL,
-    ),
     "hook": (
         _is_hook,
         "`topdown hook` is run by the harness, not by hand; running it can forge a hook result. "
@@ -225,11 +208,10 @@ GUARDED_ACTIONS: dict[str, tuple[Callable[[list[str]], bool], str]] = {
     ),
     "init-force": (
         _is_init_force,
-        "`topdown init --force` rewrites the trust point. " + APPROVE_TAIL,
+        "`topdown init --force` overwrites topdown.toml. " + APPROVE_TAIL,
     ),
     "uninstall": (_is_uninstall, UNINSTALL_REASON),
     "remove-state": (_is_remove_state, "This removes or moves Topdown's state. " + APPROVE_TAIL),
-    "update-ref": (_is_update_ref, "This edits Topdown's trust ref. " + APPROVE_TAIL),
     "remote-ref": (_is_remote_ref, "This edits the remote base. " + APPROVE_TAIL),
     "push": (_is_push, PUSH_REASON),
     "remote-change": (_is_remote_change, "This changes the git remotes. " + APPROVE_TAIL),

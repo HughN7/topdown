@@ -32,7 +32,7 @@ class DefaultTests(unittest.TestCase):
 class HookBasisTests(unittest.TestCase):
     def _findings(self, approved: TopdownConfig, disk: TopdownConfig) -> list[str]:
         parsed = parse(UNTAGGED_PAIR, "a.py")
-        return _missing(list(evaluate_under(parsed, _basis(approved, disk, "trust"))))
+        return _missing(list(evaluate_under(parsed, _basis(approved, disk, "base"))))
 
     def test_disk_true_to_false_is_still_judged_true_when_approved_is_true(self) -> None:
         self.assertEqual(len(self._findings(_tiers(True), _tiers(False))), 2)

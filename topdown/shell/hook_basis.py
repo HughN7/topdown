@@ -1,7 +1,7 @@
 """HookBasis: judge each edited file under the stricter of the approved and the on-disk config.
 
-R7: an unpushed config edit may only tighten. The approved config comes from the base ref
-(or the root trust copy); `stricter_hook` and `stricter_findings` keep the harder of the two.
+R7: an unpushed config edit may only tighten. The approved config comes from the base ref;
+`stricter_hook` and `stricter_findings` keep the harder of the two.
 The order direction is not a strictness, so the hooks use the approved (base) value in place of
 the on-disk one.
 """
@@ -22,12 +22,7 @@ from topdown.shell.git import BaseRef, git_root_of, probe_dir_of, resolve_base_r
 from topdown.shell.hook_diff import gate_violations
 from topdown.shell.runner import relative_posix
 from topdown.shell.setup_health import setup_health
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME, root_trust
 
-TRUST_UNREADABLE_NOTICE = (
-    "Topdown: the trust file is unreadable or was changed by hand; "
-    "no base is trusted, so every file counts as new."
-)
 ORDER_DIFFERS_NOTICE = (
     "Topdown: CANON-01/order is {hook} in the hooks and Stop (the approved config) "
     "but {disk} in `topdown check` (the on-disk config); "
@@ -61,27 +56,12 @@ def basis_for(target: Path, disk: TopdownConfig, base: BaseRef | None = None) ->
     )
 
 
-# [L1] The Base The Hooks Judge Against: The Setup Health Check's Base When The Setup Is Healthy
+# [L1] The Base The Hooks Judge Against: The Setup Health Check's Base When Inside Git
 def base_ref_for(probe: Path) -> BaseRef:
     git_top = git_root_of(probe_dir_of(probe))
     if git_top is None:
         return resolve_base_ref(probe)
-    health = setup_health(git_top)
-    return health.base if health.ok else _fallback_base(probe)
-
-
-# [L2] Base Ref From The Root Trust Commit; A Trust File That Fails Validation Means No Base
-def _fallback_base(probe: Path) -> BaseRef:
-    record = root_trust(probe)
-    base = resolve_base_ref(probe, record.commit if record else None)
-    if base.source in ("remote", "none"):
-        return base
-    if record is not None:  # a trust point exists but is unreachable: never the agent's HEAD
-        return base if base.source == "trust" else BaseRef(None, "trust", "", base.notice)
-    git_top = git_root_of(probe_dir_of(probe))
-    if git_top is not None and (git_top / TRUST_DIR / TRUST_NAME).exists():
-        return BaseRef(None, "trust", "", TRUST_UNREADABLE_NOTICE)
-    return base
+    return setup_health(git_top).base
 
 
 # [L0] The Current Config With The Stricter [hook] Table Of The Two

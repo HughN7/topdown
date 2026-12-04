@@ -2,8 +2,7 @@
 
 Every reader asks git through `_run_git` and never writes refs, files or caches. `root` is the
 repository top (what `git_root_of` returns): git lists are taken from there. Reflogs are read from
-git's own log files, because `git log -g` silently skips a ref whose target is a blob (a trust
-backup is one), so it cannot see those moves at all.
+git's own log files so every ref update is visible directly.
 """
 
 from __future__ import annotations
@@ -15,10 +14,9 @@ from typing import NamedTuple
 
 from topdown.core.audit.models import COULD_NOT_READ, RefMove
 from topdown.shell.discovery import is_skipped_dir_name
-from topdown.shell.git import _run_git, _z_entries, git_root_of, resolve_commit
+from topdown.shell.git import _run_git, _z_entries, git_root_of, is_shallow, resolve_commit
 from topdown.shell.git_deadline import clear_git_stall, git_stall_text, git_stalled
 from topdown.shell.git_refs import is_option_like
-from topdown.shell.trust_ref import TRUST_REFS, is_shallow
 
 NO_COMMITS_ERROR = "nothing to audit: repository has no commits"
 NOT_A_REPO_ERROR = "not inside a git repository"
@@ -239,25 +237,9 @@ def remote_ref_moves(root: Path, since: str) -> list[RefMove]:
     return _moves_under(root, since, _REMOTE_REFS)
 
 
-# [L0] Reflog Entries Of `refs/topdown/trust/*` Newer Than Since
-# Limits: git writes a reflog for a ref only if `core.logAllRefUpdates` allows it. The default
-# (`true` in a non-bare repo) logs branches, remote-tracking refs, notes and HEAD, not
-# `refs/topdown/`, so with the default config this returns nothing even after a trust backup moved.
-# A ref with no reflog gives no entry: there is no reliable "before" value to compare with, and the
-# audit never writes config to switch logging on (the trust-file diff is the other check). Deleting
-# a ref also deletes its reflog, so a deleted trust ref is not reported here.
-def trust_ref_moves(root: Path, since: str) -> list[RefMove]:
-    return _moves_under(root, since, TRUST_REFS)
-
-
 # [L0] `refs/remotes/*` Refs That Exist But Have No Reflog File, So No Move Of Them Can Be Read
 def remote_refs_without_reflog(root: Path) -> list[str]:
     return _refs_without_reflog(root, _REMOTE_REFS)
-
-
-# [L0] `refs/topdown/trust/*` Refs With No Reflog File (Git Does Not Log This Namespace)
-def trust_refs_without_reflog(root: Path) -> list[str]:
-    return _refs_without_reflog(root, TRUST_REFS)
 
 
 # [L1] Full Names Of Refs Under A Prefix Whose Reflog File Is Missing (Same Git Calls As Moves)

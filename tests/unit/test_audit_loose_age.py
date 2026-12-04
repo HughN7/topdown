@@ -21,7 +21,7 @@ from tests.unit._oracle import ROOT_DIR
 from topdown.core.audit.render import BLOCKS_HEADING_TEMPLATE, SHORT_SHA_LENGTH
 from topdown.shell.audit_cmd import run_audit
 from topdown.shell.audit_git import AuditReadError
-from topdown.shell.trust import run_trust
+from topdown.shell.event_log import append_event
 
 DAY_SECONDS = 86_400
 IGNORE = "Pods/\nDerivedData/\nscratch/\ngen/\n.topdown/\n"
@@ -158,15 +158,13 @@ class PreExistingLooseFiles(LooseFileCase):
 class LooseFileNotCovered(LooseFileCase):
     def test_topdown_state_is_not_listed_as_not_covered(self) -> None:
         since = self.base()
-        with redirect_stdout(StringIO()):
-            self.assertEqual(run_trust(self.root), 0)
+        self.assertIsNone(append_event(self.root, {"event": "edit"}))
         _code, out, _err = self.audit(since)
         self.assertNotIn(".topdown", not_covered_section(out))
 
     def test_audit_json_from_the_cli_lists_no_topdown_state(self) -> None:
         since = self.base()
-        with redirect_stdout(StringIO()):
-            self.assertEqual(run_trust(self.root), 0)
+        self.assertIsNone(append_event(self.root, {"event": "edit"}))
         args = [sys.executable, "-m", "topdown", "audit", "--since", since, "--json", "."]
         proc = subprocess.run(
             args,

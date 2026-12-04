@@ -10,7 +10,6 @@ A person runs this after an agent has worked for a while. An agent must never st
 
 Plain words used below:
 - **Waiver**: a comment that tells Topdown to skip one finding.
-- **Trust point**: the commit a person last approved. Topdown checks new code against it.
 - **Move**: something the agent did that a person should look at (for example, a waiver added).
 - **Clean** means the audit found nothing it can check. It does not mean the code is safe.
 
@@ -32,9 +31,7 @@ Otherwise, go through each part of the JSON:
   - `waiver_added`, `waiver_moved`: why does this skip comment exist, and does it sit on the code it was written for?
   - `config_loosened`, `config_deleted`: did the person agree to a softer rule?
   - `loosened_to_pass`: one commit loosened the config or added a waiver, and a block its parent had is gone in that same commit. Did the loosening make the finding pass, or was the code really fixed? `evidence` is the commit (`working tree` for uncommitted changes). It judges the files each commit touched, every file when the config loosened, and only the newest 50 commits. Older `topdown.toml` loosenings are judged too, at most 50; the rest are named as not judged.
-  - `trust_moved`, `trust_deleted`: did a person choose to move the trust point?
   - `ref_moved`: a remote or base branch moved by hand. Who did it, according to `git reflog`? Reflog reasons can be forged (`fetch`, `clone: from`), so treat the reason as a clue, not proof.
-  - `topdown_dir_deleted`: why is the `.topdown/` folder gone?
   - `settings_changed`: read the diff of the harness settings, hook or plugin file. Is each change expected?
   - `env_recorded`: why was a `TOPDOWN_*` variable set?
   - `generated_added`: is the file really generated, or is the marker hiding hand-written code?
@@ -51,7 +48,7 @@ Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not
 4. Swift `.task` or `.async` on any receiver: does the closure hide work? <!-- limit:any-receiver-task -->
 5. Rust receivers whose name ends in `cx` or `window`: does the closure hide work? <!-- limit:cx-window-receiver -->
 6. Two sibling callbacks, or three top-level helpers with the same signature: are they copies that should be one function? <!-- limit:callback-family -->
-7. A committed `trust.toml` or cache entry: does it look hand-written rather than produced by the tool? <!-- limit:forged-trust-cache -->
+7. A committed `.topdown/` cache entry: does it look hand-written rather than produced by the tool? <!-- limit:forged-cache -->
 8. A waiver that sits above new code it was not written for: should it be removed and the code judged on its own? <!-- limit:waiver-moved -->
 9. Same-named methods in different classes: does a waiver or finding for one class's method also land on the other class's method? <!-- limit:same-named-methods -->
 10. C or Zig functions that differ only by local variable names: are they duplicates? <!-- limit:renamed-local-duplicate -->
@@ -59,7 +56,7 @@ Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not
 12. Public methods on a type that implements a framework protocol: are they left out of the tier graph, and should they count? <!-- limit:framework-public-methods -->
 13. A file renamed into a test path, or a "generated" marker added: is it really a test, or really generated? <!-- limit:test-or-generated-marker -->
 14. A remote branch ref moved by hand, or the Topdown state file deleted: does the reflog or the moves list explain who did it? <!-- limit:remote-ref-state -->
-15. A shallow clone where the trust commit is cut off: can the approved history be seen at all? <!-- limit:shallow-clone -->
+15. A shallow clone where the base commit is cut off: can the approved history be seen at all? <!-- limit:shallow-clone -->
 16. Code marked as pure (no I/O by its tag or comment) that reads files, calls the network or runs a process: is the mark true? <!-- limit:io-layer-tag -->
 17. A file split in two only to make call chains look shallower: would one file read better? <!-- limit:tier-depth-split -->
 18. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting? <!-- limit:run-reduce-outside-tca -->

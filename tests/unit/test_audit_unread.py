@@ -12,8 +12,6 @@ import unittest
 from tests.unit.test_audit_cmd import CLEAN, CONFIG, AuditCase
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
-TRUST_REL = ".topdown/trust.toml"
-TRUST_DELETED_LABEL = "Trust point deleted"
 CONFIG_DELETED_LABEL = "Config file deleted"
 NOT_ROOT = os.geteuid() != 0
 ROOT_SKIP = "chmod 000 does not stop root from reading the file"
@@ -35,7 +33,6 @@ class UnreadTests(AuditCase):
         self.assertTrue(named, out)
         self.assertTrue(all("could not read" in line for line in named), out)
         self.assertNotIn(CONFIG_DELETED_LABEL, out)
-        self.assertNotIn(TRUST_DELETED_LABEL, out)
         return out
 
     @unittest.skipIf(not NOT_ROOT, ROOT_SKIP)
@@ -61,25 +58,6 @@ class UnreadTests(AuditCase):
         since = self.base()
         self._lock(CONFIG_FILENAME)
         self._assert_named_unread(since, CONFIG_FILENAME)
-
-    @unittest.skipIf(not NOT_ROOT, ROOT_SKIP)
-    def test_unreadable_trust_file_exit_2(self) -> None:
-        since = self.base({TRUST_REL: "commit = 'abc'\n"})
-        self._lock(TRUST_REL)
-        self._assert_named_unread(since, TRUST_REL)
-
-    def test_not_a_directory_counts_as_absent(self) -> None:
-        # Why: `.topdown` replaced by a plain file makes the trust path fail with
-        # NotADirectoryError, which means the file is gone (absent), not unreadable.
-        since = self.base({TRUST_REL: "commit = 'abc'\n"})
-        trust_dir = self.root / ".topdown"
-        (trust_dir / "trust.toml").unlink()
-        trust_dir.rmdir()
-        trust_dir.write_text("not a folder\n", encoding="utf-8")
-        code, out, _ = self.audit(since)
-        self.assertEqual(code, 2, out)
-        self.assertEqual(self._lines_naming(out, "could not read"), [], out)
-        self.assertIn(TRUST_DELETED_LABEL, out)
 
     def test_deleted_file_unchanged_as_today(self) -> None:
         since = self.base({"gone.py": CLEAN})

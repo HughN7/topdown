@@ -45,13 +45,6 @@ class AntigravityHookTests(unittest.TestCase):
             [*identity, "commit", "-qm", "x"],
         ):
             subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
-        subprocess.run(
-            [sys.executable, "-m", "topdown", "trust"],
-            check=True,
-            capture_output=True,
-            cwd=repo,
-            env={**os.environ, "PYTHONPATH": str(REPO)},
-        )
         return repo
 
     # [L1] Run one hook from an unrelated folder (Antigravity's cwd field is not the process cwd)
@@ -120,7 +113,7 @@ class AntigravityHookTests(unittest.TestCase):
 
     def test_findings_that_cannot_be_stored_fail_loudly(self) -> None:
         self.write_bad()
-        shutil.rmtree(self.repo / ".topdown")
+        shutil.rmtree(self.repo / ".topdown", ignore_errors=True)
         (self.repo / ".topdown").write_text("a file where the folder goes", "utf-8")
         call = {"id": "1", "name": "edit_file", "args": {"Path": "app.py"}}
         self.hook(toolCall=call, code=2)
@@ -171,7 +164,7 @@ class AntigravityHookTests(unittest.TestCase):
 
     def test_guarded_calls_always_ask_the_human(self) -> None:
         for name, args in (
-            ("run_command", {"CommandLine": "topdown trust"}),
+            ("run_command", {"CommandLine": "topdown init --force"}),
             ("run_command", {"CommandLine": "git push"}),
             ("edit_file", {"Path": ".agents/hooks.json"}),
             ("write_file", {"Path": str(self.repo / ".agents/hooks.json")}),

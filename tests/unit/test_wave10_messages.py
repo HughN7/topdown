@@ -23,7 +23,6 @@ from topdown.shell.hook_judge import PENDING_NOTICE
 from topdown.shell.stop_check import STOP_GAP
 from topdown.shell.stop_outcome import StopJudgement
 from topdown.shell.stop_reach import Reach
-from topdown.shell.trust import write_trust
 
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
 BAD = (
@@ -97,7 +96,6 @@ class MessageEmittedTests(GitRepoCase):
         self.write("topdown.toml", CONFIG)
         self.write("bad.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("bad.py", WAIVED_BAD)
         _, _, err = self.hook(self.root / "bad.py")
         self.assertIn(PENDING_NOTICE.format(path="bad.py", line=2), err)

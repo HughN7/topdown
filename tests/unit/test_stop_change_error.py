@@ -10,7 +10,6 @@ from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.stop_check import run_stop_check
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -22,7 +21,6 @@ class StopChangeErrorTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
 
     def _run(self, *, report_only: bool) -> tuple[int, str]:
         payload = json.dumps({"cwd": str(self.root), "stop_hook_active": report_only})

@@ -1,12 +1,8 @@
-"""Stop: a file that turned @generated is judged, and a hand-edited trust file is named."""
+"""Stop: a file that turned @generated is judged."""
 
 from __future__ import annotations
 
-import json
-
 from tests.unit._gitrepo import GitRepoCase
-from topdown.shell.stop_report import TRUST_INVALID
-from topdown.shell.trust import TRUST_DIR, TRUST_NAME, write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -20,7 +16,6 @@ class StopNoticeTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
 
     def test_a_new_file_marked_generated_is_still_judged(self) -> None:
         self._start()
@@ -33,12 +28,3 @@ class StopNoticeTests(GitRepoCase):
         self._start()
         self.write("a.py", GEN + NESTED)
         self.assertEqual(self.stop().returncode, BLOCKED)
-
-    def test_a_trust_file_that_does_not_parse_is_named_with_a_remote(self) -> None:
-        self._start()
-        self.make_remote()
-        self.stop()
-        trust = self.root / TRUST_DIR / TRUST_NAME
-        trust.write_text("this is = not [valid\n", encoding="utf-8")
-        message = json.loads(self.stop().stdout)["systemMessage"]
-        self.assertIn(TRUST_INVALID, message)

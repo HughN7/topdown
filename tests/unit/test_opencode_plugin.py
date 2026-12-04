@@ -95,17 +95,7 @@ class OpencodePluginTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return [json.loads(line) for line in done.stdout.splitlines()]
 
-    def trust(self) -> None:
-        subprocess.run(
-            [sys.executable, "-m", "topdown", "trust"],
-            check=True,
-            capture_output=True,
-            cwd=self.repo,
-            env=self.env,
-        )
-
     def test_a_clean_turn_ends_without_a_prompt(self) -> None:
-        self.trust()
         (out,) = self.run_host("""
 const hooks = await host()
 await hooks["session.experimental.idle"]({ sessionID: "main", background: [] })

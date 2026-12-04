@@ -19,7 +19,6 @@ from topdown.shell.git import BaseRef
 from topdown.shell.hook_basis import HookBasis
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.stop_check import MAX_SHORT_LINES, _Judged, _listed_blocks
-from topdown.shell.trust import write_trust
 
 T = "[thresholds]\nrequire_tier_tags = false\n"
 NESTED_TWO = (
@@ -116,7 +115,6 @@ class GuardThenRepeatTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", "def f(a: int) -> int:\n    return a\n")
         self.commit_all()
-        write_trust(self.root)
         self.write("b.py", NESTED_TWO)
         first = self.stop(session_id="s1")
         guard = self.stop(session_id="s1", stop_hook_active=True)

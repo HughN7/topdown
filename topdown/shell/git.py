@@ -14,7 +14,7 @@ from typing import Literal
 
 from topdown.shell.git_blobs import cached_blob
 from topdown.shell.git_deadline import git_call_seconds, git_stalled, note_git_stall
-from topdown.shell.git_refs import is_full_commit_id, is_option_like
+from topdown.shell.git_refs import is_option_like
 from topdown.shell.rename_match import moved_source
 
 _ROOT_MEMO: ContextVar[dict[Path, Path | None] | None] = ContextVar("git_root_memo", default=None)
@@ -24,17 +24,14 @@ _RUN_MEMO: ContextVar[dict[tuple[Path, tuple[str, ...]], tuple[bytes | None, int
 _MEMO_VERBS = frozenset({"rev-parse", "ls-tree", "symbolic-ref", "merge-base", "diff", "show"})
 MAX_MOVE_CANDIDATES = 50
 HeadStatus = Literal["tracked", "untracked", "no-head", "not-git", "error"]
-BaseSource = Literal["remote", "trust", "head", "none"]
+BaseSource = Literal["remote", "head", "none"]
 HEAD_FALLBACK_NOTICE = (
-    "Topdown: no remote default branch and no trust point; comparing against HEAD, "
-    "so committed work counts as reviewed."
+    "Topdown: no remote default branch; comparing against HEAD, "
+    "so committed work counts as pre-existing."
 )
 MERGE_BASE_NOTICE = (
     "Topdown: no common ancestor with {remote} (shallow clone or unrelated history); "
     "comparing against HEAD."
-)
-TRUST_MISSING_NOTICE = (
-    "Topdown: trust point commit {commit} is not in this history; comparing against HEAD."
 )
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -119,8 +116,8 @@ def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
     )
 
 
-# [L0] The Base To Compare Against: Remote Default Merge-Base, Else Trust Point, Else HEAD
-def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
+# [L0] The Base To Compare Against: Remote Default Merge-Base, Else HEAD
+def resolve_base_ref(probe: Path) -> BaseRef:
     git_root = _git_root(probe_dir_of(probe))
     if git_root is None:
         return BaseRef("HEAD", "none")
@@ -128,8 +125,6 @@ def resolve_base_ref(probe: Path, trust_commit: str | None = None) -> BaseRef:
     remote = _remote_base(git_root, remote_ref) if remote_ref is not None else None
     if remote is not None:
         return remote
-    if trust_commit is not None:
-        return _trust_base(git_root, trust_commit)
     if remote_ref is not None:
         return BaseRef("HEAD", "head", "HEAD", MERGE_BASE_NOTICE.format(remote=remote_ref))
     return BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE)
@@ -201,10 +196,10 @@ def remote_names(git_root: Path) -> tuple[str, ...]:
     return tuple(out.decode("utf-8", errors="replace").split())
 
 
-# [L0] Merge-Base With A Trust Commit As A Base (Empty Commit: No Base); None When Unreachable
-def trust_base_of(git_root: Path, trust_commit: str) -> BaseRef | None:
-    base = _trust_base(git_root, trust_commit)
-    return base if base.source == "trust" else None
+# [L0] Whether This Is A Shallow Clone (Older Commits May Be Missing)
+def is_shallow(git_root: Path) -> bool:
+    out, rc = _run_git(git_root, ("rev-parse", "--is-shallow-repository"))
+    return rc == 0 and out is not None and out.strip() == b"true"
 
 
 # [L1] Remote Default Branch As `<remote>/<name>`: HEAD Symref, Then `main`, Then `master`
@@ -234,18 +229,6 @@ def _remote_base(git_root: Path, remote_ref: str) -> BaseRef | None:
     if sha is None:
         return None
     return BaseRef(sha, "remote", remote_ref)
-
-
-# [L1] Merge-Base With A Trust Point (Empty: No Base; Not A Full Commit Id Or Missing: HEAD)
-def _trust_base(git_root: Path, trust_commit: str) -> BaseRef:
-    if not trust_commit:
-        return BaseRef(None, "trust", "trust point")
-    commit = resolve_commit(git_root, trust_commit) if is_full_commit_id(trust_commit) else None
-    sha = _merge_base(git_root, "HEAD", commit) if commit is not None else None
-    if sha is None:
-        notice = TRUST_MISSING_NOTICE.format(commit=trust_commit[:12])
-        return BaseRef("HEAD", "head", "HEAD", notice)
-    return BaseRef(sha, "trust", "trust point")
 
 
 # [L2] Full Sha Of A Revision That Names An Existing Commit (None When Missing Or Not A Commit)

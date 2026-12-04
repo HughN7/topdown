@@ -177,7 +177,7 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     return "fail", PACK_NETWORK.format(head=head)
 
 
-# [L2] The PreToolUse Guard That Makes Claude Code Ask A Human Before Trust Changes
+# [L2] The PreToolUse Guard That Makes Claude Code Ask A Human Before Push Or Setup Changes
 def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Check:
     places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
     if not any(place.is_dir() for place in places):
@@ -188,12 +188,12 @@ def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Ch
             covered |= _guarded_tools(place / name)
     missing = [tool for tool in REQUIRED_TOOLS if tool not in covered]
     if not missing:
-        return Check("pre-tool hook", "ok", "Claude Code asks a human before `topdown trust`")
+        return Check("pre-tool hook", "ok", "Claude Code asks a human before pushes and hook edits")
     return Check(
         "pre-tool hook",
         "warn",
         f"not covering {', '.join(missing)}; run `topdown setup` so a human approves "
-        "`topdown trust`, pushes and settings changes",
+        "pushes and settings changes",
     )
 
 
@@ -249,7 +249,13 @@ def check_setup(start: Path) -> list[Check]:
     if health.ok:
         return [Check("setup", "ok", "a usable base exists and the config is in place")]
     detail = "".join(f"\n  - {line}" for line in health.problems)
-    return [Check("setup", "fail", f"unhealthy; a human must run topdown trust{detail}")]
+    return [
+        Check(
+            "setup",
+            "fail",
+            f"unhealthy; a human must restore topdown.toml or run topdown init --force{detail}",
+        )
+    ]
 
 
 # [L3] topdown.toml Presence And Syntax/Schema Validity

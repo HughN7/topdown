@@ -5,7 +5,6 @@ from __future__ import annotations
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -71,17 +70,5 @@ class HookBaseJudgementTests(GitRepoCase):
         self.commit_all()
         self.write("topdown.toml", T)  # unpushed: back to the default block_on = "new"
         code, _, err = self.hook(self.write("a.py", NESTED + "\n\ndef g() -> int:\n    return 2\n"))
-        self.assertEqual(code, BLOCKED)
-        self.assertIn(TERNARY, err)
-
-    def test_an_unreachable_trust_commit_never_falls_back_to_head(self) -> None:
-        self.write("topdown.toml", T)
-        self.write("a.py", CLEAN)
-        self.commit_all()
-        write_trust(self.root)
-        self.write("topdown.toml", T + OFF)
-        self.git("add", "topdown.toml")
-        self.git("commit", "-q", "--amend", "-m", "base")  # the trusted commit is gone
-        code, _, err = self.hook(self.write("a.py", NESTED))
         self.assertEqual(code, BLOCKED)
         self.assertIn(TERNARY, err)

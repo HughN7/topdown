@@ -40,8 +40,8 @@ Every rule has a level: `block` (exit `1`), `warn` (printed, never affects the e
 
 - Each file is checked with its nearest `topdown.toml`.
 - A package config inherits a repo-root `[workspace]` config (`inherit = true`) and layers `[[overrides]]` (path globs with `[rules]` and thresholds).
-- `topdown config show <path>` shows the disk config for one file. It names the origin (remote base, trust copy, defaults, or a git-ignored or uncommitted `topdown.toml`) wherever the approved config is stricter.
-- The hooks use the stricter of the two, so a loosening on disk does not reach them until a human runs `topdown trust`.
+- `topdown config show <path>` shows the disk config for one file. It names the origin (remote base, last commit (HEAD), defaults, or a git-ignored or uncommitted `topdown.toml`) wherever the approved config is stricter.
+- The hooks use the stricter of the two, so a loosening on disk does not reach them until it is committed and merged into the remote base branch (or committed in a local-only repo).
 
 ## Proposals from `init` and `setup`
 
@@ -93,4 +93,4 @@ An `[L0]` comment above a function marks an entry point: a function with no call
 - **Per file.** Depth is counted inside one file (for class methods, inside one type). A call into another file is not an edge.
 - **Warnings.** With `require_tier_tags = false`, an untagged function that calls an `[L0]` in the same file gets `CANON-01/l0-caller` (warn; also methods of one type, except in Go and for one-line accessors), and a look-alike tag such as `[T0]`, `[L4]` or `[l1]` gets `CANON-01/tag-lookalike` (warn). An `[L0]` never exempts the call-depth limit.
 - **Not edges.** Module-level registrations, such as Svelte `$effect`, `onMount`, listener registration and markup event handlers, are not call-depth edges.
-- **Upgrading.** A project that never sets `require_tier_tags` sees a one-line notice, and its old `tier-tag` waivers become stale and block. To keep every tag required, set `require_tier_tags = true` under `[thresholds]` and approve your config to lock in `true` (push it, or a human runs `topdown trust`); unapproved, a disk edit back to `false` takes effect at once.
+- **Upgrading.** A project that never sets `require_tier_tags` sees a one-line notice, and its old `tier-tag` waivers become stale and block. To keep every tag required, set `require_tier_tags = true` under `[thresholds]` and commit and push `topdown.toml` to lock in `true`; unapproved, a disk edit back to `false` takes effect at once.

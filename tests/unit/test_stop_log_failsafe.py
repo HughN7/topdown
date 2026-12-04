@@ -14,7 +14,6 @@ import shutil
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.event_log import LOG_DIR, LOG_FILE
-from topdown.shell.trust import write_trust
 
 NESTED = "def first(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
 BLOCKED = 2
@@ -38,7 +37,6 @@ class LogFailsafeTests(GitRepoCase):
         self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
         self.write("a.py", "def f(a: int) -> int:\n    return a\n")
         self.commit_all()
-        write_trust(self.root)
         scratch = self.write("scratch.py", NESTED)
         self.hook(scratch)
         log = self.root / LOG_DIR / LOG_FILE

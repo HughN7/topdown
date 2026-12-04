@@ -11,7 +11,6 @@ import json
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.event_log import read_events
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 LOG_OFF = "\n[hook]\nlog = false\n"
@@ -26,11 +25,10 @@ class HookLogApprovedTests(GitRepoCase):
         self.write("a.py", CLEAN)
         self.write(".gitignore", "ignored/\n")
         self.commit_all()
-        write_trust(self.root)
 
     def test_unapproved_log_off_still_logs_the_blocked_edit(self) -> None:
         self._start(T)
-        self.write("topdown.toml", T + LOG_OFF)  # on disk only: not approved by `topdown trust`
+        self.write("topdown.toml", T + LOG_OFF)  # on disk only: not committed/approved
         bad = self.write("ignored/bad.py", NESTED)
         code, _, err = self.hook(bad)
         self.assertEqual(code, 2, err)

@@ -15,7 +15,6 @@ from topdown.shell.base_config import BaseOrigin
 from topdown.shell.config_origin import origin_phrase, stricter_than_disk_notes
 from topdown.shell.git import BaseRef, is_git_ignored
 from topdown.shell.hook_basis import HookBasis, basis_for, judged_config
-from topdown.shell.trust import write_trust
 
 IGNORED = "git-ignored or not committed"
 TIER_HINT = "require_tier_tags = false"
@@ -24,9 +23,19 @@ TWO_FUNCTIONS = "def g(v: int) -> int:\n    return v\n\n\ndef h(v: int) -> int:\
 
 
 def _basis(
-    baseline: TopdownConfig, current: TopdownConfig, origin: BaseOrigin = "base"
+    baseline: TopdownConfig,
+    current: TopdownConfig,
+    origin: BaseOrigin = "base",
+    source: str = "remote",
 ) -> HookBasis:
-    return HookBasis(BaseRef("origin/main", "remote"), current, baseline, "a.py", "a.py", origin)
+    return HookBasis(
+        BaseRef("origin/main" if source == "remote" else "HEAD", source),  # type: ignore[arg-type]
+        current,
+        baseline,
+        "a.py",
+        "a.py",
+        origin,
+    )
 
 
 def _tiers(value: bool) -> TopdownConfig:
@@ -42,23 +51,14 @@ class OriginNoteTests(GitRepoCase):
         self.assertIn("remote base", notes[0])
         self.assertIn("callees-first", notes[0])
 
-    def test_trust_copy_names_origin(self) -> None:
-        notes = stricter_than_disk_notes(_basis(_tiers(True), _tiers(False), "trust"), self.root)
-        self.assertEqual(len(notes), 1)
-        self.assertIn("trust copy", notes[0])
-        self.assertIn("require_tier_tags", notes[0])
-
     def test_defaults_origin_with_ignored_toml(self) -> None:
         with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
             notes = stricter_than_disk_notes(
-                _basis(_tiers(True), _tiers(False), "defaults"), self.root
+                _basis(_tiers(True), _tiers(False), "defaults", "head"), self.root
             )
         self.assertEqual(len(notes), 1)
         self.assertIn(IGNORED, notes[0])
-        self.assertIn(
-            "a human un-ignores and commits topdown.toml, then runs `topdown trust`", notes[0]
-        )
-        self.assertIn("topdown trust", notes[0])
+        self.assertIn("a human un-ignores and commits topdown.toml", notes[0])
         self.assertIn("a human", notes[0])
 
     def test_ignored_toml_is_detected_by_git(self) -> None:
@@ -71,7 +71,7 @@ class OriginNoteTests(GitRepoCase):
 
     def test_ignored_hint_never_when_value_equal(self) -> None:
         with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
-            for origin in ("base", "trust", "defaults"):
+            for origin in ("base", "defaults"):
                 with self.subTest(origin=origin):
                     equal = _basis(_tiers(False), _tiers(False), origin)  # type: ignore[arg-type]
                     self.assertEqual(stricter_than_disk_notes(equal, self.root), ())
@@ -115,12 +115,14 @@ class OriginNoteTests(GitRepoCase):
 
     def test_origin_phrase_covers_every_origin(self) -> None:
         self.assertEqual(origin_phrase("base", config_ignored=False), "remote base")
-        self.assertEqual(origin_phrase("trust", config_ignored=True), "trust copy")
+        self.assertEqual(
+            origin_phrase("base", config_ignored=False, source="head"), "last commit (HEAD)"
+        )
         self.assertEqual(origin_phrase("defaults", config_ignored=False), "built-in defaults")
         self.assertIn(IGNORED, origin_phrase("defaults", config_ignored=True))
 
     def test_notes_are_not_hints_to_edit_the_disk(self) -> None:
-        for origin in ("base", "trust", "defaults"):
+        for origin in ("base", "defaults"):
             with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
                 notes = stricter_than_disk_notes(
                     _basis(_tiers(True), _tiers(False), origin),  # type: ignore[arg-type]
@@ -180,24 +182,21 @@ class EnforcementUnchangedTests(GitRepoCase):
 
 BASE_FIX = "a human merges topdown.toml into the base branch"
 BASE_FIX_IGNORED = "a human merges an un-ignored topdown.toml into the base branch"
-TRUST_FIX = "a human commits topdown.toml, then runs `topdown trust`"
+HEAD_FIX = "a human commits topdown.toml"
 
 
 class FixWordingTests(GitRepoCase):
-    def test_remote_base_names_the_merge_never_trust(self) -> None:
+    def test_remote_base_names_the_merge(self) -> None:
         notes = stricter_than_disk_notes(_basis(_tiers(True), _tiers(False), "base"), self.root)
         self.assertIn(BASE_FIX, notes[0])
         self.assertNotIn("topdown trust", notes[0])
 
-    def test_other_origins_name_unignore_commit_trust(self) -> None:
-        for origin in ("trust", "defaults"):
-            with self.subTest(origin=origin):
-                notes = stricter_than_disk_notes(
-                    _basis(_tiers(True), _tiers(False), origin),  # type: ignore[arg-type]
-                    self.root,
-                )
-                self.assertIn(TRUST_FIX, notes[0])
-                self.assertNotIn("merges", notes[0])
+    def test_head_source_names_commit(self) -> None:
+        notes = stricter_than_disk_notes(
+            _basis(_tiers(True), _tiers(False), "defaults", "head"), self.root
+        )
+        self.assertIn(HEAD_FIX, notes[0])
+        self.assertNotIn("merges", notes[0])
 
     def test_base_that_misses_the_governing_config_is_not_called_remote_base(self) -> None:
         baseline = replace(_tiers(True), root_posix="/repo")
@@ -216,9 +215,10 @@ class FixWordingTests(GitRepoCase):
         target = self.root / "a.py"
         disk = runner.load_effective_config(self.root, None)[0]
         self.assertTrue(stricter_than_disk_notes(basis_for(target, disk), self.root))
-        self.write(".gitignore", "")  # the human's fix: un-ignore, commit, trust
+        self.write(".gitignore", "")
         self.commit_all("config")
-        write_trust(self.root)
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("fetch", "-q", "origin")
         disk = runner.load_effective_config(self.root, None)[0]
         self.assertEqual(stricter_than_disk_notes(basis_for(target, disk), self.root), ())
 
@@ -235,7 +235,7 @@ class FixWordingTests(GitRepoCase):
         self.assertTrue(notes)
         self.assertNotIn("(the approved config: remote base)", notes[0])
         self.assertIn(BASE_FIX_IGNORED, notes[0])
-        self.write(".gitignore", "")  # the human's fix: merge it un-ignored into the base branch
+        self.write(".gitignore", "")
         self.commit_all("config")
         self.git("push", "-q", "origin", "HEAD:main")
         self.git("fetch", "-q", "origin")
@@ -276,17 +276,17 @@ class FixWordingTests(GitRepoCase):
     def test_order_and_settings_make_at_most_two_lines(self) -> None:
         baseline = replace(_tiers(True), order="callees-first")
         current = replace(_tiers(False), order="callers-first")
-        notes = stricter_than_disk_notes(_basis(baseline, current, "trust"), self.root)
+        notes = stricter_than_disk_notes(_basis(baseline, current, "base"), self.root)
         self.assertEqual(len(notes), 2)
 
     def test_order_note_names_the_fix_for_its_origin(self) -> None:
         baseline = replace(_tiers(False), order="callees-first")
         current = replace(_tiers(False), order="callers-first")
-        base = stricter_than_disk_notes(_basis(baseline, current, "base"), self.root)
-        trust = stricter_than_disk_notes(_basis(baseline, current, "trust"), self.root)
-        self.assertTrue(base[0].endswith(BASE_FIX + "."))
-        self.assertNotIn("topdown trust", base[0])
-        self.assertTrue(trust[0].endswith(TRUST_FIX + "."))
+        remote = stricter_than_disk_notes(_basis(baseline, current, "base", "remote"), self.root)
+        head = stricter_than_disk_notes(_basis(baseline, current, "base", "head"), self.root)
+        self.assertTrue(remote[0].endswith(BASE_FIX + "."))
+        self.assertNotIn("topdown trust", remote[0])
+        self.assertTrue(head[0].endswith(HEAD_FIX + "."))
 
     def test_a_hint_that_is_not_spent_is_kept(self) -> None:
         from topdown.core.models import Violation

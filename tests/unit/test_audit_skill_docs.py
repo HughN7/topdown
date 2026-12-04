@@ -18,7 +18,7 @@ CHANGELOG = ROOT_DIR / "CHANGELOG.md"
 AUDIT_COMMAND_LINE_PREFIX = "topdown audit "
 AUDIT_PLAIN_WORDS = (
     "re-checks everything changed since a commit with no caches and lists every risky move "
-    "(waivers, config loosening, trust or ref moves); human-run backstop"
+    "(waivers, config loosening, ref moves); human-run backstop"
 )
 
 

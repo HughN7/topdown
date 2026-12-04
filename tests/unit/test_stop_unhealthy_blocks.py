@@ -1,4 +1,4 @@
-"""Stop with no remote and no trust point blocks under the built-in defaults (W11)."""
+"""Stop blocks when topdown.toml was removed after git history recorded it (W11)."""
 
 from __future__ import annotations
 
@@ -20,35 +20,19 @@ class UnhealthyStopBlocksTests(GitRepoCase):
         self.write("topdown.toml", head_config)
         self.write("a.py", WIDE)
         self.commit_all()
-
-    def test_head_loosening_a_rule_does_not_loosen_stop(self) -> None:
-        self._start(LOOSE)
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(ARITY_BLOCK, result.stderr)
-
-    def test_head_loosening_and_disk_loosening_still_lists_the_block(self) -> None:
-        self._start(LOOSE)
-        self.write("topdown.toml", '[rules]\n"CANON-03/arity" = "off"\n')
-        result = self.stop()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(ARITY_BLOCK, result.stderr)
-
-    def test_head_requiring_tags_blocks_with_config_untouched(self) -> None:
-        self._start(REQUIRED)
-        self.assertEqual(self.stop().returncode, 2)
-
-    def test_head_requiring_tags_blocks_when_disk_turns_them_off(self) -> None:
-        self._start(REQUIRED)
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
-        self.assertEqual(self.stop().returncode, 2)
-
-    def test_head_requiring_tags_blocks_when_disk_config_is_deleted(self) -> None:
-        self._start(REQUIRED)
         (self.root / "topdown.toml").unlink()
+
+    def test_deleted_config_blocks_under_built_in_defaults(self) -> None:
+        self._start(LOOSE)
+        result = self.stop()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(ARITY_BLOCK, result.stderr)
+
+    def test_deleted_config_requiring_tags_blocks(self) -> None:
+        self._start(REQUIRED)
         self.assertEqual(self.stop().returncode, 2)
 
-    def test_clean_head_equal_to_defaults_blocks(self) -> None:
+    def test_deleted_config_with_empty_head_blocks(self) -> None:
         self._start("")
         self.assertEqual(self.stop().returncode, 2)
 

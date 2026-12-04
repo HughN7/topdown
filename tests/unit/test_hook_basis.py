@@ -23,7 +23,6 @@ from topdown.shell.hook_basis import (
     is_excluded_under,
     judged_config,
 )
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 NESTED = "def f(a: int) -> int:\n    return (1 if a else 2) if a else 3\n"
@@ -114,48 +113,6 @@ class HookBasisTests(GitRepoCase):
         with mock.patch(target, wraps=evaluate_parsed_file) as spy:
             evaluate_under(parse(NESTED, "a.py"), basis)
         self.assertEqual(spy.call_count, 1)
-
-    def test_nested_trust_file_does_not_steer_the_base(self) -> None:
-        self.write("topdown.toml", T)
-        self.write("src/gen/a.py", NESTED)
-        self.commit_all()
-        plain = basis_for(self.root / "src/gen/a.py", self._disk())
-        self.write("src/gen/.topdown/trust.toml", 'commit = ""\n')
-        nested = basis_for(self.root / "src/gen/a.py", self._disk())
-        self.assertEqual(nested.base, plain.base)
-        self.assertEqual(judged_config(nested).hook, judged_config(plain).hook)
-
-    def test_a_tampered_trust_record_means_no_base(self) -> None:
-        self.write("topdown.toml", T)
-        self.write("a.py", NESTED)
-        self.commit_all()
-        record, _ = write_trust(self.root)
-        trust = self.root / ".topdown" / "trust.toml"
-        original = trust.read_text(encoding="utf-8")
-        tampered = {
-            "garbage": original + "garbage = [\n",
-            "hash_mismatch": original.replace(record.config_hash, "0" * 64),
-        }
-        for label, text in tampered.items():
-            with self.subTest(label):
-                trust.write_text(text, encoding="utf-8")
-                basis = basis_for(self.root / "a.py", self._disk())
-                self.assertIsNone(basis.base.ref)
-                self.assertNotEqual(basis.base.notice, "")
-                self.assertEqual(basis.origin, "defaults")
-
-    def test_amended_trust_commit_never_falls_back_to_head(self) -> None:
-        self.write("topdown.toml", T)
-        self.write("a.py", NESTED)
-        self.commit_all()
-        write_trust(self.root)
-        self.write("topdown.toml", T + OFF)
-        self.git("add", "topdown.toml", "a.py")
-        self.git("commit", "-q", "--amend", "-m", "base")
-        basis = basis_for(self.root / "a.py", self._disk())
-        self.assertIsNone(basis.base.ref)
-        self.assertEqual(basis.origin, "trust")
-        self.assertEqual([e.level for e in self._found("a.py")], ["block"])
 
 
 class OrderFromBaseTests(GitRepoCase):

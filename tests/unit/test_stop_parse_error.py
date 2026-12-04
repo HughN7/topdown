@@ -13,7 +13,6 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell.stop_check import run_stop_check
 from topdown.shell.stop_outcome import StopJudgement
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -26,7 +25,6 @@ class StopParseErrorTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
 
     def test_introduced_syntax_error_exits_zero_with_partial_line(self) -> None:
         self._start()

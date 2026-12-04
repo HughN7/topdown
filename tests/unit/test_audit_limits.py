@@ -20,7 +20,7 @@ LIMIT_KEYS: tuple[str, ...] = (
     "any-receiver-task",
     "cx-window-receiver",
     "callback-family",
-    "forged-trust-cache",
+    "forged-cache",
     "waiver-moved",
     "same-named-methods",
     "renamed-local-duplicate",

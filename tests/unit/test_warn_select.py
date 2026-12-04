@@ -16,7 +16,6 @@ from topdown.core.report.warn_select import MAX_WARN_RULES, finding_line, warn_l
 from topdown.shell import stop_check
 from topdown.shell.hook_report import tail_lines
 from topdown.shell.stop_outcome import StopJudgement
-from topdown.shell.trust import write_trust
 
 
 def warn(line: int, rule: str, category: str) -> Violation:
@@ -99,7 +98,6 @@ class StopShowsEveryRuleTests(GitRepoCase):
         self.write("topdown.toml", "require_tier_tags = false\n")
         self.write("a.py", "X = 1\n")
         self.commit_all()
-        write_trust(self.root)
         self.write("b.py", "Y = 2\n")
         judgement = StopJudgement(HookVerdict((), AUDIT_REPRO, ()), (), "", 1)
         buffer = io.StringIO()

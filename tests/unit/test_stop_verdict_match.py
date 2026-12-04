@@ -11,7 +11,6 @@ from unittest import mock
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell import stop_judge
 from topdown.shell.stop_check import run_stop_check
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -23,7 +22,6 @@ class VerdictMatchTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", NESTED)  # an approved legacy file: its finding is not new
         self.commit_all()
-        write_trust(self.root)
 
     def _judged(self) -> list[str]:
         seen: list[str] = []

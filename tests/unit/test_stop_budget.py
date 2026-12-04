@@ -11,7 +11,6 @@ from unittest import mock
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell import stop_judge
 from topdown.shell.stop_check import run_stop_check
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -29,10 +28,10 @@ class StopBudgetTests(GitRepoCase):
         return code, out.getvalue(), err.getvalue()
 
     def _commit_new_files(self, extra: dict[str, str] | None = None) -> None:
-        """A trust point on an empty tree, then every file committed: all are new to the base."""
+        """A remote base on an empty tree, then files committed: all are new to the base."""
         self.write("topdown.toml", T)
         self.commit_all("config")
-        write_trust(self.root)
+        self.make_remote()
         for position, name in enumerate(NAMES):
             self.write(name, CLEAN.replace("f(", f"f{position}("))
         for name, text in (extra or {}).items():
@@ -146,23 +145,10 @@ class StopBudgetTests(GitRepoCase):
         with mock.patch("topdown.shell.stop_judge.probe_grammar_facts", return_value=changed):
             self.assertEqual(sorted(self._judged_order()), sorted(NAMES))
 
-    def test_many_new_files_ask_a_human_to_review(self) -> None:
-        self.write("topdown.toml", T)
-        self.commit_all("config")
-        write_trust(self.root)
-        for number in range(51):
-            self.write(f"m{number:02d}.py", CLEAN.replace("f(", f"f{number}("))
-        self.commit_all("many")
-        _code, out, _err = self._stop()
-        self.assertIn(
-            stop_judge.REVIEW_NOTICE.format(count=51),
-            json.loads(out)["systemMessage"],
-        )
-
     def test_over_budget_does_no_per_file_git_work(self) -> None:
         self.write("topdown.toml", T)
         self.commit_all("config")
-        write_trust(self.root)
+        self.make_remote()
         for number in range(40):
             self.write(f"m{number:02d}.py", CLEAN.replace("f(", f"f{number}("))
         self.commit_all("many")
@@ -222,14 +208,3 @@ class StopBudgetTests(GitRepoCase):
         ):
             self._stop()
         self.assertEqual(order[0], "dup")
-
-    def test_excluded_files_do_not_count_toward_the_review_line(self) -> None:
-        self.write("topdown.toml", T + "exclude_dirs = ['vendor']\n")
-        self.commit_all("config")
-        write_trust(self.root)
-        for number in range(51):
-            self.write(f"vendor/v{number:02d}.py", CLEAN.replace("f(", f"f{number}("))
-        self.write("a.py", CLEAN)
-        self.commit_all("vendored")
-        _code, out, _err = self._stop()
-        self.assertNotIn(stop_judge.REVIEW_NOTICE.split("; ", 1)[1], out)

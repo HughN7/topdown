@@ -26,7 +26,6 @@ from topdown.core.config_guard import (
 )
 from topdown.core.config_summary import WRAP_WIDTH, SettingRow, build_rows, summary_lines
 from topdown.shell.config_approval import approval_report
-from topdown.shell.trust import write_trust
 
 
 def _facts(**changes: object) -> ApprovalFacts:
@@ -51,13 +50,11 @@ class HeadOnlyStateTests(unittest.TestCase):
         self.assertEqual(approval_state(_facts(base_source="remote")), APPROVED)
 
 
-class TrustedThenEditedTests(GitRepoCase):
-    def test_a_disk_edit_after_trust_reads_as_uncommitted(self) -> None:
+class CommittedThenEditedTests(GitRepoCase):
+    def test_a_disk_edit_after_commit_reads_as_uncommitted(self) -> None:
         self.write("a.py", "x = 1\n")
         self.write("topdown.toml", '[rules]\n"CANON-03/arity" = "warn"\n')
         self.commit_all("seed")
-        record, _reason = write_trust(self.root)
-        self.assertIsNotNone(record)
         self.write("topdown.toml", '[rules]\n"CANON-03/arity" = "block"\n')
         state, line = approval_report(self.root / "topdown.toml")
         self.assertEqual(state, UNCOMMITTED, line)

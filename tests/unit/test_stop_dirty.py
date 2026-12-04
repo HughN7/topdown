@@ -13,7 +13,6 @@ from topdown.core.ir.builder import build_parsed_file
 from topdown.shell import stop_judge
 from topdown.shell.duplicate_cache import DUPLICATES_PATH
 from topdown.shell.stop_check import run_stop_check
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 DUP_LEVEL = '[rules]\n"LLM-08/duplicate-function" = "{level}"\n'
@@ -43,7 +42,6 @@ class StopDirtyTests(GitRepoCase):
         for name, text in files.items():
             self.write(name, text)
         self.commit_all()
-        write_trust(self.root)
 
     def test_parses_only_changed_and_partners(self) -> None:
         self._start(BLOCK, {"a.py": DUP_A, "b.py": CLEAN, "c.py": CLEAN.replace("f(", "g(")})

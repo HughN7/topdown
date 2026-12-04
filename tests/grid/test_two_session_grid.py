@@ -9,7 +9,6 @@ from pathlib import Path
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.shell.hook import run_hook_payload
-from topdown.shell.trust import write_trust
 
 CONFIG = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -27,7 +26,6 @@ class TwoSessionTests(GitRepoCase):
         self.write(".gitignore", "ignored/\n")
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         bad = self.write("ignored/bad.py", NESTED)
         self.assertEqual(self._edit_as("session-a", bad), 2)
         self.assertEqual(self.stop(session_id="session-a").returncode, 2)

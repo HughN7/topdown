@@ -6,7 +6,6 @@ import subprocess
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
-from topdown.shell.trust import write_trust
 
 T = "require_tier_tags = false\n"
 CLEAN = "def f(a: int) -> int:\n    return a\n"
@@ -21,15 +20,15 @@ ARITY_GROWN = "def process(a, b, c, d, e, g, h, i, j):\n    return a\n"
 
 
 class EditHookEscapeTests(GitRepoCase):
-    def _start(self, source: str = CLEAN, config: str = T, trust: bool = True) -> None:
+    def _start(self, source: str = CLEAN, config: str = T, remote: bool = False) -> None:
         self.write("topdown.toml", config)
         self.write("a.py", source)
         self.commit_all()
-        if trust:
-            write_trust(self.root)
+        if remote:
+            self.make_remote()
 
     def test_a_commit_does_not_launder_a_new_finding(self) -> None:
-        self._start()
+        self._start(remote=True)
         self.write("a.py", NESTED)
         self.commit_all("wip")
         code, _, err = self.hook(self.root / "a.py")
@@ -44,7 +43,7 @@ class EditHookEscapeTests(GitRepoCase):
         self.assertIn("CANON-03/arity", err)
 
     def test_an_unpushed_commit_is_new_and_a_pushed_one_is_preexisting(self) -> None:
-        self._start(trust=False)
+        self._start()
         self.make_remote()
         self.write("a.py", NESTED)
         self.commit_all("wip")
@@ -70,7 +69,6 @@ class EditHookEscapeTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("src/gen/keep.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("src/gen/sloppy.py", NESTED)
         self.write("src/gen/topdown.toml", T + GEN_OFF)
         self.assertEqual(self.hook(self.root / "src/gen/sloppy.py")[0], 2)
@@ -134,7 +132,6 @@ class EditHookEscapeTests(GitRepoCase):
         self.write("topdown.toml", T + base)
         self.write("core/ok.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("topdown.toml", T)
         self.write("core/x.py", "import subprocess\n\n" + CLEAN)
         code, _, err = self.hook(self.root / "core/x.py")
@@ -152,7 +149,7 @@ class EditHookEscapeTests(GitRepoCase):
             self.hook(self.root / rel)
         return spy.call_count
 
-    def test_git_call_budget_trust_only(self) -> None:
+    def test_git_call_budget_local_only(self) -> None:
         self._start()
         self.write("a.py", CLEAN + "\nLIMIT = 3\n")
         self.assertLessEqual(self._calls("a.py"), 14)

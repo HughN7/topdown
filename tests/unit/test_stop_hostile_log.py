@@ -9,7 +9,6 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.config import TopdownConfig
 from topdown.shell import stop_check
 from topdown.shell.event_log import LOG_DIR, LOG_FILE, read_events
-from topdown.shell.trust import write_trust
 
 NESTED_TWO = (
     "def first(a: int) -> int:\n    return (1 if a else 2) if a else 3\n\n\n"
@@ -28,7 +27,6 @@ class HostileLogTests(GitRepoCase):
         self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
         self.write("a.py", "def f(a: int) -> int:\n    return a\n")
         self.commit_all()
-        write_trust(self.root)
         self.write("b.py", NESTED_TWO)
         return self.root / LOG_DIR / LOG_FILE
 
@@ -55,7 +53,6 @@ class HostileLogTests(GitRepoCase):
         self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
         self.write("a.py", "def f(a: int) -> int:\n    return a\n")
         self.commit_all()
-        write_trust(self.root)
         scratch = self.write("scratch.py", NESTED_TWO)
         self.hook(scratch)
         log = self.root / LOG_DIR / LOG_FILE

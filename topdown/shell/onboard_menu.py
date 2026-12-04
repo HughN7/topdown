@@ -14,7 +14,7 @@ SETTINGS_OFFER = "Change any other setting now?"
 # [L2] Init Offers The Menu Only When Onboarding Finished Cleanly And Wrote Something
 def offer_menu_after_init(repo_root: Path, *, finished: bool, code: int, skip: bool) -> None:
     if finished and code == 0 and not skip:
-        offer_settings_menu(repo_root)  # after the trust point: the offer writes no approval
+        offer_settings_menu(repo_root)  # the offer only edits config; hooks judge against base
 
 
 # [L3] After Interactive Onboarding Only: One Default-No Question, Then The Settings Menu On Yes

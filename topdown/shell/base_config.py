@@ -9,10 +9,9 @@ from typing import Literal, NamedTuple
 
 from topdown.core.config import TopdownConfig, load_config_from_toml
 from topdown.shell.git import BaseRef, blob_text, git_root_of, present_paths, probe_dir_of
-from topdown.shell.trust import root_trust
 from topdown.shell.workspace_config import CONFIG_FILENAME, declares_inheritance
 
-BaseOrigin = Literal["base", "trust", "defaults", "same"]
+BaseOrigin = Literal["base", "defaults", "same"]
 
 
 class BaseConfig(NamedTuple):
@@ -20,7 +19,7 @@ class BaseConfig(NamedTuple):
     origin: BaseOrigin
 
 
-# [L0] Config At The Base Ref, Else The Trust-Point Copy, Else Built-In Defaults
+# [L0] Config At The Base Ref, Else Built-In Defaults
 def base_config_for(target_dir: Path, base: BaseRef, disk: TopdownConfig) -> BaseConfig:
     if base.source == "none":
         return BaseConfig(disk, "same")
@@ -29,10 +28,7 @@ def base_config_for(target_dir: Path, base: BaseRef, disk: TopdownConfig) -> Bas
     if git_root is None:
         return defaults  # a base exists but git cannot be asked: fail closed, never "same"
     found = _base_tree_config(target_dir, git_root, base)
-    if found is not None:
-        return BaseConfig(found, "base")
-    trusted = _trust_config(target_dir, git_root)
-    return defaults if trusted is None else BaseConfig(trusted, "trust")
+    return defaults if found is None else BaseConfig(found, "base")
 
 
 # [L1] Config From The Base Ref's Tree (None When No Candidate Parses Or Git Fails)
@@ -47,14 +43,6 @@ def _base_tree_config(target_dir: Path, git_root: Path, base: BaseRef) -> Topdow
         if text is not None:  # "" is a real (empty) config; only None means absent
             texts[rel] = text
     return config_from_texts(target_dir, git_root, texts)
-
-
-# [L1] Config From The Git Root's Trust Copies, Only When They Match The Recorded Hash
-def _trust_config(target_dir: Path, git_root: Path) -> TopdownConfig | None:
-    record = root_trust(git_root)
-    if record is None:
-        return None
-    return config_from_texts(target_dir, git_root, dict(record.configs))
 
 
 # [L2] Config From Git-Root-Relative Posix Texts: Nearest Parseable One, Workspace Merged Under It

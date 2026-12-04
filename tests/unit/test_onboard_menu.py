@@ -169,7 +169,7 @@ class OnboardOfferInitTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _init(self, outcome: tuple[int, bool, bool], **flags: object) -> tuple[int, mock.Mock]:
+    def _init(self, outcome: tuple[int, bool], **flags: object) -> tuple[int, mock.Mock]:
         options = InitOptions(target_dir=self.root, interactive=True, **flags)
         with (
             mock.patch.object(init_cmd, "validate_init_options", return_value=None),
@@ -182,23 +182,23 @@ class OnboardOfferInitTests(unittest.TestCase):
         return code, offer
 
     def test_finished_walkthrough_offers_the_menu(self) -> None:
-        code, offer = self._init((0, True, True))
+        code, offer = self._init((0, True))
         self.assertEqual(code, 0)
         offer.assert_called_once_with(self.root.resolve())
 
     def test_cancelled_walkthrough_is_not_offered(self) -> None:
-        _, offer = self._init((0, True, False))
+        _, offer = self._init((0, False))
         offer.assert_not_called()
 
     def test_failed_init_is_not_offered(self) -> None:
-        code, offer = self._init((2, True, True))
+        code, offer = self._init((2, True))
         self.assertEqual(code, 2)
         offer.assert_not_called()
 
     def test_dry_run_and_json_are_not_offered(self) -> None:
         for flags in ({"dry_run": True}, {"as_json": True}):
             with self.subTest(flags=flags):
-                _, offer = self._init((0, False, True), **flags)
+                _, offer = self._init((0, True), **flags)
                 offer.assert_not_called()
 
     def test_finished_harness_step_counts_as_finished(self) -> None:

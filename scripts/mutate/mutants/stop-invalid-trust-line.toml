@@ -1,6 +1,0 @@
-id = "stop-invalid-trust-line"
-file = "topdown/shell/stop_check.py"
-original = "if record is None and state.trust_file:"
-replacement = "if False:"
-description = "Stop no longer says the trust file is invalid"
-tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

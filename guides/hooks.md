@@ -20,7 +20,7 @@ Use this when you want Topdown to check every edit and every finished turn of yo
 ```
 
 - **Antigravity:** `topdown setup --agent antigravity` wires five hooks in `.agents/hooks.json` (`~/.gemini/config/hooks.json` with `--scope global`) through `topdown hook --harness antigravity`. Edit findings reach the agent before its next model call. The end-of-turn check sends findings back once and never restarts a cancelled turn. Guarded commands always ask the human.
-- **OpenCode (version 2):** `topdown setup --agent opencode` writes one plugin (`.opencode/plugins/topdown.js`, or `~/.config/opencode/plugins/` with `--scope global`; use one scope, not both) plus the skills. Edit findings are added to the tool result. The end-of-turn check sends findings back once, then lets the turn end. Guarded commands (`topdown trust`, pushes, hook edits) ask the human. Restart OpenCode after setup. OpenCode 1 is not supported.
+- **OpenCode (version 2):** `topdown setup --agent opencode` writes one plugin (`.opencode/plugins/topdown.js`, or `~/.config/opencode/plugins/` with `--scope global`; use one scope, not both) plus the skills. Edit findings are added to the tool result. The end-of-turn check sends findings back once, then lets the turn end. Guarded commands (pushes, `init --force`, hook edits) ask the human. Restart OpenCode after setup. OpenCode 1 is not supported.
 - **Claude Code:** `topdown setup --agent claude` also adds a `SessionStart` hook that runs `topdown hook --event session-start`. Each session in a repository with a `topdown.toml` opens with the short style digest, and other repositories stay silent. Skip it with `--no-digest`. `topdown doctor` warns when a hook entry is missing or doubled.
 
 ## The edit hook
@@ -39,8 +39,8 @@ Use this when you want Topdown to check every edit and every finished turn of yo
 
 `topdown setup --agent claude` registers a Claude Code `Stop` hook running `topdown hook --event stop`. It checks files changed since its base for new findings, including cross-file `duplicate-function`.
 
-- The base is the merge-base with the remote default branch, else the trust point.
-- If there is neither and Topdown was set up here before, Stop reports the setup as unhealthy and counts every file as new. A repo that never used Topdown is compared with `HEAD`.
+- The base is the merge-base with the remote default branch, else `HEAD`.
+- If `topdown.toml` was deleted after being tracked in git, Stop reports the setup as unhealthy and blocks.
 - It never uses the turn start.
 - Findings identical to the session's last blocked Stop print as `path:line [RULE]` lines without hints, plus `same N findings as the last blocked Stop`. The exit code is unchanged.
 - Git-ignored source files are not checked. Stop prints `N git-ignored source files were not checked` and never blocks. `topdown check .` and `topdown audit` do check them.

@@ -3,4 +3,4 @@ file = "topdown/shell/hook_basis.py"
 original = "return is_excluded(basis.rel_current, basis.current) and is_excluded("
 replacement = "return is_excluded(basis.rel_current, basis.current) or is_excluded("
 description = "A file is skipped when either config excludes it (should need both)"
-tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_trust_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]
+tests = ["tests/test_hook_cmd.py", "tests/unit/test_hook_*.py", "tests/unit/test_stop_*.py", "tests/unit/test_base_*.py", "tests/unit/test_config_tighten.py", "tests/unit/test_final_flows.py", "tests/unit/test_init_enforcement.py"]

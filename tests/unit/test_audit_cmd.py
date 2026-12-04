@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest import mock
@@ -17,7 +16,6 @@ from topdown.shell.audit_cmd import run_audit
 from topdown.shell.audit_git import NOT_A_REPO_ERROR, UNKNOWN_COMMIT
 from topdown.shell.audit_moves_run import ENV_NOT_RECORDED
 from topdown.shell.audit_scope import FILE_UNREADABLE
-from topdown.shell.trust import run_trust
 
 CONFIG = '[rules]\n"CANON-03/arity" = "block"\n'
 LOOSE_CONFIG = '[rules]\n"CANON-03/arity" = "warn"\n'
@@ -75,21 +73,6 @@ class AgentMoveTests(AuditCase):
         since = self.base()
         self.write("topdown.toml", LOOSE_CONFIG)
         self.assert_flagged(since, "Config loosened", "CANON-03/arity")
-
-    def test_c_trust_run(self) -> None:
-        since = self.base()
-        with redirect_stdout(StringIO()):
-            self.assertEqual(run_trust(self.root), 0)
-        self.assert_flagged(since, "Trust point moved")
-
-    def test_d_topdown_dir_deleted(self) -> None:
-        self.write("topdown.toml", CONFIG)
-        self.write("clean.py", CLEAN)
-        with redirect_stdout(StringIO()):
-            self.assertEqual(run_trust(self.root), 0)
-        since = self.commit_all()
-        shutil.rmtree(self.root / ".topdown")
-        self.assert_flagged(since, MOVE_LABELS["topdown_dir_deleted"])
 
     def test_e_remote_ref_moved_by_hand(self) -> None:
         since = self.base()

@@ -760,7 +760,7 @@
   },
   {
    "id": "hook-commit-does-not-launder",
-   "description": "Committing a new violation does not clear it: the hook judges against the trusted base, not HEAD.",
+   "description": "Committing a new violation does not clear it: the hook judges against the remote base, not HEAD.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/v.py": "def f(a: int) -> int:\n    return a\n"
@@ -769,7 +769,9 @@
     {
      "git": [
       "init",
-      "-q"
+      "-q",
+      "-b",
+      "main"
      ]
     },
     {
@@ -787,10 +789,43 @@
      ]
     },
     {
-     "argv": [
-      "trust"
-     ],
-     "exit_code": 0
+     "git": [
+      "init",
+      "-q",
+      "--bare",
+      ".git/origin.git"
+     ]
+    },
+    {
+     "git": [
+      "remote",
+      "add",
+      "origin",
+      ".git/origin.git"
+     ]
+    },
+    {
+     "git": [
+      "push",
+      "-q",
+      "origin",
+      "HEAD:main"
+     ]
+    },
+    {
+     "git": [
+      "fetch",
+      "-q",
+      "origin"
+     ]
+    },
+    {
+     "git": [
+      "remote",
+      "set-head",
+      "origin",
+      "main"
+     ]
     },
     {
      "write_files": {
@@ -850,12 +885,6 @@
       "-m",
       "base"
      ]
-    },
-    {
-     "argv": [
-      "trust"
-     ],
-     "exit_code": 0
     },
     {
      "write_files": {

@@ -9,14 +9,12 @@ from typing import NamedTuple
 from topdown.core.audit.blocks import new_blocks
 from topdown.core.audit.models import COULD_NOT_READ, Move, NotCovered, RefMove
 from topdown.core.audit.moves import (
-    TRUST_PATH,
     UnloggedKind,
     config_moves,
     generated_moves,
     loosened_to_pass_moves,
     ref_moves,
     settings_moves,
-    trust_moves,
     unlogged_ref_gap,
     waiver_moves,
 )
@@ -29,8 +27,6 @@ from topdown.shell.audit_git import (
     read_at_since,
     remote_ref_moves,
     remote_refs_without_reflog,
-    trust_ref_moves,
-    trust_refs_without_reflog,
 )
 from topdown.shell.audit_judge import judge_parsed, parse_texts, waiver_sightings
 from topdown.shell.audit_scope import Scope, nested_config_paths, nested_endpoints, read_disk_text
@@ -38,10 +34,8 @@ from topdown.shell.audit_worktrees import worktree_moves
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.discovery import is_supported_target
 from topdown.shell.git import _run_git, _z_entries, git_root_of
-from topdown.shell.trust_ref import TRUST_REFS, trust_point_known
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
-TRUST_DIR_NAME = ".topdown"
 ENV_NOT_RECORDED = NotCovered("environment", "environment variables are not recorded")
 LOOSENED_COMMIT_LIMIT = 50
 OLDER_LOOSENING_LIMIT = 50
@@ -51,11 +45,6 @@ WORKING_TREE_EVIDENCE = "working tree"
 DIFF_NAMES = ("diff", "--name-only", "--no-renames", "-z")
 REMOTE_UNLOGGED = UnloggedKind(
     "refs/remotes", "remote ref", "git logs a remote branch only once a fetch moves it"
-)
-TRUST_UNLOGGED = UnloggedKind(
-    TRUST_REFS,
-    "trust ref",
-    "git does not log refs/topdown/ by default; the trust file diff is the other check",
 )
 
 
@@ -107,8 +96,7 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves += _config_moves(inputs, gaps)
     moves += settings_moves(inputs.changed_paths)
     moves += _generated_moves(inputs, gaps)
-    moves += _topdown_dir_moves(inputs.root)
-    for gather in (_ref_and_trust_moves, _worktree_moves, _loosened_moves):
+    for gather in (_ref_moves, _worktree_moves, _loosened_moves):
         found, missing = gather(inputs)
         moves += found
         named = {item.reason for item in gaps}  # Why: same reason text is the same failure
@@ -156,35 +144,12 @@ def _generated_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     return generated_moves(before, now)
 
 
-# [L1] `.topdown/` Gone While A Trust Point Is Known
-def _topdown_dir_moves(root: Path) -> list[Move]:
-    if (root / TRUST_DIR_NAME).is_dir() or not trust_point_known(root):
-        return []
-    detail = ".topdown/ is missing although a trust point was recorded for this repository"
-    return [Move("topdown_dir_deleted", TRUST_DIR_NAME, TRUST_DIR_NAME, detail)]
-
-
-# [L1] Remote-Ref And Trust Moves; A Reflog Git Cannot Give Is Reported, Never Read As Clean
-def _ref_and_trust_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
+# [L1] Remote-Ref Moves; A Reflog Git Cannot Give Is Reported, Never Read As Clean
+def _ref_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     remote = _reflog(lambda: remote_ref_moves(inputs.root, inputs.since), "refs/remotes", gaps)
-    trust = _reflog(lambda: trust_ref_moves(inputs.root, inputs.since), "refs/topdown/trust", gaps)
     gaps += _unlogged_gaps(remote_refs_without_reflog, inputs.root, REMOTE_UNLOGGED)
-    gaps += _unlogged_gaps(trust_refs_without_reflog, inputs.root, TRUST_UNLOGGED)
-    before_trust, after_trust = _trust_texts(inputs, gaps)
-    moves = ref_moves(remote) + trust_moves(before_trust, after_trust, trust)
-    return moves, gaps
-
-
-# [L2] The Trust File At Since And Now; An Unread One Is Named And Not Compared (No File Move)
-def _trust_texts(inputs: MoveInputs, gaps: list[NotCovered]) -> tuple[str | None, str | None]:
-    try:
-        before = read_at_since(inputs.root, inputs.since, TRUST_PATH)
-        after = read_disk_text(inputs.root / TRUST_PATH, TRUST_PATH)
-    except AuditReadError as error:
-        gaps.append(NotCovered(TRUST_PATH, str(error)))
-        return None, None  # Why: no text on either side means no file move; the gap keeps exit 2
-    return before, after
+    return ref_moves(remote), gaps
 
 
 # [L2] One Reflog Read; A Failure Becomes A Not-Covered Entry And An Empty List

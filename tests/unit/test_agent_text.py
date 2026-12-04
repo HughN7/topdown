@@ -49,7 +49,7 @@ class TestBaseHonesty(unittest.TestCase):
             for phrase in ESCAPE_PHRASES:
                 self.assertNotIn(phrase, text)
         self.assertIn("a human", starter)
-        self.assertIn("`topdown trust`", starter)
+        self.assertIn("commit and push", starter)
 
     def test_base_states_order_direction(self) -> None:
         base_lines = BASE_DOC.read_text(encoding="utf-8").splitlines()

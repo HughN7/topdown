@@ -9,7 +9,6 @@ from topdown.core.report.stop_identity import ignored_hash
 from topdown.shell import stop_check
 from topdown.shell.git_ignored import ignored_listing
 from topdown.shell.setup_health import setup_health
-from topdown.shell.trust import write_trust
 
 CLEAN = "def f(value: int) -> int:\n    return value\n"
 T = "[thresholds]\nrequire_tier_tags = false\n"
@@ -54,7 +53,6 @@ class NoticeTextTests(GitRepoCase):
         self.write("topdown.toml", config_text)
         self.write("a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         return self._current()
 
     def _current(self) -> stop_check._Ignored:
@@ -100,7 +98,6 @@ class NoticeTextTests(GitRepoCase):
         self.write("pkg/topdown.toml", T + 'exclude_dirs = ["gen"]\n')
         self.write("pkg/a.py", CLEAN)
         self.commit_all()
-        write_trust(self.root)
         self.write("pkg/gen/x.py", CLEAN)
         self.write("gen/y.py", CLEAN)
         line = self._current().line

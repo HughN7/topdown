@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from tests.unit._gitrepo import GitRepoCase
 from topdown.core.report.waiver_gate import moved_waiver_lines, pending_waiver_lines
-from topdown.shell.trust import write_trust
 
 from ._oracle import parse
 
@@ -66,7 +65,6 @@ class WaiverOwnerTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", ALPHA_WAIVED)
         self.commit_all()
-        write_trust(self.root)
         self.write("a.py", BETA_WAIVED)
         code, _, err = self.hook(self.root / "a.py")
         self.assertEqual(code, 2)
@@ -77,7 +75,6 @@ class WaiverOwnerTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", FIXED_F)
         self.commit_all()
-        write_trust(self.root)
         self.write("a.py", WAIVED_F)
         _, _, err = self.hook(self.root / "a.py")
         self.assertIn("is new since the base", err)
@@ -88,7 +85,6 @@ class WaiverSymbolHookTests(GitRepoCase):
         self.write("topdown.toml", T)
         self.write("a.py", WAIVED_F)
         self.commit_all()
-        write_trust(self.root)
 
     def test_hook_blocks_waiver_moved_to_new_function(self) -> None:
         self._start()
