@@ -9,7 +9,7 @@ LINK_TARGET = re.compile(r"(?<=\]\()(\.\.?/[^)#\s]+)")
 REPO_URL = "https://github.com/HughN7/topdown/blob/main/"
 
 
-# [L0] One Reference File's Text With Links That Resolve From `topdown/references/`
+# One Reference File's Text With Links That Resolve From `topdown/references/`
 def relink_reference(
     text: str, rel_path: str, *, references: frozenset[str], skills: tuple[str, ...]
 ) -> str:
@@ -18,7 +18,7 @@ def relink_reference(
     )
 
 
-# [L1] Where A Link Points After Install: Itself, A Skill Beside This One, Else The Repository
+# Where A Link Points After Install: Itself, A Skill Beside This One, Else The Repository
 def _target(target: str, rel_path: str, references: frozenset[str], skills: tuple[str, ...]) -> str:
     folder = posixpath.dirname(rel_path)
     source = posixpath.normpath(posixpath.join(folder, target))

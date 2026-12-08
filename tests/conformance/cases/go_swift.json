@@ -6,7 +6,7 @@
    "description": "Well-formed tiered Go file is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.go": "package clean\n\n// [L0] Entry\nfunc Entry(count int) int {\n\treturn Increment(count) + 1\n}\n\n// [L3] Leaf\nfunc Increment(count int) int {\n\treturn count + 1\n}\n"
+    "src/clean.go": "package clean\n\n// [entry] Entry\nfunc Entry(count int) int {\n\treturn Increment(count) + 1\n}\n\nfunc Increment(count int) int {\n\treturn count + 1\n}\n"
    },
    "steps": [
     {
@@ -165,7 +165,7 @@
    "description": "Well-formed tiered Swift file is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/Clean.swift": "// [L0] Entry\nfunc entry(count: Int) -> Int {\n    return helper(count: count) + 1\n}\n\n// [L3] Leaf\nfunc helper(count: Int) -> Int {\n    return count + 1\n}\n"
+    "src/Clean.swift": "// [entry] Entry\nfunc entry(count: Int) -> Int {\n    return helper(count: count) + 1\n}\n\nfunc helper(count: Int) -> Int {\n    return count + 1\n}\n"
    },
    "steps": [
     {
@@ -514,7 +514,7 @@
    "description": "LLM-02/discarded-error: `_ = f()` where f returns error is flagged; a blank assignment of a non-error call is exempt.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "main.go": "package main\n\n// [L0] Entry\nfunc run() {\n\t_ = Save()\n\t_ = Count()\n}\n\n// [L3] Leaf\nfunc Save() error { return nil }\n\n// [L3] Leaf\nfunc Count() int { return 1 }\n"
+    "main.go": "package main\n\n// [entry] Entry\nfunc run() {\n\t_ = Save()\n\t_ = Count()\n}\n\nfunc Save() error { return nil }\n\nfunc Count() int { return 1 }\n"
    },
    "steps": [
     {
@@ -542,7 +542,7 @@
    "description": "LLM-02/discarded-error: a deferred Close and a hash Write are idiomatic and exempt; a bare Close outside defer is flagged.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "main.go": "package main\n\n// [L0] Entry\nfunc run(path string) {\n\tdefer func() { _ = f.Close() }()\n\t_ = f.Close()\n}\n\n// [L3] Leaf\nfunc digest(data []byte) []byte {\n\thasher := sha256.New()\n\t_, _ = hasher.Write(data)\n\treturn hasher.Sum(nil)\n}\n"
+    "main.go": "package main\n\n// [entry] Entry\nfunc run(path string) {\n\tdefer func() { _ = f.Close() }()\n\t_ = f.Close()\n}\n\nfunc digest(data []byte) []byte {\n\thasher := sha256.New()\n\t_, _ = hasher.Write(data)\n\treturn hasher.Sum(nil)\n}\n"
    },
    "steps": [
     {
@@ -585,10 +585,10 @@
   },
   {
    "id": "swift-member-tier-tags-required",
-   "description": "CANON-01/tier-tag covers Swift type members (R8): untagged call-chain members are flagged.",
+   "description": "CANON-01/tier-tag covers Swift type members (R8): an [entry] member below an untagged caller is flagged.",
    "files": {
-    "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n",
-    "Sources/Loader.swift": "final class Loader {\n    func run(_ seed: Int) -> Int {\n        let start = seed + 1\n        let next = start * 2\n        return load(next)\n    }\n\n    func load(_ seed: Int) -> Int {\n        let raw = seed + 1\n        let next = raw * 2\n        return parse(next)\n    }\n\n    func parse(_ raw: Int) -> Int {\n        let value = raw + 1\n        let next = value * 2\n        return next\n    }\n}\n"
+    "topdown.toml": "",
+    "Sources/Loader.swift": "final class Loader {\n    func run(_ seed: Int) -> Int {\n        let start = seed + 1\n        let next = start * 2\n        return load(next)\n    }\n\n    func load(_ seed: Int) -> Int {\n        let raw = seed + 1\n        let next = raw * 2\n        return parse(next)\n    }\n\n    // [entry] Parse\n    func parse(_ raw: Int) -> Int {\n        let value = raw + 1\n        let next = value * 2\n        return next\n    }\n}\n"
    },
    "steps": [
     {
@@ -600,19 +600,13 @@
      "violations": [
       {
        "path": "Sources/Loader.swift",
-       "line": 2,
-       "rule": "CANON-01",
-       "category": "tier-tag"
-      },
-      {
-       "path": "Sources/Loader.swift",
        "line": 8,
        "rule": "CANON-01",
-       "category": "tier-tag"
+       "category": "l0-caller"
       },
       {
        "path": "Sources/Loader.swift",
-       "line": 14,
+       "line": 15,
        "rule": "CANON-01",
        "category": "tier-tag"
       }

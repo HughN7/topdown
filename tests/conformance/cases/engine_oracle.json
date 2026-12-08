@@ -3,13 +3,13 @@
   "cases": [
     {
       "id": "eng-w9-default-config-clean-five-languages",
-      "description": "Default config (tier tags required, no topdown.toml): tagged clean Python, TypeScript, Rust, Swift and Go modules produce no findings.",
+      "description": "Default config (no topdown.toml): [entry] + untagged Python, TypeScript, Rust, Swift and Go modules produce no findings.",
       "files": {
-        "clean.py": "# [L0] Orchestrator\ndef orchestrate(amount_cents: int) -> str:\n    net_cents = apply_fee(amount_cents)\n    return format_usd(net_cents)\n\n# [L3] Leaf\ndef apply_fee(amount_cents: int) -> int:\n    return amount_cents - 50\n\n# [L3] Leaf\ndef format_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n",
-        "clean.ts": "// [L0] Orchestrator\nexport function orchestrate(amountCents: number): string {\n  return formatUsd(amountCents - 50);\n}\n\n// [L3] Leaf\nexport function formatUsd(amountCents: number): string {\n  return `$${(amountCents / 100).toFixed(2)}`;\n}\n",
-        "clean.rs": "// [L0] Orchestrator\npub fn orchestrate(amount_cents: i64) -> i64 {\n    apply_fee(amount_cents + 1)\n}\n\n// [L3] Leaf\npub fn apply_fee(amount_cents: i64) -> i64 {\n    amount_cents - 50\n}\n",
-        "clean.swift": "// [L0] Orchestrator\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n\n// [L3] Leaf\nfunc applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n",
-        "clean.go": "package payout\n\n// [L0] Orchestrator\nfunc Orchestrate(amountCents int) int {\n    return ApplyFee(amountCents + 1)\n}\n\n// [L3] Leaf\nfunc ApplyFee(amountCents int) int {\n    return amountCents - 50\n}\n"
+        "clean.py": "# [entry] Orchestrator\ndef orchestrate(amount_cents: int) -> str:\n    net_cents = apply_fee(amount_cents)\n    return format_usd(net_cents)\n\ndef apply_fee(amount_cents: int) -> int:\n    return amount_cents - 50\n\ndef format_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n",
+        "clean.ts": "// [entry] Orchestrator\nexport function orchestrate(amountCents: number): string {\n  return formatUsd(amountCents - 50);\n}\n\nexport function formatUsd(amountCents: number): string {\n  return `$${(amountCents / 100).toFixed(2)}`;\n}\n",
+        "clean.rs": "// [entry] Orchestrator\npub fn orchestrate(amount_cents: i64) -> i64 {\n    apply_fee(amount_cents + 1)\n}\n\npub fn apply_fee(amount_cents: i64) -> i64 {\n    amount_cents - 50\n}\n",
+        "clean.swift": "// [entry] Orchestrator\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n\nfunc applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n",
+        "clean.go": "package payout\n\n// [entry] Orchestrator\nfunc Orchestrate(amountCents int) int {\n    return ApplyFee(amountCents + 1)\n}\n\nfunc ApplyFee(amountCents int) int {\n    return amountCents - 50\n}\n"
       },
       "steps": [
         {
@@ -49,11 +49,10 @@
     },
     {
       "id": "eng-w9-swift-waiver-canon01-and-missing-reason",
-      "description": "Swift: two reasoned topdown-ignore waivers leave ok.swift clean; a waiver without a reason in bad.swift is reported as CANON-08.",
+      "description": "Swift: a reasoned topdown-ignore waiver on out-of-order orchestrate leaves ok.swift clean; a waiver without a reason in bad.swift is reported as CANON-08.",
       "files": {
-        "ok.swift": "// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n\n// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n",
-        "bad.swift": "// topdown-ignore(CANON-01)\nfunc applyFee(amountCents: Int) -> Int { return amountCents }\n",
-        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
+        "ok.swift": "func applyFee(amountCents: Int) -> Int {\n    return amountCents - 50\n}\n\n// topdown-ignore(CANON-01, reason=\"C ABI layout order\")\nfunc orchestrate(amountCents: Int) -> Int {\n    return applyFee(amountCents: amountCents + 1)\n}\n",
+        "bad.swift": "// topdown-ignore(CANON-01)\nfunc applyFee(amountCents: Int) -> Int { return amountCents }\n"
       },
       "steps": [
         {
@@ -305,7 +304,7 @@
       "id": "eng-w9-py-overload-header-absorbed",
       "description": "Python: @overload stubs and the implementation that follows them form one function unit; the reasoned CANON-05 waivers above the stubs are not reported as stale (legacy naming rules off).",
       "files": {
-        "ov.py": "import typing\nfrom typing import overload\n\n# [L0] Orchestrator\ndef run_pipeline(raw_value: str) -> str:\n    return parse_value(raw_value.strip())\n\n# [L3] Leaf parser\n# topdown-ignore(CANON-05, reason=\"legacy overloaded branch\")\n@overload\ndef parse_value(val: int, flag_a: bool, flag_b: bool, flag_c: bool) -> int: ...\n@typing.overload\ndef parse_value(val: str, flag_a: bool, flag_b: bool, flag_c: bool) -> str: ...\ndef parse_value(val: int | str, flag_a: bool = False, flag_b: bool = False, flag_c: bool = False) -> int | str:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return val\n    return val\n\nclass Formatter:\n    # topdown-ignore(CANON-05, reason=\"legacy method overload\")\n    @overload\n    def format_cell(self, raw: int, f1: bool, f2: bool, f3: bool) -> str: ...\n    @typing.overload\n    def format_cell(self, raw: str, f1: bool, f2: bool, f3: bool) -> str: ...\n    def format_cell(self, raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False) -> str:\n        if f1:\n            if f2:\n                if f3:\n                    return str(raw)\n        return str(raw)\n",
+        "ov.py": "import typing\nfrom typing import overload\n\n# [entry] Orchestrator\ndef run_pipeline(raw_value: str) -> str:\n    return parse_value(raw_value.strip())\n\n# Leaf parser\n# topdown-ignore(CANON-05, reason=\"legacy overloaded branch\")\n@overload\ndef parse_value(val: int, flag_a: bool, flag_b: bool, flag_c: bool) -> int: ...\n@typing.overload\ndef parse_value(val: str, flag_a: bool, flag_b: bool, flag_c: bool) -> str: ...\ndef parse_value(val: int | str, flag_a: bool = False, flag_b: bool = False, flag_c: bool = False) -> int | str:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return val\n    return val\n\nclass Formatter:\n    # topdown-ignore(CANON-05, reason=\"legacy method overload\")\n    @overload\n    def format_cell(self, raw: int, f1: bool, f2: bool, f3: bool) -> str: ...\n    @typing.overload\n    def format_cell(self, raw: str, f1: bool, f2: bool, f3: bool) -> str: ...\n    def format_cell(self, raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False) -> str:\n        if f1:\n            if f2:\n                if f3:\n                    return str(raw)\n        return str(raw)\n",
         "topdown.toml": "[rules]\n\"CANON-03/arity\" = false\n\"LLM-03/single-char\" = false\n"
       },
       "steps": [
@@ -344,7 +343,7 @@
       "id": "eng-w9-py-decorator-calls-not-edges",
       "description": "Python: calls made in decorator arguments, default values and annotations create no CANON-01 edges; the decorated functions are clean.",
       "files": {
-        "dec_calls.py": "# [L3] Decorator factory\ndef make_decorator(config: dict[str, str]):\n    return lambda fn: fn if config else fn\n\n# [L3] Config builder\ndef build_config() -> dict[str, str]:\n    return {\"mode\": \"strict\"}\n\n# [L3] Type factory\ndef make_type() -> type[str]:\n    return str\n\n# [L0] Orchestrator\n@make_decorator(build_config())\ndef run_handler(\n    raw_text: make_type(),\n    suffix: str = default_suffix(),\n    *,\n    prefix: str = default_prefix(),\n) -> make_type():\n    return prefix + finish_task(raw_text) + suffix\n\n# [L3] Leaf\n@make_decorator(build_config())\ndef finish_task(raw_text: make_type()) -> make_type():\n    return raw_text.strip()\n\n# [L3] Default suffix\ndef default_suffix() -> str:\n    return \"!\"\n\n# [L3] Default prefix\ndef default_prefix() -> str:\n    return \">\"\n"
+        "dec_calls.py": "# Decorator factory\ndef make_decorator(config: dict[str, str]):\n    return lambda fn: fn if config else fn\n\n# Config builder\ndef build_config() -> dict[str, str]:\n    return {\"mode\": \"strict\"}\n\n# Type factory\ndef make_type() -> type[str]:\n    return str\n\n# [entry] Orchestrator\n@make_decorator(build_config())\ndef run_handler(\n    raw_text: make_type(),\n    suffix: str = default_suffix(),\n    *,\n    prefix: str = default_prefix(),\n) -> make_type():\n    return prefix + finish_task(raw_text) + suffix\n\n# Leaf\n@make_decorator(build_config())\ndef finish_task(raw_text: make_type()) -> make_type():\n    return raw_text.strip()\n\n# Default suffix\ndef default_suffix() -> str:\n    return \"!\"\n\n# Default prefix\ndef default_prefix() -> str:\n    return \">\"\n"
       },
       "steps": [
         {
@@ -403,8 +402,8 @@
       "id": "eng-w9-llm05-single-line-waiver-scope",
       "description": "Python: an LLM-05 waiver directly above a one-line *_partN function with one caller suppresses the gaming-name finding, in two files with different caller layouts.",
       "files": {
-        "single_line.py": "# [L0] Entry\ndef run() -> int: return foo_part1()\n# [L1] Leaf\n# topdown-ignore(LLM-05, reason=\"ok for tests\")\ndef foo_part1() -> int: return 1\n",
-        "single_line_prev.py": "# [L0] Entry\ndef alpha() -> int: return beta_part2()\n# [L1] Leaf\n# topdown-ignore(LLM-05, reason=\"ok for tests\")\ndef beta_part2() -> int: return 2\n"
+        "single_line.py": "# [entry] Entry\ndef run() -> int: return foo_part1()\n# topdown-ignore(LLM-05, reason=\"ok for tests\")\ndef foo_part1() -> int: return 1\n",
+        "single_line_prev.py": "# [entry] Entry\ndef alpha() -> int: return beta_part2()\n# topdown-ignore(LLM-05, reason=\"ok for tests\")\ndef beta_part2() -> int: return 2\n"
       },
       "steps": [
         {
@@ -421,11 +420,11 @@
       "id": "eng-w9-l0-adapter-clean-five-languages",
       "description": "Default config: an [L0] adapter entry and [L0] adapter leaf plus a [L0] gap entry calling an [L3] leaf is clean in Python, TypeScript, Rust, Swift and Go.",
       "files": {
-        "ok.py": "# [L0] Adapter Entrypoint\ndef run_adapter(raw_text: str) -> str:\n    return write_log(raw_text.strip())\n\n# [L0] Adapter Leaf\ndef write_log(raw_text: str) -> str:\n    return raw_text.strip()\n\n# [L0] Gap Entrypoint\ndef run_gap(raw_text: str) -> str:\n    return normalize_text(raw_text.strip())\n\n# [L3] Leaf\ndef normalize_text(raw_text: str) -> str:\n    return raw_text.lower()\n",
-        "ok.ts": "// [L0] Adapter Entrypoint\nexport function runAdapter(rawText: string): string {\n  return writeLog(rawText.trim());\n}\n// [L0] Adapter Leaf\nexport function writeLog(rawText: string): string {\n  return rawText.trim();\n}\n// [L0] Gap Entrypoint\nexport function runGap(rawText: string): string {\n  return normalizeText(rawText.trim());\n}\n// [L3] Leaf\nexport function normalizeText(rawText: string): string {\n  return rawText.toLowerCase();\n}\n",
-        "ok.rs": "// [L0] Adapter Entrypoint\npub fn run_adapter(raw_text: &str) -> &str {\n    write_log(raw_text.trim())\n}\n// [L0] Adapter Leaf\npub fn write_log(raw_text: &str) -> &str {\n    raw_text.trim()\n}\n",
-        "ok.swift": "// [L0] Adapter Entrypoint\nfunc runAdapter(rawText: String) -> String {\n    return writeLog(rawText: rawText + rawText)\n}\n// [L0] Adapter Leaf\nfunc writeLog(rawText: String) -> String {\n    return rawText\n}\n",
-        "ok.go": "package adapter\n\n// [L0] Adapter Entrypoint\nfunc RunAdapter(rawText string) string {\n    return WriteLog(rawText + rawText)\n}\n// [L0] Adapter Leaf\nfunc WriteLog(rawText string) string {\n    return rawText\n}\n"
+        "ok.py": "# [entry] Adapter Entrypoint\ndef run_adapter(raw_text: str) -> str:\n    return write_log(raw_text.strip())\n\n# [entry] Adapter Leaf\ndef write_log(raw_text: str) -> str:\n    return raw_text.strip()\n\n# [entry] Gap Entrypoint\ndef run_gap(raw_text: str) -> str:\n    return normalize_text(raw_text.strip())\n\ndef normalize_text(raw_text: str) -> str:\n    return raw_text.lower()\n",
+        "ok.ts": "// [entry] Adapter Entrypoint\nexport function runAdapter(rawText: string): string {\n  return writeLog(rawText.trim());\n}\n// [entry] Adapter Leaf\nexport function writeLog(rawText: string): string {\n  return rawText.trim();\n}\n// [entry] Gap Entrypoint\nexport function runGap(rawText: string): string {\n  return normalizeText(rawText.trim());\n}\nexport function normalizeText(rawText: string): string {\n  return rawText.toLowerCase();\n}\n",
+        "ok.rs": "// [entry] Adapter Entrypoint\npub fn run_adapter(raw_text: &str) -> &str {\n    write_log(raw_text.trim())\n}\n// [entry] Adapter Leaf\npub fn write_log(raw_text: &str) -> &str {\n    raw_text.trim()\n}\n",
+        "ok.swift": "// [entry] Adapter Entrypoint\nfunc runAdapter(rawText: String) -> String {\n    return writeLog(rawText: rawText + rawText)\n}\n// [entry] Adapter Leaf\nfunc writeLog(rawText: String) -> String {\n    return rawText\n}\n",
+        "ok.go": "package adapter\n\n// [entry] Adapter Entrypoint\nfunc RunAdapter(rawText string) string {\n    return WriteLog(rawText + rawText)\n}\n// [entry] Adapter Leaf\nfunc WriteLog(rawText string) string {\n    return rawText\n}\n"
       },
       "steps": [
         {
@@ -440,10 +439,9 @@
     },
     {
       "id": "eng-w9-py-tier-gap-compressed-no-tags",
-      "description": "Python with require_tier_tags off: an [L2] step called from an untagged step is a CANON-01 finding on line 9 whose message names [L3].",
+      "description": "Python: an [entry] step called from an untagged intermediate step emits l0-caller on line 5 and tier-tag on line 9.",
       "files": {
-        "gap.py": "# [L1] Workflow\ndef step_one(count: int) -> int:\n    return step_two(count) + 1\n\ndef step_two(count: int) -> int:\n    return step_three(count) + 1\n\n# [L2] Impossible tier after untagged intermediate\ndef step_three(count: int) -> int:\n    return count + 1\n",
-        "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n"
+        "gap.py": "# [entry] Workflow\ndef step_one(count: int) -> int:\n    return step_two(count) + 1\n\ndef step_two(count: int) -> int:\n    return step_three(count) + 1\n\n# [entry] Invalid [entry] below untagged intermediate\ndef step_three(count: int) -> int:\n    return count + 1\n"
       },
       "steps": [
         {
@@ -454,12 +452,19 @@
           "violations": [
             {
               "path": "gap.py",
+              "line": 5,
+              "rule": "CANON-01",
+              "category": "l0-caller"
+            },
+            {
+              "path": "gap.py",
               "line": 9,
               "rule": "CANON-01",
-              "message_contains": "[L3]"
+              "category": "tier-tag",
+              "message_contains": "[entry]"
             }
           ],
-          "violation_count": 1
+          "violation_count": 2
         }
       ]
     },
@@ -486,9 +491,9 @@
     },
     {
       "id": "eng-w9-ts-l1-calls-l0-single-diagnostic",
-      "description": "TypeScript: an [L0] function below an [L1] caller gets a CANON-01 finding on the callee's line (6).",
+      "description": "TypeScript: an untagged caller calling an [entry] callee gets a CANON-01 l0-caller finding at line 1 and tier-tag on the callee at line 5.",
       "files": {
-        "inv.ts": "// [L1] Pure workflow\nexport function workflow(count: number): number {\n  return badLeaf(count);\n}\n// [L0] Invalid L0 below L1\nfunction badLeaf(count: number): number {\n  return count + 1;\n}\n"
+        "inv.ts": "export function workflow(count: number): number {\n  return badLeaf(count);\n}\n// [entry] Invalid [entry] below untagged caller\nfunction badLeaf(count: number): number {\n  return tiny(count);\n}\nfunction tiny(count: number): number {\n  return count + 1;\n}\n"
       },
       "steps": [
         {
@@ -499,8 +504,15 @@
           "violations": [
             {
               "path": "inv.ts",
-              "line": 6,
-              "rule": "CANON-01"
+              "line": 5,
+              "rule": "CANON-01",
+              "category": "tier-tag"
+            },
+            {
+              "path": "inv.ts",
+              "line": 1,
+              "rule": "CANON-01",
+              "category": "l0-caller"
             }
           ]
         }
@@ -508,9 +520,9 @@
     },
     {
       "id": "eng-w9-rs-no-l4-chain",
-      "description": "Rust: a three-level [L2] chain is reported on the deepest callee with no [L4] tier in any message; the finding on line 10 names mid_step and [L2].",
+      "description": "Rust: an [entry] callee below an untagged intermediate at depth 2 is reported on line 10 with no [L4] tier in any message.",
       "files": {
-        "nol4.rs": "// [L2] Start\npub fn mid_step(count: i64) -> i64 {\n    sub_step(count)\n}\n// [L2] Mid\nfn sub_step(count: i64) -> i64 {\n    inner_leaf(count)\n}\n// [L2] End\nfn inner_leaf(count: i64) -> i64 {\n    count + 1\n}\n"
+        "nol4.rs": "// [entry] Start\npub fn mid_step(count: i64) -> i64 {\n    sub_step(count)\n}\n// Mid\nfn sub_step(count: i64) -> i64 {\n    inner_leaf(count)\n}\n// [entry] End\nfn inner_leaf(count: i64) -> i64 {\n    count + 1\n}\n"
       },
       "steps": [
         {
@@ -526,13 +538,15 @@
               "path": "nol4.rs",
               "line": 10,
               "rule": "CANON-01",
-              "message_contains": "mid_step"
+              "category": "tier-tag",
+              "message_contains": "outside the outer layer"
             },
             {
               "path": "nol4.rs",
               "line": 10,
               "rule": "CANON-01",
-              "message_contains": "[L2]"
+              "category": "tier-tag",
+              "message_contains": "[entry]"
             }
           ]
         }
@@ -540,9 +554,9 @@
     },
     {
       "id": "eng-w9-py-duplicate-named-variants-clean",
-      "description": "Python: two same-named render_value variants (L1 and L3) under an entry point are clean.",
+      "description": "Python: two same-named untagged render_value variants under an [entry] function are clean.",
       "files": {
-        "dup_names.py": "# [L0] Entrypoint\ndef run_job(amount_cents: int) -> int:\n    return render_value(amount_cents + 1)\n\n# [L1] First variant\ndef render_value(amount_cents: int) -> int:\n    return double_amount(amount_cents) + 1\n\n# [L3] Second variant\ndef render_value(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# [L3] Leaf\ndef double_amount(amount_cents: int) -> int:\n    return amount_cents * 2\n"
+        "dup_names.py": "# [entry] Entrypoint\ndef run_job(amount_cents: int) -> int:\n    return render_value(amount_cents + 1)\n\n# First variant\ndef render_value(amount_cents: int) -> int:\n    return double_amount(amount_cents) + 1\n\n# Second variant\ndef render_value(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# Leaf\ndef double_amount(amount_cents: int) -> int:\n    return amount_cents * 2\n"
       },
       "steps": [
         {
@@ -557,9 +571,9 @@
     },
     {
       "id": "eng-w9-go-duplicate-name-ancestor-order",
-      "description": "Go: a [L2] callee below a duplicated [L2] function is a CANON-01 finding whose message names 'dupStep' ([L2]).",
+      "description": "Go: an [entry] callee at depth 2 below a duplicated [entry] function via untagged midStep is flagged outside the outer layer.",
       "files": {
-        "dup_anc.go": "// [L2] First dup\nfunc dupStep(count int) int {\n    return badLeaf(count)\n}\n// [L0] Second dup\nfunc dupStep(count int) int {\n    return count\n}\n// [L2] Callee below [L2]\nfunc badLeaf(count int) int {\n    return count + 1\n}\n"
+        "dup_anc.go": "// [entry] First dup\nfunc dupStep(count int) int {\n    return midStep(count)\n}\nfunc midStep(count int) int {\n    return badLeaf(count)\n}\n// [entry] Second dup\nfunc dupStep(count int) int {\n    return count\n}\n// [entry] Callee below untagged midStep\nfunc badLeaf(count int) int {\n    return count + 1\n}\n"
       },
       "steps": [
         {
@@ -571,7 +585,8 @@
             {
               "path": "dup_anc.go",
               "rule": "CANON-01",
-              "message_contains": "below 'dupStep' ([L2])"
+              "category": "tier-tag",
+              "message_contains": "outside the outer layer"
             }
           ]
         }
@@ -859,7 +874,7 @@
       "id": "eng-w9-receipt-clean-row-details",
       "description": "Clean receipt: the structural row counts one file with 0 block / 0 warn, zero waivers, the boundary row is Opt-in, and the not-verified row lists the four async/runtime gaps; no Violations section.",
       "files": {
-        "clean.py": "# [L0] Orchestrator\ndef orchestrate(amount_cents: int) -> int:\n    return apply_fee(amount_cents + 1)\n\n# [L3] Leaf\ndef apply_fee(amount_cents: int) -> int:\n    return amount_cents - 50\n"
+        "clean.py": "# [entry] Orchestrator\ndef orchestrate(amount_cents: int) -> int:\n    return apply_fee(amount_cents + 1)\n\ndef apply_fee(amount_cents: int) -> int:\n    return amount_cents - 50\n"
       },
       "steps": [
         {
@@ -885,7 +900,7 @@
       "id": "eng-w9-receipt-failing-row-details",
       "description": "Failing receipt: one file with one block (CANON-01 order, caller above its callee's tag) and one waiver: the structural row is FAIL with 1 block, the waiver row counts 1, and a Violations section lists the order finding.",
       "files": {
-        "failing.py": "# [L3] Legacy guard\n# topdown-ignore(CANON-05, reason=\"legacy guard for tests\")\ndef legacy_check(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return 1\n    return 0\n\n# [L3] Leaf\ndef bad_leaf(amount_cents: int) -> int:\n    return amount_cents - 50\n\n# [L0] Caller\ndef caller_below(amount_cents: int) -> int:\n    return bad_leaf(amount_cents + 1)\n"
+        "failing.py": "# Legacy guard\n# topdown-ignore(CANON-05, reason=\"legacy guard for tests\")\ndef legacy_check(flag_a: bool, flag_b: bool, flag_c: bool) -> int:\n    if flag_a:\n        if flag_b:\n            if flag_c:\n                return 1\n    return 0\n\ndef bad_leaf(amount_cents: int) -> int:\n    return amount_cents - 50\n\n# [entry] Caller\ndef caller_below(amount_cents: int) -> int:\n    return bad_leaf(amount_cents + 1)\n"
       },
       "steps": [
         {
@@ -1170,13 +1185,12 @@
     },
     {
       "id": "eng-w9-py-tier-signpost-messages",
-      "description": "Tags required (require_tier_tags = true): an untagged multi-tier Python module reports each function's missing signpost with the suggested tier and the require_tier_tags opt-out hint; partial and multi-tag cases name their valid tier ranges.",
+      "description": "An untagged multi-tier module is clean; misplaced [entry] tags and duplicate [entry] tags still report CANON-01/tier-tag and lookalikes report CANON-01/tag-lookalike.",
       "files": {
         "src/pipeline.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/partial_adapter.py": "# [L0] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/partial_chain.py": "# [L0] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\n# [L3] Leaf\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/multi_dup.py": "# [L0] First\n# [L1] Conflicting\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# [L3] Leaf\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
+        "src/partial_adapter.py": "# [entry] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/partial_chain.py": "# [entry] Entrypoint\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return format_cents(amount_cents) * 2\n\n# [entry] Wrong [entry] below untagged\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
+        "src/multi_dup.py": "# [entry] First\n# [L0] Conflicting\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n"
       },
       "steps": [
         {
@@ -1186,61 +1200,27 @@
           ],
           "violations": [
             {
-              "path": "src/pipeline.py",
-              "line": 1,
+              "path": "src/partial_chain.py",
+              "line": 9,
               "rule": "CANON-01",
-              "message_contains": "# [L0]"
-            },
-            {
-              "path": "src/pipeline.py",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "require_tier_tags = false in topdown.toml"
-            },
-            {
-              "path": "src/pipeline.py",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "# [L1]"
-            },
-            {
-              "path": "src/pipeline.py",
-              "line": 7,
-              "rule": "CANON-01",
-              "message_contains": "# [L2]"
-            },
-            {
-              "path": "src/pipeline.py",
-              "line": 7,
-              "rule": "CANON-01",
-              "message_contains": "[L2]..[L3]"
-            },
-            {
-              "path": "src/partial_adapter.py",
-              "line": 5,
-              "rule": "CANON-01",
-              "message_contains": "[L0]..[L3]"
+              "category": "tier-tag",
+              "message_contains": "[entry]"
             },
             {
               "path": "src/partial_chain.py",
               "line": 5,
               "rule": "CANON-01",
-              "message_contains": "# [L1]"
-            },
-            {
-              "path": "src/partial_chain.py",
-              "line": 5,
-              "rule": "CANON-01",
-              "message_contains": "[L1]..[L2]"
+              "category": "l0-caller"
             },
             {
               "path": "src/multi_dup.py",
               "line": 3,
               "rule": "CANON-01",
-              "message_contains": "multiple tier tags"
+              "category": "tier-tag",
+              "message_contains": "multiple [entry] tags"
             }
           ],
-          "violation_count": 6
+          "violation_count": 3
         },
         {
           "argv": [
@@ -1255,7 +1235,7 @@
               "path": "src/multi_dup.py",
               "line": 3,
               "rule": "CANON-01",
-              "message_contains": "multiple tier tags"
+              "message_contains": "multiple [entry] tags"
             }
           ],
           "violation_count": 1
@@ -1264,7 +1244,7 @@
     },
     {
       "id": "eng-w9-ts-tier-signpost-messages",
-      "description": "Tags required (require_tier_tags = true): an untagged multi-tier TypeScript module reports each missing signpost with a suggested // [L tag and the require_tier_tags hint.",
+      "description": "An untagged multi-tier TypeScript module is clean, even when legacy require_tier_tags = true is set in topdown.toml.",
       "files": {
         "src/job.ts": "export function runJob(amount: number): number {\n  return addFee(amount + 1);\n}\nexport function addFee(amount: number): number {\n  return amount + 10;\n}\n",
         "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
@@ -1275,46 +1255,20 @@
             "--json",
             "."
           ],
-          "violations": [
-            {
-              "path": "src/job.ts",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "// [L"
-            },
-            {
-              "path": "src/job.ts",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "require_tier_tags = false in topdown.toml"
-            },
-            {
-              "path": "src/job.ts",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "// [L"
-            },
-            {
-              "path": "src/job.ts",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "require_tier_tags = false in topdown.toml"
-            }
-          ],
-          "violation_count": 2
+          "violations": [],
+          "violation_count": 0
         }
       ]
     },
     {
       "id": "eng-w9-tier-signpost-exemptions",
-      "description": "Tags required (require_tier_tags = true): a single function, a module with no local calls, a file under tests/, a *.test.ts TypeScript file of the same two-function shape and a file waived with a reasoned CANON-01 are all exempt from the tier-signpost requirement.",
+      "description": "Single functions, non-calling utilities, test paths, and a reasoned CANON-01 waiver on out-of-order code produce zero findings.",
       "files": {
         "src/solo.py": "def solo_fn(amount_cents: int) -> int:\n    return amount_cents\n",
         "src/utils.py": "def alpha_util(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef beta_util(amount_cents: int) -> int:\n    return amount_cents + 2\n",
         "tests/test_sample.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/ignored.py": "# topdown-ignore(CANON-01, reason=\"legacy pipeline for tests\")\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\n# topdown-ignore(CANON-01, reason=\"legacy helper for tests\")\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n",
-        "src/job.test.ts": "export function orchestrate(amount: number): number {\n  return applyStep(amount + 1);\n}\n\nexport function applyStep(amount: number): number {\n  return amount + 1;\n}\n",
-        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
+        "src/ignored.py": "def apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# topdown-ignore(CANON-01, reason=\"legacy order for tests\")\ndef orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n",
+        "src/job.test.ts": "export function orchestrate(amount: number): number {\n  return applyStep(amount + 1);\n}\n\nexport function applyStep(amount: number): number {\n  return amount + 1;\n}\n"
       },
       "steps": [
         {
@@ -1329,10 +1283,9 @@
     },
     {
       "id": "eng-w9-ts-deep-chain-untagged",
-      "description": "TypeScript: five untagged functions in a five-deep call chain each get a CANON-01 missing-signpost finding whose message says valid: none and asks to flatten the call depth; no output mentions [L0].",
+      "description": "TypeScript: an [entry] five-deep call chain fails CANON-01/tier-tag (and call-depth) and asks to flatten call depth; no output mentions [L0].",
       "files": {
-        "deep_chain.ts": "export function f0(val: number): number { return f1(val); }\nfunction f1(val: number): number { return f2(val); }\nfunction f2(val: number): number { return f3(val); }\nfunction f3(val: number): number { return f4(val); }\nfunction f4(val: number): number { return val + 1; }\n",
-        "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n"
+        "deep_chain.ts": "// [entry]\nexport function f0(val: number): number { return f1(val); }\nfunction f1(val: number): number { return f2(val); }\nfunction f2(val: number): number { return f3(val); }\nfunction f3(val: number): number { return f4(val); }\nfunction f4(val: number): number { return val + 1; }\n"
       },
       "steps": [
         {
@@ -1343,122 +1296,16 @@
           "violations": [
             {
               "path": "deep_chain.ts",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "missing a tier signpost"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "valid: none"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "flatten"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 1,
-              "rule": "CANON-01",
-              "message_contains": "depth"
-            },
-            {
-              "path": "deep_chain.ts",
               "line": 2,
               "rule": "CANON-01",
-              "message_contains": "missing a tier signpost"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 2,
-              "rule": "CANON-01",
-              "message_contains": "valid: none"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 2,
-              "rule": "CANON-01",
+              "category": "tier-tag",
               "message_contains": "flatten"
             },
             {
               "path": "deep_chain.ts",
               "line": 2,
               "rule": "CANON-01",
-              "message_contains": "depth"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 3,
-              "rule": "CANON-01",
-              "message_contains": "missing a tier signpost"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 3,
-              "rule": "CANON-01",
-              "message_contains": "valid: none"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 3,
-              "rule": "CANON-01",
-              "message_contains": "flatten"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 3,
-              "rule": "CANON-01",
-              "message_contains": "depth"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "missing a tier signpost"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "valid: none"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "flatten"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 4,
-              "rule": "CANON-01",
-              "message_contains": "depth"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 5,
-              "rule": "CANON-01",
-              "message_contains": "missing a tier signpost"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 5,
-              "rule": "CANON-01",
-              "message_contains": "valid: none"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 5,
-              "rule": "CANON-01",
-              "message_contains": "flatten"
-            },
-            {
-              "path": "deep_chain.ts",
-              "line": 5,
-              "rule": "CANON-01",
+              "category": "call-depth",
               "message_contains": "depth"
             }
           ]
@@ -1481,7 +1328,7 @@
         "topdown.toml": "require_tier_tags = false\n",
         "src/pipeline.py": "def orchestrate(amount_cents: int) -> int:\n    return apply_step(amount_cents + 1)\n\ndef apply_step(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef format_cents(amount_cents: int) -> int:\n    return amount_cents + 1\n",
         "src/bad.py": "def leaf_step(amount_cents: int) -> int:\n    return amount_cents + 1\n\ndef caller_step(amount_cents: int) -> int:\n    return leaf_step(amount_cents + 1)\n",
-        "invalid_tier.toml": "require_tier_tags = \"false\"\n",
+        "invalid_tier.toml": "allow_loop_index_names = \"false\"\n",
         "opt_out_tier.toml": "require_tier_tags = false\n",
         "untagged_ordered.py": "def caller(amount_cents: int) -> int:\n    return leaf(amount_cents + 1)\n\ndef leaf(amount_cents: int) -> int:\n    return amount_cents\n"
       },

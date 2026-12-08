@@ -20,13 +20,13 @@ RUST_SKIPPED_SIBLINGS = frozenset({"line_comment", "block_comment"})
 ATTR_PATH_PATTERN = re.compile(r"#\[\s*([\w:]+)")
 
 
-# [L2] Node Protocol Extension Exposing The Previous Named Sibling (Attribute Walks)
+# Node Protocol Extension Exposing The Previous Named Sibling (Attribute Walks)
 class _SiblingNode(TreeSitterNode, Protocol):
     @property
     def prev_named_sibling(self) -> _SiblingNode | None: ...
 
 
-# [L0] Exempt Functions: Imposed Signatures, Stored-Field Inits, Zig Extern, Listed Decorators
+# Exempt Functions: Imposed Signatures, Stored-Field Inits, Zig Extern, Listed Decorators
 def is_exempt(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
     if imposition_of(block, entry.node) is Imposition.IMPOSED:
         return True
@@ -38,7 +38,7 @@ def is_exempt(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter
     return _matches_any(_decorator_paths(block, entry.node), entries)
 
 
-# [L1] Whether Any Decorator Path Ends With Any Listed Entry On Whole Dot Segments
+# Whether Any Decorator Path Ends With Any Listed Entry On Whole Dot Segments
 def _matches_any(paths: list[str], entries: tuple[str, ...]) -> bool:
     for path in paths:
         if any(_segment_suffix(path, entry) for entry in entries):
@@ -46,7 +46,7 @@ def _matches_any(paths: list[str], entries: tuple[str, ...]) -> bool:
     return False
 
 
-# [L3] Whether A Dotted Path Ends With The Entry's Segments (`x.app.command` ends with `command`)
+# Whether A Dotted Path Ends With The Entry's Segments (`x.app.command` ends with `command`)
 def _segment_suffix(path: str, entry: str) -> bool:
     parts = path.split(".")
     tail = entry.split(".")
@@ -55,7 +55,7 @@ def _segment_suffix(path: str, entry: str) -> bool:
     return parts[len(parts) - len(tail) :] == tail
 
 
-# [L1] Dotted Paths Of The Decorators (Python) Or Attributes (Rust) Written Above A Function
+# Dotted Paths Of The Decorators (Python) Or Attributes (Rust) Written Above A Function
 def _decorator_paths(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     if block.spec.name == "python":
         return _python_decorator_paths(block, fn_node)
@@ -68,7 +68,7 @@ def _decorator_paths(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     return []
 
 
-# [L2] Python Decorator Callee Paths (`@COMMANDS.command(...)` gives COMMANDS.command)
+# Python Decorator Callee Paths (`@COMMANDS.command(...)` gives COMMANDS.command)
 def _python_decorator_paths(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     wrapper = fn_node.parent
     if wrapper is None or wrapper.type != "decorated_definition":
@@ -80,7 +80,7 @@ def _python_decorator_paths(block: ParsedBlock, fn_node: TreeSitterNode) -> list
     ]
 
 
-# [L2] Rust attribute_item Siblings Directly Above A Function (Comments Skipped)
+# Rust attribute_item Siblings Directly Above A Function (Comments Skipped)
 def _rust_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
     attrs: list[TreeSitterNode] = []
     sibling = cast(_SiblingNode, node).prev_named_sibling
@@ -93,12 +93,12 @@ def _rust_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
     return attrs
 
 
-# [L3] Path Spelled With Dots: `::` Becomes `.` And Spaces Go
+# Path Spelled With Dots: `::` Becomes `.` And Spaces Go
 def _dotted(text: str) -> str:
     return text.strip().replace("::", ".").replace(" ", "")
 
 
-# [L1] Zig `extern fn` Declaration: The `extern` Keyword And No Body Block (Defined Elsewhere)
+# Zig `extern fn` Declaration: The `extern` Keyword And No Body Block (Defined Elsewhere)
 def _is_foreign_declaration(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return (
         block.spec.name == "zig"

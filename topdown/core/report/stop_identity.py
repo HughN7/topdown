@@ -20,7 +20,7 @@ PARTIAL_MARK = "\x1d+"
 SAME_FINDINGS = "same {count} {noun} as the last blocked Stop"
 
 
-# [L1] Hash Of The Findings' (path, rule key, symbol, line, level, message without its hint),
+# Hash Of The Findings' (path, rule key, symbol, line, level, message without its hint),
 # Sorted; A Shifted Line, A Changed Measurement Or A New Level Differs
 def findings_hash(findings: Sequence[Violation]) -> str:
     records = sorted(
@@ -39,7 +39,7 @@ def findings_hash(findings: Sequence[Violation]) -> str:
     return hashlib.sha256(RECORD_SEP.join(records).encode("utf-8")).hexdigest()
 
 
-# [L1] Every `path:line [RULE/cat]` Without Hint Text, Then The Count Of Same Findings
+# Every `path:line [RULE/cat]` Without Hint Text, Then The Count Of Same Findings
 def same_findings_lines(findings: Sequence[Violation]) -> list[str]:
     lines = [
         f"{entry.path}:{entry.line} {format_rule_label(entry.rule, entry.category)}"
@@ -49,7 +49,7 @@ def same_findings_lines(findings: Sequence[Violation]) -> list[str]:
     return [*lines, SAME_FINDINGS.format(count=len(findings), noun=noun)]
 
 
-# [L1] True Only When This Session's Last Stop Event Blocked With The Same Findings Hash
+# True Only When This Session's Last Stop Event Blocked With The Same Findings Hash
 def repeated_block(events: Iterable[dict[str, object]], session: str, current_hash: str) -> bool:
     last = _last_stop(events, session)
     if last is None or not current_hash or last.get("outcome") != BLOCKED:
@@ -58,21 +58,21 @@ def repeated_block(events: Iterable[dict[str, object]], session: str, current_ha
     return isinstance(logged, str) and logged == current_hash
 
 
-# [L1] Hash Of The Sorted Paths Of The Git-Ignored Source Files The Stop Did Not Check (Plus Whether
+# Hash Of The Sorted Paths Of The Git-Ignored Source Files The Stop Did Not Check (Plus Whether
 # The Listing Was Complete)
 def ignored_hash(paths: Iterable[str], *, complete: bool = True) -> str:
     body = RECORD_SEP.join(sorted(paths)) + ("" if complete else PARTIAL_MARK)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-# [L1] True When This Session's Last Stop Event Logged The Same Ignored Set (Forged: Hides Text)
+# True When This Session's Last Stop Event Logged The Same Ignored Set (Forged: Hides Text)
 def ignored_unchanged(events: Iterable[dict[str, object]], session: str, digest: str) -> bool:
     last = _last_stop(events, session)
     logged = None if last is None else last.get("ignored_hash")
     return isinstance(logged, str) and logged == digest
 
 
-# [L3] The Last Stop Event Of A Session In File Order (Not By Timestamp, So A Forged `ts` Is Moot)
+# The Last Stop Event Of A Session In File Order (Not By Timestamp, So A Forged `ts` Is Moot)
 def _last_stop(events: Iterable[dict[str, object]], session: str) -> dict[str, object] | None:
     if not session:
         return None

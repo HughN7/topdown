@@ -31,17 +31,17 @@ DF_CALLER_MSG = (
     "'caller' calls 'leaf' defined above it (line 1) -> move 'leaf' below 'caller' "
     "for top-down order."
 )
-BADGE = re.compile(r"^\s*\[(L\d|-)\] (\w+) \(L", re.MULTILINE)
-# The same three functions, once leaf-first (callees-first, L0 at the bottom) and once run-first.
+BADGE = re.compile(r"^\s*\[(entry|-)\] (\w+) \(L", re.MULTILINE)
+# The same three functions, once leaf-first (callees-first, entry at the bottom) and once run-first.
 CF_LAYOUT = (
-    "# [L2]\ndef leaf() -> int:\n    return 1\n\n\n"
-    "# [L1]\ndef middle() -> int:\n    return leaf() + 1\n\n\n"
-    "# [L0]\ndef run() -> int:\n    return middle()\n"
+    "def leaf() -> int:\n    return 1\n\n\n"
+    "def middle() -> int:\n    return leaf() + 1\n\n\n"
+    "# [entry]\ndef run() -> int:\n    return middle()\n"
 )
 DF_LAYOUT = (
-    "# [L0]\ndef run() -> int:\n    return middle()\n\n\n"
-    "# [L1]\ndef middle() -> int:\n    return leaf() + 1\n\n\n"
-    "# [L2]\ndef leaf() -> int:\n    return 1\n"
+    "# [entry]\ndef run() -> int:\n    return middle()\n\n\n"
+    "def middle() -> int:\n    return leaf() + 1\n\n\n"
+    "def leaf() -> int:\n    return 1\n"
 )
 
 
@@ -208,14 +208,12 @@ class ReportTierTests(unittest.TestCase):
             for r in dict_rows(xray_payload(parse(CF_LAYOUT, "m.py")).get("functions"))
         }
         self.assertEqual(xray_tiers, xray_mirror)
-        self.assertEqual(xray_tiers, {"leaf": "L2", "middle": "L1", "run": "L0"})
+        self.assertEqual(xray_tiers, {"leaf": None, "middle": None, "run": "L0"})
 
     def test_xray_and_refactor_plan_do_not_depend_on_position(self) -> None:
-        callees_badges, callees_plan = layout_outputs(
-            'require_tier_tags = false\norder = "callees-first"\n', CF_LAYOUT
-        )
-        callers_badges, callers_plan = layout_outputs("require_tier_tags = false\n", DF_LAYOUT)
-        self.assertEqual(callees_badges, {"leaf": "L2", "middle": "L1", "run": "L0"})
+        callees_badges, callees_plan = layout_outputs('order = "callees-first"\n', CF_LAYOUT)
+        callers_badges, callers_plan = layout_outputs("", DF_LAYOUT)
+        self.assertEqual(callees_badges, {"leaf": "-", "middle": "-", "run": "entry"})
         self.assertEqual(callees_badges, callers_badges)
         self.assertEqual(callees_plan, callers_plan)
         self.assertEqual(callees_plan["queue"][0]["violations_count"], 0)
@@ -223,7 +221,7 @@ class ReportTierTests(unittest.TestCase):
 
 class WorkspaceOrderTests(unittest.TestCase):
     def test_workspace_root_order_applies_to_root_only(self) -> None:
-        root_toml = 'require_tier_tags = false\norder = "callees-first"\n\n[workspace]\n'
+        root_toml = 'order = "callees-first"\n\n[workspace]\n'
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()

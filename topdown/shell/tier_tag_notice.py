@@ -1,66 +1,44 @@
-"""One-line upgrade notice for projects whose topdown.toml never sets require_tier_tags."""
+"""One-line deprecation notice for configs that still set the removed `require_tier_tags`."""
 
 from __future__ import annotations
 
 import tomllib
-from functools import partial
 from pathlib import Path
 
-from topdown.shell.git import git_root_of
-from topdown.shell.hook_basis import basis_for
+from topdown.core.config_guard import has_retired_key
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path
-from topdown.shell.workspace_config import read_config_file
+from topdown.shell.workspace_config import workspace_root_for
 
 KEY_NAME = "require_tier_tags"
-UPGRADE_NOTICE = (
-    "Topdown: tier-tag comments are now optional. This project's topdown.toml does not set "
-    "require_tier_tags, which used to default to true, so missing tags are no longer reported. "
-    "To keep requiring them, add `require_tier_tags = true` under [thresholds]."
+REMOVED_NOTICE = (
+    "Topdown: `require_tier_tags` was removed: missing tags and [L1]-[L3] are no longer "
+    "checked (use optional `[entry]`; `[L0]` is accepted as a legacy alias). "
+    "Delete the line from topdown.toml."
 )
 
 
-# [L0] The Notice When A Governing topdown.toml Exists And No Config Above It Sets The Key, Else ""
-def tier_tag_default_notice(start: Path, config_path: Path | None = None) -> str:
+# [entry] Notice When Governing topdown.toml (Or Workspace Root) Sets `require_tier_tags`
+def tier_tag_removed_notice(start: Path, config_path: Path | None = None) -> str:
     governing = config_path or find_config_path(start)
     if governing is None:
         return ""
-    if _key_is_set(governing.resolve()):
-        return ""
-    return "" if _hooks_require_tags(governing.resolve()) else UPGRADE_NOTICE
+    return REMOVED_NOTICE if _key_is_set(governing.resolve()) else ""
 
 
-# [L2] Whether The Hooks Judge Tags As Required At The Root: The Approved Or The On-Disk Config
-def _hooks_require_tags(governing: Path) -> bool:
-    config, error = read_config_file(governing)
-    if error is not None:
-        return True  # Why: a config that does not load makes no claim either way
-    basis = basis_for(governing, config)
-    return basis.baseline.thresholds.require_tier_tags or basis.current.thresholds.require_tier_tags
-
-
-# [L2] Whether The Governing File Or A Config Above It (Up To The Git Root) Sets The Key
+# Whether The Governing File Or Its Inherited Workspace Root topdown.toml Sets The Key
 def _key_is_set(governing: Path) -> bool:
-    top = git_root_of(governing.parent)
-    for folder in (governing.parent, *governing.parent.parents):
-        if sets_tier_key(folder / CONFIG_FILENAME):
-            return True
-        if folder == top:
-            break
-    return False
+    if sets_retired_tier_key(governing):
+        return True
+    ws_root = workspace_root_for(governing)
+    return ws_root is not None and sets_retired_tier_key(ws_root / CONFIG_FILENAME)
 
 
-# [L3] Whether One File Sets A Key Under [thresholds] (Parsed, Not Matched Line By Line); An
-# Unreadable Or Unparsable File Counts As Set (Stay Silent)
-def sets_threshold_key(path: Path, key: str) -> bool:
+# Whether One File Sets `require_tier_tags` Anywhere (Top Level, [thresholds], [[overrides]])
+def sets_retired_tier_key(path: Path) -> bool:
     if not path.is_file():
         return False
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return True
-    thresholds = raw.get("thresholds")
-    return isinstance(thresholds, dict) and key in thresholds
-
-
-# The tier-tag form of the check above
-sets_tier_key = partial(sets_threshold_key, key=KEY_NAME)
+        return False
+    return has_retired_key(raw, KEY_NAME)

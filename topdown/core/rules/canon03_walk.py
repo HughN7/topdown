@@ -41,7 +41,7 @@ FUNCTION_LIKE = frozenset(
 )
 
 
-# [L0] Outcome From Scope-Level Violations After Self-Applying Header Waivers
+# Outcome From Scope-Level Violations After Self-Applying Header Waivers
 def scoped_outcome(
     block: ParsedBlock,
     scoped: list[tuple[TreeSitterNode, Violation]],
@@ -57,7 +57,7 @@ def scoped_outcome(
     return RuleOutcome(tuple(kept), frozenset(used))
 
 
-# [L2] Directive Line That Waives A Non-Function Scope (class, struct, interface), Else None
+# Directive Line That Waives A Non-Function Scope (class, struct, interface), Else None
 def scope_waiver_line(
     block: ParsedBlock, node: TreeSitterNode, *, rule: str, category: str
 ) -> int | None:
@@ -80,13 +80,14 @@ def scope_waiver_line(
     return None
 
 
-# [L0] The Functions CANON-03 Judges: Block Functions Plus Protocol And Trait Requirement Signatures
+# The Functions CANON-03 Judges: Block Functions Plus Protocol And Trait Requirement
+# Signatures
 def judged_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     merged = (*block_functions(block), *requirement_functions(block))
     return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
 
 
-# [L2] Top-Level, Member, And Expression-Bodied Const-Arrow Entries In Source Order
+# Top-Level, Member, And Expression-Bodied Const-Arrow Entries In Source Order
 def block_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     known = {entry.node.start_byte for entry in (*block.top_functions, *block.member_functions)}
     extra = [entry for entry in _expression_arrows(block) if entry.node.start_byte not in known]
@@ -94,7 +95,7 @@ def block_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     return tuple(sorted(merged, key=lambda entry: (entry.start_line, entry.name)))
 
 
-# [L1] Requirement Declarations In This File: Swift Protocol Functions, Rust Trait Signatures
+# Requirement Declarations In This File: Swift Protocol Functions, Rust Trait Signatures
 def requirement_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     node_types = REQUIREMENT_NODES[block.spec.name]
     if not node_types:
@@ -118,7 +119,7 @@ def requirement_functions(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     return tuple(found)
 
 
-# [L3] Whether A Declaration Sits Inside A Protocol Or Trait Body (Not An Extern Block)
+# Whether A Declaration Sits Inside A Protocol Or Trait Body (Not An Extern Block)
 def _inside_owner(node: TreeSitterNode, language: str) -> bool:
     owners = REQUIREMENT_OWNERS[language]
     current = node.parent
@@ -129,7 +130,7 @@ def _inside_owner(node: TreeSitterNode, language: str) -> bool:
     return False
 
 
-# [L3] Entries For `export? const name = (...) => expr` declarations the IR skips
+# Entries For `export? const name = (...) => expr` declarations the IR skips
 def _expression_arrows(block: ParsedBlock) -> list[FunctionEntry]:
     if block.spec.name not in {"typescript", "tsx", "javascript"}:
         return []
@@ -157,7 +158,7 @@ def _expression_arrows(block: ParsedBlock) -> list[FunctionEntry]:
     ]
 
 
-# [L3] Pre-Order Iteration Over A Node And Its Named Descendants
+# Pre-Order Iteration Over A Node And Its Named Descendants
 def iter_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
     stack: list[TreeSitterNode] = [root]
     while stack:
@@ -166,22 +167,22 @@ def iter_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
         stack.extend(reversed(node.named_children))
 
 
-# [L3] Source Text Of A Node
+# Source Text Of A Node
 def text_of(block: ParsedBlock, node: TreeSitterNode) -> str:
     return node_text(block.source_bytes, node)
 
 
-# [L3] One-Based Start Line Of A Node
+# One-Based Start Line Of A Node
 def line_of(node: TreeSitterNode) -> int:
     return node.start_point[0] + 1
 
 
-# [L3] Named Children Without Comment Nodes
+# Named Children Without Comment Nodes
 def code_children(block: ParsedBlock, node: TreeSitterNode) -> list[TreeSitterNode]:
     return [child for child in node.named_children if child.type not in block.spec.comment_nodes]
 
 
-# [L3] Build A Violation Anchored At A Line
+# Build A Violation Anchored At A Line
 def violation_at(
     block: ParsedBlock,
     line: int,

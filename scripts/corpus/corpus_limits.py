@@ -38,7 +38,7 @@ MIN_CEILING = 0.1
 MIN_FLOOR = 0.01
 
 
-# [L2] Rules Whose Measured Rate Exceeds Their Ceiling; Taste Rules And Unlisted Rules Never Count
+# Rules Whose Measured Rate Exceeds Their Ceiling; Taste Rules And Unlisted Rules Never Count
 def over_ceiling(
     measured: dict[str, dict[str, float]],
     ceilings: dict[str, dict[str, float]],
@@ -54,7 +54,7 @@ def over_ceiling(
     return breaches
 
 
-# [L2] Rules Whose Measured Rate Fell Below Their Drift Floor; A Rule Absent From Measure Is 0
+# Rules Whose Measured Rate Fell Below Their Drift Floor; A Rule Absent From Measure Is 0
 def under_drift_floor(
     measured: dict[str, dict[str, float]],
     floors: dict[str, dict[str, float]],
@@ -71,24 +71,24 @@ def under_drift_floor(
     return breaches
 
 
-# [L1] Per-Language Ceilings From ceilings.json; A Missing Entry Means The Rule Is Not Gated
+# Per-Language Ceilings From ceilings.json; A Missing Entry Means The Rule Is Not Gated
 def load_ceilings(path: Path) -> dict[str, dict[str, float]]:
     return validate_ceilings(json.loads(path.read_text(encoding="utf-8")))
 
 
-# [L1] Per-Language Drift Floors From drift_floors.json; A Missing Entry Means No Floor
+# Per-Language Drift Floors From drift_floors.json; A Missing Entry Means No Floor
 def load_drift_floors(path: Path) -> dict[str, dict[str, float]]:
     return validate_ceilings(json.loads(path.read_text(encoding="utf-8")), "drift_floors.json")
 
 
-# [L2] Check A Rate File Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
+# Check A Rate File Is {language: {rule_key: number}}; Anything Else Is A ValueError (Exit 2)
 def validate_ceilings(raw: object, name: str = "ceilings.json") -> dict[str, dict[str, float]]:
     if not isinstance(raw, dict):
         raise ValueError(f"{name} must be an object of {{language: {{rule_key: number}}}}")
     return {language: _ceiling_limits(language, limits, name) for language, limits in raw.items()}
 
 
-# [L3] One Language's Rule Keys Mapped To Floats; A Non-Dict Or Non-Number Is A ValueError
+# One Language's Rule Keys Mapped To Floats; A Non-Dict Or Non-Number Is A ValueError
 def _ceiling_limits(language: str, limits: object, name: str) -> dict[str, float]:
     if not isinstance(limits, dict):
         raise ValueError(f"{name}: {language!r} must map rule keys to numbers")
@@ -98,18 +98,18 @@ def _ceiling_limits(language: str, limits: object, name: str) -> dict[str, float
     return {key: float(value) for key, value in limits.items()}
 
 
-# [L1] Proposed Ceiling For A Measured Rate: Headroom Above It, Rounded Up To 0.1, Never Below 0.1
+# Proposed Ceiling For A Measured Rate: Headroom Above It, Rounded Up To 0.1, Never Below 0.1
 def propose_ceiling(rate: float) -> float:
     return max(MIN_CEILING, math.ceil(round(rate * CEILING_HEADROOM * 10, 6)) / 10)
 
 
-# [L1] Proposed Drift Floor For A Measured Rate: Its Share Rounded Down To 0.01; None Below 0.01
+# Proposed Drift Floor For A Measured Rate: Its Share Rounded Down To 0.01; None Below 0.01
 def propose_floor(rate: float) -> float | None:
     floor = math.floor(round(rate * FLOOR_SHARE * 100, 6)) / 100
     return floor if floor >= MIN_FLOOR else None
 
 
-# [L2] Current Limits With Each Listed Key Re-Proposed For The Measured Languages It Applies To
+# Current Limits With Each Listed Key Re-Proposed For The Measured Languages It Applies To
 def merged_limits(
     current: Mapping[str, Mapping[str, float]],
     rates: Mapping[str, Mapping[str, float]],
@@ -126,7 +126,7 @@ def merged_limits(
     return {language: dict(sorted(merged[language].items())) for language in sorted(merged)}
 
 
-# [L3] Set One Limit To Its Proposal, Or Remove It When The Proposal Is None
+# Set One Limit To Its Proposal, Or Remove It When The Proposal Is None
 def _set_limit(
     merged: dict[str, dict[str, float]], language: str, key: str, value: float | None
 ) -> None:
@@ -136,7 +136,7 @@ def _set_limit(
         merged[language].pop(key, None)
 
 
-# [L2] Rule Keys To Propose Limits For: `--keys` Or Every Key In Either File, Never Taste Rules
+# Rule Keys To Propose Limits For: `--keys` Or Every Key In Either File, Never Taste Rules
 def limit_keys(
     text: str | None,
     ceilings: Mapping[str, Mapping[str, float]],
@@ -149,7 +149,7 @@ def limit_keys(
     return [key for key in keys if key not in TASTE_RULES]
 
 
-# [L3] Every Rule Key Named In Either Limits Table, Sorted
+# Every Rule Key Named In Either Limits Table, Sorted
 def _keys_in_files(
     ceilings: Mapping[str, Mapping[str, float]], floors: Mapping[str, Mapping[str, float]]
 ) -> list[str]:
@@ -160,7 +160,7 @@ def _keys_in_files(
     return sorted(names)
 
 
-# [L2] The Languages Each Rule Key Applies To, From The Rule Table; Unknown Keys Are A RuntimeError
+# The Languages Each Rule Key Applies To, From The Rule Table; Unknown Keys Are A RuntimeError
 def rule_languages(keys: Sequence[str]) -> dict[str, tuple[str, ...]]:
     unknown = sorted(set(keys) - set(ROWS_BY_KEY))
     if unknown:
@@ -168,7 +168,7 @@ def rule_languages(keys: Sequence[str]) -> dict[str, tuple[str, ...]]:
     return {key: ROWS_BY_KEY[key].languages for key in keys}
 
 
-# [L2] One `NAME: language key old -> new` Line Per Changed Limit; `none` Marks An Absent Limit
+# One `NAME: language key old -> new` Line Per Changed Limit; `none` Marks An Absent Limit
 def changed_limits(
     name: str, old: Mapping[str, Mapping[str, float]], new: Mapping[str, Mapping[str, float]]
 ) -> list[str]:
@@ -185,11 +185,11 @@ def changed_limits(
     return lines
 
 
-# [L3] A Limit As Printed: Its Number, Or `none` When The Limit Is Absent
+# A Limit As Printed: Its Number, Or `none` When The Limit Is Absent
 def _shown(value: float | None) -> str:
     return "none" if value is None else str(value)
 
 
-# [L2] Save A Limits File As `--write` Does: Sorted Keys, Two-Space Indent, Final Newline
+# Save A Limits File As `--write` Does: Sorted Keys, Two-Space Indent, Final Newline
 def write_limits(path: Path, limits: Mapping[str, Mapping[str, float]]) -> None:
     path.write_text(json.dumps(limits, indent=2, sort_keys=True) + "\n", encoding="utf-8")

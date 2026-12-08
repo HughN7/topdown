@@ -29,7 +29,7 @@ APPLE_DICT_SINKS: Mapping[str, tuple[tuple[int, ...], tuple[str, ...]]] = {
 MONITOR_FACTORIES = frozenset({"addLocalMonitorForEvents", "addGlobalMonitorForEvents"})
 
 
-# [L1] Names Of A Function's Parameters Passed Straight To An Apple API At A Known Argument Position
+# Names Of A Function's Parameters Passed Straight To An Apple API At A Known Argument Position
 def api_flowing_params(block: ParsedBlock, fn_node: TreeSitterNode) -> frozenset[str]:
     body = fn_node.child_by_field_name("body")
     if block.spec.name != "swift" or body is None:
@@ -42,7 +42,7 @@ def api_flowing_params(block: ParsedBlock, fn_node: TreeSitterNode) -> frozenset
     return frozenset(names)
 
 
-# [L1] Declared Name Of The Swift Parameter That Owns A Type Node, Else None
+# Declared Name Of The Swift Parameter That Owns A Type Node, Else None
 def param_name_of(block: ParsedBlock, type_node: TreeSitterNode) -> str | None:
     owner = type_node.parent
     while owner is not None and owner.type not in {"parameter", "function_declaration"}:
@@ -53,7 +53,7 @@ def param_name_of(block: ParsedBlock, type_node: TreeSitterNode) -> str | None:
     return None if name is None else text_of(block, name)
 
 
-# [L0] Stored-Property Names Assigned The Result Of A Monitor Factory Anywhere In The File
+# Stored-Property Names Assigned The Result Of A Monitor Factory Anywhere In The File
 def monitor_fields(block: ParsedBlock) -> frozenset[str]:
     if block.spec.name != "swift":
         return frozenset()
@@ -66,7 +66,7 @@ def monitor_fields(block: ParsedBlock) -> frozenset[str]:
     return frozenset(names)
 
 
-# [L2] The Property Name An Assignment Stores A Monitor Result Into (`m = ...`, `self.m = ...`)
+# The Property Name An Assignment Stores A Monitor Result Into (`m = ...`, `self.m = ...`)
 def _assigned_monitor(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     kids = node.named_children
     target = next((kid for kid in kids if kid.type == "directly_assignable_expression"), None)
@@ -75,7 +75,7 @@ def _assigned_monitor(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     return {text_of(block, target).removeprefix("self.")}
 
 
-# [L2] The Property Name A Declaration Initialises With A Monitor Factory Result
+# The Property Name A Declaration Initialises With A Monitor Factory Result
 def _initialised_monitor(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     kids = node.named_children
     pattern = next((kid for kid in kids if kid.type == "pattern"), None)
@@ -84,7 +84,7 @@ def _initialised_monitor(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     return {text_of(block, pattern)}
 
 
-# [L3] Rightmost Name Of A Call's Callee (`NotificationCenter.default.post` gives post), else ""
+# Rightmost Name Of A Call's Callee (`NotificationCenter.default.post` gives post), else ""
 def _callee_name(block: ParsedBlock, node: TreeSitterNode) -> str:
     if node.type != "call_expression" or not node.named_children:
         return ""
@@ -97,7 +97,7 @@ def _callee_name(block: ParsedBlock, node: TreeSitterNode) -> str:
     return text_of(block, callee).lstrip(".")
 
 
-# [L2] Bare Names Passed At The Sink's Positions Or Labels (`query as CFDictionary` gives query)
+# Bare Names Passed At The Sink's Positions Or Labels (`query as CFDictionary` gives query)
 def _sink_arguments(
     block: ParsedBlock, call: TreeSitterNode, sink: tuple[tuple[int, ...], tuple[str, ...]]
 ) -> set[str]:
@@ -121,7 +121,7 @@ def _sink_arguments(
     return names
 
 
-# [L3] The `value_argument` Nodes Directly Under A Call's Parentheses (not nested calls')
+# The `value_argument` Nodes Directly Under A Call's Parentheses (not nested calls')
 def _direct_arguments(call: TreeSitterNode) -> list[TreeSitterNode]:
     suffix = next((kid for kid in call.named_children if kid.type == "call_suffix"), None)
     arguments = None
@@ -132,7 +132,7 @@ def _direct_arguments(call: TreeSitterNode) -> list[TreeSitterNode]:
     return [] if arguments is None else list(arguments.named_children)
 
 
-# [L3] The Bare Identifier An Argument Passes, Looking Through `as CFDictionary`; "" otherwise
+# The Bare Identifier An Argument Passes, Looking Through `as CFDictionary`; "" otherwise
 def _argument_name(block: ParsedBlock, argument: TreeSitterNode) -> str:
     value = argument.named_children[-1] if argument.named_children else None
     if value is not None and value.type == "as_expression":

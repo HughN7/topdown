@@ -26,7 +26,7 @@ GLOBAL_HOOKS_NOTE = (
 SKILLS_PROMPT = f"Install Topdown skills ({', '.join(SKILL_NAMES)}; topdown-audit is human-only)?"
 
 
-# [L2] Interactive Prompts For Harness, Scope, Hooks, Skills, Then The Config Questions
+# Interactive Prompts For Harness, Scope, Hooks, Skills, Then The Config Questions
 def prompt_interactive_setup(
     options: SetupOptions, repo_root: Path, *, ask_tiers: bool = True
 ) -> SetupOptions | None:
@@ -63,14 +63,14 @@ def prompt_interactive_setup(
     return configured
 
 
-# [L3] True When Any Answer Was Cancelled Or Neither Hooks Nor Skills Were Chosen
+# True When Any Answer Was Cancelled Or Neither Hooks Nor Skills Were Chosen
 def _is_cancelled(scope: str | None, hooks: bool | None, skills: bool | None) -> bool:
     if scope is None or hooks is None or skills is None:
         return True
     return not (hooks or skills)
 
 
-# [L3] Interactive Prompts For Uninstall Scope, Harnesses, And Confirmation
+# Interactive Prompts For Uninstall Scope, Harnesses, And Confirmation
 def prompt_interactive_uninstall(options: SetupOptions, repo_root: Path) -> SetupOptions | None:
     scope_choices = (
         ("all", "All (local + global)"),

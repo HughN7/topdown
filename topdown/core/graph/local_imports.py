@@ -11,7 +11,7 @@ from topdown.core.models import ParsedBlock, ParsedFile
 from topdown.core.ts_node import TreeSitterNode
 
 
-# [L0] Build The Intra-Repo Local Import Graph (rel-posix path -> sorted dependency paths)
+# Build The Intra-Repo Local Import Graph (rel-posix path -> sorted dependency paths)
 def build_local_import_graph(
     parsed_files: tuple[ParsedFile, ...],
     *,
@@ -31,7 +31,7 @@ def build_local_import_graph(
     return graph
 
 
-# [L1] Collect `(language, import_target)` Tokens For One File
+# Collect `(language, import_target)` Tokens For One File
 def collect_import_tokens(parsed: ParsedFile) -> list[tuple[str, str]]:
     tokens: list[tuple[str, str]] = []
     for block in parsed.blocks:
@@ -44,7 +44,7 @@ def collect_import_tokens(parsed: ParsedFile) -> list[tuple[str, str]]:
     return tokens
 
 
-# [L2] Workspace Resolver Index From Scanned Files And Caller-Supplied Manifests
+# Workspace Resolver Index From Scanned Files And Caller-Supplied Manifests
 def build_resolver_context(
     parsed_files: tuple[ParsedFile, ...],
     go_modules: dict[str, str],
@@ -73,7 +73,7 @@ def build_resolver_context(
     )
 
 
-# [L3] Rust Crate Roots Inferred From Scanned lib.rs/main.rs Files
+# Rust Crate Roots Inferred From Scanned lib.rs/main.rs Files
 def _inferred_rust_crates(paths: tuple[str, ...], files: frozenset[str]) -> set[str]:
     rust_dirs = [posixpath.dirname(path) for path in paths if path.lower().endswith(".rs")]
     rust_ancestors: set[str] = set()
@@ -86,7 +86,7 @@ def _inferred_rust_crates(paths: tuple[str, ...], files: frozenset[str]) -> set[
     }
 
 
-# [L3] `(owner_dir, owner/src/lib)` Pairs For Every `src/lib` Directory Holding A Scanned File
+# `(owner_dir, owner/src/lib)` Pairs For Every `src/lib` Directory Holding A Scanned File
 def _svelte_lib_roots(paths: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
     roots: set[tuple[str, str]] = set()
     for path in paths:
@@ -99,7 +99,7 @@ def _svelte_lib_roots(paths: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
     return tuple(sorted(roots))
 
 
-# [L2] Python `from mod import sym` Tokens Expanded To `mod.sym`
+# Python `from mod import sym` Tokens Expanded To `mod.sym`
 def _python_from_tokens(block: ParsedBlock) -> list[str]:
     stack = [block.root_node]
     statements: list[TreeSitterNode] = []
@@ -120,7 +120,7 @@ def _python_from_tokens(block: ParsedBlock) -> list[str]:
     return out
 
 
-# [L3] Imported Symbol Names (excluding `*`) For One from-import Statement
+# Imported Symbol Names (excluding `*`) For One from-import Statement
 def _imported_names(stmt: TreeSitterNode, source_bytes: bytes) -> list[str]:
     nodes = [
         child.child_by_field_name("name") if child.type == "aliased_import" else child

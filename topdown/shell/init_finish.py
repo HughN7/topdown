@@ -16,7 +16,7 @@ CI_RATCHET_NOTE = (
 )
 
 
-# [L1] Onboarding Report And Ratchet Baseline After A Successful Init (Skipped On Failure/--dry-run)
+# Onboarding Report And Ratchet Baseline After A Successful Init (Skipped On Failure/--dry-run)
 def finish_init(
     code: int,
     root_dir: Path,
@@ -32,7 +32,7 @@ def finish_init(
     return write_ci_baseline(root_dir)
 
 
-# [L2] Write The CI Ratchet Baseline Through The Check Pipeline, Then Print How CI Uses It
+# Write The CI Ratchet Baseline Through The Check Pipeline, Then Print How CI Uses It
 def write_ci_baseline(root_dir: Path) -> int:
     code = run_check(
         CheckOptions(paths=(str(root_dir),), write_baseline=root_dir / CI_BASELINE_NAME)

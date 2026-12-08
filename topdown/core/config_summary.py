@@ -33,7 +33,8 @@ class SettingRow(NamedTuple):
     overridden: bool  # an [[overrides]] entry also sets it for some paths
 
 
-# [L0] One Row Per Key In current; The Source Is "file" Only When The File Sets A Non-Default Value
+# One Row Per Key In current; The Source Is "file" Only When The File Sets A Non-Default
+# Value
 def build_rows(
     current: Mapping[str, object],
     defaults: Mapping[str, object],
@@ -52,7 +53,8 @@ def build_rows(
     return tuple(rows)
 
 
-# [L0] The Summary Lines: A Heading, The Settings The File Sets (Or Overrides), A Count Of The Rest
+# The Summary Lines: A Heading, The Settings The File Sets (Or Overrides), A Count Of The
+# Rest
 def summary_lines(rows: tuple[SettingRow, ...], notes: tuple[str, ...]) -> list[str]:
     shown = [row for row in rows if row.source == "file" or row.overridden]
     lines = [HEADING]
@@ -66,7 +68,7 @@ def summary_lines(rows: tuple[SettingRow, ...], notes: tuple[str, ...]) -> list[
     return lines
 
 
-# [L2] One Setting As Lines: The Command Stays Whole On One Line, Even When The Row Is Too Wide
+# One Setting As Lines: The Command Stays Whole On One Line, Even When The Row Is Too Wide
 def _row_lines(head: str, how: str) -> list[str]:
     one_line = f"    {head}  change: {how}"
     if len(one_line) <= WRAP_WIDTH:
@@ -74,7 +76,7 @@ def _row_lines(head: str, how: str) -> list[str]:
     return [*_wrapped(f"{head}  change:"), f"{CONTINUATION_INDENT}{how}"]
 
 
-# [L3] A Row Wrapped To The Summary Width, Continuation Lines Indented, Never Split Inside A Word
+# A Row Wrapped To The Summary Width, Continuation Lines Indented, Never Split Inside A Word
 def _wrapped(text: str) -> list[str]:
     return textwrap.wrap(
         text,
@@ -86,7 +88,7 @@ def _wrapped(text: str) -> list[str]:
     )
 
 
-# [L1] The Exact Command For A Settable Key (The Value Written The Way `config set` Reads It)
+# The Exact Command For A Settable Key (The Value Written The Way `config set` Reads It)
 def _how(key: str, value: object, settable: frozenset[str]) -> str:
     words = _command_value(value) if key in settable else None
     if words is None:
@@ -94,7 +96,7 @@ def _how(key: str, value: object, settable: frozenset[str]) -> str:
     return f"{COMMAND_PREFIX} {key} {shlex.quote(words)}"
 
 
-# [L3] The Text `config set` Takes For A Value, Or None When It Cannot Be Written That Way
+# The Text `config set` Takes For A Value, Or None When It Cannot Be Written That Way
 def _command_value(value: object) -> str | None:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -109,7 +111,7 @@ def _command_value(value: object) -> str | None:
     return ",".join(str(item) for item in value) if readable else None
 
 
-# [L3] A Compact Rendering Of A JSON-Ready Value: Long Lists Become A Count, Band Tables A Word
+# A Compact Rendering Of A JSON-Ready Value: Long Lists Become A Count, Band Tables A Word
 def _value_text(key: str, value: object, default: object) -> str:
     if key == BANDS_KEY:
         return "default" if value == default else "custom (see `topdown config show`)"

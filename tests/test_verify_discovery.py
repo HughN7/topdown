@@ -124,7 +124,7 @@ class TestVerifyDiscovery(unittest.TestCase):
             subcommand_named_dir = Path(tmp_dir) / "init"
             subcommand_named_dir.mkdir()
             (subcommand_named_dir / "ok.py").write_text(
-                "# [L3]\ndef ok() -> int:\n    return 1\n", encoding="utf-8"
+                "def ok() -> int:\n    return 1\n", encoding="utf-8"
             )
             proc = subprocess.run(
                 [sys.executable, "-m", "topdown", "--json", "init/"],

@@ -13,12 +13,15 @@ IGNORE_PATTERN = re.compile(r"topdown-ignore(?:\((.*)\))?")
 REASON_PATTERN = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)')""")
 MIN_REASON_WORDS = 3
 RULE_ID_PATTERN = re.compile(r"\b(?:CANON|LLM)-\d{2}(?:/[a-z0-9-]+)?(?![/\w-])")
-TIER_TAG_PATTERN = re.compile(r"^\s*(?:#|//)\s*\[L([0-3])\](?:\s|$)")
-# Tight lookalikes of a tag ([T0]-[T9], [L4]-[L9], [l0]-[l3]); nothing else counts
-TAG_LOOKALIKE_PATTERN = re.compile(r"^\s*(?:#|//)\s*(\[(?:T[0-3]|L[4-9]|l[0-3])\])(?:\s|$)")
+# [entry] is the outer-layer tag; [L0] is accepted as a legacy alias.
+TIER_TAG_PATTERN = re.compile(r"^\s*(?:#|/{2,3})\s*\[(entry|L0)\](?:\s|:|$)")
+# Lookalikes of [entry]: retired [L1]-[L9], [T0]-[T3], [l0]-[l3], and wrong-case/padded variants.
+TAG_LOOKALIKE_PATTERN = re.compile(
+    r"^\s*(?:#|/{2,3})\s*(\[(?!entry\]|L0\])\s*(?:L[0-9]|T[0-3]|l[0-3]|[Ee][Nn][Tt][Rr][Yy])\s*\])(?:\s|:|$)"
+)
 
 
-# [L0] Extract Waiver Directives Keyed By 1-Based Line
+# Extract Waiver Directives Keyed By 1-Based Line
 def extract_ignore_directives(
     root_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> dict[int, IgnoreDirective]:
@@ -33,7 +36,7 @@ def extract_ignore_directives(
     return directives
 
 
-# [L0] Collect Line-Comment Lines And Whole-Line Comment Lines
+# Collect Line-Comment Lines And Whole-Line Comment Lines
 def collect_comment_lines(
     root_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[frozenset[int], frozenset[int]]:
@@ -54,7 +57,7 @@ def collect_comment_lines(
     return frozenset(line_comments & standalone), frozenset(standalone)
 
 
-# [L1] Build One Directive From Its Parenthesised Argument Text
+# Build One Directive From Its Parenthesised Argument Text
 def _directive_from_match(line_no: int, inner: str) -> IgnoreDirective:
     rule_text = REASON_PATTERN.sub("", inner)
     return IgnoreDirective(
@@ -65,7 +68,7 @@ def _directive_from_match(line_no: int, inner: str) -> IgnoreDirective:
     )
 
 
-# [L3] Text Of The First reason="..." Or reason='...' Argument, Empty When Absent
+# Text Of The First reason="..." Or reason='...' Argument, Empty When Absent
 def reason_text(inner: str) -> str:
     match = REASON_PATTERN.search(inner)
     if match is None:
@@ -73,7 +76,7 @@ def reason_text(inner: str) -> str:
     return match.group(1) or match.group(2) or ""
 
 
-# [L3] Count Whitespace-Separated Reason Tokens That Carry A Letter Or Digit
+# Count Whitespace-Separated Reason Tokens That Carry A Letter Or Digit
 def _reason_word_count(text: str) -> int:
     count = 0
     for token in text.split():
@@ -82,7 +85,7 @@ def _reason_word_count(text: str) -> int:
     return count
 
 
-# [L3] Walk The CST And Return Comment Nodes
+# Walk The CST And Return Comment Nodes
 def _comment_nodes(root_node: TreeSitterNode, spec: LanguageSpec) -> tuple[TreeSitterNode, ...]:
     found: list[TreeSitterNode] = []
     stack: list[TreeSitterNode] = [root_node]

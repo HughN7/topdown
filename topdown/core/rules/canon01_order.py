@@ -101,7 +101,7 @@ ORDER_MESSAGES: dict[OrderDirection, str] = {
 }
 
 
-# [L0] CANON-01/order violations across every domain, in the project's order direction
+# CANON-01/order violations across every domain, in the project's order direction
 def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     found: list[Violation] = []
     test_file = is_test_path(block.file_path, config)
@@ -123,7 +123,7 @@ def order_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violatio
     return found
 
 
-# [L0] Count Every Edge Order Would Judge, By Which Side Of Its Caller The Callee Starts
+# Count Every Edge Order Would Judge, By Which Side Of Its Caller The Callee Starts
 def order_edge_tally(block: ParsedBlock, config: TopdownConfig) -> OrderTally:
     if is_test_path(block.file_path, config):
         return OrderTally(0, 0)
@@ -138,7 +138,7 @@ def order_edge_tally(block: ParsedBlock, config: TopdownConfig) -> OrderTally:
     return OrderTally(below, above)
 
 
-# [L2] One Domain's Judged Edges Split By Callee Position; Same-Name (Overload) Edges Skipped
+# One Domain's Judged Edges Split By Callee Position; Same-Name (Overload) Edges Skipped
 def _domain_tally(domain: OrderDomain, edges: CallGraph) -> OrderTally:
     below = total = 0
     for entry in domain.members:
@@ -149,7 +149,7 @@ def _domain_tally(domain: OrderDomain, edges: CallGraph) -> OrderTally:
     return OrderTally(below, total - below)
 
 
-# [L1] Every Ordering Domain In A Block: Free Functions First, Then One Per Type
+# Every Ordering Domain In A Block: Free Functions First, Then One Per Type
 def order_domains(
     block: ParsedBlock, *, with_conformances: bool = False
 ) -> tuple[OrderDomain, ...]:
@@ -163,7 +163,7 @@ def order_domains(
     return (free, *typed)
 
 
-# [L1] Edges From Each Member Body To Other Members Of The Same Domain
+# Edges From Each Member Body To Other Members Of The Same Domain
 def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
     if domain.name == FREE_DOMAIN:
         return block.call_graph
@@ -182,7 +182,7 @@ def member_call_edges(block: ParsedBlock, domain: OrderDomain) -> CallGraph:
     return edges
 
 
-# [L1] Drop Edges To R4-Exempt Members (Property Reads, Tiny Accessors) From A Type Domain
+# Drop Edges To R4-Exempt Members (Property Reads, Tiny Accessors) From A Type Domain
 def drop_property_reads(edges: CallGraph, block: ParsedBlock, domain: OrderDomain) -> CallGraph:
     if domain.name == FREE_DOMAIN:
         return edges
@@ -190,7 +190,7 @@ def drop_property_reads(edges: CallGraph, block: ParsedBlock, domain: OrderDomai
     return {caller: callees - exempt for caller, callees in edges.items()}
 
 
-# [L2] Domain Key (Type Name, Identity) Of A Member, Or None When Its Order Is Exempt
+# Domain Key (Type Name, Identity) Of A Member, Or None When Its Order Is Exempt
 def _domain_key(
     block: ParsedBlock, entry: FunctionEntry, with_conformances: bool
 ) -> tuple[str, int] | None:
@@ -208,7 +208,7 @@ def _domain_key(
     return (name, owner.start_byte)
 
 
-# [L3] Rust Associated Function Returning `Self` With No Receiver (A Constructor Head)
+# Rust Associated Function Returning `Self` With No Receiver (A Constructor Head)
 def _is_rust_constructor(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if block.spec.name != "rust":
         return False
@@ -223,7 +223,7 @@ def _is_rust_constructor(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return True
 
 
-# [L1] Drop Edges Inside A Call Cycle: Recursion And Mutual Recursion Create No Order Findings
+# Drop Edges Inside A Call Cycle: Recursion And Mutual Recursion Create No Order Findings
 def _drop_cycle_edges(edges: CallGraph) -> CallGraph:
     reach = {key: _reachable(key, edges) for key in edges}
     kept: CallGraph = {}
@@ -232,7 +232,7 @@ def _drop_cycle_edges(edges: CallGraph) -> CallGraph:
     return kept
 
 
-# [L2] Every Key Reachable From A Start Key Over One Or More Call Edges
+# Every Key Reachable From A Start Key Over One Or More Call Edges
 def _reachable(start: FnKey, edges: CallGraph) -> set[FnKey]:
     seen: set[FnKey] = set()
     frontier = [start]
@@ -243,7 +243,7 @@ def _reachable(start: FnKey, edges: CallGraph) -> set[FnKey]:
     return seen
 
 
-# [L2] Names A Member Body Calls, And Names It Reads (Swift Computed-Property Candidates)
+# Names A Member Body Calls, And Names It Reads (Swift Computed-Property Candidates)
 def _reference_names(node: TreeSitterNode, language: str) -> tuple[set[str], set[str]]:
     called: set[str] = set()
     read: set[str] = set()
@@ -261,7 +261,7 @@ def _reference_names(node: TreeSitterNode, language: str) -> tuple[set[str], set
     return called, read
 
 
-# [L2] One Function's Callees On The Wrong Side For The Order Direction; Overloads Are One Unit
+# One Function's Callees On The Wrong Side For The Order Direction; Overloads Are One Unit
 def _late_callees(
     block: ParsedBlock, entry: FunctionEntry, edges: CallGraph, frame: OrderFrame
 ) -> list[Violation]:
@@ -273,14 +273,14 @@ def _late_callees(
     ]
 
 
-# [L3] Whether A Callee Is Above Its Caller (Callers-First) Or Below It (Callees-First)
+# Whether A Callee Is Above Its Caller (Callers-First) Or Below It (Callees-First)
 def _is_late(frame: OrderFrame, callee: FnKey, caller_line: int) -> bool:
     if frame.direction == "callers-first":
         return frame.lines[callee] < caller_line
     return frame.lines[callee] > caller_line
 
 
-# [L3] Nearest Enclosing Type-Like Node Of A Member
+# Nearest Enclosing Type-Like Node Of A Member
 def _owner_node(node: TreeSitterNode) -> TreeSitterNode | None:
     current = node.parent
     while current is not None and current.type not in OWNER_TYPES:
@@ -288,7 +288,7 @@ def _owner_node(node: TreeSitterNode) -> TreeSitterNode | None:
     return current
 
 
-# [L3] Owners Whose Member Order Is Exempt: Trait/Protocol Impls, Trait Defs, Inline Modules
+# Owners Whose Member Order Is Exempt: Trait/Protocol Impls, Trait Defs, Inline Modules
 def _owner_is_exempt(owner: TreeSitterNode, with_conformances: bool) -> bool:
     if owner.type in EXEMPT_OWNER_TYPES:
         return True
@@ -302,7 +302,7 @@ def _owner_is_exempt(owner: TreeSitterNode, with_conformances: bool) -> bool:
     return False
 
 
-# [L3] Type Name Of An Owner Node, Generics Stripped (None When Anonymous)
+# Type Name Of An Owner Node, Generics Stripped (None When Anonymous)
 def _owner_name(source_bytes: bytes, owner: TreeSitterNode) -> str | None:
     name_node = owner.child_by_field_name("type" if owner.type == "impl_item" else "name")
     if name_node is None and owner.type.endswith("_declaration"):
@@ -313,7 +313,7 @@ def _owner_name(source_bytes: bytes, owner: TreeSitterNode) -> str | None:
     return text.split("<", 1)[0].strip()
 
 
-# [L3] Message For A Callee On The Wrong Side Of Its Caller In The Project's Order Direction
+# Message For A Callee On The Wrong Side Of Its Caller In The Project's Order Direction
 def _order_violation(
     path: str, name: str, line: int, *, callee: FnKey, frame: OrderFrame
 ) -> Violation:
@@ -323,7 +323,7 @@ def _order_violation(
     return Violation(path, line, "CANON-01", message, "order")
 
 
-# [L3] Callee Node Of A Call Node (Swift: First Named Child, Descending Operators), Else None
+# Callee Node Of A Call Node (Swift: First Named Child, Descending Operators), Else None
 def _callee_node(node: TreeSitterNode, language: str) -> TreeSitterNode | None:
     if node.type not in CALL_TYPES:
         return None
@@ -332,7 +332,7 @@ def _callee_node(node: TreeSitterNode, language: str) -> TreeSitterNode | None:
     return node.child_by_field_name("function")
 
 
-# [L3] Own-Type Member Name A Callee Expression Names (Bare Swift Identifier, Or On A Self Receiver)
+# Own-Type Member Name A Callee Expression Names (Bare Swift Identifier, Or On A Self Receiver)
 def _callee_member_name(callee: TreeSitterNode) -> str | None:
     if callee.type == "simple_identifier":
         return (callee.text or b"").decode("utf-8", "replace")
@@ -345,14 +345,14 @@ def _callee_member_name(callee: TreeSitterNode) -> str | None:
     return None
 
 
-# [L3] Zig Bare Call (`helper()`): A Sibling Declaration Of The Enclosing Container
+# Zig Bare Call (`helper()`): A Sibling Declaration Of The Enclosing Container
 def _zig_bare_callee(callee: TreeSitterNode, language: str) -> str | None:
     if language != "zig" or callee.type != "identifier":
         return None
     return (callee.text or b"").decode("utf-8", "replace")
 
 
-# [L3] Text Of A Swift Identifier Used As A Bare Value Read (Not Label, Suffix, Pattern Or Decl)
+# Text Of A Swift Identifier Used As A Bare Value Read (Not Label, Suffix, Pattern Or Decl)
 def _bare_read_name(node: TreeSitterNode) -> str | None:
     if node.type != "simple_identifier" or node.parent is None:
         return None
@@ -361,7 +361,7 @@ def _bare_read_name(node: TreeSitterNode) -> str | None:
     return (node.text or b"").decode("utf-8", "replace")
 
 
-# [L3] Name After `self.` In A Swift navigation_expression, Else None
+# Name After `self.` In A Swift navigation_expression, Else None
 def _self_suffix_name(node: TreeSitterNode) -> str | None:
     target = node.child_by_field_name("target")
     suffix = node.child_by_field_name("suffix")

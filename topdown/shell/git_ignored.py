@@ -32,12 +32,12 @@ class IgnoredListing(NamedTuple):
     complete: bool = True
 
 
-# [L3] Nothing Is Excluded
+# Nothing Is Excluded
 def _keep_all(_rel: str) -> bool:
     return False
 
 
-# [L1] The Listing And Whether It Is Complete: More Than LIMIT Files Or A Spent Deadline Is Not.
+# The Listing And Whether It Is Complete: More Than LIMIT Files Or A Spent Deadline Is Not.
 # One `ls-files --directory` call collapses ignored directories (so `node_modules` is never walked);
 # a collapsed directory that is not a skip dir is walked within the time limit; EXCLUDED paths are
 # dropped before the cap. Any git failure: an empty complete listing (the notice stays silent).
@@ -69,7 +69,7 @@ def ignored_listing(
     return IgnoredListing(tuple(sorted(found)[:limit]), complete)
 
 
-# [L2] The Source Files One Ignored Listing Entry Stands For (A Collapsed Directory Is Walked)
+# The Source Files One Ignored Listing Entry Stands For (A Collapsed Directory Is Walked)
 def _ignored_sources(root: Path, entry: str, deadline: float) -> Iterator[str]:
     if not entry.endswith("/"):
         if _is_ignored_source(entry):
@@ -85,7 +85,7 @@ def _ignored_sources(root: Path, entry: str, deadline: float) -> Iterator[str]:
         yield from (f"{base}/{name}" for name in file_names if _is_ignored_source(f"{base}/{name}"))
 
 
-# [L3] A Supported Source Path Whose Directories Hold No Skip Directory
+# A Supported Source Path Whose Directories Hold No Skip Directory
 def _is_ignored_source(rel: str) -> bool:
     directories = PurePosixPath(rel).parts[:-1]
     if any(is_skipped_dir_name(part) for part in directories):

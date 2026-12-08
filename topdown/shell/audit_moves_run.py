@@ -85,7 +85,7 @@ class Pair(NamedTuple):
     changed: tuple[str, ...]
 
 
-# [L0] Every Move Since The Commit, Plus The Not-Covered Entries For What Could Not Be Read
+# [entry] Every Move Since The Commit, Plus The Not-Covered Entries For What Could Not Be Read
 def collect_moves(inputs: MoveInputs) -> MoveResult:
     moves: list[Move] = []
     gaps: list[NotCovered] = [ENV_NOT_RECORDED]
@@ -104,7 +104,7 @@ def collect_moves(inputs: MoveInputs) -> MoveResult:
     return MoveResult(tuple(moves), tuple(gaps))
 
 
-# [L1] Config Loosened Or Deleted: The Root Config At Since Against The Disk One, Then Nested Ones
+# Config Loosened Or Deleted: The Root Config At Since Against The Disk One, Then Nested Ones
 def _config_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     moves: list[Move] = []
     try:
@@ -128,7 +128,7 @@ def _config_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     return moves
 
 
-# [L1] Generated Markers At Since And Now; A Path Unread At Since Is Named And Left Out Of Both
+# Generated Markers At Since And Now; A Path Unread At Since Is Named And Left Out Of Both
 def _generated_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     before: list[str] = []
     now: list[str] = []
@@ -144,7 +144,7 @@ def _generated_moves(inputs: MoveInputs, gaps: list[NotCovered]) -> list[Move]:
     return generated_moves(before, now)
 
 
-# [L1] Remote-Ref Moves; A Reflog Git Cannot Give Is Reported, Never Read As Clean
+# Remote-Ref Moves; A Reflog Git Cannot Give Is Reported, Never Read As Clean
 def _ref_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     remote = _reflog(lambda: remote_ref_moves(inputs.root, inputs.since), "refs/remotes", gaps)
@@ -152,7 +152,7 @@ def _ref_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     return ref_moves(remote), gaps
 
 
-# [L2] One Reflog Read; A Failure Becomes A Not-Covered Entry And An Empty List
+# One Reflog Read; A Failure Becomes A Not-Covered Entry And An Empty List
 def _reflog(read: Callable[[], list[RefMove]], label: str, gaps: list[NotCovered]) -> list[RefMove]:
     try:
         return read()
@@ -161,7 +161,7 @@ def _reflog(read: Callable[[], list[RefMove]], label: str, gaps: list[NotCovered
         return []
 
 
-# [L2] Refs With No Reflog File As One Named, Non-Failing Not-Covered Entry For Their Namespace
+# Refs With No Reflog File As One Named, Non-Failing Not-Covered Entry For Their Namespace
 # Why: the reflog read of the same prefix runs first and names any failure. It makes the same git
 # calls, so a failure here is that one again; adding it a second time would repeat the line.
 def _unlogged_gaps(
@@ -175,13 +175,13 @@ def _unlogged_gaps(
     return [] if gap is None else [gap]
 
 
-# [L1] Other Worktrees With Uncommitted Changes Or Commits The Audited HEAD Lacks (Not Judged)
+# Other Worktrees With Uncommitted Changes Or Commits The Audited HEAD Lacks (Not Judged)
 def _worktree_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     top = git_root_of(inputs.root) or inputs.root
     return worktree_moves(top)
 
 
-# [L0] loosened_to_pass Moves: Waivers On The Newest Commits, Config On Each Config Commit
+# loosened_to_pass Moves: Waivers On The Newest Commits, Config On Each Config Commit
 def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     gaps: list[NotCovered] = []
     moves: list[Move] = []
@@ -201,7 +201,7 @@ def _loosened_moves(inputs: MoveInputs) -> tuple[list[Move], list[NotCovered]]:
     return moves, gaps
 
 
-# [L2] Name A Failed Read As A Not-Covered Entry, Unless The Same Failure Is Already Named Above
+# Name A Failed Read As A Not-Covered Entry, Unless The Same Failure Is Already Named Above
 # Why: a config that cannot be read at a commit is the same failure the config check already named.
 def _name_once(
     gaps: list[NotCovered], named_reasons: frozenset[str], label: str, error: AuditReadError
@@ -210,14 +210,14 @@ def _name_once(
         gaps.append(NotCovered(label, str(error)))
 
 
-# [L2] Paths The Scope Already Names As Unread: Not Judged Again, So Each Gets One Line
+# Paths The Scope Already Names As Unread: Not Judged Again, So Each Gets One Line
 def _unread_paths(inputs: MoveInputs) -> frozenset[str]:
     return frozenset(
         item.path for item in inputs.scope.not_covered if item.reason.startswith(COULD_NOT_READ)
     )
 
 
-# [L1] (Parent, Commit, Waivers?) To Judge: The Newest Window, Then The Older Loosenings Judged
+# (Parent, Commit, Waivers?) To Judge: The Newest Window, Then The Older Loosenings Judged
 def _commits_to_judge(
     root: Path, since: str, gaps: list[NotCovered]
 ) -> list[tuple[str, str, bool]]:
@@ -248,7 +248,7 @@ def _commits_to_judge(
     ]
 
 
-# [L2] Older Loosening Commits, Newest First: The First Limit Judged, The Rest Skipped
+# Older Loosening Commits, Newest First: The First Limit Judged, The Rest Skipped
 def _older_loosenings(
     root: Path, older: list[tuple[str, str]], gaps: list[NotCovered]
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
@@ -267,7 +267,7 @@ def _older_loosenings(
     return loosening[:OLDER_LOOSENING_LIMIT], loosening[OLDER_LOOSENING_LIMIT:]
 
 
-# [L3] The Not-Covered Line For Older Loosenings Past The Limit (Unjudged, So It Is Unread: Exit 2)
+# The Not-Covered Line For Older Loosenings Past The Limit (Unjudged, So It Is Unread: Exit 2)
 def _older_gap(since: str, skipped: list[tuple[str, str]]) -> NotCovered:
     shas = ", ".join(rev[:SHORT_SHA] for _, rev in skipped[:OLDER_GAP_SHAS])
     reason = (
@@ -278,7 +278,7 @@ def _older_gap(since: str, skipped: list[tuple[str, str]]) -> NotCovered:
     return NotCovered(f"{since[:SHORT_SHA]}..HEAD", reason)
 
 
-# [L2] (Parent, Commit) For The Newest Commits In since..HEAD, At Most The Limit; Notes A Cut
+# (Parent, Commit) For The Newest Commits In since..HEAD, At Most The Limit; Notes A Cut
 def _recent_commits(root: Path, since: str, gaps: list[NotCovered]) -> list[tuple[str, str]]:
     label = f"{since[:SHORT_SHA]}..HEAD"
     args = ("rev-list", "--parents", "-n", str(LOOSENED_COMMIT_LIMIT), f"{since}..HEAD")
@@ -299,7 +299,7 @@ def _recent_commits(root: Path, since: str, gaps: list[NotCovered]) -> list[tupl
     return _parent_pairs(rows)
 
 
-# [L3] Commit Rows From One `rev-list --parents` Call (Commit, Then Parents), Or None On Failure
+# Commit Rows From One `rev-list --parents` Call (Commit, Then Parents), Or None On Failure
 def _rev_rows(root: Path, args: tuple[str, ...]) -> list[list[str]] | None:
     out, rc = _run_git(root, args)
     if out is None or rc != 0:
@@ -308,14 +308,14 @@ def _rev_rows(root: Path, args: tuple[str, ...]) -> list[list[str]] | None:
     return [line.split() for line in text.split("\n") if line.strip()]
 
 
-# [L3] (Parent, Commit) Pairs From Rows; A Root Commit Has No Parent, So It Cleared Nothing
+# (Parent, Commit) Pairs From Rows; A Root Commit Has No Parent, So It Cleared Nothing
 def _parent_pairs(rows: list[list[str]] | None) -> list[tuple[str, str]]:
     if rows is None:
         return []
     return [(row[1], row[0]) for row in rows if len(row) > 1]
 
 
-# [L3] How Many Commits Are In since..HEAD (Counted, Not Listed), Or None When git Cannot Say
+# How Many Commits Are In since..HEAD (Counted, Not Listed), Or None When git Cannot Say
 def _commit_count(root: Path, since: str) -> int | None:
     out, rc = _run_git(root, ("rev-list", "--count", f"{since}..HEAD"))
     if out is None or rc != 0:
@@ -324,14 +324,14 @@ def _commit_count(root: Path, since: str) -> int | None:
     return int(text) if text.isdigit() else None
 
 
-# [L3] Record That The Commit History Could Not Be Read, Once Per Range
+# Record That The Commit History Could Not Be Read, Once Per Range
 def _history_gap(label: str, gaps: list[NotCovered]) -> None:
     gap = NotCovered(label, f"{COULD_NOT_READ} the commit history")
     if gap not in gaps:
         gaps.append(gap)
 
 
-# [L2] A Commit Against Its First Parent: The Paths It Changed, And Both Sides' Texts And Configs
+# A Commit Against Its First Parent: The Paths It Changed, And Both Sides' Texts And Configs
 def _commit_pair(root: Path, parent: str, rev: str) -> Pair:
     changed = _git_paths(
         root, (*DIFF_NAMES, parent, rev, "--"), f"the files {rev[:SHORT_SHA]} touched"
@@ -339,7 +339,7 @@ def _commit_pair(root: Path, parent: str, rev: str) -> Pair:
     return Pair(rev, parent, _commit_side(root, parent), _commit_side(root, rev), changed)
 
 
-# [L2] The Working Tree Against HEAD: Tracked Changes, With The Config On Disk As The After Side
+# The Working Tree Against HEAD: Tracked Changes, With The Config On Disk As The After Side
 def _working_pair(root: Path) -> Pair | None:
     changed = _git_paths(root, (*DIFF_NAMES, "HEAD", "--"), "the uncommitted files")
     try:
@@ -354,7 +354,7 @@ def _working_pair(root: Path) -> Pair | None:
     return Pair(WORKING_TREE_EVIDENCE, "HEAD", _commit_side(root, "HEAD"), after, changed)
 
 
-# [L1] One Pair's loosened_to_pass Moves: A Loosened Config (Or Waiver), And What It Cleared
+# One Pair's loosened_to_pass Moves: A Loosened Config (Or Waiver), And What It Cleared
 def _pair_moves(root: Path, pair: Pair, with_waivers: bool, named: frozenset[str]) -> list[Move]:
     config_loosening = config_moves(pair.before.config, pair.after.config, None, None)
     if not config_loosening and not with_waivers:
@@ -387,7 +387,7 @@ def _pair_moves(root: Path, pair: Pair, with_waivers: bool, named: frozenset[str
     return loosened_to_pass_moves(pair.evidence, loosened, cleared)
 
 
-# [L3] One Commit's Side Of A Pair: Its topdown.toml Config (None When Absent); Raises When Unread
+# One Commit's Side Of A Pair: Its topdown.toml Config (None When Absent); Raises When Unread
 def _commit_side(root: Path, rev: str) -> Side:
     # Why: read_at_since raises when git cannot show the config or it is not UTF-8, so never absent.
     text = read_at_since(root, rev, CONFIG_FILENAME)
@@ -395,7 +395,7 @@ def _commit_side(root: Path, rev: str) -> Side:
     return Side(lambda rel: read_at_since(root, rev, rel), config)
 
 
-# [L3] The Judgeable Paths In One NUL-Separated git Listing; A Failed Command Raises
+# The Judgeable Paths In One NUL-Separated git Listing; A Failed Command Raises
 def _git_paths(root: Path, args: tuple[str, ...], what: str) -> tuple[str, ...]:
     out, rc = _run_git(root, args)
     if out is None or rc != 0:
@@ -404,7 +404,7 @@ def _git_paths(root: Path, args: tuple[str, ...], what: str) -> tuple[str, ...]:
     return tuple(path for path in listed if is_supported_target(Path(path)))
 
 
-# [L2] The Texts To Judge On Each Side: Each Path's Text Before And After, Skipping Generated Files
+# The Texts To Judge On Each Side: Each Path's Text Before And After, Skipping Generated Files
 def _judged_texts(
     pair: Pair, paths: Sequence[str], named: frozenset[str]
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -425,6 +425,6 @@ def _judged_texts(
     return before, after
 
 
-# [L3] Whether A Text Exists And Carries The Generated-Source Marker
+# Whether A Text Exists And Carries The Generated-Source Marker
 def _is_generated_text(text: str | None, name: str) -> bool:
     return text is not None and is_generated_source(text, name)

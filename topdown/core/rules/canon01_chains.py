@@ -53,7 +53,7 @@ class _Shape(NamedTuple):
     cyclic: frozenset[FnKey]  # in a mutual-recursion cycle, or able to reach one
 
 
-# [L1] Deepest Chain From Each Start (Exact On Acyclic Reach; Budgeted Walk Otherwise)
+# Deepest Chain From Each Start (Exact On Acyclic Reach; Budgeted Walk Otherwise)
 def chain_depths(starts: list[FnKey], call_graph: CallGraph) -> dict[FnKey, ChainDepth]:
     shape = _shape(call_graph, starts)
     table = _memoized_depths(shape, call_graph)
@@ -63,7 +63,7 @@ def chain_depths(starts: list[FnKey], call_graph: CallGraph) -> dict[FnKey, Chai
     return table
 
 
-# [L1] The Whole Best Chain From One Start, Followed Step By Step Through The Table
+# The Whole Best Chain From One Start, Followed Step By Step Through The Table
 def full_chain(start: FnKey, table: dict[FnKey, ChainDepth]) -> tuple[FnKey, ...]:
     if table[start].walked:
         return table[start].walked
@@ -73,7 +73,7 @@ def full_chain(start: FnKey, table: dict[FnKey, ChainDepth]) -> tuple[FnKey, ...
     return tuple(chain)
 
 
-# [L1] Longest Simple Call Path Length To Every Reachable Callee, From Each Start
+# Longest Simple Call Path Length To Every Reachable Callee, From Each Start
 def compute_all_pairs_longest_paths(starts: list[FnKey], call_graph: CallGraph) -> PathLengths:
     shape = _shape(call_graph, starts)
     rank = {key: position for position, key in enumerate(shape.order)}
@@ -92,7 +92,7 @@ def compute_all_pairs_longest_paths(starts: list[FnKey], call_graph: CallGraph) 
     )
 
 
-# [L2] Order And Cycle Taint Of Every Function Reachable From The Starts
+# Order And Cycle Taint Of Every Function Reachable From The Starts
 def _shape(call_graph: CallGraph, starts: list[FnKey]) -> _Shape:
     nodes = _reachable(starts, call_graph)
     names = {key: str(position) for position, key in enumerate(nodes)}
@@ -109,7 +109,7 @@ def _shape(call_graph: CallGraph, starts: list[FnKey]) -> _Shape:
     return _Shape(order, frozenset(cyclic))
 
 
-# [L2] Depth, End Flag And Best Chain For Every Cycle-Free Function, Callees First
+# Depth, End Flag And Best Chain For Every Cycle-Free Function, Callees First
 def _memoized_depths(shape: _Shape, call_graph: CallGraph) -> dict[FnKey, ChainDepth]:
     memo: dict[FnKey, ChainDepth] = {}
     for key in shape.order:
@@ -119,7 +119,7 @@ def _memoized_depths(shape: _Shape, call_graph: CallGraph) -> dict[FnKey, ChainD
     return memo
 
 
-# [L3] One Function's Depth From Its Callees' Memoized Depths (Smallest Callee Wins Ties)
+# One Function's Depth From Its Callees' Memoized Depths (Smallest Callee Wins Ties)
 def _extend_best_callee(
     key: FnKey, call_graph: CallGraph, memo: dict[FnKey, ChainDepth]
 ) -> ChainDepth:
@@ -138,7 +138,7 @@ def _extend_best_callee(
     return ChainDepth(best.depth + 1, flag, False, best_callee, ())
 
 
-# [L2] Longest Path Length To Each Callee Of One Cycle-Free Start, Callers Before Callees
+# Longest Path Length To Each Callee Of One Cycle-Free Start, Callers Before Callees
 def _acyclic_lengths(
     src: FnKey, call_graph: CallGraph, rank: dict[FnKey, int]
 ) -> dict[FnPair, int]:
@@ -148,14 +148,14 @@ def _acyclic_lengths(
     return {(src, dst): length for dst, length in best.items() if dst != src}
 
 
-# [L3] Push One Function's Distance Onto Its Callees When It Lengthens Their Longest Path
+# Push One Function's Distance Onto Its Callees When It Lengthens Their Longest Path
 def _relax_callees(best: dict[FnKey, int], current: FnKey, callees: set[FnKey]) -> None:
     for callee in callees:
         if callee != current and best[current] + 1 > best.get(callee, 0):
             best[callee] = best[current] + 1
 
 
-# [L3] Longest Simple Paths From One Start Through A Cyclic Graph (Pruned Walk Under A Step Budget)
+# Longest Simple Paths From One Start Through A Cyclic Graph (Pruned Walk Under A Step Budget)
 def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> tuple[dict[FnPair, int], bool]:
     dist: dict[FnPair, int] = {}
     # Sorted: set order follows PYTHONHASHSEED, and the prune makes the result order-dependent.
@@ -179,7 +179,7 @@ def _path_walk_lengths(src: FnKey, call_graph: CallGraph) -> tuple[dict[FnPair, 
     return dist, True
 
 
-# [L3] Original Simple-Path Walk Under A Step Budget; Exhaustion Marks The Depth Unknown
+# Original Simple-Path Walk Under A Step Budget; Exhaustion Marks The Depth Unknown
 def _budgeted_walk(start: FnKey, call_graph: CallGraph) -> ChainDepth:
     best: tuple[FnKey, ...] = (start,)
     flag = bool(call_graph.get(start, set()))
@@ -201,7 +201,7 @@ def _budgeted_walk(start: FnKey, call_graph: CallGraph) -> ChainDepth:
     return ChainDepth(len(best) - 1, flag, False, None, best)
 
 
-# [L3] Every Function Reachable From The Starts, The Starts Included
+# Every Function Reachable From The Starts, The Starts Included
 def _reachable(starts: list[FnKey], call_graph: CallGraph) -> list[FnKey]:
     seen: set[FnKey] = set(starts)
     pending = list(starts)

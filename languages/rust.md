@@ -5,7 +5,7 @@
 | Rule | Rust Idiom |
 |---|---|
 | `CANON-01` | Format first with `rustfmt`, then measure: target 60 body lines, 80 is the cap. |
-| `CANON-02` | Keep I/O (`std::fs`, DB, HTTP, `SystemTime`) in `[L0]` functions or thin adapters; keep the rest pure. |
+| `CANON-02` | Keep I/O (`std::fs`, DB, HTTP, `SystemTime`) in `[entry]` functions or thin adapters; keep the rest pure. |
 | `CANON-03` / `LLM-04` | Prefer concrete types over `serde_json::Value` (a typed sum is fine; a known shape gets a struct or enum); ban parallel lifecycle `bool` fields (`is_loading` + `is_error`; `CANON-03/state-candidate`, `[scope: struct/block]`); fold genuinely exclusive phases into payload-carrying `enum` variants; keep orthogonal facts separate. Borrow (`&T`, `&[T]`) over `.clone()` spam; use an options struct for 4–6 params. |
 | `CANON-04` | Take `&T` and return owned values; reserve `&mut` for `zones/systems-hotpath.md`. |
 | `CANON-05` | Use `?` early-return propagation and `let ... else`; ban nested `fn` declarations and nested `if/else` value expressions. |
@@ -38,7 +38,7 @@ Ignores top-level `#[cfg(test)]` modules; checks `CANON-01` (80-line cap), `CANO
 
 - **Order direction.** `order = "callers-first"` (default: entry points on top, helpers below) or `order = "callees-first"` (helpers on top, the orchestrator at the bottom). Set it once in the crate's own `topdown.toml`; `topdown init` proposes one. A `[workspace]` root does not pass it on, and `[[overrides]]` cannot set it.
 - **Property reads.** Calling a zero-argument accessor of 3 lines or fewer creates no order edge. Lines are code lines: blank and comment lines do not count; the closing brace does.
-- **Tags on methods.** Optional `// [L0]` = outer layer: an entry point, or called only by `[L0]`s in its type. `CANON-01/call-depth` follows `self.`/`Self::` calls in the type only; an `[L0]` with only `[L0]` callers is valid at any height. Exempt: trait-impl members (`focus_handle`, `render`), members returning `impl IntoElement` or `AnyElement`, and accessors of 3 lines or fewer. Fix a deep chain by calling the steps from one orchestrator instead of chaining them.
+- **Tags on methods.** Optional `// [entry]` = outer layer: an entry point, or called only by `[entry]`s in its type. `CANON-01/call-depth` follows `self.`/`Self::` calls in the type only; `[entry]` never exempts call depth. Exempt: trait-impl members (`focus_handle`, `render`), members returning `impl IntoElement` or `AnyElement`, and accessors of 3 lines or fewer. Fix a deep chain by calling the steps from one orchestrator instead of chaining them.
 
 ## 5. Known Limits
 

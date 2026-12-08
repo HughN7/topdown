@@ -28,7 +28,7 @@ LEGACY_DIGEST_COMMAND = "topdown rules --digest"
 LEGACY_HOOK_MARKER = "enforcement/run_hook.py"
 
 
-# [L0]
+# [entry]
 def merge_claude_settings(payload: JsonMap, *, uninstall: bool, digest: bool = True) -> JsonMap:
     """Idempotently merge or remove Topdown's Claude entries (edit, Stop, guard, SessionStart)."""
     updated = copy.deepcopy(payload)
@@ -62,14 +62,12 @@ def merge_claude_settings(payload: JsonMap, *, uninstall: bool, digest: bool = T
     return updated
 
 
-# [L1]
 def install_claude_digest(start_list: list[object]) -> list[object]:
     """Insert Topdown's `SessionStart` digest hook once, leaving other entries alone."""
     digest_cmd: JsonMap = {"type": "command", "command": TOPDOWN_DIGEST_COMMAND}
     return [*remove_digest_hook(start_list), {"hooks": [digest_cmd]}]
 
 
-# [L2]
 def remove_digest_hook(start_list: list[object]) -> list[object]:
     """Remove only Topdown's digest command from `SessionStart` entries."""
     cleaned: list[object] = []
@@ -84,7 +82,6 @@ def remove_digest_hook(start_list: list[object]) -> list[object]:
     return cleaned
 
 
-# [L3]
 def _is_digest_hook(hook: object) -> bool:
     """True for the hook object that runs Topdown's digest (current command or the legacy one)."""
     return isinstance(hook, dict) and hook.get("command") in (
@@ -93,7 +90,6 @@ def _is_digest_hook(hook: object) -> bool:
     )
 
 
-# [L3]
 def _set_or_drop(hooks_map: JsonMap, key: str, entries: list[object]) -> None:
     """Store a hook list under its event key, or remove the key when nothing is left."""
     if entries:
@@ -102,7 +98,6 @@ def _set_or_drop(hooks_map: JsonMap, key: str, entries: list[object]) -> None:
         hooks_map.pop(key, None)
 
 
-# [L1]
 def install_claude_stop(stop_list: list[object]) -> list[object]:
     """Insert or upgrade Topdown's Claude `Stop` hook without duplicates or touching others."""
     cleaned = uninstall_claude_post_tool_use(stop_list)
@@ -118,7 +113,6 @@ def install_claude_stop(stop_list: list[object]) -> list[object]:
     return [*cleaned, {"hooks": [stop_cmd]}]
 
 
-# [L1]
 def install_claude_pre_tool(pre_list: list[object]) -> list[object]:
     """Replace Topdown's `PreToolUse` guard entries (shell tools, then settings edits)."""
     cleaned = uninstall_claude_post_tool_use(pre_list)
@@ -130,7 +124,6 @@ def install_claude_pre_tool(pre_list: list[object]) -> list[object]:
     ]
 
 
-# [L3]
 def _hook_objects(entry: object) -> list[JsonMap]:
     """The hook objects inside one settings entry (empty when it has none)."""
     hooks = entry.get("hooks") if isinstance(entry, dict) else None
@@ -139,7 +132,6 @@ def _hook_objects(entry: object) -> list[JsonMap]:
     return [hook_obj for hook_obj in hooks if isinstance(hook_obj, dict)]
 
 
-# [L2]
 def uninstall_claude_post_tool_use(post_list: list[object]) -> list[object]:
     """Remove only Topdown command entries from Claude `PostToolUse` hook groups."""
     cleaned: list[object] = []
@@ -157,7 +149,6 @@ def uninstall_claude_post_tool_use(post_list: list[object]) -> list[object]:
     return cleaned
 
 
-# [L2]
 def install_claude_post_tool_use(post_list: list[object]) -> list[object]:
     """Insert or upgrade Topdown's Claude `PostToolUse` hook without duplicates."""
     target_cmd: JsonMap = {"type": "command", "command": TOPDOWN_HOOK_COMMAND}
@@ -184,7 +175,6 @@ def install_claude_post_tool_use(post_list: list[object]) -> list[object]:
     return updated_list
 
 
-# [L2]
 def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool, digest: bool = True) -> JsonMap:
     """Idempotently merge or remove Topdown's `afterFileEdit` entry in Cursor hooks."""
     updated = copy.deepcopy(payload)
@@ -211,7 +201,6 @@ def merge_cursor_hooks(payload: JsonMap, *, uninstall: bool, digest: bool = True
     return updated
 
 
-# [L1]
 def merge_antigravity_hooks(
     payload: JsonMap, *, uninstall: bool, digest: bool = True
 ) -> JsonMap | None:
@@ -232,13 +221,11 @@ def merge_antigravity_hooks(
     return updated
 
 
-# [L2]
 def _antigravity_tool_hook(matcher: str, flags: str) -> JsonMap:
     """One tool-event entry: a matcher and its handler."""
     return {"matcher": matcher, "hooks": [_antigravity_handler(flags)]}
 
 
-# [L3]
 def _antigravity_handler(flags: str) -> JsonMap:
     """One Antigravity command handler."""
     return {
@@ -248,7 +235,6 @@ def _antigravity_handler(flags: str) -> JsonMap:
     }
 
 
-# [L1]
 def validate_parsed_json_shape(agent: str, target_path: Path, parsed: object) -> str | None:
     """Check root and expected nested container types for an existing harness JSON file."""
     if not isinstance(parsed, dict):
@@ -266,7 +252,6 @@ def validate_parsed_json_shape(agent: str, target_path: Path, parsed: object) ->
     return _hooks_object_error(agent, target_path, hooks_obj)
 
 
-# [L2]
 def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> str | None:
     """Per-agent check of the nested `hooks` object's container types."""
     if agent == "claude":
@@ -286,7 +271,6 @@ def _hooks_object_error(agent: str, target_path: Path, hooks_obj: JsonMap) -> st
     return None
 
 
-# [L3]
 def validate_claude_post_tool_use(
     target_path: Path, post_tool_use: object, event: str = "PostToolUse"
 ) -> str | None:
@@ -304,7 +288,6 @@ def validate_claude_post_tool_use(
     return None
 
 
-# [L3]
 def is_topdown_hook_command(entry: object) -> bool:
     """Return True if a Claude or Cursor hook object invokes Topdown."""
     if not isinstance(entry, dict):
@@ -313,7 +296,6 @@ def is_topdown_hook_command(entry: object) -> bool:
     return isinstance(cmd, str) and (TOPDOWN_HOOK_COMMAND in cmd or LEGACY_HOOK_MARKER in cmd)
 
 
-# [L3]
 def merge_hooks(
     agent: str, payload: JsonMap, *, uninstall: bool, digest: bool = True
 ) -> JsonMap | None:

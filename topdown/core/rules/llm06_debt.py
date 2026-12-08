@@ -40,7 +40,7 @@ TODO_MESSAGE = (
 )
 
 
-# [L0] LLM-06/unlinked-todo: Debt-Marker Comment Lines Without A Real Issue Reference
+# LLM-06/unlinked-todo: Debt-Marker Comment Lines Without A Real Issue Reference
 def check_unlinked_todos(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return RuleOutcome((), frozenset())
@@ -52,7 +52,7 @@ def check_unlinked_todos(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] LLM-06/dead-private: Private Top-Level Function Nothing In The Module References
+# LLM-06/dead-private: Private Top-Level Function Nothing In The Module References
 def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     spec = block.spec
     # Class-private methods are not candidates here (top_functions only), so they stay unchecked.
@@ -95,7 +95,7 @@ def check_dead_private(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Candidate Names Referenced By Calls, Identifiers Outside Their Own Span, Or Siblings
+# Candidate Names Referenced By Calls, Identifiers Outside Their Own Span, Or Siblings
 def _used_names(block: ParsedBlock, names: set[str]) -> set[str]:
     if not names:
         return set()
@@ -123,7 +123,7 @@ def _used_names(block: ParsedBlock, names: set[str]) -> set[str]:
     return used
 
 
-# [L1] One Violation Per Unlinked Debt-Marker Line Of A Comment Node
+# One Violation Per Unlinked Debt-Marker Line Of A Comment Node
 def _todo_violations(block: ParsedBlock, text: str, base_line: int) -> list[Violation]:
     return [
         Violation(block.file_path, base_line + offset, "LLM-06", TODO_MESSAGE, "unlinked-todo")
@@ -134,7 +134,7 @@ def _todo_violations(block: ParsedBlock, text: str, base_line: int) -> list[Viol
     ]
 
 
-# [L3] Nodes Of The Given Types Anywhere In The Tree
+# Nodes Of The Given Types Anywhere In The Tree
 def _nodes_of_types(root: TreeSitterNode, node_types: frozenset[str]) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack: list[TreeSitterNode] = [root]

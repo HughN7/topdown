@@ -25,14 +25,14 @@ from topdown.core.rules.canon01_size import body_code_lines
 ACCESSOR_MAX_CODE_LINES = 3
 
 
-# [L1] Keys Of UI Element Members (Left Out Of The Tier Graph)
+# Keys Of UI Element Members (Left Out Of The Tier Graph)
 def ui_element_keys(block: ParsedBlock, members: Sequence[FunctionEntry]) -> frozenset[FnKey]:
     return frozenset(
         (entry.name, entry.start_line) for entry in members if is_ui_element_member(block, entry)
     )
 
 
-# [L1] Keys Of Requirement Members: Entered From Outside Their Type, Still Nodes And Callers
+# Keys Of Requirement Members: Entered From Outside Their Type, Still Nodes And Callers
 def requirement_member_keys(
     block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
 ) -> frozenset[FnKey]:
@@ -44,7 +44,7 @@ def requirement_member_keys(
     )
 
 
-# [L0] Keys Of Members Whose Reads Create No Order Edge: Swift Computed Properties And Accessors
+# Keys Of Members Whose Reads Create No Order Edge: Swift Computed Properties And Accessors
 def property_read_keys(
     block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
 ) -> frozenset[FnKey]:
@@ -58,7 +58,7 @@ def property_read_keys(
     )
 
 
-# [L1] Keys Of The Accessors Of One Type: Accessor Shape, And Calls Only To Other Accessors
+# Keys Of The Accessors Of One Type: Accessor Shape, And Calls Only To Other Accessors
 def accessor_keys(
     block: ParsedBlock, members: Sequence[FunctionEntry], edges: CallGraph
 ) -> frozenset[FnKey]:
@@ -66,14 +66,14 @@ def accessor_keys(
     return _least_callers_closed(shaped, edges)
 
 
-# [L2] Whether A Member Is Short And Shaped Like An Accessor (Its Calls Are Not Judged Here)
+# Whether A Member Is Short And Shaped Like An Accessor (Its Calls Are Not Judged Here)
 def is_short_getter(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return body_code_lines(block, entry) <= ACCESSOR_MAX_CODE_LINES and has_accessor_shape(
         block, entry
     )
 
 
-# [L2] The Least Set Of Shaped Keys Whose Every Callee Is Already In The Set (A Cycle Stays Out)
+# The Least Set Of Shaped Keys Whose Every Callee Is Already In The Set (A Cycle Stays Out)
 def _least_callers_closed(shaped: set[FnKey], edges: CallGraph) -> frozenset[FnKey]:
     accessors: frozenset[FnKey] = frozenset()
     while True:
@@ -85,7 +85,7 @@ def _least_callers_closed(shaped: set[FnKey], edges: CallGraph) -> frozenset[FnK
         accessors |= grown
 
 
-# [L2] Whether A Member Is Entered From Outside Its Type: Imposed, Or Unresolved And Never Called
+# Whether A Member Is Entered From Outside Its Type: Imposed, Or Unresolved And Never Called
 def _is_requirement_member(block: ParsedBlock, entry: FunctionEntry, called: set[FnKey]) -> bool:
     imposition = imposition_of(block, entry.node)
     if imposition is Imposition.IMPOSED:

@@ -123,7 +123,7 @@ READ_GRAMMARS: dict[str, ReadGrammar] = {
 }
 
 
-# [L0] Whether A Name Sits Where It Does Not Read The Value: Member Field, Statement, Or Discard
+# Whether A Name Sits Where It Does Not Read The Value: Member Field, Statement, Or Discard
 def is_non_read(block: ParsedBlock, node: TreeSitterNode, grammar: ReadGrammar) -> bool:
     parent = node.parent
     if parent is None:
@@ -135,7 +135,7 @@ def is_non_read(block: ParsedBlock, node: TreeSitterNode, grammar: ReadGrammar) 
     )
 
 
-# [L1] Whether A Statement List's Only Statement Is The Value It Yields (A Body's Or A Branch's)
+# Whether A Statement List's Only Statement Is The Value It Yields (A Body's Or A Branch's)
 def yields_value(block: ParsedBlock, holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
     current = holder
     while True:
@@ -152,7 +152,7 @@ def yields_value(block: ParsedBlock, holder: TreeSitterNode, grammar: ReadGramma
         current = chain.parent
 
 
-# [L2] Whether The Statement List Is A Function Or Closure Body Whose Result It Is
+# Whether The Statement List Is A Function Or Closure Body Whose Result It Is
 def is_body_result(holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
     body = holder.parent
     if body is None or body.parent is None:
@@ -168,7 +168,7 @@ def is_body_result(holder: TreeSitterNode, grammar: ReadGrammar) -> bool:
     )
 
 
-# [L2] The Outermost If Or Switch Whose Branch The Statement List Is (An Else-If Nests Under Its If)
+# The Outermost If Or Switch Whose Branch The Statement List Is (An Else-If Nests Under Its If)
 def branch_chain(holder: TreeSitterNode, grammar: ReadGrammar) -> TreeSitterNode | None:
     owner = _branch_owner(holder, grammar)
     if owner is None:
@@ -178,7 +178,7 @@ def branch_chain(holder: TreeSitterNode, grammar: ReadGrammar) -> TreeSitterNode
     return owner
 
 
-# [L3] The If Or Switch A Branch Statement List Belongs To (A Switch Case Wraps Its List), Or None
+# The If Or Switch A Branch Statement List Belongs To (A Switch Case Wraps Its List), Or None
 def _branch_owner(holder: TreeSitterNode, grammar: ReadGrammar) -> TreeSitterNode | None:
     owner = holder.parent
     if owner is not None and owner.type in grammar.branch_wrappers:
@@ -188,7 +188,8 @@ def _branch_owner(holder: TreeSitterNode, grammar: ReadGrammar) -> TreeSitterNod
     return owner
 
 
-# [L0] Identifiers Captured Inline By Format-String Literals Inside Macro Calls (`format!("{x}")`)
+# Identifiers Captured Inline By Format-String Literals Inside Macro Calls
+# (`format!("{x}")`)
 def inline_format_names(block: ParsedBlock, body: TreeSitterNode, grammar: ReadGrammar) -> set[str]:
     names: set[str] = set()
     pending = [body]
@@ -201,7 +202,7 @@ def inline_format_names(block: ParsedBlock, body: TreeSitterNode, grammar: ReadG
     return names
 
 
-# [L3] Whether A Node Sits Inside A Macro Invocation's Token Tree
+# Whether A Node Sits Inside A Macro Invocation's Token Tree
 def _inside_macro(node: TreeSitterNode) -> bool:
     parent = node.parent
     while parent is not None:
@@ -211,14 +212,14 @@ def _inside_macro(node: TreeSitterNode) -> bool:
     return False
 
 
-# [L0] Whether A Body Declares No Behaviour: Only Stub Markers, Inert Literals, Or Nothing At All
+# Whether A Body Declares No Behaviour: Only Stub Markers, Inert Literals, Or Nothing At All
 def is_stub_body(block: ParsedBlock, body: TreeSitterNode, grammar: ReadGrammar) -> bool:
     if body.type not in grammar.containers:
         return False
     return not has_code(block, body, grammar)
 
 
-# [L1] Whether The Name Is A Member Field Of Its Parent (`obj.name`, `f(name=1)`)
+# Whether The Name Is A Member Field Of Its Parent (`obj.name`, `f(name=1)`)
 def is_member_name(node: TreeSitterNode, parent: TreeSitterNode, grammar: ReadGrammar) -> bool:
     return any(
         parent.type == parent_type and same_node(parent.child_by_field_name(field_name), node)
@@ -226,7 +227,7 @@ def is_member_name(node: TreeSitterNode, parent: TreeSitterNode, grammar: ReadGr
     )
 
 
-# [L1] Whether The Name Is The Value Of A Discard (`_ = name`, `let _ = name`)
+# Whether The Name Is The Value Of A Discard (`_ = name`, `let _ = name`)
 def is_discard_value(
     block: ParsedBlock, node: TreeSitterNode, parent: TreeSitterNode, grammar: ReadGrammar
 ) -> bool:
@@ -241,7 +242,7 @@ def is_discard_value(
     )
 
 
-# [L1] Whether A Container Holds A Statement Other Than Inert Literals, Comments, Or Stub Markers
+# Whether A Container Holds A Statement Other Than Inert Literals, Comments, Or Stub Markers
 def has_code(block: ParsedBlock, container: TreeSitterNode, grammar: ReadGrammar) -> bool:
     pending = list(container.named_children)
     while pending:
@@ -256,20 +257,20 @@ def has_code(block: ParsedBlock, container: TreeSitterNode, grammar: ReadGrammar
     return False
 
 
-# [L2] Whether One Statement Is A Stub Marker: pass, `...`, a lone raise/throw, todo!/unimplemented
+# Whether One Statement Is A Stub Marker: pass, `...`, a lone raise/throw, todo!/unimplemented
 def is_stub_marker(block: ParsedBlock, kid: TreeSitterNode, grammar: ReadGrammar) -> bool:
     if kid.type in grammar.stub_statements:
         return True
     return kid.type == "macro_invocation" and macro_name(block, kid) in grammar.stub_macros
 
 
-# [L3] The Macro Name Of A Rust Macro Invocation (`todo` in `todo!()`), Empty When Absent
+# The Macro Name Of A Rust Macro Invocation (`todo` in `todo!()`), Empty When Absent
 def macro_name(block: ParsedBlock, node: TreeSitterNode) -> str:
     macro = node.child_by_field_name("macro")
     return "" if macro is None else node_text(block.source_bytes, macro)
 
 
-# [L3] Whether Two Nodes Are The Same Node: Same Type And Byte Span
+# Whether Two Nodes Are The Same Node: Same Type And Byte Span
 def same_node(candidate: TreeSitterNode | None, node: TreeSitterNode) -> bool:
     return (
         candidate is not None

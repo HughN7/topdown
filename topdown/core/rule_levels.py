@@ -16,7 +16,7 @@ LEVEL_BY_WORD: Mapping[str, Level] = MappingProxyType(
 )
 
 
-# [L1] Validate [rules] Values And Keep Each As Written (bool, or block/warn/off/default)
+# Validate [rules] Values And Keep Each As Written (bool, or block/warn/off/default)
 def parse_rule_levels(
     raw_rules: object, known_keys: frozenset[str]
 ) -> tuple[Mapping[str, RuleValue], str | None]:
@@ -34,7 +34,7 @@ def parse_rule_levels(
     return MappingProxyType(dict(raw_rules)), None
 
 
-# [L0] Set Each Finding's Level From [rules] And Drop Findings Whose Rule Is off
+# Set Each Finding's Level From [rules] And Drop Findings Whose Rule Is off
 def apply_levels(
     violations: Sequence[Violation], overrides: Mapping[str, RuleValue]
 ) -> tuple[Violation, ...]:
@@ -48,7 +48,7 @@ def apply_levels(
     return tuple(kept)
 
 
-# [L0] Promote Every warn Finding To block Unless Its Table Row Is Not promotable (--strict)
+# Promote Every warn Finding To block Unless Its Table Row Is Not promotable (--strict)
 def promote_strict(violations: Sequence[Violation]) -> tuple[Violation, ...]:
     promoted: list[Violation] = []
     for entry in violations:
@@ -61,12 +61,12 @@ def promote_strict(violations: Sequence[Violation]) -> tuple[Violation, ...]:
     return tuple(promoted)
 
 
-# [L0] True When Any Finding Is block (only block findings change an exit code)
+# True When Any Finding Is block (only block findings change an exit code)
 def has_blocking(violations: Sequence[Violation]) -> bool:
     return any(entry.level == "block" for entry in violations)
 
 
-# [L1] Effective Level Of A Rule Key: explicit RULE/category, then explicit RULE, then table default
+# Effective Level Of A Rule Key: explicit RULE/category, then explicit RULE, then table default
 def rule_level(rule: str, category: str | None, overrides: Mapping[str, RuleValue]) -> Level:
     key = f"{rule}/{category}" if category else rule
     for candidate in (key, rule):
@@ -75,7 +75,7 @@ def rule_level(rule: str, category: str | None, overrides: Mapping[str, RuleValu
     return default_level(key)
 
 
-# [L1] Language Defaults Under The User's [rules]: Explicit RULE Or RULE/category Wins
+# Language Defaults Under The User's [rules]: Explicit RULE Or RULE/category Wins
 def with_language_defaults(
     language_defaults: Mapping[str, Level], overrides: Mapping[str, RuleValue]
 ) -> Mapping[str, RuleValue]:
@@ -90,14 +90,14 @@ def with_language_defaults(
     return MappingProxyType(merged)
 
 
-# [L2] True For A Boolean Or One Of block/warn/off/default
+# True For A Boolean Or One Of block/warn/off/default
 def _is_valid_value(value: object) -> bool:
     if isinstance(value, bool):
         return True
     return isinstance(value, str) and (value == "default" or value in LEVEL_BY_WORD)
 
 
-# [L2] Turn One Stored Value Into A Level (true: table default, false: off, words: themselves)
+# Turn One Stored Value Into A Level (true: table default, false: off, words: themselves)
 def _resolve(value: RuleValue, key: str) -> Level:
     if isinstance(value, bool):
         return default_level(key) if value else "off"
@@ -106,7 +106,7 @@ def _resolve(value: RuleValue, key: str) -> Level:
     return LEVEL_BY_WORD[value]
 
 
-# [L2] Review-Candidate Finding Of A Demoting Row (escape-bag, arity) Without An Explicit Override
+# Review-Candidate Finding Of A Demoting Row (escape-bag, arity) Without An Explicit Override
 def _demoted(entry: Violation, overrides: Mapping[str, RuleValue]) -> bool:
     key = RuleSpec(entry.rule, entry.category).key
     row = ROWS_BY_KEY.get(key)

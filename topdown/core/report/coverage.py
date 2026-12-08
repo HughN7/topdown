@@ -37,7 +37,7 @@ class FindingCounts(NamedTuple):
     advisory: int
 
 
-# [L1] One-Line Coverage Summary For Stderr
+# One-Line Coverage Summary For Stderr
 def format_coverage_summary(
     coverage: CoverageStats,
     *,
@@ -62,7 +62,7 @@ def format_coverage_summary(
     return f"{SUMMARY_PREFIX}{details}, {findings}{baseline_note}{scope_note}{STRUCTURAL_ONLY}"
 
 
-# [L3] Format Coverage Counts And Partial/Unsupported Notes
+# Format Coverage Counts And Partial/Unsupported Notes
 def format_coverage_details(coverage: CoverageStats) -> str:
     if coverage.files_partial > 0 and coverage.partial_scopes:
         scopes = "; ".join(coverage.partial_scopes)

@@ -6,14 +6,11 @@ module only words the difference for a human, so a value the disk already sets i
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
 from topdown.core.config import TopdownConfig
 from topdown.core.config_tighten import BLOCK_ON_RANK, HOOK_BUDGET_FLOOR_MS
-from topdown.core.models import Violation
-from topdown.core.rules.canon01_tiers import TIER_TAGS_OFF_HINT
 from topdown.shell.base_config import BaseOrigin
 from topdown.shell.git import blob_text, git_root_of, is_git_ignored
 from topdown.shell.hook_basis import HookBasis, order_notice
@@ -42,12 +39,11 @@ UNIGNORED_FILE = "an un-ignored topdown.toml"
 PLAIN_FILE = "topdown.toml"
 BASE_MISSING_PHRASE = "{phrase}, which does not hold the governing topdown.toml"
 ORDER_ORIGIN_TAIL = " The approved order comes from: {origin}."
-OFF_HINT_TAIL = " or set " + TIER_TAGS_OFF_HINT
 COMPLEXITY_RANK = {"off": 0, "advisory": 1, "error": 2}
 LOWER_IS_STRICTER = ("max_function_lines", "max_nesting_depth", "max_complexity")
 
 
-# [L1] One Line Per Setting The Approved Config Holds Stricter Than The Disk (Empty If Equal)
+# One Line Per Setting The Approved Config Holds Stricter Than The Disk (Empty If Equal)
 def stricter_than_disk_notes(basis: HookBasis, root: Path) -> tuple[str, ...]:
     if basis.origin == "same":
         return ()
@@ -69,7 +65,7 @@ def stricter_than_disk_notes(basis: HookBasis, root: Path) -> tuple[str, ...]:
     return tuple(lines)
 
 
-# [L2] The Origin Phrase And The Fix Sentence For The Real Source Of The Approved Config
+# The Origin Phrase And The Fix Sentence For The Real Source Of The Approved Config
 def _origin_text(basis: HookBasis, root: Path) -> tuple[str, str]:
     ignored = is_git_ignored(root, CONFIG_NAME)
     unignore = UNIGNORE if ignored else ""
@@ -84,7 +80,7 @@ def _origin_text(basis: HookBasis, root: Path) -> tuple[str, str]:
     return phrase, HEAD_FIX.format(unignore=unignore)
 
 
-# [L3] Whether A topdown.toml Sits On Disk At ROOT That No Commit Holds (Not Ignored)
+# Whether A topdown.toml Sits On Disk At ROOT That No Commit Holds (Not Ignored)
 def _is_uncommitted(root: Path) -> bool:
     top = git_root_of(root)
     if top is None or not (root / CONFIG_NAME).is_file():
@@ -96,7 +92,7 @@ def _is_uncommitted(root: Path) -> bool:
     return blob_text(top, "HEAD", rel) is None
 
 
-# [L3] The Config Families (Not Named Settings) Where The Two Resolved Configs Differ; Thresholds
+# The Config Families (Not Named Settings) Where The Two Resolved Configs Differ; Thresholds
 # Count Only When A Named Setting Does Not Already Say So And The Disk Is Not Merely Stricter
 def _other_families(
     approved: TopdownConfig, disk: TopdownConfig, named: list[tuple[str, str, str]]
@@ -105,7 +101,6 @@ def _other_families(
     known = {
         name: getattr(disk.thresholds, name)
         for name in (
-            "require_tier_tags",
             "allow_loop_index_names",
             "complexity_mode",
             *LOWER_IS_STRICTER,
@@ -118,29 +113,9 @@ def _other_families(
     return families
 
 
-# [L3] The Findings With The Tier "set it false" Hint Dropped When The Disk Already Sets It False
-# But The Approved Config Still Requires Tags (The Hint Would Name A Value Already Set)
-def without_spent_tier_hint(
-    findings: Sequence[Violation], basis: HookBasis
-) -> tuple[Violation, ...]:
-    spent = basis.baseline.thresholds.require_tier_tags and not (
-        basis.current.thresholds.require_tier_tags
-    )
-    if not spent:
-        return tuple(findings)
-    return tuple(
-        replace(entry, message=entry.message.replace(OFF_HINT_TAIL, ""))
-        if OFF_HINT_TAIL in entry.message
-        else entry
-        for entry in findings
-    )
-
-
-# [L2] (Label, Approved Value, Disk Value) For Each Setting Where The Approved One Is Stricter
+# (Label, Approved Value, Disk Value) For Each Setting Where The Approved One Is Stricter
 def _differences(approved: TopdownConfig, disk: TopdownConfig) -> list[tuple[str, str, str]]:
     found: list[tuple[str, str, str]] = []
-    if approved.thresholds.require_tier_tags and not disk.thresholds.require_tier_tags:
-        found.append(("require_tier_tags", "true", "false"))
     if disk.thresholds.allow_loop_index_names and not approved.thresholds.allow_loop_index_names:
         found.append(("allow_loop_index_names", "false", "true"))
     for name in LOWER_IS_STRICTER:
@@ -153,7 +128,7 @@ def _differences(approved: TopdownConfig, disk: TopdownConfig) -> list[tuple[str
     return [*found, *_hook_differences(approved, disk)]
 
 
-# [L3] The [hook] Settings Where The Approved Table Is Stricter Than The Disk's
+# The [hook] Settings Where The Approved Table Is Stricter Than The Disk's
 def _hook_differences(approved: TopdownConfig, disk: TopdownConfig) -> list[tuple[str, str, str]]:
     found: list[tuple[str, str, str]] = []
     theirs, mine = approved.hook, disk.hook
@@ -166,7 +141,7 @@ def _hook_differences(approved: TopdownConfig, disk: TopdownConfig) -> list[tupl
     return found
 
 
-# [L3] The Phrase For The Approved Config's Origin; An Ignored Or Uncommitted topdown.toml Names
+# The Phrase For The Approved Config's Origin; An Ignored Or Uncommitted topdown.toml Names
 # Itself; A Base Tree Read From HEAD Is Not Called The Remote Base
 def origin_phrase(origin: BaseOrigin, *, config_ignored: bool, source: str = "remote") -> str:
     if origin == "defaults" and config_ignored:

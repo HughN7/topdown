@@ -43,7 +43,7 @@ class CheckOptions:
     strict: bool = False
 
 
-# [L0] Usage Error For An Invalid Flag Combination (None When The Options Are Valid)
+# [entry] Usage Error For An Invalid Flag Combination (None When The Options Are Valid)
 def validate_options(options: CheckOptions) -> str | None:
     mode_err = check_mode_error(options)
     if mode_err is not None:
@@ -54,7 +54,7 @@ def validate_options(options: CheckOptions) -> str | None:
     return None
 
 
-# [L0] Usage Error Naming The Mode Flags Given Together (None When At Most One Mode Is Given)
+# [entry] Usage Error Naming The Mode Flags Given Together (None When At Most One Mode Is Given)
 def check_mode_error(options: CheckOptions) -> str | None:
     given = _mode_flags_given(options)
     if len(given) <= 1:
@@ -62,7 +62,7 @@ def check_mode_error(options: CheckOptions) -> str | None:
     return f"Choose one mode per run; got {_join_flags(given)}."
 
 
-# [L3] The Mode Flags That Are Set, In Usage Order
+# The Mode Flags That Are Set, In Usage Order
 def _mode_flags_given(options: CheckOptions) -> list[str]:
     flags = (
         ("--outline", options.outline),
@@ -74,14 +74,14 @@ def _mode_flags_given(options: CheckOptions) -> list[str]:
     return [flag for flag, is_set in flags if is_set]
 
 
-# [L3] "--a and --b" For Two Flags, "--a, --b, and --c" For More
+# "--a and --b" For Two Flags, "--a, --b, and --c" For More
 def _join_flags(flags: list[str]) -> str:
     if len(flags) == 2:
         return f"{flags[0]} and {flags[1]}"
     return ", ".join(flags[:-1]) + f", and {flags[-1]}"
 
 
-# [L3] (Conflict Detected, Usage Message) Pairs For The Pairwise Flag Rules
+# (Conflict Detected, Usage Message) Pairs For The Pairwise Flag Rules
 def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
     has_baseline = options.baseline_path is not None
     return (
@@ -105,7 +105,7 @@ def _flag_conflicts(options: CheckOptions) -> tuple[tuple[bool, str], ...]:
     )
 
 
-# [L1] Serialize Violations To A Versioned Baseline File; Returns The Entry Count Or An Error
+# Serialize Violations To A Versioned Baseline File; Returns The Entry Count Or An Error
 def write_baseline_file(
     baseline_path: Path, violations: tuple[Violation, ...], *, accept_new: bool = False
 ) -> tuple[int, str | None]:
@@ -123,7 +123,7 @@ def write_baseline_file(
     return count, None
 
 
-# [L2] Refusal For A Rewrite That Adds Entries Over An Existing Baseline (None When Allowed)
+# Refusal For A Rewrite That Adds Entries Over An Existing Baseline (None When Allowed)
 def _growth_refusal(baseline_path: Path, violations: tuple[Violation, ...]) -> str | None:
     if not baseline_path.is_file():
         return None
@@ -136,7 +136,7 @@ def _growth_refusal(baseline_path: Path, violations: tuple[Violation, ...]) -> s
     return growth_message(grown, stale_entries(recorded, violations)) if grown else None
 
 
-# [L3] Read And Validate A Baseline File Into Multiset Counts
+# Read And Validate A Baseline File Into Multiset Counts
 def load_baseline(baseline_path: Path) -> tuple[BaselineCounts | None, str | None]:
     if not baseline_path.is_file():
         return None, f"Baseline file not found: {baseline_path}"

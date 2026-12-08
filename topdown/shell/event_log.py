@@ -15,12 +15,12 @@ OLD_GITIGNORE_BODIES = ("*\n", "*\n!.gitignore\n!trust.toml\n")
 GITIGNORE_BODY = "*\n!.gitignore\n"
 
 
-# [L1] Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises
+# Append One Event Line To `.topdown/events.jsonl`; A Reason On Failure, Never Raises
 def append_event(config_root: Path, event: Mapping[str, object]) -> str | None:
     return append_log_lines(config_root, LOG_FILE, [json.dumps(event)])
 
 
-# [L2] Append Lines To A File In `.topdown/` (Created With Its `.gitignore`); A Reason On Failure
+# Append Lines To A File In `.topdown/` (Created With Its `.gitignore`); A Reason On Failure
 def append_log_lines(config_root: Path, file_name: str, lines: Sequence[str]) -> str | None:
     body = "".join(f"{line}\n" for line in lines)
     try:
@@ -37,7 +37,7 @@ def append_log_lines(config_root: Path, file_name: str, lines: Sequence[str]) ->
     return None
 
 
-# [L3] Whether The File Is Missing, Empty Or Already Ends In A Newline (Hand Edits May Not)
+# Whether The File Is Missing, Empty Or Already Ends In A Newline (Hand Edits May Not)
 def _ends_cleanly(log_path: Path) -> bool:
     if not log_path.is_file() or log_path.stat().st_size == 0:
         return True
@@ -46,7 +46,7 @@ def _ends_cleanly(log_path: Path) -> bool:
         return handle.read(1) == b"\n"
 
 
-# [L0] Events Logged So Far (Oldest First) And How Many Lines Were Skipped As Unparsable; An
+# [entry] Events Logged So Far (Oldest First) And How Many Lines Were Skipped As Unparsable; An
 # Existing Log That Cannot Be Read At All Raises OSError (Callers Fail Closed, As Before)
 def read_events(config_root: Path) -> tuple[tuple[dict[str, object], ...], int]:
     log_path = config_root / LOG_DIR / LOG_FILE
@@ -69,12 +69,12 @@ def read_events(config_root: Path) -> tuple[tuple[dict[str, object], ...], int]:
     return tuple(events), skipped
 
 
-# [L2] UTC Timestamp For A Log Record, ISO-8601 To The Second
+# UTC Timestamp For A Log Record, ISO-8601 To The Second
 def utc_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-# [L3] Create `.topdown/` And Its `.gitignore` (An Old Body Is Upgraded); Raises OSError
+# Create `.topdown/` And Its `.gitignore` (An Old Body Is Upgraded); Raises OSError
 def prepare_log_dir(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     ignore = log_dir / GITIGNORE_FILE
@@ -84,7 +84,7 @@ def prepare_log_dir(log_dir: Path) -> None:
         ignore.write_text(GITIGNORE_BODY, encoding="utf-8")
 
 
-# [L3] One Event Object From A Log Line; None When The Line Is Not A JSON Object
+# One Event Object From A Log Line; None When The Line Is Not A JSON Object
 def _parse_event(line: str) -> dict[str, object] | None:
     try:
         value = json.loads(line)

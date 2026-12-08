@@ -6,7 +6,7 @@ Topdown advises; you edit. Labels: `[checked]` enforced, `[partial: scope]` only
 - Load-Calibrated Flat Code: start boring and local; reuse helpers; smallest complete change. [taught]
 - Pre-Code Gate: `topdown check --outline` before adding helpers. [taught]
 - Newspaper order (`order` in topdown.toml: `callers-first` default; `callees-first` puts helpers on top). `CANON-01/order` [checked]
-- Optional `# [L0]`: outer layer; an entry point or called only by `[L0]`s in its file. Untagged is fine unless `require_tier_tags = true`. `CANON-01/l0-caller` [checked]; `CANON-01/tag-lookalike` [checked]; `CANON-01/tier-tag` [checked]; `CANON-01/call-depth` [checked] counts per file only (no cross-file edges); an `[L0]` with only `[L0]` callers is valid at any height.
+- Optional `# [entry]`: outer layer; an entry point or called only by `[entry]`s in its file (`[L0]` accepted as legacy alias). `CANON-01/l0-caller` [checked]; `CANON-01/tag-lookalike` [checked]; `CANON-01/tier-tag` [checked]; `CANON-01/call-depth` [checked] counts per file only (no cross-file edges); `[entry]` never exempts call depth.
 - Early returns and guard clauses; aim for nesting 2. `CANON-05/guard-clause` [checked]
 - Pure core, I/O in the shell. `CANON-02/io-import` [checked]
 - Explicit domain types, no parallel lifecycle booleans. `CANON-03/escape-bag` [checked]†

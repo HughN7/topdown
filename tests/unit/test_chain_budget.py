@@ -6,7 +6,6 @@ import unittest
 from unittest import mock
 
 from tests.unit._oracle import parse
-from topdown.core.config import load_config_from_toml
 from topdown.core.report.tier_bounds import block_tier_bounds
 from topdown.core.rules import canon01_chains
 from topdown.core.rules.canon01_chains import (
@@ -87,9 +86,6 @@ def tangled_source(size: int) -> str:
     return "\n\n".join(parts)
 
 
-TIER_CONFIG = load_config_from_toml("[thresholds]\nrequire_tier_tags = true\n", "/repo")[0]
-
-
 class AllPairsBudgetTests(unittest.TestCase):
     def test_exhausted_walk_names_the_start_and_everything_it_reaches(self) -> None:
         graph = tangled_below_a_start(14)
@@ -149,37 +145,21 @@ class UnknownTierBoundsTests(unittest.TestCase):
         bounds = block_tier_bounds(self._block(3))
         self.assertFalse(any(item.unknown for item in bounds.values()))
 
-    def test_missing_tags_are_reported_honestly_and_nothing_else_is_invented(self) -> None:
-        block = self._block()
-        with mock.patch.object(canon01_chains, "WALK_STEP_BUDGET", 5):
-            found = check_tier_tags(block, TIER_CONFIG)
-        self.assertEqual(len(found), 7)
-        for violation in found:
-            self.assertIn("too tangled to measure", violation.message)
-            self.assertNotIn("(valid:", violation.message)
-
-    def test_a_tag_is_neither_blocked_nor_passed_by_a_guessed_range(self) -> None:
-        source = tangled_source(7).replace("def f0", "# [L2] first\ndef f0")
-        block = parse(source, "tangled.py").blocks[0]
-        with mock.patch.object(canon01_chains, "WALK_STEP_BUDGET", 5):
-            found = check_tier_tags(block, TIER_CONFIG)
-        self.assertNotIn(2, [item.line for item in found if "f0" in item.message])
-        self.assertFalse([item for item in found if "outside valid tier range" in item.message])
-
-    def test_tags_that_only_a_measured_distance_could_fault_are_not_guessed_at(self) -> None:
+    def test_unknown_entry_tag_is_neither_blocked_nor_guessed(self) -> None:
         source = tangled_source(7)
-        for number in range(7):
-            source = source.replace(f"def f{number}(", f"# [L1] step\ndef f{number}(")
+        for number in (0, 6):
+            source = source.replace(f"def f{number}(", f"# [entry] step\ndef f{number}(")
         block = parse(source, "tangled.py").blocks[0]
         with mock.patch.object(canon01_chains, "WALK_STEP_BUDGET", 5):
-            self.assertEqual(check_tier_tags(block, TIER_CONFIG), [])
+            found = check_tier_tags(block)
+        self.assertEqual(found, [])
 
-    def test_a_leaf_tag_on_a_caller_is_still_certain(self) -> None:
-        source = tangled_source(7).replace("def f0", "# [L3] leaf\ndef f0")
+    def test_unknown_entry_tag_under_untagged_root_stays_unblocked(self) -> None:
+        source = tangled_source(7).replace("def f6(", "# [entry] step\ndef f6(")
         block = parse(source, "tangled.py").blocks[0]
         with mock.patch.object(canon01_chains, "WALK_STEP_BUDGET", 5):
-            found = check_tier_tags(block, TIER_CONFIG)
-        self.assertTrue([item for item in found if "tagged [L3] (leaf)" in item.message])
+            found = check_tier_tags(block)
+        self.assertEqual(found, [])
 
     def test_compute_tier_bounds_on_a_plain_dict_stays_exact(self) -> None:
         keys = [key_of(0), key_of(1)]

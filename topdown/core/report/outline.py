@@ -25,14 +25,14 @@ NO_MEMBER_VIEW = MemberView((), (), ())
 NO_FUNCTIONS_LINE = "  (no top-level functions)"
 
 
-# [L0] Outline JSON Payload For One File (legacy --outline --json element; label overrides path)
+# Outline JSON Payload For One File (legacy --outline --json element; label overrides path)
 def outline_payload(parsed: ParsedFile, label: str | None = None) -> dict[str, object]:
     functions = _file_rows(parsed)
     members = _file_members(parsed)
     return {"path": label or parsed.rel_posix_path, "functions": functions, "members": members}
 
 
-# [L0] Outline Text For One File (legacy --outline block; label overrides the heading path)
+# Outline Text For One File (legacy --outline block; label overrides the heading path)
 def render_outline_text(parsed: ParsedFile, label: str | None = None) -> str:
     lines = [label or parsed.rel_posix_path]
     functions = _file_rows(parsed)
@@ -41,11 +41,11 @@ def render_outline_text(parsed: ParsedFile, label: str | None = None) -> str:
         lines.append(NO_FUNCTIONS_LINE)
         return "\n".join(lines)
     lines.extend(_format_row(row) for row in functions)
-    lines.extend(_format_member(row) for row in members)
+    lines.extend(_format_row(row, is_member=True) for row in members)
     return "\n".join(lines)
 
 
-# [L1] Outline Rows For Every Block Of One Parsed File, In Block Order
+# Outline Rows For Every Block Of One Parsed File, In Block Order
 def _file_rows(parsed: ParsedFile) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     for block in parsed.blocks:
@@ -53,7 +53,7 @@ def _file_rows(parsed: ParsedFile) -> list[dict[str, object]]:
     return rows
 
 
-# [L2] Outline Rows For One Parsed Block
+# Outline Rows For One Parsed Block
 def _block_rows(block: ParsedBlock) -> list[dict[str, object]]:
     bounds = block_tier_bounds(block)
     fn_keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
@@ -79,7 +79,7 @@ def _block_rows(block: ParsedBlock) -> list[dict[str, object]]:
     return rows
 
 
-# [L1] Member Outline Rows For Every Block Of One Parsed File, Owner-Qualified, In Block Order
+# Member Outline Rows For Every Block Of One Parsed File, Owner-Qualified, In Block Order
 def _file_members(parsed: ParsedFile) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     for block in parsed.blocks:
@@ -89,7 +89,7 @@ def _file_members(parsed: ParsedFile) -> list[dict[str, object]]:
     return rows
 
 
-# [L2] (Owner Name, Entry) Pairs For The Members That One Block Lists, In Block Order
+# (Owner Name, Entry) Pairs For The Members That One Block Lists, In Block Order
 def owned_members(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
     if not adapter_for(block.spec.name).outline_members:
         return []
@@ -97,7 +97,7 @@ def owned_members(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
     return [(owner, entry) for owner, entry in owned if owner is not None]
 
 
-# [L3] Owner Name Of A Member: Its Nearest Class, Impl Or Type, Unless Another Function Comes First
+# Owner Name Of A Member: Its Nearest Class, Impl Or Type, Unless Another Function Comes First
 def _owner_label(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     current = entry.node.parent
     while current is not None and current.type not in OWNER_TYPES:
@@ -113,13 +113,15 @@ def _owner_label(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     return text.split("<", 1)[0].strip() or None
 
 
-# [L2] Tier Bounds And Same-Type Edges Of Each Member Node In The Member Tier Graphs
+# Tier Bounds And Same-Type Edges Of Each Member Node In The Member Tier Graphs
 def _graph_views(block: ParsedBlock) -> dict[FnKey, MemberView]:
     views: dict[FnKey, MemberView] = {}
     for graph in member_tier_graphs(block):
         keys: list[FnKey] = [(entry.name, entry.start_line) for entry in graph.members]
         dist = compute_all_pairs_longest_paths(keys, graph.call_graph)
-        bounds = compute_tier_bounds(keys, dist, declared_tags=block.declared_tags)
+        bounds = compute_tier_bounds(
+            keys, dist, declared_tags=block.declared_tags, call_graph=graph.call_graph
+        )
         for key in keys:
             callers = {src[0] for src in keys if key in graph.call_graph.get(src, set())}
             callees = {dst[0] for dst in graph.call_graph.get(key, set())}
@@ -129,7 +131,7 @@ def _graph_views(block: ParsedBlock) -> dict[FnKey, MemberView]:
     return views
 
 
-# [L2] Outline Row For One Member Named Owner.method; Exempt Members Carry No Graph View
+# Outline Row For One Member Named Owner.method; Exempt Members Carry No Graph View
 def _member_row(
     block: ParsedBlock,
     owner: str,
@@ -155,49 +157,27 @@ def _member_row(
     return row
 
 
-# [L1] Format One Outline Row
-def _format_row(row: dict[str, object]) -> str:
-    valid = [str(tier) for tier in items(row["valid_tiers"])]
-    range_badge = f"[{valid[0]}..{valid[-1]}]" if len(valid) > 1 else "[invalid]"
-    inferred = f"[{valid[0]}]" if len(valid) == 1 else range_badge
-    declared = row["declared_tier"]
-    badge = f"[{declared}]" if declared is not None else inferred
-    return f"  {_kind_prefix(row)}{badge} {row['name']} {_span_text(row)}{_relation_text(row)}"
+# Format One Function Or Member Outline Row
+def _format_row(row: dict[str, object], *, is_member: bool = False) -> str:
+    tagged = row["declared_tier"] is not None
+    if is_member:
+        prefix = f"[member] {_kind_prefix(row)}"
+        badge = "[entry] " if tagged else ""
+    else:
+        prefix = _kind_prefix(row)
+        badge = "[entry]" if tagged else "[-]"
+        badge += " "
+    span = f"(L{row['start_line']}-L{row['end_line']}, {row['line_count']}L)"
+    return f"  {prefix}{badge}{row['name']} {span}{_relation_text(row)}"
 
 
-# [L1] Format One Member Outline Row: Same Fields As A Function Row, Under A [member] Marker
-def _format_member(row: dict[str, object]) -> str:
-    return (
-        f"  [member] {_kind_prefix(row)}{_member_badge(row)}{row['name']} "
-        f"{_span_text(row)}{_relation_text(row)}"
-    )
-
-
-# [L2] Tier Badge Of A Member: Its Declared Tier, Else Its Graph Range, Else Nothing
-def _member_badge(row: dict[str, object]) -> str:
-    declared = row["declared_tier"]
-    if declared is not None:
-        return f"[{declared}] "
-    valid = [str(tier) for tier in items(row["valid_tiers"])]
-    if not valid:
-        return ""
-    if len(valid) == 1:
-        return f"[{valid[0]}] "
-    return f"[{valid[0]}..{valid[-1]}] "
-
-
-# [L2] `[script_kind] ` Prefix For Rows Read From A Svelte Script Block, Else Empty
+# `[script_kind] ` Prefix For Rows Read From A Svelte Script Block, Else Empty
 def _kind_prefix(row: dict[str, object]) -> str:
     kind = row.get("script_kind")
     return f"[{kind}] " if isinstance(kind, str) and kind else ""
 
 
-# [L2] `(Lstart-Lend, nL)` Span Text Shared By Function And Member Rows
-def _span_text(row: dict[str, object]) -> str:
-    return f"(L{row['start_line']}-L{row['end_line']}, {row['line_count']}L)"
-
-
-# [L2] ` <- callers -> callees` Suffix, Each Part Only When Non-Empty
+# ` <- callers -> callees` Suffix, Each Part Only When Non-Empty
 def _relation_text(row: dict[str, object]) -> str:
     callers = [str(name) for name in items(row["callers"])]
     callees = [str(name) for name in items(row["callees"])]

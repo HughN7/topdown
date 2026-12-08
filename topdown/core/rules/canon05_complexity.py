@@ -10,11 +10,11 @@ from topdown.core.rules.rule_types import BlockRule
 SPEC = RuleSpec("CANON-05", "complexity")
 COMPLEXITY_MESSAGE = (
     "'{name}' has cognitive complexity {cc} (max {limit}) "
-    "-> split branches into L3 predicates, use early returns, and flatten nesting."
+    "-> split branches into small pure predicates, use early returns, and flatten nesting."
 )
 
 
-# [L0] CANON-05/complexity: Cognitive Complexity Over max_complexity (Level Set By [rules])
+# CANON-05/complexity: Cognitive Complexity Over max_complexity (Level Set By [rules])
 def check_complexity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     limit = config.thresholds.max_complexity
     found: list[Violation] = []

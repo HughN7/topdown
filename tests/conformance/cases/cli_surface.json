@@ -81,8 +81,7 @@
    "id": "cli-clean-exit-0-text",
    "description": "Clean file: exit 0 and a '0 violations' summary on stderr.",
    "files": {
-    "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -101,7 +100,7 @@
    "description": "Clean file with --json: exit 0 and empty violations array.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -121,7 +120,7 @@
    "description": "'topdown check X' and 'topdown X' behave identically.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -242,7 +241,7 @@
    "description": "Unknown option exits 2.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -272,7 +271,7 @@
    "description": "Mutually exclusive mode flags are usage errors (exit 2, nothing on stdout), as in the legacy CLI.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\n# Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {

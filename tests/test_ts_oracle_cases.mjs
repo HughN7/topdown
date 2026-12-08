@@ -384,8 +384,8 @@ test("stacked topdown-ignore above [L0] and JSDoc suppresses in heuristic and AS
     const cleanFixture = path.join(rootDir, "examples", "fixtures", "ts_after.ts");
     const outlineProc = runTopdown(["--outline", cleanFixture]);
     assert.equal(outlineProc.status, 0, outlineProc.stderr);
-    assert.match(outlineProc.stdout, /\[L0\] processPayoutBatch \(L32-L43, 12L\) -> formatCentsUsd, settleEligiblePayouts/);
-    assert.match(outlineProc.stdout, /\[L1\] settleEligiblePayouts \(L46-L65, 20L\) <- processPayoutBatch -> calculateFeeCents, formatCentsUsd/);
+    assert.match(outlineProc.stdout, /\[entry\] processPayoutBatch \(L32-L43, 12L\) -> formatCentsUsd, settleEligiblePayouts/);
+    assert.match(outlineProc.stdout, /\[-\] settleEligiblePayouts \(L46-L65, 20L\) <- processPayoutBatch -> calculateFeeCents, formatCentsUsd/);
   }
 });
 
@@ -1322,7 +1322,7 @@ test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup is
   assert.equal(heurViols[0].rule, "LLM-02");
   assert.equal(heurViols[0].category, "empty-catch");
   assert.equal(heurViols[0].confidence, "review-candidate");
-  assert.match(heurViols[0].message, /L0/);
+  assert.match(heurViols[0].message, /outer layer/);
   assert.match(heurViols[0].message, /cleanup/);
   assert.match(heurViols[0].message, /log/);
 
@@ -1351,7 +1351,7 @@ test("LLM-02/empty-catch metadata, CLI labels, and async two-resource cleanup is
     assert.equal(astViols[0].rule, "LLM-02");
     assert.equal(astViols[0].category, "empty-catch");
     assert.equal(astViols[0].confidence, "review-candidate");
-    assert.match(astViols[0].message, /L0/);
+    assert.match(astViols[0].message, /outer layer/);
     assert.match(astViols[0].message, /cleanup/);
     assert.match(astViols[0].message, /log/);
     assert.deepEqual(checkSourceWithAst(cleanupHelperSource, "cleanup.ts", tsMod), []);

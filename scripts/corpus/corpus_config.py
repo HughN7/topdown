@@ -13,7 +13,7 @@ from pathlib import Path
 from corpus_scan import TOPDOWN_ROOT
 
 
-# [L2] The topdown.toml `topdown init --yes` Writes For A Checkout; Init Runs On A Copy Of It
+# The topdown.toml `topdown init --yes` Writes For A Checkout; Init Runs On A Copy Of It
 def init_config_text(checkout: Path) -> str:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
         copy = Path(scratch) / "checkout"
@@ -22,7 +22,7 @@ def init_config_text(checkout: Path) -> str:
         return (copy / "topdown.toml").read_text(encoding="utf-8")
 
 
-# [L3] Run `topdown init <copy> --yes --scope global --home <home>`; Raise On A Non-Zero Exit
+# Run `topdown init <copy> --yes --scope global --home <home>`; Raise On A Non-Zero Exit
 def run_init(copy: Path, home: Path) -> None:
     command = [
         sys.executable,
@@ -50,7 +50,7 @@ def run_init(copy: Path, home: Path) -> None:
         raise RuntimeError(f"topdown init failed (exit {done.returncode}): {done.stderr}")
 
 
-# [L2] `NAME=PATH` Values As {name: file text}; A Bad Value Or A Missing File Is A ValueError
+# `NAME=PATH` Values As {name: file text}; A Bad Value Or A Missing File Is A ValueError
 def parse_pin_configs(values: Sequence[str]) -> dict[str, str]:
     configs: dict[str, str] = {}
     for value in values:

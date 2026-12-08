@@ -65,7 +65,7 @@ class MeasurePayload(TypedDict, total=False):
     held_out: dict[str, HeldOutSection]  # the `measure --json` section for held-out pins
 
 
-# [L1] Taste Rates Per Language: Order And Call-Depth From The Neutral Pass, Tier-Tag From Tagged
+# Taste Rates Per Language: Order And Call-Depth From The Neutral Pass, Tier-Tag From Tagged
 def taste_rows(neutral: Mapping[str, Measure], tagged: Mapping[str, Measure]) -> list[TasteRow]:
     if neutral.keys() != tagged.keys():
         raise RuntimeError("the neutral and tier-tag passes scanned different languages")
@@ -77,13 +77,13 @@ def taste_rows(neutral: Mapping[str, Measure], tagged: Mapping[str, Measure]) ->
     return sorted(rows)
 
 
-# [L3] One Taste Row: A Rule's Count In `source` And Its Rate Per Kloc
+# One Taste Row: A Rule's Count In `source` And Its Rate Per Kloc
 def taste_row(language: str, key: str, source: Measure) -> TasteRow:
     count = source.counts[key]
     return TasteRow(language, key, count, per_kloc({key: count}, source.kloc)[key])
 
 
-# [L2] The `taste` Table: Language, Key, Count And Rate Per Kloc, One Line Per Row
+# The `taste` Table: Language, Key, Count And Rate Per Kloc, One Line Per Row
 def format_taste(rows: Sequence[TasteRow]) -> str:
     lines = [f"{'language':<12}{'key':<34}{'count':>7}{'per_kloc':>10}"]
     lines += [
@@ -92,7 +92,7 @@ def format_taste(rows: Sequence[TasteRow]) -> str:
     return "\n".join(lines)
 
 
-# [L2] The `taste --json` Payload: One Object Per Row, Same Fields As The Table
+# The `taste --json` Payload: One Object Per Row, Same Fields As The Table
 def taste_json(rows: Sequence[TasteRow]) -> str:
     records = [
         {"language": language, "key": key, "count": count, "per_kloc": rate}
@@ -101,7 +101,7 @@ def taste_json(rows: Sequence[TasteRow]) -> str:
     return json.dumps(records, indent=2)
 
 
-# [L1] Judged Samples Per (Pin, Rule) From `<dir>/<pin>/*.jsonl`: Judged Count And False Positives
+# Judged Samples Per (Pin, Rule) From `<dir>/<pin>/*.jsonl`: Judged Count And False Positives
 def read_verdicts(directory: Path) -> dict[tuple[str, str], tuple[int, int]]:
     if not directory.is_dir():
         raise RuntimeError(f"no verdict directory at {directory}")
@@ -113,7 +113,7 @@ def read_verdicts(directory: Path) -> dict[tuple[str, str], tuple[int, int]]:
     return verdicts
 
 
-# [L2] One samples file's judgments as ((pin, rule), is_fp); a verdict other than tp or fp raises
+# One samples file's judgments as ((pin, rule), is_fp); a verdict other than tp or fp raises
 def read_judgments(source: Path) -> list[tuple[tuple[str, str], bool]]:
     judgments = []
     for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), start=1):
@@ -127,12 +127,12 @@ def read_judgments(source: Path) -> list[tuple[tuple[str, str], bool]]:
     return judgments
 
 
-# [L3] A `measure --json` payload read from disk
+# A `measure --json` payload read from disk
 def read_payload(path: Path) -> MeasurePayload:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-# [L1] One Row Per Judged (Pin, Rule): Before, After And Control Rates Of The Pin's Language
+# One Row Per Judged (Pin, Rule): Before, After And Control Rates Of The Pin's Language
 def judge_rows(
     verdicts: Mapping[tuple[str, str], tuple[int, int]],
     before: MeasurePayload,
@@ -165,7 +165,7 @@ def judge_rows(
     return rows
 
 
-# [L2] A Rule's Rate In A Language's Held-Out Section: None When Unmeasured, 0.0 When It Is Silent
+# A Rule's Rate In A Language's Held-Out Section: None When Unmeasured, 0.0 When It Is Silent
 def held_out_rate(payload: MeasurePayload, language: str, rule: str) -> float | None:
     section = held_out_section(payload, language)
     if section is None:
@@ -173,18 +173,18 @@ def held_out_rate(payload: MeasurePayload, language: str, rule: str) -> float | 
     return float(section["per_kloc"].get(rule, 0.0))
 
 
-# [L2] A Rule's Finding Count In A Language's Held-Out Section: 0 When Unmeasured Or Silent
+# A Rule's Finding Count In A Language's Held-Out Section: 0 When Unmeasured Or Silent
 def held_out_count(payload: MeasurePayload, language: str, rule: str) -> int:
     section = held_out_section(payload, language)
     return 0 if section is None else int(section["findings"].get(rule, 0))
 
 
-# [L3] A Language's Held-Out Section Of A Payload, Or None When That Language Was Not Measured
+# A Language's Held-Out Section Of A Payload, Or None When That Language Was Not Measured
 def held_out_section(payload: MeasurePayload, language: str) -> HeldOutSection | None:
     return payload.get("held_out", {}).get(language)
 
 
-# [L2] Two Markdown Tables, Correctness First Then Taste (Taste Is Reported, Never Gated)
+# Two Markdown Tables, Correctness First Then Taste (Taste Is Reported, Never Gated)
 def render_table(rows: Sequence[JudgeRow]) -> str:
     sections = []
     titles = {"correctness": "Correctness", "taste": "Taste (reported, never gated)"}
@@ -197,7 +197,7 @@ def render_table(rows: Sequence[JudgeRow]) -> str:
     return "\n\n".join(sections)
 
 
-# [L2] One Markdown table line for a judged row; FP % is an em dash when nothing was judged
+# One Markdown table line for a judged row; FP % is an em dash when nothing was judged
 def judge_line(row: JudgeRow) -> str:
     fp_share = f"{100 * row.false_positives / row.judged:.1f}" if row.judged else "—"
     cells = [
@@ -215,7 +215,7 @@ def judge_line(row: JudgeRow) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-# [L3] The Verdict Of One Row: Taste Is Reported; Correctness Passes At Most FP_BAR False Positives
+# The Verdict Of One Row: Taste Is Reported; Correctness Passes At Most FP_BAR False Positives
 def fp_verdict(row: JudgeRow) -> str:
     if row.klass == "taste":
         return "reported"
@@ -224,6 +224,6 @@ def fp_verdict(row: JudgeRow) -> str:
     return "PASS" if row.false_positives / row.judged <= FP_BAR else "FAIL"
 
 
-# [L3] A Rate To Two Places, Or An em dash When The Rate Is Missing
+# A Rate To Two Places, Or An em dash When The Rate Is Missing
 def rate_cell(rate: float | None) -> str:
     return "—" if rate is None else f"{rate:.2f}"

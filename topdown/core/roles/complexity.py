@@ -175,12 +175,12 @@ _ROLE_BY_TYPE: Mapping[str, Mapping[str, Role]] = MappingProxyType(
 )
 
 
-# [L3] Role Of A Node Type In A Language, Or None When The Type Costs Nothing
+# Role Of A Node Type In A Language, Or None When The Type Costs Nothing
 def role_of(language: str, node_type: str) -> Role | None:
     return _ROLE_BY_TYPE.get(language, {}).get(node_type)
 
 
-# [L3] Role Test: A Closure Passed As A Trailing Argument (Its Parent Holds The Call's Suffix)
+# Role Test: A Closure Passed As A Trailing Argument (Its Parent Holds The Call's Suffix)
 def is_trailing_closure(node: TreeSitterNode, language: str) -> bool:
     parent = node.parent
     return parent is not None and parent.type in TRAILING_CLOSURE_HOLDERS.get(language, frozenset())

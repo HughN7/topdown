@@ -1,4 +1,4 @@
-"""Shipped agent text teaches only the optional [L0] tag, never the [L1]-[L3] ranges."""
+"""Shipped agent text teaches only the optional [entry] tag, never [L1]-[L3] ranges."""
 
 import re
 import unittest
@@ -24,14 +24,14 @@ class TestTierTeachingText(unittest.TestCase):
             for number, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1)
             if RANGE_TOKEN.search(line)
         ]
-        self.assertEqual(offenders, [], msg="shipped docs must teach only the optional [L0]")
+        self.assertEqual(offenders, [], msg="shipped docs must teach only the optional [entry]")
 
     def test_managed_block_does_not_teach_l1_to_l3(self) -> None:
         block = build_agents_managed_block(
             languages=("python",), packs=("core/base.md",), verify_commands=()
         )
         self.assertIsNone(RANGE_TOKEN.search(block), msg=block)
-        self.assertIn("[L0]", block)
+        self.assertIn("[entry]", block)
 
     def test_base_names_the_two_warn_rows_as_checked(self) -> None:
         base_text = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")
@@ -41,16 +41,14 @@ class TestTierTeachingText(unittest.TestCase):
     def test_digest_and_base_both_say_the_tag_is_optional(self) -> None:
         for doc in (ROOT_DIR / "core" / "digest.md", ROOT_DIR / "core" / "base.md"):
             text = doc.read_text(encoding="utf-8")
-            self.assertIn("Optional `# [L0]`", text, msg=doc.name)
-            self.assertIn("require_tier_tags = true", text, msg=doc.name)
+            self.assertIn("Optional `# [entry]`", text, msg=doc.name)
+            self.assertNotIn("require_tier_tags", text, msg=doc.name)
 
-    def test_setup_question_and_flag_help_do_not_name_the_four_tags(self) -> None:
+    def test_flag_help_does_not_name_the_four_tags(self) -> None:
         from topdown.shell.cli_commands import TIER_TAGS_HELP
-        from topdown.shell.init_toml import TIER_TAG_QUESTION
 
-        for text in (TIER_TAG_QUESTION, TIER_TAGS_HELP):
-            self.assertIsNone(RANGE_TOKEN.search(text), msg=text)
-            self.assertNotIn("[L3]", text)
+        self.assertIsNone(RANGE_TOKEN.search(TIER_TAGS_HELP), msg=TIER_TAGS_HELP)
+        self.assertNotIn("[L3]", TIER_TAGS_HELP)
 
     def test_base_keeps_the_per_file_depth_rule_and_pure_core(self) -> None:
         base_text = (ROOT_DIR / "core" / "base.md").read_text(encoding="utf-8")

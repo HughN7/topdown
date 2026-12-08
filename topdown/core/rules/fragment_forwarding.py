@@ -38,7 +38,7 @@ from topdown.core.rules.fragment_tree import (
 from topdown.core.ts_node import TreeSitterNode
 
 
-# [L1] The Single Forwarding Call A Body Reduces To, Or None
+# The Single Forwarding Call A Body Reduces To, Or None
 def forwarded_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode | None:
     body = entry.node.child_by_field_name("body")
     if body is None:
@@ -49,7 +49,7 @@ def forwarded_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode |
     return _unwrap_call(block, statements[0])
 
 
-# [L0] The Call's Argument Names Equal The Function's Own Parameter Names, Each Used Exactly Once
+# The Call's Argument Names Equal The Function's Own Parameter Names, Each Used Exactly Once
 def forwards_exactly_parameters(
     block: ParsedBlock, entry: FunctionEntry, call: TreeSitterNode
 ) -> bool:
@@ -60,7 +60,8 @@ def forwards_exactly_parameters(
     return sorted(params) == sorted(args)
 
 
-# [L0] A Project Callee: Same-File Function, Name From A Non-Stdlib Import, Or The Receiver's Method
+# A Project Callee: Same-File Function, Name From A Non-Stdlib Import, Or The Receiver's
+# Method
 def is_project_callee(block: ParsedBlock, call: TreeSitterNode) -> bool:
     receiver = callee_receiver(block, call)
     if receiver is not None:
@@ -70,7 +71,7 @@ def is_project_callee(block: ParsedBlock, call: TreeSitterNode) -> bool:
     return name in same_file or name in project_import_names(block)
 
 
-# [L2] The Significant Statements Of A Body, Looking Through Single Sequence Wrappers (Go, Swift)
+# The Significant Statements Of A Body, Looking Through Single Sequence Wrappers (Go, Swift)
 def _statements(block: ParsedBlock, body: TreeSitterNode) -> list[TreeSitterNode]:
     nodes = significant(block, body)
     sequences = BODY_SEQUENCES[block.spec.name]
@@ -79,7 +80,7 @@ def _statements(block: ParsedBlock, body: TreeSitterNode) -> list[TreeSitterNode
     return nodes
 
 
-# [L2] Look Through Statement Wrappers To The Call They Hold; None When The Node Is Not A Call
+# Look Through Statement Wrappers To The Call They Hold; None When The Node Is Not A Call
 def _unwrap_call(block: ParsedBlock, node: TreeSitterNode) -> TreeSitterNode | None:
     wrappers = FORWARD_WRAPPERS[block.spec.name]
     current = node
@@ -91,7 +92,7 @@ def _unwrap_call(block: ParsedBlock, node: TreeSitterNode) -> TreeSitterNode | N
     return current if current.type in block.spec.call_nodes else None
 
 
-# [L1] Plain Argument Names Of A Call, Or None When An Argument Is Not A Bare Name Or Keyword Pair
+# Plain Argument Names Of A Call, Or None When An Argument Is Not A Bare Name Or Keyword Pair
 def _argument_names(block: ParsedBlock, call: TreeSitterNode) -> list[str] | None:
     names: list[str] = []
     for argument in _argument_nodes(block, call):
@@ -107,7 +108,7 @@ def _argument_names(block: ParsedBlock, call: TreeSitterNode) -> list[str] | Non
     return names
 
 
-# [L1] Bound Names Of The Function's Parameters, Excluding The Receiver (self, cls)
+# Bound Names Of The Function's Parameters, Excluding The Receiver (self, cls)
 def _parameter_names(block: ParsedBlock, entry: FunctionEntry) -> list[str]:
     names: list[str] = []
     for holder in _parameter_holders(block, entry):
@@ -120,7 +121,7 @@ def _parameter_names(block: ParsedBlock, entry: FunctionEntry) -> list[str]:
     return names
 
 
-# [L2] Argument Nodes Of A Call: The `arguments` Field, Or Swift's Carried value_argument Nodes
+# Argument Nodes Of A Call: The `arguments` Field, Or Swift's Carried value_argument Nodes
 def _argument_nodes(block: ParsedBlock, call: TreeSitterNode) -> list[TreeSitterNode]:
     container = call.child_by_field_name("arguments")
     if container is not None:
@@ -128,7 +129,7 @@ def _argument_nodes(block: ParsedBlock, call: TreeSitterNode) -> list[TreeSitter
     return _carried_arguments(block, call)
 
 
-# [L2] Parameter Nodes: The Container Reached By The Field Chain, Or Unlabeled Children (Swift, Zig)
+# Parameter Nodes: The Container Reached By The Field Chain, Or Unlabeled Children (Swift, Zig)
 def _parameter_holders(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSitterNode]:
     chain = PARAMETER_FIELD_CHAIN[block.spec.name]
     if not chain:
@@ -137,7 +138,7 @@ def _parameter_holders(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSit
     return [] if container is None else significant(block, container)
 
 
-# [L3] The Identifier Binding A Parameter: The Holder, A Name Field, Or Its First Identifier
+# The Identifier Binding A Parameter: The Holder, A Name Field, Or Its First Identifier
 def _parameter_name_node(holder: TreeSitterNode) -> TreeSitterNode | None:
     if holder.type in IDENT_NODE_TYPES:
         return holder
@@ -148,7 +149,7 @@ def _parameter_name_node(holder: TreeSitterNode) -> TreeSitterNode | None:
     return next((child for child in holder.named_children if child.type in IDENT_NODE_TYPES), None)
 
 
-# [L3] Swift-Style Arguments: Walk The Carrier Wrappers Down To Each value_argument Node
+# Swift-Style Arguments: Walk The Carrier Wrappers Down To Each value_argument Node
 def _carried_arguments(block: ParsedBlock, node: TreeSitterNode) -> list[TreeSitterNode]:
     carriers = ARGUMENT_CARRIERS[block.spec.name]
     arguments = ARGUMENT_NODES[block.spec.name]
@@ -163,7 +164,7 @@ def _carried_arguments(block: ParsedBlock, node: TreeSitterNode) -> list[TreeSit
     return found
 
 
-# [L3] Parameter Nodes Held As Direct Children, Or Inside An Unlabeled Container (Zig `parameters`)
+# Parameter Nodes Held As Direct Children, Or Inside An Unlabeled Container (Zig `parameters`)
 def _unlabeled_holders(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSitterNode]:
     kinds = PARAMETER_NODES[block.spec.name]
     wrappers = PARAMETER_CONTAINERS[block.spec.name]

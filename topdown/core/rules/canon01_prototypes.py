@@ -18,7 +18,8 @@ MISSING_PROTOTYPE_MESSAGE = (
 )
 
 
-# [L0] Prototype-Aware Order Findings For One Caller: Callees Defined Below It Without A Prototype
+# Prototype-Aware Order Findings For One Caller: Callees Defined Below It Without A
+# Prototype
 def missing_prototype_violations(
     block: ParsedBlock, entry: FunctionEntry, edges: CallGraph, starts: dict[FnKey, int]
 ) -> list[Violation]:
@@ -37,7 +38,7 @@ def missing_prototype_violations(
     return found
 
 
-# [L2] Line Of Every File-Scope Function Prototype, By Function Name
+# Line Of Every File-Scope Function Prototype, By Function Name
 def _prototype_lines(block: ParsedBlock) -> dict[str, tuple[int, ...]]:
     lines: dict[str, list[int]] = {}
     for node in _file_scope_declarations(block.root_node):
@@ -49,7 +50,7 @@ def _prototype_lines(block: ParsedBlock) -> dict[str, tuple[int, ...]]:
     return {name: tuple(found) for name, found in lines.items()}
 
 
-# [L3] Top-Level Declarations, Looking Through Preprocessor Conditionals (`#ifdef` Blocks)
+# Top-Level Declarations, Looking Through Preprocessor Conditionals (`#ifdef` Blocks)
 def _file_scope_declarations(root: TreeSitterNode) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack = list(root.named_children)

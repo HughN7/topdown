@@ -8,7 +8,7 @@ import sys
 PRE_TOOL_ARGV = ["hook", "--pre-tool"]
 
 
-# [L0] Fast Path For The PreToolUse Guard, Else Delegate To The Shell CLI
+# [entry] Fast Path For The PreToolUse Guard, Else Delegate To The Shell CLI
 def main() -> int:
     if sys.argv[1:] == PRE_TOOL_ARGV:
         from topdown.shell.pre_tool_guard import run_pre_tool

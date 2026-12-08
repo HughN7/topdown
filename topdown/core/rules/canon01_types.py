@@ -72,7 +72,8 @@ class _Named(NamedTuple):
     key: str
 
 
-# [L0] Type Band Findings For One Module: type-lines Over The Max, Else type-target Over The Target
+# Type Band Findings For One Module: type-lines Over The Max, Else type-target Over The
+# Target
 def type_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     band = band_for(config.thresholds.bands, "type_lines", block.spec.name)
     found: list[Violation] = []
@@ -93,7 +94,7 @@ def type_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[Viol
     return found
 
 
-# [L1] The type-lines Or type-target Verdict For One Unit Against Its Band (None When Within)
+# The type-lines Or type-target Verdict For One Unit Against Its Band (None When Within)
 def _band_verdict(unit: TypeUnit, band: Band) -> tuple[str, str] | None:
     if unit.code_lines > band.max:
         return "type-lines", _lines_message(unit.name, unit.code_lines, band.max)
@@ -106,7 +107,7 @@ def _band_verdict(unit: TypeUnit, band: Band) -> tuple[str, str] | None:
     return None
 
 
-# [L3] type-lines Copy (Fixed Wording): Cap, Then How To Split By Responsibility
+# type-lines Copy (Fixed Wording): Cap, Then How To Split By Responsibility
 def _lines_message(name: str, count: int, cap: int) -> str:
     return (
         f"Type '{name}' is {count} code lines (cap {cap}). "
@@ -115,7 +116,7 @@ def _lines_message(name: str, count: int, cap: int) -> str:
     )
 
 
-# [L1] Type Units Of One Module (Empty For Languages Without Type Units, e.g. C and Go)
+# Type Units Of One Module (Empty For Languages Without Type Units, e.g. C and Go)
 def collect_type_units(block: ParsedBlock) -> tuple[TypeUnit, ...]:
     if block.spec.name not in TYPE_LANGUAGES:
         return ()
@@ -137,7 +138,7 @@ def collect_type_units(block: ParsedBlock) -> tuple[TypeUnit, ...]:
     )
 
 
-# [L1] Declaration Span Of Each Type Unit: Node Start (Outer), Keyword Line (Start), End Line
+# Declaration Span Of Each Type Unit: Node Start (Outer), Keyword Line (Start), End Line
 def type_declaration_spans(block: ParsedBlock) -> tuple[OverloadSpan, ...]:
     if block.spec.name not in TYPE_LANGUAGES:
         return ()
@@ -150,7 +151,7 @@ def type_declaration_spans(block: ParsedBlock) -> tuple[OverloadSpan, ...]:
     return tuple(spans)
 
 
-# [L3] 1-Based Line Of A Declaration's Keyword (Swift) Or Name, Past Attribute Lines In The Node
+# 1-Based Line Of A Declaration's Keyword (Swift) Or Name, Past Attribute Lines In The Node
 def _keyword_line(node: TreeSitterNode) -> int:
     anchor = node.child_by_field_name("declaration_kind")
     if anchor is None:
@@ -158,7 +159,7 @@ def _keyword_line(node: TreeSitterNode) -> int:
     return node.start_point[0] + 1 if anchor is None else anchor.start_point[0] + 1
 
 
-# [L2] Declarations And Same-File Extensions/impls In Source Order (Nested Ones Included)
+# Declarations And Same-File Extensions/impls In Source Order (Nested Ones Included)
 def _type_nodes(block: ParsedBlock) -> list[tuple[str, _Named]]:
     found: list[tuple[str, _Named]] = []
     stack: list[tuple[TreeSitterNode, _Scope]] = [(block.root_node, ())]
@@ -174,7 +175,7 @@ def _type_nodes(block: ParsedBlock) -> list[tuple[str, _Named]]:
     return sorted(found, key=lambda pair: pair[1].node.start_byte)
 
 
-# [L2] Owner Entries: Each Declaration With Its Index, Then Same-File Extensions/impls Of Its Key
+# Owner Entries: Each Declaration With Its Index, Then Same-File Extensions/impls Of Its Key
 def _unit_entries(
     nodes: list[tuple[str, _Named]], declared: list[_Named]
 ) -> list[tuple[int, TreeSitterNode]]:
@@ -190,7 +191,7 @@ def _unit_entries(
     return entries
 
 
-# [L2] Owning Unit Index For Each Line: The Innermost Covering Node Wins (Tallest Nodes Paint First)
+# Owning Unit Index For Each Line: The Innermost Covering Node Wins (Tallest Nodes Paint First)
 def _owner_lines(entries: list[tuple[int, TreeSitterNode]]) -> dict[int, int]:
     owner: dict[int, int] = {}
     tallest_first = sorted(
@@ -201,7 +202,7 @@ def _owner_lines(entries: list[tuple[int, TreeSitterNode]]) -> dict[int, int]:
     return owner
 
 
-# [L2] Member Functions Split Into Test Items And The Rest
+# Member Functions Split Into Test Items And The Rest
 def _function_split(block: ParsedBlock) -> tuple[list[FunctionEntry], list[FunctionEntry]]:
     tests: list[FunctionEntry] = []
     members: list[FunctionEntry] = []
@@ -210,7 +211,7 @@ def _function_split(block: ParsedBlock) -> tuple[list[FunctionEntry], list[Funct
     return tests, members
 
 
-# [L2] Lines Left Out Of Type Counts: Inline cfg(test) Spans And Test-Item Function Bodies
+# Lines Left Out Of Type Counts: Inline cfg(test) Spans And Test-Item Function Bodies
 def _excluded_lines(block: ParsedBlock, tests: list[FunctionEntry]) -> frozenset[int]:
     lines = set(block.cfg_test_lines)
     for entry in tests:
@@ -218,7 +219,7 @@ def _excluded_lines(block: ParsedBlock, tests: list[FunctionEntry]) -> frozenset
     return frozenset(lines)
 
 
-# [L2] Decorator, Attribute, And Python Docstring Lines Of The Block (Not Code, As Functions)
+# Decorator, Attribute, And Python Docstring Lines Of The Block (Not Code, As Functions)
 def _structural_lines(block: ParsedBlock) -> frozenset[int]:
     lines: set[int] = set()
     stack: list[TreeSitterNode] = [block.root_node]
@@ -233,7 +234,7 @@ def _structural_lines(block: ParsedBlock) -> frozenset[int]:
     return frozenset(lines)
 
 
-# [L3] Whether A Node Is An Attribute That Starts Its Own Line (Only Whitespace Precedes It)
+# Whether A Node Is An Attribute That Starts Its Own Line (Only Whitespace Precedes It)
 def _is_whole_line_attribute(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "attribute":
         is_attribute = node.parent is not None and node.parent.type == "modifiers"
@@ -243,7 +244,7 @@ def _is_whole_line_attribute(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return is_attribute and not block.source_bytes[line_start : node.start_byte].strip()
 
 
-# [L2] Code Lines Per Owning Unit Index (Non-Blank, Non-Comment, Not Excluded)
+# Code Lines Per Owning Unit Index (Non-Blank, Non-Comment, Not Excluded)
 def _code_counts(
     block: ParsedBlock, owner: dict[int, int], excluded: frozenset[int]
 ) -> Counter[int]:
@@ -254,7 +255,7 @@ def _code_counts(
     )
 
 
-# [L3] Role Of One Syntax Node For The Type Band: "decl", "ext", or None (Leaf)
+# Role Of One Syntax Node For The Type Band: "decl", "ext", or None (Leaf)
 def _role(node: TreeSitterNode) -> str | None:
     if node.type == "impl_item":
         return "ext"
@@ -267,7 +268,7 @@ def _role(node: TreeSitterNode) -> str | None:
     return None if named is None else "decl"
 
 
-# [L3] Type Name Of A Declaration Or Extension: name Field (Rust impl: type Field), Generics Dropped
+# Type Name Of A Declaration Or Extension: name Field (Rust impl: type Field), Generics Dropped
 def _type_name(node: TreeSitterNode) -> str:
     field = node.child_by_field_name("type" if node.type == "impl_item" else "name")
     if field is None and node.type.endswith("_declaration"):
@@ -276,7 +277,7 @@ def _type_name(node: TreeSitterNode) -> str:
     return raw.decode("utf-8", errors="replace").split("<", 1)[0].rsplit("::", 1)[-1].strip()
 
 
-# [L3] True When A 1-Based Line Holds Code: Inside The File, Not Blank, Not A Comment Line
+# True When A 1-Based Line Holds Code: Inside The File, Not Blank, Not A Comment Line
 def _is_code(block: ParsedBlock, line_no: int) -> bool:
     in_file = 0 < line_no <= len(block.raw_lines)
     return (

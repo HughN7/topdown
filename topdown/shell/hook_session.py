@@ -9,7 +9,7 @@ SESSION_KEYS = ("session_id", "sessionId", "conversation_id")
 _SESSION: ContextVar[str] = ContextVar("hook_session", default="")
 
 
-# [L0] The Session Id A Hook Or Stop Payload Carries ("" When The Harness Sends None)
+# [entry] The Session Id A Hook Or Stop Payload Carries ("" When The Harness Sends None)
 def session_id(payload: Mapping[str, object]) -> str:
     for key in SESSION_KEYS:
         value = payload.get(key)
@@ -18,11 +18,11 @@ def session_id(payload: Mapping[str, object]) -> str:
     return ""
 
 
-# [L1] Remember The Session Of The Hook Call In Progress
+# Remember The Session Of The Hook Call In Progress
 def set_session(session: str) -> None:
     _SESSION.set(session)
 
 
-# [L1] The Session Of The Hook Call In Progress ("" When Unknown)
+# The Session Of The Hook Call In Progress ("" When Unknown)
 def current_session() -> str:
     return _SESSION.get()

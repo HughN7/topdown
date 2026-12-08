@@ -27,42 +27,42 @@ from topdown.core.rules.canon01_types import type_band_violations
 from topdown.core.rules.rule_types import BlockRule, PlainBlockRule
 
 
-# [L0] CANON-01/order: Callee Defined Above Its Caller
+# CANON-01/order: Callee Defined Above Its Caller
 def check_order(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(order_violations(block, config)), frozenset())
 
 
-# [L0] CANON-01/call-depth: Call Chain Deeper Than L0->L1->L2 Plus One Leaf
+# CANON-01/call-depth: Call Chain Deeper Than L0->L1->L2 Plus One Leaf
 def check_call_depth(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(depth_violations(block)), frozenset())
 
 
-# [L0] CANON-01/tier-tag: Tier Tag Missing, Out Of Range, Contradictory Or Repeated
-def check_tier_tag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    return RuleOutcome(tuple(check_tier_tags(block, config)), frozenset())
+# CANON-01/tier-tag: A Written [entry] Out Of Range, Below Untagged Callers, Or Repeated
+def check_tier_tag(block: ParsedBlock) -> RuleOutcome:
+    return RuleOutcome(tuple(check_tier_tags(block)), frozenset())
 
 
-# [L0] CANON-01/l0-caller: An Untagged Function Calling A Written [L0] In Its File (Warn)
+# CANON-01/l0-caller: An Untagged Function Calling A Written [entry] In Its File (Warn)
 def check_l0_caller(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(l0_caller_violations(block, config, recursion_groups)), frozenset())
 
 
-# [L0] CANON-01/tag-lookalike: A Comment Where A Tier Tag Goes That Is Not One (Warn)
-def check_tag_lookalike(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
-    return RuleOutcome(tuple(lookalike_violations(block, config)), frozenset())
+# CANON-01/tag-lookalike: A Comment Where A Tag Goes That Is Not [entry] (Warn)
+def check_tag_lookalike(block: ParsedBlock) -> RuleOutcome:
+    return RuleOutcome(tuple(lookalike_violations(block)), frozenset())
 
 
-# [L0] CANON-01/fn-lines: Function Body Code Lines Over The function_lines Max
+# CANON-01/fn-lines: Function Body Code Lines Over The function_lines Max
 def check_fn_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(_band_findings(block, config, "fn-lines"), frozenset())
 
 
-# [L0] CANON-01/fn-target: Function Body Code Lines Over The function_lines Target (Warn)
+# CANON-01/fn-target: Function Body Code Lines Over The function_lines Target (Warn)
 def check_fn_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(_band_findings(block, config, "fn-target"), frozenset())
 
 
-# [L1] One Category Of The Function Band Findings (each key toggles and waives on its own)
+# One Category Of The Function Band Findings (each key toggles and waives on its own)
 def _band_findings(
     block: ParsedBlock, config: TopdownConfig, category: str
 ) -> tuple[Violation, ...]:
@@ -71,33 +71,33 @@ def _band_findings(
     )
 
 
-# [L0] CANON-01/file-lines: Module Code Lines Over The file_lines Max (Warn)
+# CANON-01/file-lines: Module Code Lines Over The file_lines Max (Warn)
 def check_file_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return _file_band_outcome(block, config, "file-lines")
 
 
-# [L0] CANON-01/file-target: Module Code Lines Over The file_lines Target (Warn, Never Promoted)
+# CANON-01/file-target: Module Code Lines Over The file_lines Target (Warn, Never Promoted)
 def check_file_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return _file_band_outcome(block, config, "file-target")
 
 
-# [L1] One Category Of The File Band Outcome; Its Waivers Ride Along With The Finding
+# One Category Of The File Band Outcome; Its Waivers Ride Along With The Finding
 def _file_band_outcome(block: ParsedBlock, config: TopdownConfig, category: str) -> RuleOutcome:
     found, used = file_band_violations(block, config)
     return RuleOutcome(tuple(entry for entry in found if entry.category == category), used)
 
 
-# [L0] CANON-01/type-lines: Type Code Lines Over The type_lines Max (Block)
+# CANON-01/type-lines: Type Code Lines Over The type_lines Max (Block)
 def check_type_lines(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(_type_findings(block, config, "type-lines"), frozenset())
 
 
-# [L0] CANON-01/type-target: Type Code Lines Over The type_lines Target (Warn, Never Promoted)
+# CANON-01/type-target: Type Code Lines Over The type_lines Target (Warn, Never Promoted)
 def check_type_target(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(_type_findings(block, config, "type-target"), frozenset())
 
 
-# [L1] One Category Of The Type Band Findings (each key toggles and waives on its own)
+# One Category Of The Type Band Findings (each key toggles and waives on its own)
 def _type_findings(
     block: ParsedBlock, config: TopdownConfig, category: str
 ) -> tuple[Violation, ...]:
@@ -106,7 +106,7 @@ def _type_findings(
     )
 
 
-# [L1] Call Chains Deeper Than L0->L1->L2 Plus One Leaf, Free Functions And Type Members
+# Call Chains Deeper Than L0->L1->L2 Plus One Leaf, Free Functions And Type Members
 def depth_violations(block: ParsedBlock) -> list[Violation]:
     found = _graph_depth_violations(block.file_path, block.top_functions, block.call_graph)
     for graph in member_tier_graphs(block):
@@ -114,7 +114,7 @@ def depth_violations(block: ParsedBlock) -> list[Violation]:
     return found
 
 
-# [L2] Depth Check Of One Call Graph; Mutual-Recursion Cycles Are Exempt
+# Depth Check Of One Call Graph; Mutual-Recursion Cycles Are Exempt
 def _graph_depth_violations(
     file_path: str, functions: Sequence[FunctionEntry], call_graph: CallGraph
 ) -> list[Violation]:
@@ -147,13 +147,13 @@ def _graph_depth_violations(
     return found
 
 
-# [L2] Mutual-Recursion Cycles Among The Free Functions
+# Mutual-Recursion Cycles Among The Free Functions
 def mutual_recursion_groups(block: ParsedBlock) -> tuple[frozenset[FnKey], ...]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in block.top_functions]
     return recursion_groups(keys, block.call_graph)
 
 
-# [L3] Mutual-Recursion Cycles: Each Strongly Connected Component Of Two Or More Functions
+# Mutual-Recursion Cycles: Each Strongly Connected Component Of Two Or More Functions
 def recursion_groups(keys: Sequence[FnKey], call_graph: CallGraph) -> tuple[frozenset[FnKey], ...]:
     index_text = {key: str(position) for position, key in enumerate(keys)}
     key_of_text = {text: key for key, text in index_text.items()}
@@ -174,9 +174,9 @@ def recursion_groups(keys: Sequence[FnKey], call_graph: CallGraph) -> tuple[froz
 BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     BlockRule(RuleSpec("CANON-01", "order"), check_order),
     PlainBlockRule(RuleSpec("CANON-01", "call-depth"), check_call_depth),
-    BlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
+    PlainBlockRule(RuleSpec("CANON-01", "tier-tag"), check_tier_tag),
     BlockRule(RuleSpec("CANON-01", "l0-caller"), check_l0_caller),
-    BlockRule(RuleSpec("CANON-01", "tag-lookalike"), check_tag_lookalike),
+    PlainBlockRule(RuleSpec("CANON-01", "tag-lookalike"), check_tag_lookalike),
     BlockRule(RuleSpec("CANON-01", "fn-lines"), check_fn_lines),
     BlockRule(RuleSpec("CANON-01", "fn-target"), check_fn_target),
     BlockRule(RuleSpec("CANON-01", "file-target"), check_file_target),

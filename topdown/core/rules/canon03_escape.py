@@ -77,7 +77,7 @@ RUST_TRAIT_NODES = frozenset({"type_identifier", "scoped_type_identifier"})
 FORMAT_PARAM_NAMES = frozenset({"format", "fmt"})
 
 
-# [L0] CANON-03/escape-bag In Non-Test Function Parameter And Return Annotations
+# CANON-03/escape-bag In Non-Test Function Parameter And Return Annotations
 def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
@@ -120,7 +120,7 @@ def check_escape_bag(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] One Finding Per Stored Property/Field Whose Declared Type Is An Escape Bag
+# One Finding Per Stored Property/Field Whose Declared Type Is An Escape Bag
 def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Violation]:
     found: list[Violation] = []
     monitors = monitor_fields(block)
@@ -138,7 +138,7 @@ def _field_findings(block: ParsedBlock, aliases: Mapping[str, str]) -> list[Viol
     return found
 
 
-# [L1] Whether A Swift Function Opens One Of Its Bare `Any`/`AnyObject` Parameters In Its Body
+# Whether A Swift Function Opens One Of Its Bare `Any`/`AnyObject` Parameters In Its Body
 def _opens_erased_param(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     body = fn_node.child_by_field_name("body")
     if block.spec.name != "swift" or body is None:
@@ -146,7 +146,7 @@ def _opens_erased_param(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return bool(_bare_erased_names(block, fn_node) & _opened_names(block, body))
 
 
-# [L2] Internal Names Of The Swift Parameters Declared As Bare `Any` Or `AnyObject`
+# Internal Names Of The Swift Parameters Declared As Bare `Any` Or `AnyObject`
 def _bare_erased_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[str]:
     names: set[str] = set()
     for param in fn_node.named_children:
@@ -157,7 +157,7 @@ def _bare_erased_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[str]:
     return names
 
 
-# [L2] Bare Names The Body Opens: a cast operand (`x as? T`) or an ANY_OPENER_CALLS argument
+# Bare Names The Body Opens: a cast operand (`x as? T`) or an ANY_OPENER_CALLS argument
 def _opened_names(block: ParsedBlock, body: TreeSitterNode) -> set[str]:
     names: set[str] = set()
     for node in iter_nodes(body):
@@ -168,7 +168,7 @@ def _opened_names(block: ParsedBlock, body: TreeSitterNode) -> set[str]:
     return names
 
 
-# [L3] Bare-Name Operand Of A Conditional Or Forced Cast (`value as? any Equatable` gives value)
+# Bare-Name Operand Of A Conditional Or Forced Cast (`value as? any Equatable` gives value)
 def _cast_operand(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     operator = next((kid for kid in node.children if kid.type == "as_operator"), None)
     operand = node.child_by_field_name("expr")
@@ -177,7 +177,7 @@ def _cast_operand(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     return {text_of(block, operand)} if text_of(block, operator) in {"as?", "as!"} else set()
 
 
-# [L3] Bare-Name Arguments An ANY_OPENER_CALLS Call Reads (`Mirror(reflecting: x)` gives x)
+# Bare-Name Arguments An ANY_OPENER_CALLS Call Reads (`Mirror(reflecting: x)` gives x)
 def _opener_operands(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     labels = ANY_OPENER_CALLS.get(block.spec.name, {})
     callee = node.named_children[0] if node.named_children else None
@@ -195,7 +195,7 @@ def _opener_operands(block: ParsedBlock, node: TreeSitterNode) -> set[str]:
     return names
 
 
-# [L2] Whether A Function's Signature Is Not The Author's To Change: supertype-imposed,
+# Whether A Function's Signature Is Not The Author's To Change: supertype-imposed,
 # stdlib-mandated, or a Rust downcast accessor (`as_any`, `as_any_mut`, `into_any`)
 def _is_exempt_function(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if imposition_of(block, entry.node) is Imposition.IMPOSED or is_stdlib_mandated(
@@ -205,7 +205,7 @@ def _is_exempt_function(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return block.spec.name == "rust" and entry.name in RUST_DOWNCAST_ACCESSORS
 
 
-# [L1] Parameter And Return Type Roots Of One Function Node, Each Marked Whether It Is The Return
+# Parameter And Return Type Roots Of One Function Node, Each Marked Whether It Is The Return
 def _signature_types(
     block: ParsedBlock, fn_node: TreeSitterNode
 ) -> list[tuple[TreeSitterNode, bool]]:
@@ -220,7 +220,7 @@ def _signature_types(
     return [*roots, *([(ret, True)] if ret is not None else [])]
 
 
-# [L2] A Printf-Style Variadic: A Rest Parameter Directly After A `format`/`fmt` Parameter
+# A Printf-Style Variadic: A Rest Parameter Directly After A `format`/`fmt` Parameter
 def _is_printf_variadic(block: ParsedBlock, holders: list[TreeSitterNode], index: int) -> bool:
     if index == 0:
         return False
@@ -230,7 +230,7 @@ def _is_printf_variadic(block: ParsedBlock, holders: list[TreeSitterNode], index
     return _declared_name(block, holders[index - 1]) in FORMAT_PARAM_NAMES
 
 
-# [L3] Rest/variadic Parameter Shapes Per Grammar (Go `...T`, Python `*args`, TypeScript `...args`)
+# Rest/variadic Parameter Shapes Per Grammar (Go `...T`, Python `*args`, TypeScript `...args`)
 _VARIADIC_SHAPES = {
     "go": lambda param: param.type == "variadic_parameter_declaration",
     "python": lambda param: (
@@ -242,13 +242,13 @@ _VARIADIC_SHAPES = {
 }
 
 
-# [L3] Node Type Of A Parameter's `pattern` Field (TypeScript `...args` is a rest_pattern)
+# Node Type Of A Parameter's `pattern` Field (TypeScript `...args` is a rest_pattern)
 def _pattern_type(param: TreeSitterNode) -> str | None:
     pattern = param.child_by_field_name("pattern")
     return None if pattern is None else pattern.type
 
 
-# [L3] Bare Name A Parameter Declares (`format string` gives format; `fmt string` gives fmt)
+# Bare Name A Parameter Declares (`format string` gives format; `fmt string` gives fmt)
 def _declared_name(block: ParsedBlock, param: TreeSitterNode) -> str | None:
     if param.type == "identifier":
         return text_of(block, param)
@@ -260,7 +260,7 @@ def _declared_name(block: ParsedBlock, param: TreeSitterNode) -> str | None:
     return None if identifier is None else text_of(block, identifier)
 
 
-# [L2] Declared Type Nodes Of One parameter child
+# Declared Type Nodes Of One parameter child
 def _param_types(block: ParsedBlock, param: TreeSitterNode) -> list[TreeSitterNode]:
     if block.spec.name == "swift":
         return _swift_param_types(param)
@@ -268,14 +268,14 @@ def _param_types(block: ParsedBlock, param: TreeSitterNode) -> list[TreeSitterNo
     return [] if declared is None else [declared]
 
 
-# [L3] Swift parameter: the named child that is not an identifier
+# Swift parameter: the named child that is not an identifier
 def _swift_param_types(param: TreeSitterNode) -> list[TreeSitterNode]:
     if param.type != "parameter":
         return []
     return [kid for kid in param.named_children if kid.type != "simple_identifier"][-1:]
 
 
-# [L3] Return type node (Swift: the named child right after `->`). Rust returns are not checked:
+# Return type node (Swift: the named child right after `->`). Rust returns are not checked:
 # a `dyn Any` return is the downcast idiom (T3b), so only parameters can be escape bags there.
 def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode | None:
     if block.spec.name == "rust":
@@ -289,7 +289,7 @@ def _return_type(block: ParsedBlock, fn_node: TreeSitterNode) -> TreeSitterNode 
     return None
 
 
-# [L2] Source text of the first escape-bag construct inside a type root, else None; a same-file
+# Source text of the first escape-bag construct inside a type root, else None; a same-file
 # alias of an escape bag reads `Name (= aliased)`
 def _escape_snippet(
     block: ParsedBlock,
@@ -310,7 +310,7 @@ def _escape_snippet(
     return None
 
 
-# [L3] Whether A Type Identifier Is Part Of A Qualified Path (`Module.A`, `other::A`)
+# Whether A Type Identifier Is Part Of A Qualified Path (`Module.A`, `other::A`)
 def _is_qualified(node: TreeSitterNode) -> bool:
     parent = node.parent
     if parent is None:
@@ -323,7 +323,7 @@ def _is_qualified(node: TreeSitterNode) -> bool:
     )
 
 
-# [L2] Python: Any, typing.Any, or a bare dict/Dict (not the base of a subscript)
+# Python: Any, typing.Any, or a bare dict/Dict (not the base of a subscript)
 def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type != "identifier":
         return False
@@ -336,7 +336,7 @@ def _is_python_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return name in PY_BARE_MAPS and not is_base
 
 
-# [L2] TS: any (also as a type argument), Record<K, any>, or an index signature valued any
+# TS: any (also as a type argument), Record<K, any>, or an index signature valued any
 def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "predefined_type":
         return text_of(block, node) == "any"
@@ -353,14 +353,14 @@ def _is_ts_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return len(parts) == 2 and text_of(block, parts[1]) in TS_ERASED_VALUES
 
 
-# [L2] Go: any, interface{}
+# Go: any, interface{}
 def _is_go_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "type_identifier":
         return text_of(block, node) == "any"
     return node.type == "interface_type" and "".join(text_of(block, node).split()) == "interface{}"
 
 
-# [L2] Swift: Any or AnyObject as a type (bare, `[Any]`, `Array<Any>`), or the value of a
+# Swift: Any or AnyObject as a type (bare, `[Any]`, `Array<Any>`), or the value of a
 # `[K: Any]` dictionary (the dictionary is the reported construct, as before); a metatype is not
 def _is_swift_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == "dictionary_type":
@@ -372,7 +372,7 @@ def _is_swift_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return not _is_metatype_head(block, node)
 
 
-# [L3] Whether A Type Identifier Heads A Metatype Spelling (`Any` in `Any.Type`, METATYPE_SUFFIX):
+# Whether A Type Identifier Heads A Metatype Spelling (`Any` in `Any.Type`, METATYPE_SUFFIX):
 # the name then denotes a type object, which is not a value of the erased type
 def _is_metatype_head(block: ParsedBlock, node: TreeSitterNode) -> bool:
     parent = node.parent
@@ -382,7 +382,7 @@ def _is_metatype_head(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return any(spelled.endswith(suffix) for suffix in METATYPE_SUFFIXES.get(block.spec.name, ()))
 
 
-# [L2] Rust: a `dyn Any` trait object (`&dyn Any`, `Box<dyn Any + Send>`, `Arc<dyn std::any::Any>`)
+# Rust: a `dyn Any` trait object (`&dyn Any`, `Box<dyn Any + Send>`, `Arc<dyn std::any::Any>`)
 # outside a callback's parameter list (`Box<dyn Fn(&dyn Any)>` is the framework's shape, T3c)
 def _is_rust_escape(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type != "dynamic_type":

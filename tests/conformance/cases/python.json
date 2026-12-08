@@ -1189,7 +1189,7 @@
    "description": "Well-formed tiered module is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -1208,7 +1208,7 @@
    "description": "A self-recursive L3 leaf is not 'a leaf that calls a local function' (self edges are ignored): pins the Wave 6 call-graph semantics.",
    "files": {
     "topdown.toml": "",
-    "src/rec.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return walk(count) + 1\n\n\n# [L3] Walk\ndef walk(count: int) -> int:\n    if count <= 0:\n        return 0\n    return walk(count - 1)\n"
+    "src/rec.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return walk(count) + 1\n\n\ndef walk(count: int) -> int:\n    if count <= 0:\n        return 0\n    return walk(count - 1)\n"
    },
    "steps": [
     {
@@ -1220,7 +1220,7 @@
      "violations": [
       {
        "path": "src/rec.py",
-       "line": 7,
+       "line": 6,
        "rule": "CANON-05",
        "category": "recursion"
       }
@@ -1898,10 +1898,10 @@
   },
   {
    "id": "py-w9-tier-tag-no-l4-suggestion",
-   "description": "CANON-01 on an [L2] callee two levels below an [L2] root (no_l4.py line 10): the message names mid_step and [L2]. The output is also checked for no 'L4' text.",
+   "description": "CANON-01 on an [entry] callee at depth 2 below untagged intermediate (no_l4.py line 10): outside the outer layer, no 'L4' text.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/no_l4.py": "# [L2] Too deep start\ndef mid_step(count: int) -> int:\n    return sub_step(count)\n\n# [L2] Intermediate\ndef sub_step(count: int) -> int:\n    return inner_leaf(count)\n\n# [L2] Callee below [L2] at dist 2\ndef inner_leaf(count: int) -> int:\n    return count + 1\n"
+    "src/no_l4.py": "# [entry] Start\ndef mid_step(count: int) -> int:\n    return sub_step(count)\n\n# Intermediate\ndef sub_step(count: int) -> int:\n    return inner_leaf(count)\n\n# [entry] Callee below untagged at dist 2\ndef inner_leaf(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -1914,13 +1914,13 @@
        "path": "src/no_l4.py",
        "line": 10,
        "rule": "CANON-01",
-       "message_contains": "mid_step"
+       "message_contains": "outside the outer layer"
       },
       {
        "path": "src/no_l4.py",
        "line": 10,
        "rule": "CANON-01",
-       "message_contains": "[L2]"
+       "message_contains": "[entry]"
       }
      ],
      "stdout_not_contains": ["L4"]
@@ -2439,7 +2439,7 @@
        "line": 4,
        "rule": "LLM-02",
        "category": "empty-catch",
-       "message_contains": "L0"
+       "message_contains": "outer layer"
       },
       {
        "path": "src/catch_cat.py",
@@ -2460,7 +2460,7 @@
        "line": 11,
        "rule": "LLM-02",
        "category": "empty-catch",
-       "message_contains": "L0"
+       "message_contains": "outer layer"
       },
       {
        "path": "src/catch_cat.py",
@@ -2621,8 +2621,8 @@
    "description": "Overload stubs and their implementation (ov.py) are clean; a conflicting tag on an overloaded implementation (ov_dup.py) flags CANON-01.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/ov.py": "import typing\nfrom typing import overload\n\n# [L0] Orchestrator\ndef run_pipeline(raw_value: str) -> str:\n    return parse_value(raw_value.strip())\n\n# [L3] Leaf parser\n# topdown-ignore(CANON-03, reason=\"legacy overloaded positional signature\")\n@overload\ndef parse_value(val: int, p2: int, p3: int, x: int, p4: int) -> int: ...\n@typing.overload\ndef parse_value(val: str, p2: int, p3: int, x: int, p4: int) -> str: ...\ndef parse_value(val: int | str, p2: int = 0, p3: int = 0, extra: int = 0, more: int = 0) -> int | str:\n    return val if p2 or p3 or extra or more else val\n\nclass Formatter:\n    # topdown-ignore(CANON-03, reason=\"legacy method overload\")\n    @overload\n    def format_cell(self, raw: int, p2: int, p3: int, p4: int, p5: int) -> str: ...\n    @typing.overload\n    def format_cell(self, raw: str, p2: int, p3: int, p4: int, p5: int) -> str: ...\n    def format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0, p5: int = 0) -> str:\n        return str(raw) if p2 or p3 or p4 or p5 else str(raw)\n",
-    "src/ov_dup.py": "from typing import overload\n\n# [L3] Stub header tag\n@overload\ndef parse_value(val: int) -> int: ...\n# [L2] Conflicting impl tag\ndef parse_value(val: int | str) -> int | str:\n    return val\n"
+    "src/ov.py": "import typing\nfrom typing import overload\n\n# [entry] Orchestrator\ndef run_pipeline(raw_value: str) -> str:\n    return parse_value(raw_value.strip())\n\n# Leaf parser\n# topdown-ignore(CANON-03, reason=\"legacy overloaded positional signature\")\n@overload\ndef parse_value(val: int, p2: int, p3: int, x: int, p4: int) -> int: ...\n@typing.overload\ndef parse_value(val: str, p2: int, p3: int, x: int, p4: int) -> str: ...\ndef parse_value(val: int | str, p2: int = 0, p3: int = 0, extra: int = 0, more: int = 0) -> int | str:\n    return val if p2 or p3 or extra or more else val\n\nclass Formatter:\n    # topdown-ignore(CANON-03, reason=\"legacy method overload\")\n    @overload\n    def format_cell(self, raw: int, p2: int, p3: int, p4: int, p5: int) -> str: ...\n    @typing.overload\n    def format_cell(self, raw: str, p2: int, p3: int, p4: int, p5: int) -> str: ...\n    def format_cell(self, raw: int | str, p2: int = 0, p3: int = 0, p4: int = 0, p5: int = 0) -> str:\n        return str(raw) if p2 or p3 or p4 or p5 else str(raw)\n",
+    "src/ov_dup.py": "from typing import overload\n\n# [entry] Stub header tag\n@overload\ndef parse_value(val: int) -> int: ...\n# [L0] Conflicting impl tag\ndef parse_value(val: int | str) -> int | str:\n    return val\n"
    },
    "steps": [
     {
@@ -2644,11 +2644,11 @@
   },
   {
    "id": "py-w9-duplicate-top-level-names",
-   "description": "Duplicate top-level names (dup_names.py) are isolated and clean; a tier-tag message on an [L2] callee (dup_anc.py) names the [L2] ancestor it sits below.",
+   "description": "Duplicate top-level names (dup_names.py) are isolated and clean; an [entry] callee below an untagged intermediate with a duplicate-named ancestor (dup_anc.py) reports outside the outer layer.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/dup_names.py": "# [L0] Entrypoint\ndef run_job(amount_cents: int) -> int:\n    return render_value(amount_cents + 1)\n\n# [L1] First variant\ndef render_value(amount_cents: int) -> int:\n    return double_amount(amount_cents) + 1\n\n# [L3] Second variant\ndef render_value(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# [L3] Leaf\ndef double_amount(amount_cents: int) -> int:\n    return amount_cents * 2\n",
-    "src/dup_anc.py": "# [L2] First dup\ndef dup_step(count: int) -> int:\n    return bad_leaf(count)\n\n# [L0] Second dup\ndef dup_step(count: int) -> int:\n    return count\n\n# [L2] Too shallow under [L2] dup_step\ndef bad_leaf(count: int) -> int:\n    return count + 1\n"
+    "src/dup_names.py": "# [entry] Entrypoint\ndef run_job(amount_cents: int) -> int:\n    return render_value(amount_cents + 1)\n\n# First variant\ndef render_value(amount_cents: int) -> int:\n    return double_amount(amount_cents) + 1\n\n# Second variant\ndef render_value(amount_cents: int) -> int:\n    return amount_cents + 1\n\n# Leaf\ndef double_amount(amount_cents: int) -> int:\n    return amount_cents * 2\n",
+    "src/dup_anc.py": "# [entry] First dup\ndef dup_step(count: int) -> int:\n    return mid_step(count)\n\ndef mid_step(count: int) -> int:\n    return bad_leaf(count)\n\n# [entry] Second dup\ndef dup_step(count: int) -> int:\n    return count\n\n# [entry] Below untagged mid_step\ndef bad_leaf(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {
@@ -2660,7 +2660,7 @@
       {
        "path": "src/dup_anc.py",
        "rule": "CANON-01",
-       "message_contains": "below 'dup_step' ([L2])"
+       "message_contains": "outside the outer layer"
       }
      ],
      "paths_exact": [
@@ -2674,7 +2674,7 @@
    "description": "Decorator and default-argument calls in one module produce no findings (clean).",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/dec_calls.py": "def make_decorator(config: dict[str, str]):\n    return lambda fn: fn if config else fn\n\ndef build_config() -> dict[str, str]:\n    return {\"mode\": \"strict\"}\n\ndef make_type() -> type[str]:\n    return str\n\n# [L0] Orchestrator\n@make_decorator(build_config())\ndef run_handler(\n    raw_text: make_type(),\n    suffix: str = default_suffix(),\n    *,\n    prefix: str = default_prefix(),\n) -> make_type():\n    return prefix + finish_task(raw_text) + suffix\n\n# [L3] Leaf\n@make_decorator(build_config())\ndef finish_task(raw_text: make_type()) -> make_type():\n    return raw_text.strip()\n\n# [L3] Default suffix\ndef default_suffix() -> str:\n    return \"!\"\n\n# [L3] Default prefix\ndef default_prefix() -> str:\n    return \">\"\n"
+    "src/dec_calls.py": "def make_decorator(config: dict[str, str]):\n    return lambda fn: fn if config else fn\n\ndef build_config() -> dict[str, str]:\n    return {\"mode\": \"strict\"}\n\ndef make_type() -> type[str]:\n    return str\n\n# [entry] Orchestrator\n@make_decorator(build_config())\ndef run_handler(\n    raw_text: make_type(),\n    suffix: str = default_suffix(),\n    *,\n    prefix: str = default_prefix(),\n) -> make_type():\n    return prefix + finish_task(raw_text) + suffix\n\n# Leaf\n@make_decorator(build_config())\ndef finish_task(raw_text: make_type()) -> make_type():\n    return raw_text.strip()\n\n# Default suffix\ndef default_suffix() -> str:\n    return \"!\"\n\n# Default prefix\ndef default_prefix() -> str:\n    return \">\"\n"
    },
    "steps": [
     {
@@ -2692,7 +2692,7 @@
    "description": "--outline on the payouts fixture: text lists L0 and L1 functions with callers and callees; JSON lists process_payout_batch first with tier L0 and one file entry.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/payouts.py": "\"\"\"After (topdown L0-L3): Payout batch processor.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Callable\nfrom dataclasses import dataclass\n\nVIP_FEE_BPS = 100\nSTANDARD_FEE_BPS = 250\nSMALL_PAYOUT_THRESHOLD_CENTS = 5_000\n\n\n@dataclass(frozen=True)\nclass PayoutRequest:\n    merchant_id: str\n    gross_cents: int\n    is_active: bool\n    is_cleared: bool\n\n\n@dataclass(frozen=True)\nclass SettledPayout:\n    merchant_id: str\n    net_cents: int\n    formatted_net: str\n\n\n@dataclass(frozen=True)\nclass BatchSummary:\n    is_dry_run: bool\n    total_net_cents: int\n    formatted_total: str\n    settled_payouts: tuple[SettledPayout, ...]\n\n\n# [L0] Orchestrator (I/O Shell)\ndef process_payout_batch(\n    requests: tuple[PayoutRequest, ...],\n    *,\n    tier: str,\n    min_fee_cents: int,\n    is_dry_run: bool,\n    save_summary: Callable[[BatchSummary], None] | None = None,\n) -> BatchSummary:\n    settled = settle_eligible_payouts(requests, tier=tier, min_fee_cents=min_fee_cents)\n    total_net_cents = sum(payout.net_cents for payout in settled)\n    summary = BatchSummary(\n        is_dry_run=is_dry_run,\n        total_net_cents=total_net_cents,\n        formatted_total=format_cents_usd(total_net_cents),\n        settled_payouts=settled,\n    )\n    if not is_dry_run and save_summary is not None:\n        save_summary(summary)\n    return summary\n\n\n# [L1] Pure Workflow\ndef settle_eligible_payouts(\n    requests: tuple[PayoutRequest, ...],\n    *,\n    tier: str,\n    min_fee_cents: int,\n) -> tuple[SettledPayout, ...]:\n    settled: list[SettledPayout] = []\n    for request in requests:\n        is_eligible = request.is_active and request.is_cleared and request.gross_cents > 0\n        if not is_eligible:\n            continue\n        fee_cents = calculate_fee_cents(request.gross_cents, tier=tier, min_fee_cents=min_fee_cents)\n        net_cents = request.gross_cents - fee_cents\n        settled.append(\n            SettledPayout(\n                merchant_id=request.merchant_id,\n                net_cents=net_cents,\n                formatted_net=format_cents_usd(net_cents),\n            )\n        )\n    return tuple(settled)\n\n\n# [L2] Pure Rule\ndef calculate_fee_cents(gross_cents: int, *, tier: str, min_fee_cents: int) -> int:\n    if tier == \"vip\":\n        return (gross_cents * VIP_FEE_BPS) // 10_000\n    if gross_cents < SMALL_PAYOUT_THRESHOLD_CENTS:\n        return min_fee_cents\n    return (gross_cents * STANDARD_FEE_BPS) // 10_000\n\n\n# [L3] Leaf Primitive (0 outbound local calls)\ndef format_cents_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n"
+    "src/payouts.py": "\"\"\"After (topdown [entry]): Payout batch processor.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Callable\nfrom dataclasses import dataclass\n\nVIP_FEE_BPS = 100\nSTANDARD_FEE_BPS = 250\nSMALL_PAYOUT_THRESHOLD_CENTS = 5_000\n\n\n@dataclass(frozen=True)\nclass PayoutRequest:\n    merchant_id: str\n    gross_cents: int\n    is_active: bool\n    is_cleared: bool\n\n\n@dataclass(frozen=True)\nclass SettledPayout:\n    merchant_id: str\n    net_cents: int\n    formatted_net: str\n\n\n@dataclass(frozen=True)\nclass BatchSummary:\n    is_dry_run: bool\n    total_net_cents: int\n    formatted_total: str\n    settled_payouts: tuple[SettledPayout, ...]\n\n\n# [entry] Orchestrator (I/O Shell)\ndef process_payout_batch(\n    requests: tuple[PayoutRequest, ...],\n    *,\n    tier: str,\n    min_fee_cents: int,\n    is_dry_run: bool,\n    save_summary: Callable[[BatchSummary], None] | None = None,\n) -> BatchSummary:\n    settled = settle_eligible_payouts(requests, tier=tier, min_fee_cents=min_fee_cents)\n    total_net_cents = sum(payout.net_cents for payout in settled)\n    summary = BatchSummary(\n        is_dry_run=is_dry_run,\n        total_net_cents=total_net_cents,\n        formatted_total=format_cents_usd(total_net_cents),\n        settled_payouts=settled,\n    )\n    if not is_dry_run and save_summary is not None:\n        save_summary(summary)\n    return summary\n\n\n# Workflow\ndef settle_eligible_payouts(\n    requests: tuple[PayoutRequest, ...],\n    *,\n    tier: str,\n    min_fee_cents: int,\n) -> tuple[SettledPayout, ...]:\n    settled: list[SettledPayout] = []\n    for request in requests:\n        is_eligible = request.is_active and request.is_cleared and request.gross_cents > 0\n        if not is_eligible:\n            continue\n        fee_cents = calculate_fee_cents(request.gross_cents, tier=tier, min_fee_cents=min_fee_cents)\n        net_cents = request.gross_cents - fee_cents\n        settled.append(\n            SettledPayout(\n                merchant_id=request.merchant_id,\n                net_cents=net_cents,\n                formatted_net=format_cents_usd(net_cents),\n            )\n        )\n    return tuple(settled)\n\n\n# Rule\ndef calculate_fee_cents(gross_cents: int, *, tier: str, min_fee_cents: int) -> int:\n    if tier == \"vip\":\n        return (gross_cents * VIP_FEE_BPS) // 10_000\n    if gross_cents < SMALL_PAYOUT_THRESHOLD_CENTS:\n        return min_fee_cents\n    return (gross_cents * STANDARD_FEE_BPS) // 10_000\n\n\n# Leaf Primitive (0 outbound local calls)\ndef format_cents_usd(amount_cents: int) -> str:\n    return f\"${amount_cents / 100:.2f}\"\n"
    },
    "steps": [
     {
@@ -2702,8 +2702,8 @@
      ],
      "exit_code": 0,
      "stdout_contains": [
-      "[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts",
-      "[L1] settle_eligible_payouts (L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd"
+      "[entry] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts",
+      "[-] settle_eligible_payouts (L59-L79, 21L) <- process_payout_batch -> calculate_fee_cents, format_cents_usd"
      ]
     },
     {
@@ -2717,14 +2717,14 @@
       "  },\n  {"
      ],
      "stdout_regex": [
-      "\"functions\": \\[\\s*\\{\\s*\"name\": \"process_payout_batch\",[^{}]*?\"declared_tier\": \"L0\",[^{}]*?\"valid_tiers\": \\[\\s*\"L0\"\\s*\\]"
+      "\"functions\": \\[\\s*\\{\\s*\"name\": \"process_payout_batch\",[^{}]*?\"declared_tier\": \"L0\",[^{}]*?\"valid_tiers\": \\[\\s*\"L0\",\\s*\"L1\"\\s*\\]"
      ]
     }
    ]
   },
   {
    "id": "py-w9-outline-invalid-tier-chain",
-   "description": "--outline marks a five-deep call chain with no valid tier as [invalid] and reports valid_tiers as an empty list.",
+   "description": "--outline marks an untagged five-deep call chain with [-] and reports valid_tiers as an empty list.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/deep.py": "def f0(v: int) -> int:\n    return f1(v)\ndef f1(v: int) -> int:\n    return f2(v)\ndef f2(v: int) -> int:\n    return f3(v)\ndef f3(v: int) -> int:\n    return f4(v)\ndef f4(v: int) -> int:\n    return v\n"
@@ -2736,7 +2736,7 @@
       "src"
      ],
      "stdout_contains": [
-      "[invalid] f2"
+      "[-] f2"
      ]
     },
     {

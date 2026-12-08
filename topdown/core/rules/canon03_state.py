@@ -59,7 +59,8 @@ class Scope(NamedTuple):
     flags: list[str]
 
 
-# [L0] CANON-03/state-candidate Across Functions, Classes, Interfaces, Structs, And Svelte Scripts
+# CANON-03/state-candidate Across Functions, Classes, Interfaces, Structs, And Svelte
+# Scripts
 def check_state_candidates(block: ParsedBlock) -> RuleOutcome:
     per_function = [(entry, _function_flags(block, entry.node)) for entry in block_functions(block)]
     direct = [
@@ -79,7 +80,7 @@ def check_state_candidates(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome((*direct, *outcome.violations), outcome.used_directive_lines)
 
 
-# [L1] Lifecycle Names Owned By One Function
+# Lifecycle Names Owned By One Function
 def _function_flags(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     if block.spec.name == "python":
         return function_flags(block, fn_node)
@@ -87,7 +88,7 @@ def _function_flags(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     return _unique_flags(declared)
 
 
-# [L1] Scopes For Classes/Interfaces/Structs, Plus The Svelte Component Script
+# Scopes For Classes/Interfaces/Structs, Plus The Svelte Component Script
 def _container_scopes(block: ParsedBlock) -> list[Scope]:
     kinds = CONTAINER_TYPES.get(block.spec.name, frozenset())
     scopes = [
@@ -98,7 +99,7 @@ def _container_scopes(block: ParsedBlock) -> list[Scope]:
     return [scope for scope in scopes if scope.flags]
 
 
-# [L2] Scope For One Container Node
+# Scope For One Container Node
 def _container_scope(block: ParsedBlock, node: TreeSitterNode) -> Scope:
     if block.spec.name == "python":
         return Scope(node, f"class {_name_of(block, node)}", class_flags(block, node))
@@ -110,7 +111,7 @@ def _container_scope(block: ParsedBlock, node: TreeSitterNode) -> Scope:
     return Scope(anchor, f"{_kind_word(node)} {_name_of(block, anchor)}".strip(), flags)
 
 
-# [L2] Svelte Component Script Scope Anchored At Its First Declaration
+# Svelte Component Script Scope Anchored At Its First Declaration
 def _script_scope(block: ParsedBlock) -> Scope:
     declared = [(node, declared_flags(block, node)) for node in _owned_nodes(block.root_node)]
     hits = [(node, names) for node, names in declared if names]
@@ -119,7 +120,7 @@ def _script_scope(block: ParsedBlock) -> Scope:
     return Scope(anchor, "component script", flags)
 
 
-# [L3] Flag Names Across Several Declarations, Each Once, In First-Seen Order
+# Flag Names Across Several Declarations, Each Once, In First-Seen Order
 def _unique_flags(groups: list[list[str]]) -> list[str]:
     unique: dict[str, None] = {}
     for names in groups:
@@ -128,7 +129,7 @@ def _unique_flags(groups: list[list[str]]) -> list[str]:
     return list(unique)
 
 
-# [L3] Descendants Of A Scope Root Without Crossing Into Nested Scopes
+# Descendants Of A Scope Root Without Crossing Into Nested Scopes
 def _owned_nodes(root: TreeSitterNode) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack = list(reversed(root.named_children))
@@ -141,7 +142,7 @@ def _owned_nodes(root: TreeSitterNode) -> list[TreeSitterNode]:
     return found
 
 
-# [L3] Display Word For A Container Node
+# Display Word For A Container Node
 def _kind_word(node: TreeSitterNode) -> str:
     if node.type == "interface_body":
         return "interface"
@@ -152,14 +153,14 @@ def _kind_word(node: TreeSitterNode) -> str:
     return "struct" if is_struct else "class"
 
 
-# [L3] Declared Name Of A Class/Struct/Interface Anchor (empty when anonymous)
+# Declared Name Of A Class/Struct/Interface Anchor (empty when anonymous)
 def _name_of(block: ParsedBlock, anchor: TreeSitterNode) -> str:
     holder = anchor.parent if anchor.type == "object_type" and anchor.parent else anchor
     named = holder.child_by_field_name("name")
     return "" if named is None else text_of(block, named)
 
 
-# [L3] Build The State-Candidate Violation For One Scope
+# Build The State-Candidate Violation For One Scope
 def _violation(block: ParsedBlock, line: int, *, scope: str, flags: list[str]) -> Violation:
     target = TARGETS.get(block.spec.name, "an explicit state type")
     message = (

@@ -12,7 +12,7 @@ from topdown.shell.grammar_probe import probe_grammar_facts
 MIN_UNIT_MATCH = 0.5
 
 
-# [L1] The Deleted HEAD Path Whose Units Most Match The New File's (None Below Half Of Them)
+# The Deleted HEAD Path Whose Units Most Match The New File's (None Below Half Of Them)
 def moved_source(new_rel: str, new_text: str, deleted_texts: Mapping[str, str]) -> str | None:
     current = _fingerprints(new_rel, new_text)
     if not current:
@@ -30,6 +30,6 @@ def moved_source(new_rel: str, new_text: str, deleted_texts: Mapping[str, str]) 
     return best_path
 
 
-# [L2] Unit Fingerprints Of Source Text Under A Repository-Relative Name
+# Unit Fingerprints Of Source Text Under A Repository-Relative Name
 def _fingerprints(rel_posix: str, text: str) -> dict[str, str]:
     return unit_fingerprints(build_parsed_file(text, rel_posix, rel_posix, probe_grammar_facts()))

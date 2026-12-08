@@ -44,7 +44,7 @@ EXPECTED_HOOKS: tuple[tuple[str, str, str, int], ...] = (
 )
 
 
-# [L1] One Row Per Managed Claude Folder For Hooks And Skills, Plus One For The Digest
+# One Row Per Managed Claude Folder For Hooks And Skills, Plus One For The Digest
 def harness_setup_rows(places: list[Path]) -> list[Row]:
     rows: list[Row] = []
     found = False
@@ -63,7 +63,7 @@ def harness_setup_rows(places: list[Path]) -> list[Row]:
     return [*rows, digest_row()]
 
 
-# [L1] One Row Per OpenCode Folder That Holds Topdown's Plugin
+# One Row Per OpenCode Folder That Holds Topdown's Plugin
 def opencode_rows(folders: list[Path]) -> list[Row]:
     rows: list[Row] = []
     for folder in folders:
@@ -77,7 +77,7 @@ def opencode_rows(folders: list[Path]) -> list[Row]:
     return rows
 
 
-# [L3] How Often Each Expected Topdown Command Appears In One Settings File (Unreadable: Zero)
+# How Often Each Expected Topdown Command Appears In One Settings File (Unreadable: Zero)
 def _hook_counts(settings_path: Path) -> dict[str, int]:
     counts = {command: 0 for _, command, _, _ in EXPECTED_HOOKS}
     try:
@@ -98,7 +98,7 @@ def _hook_counts(settings_path: Path) -> dict[str, int]:
     return counts
 
 
-# [L2] Warn When An Expected Entry Is Missing Or Written More Than Once
+# Warn When An Expected Entry Is Missing Or Written More Than Once
 def _hook_row(settings_path: Path, counts: dict[str, int]) -> Row:
     problems: list[str] = []
     for _, command, label, wanted in EXPECTED_HOOKS:
@@ -113,7 +113,7 @@ def _hook_row(settings_path: Path, counts: dict[str, int]) -> Row:
     return (name, "warn", f"{'; '.join(problems)}; {FIX}")
 
 
-# [L2] Installed Skill Folders Against The Packaged Files (None When No Skill Is Installed Here)
+# Installed Skill Folders Against The Packaged Files (None When No Skill Is Installed Here)
 def _skills_row(skills_dir: Path) -> Row | None:
     names = skill_names_for_agent("claude")
     if not any((skills_dir / name).is_dir() for name in names):
@@ -130,7 +130,7 @@ def _skills_row(skills_dir: Path) -> Row | None:
     return (name, "warn", f"{shown}; {FIX}")
 
 
-# [L3] What Differs Between One Installed Skill Folder And The Packaged Files
+# What Differs Between One Installed Skill Folder And The Packaged Files
 def _skill_problems(skills_dir: Path, skill_name: str) -> list[str]:
     problems: list[str] = []
     for rel_path, expected in build_skill_file_map(skill_name).items():
@@ -142,7 +142,7 @@ def _skill_problems(skills_dir: Path, skill_name: str) -> list[str]:
     return problems
 
 
-# [L2] The Packaged Digest Must Exist And Stay Within Its Line Budget
+# The Packaged Digest Must Exist And Stay Within Its Line Budget
 def digest_row() -> Row:
     try:
         lines = read_asset_text(DIGEST_ASSET).splitlines()
@@ -158,7 +158,7 @@ def digest_row() -> Row:
     return ("digest", "ok", f"{DIGEST_ASSET} is {len(lines)} lines (max {DIGEST_MAX_LINES}){note}")
 
 
-# [L3] Names The Editable Install (Assets Read From The Repo, Not A Bundled Copy)
+# Names The Editable Install (Assets Read From The Repo, Not A Bundled Copy)
 def _editable_note() -> str:
     if resolve_assets_root().name == "_assets":
         return ""

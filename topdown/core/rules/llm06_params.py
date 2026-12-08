@@ -43,7 +43,7 @@ MESSAGE = (
 )
 
 
-# [L0] Dead-Parameter Findings For Every Function Whose Named Parameters Its Body Never Reads
+# Dead-Parameter Findings For Every Function Whose Named Parameters Its Body Never Reads
 def check_dead_params(block: ParsedBlock) -> RuleOutcome:
     grammar = READ_GRAMMARS.get(block.spec.name)
     if grammar is None:
@@ -54,7 +54,7 @@ def check_dead_params(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Findings For One Function's Unread, Checked Parameters; An Exempt Function Yields Nothing
+# Findings For One Function's Unread, Checked Parameters; An Exempt Function Yields Nothing
 def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> list[Violation]:
     fn_node = entry.node
     imposition = imposition_of(block, fn_node)
@@ -82,7 +82,7 @@ def _dead_in(block: ParsedBlock, entry: FunctionEntry, grammar: ReadGrammar) -> 
     ]
 
 
-# [L2] Whether The Function Is Exempt By Its Shape: Wrapped Or Attributed, Or A Method Of A Class
+# Whether The Function Is Exempt By Its Shape: Wrapped Or Attributed, Or A Method Of A Class
 # That Names A Base (a decorator, attribute, base class or interface fixes the signature)
 def _is_shape_exempt(block: ParsedBlock, fn_node: TreeSitterNode, grammar: ReadGrammar) -> bool:
     wrapper = fn_node.parent
@@ -99,14 +99,14 @@ def _is_shape_exempt(block: ParsedBlock, fn_node: TreeSitterNode, grammar: ReadG
     )
 
 
-# [L3] Whether A Parameter Is Checked: Not `_`-Prefixed, And Not The Receiver Of A Method
+# Whether A Parameter Is Checked: Not `_`-Prefixed, And Not The Receiver Of A Method
 def _is_checked(name: str, index: int) -> bool:
     if name.startswith("_"):
         return False
     return not (index == 0 and name in RECEIVER_NAMES)
 
 
-# [L2] Names Of A Constructor's Parameter Properties (Each Declares A Class Field)
+# Names Of A Constructor's Parameter Properties (Each Declares A Class Field)
 def _field_parameter_names(block: ParsedBlock, entry: FunctionEntry) -> frozenset[str]:
     if entry.name != CONSTRUCTOR_NAME:
         return frozenset()
@@ -123,7 +123,7 @@ def _field_parameter_names(block: ParsedBlock, entry: FunctionEntry) -> frozense
     return frozenset(names)
 
 
-# [L3] Whether The Nearest Non-Comment Sibling Above The Function Is An Attribute Node
+# Whether The Nearest Non-Comment Sibling Above The Function Is An Attribute Node
 def _attribute_above(block: ParsedBlock, fn_node: TreeSitterNode, grammar: ReadGrammar) -> bool:
     parent = fn_node.parent
     if parent is None or not grammar.attribute_siblings:
@@ -137,7 +137,7 @@ def _attribute_above(block: ParsedBlock, fn_node: TreeSitterNode, grammar: ReadG
     return previous is not None and previous.type in grammar.attribute_siblings
 
 
-# [L3] Whether A Swift Function Lists An Attribute (`@objc`) Among Its Modifiers
+# Whether A Swift Function Lists An Attribute (`@objc`) Among Its Modifiers
 def _has_modifier_attribute(fn_node: TreeSitterNode, grammar: ReadGrammar) -> bool:
     if grammar.modifier_attribute is None:
         return False
@@ -150,7 +150,7 @@ def _has_modifier_attribute(fn_node: TreeSitterNode, grammar: ReadGrammar) -> bo
     return False
 
 
-# [L3] Whether The Body Reads The Name: An Identifier Outside Discards, Bare Statements, Members
+# Whether The Body Reads The Name: An Identifier Outside Discards, Bare Statements, Members
 def _is_read(block: ParsedBlock, body: TreeSitterNode, name: str, grammar: ReadGrammar) -> bool:
     return any(
         node.type in NAME_NODES

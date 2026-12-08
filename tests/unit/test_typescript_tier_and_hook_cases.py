@@ -25,7 +25,7 @@ def canon01(source: str, path: str) -> list:
 class TypeScriptTierCases(unittest.TestCase):
     def test_const_arrows_are_ordered_and_outlined(self) -> None:
         source = src(
-            "// [L3] Leaf defined above caller",
+            "// Leaf defined above caller",
             "const formatScore = (score: number): string => {",
             "  return `${score}pts`;",
             "};",
@@ -47,19 +47,19 @@ class TypeScriptTierCases(unittest.TestCase):
 
     def test_l0_adapter_and_gap_entrypoints_pass(self) -> None:
         source = src(
-            "// [L0] Adapter Entrypoint",
+            "// [entry] Adapter Entrypoint",
             "export function runAdapter(raw: string): string {",
             "  return writeLog(raw.toString());",
             "}",
-            "// [L0] Adapter Leaf",
+            "// [entry] Adapter Leaf",
             "export function writeLog(raw: string): string {",
             "  return raw.trim();",
             "}",
-            "// [L0] Gap Entrypoint",
+            "// [entry] Gap Entrypoint",
             "export function runGap(raw: string): string {",
             "  return normalizeText(raw.trim());",
             "}",
-            "// [L3] Leaf",
+            "// Leaf",
             "export function normalizeText(raw: string): string {",
             "  return raw.toLowerCase();",
             "}",
@@ -68,28 +68,33 @@ class TypeScriptTierCases(unittest.TestCase):
 
     def test_invalid_chain_emits_a_single_order_diagnostic_and_no_l4(self) -> None:
         invalid = src(
-            "// [L1] Pure workflow",
             "export function workflow(count: number): number {",
             "  return badLeaf(count);",
             "}",
-            "// [L0] Invalid L0 below L1",
+            "// [entry] Invalid [entry] below untagged caller",
             "function badLeaf(count: number): number {",
             "  return count + 1;",
             "}",
         )
         single = canon01(invalid, "inv1.ts")
-        self.assertEqual([v.line for v in single], [6])
+        self.assertEqual(
+            [(v.line, v.category) for v in single], [(1, "l0-caller"), (5, "tier-tag")]
+        )
         no_l4 = src(
-            "// [L2] Start",
+            "// [entry] Start",
             "export function midStep(count: number): number {",
             "  return subStep(count);",
             "}",
-            "// [L2] Mid",
             "function subStep(count: number): number {",
             "  return innerLeaf(count);",
             "}",
-            "// [L2] End",
             "function innerLeaf(count: number): number {",
+            "  return extraLeaf(count);",
+            "}",
+            "function extraLeaf(count: number): number {",
+            "  return endLeaf(count);",
+            "}",
+            "function endLeaf(count: number): number {",
             "  return count + 1;",
             "}",
         )
@@ -100,31 +105,34 @@ class TypeScriptTierCases(unittest.TestCase):
 
     def test_duplicate_top_level_names_are_isolated(self) -> None:
         source = src(
-            "// [L2] First dup",
+            "// [entry] First dup",
             "export function dupStep(count: number): number {",
+            "  return midStep(count);",
+            "}",
+            "function midStep(count: number): number {",
             "  return badLeaf(count);",
             "}",
-            "// [L0] Second dup",
+            "// [entry] Second dup",
             "export function dupStep(count: number): number {",
             "  return count;",
             "}",
-            "// [L2] Callee below [L2]",
+            "// [entry] Callee below [entry]",
             "function badLeaf(count: number): number {",
             "  return count + 1;",
             "}",
         )
         rows = outline_source(source, "dups.ts")
-        self.assertEqual([row["declared_tier"] for row in rows], ["L2", "L0", "L2"])
-        self.assertEqual(rows[2]["callers"], ["dupStep"])
+        self.assertEqual([row["declared_tier"] for row in rows], ["L0", None, "L0", "L0"])
+        self.assertEqual(rows[3]["callers"], ["midStep"])
         self.assertTrue(
-            any("below 'dupStep' ([L2])" in v.message for v in canon01(source, "dups.ts"))
+            any("outside the outer layer" in v.message for v in canon01(source, "dups.ts"))
         )
 
     def test_outline_json_for_the_clean_ts_fixture(self) -> None:
         fixture = ROOT_DIR / "examples" / "fixtures" / "ts_after.ts"
         rows = outline_source(fixture.read_text(encoding="utf-8"), "ts_after.ts")
         self.assertEqual(rows[0]["name"], "processPayoutBatch")
-        self.assertEqual(rows[0]["valid_tiers"], ["L0"])
+        self.assertEqual(rows[0]["valid_tiers"], ["L0", "L1"])
 
     def test_two_checkpoint_evolution_detects_erosion_and_passes_clean_refactor(self) -> None:
         leaf_body = [
@@ -135,28 +143,28 @@ class TypeScriptTierCases(unittest.TestCase):
             "  const body = `${whole}.${cents}`;",
         ]
         cp1 = src(
-            "// [L0] Orchestrator",
+            "// [entry] Orchestrator",
             "export function processBatch(amountCents: number): string {",
             "  const netCents = computeNetCents(amountCents);",
             "  return formatUsdCents(netCents);",
             "}",
-            "// [L1] Pure Rule",
+            "// Pure Rule",
             "export function computeNetCents(amountCents: number): number {",
             "  return amountCents - Math.floor(amountCents * 0.02);",
             "}",
-            "// [L3] Leaf",
+            "// Leaf",
             "function formatUsdCents(amountCents: number): string {",
             *leaf_body,
             "  return `${prefix}$${body}`;",
             "}",
         )
         naive = src(
-            "// [L3] Moved above caller",
+            "// Moved above caller",
             "function formatUsdCents(amountCents: number): string {",
             *leaf_body,
             "  return `${prefix}$${body}`;",
             "}",
-            "// [L0] Orchestrator with lifecycle booleans",
+            "// [entry] Orchestrator with lifecycle booleans",
             "export function processBatch(amountCents: number): string {",
             "  const isLoading = false;",
             "  const isError = false;",
@@ -165,7 +173,7 @@ class TypeScriptTierCases(unittest.TestCase):
             "  }",
             "  return formatEurCents(amountCents);",
             "}",
-            "// [L3] Duplicate leaf primitive",
+            "// Duplicate leaf primitive",
             "function formatEurCents(centsTotal: number): string {",
             "  const magCents = Math.abs(centsTotal);",
             "  const units = Math.floor(magCents / 100);",
@@ -176,16 +184,16 @@ class TypeScriptTierCases(unittest.TestCase):
             "}",
         )
         clean = src(
-            "// [L0] Orchestrator",
+            "// [entry] Orchestrator",
             "export function processBatch(amountCents: number, currencySymbol: string): string {",
             "  const netCents = computeNetCents(amountCents);",
             "  return formatMoneyCents(netCents, currencySymbol);",
             "}",
-            "// [L1] Pure Rule",
+            "// Pure Rule",
             "export function computeNetCents(amountCents: number): number {",
             "  return amountCents - Math.floor(amountCents * 0.02);",
             "}",
-            "// [L3] Parameterized Leaf",
+            "// Parameterized Leaf",
             "function formatMoneyCents(amountCents: number, currencySymbol: string): string {",
             *leaf_body,
             "  return `${prefix}${currencySymbol}${body}`;",
@@ -229,9 +237,7 @@ class HookLlm08Case(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "topdown.toml").write_text(
-                "[thresholds]" + nl + "require_tier_tags = false" + nl
-            )
+            (root / "topdown.toml").write_text("")
             target = root / "dups.py"
             target.write_text(source, encoding="utf-8")
             proc = subprocess.run(
@@ -250,18 +256,18 @@ class HookLlm08Case(unittest.TestCase):
 class CleanRustAllRules(unittest.TestCase):
     def test_clean_rust_has_no_violations_with_every_default_rule_on(self) -> None:
         source = src(
-            "// [L0] Orchestrator",
+            "// [entry] Orchestrator",
             "pub fn run_workflow(amount_cents: i64) -> String {",
             "    let net_cents = apply_fee(amount_cents);",
             "    format_usd(net_cents)",
             "}",
             "",
-            "// [L2] Pure rule",
+            "// Pure rule",
             "pub fn apply_fee(amount_cents: i64) -> i64 {",
             "    amount_cents - amount_cents / 100",
             "}",
             "",
-            "// [L3] Leaf",
+            "// Leaf",
             "pub fn format_usd(amount_cents: i64) -> String {",
             '    format!("${}.{:02}", amount_cents / 100, amount_cents % 100)',
             "}",

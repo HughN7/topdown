@@ -336,12 +336,8 @@ LOADER = """final class Loader {
     }
 }
 """
-TAGGED = (
-    LOADER.replace("    func run", "    // [L0] Run\n    func run")
-    .replace("    func load", "    // [L1] Load\n    func load")
-    .replace("    func parse", "    // [L2] Parse\n    func parse")
-)
-TAGGED_CONTRADICTION = TAGGED.replace("// [L2] Parse", "// [L1] Parse")
+TAGGED = LOADER.replace("    func run", "    // [entry] Run\n    func run")
+TAGGED_CONTRADICTION = TAGGED.replace("    func parse", "    // [entry] Parse\n    func parse")
 
 
 # [L0] Swift Source Of A Six-Stage Chain Whose Stages All Share One Body Template
@@ -879,15 +875,22 @@ ROWS: tuple[Row, ...] = (
         True,
         member="label",
     ),
-    # Tier tags on members.
-    Row("untagged-members-flagged", "Loader.swift", LOADER, "tier-tag", [2, 8, 14]),
+    # [entry] tags on members.
+    Row("untagged-members-clean", "Loader.swift", LOADER, "tier-tag", []),
     Row("tagged-members-clean", "Loader.swift", TAGGED, "tier-tag", []),
+    Row(
+        "entry-leaf-below-untagged-flagged",
+        "Loader.swift",
+        LOADER.replace("    func parse", "    // [entry] Parse\n    func parse"),
+        "tier-tag",
+        Contains(15),
+    ),
     Row(
         "contradicting-member-tag-flagged",
         "Loader.swift",
         TAGGED_CONTRADICTION,
         "tier-tag",
-        Contains(17),
+        Contains(16),
     ),
     Row(
         "single-member-after-exemptions-needs-no-tag",
@@ -896,7 +899,7 @@ ROWS: tuple[Row, ...] = (
         "tier-tag",
         [],
     ),
-    Row("test-files-are-exempt", "Tests/LoaderTests.swift", LOADER, "tier-tag", []),
+    Row("entry-member-in-test-file-clean", "Tests/LoaderTests.swift", TAGGED, "tier-tag", []),
     # Call depth: other-type calls are not followed, and an exempt start is not reported.
     Row(
         "member-chain-is-counted",

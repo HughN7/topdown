@@ -68,7 +68,6 @@ class BoundaryConfig:
     extra_io_imports: tuple[str, ...] = ()
     use_default_io_imports: bool = True
     exclude_dirs: tuple[str, ...] = ()
-    require_tier_tags: bool = True
     exhaustive_dirs: bool = False
 
     def to_toml(self) -> str:
@@ -79,8 +78,6 @@ class BoundaryConfig:
         return nl.join(
             [
                 f"exclude_dirs = {array(self.exclude_dirs)}",
-                "[thresholds]",
-                f"require_tier_tags = {str(self.require_tier_tags).lower()}",
                 "[boundaries]",
                 f"pure_dirs = {array(self.pure_dirs)}",
                 f"shell_dirs = {array(self.shell_dirs)}",
@@ -139,7 +136,6 @@ def load_boundary_config(
             extra_io_imports=boundaries.extra_io_imports,
             use_default_io_imports=boundaries.use_default_io_imports,
             exclude_dirs=config.exclude_dirs,
-            require_tier_tags=config.thresholds.require_tier_tags,
             exhaustive_dirs=boundaries.exhaustive_dirs,
         ),
         None,

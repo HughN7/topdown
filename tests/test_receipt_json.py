@@ -19,12 +19,10 @@ TYPE_CHECKS = {
     "integer": lambda value: isinstance(value, int) and not isinstance(value, bool),
 }
 NO_TAGS = "require_tier_tags = false\n"
-FALSE_L1 = (
-    "// [L1] Looks Pure\n"
+UNTAGGED_IO = (
     "export function load(url: string): unknown {\n"
     "  return fetch(url);\n"
     "}\n\n"
-    "// [L1] Really Pure\n"
     "export function double(count: number): number {\n"
     "  return count * 2;\n"
     "}\n"
@@ -104,10 +102,10 @@ class ReceiptJsonTests(unittest.TestCase):
     def by_name(payload: dict) -> dict[str, dict]:
         return {row["name"]: row for row in payload["functions"]}
 
-    def test_false_l1_tag_calling_fetch_needs_unmocked_run(self) -> None:
-        code, payload = self.run_receipt({"src/a.ts": FALSE_L1})
+    def test_untagged_calling_fetch_needs_unmocked_run(self) -> None:
+        code, payload = self.run_receipt({"src/a.ts": UNTAGGED_IO})
         rows = self.by_name(payload)
-        self.assertEqual(rows["load"]["declared_surface"], "pure_tagged")
+        self.assertEqual(rows["load"]["declared_surface"], "untagged")
         self.assertTrue(rows["load"]["needs_unmocked_run"])
         self.assertEqual(rows["load"]["io_signals"][0]["kind"], "io-call")
         self.assertFalse(rows["double"]["needs_unmocked_run"])
@@ -145,7 +143,7 @@ class ReceiptJsonTests(unittest.TestCase):
         self.assertTrue(row["needs_unmocked_run"])
 
     def test_partial_coverage_is_incomplete_and_exit_code_unchanged(self) -> None:
-        files = {"src/a.ts": FALSE_L1, "src/bad.py": "def broken(:\n    pass\n"}
+        files = {"src/a.ts": UNTAGGED_IO, "src/bad.py": "def broken(:\n    pass\n"}
         code, payload = self.run_receipt(files)
         self.assertEqual(code, 2)
         self.assertFalse(payload["complete"])
@@ -169,7 +167,7 @@ class ReceiptJsonTests(unittest.TestCase):
         self.assertGreaterEqual(payload["violations_summary"]["block"], 1)
 
     def test_baseline_counts_present_only_with_baseline(self) -> None:
-        _, payload = self.run_receipt({"src/a.ts": FALSE_L1})
+        _, payload = self.run_receipt({"src/a.ts": UNTAGGED_IO})
         self.assertNotIn("baseline", payload)
 
 

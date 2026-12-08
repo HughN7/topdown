@@ -64,7 +64,7 @@ class SvelteComponent:
     markup_error_line: int | None = None
 
 
-# [L0] Parse A Svelte Component Once
+# Parse A Svelte Component Once
 def parse_svelte_component(
     source: str, file_path: str, facts: Mapping[str, GrammarFacts] | None = None
 ) -> SvelteComponent:
@@ -104,7 +104,7 @@ class _FillState:
 _Step = tuple[int, _FillState]
 
 
-# [L1] Fill Each Bare "&" In Markup Text With A Space: The Grammar Rejects "A & B" But Accepts The
+# Fill Each Bare "&" In Markup Text With A Space: The Grammar Rejects "A & B" But Accepts The
 # Rest; Length Is Unchanged, So Every Byte Offset, Line And Column Still Maps To The Original
 def neutralise_bare_ampersands(source: bytes) -> bytes:
     out = bytearray(source)
@@ -115,7 +115,7 @@ def neutralise_bare_ampersands(source: bytes) -> bytes:
     return bytes(out)
 
 
-# [L2] Markup Text: A Comment, A Tag, A Brace Expression, Or A Bare "&" (Not Starting A Char Ref)
+# Markup Text: A Comment, A Tag, A Brace Expression, Or A Bare "&" (Not Starting A Char Ref)
 def _text_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     if source.startswith(b"<!--", pos):
         return pos + 4, _FillState(mode="comment")
@@ -130,7 +130,7 @@ def _text_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _S
     return pos + 1, state
 
 
-# [L2] Inside A Tag: ">" Ends It (script and style then read raw text); Quotes And Braces Nest
+# Inside A Tag: ">" Ends It (script and style then read raw text); Quotes And Braces Nest
 def _tag_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     char = source[pos]
     if char == _TAG_CLOSE:
@@ -144,7 +144,7 @@ def _tag_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _St
     return pos + 1, state
 
 
-# [L2] Quoted Attribute Value: Ends At Its Quote; A Brace Expression Inside Is Stepped Over
+# Quoted Attribute Value: Ends At Its Quote; A Brace Expression Inside Is Stepped Over
 def _quoted_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     char = source[pos]
     if char == state.quote:
@@ -154,7 +154,7 @@ def _quoted_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> 
     return pos + 1, state
 
 
-# [L2] Brace Expression: Counts Braces Outside JS Strings; Its Close Returns To The Opening Mode
+# Brace Expression: Counts Braces Outside JS Strings; Its Close Returns To The Opening Mode
 def _expr_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     char = source[pos]
     if char in _JS_QUOTES:
@@ -168,7 +168,7 @@ def _expr_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _S
     return pos + 1, state
 
 
-# [L2] JS String Inside An Expression: Ends At Its Quote; A Plain Quote Also Ends At A Newline
+# JS String Inside An Expression: Ends At Its Quote; A Plain Quote Also Ends At A Newline
 def _js_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     char = source[pos]
     if char == _ESCAPE:
@@ -179,7 +179,7 @@ def _js_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Ste
     return pos + 1, state
 
 
-# [L2] script/style Raw Text: Jumps To The End Tag, Which The Markup Step Then Reads As A Tag
+# script/style Raw Text: Jumps To The End Tag, Which The Markup Step Then Reads As A Tag
 def _raw_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     close = _RAW_CLOSE[state.tag].search(source, pos)
     if close is None:
@@ -187,7 +187,7 @@ def _raw_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _St
     return close.start(), _FillState(mode="text")
 
 
-# [L2] HTML Comment: Ends After Its "-->"; An Unterminated Comment Runs To The End
+# HTML Comment: Ends After Its "-->"; An Unterminated Comment Runs To The End
 def _comment_step(source: bytes, pos: int, state: _FillState, out: bytearray) -> _Step:
     if source.startswith(b"-->", pos):
         return pos + 3, _FillState(mode="text")
@@ -205,7 +205,7 @@ _STEPS: dict[_Mode, Callable[[bytes, int, _FillState, bytearray], _Step]] = {
 }
 
 
-# [L1] First Error Line Of Each Kind: Script-Related (Must Raise) And Markup-Only (Partial)
+# First Error Line Of Each Kind: Script-Related (Must Raise) And Markup-Only (Partial)
 def _classify_error_lines(root_node: TreeSitterNode) -> tuple[int | None, int | None]:
     if not root_node.has_error:
         return None, None
@@ -228,7 +228,7 @@ def _classify_error_lines(root_node: TreeSitterNode) -> tuple[int | None, int | 
     return (min(script_lines) if script_lines else None), markup_line
 
 
-# [L2] Line Of The First <script> Nested Under Markup (Not Top-Level, Not Inside <svelte:head>)
+# Line Of The First <script> Nested Under Markup (Not Top-Level, Not Inside <svelte:head>)
 def _stray_script_line(root_node: TreeSitterNode) -> int | None:
     for node in _walk(root_node):
         if node.type != "script_element":
@@ -240,7 +240,7 @@ def _stray_script_line(root_node: TreeSitterNode) -> int | None:
     return None
 
 
-# [L3] Lowercased Start-Tag Name Of An Element (Empty When It Has No Start Tag, Such As Root)
+# Lowercased Start-Tag Name Of An Element (Empty When It Has No Start Tag, Such As Root)
 def _start_tag_name(node: TreeSitterNode) -> bytes:
     start_tag = first_child(node, "start_tag")
     if start_tag is None:
@@ -249,7 +249,7 @@ def _start_tag_name(node: TreeSitterNode) -> bytes:
     return (name.text or b"").lower() if name is not None else b""
 
 
-# [L2] Start Offsets Of Every <script> Element Or <script> Tag Name (Nested Ones Included)
+# Start Offsets Of Every <script> Element Or <script> Tag Name (Nested Ones Included)
 def _script_tag_starts(root_node: TreeSitterNode) -> tuple[int, ...]:
     return tuple(
         node.start_byte
@@ -259,7 +259,7 @@ def _script_tag_starts(root_node: TreeSitterNode) -> tuple[int, ...]:
     )
 
 
-# [L2] An Error Touches A Script When It Sits Inside A <script> Element, Its Own Span Names One,
+# An Error Touches A Script When It Sits Inside A <script> Element, Its Own Span Names One,
 # Or An Enclosing Start/End Tag Names One (A Broken Script Tag Swallowed By Markup Recovery)
 def _touches_script(node: TreeSitterNode, script_starts: tuple[int, ...]) -> bool:
     ancestors = _ancestors(node)
@@ -271,7 +271,7 @@ def _touches_script(node: TreeSitterNode, script_starts: tuple[int, ...]) -> boo
     return any(_span_has_start(tag, script_starts) for tag in tags)
 
 
-# [L3] Every Ancestor Of A Node, Nearest First
+# Every Ancestor Of A Node, Nearest First
 def _ancestors(node: TreeSitterNode) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     parent = node.parent
@@ -281,12 +281,12 @@ def _ancestors(node: TreeSitterNode) -> list[TreeSitterNode]:
     return found
 
 
-# [L3] Whether Any Script Start Offset Falls Inside The Node's Byte Span
+# Whether Any Script Start Offset Falls Inside The Node's Byte Span
 def _span_has_start(node: TreeSitterNode, script_starts: tuple[int, ...]) -> bool:
     return any(node.start_byte <= start < node.end_byte for start in script_starts)
 
 
-# [L3] Pre-Order Walk Of Every Node Under A Root
+# Pre-Order Walk Of Every Node Under A Root
 def _walk(root_node: TreeSitterNode) -> Iterator[TreeSitterNode]:
     stack: list[TreeSitterNode] = [root_node]
     while stack:
@@ -295,7 +295,7 @@ def _walk(root_node: TreeSitterNode) -> Iterator[TreeSitterNode]:
         stack.extend(reversed(node.children))
 
 
-# [L1] Build A Coordinate-Padded Script Block
+# Build A Coordinate-Padded Script Block
 def _build_script_block(
     script_node: TreeSitterNode, file_path: str, source_bytes: bytes
 ) -> SvelteScriptBlock:
@@ -313,7 +313,7 @@ def _build_script_block(
     return SvelteScriptBlock(kind, lang, padded, start_line, start_col)
 
 
-# [L2] Resolve Script Kind And Language From The Start Tag
+# Resolve Script Kind And Language From The Start Tag
 def _script_kind_and_lang(
     start_tag: TreeSitterNode, file_path: str
 ) -> tuple[ScriptKind, ScriptLang]:
@@ -335,7 +335,7 @@ def _script_kind_and_lang(
     return kind, resolved
 
 
-# [L3] Read One Attribute As (lowercased name, optional value)
+# Read One Attribute As (lowercased name, optional value)
 def _attribute_pair(node: TreeSitterNode) -> tuple[str, str | None] | None:
     if node.type != "attribute":
         return None
@@ -350,7 +350,7 @@ def _attribute_pair(node: TreeSitterNode) -> tuple[str, str | None] | None:
     return name, ("" if quoted is not None else None)
 
 
-# [L3] Raise When The Component Declares Two Scripts Of The Same Kind
+# Raise When The Component Declares Two Scripts Of The Same Kind
 def _reject_duplicate_kinds(blocks: list[SvelteScriptBlock], file_path: str) -> None:
     seen: set[str] = set()
     for block in blocks:
@@ -361,7 +361,7 @@ def _reject_duplicate_kinds(blocks: list[SvelteScriptBlock], file_path: str) -> 
         seen.add(block.kind)
 
 
-# [L2] 1-Based Line Of The First Syntax Error (First ERROR Or MISSING Node In Pre-Order)
+# 1-Based Line Of The First Syntax Error (First ERROR Or MISSING Node In Pre-Order)
 def find_first_error_line(root_node: TreeSitterNode) -> int:
     stack: list[TreeSitterNode] = [root_node]
     while stack:
@@ -372,7 +372,7 @@ def find_first_error_line(root_node: TreeSitterNode) -> int:
     return root_node.start_point[0] + 1
 
 
-# [L3] MISSING At EOF: The Unclosed Parent; Root ERROR: Its First Broken Child; Else The Node
+# MISSING At EOF: The Unclosed Parent; Root ERROR: Its First Broken Child; Else The Node
 def _error_line(node: TreeSitterNode, root_node: TreeSitterNode) -> int:
     parent = node.parent
     if node.is_missing and parent is not None and node.start_byte >= root_node.end_byte:

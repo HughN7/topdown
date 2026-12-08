@@ -53,7 +53,7 @@ class BaselineEntry(NamedTuple):
     count: int
 
 
-# [L0] Aggregate Violations Into A Deterministic Baseline Payload (Current Schema Version)
+# Aggregate Violations Into A Deterministic Baseline Payload (Current Schema Version)
 def build_baseline_payload(violations: Sequence[Violation]) -> dict[str, object]:
     counts: BaselineCounts = {}
     messages: dict[BaselineKey, str] = {}
@@ -75,7 +75,7 @@ def build_baseline_payload(violations: Sequence[Violation]) -> dict[str, object]
     return {"version": BASELINE_VERSION, "generated_by": "topdown", "entries": entries}
 
 
-# [L0] Multiset Counts Of Violations Under Their Stable Keys
+# Multiset Counts Of Violations Under Their Stable Keys
 def count_violations(violations: Sequence[Violation]) -> BaselineCounts:
     counts: BaselineCounts = {}
     for violation in violations:
@@ -84,7 +84,7 @@ def count_violations(violations: Sequence[Violation]) -> BaselineCounts:
     return counts
 
 
-# [L0] Keys Whose New Occurrences The Recorded Counts Cannot Absorb, Under The Same Three Passes
+# Keys Whose New Occurrences The Recorded Counts Cannot Absorb, Under The Same Three Passes
 def grown_keys(old: BaselineCounts, new: Mapping[BaselineKey, int]) -> tuple[BaselineKey, ...]:
     probes: list[Violation] = []
     for key, count in sorted(new.items()):
@@ -93,18 +93,19 @@ def grown_keys(old: BaselineCounts, new: Mapping[BaselineKey, int]) -> tuple[Bas
     return tuple(dict.fromkeys(baseline_key(probe) for probe in unmatched))
 
 
-# [L0] Keys Of The Violations No Recorded Entry Absorbs, Old `#N` Symbols Included
+# Keys Of The Violations No Recorded Entry Absorbs, Old `#N` Symbols Included
 def grown_keys_for(old: BaselineCounts, violations: Sequence[Violation]) -> tuple[BaselineKey, ...]:
     unmatched = filter_with_baseline(violations, old).remaining
     return tuple(dict.fromkeys(baseline_key(violation) for violation in unmatched))
 
 
-# [L0] Version-2 `<module>` Entries Nothing Absorbs Any More: Their Unit Was Split Into Test Units
+# Version-2 `<module>` Entries Nothing Absorbs Any More: Their Unit Was Split Into Test
+# Units
 def stale_entries(counts: BaselineCounts, violations: Sequence[Violation]) -> list[BaselineKey]:
     return stale_from_leftover(counts, filter_with_baseline(violations, counts).leftover)
 
 
-# [L1] The Same Entries Read Off A Filter Result's Leftover Budget (An Entry Part Used Still Counts)
+# The Same Entries Read Off A Filter Result's Leftover Budget (An Entry Part Used Still Counts)
 def stale_from_leftover(counts: BaselineCounts, budget: BaselineCounts) -> list[BaselineKey]:
     return sorted(
         key
@@ -115,7 +116,7 @@ def stale_from_leftover(counts: BaselineCounts, budget: BaselineCounts) -> list[
     )
 
 
-# [L1] Refusal Text For A Rewrite That Would Grow The Baseline, Naming The First Grown Entry
+# Refusal Text For A Rewrite That Would Grow The Baseline, Naming The First Grown Entry
 def growth_message(grown: Sequence[BaselineKey], stale: Sequence[BaselineKey] = ()) -> str:
     path, rule, category, ident = grown[0]
     unit = _symbol_of_ident(ident) or _split_ident(ident)[1].removeprefix(MESSAGE_PREFIX)
@@ -127,7 +128,7 @@ def growth_message(grown: Sequence[BaselineKey], stale: Sequence[BaselineKey] = 
     return text + STALE_MESSAGE.format(count=len(stale), path=stale[0][0])
 
 
-# [L2] Stand-In Violation Rebuilt From A Key, So The Ordinary Passes Can Match It
+# Stand-In Violation Rebuilt From A Key, So The Ordinary Passes Can Match It
 def _probe_for(key: BaselineKey) -> Violation:
     path, rule, category, ident = key
     symbol_slot, message_slot = _split_ident(ident)
@@ -141,7 +142,7 @@ def _probe_for(key: BaselineKey) -> Violation:
     )
 
 
-# [L1] Suppress Up To The Recorded Count Per Key: Symbol, Message, Moved-File, v1, v2 Old-Symbol
+# Suppress Up To The Recorded Count Per Key: Symbol, Message, Moved-File, v1, v2 Old-Symbol
 def filter_with_baseline(
     violations: Sequence[Violation], baseline_counts: BaselineCounts
 ) -> BaselineFilterResult:
@@ -162,7 +163,7 @@ def filter_with_baseline(
     return BaselineFilterResult(remaining, len(matched), budget)
 
 
-# [L2] Spend Budget For Each Still-Unmatched Violation Via One Lookup; Positions Newly Matched
+# Spend Budget For Each Still-Unmatched Violation Via One Lookup; Positions Newly Matched
 def _spend_pass(
     violations: Sequence[Violation],
     matched: set[int],
@@ -180,7 +181,7 @@ def _spend_pass(
     return spent
 
 
-# [L2] Index Entry Keys By Their Symbol Slot And By Their Message Slot
+# Index Entry Keys By Their Symbol Slot And By Their Message Slot
 def _index_entries(
     budget: BaselineCounts,
 ) -> tuple[dict[BaselineKey, list[BaselineKey]], dict[BaselineKey, list[BaselineKey]]]:
@@ -194,7 +195,7 @@ def _index_entries(
     return by_symbol, by_message
 
 
-# [L2] Symbol-Bearing Entry Keys By (Rule, Category, Identity), Path Ignored, For Moved Files
+# Symbol-Bearing Entry Keys By (Rule, Category, Identity), Path Ignored, For Moved Files
 def _index_by_unit(budget: BaselineCounts) -> dict[tuple[str, str, str], list[BaselineKey]]:
     by_unit: dict[tuple[str, str, str], list[BaselineKey]] = {}
     for key in budget:
@@ -204,7 +205,7 @@ def _index_by_unit(budget: BaselineCounts) -> dict[tuple[str, str, str], list[Ba
     return by_unit
 
 
-# [L2] Version-2 Entry Keys By (Path, Rule, Category, Symbol Slot): Where Old `#N` Names Live
+# Version-2 Entry Keys By (Path, Rule, Category, Symbol Slot): Where Old `#N` Names Live
 def _index_old_symbols(budget: BaselineCounts) -> dict[BaselineKey, list[BaselineKey]]:
     by_old: dict[BaselineKey, list[BaselineKey]] = {}
     for key in budget:
@@ -214,7 +215,7 @@ def _index_old_symbols(budget: BaselineCounts) -> dict[BaselineKey, list[Baselin
     return by_old
 
 
-# [L2] Version-2 Entries Recorded Under The Violation's Old `Enclosing#N` Symbol (Never v3)
+# Version-2 Entries Recorded Under The Violation's Old `Enclosing#N` Symbol (Never v3)
 def _old_symbol_candidates(
     violation: Violation, by_old: dict[BaselineKey, list[BaselineKey]]
 ) -> Sequence[BaselineKey]:
@@ -229,7 +230,7 @@ def _old_symbol_candidates(
     return by_old.get(slot, ())
 
 
-# [L2] Entries For The Same Unit (Symbol And Message) Recorded Under Another Path: A Moved File
+# Entries For The Same Unit (Symbol And Message) Recorded Under Another Path: A Moved File
 def _moved_candidates(
     violation: Violation, by_unit: dict[tuple[str, str, str], list[BaselineKey]]
 ) -> Sequence[BaselineKey]:
@@ -240,7 +241,7 @@ def _moved_candidates(
     return by_unit.get((violation.rule, violation.category or "", ident), ())
 
 
-# [L2] Entries Recorded Under The Violation's Own Symbol (Empty When It Has No Symbol)
+# Entries Recorded Under The Violation's Own Symbol (Empty When It Has No Symbol)
 def _symbol_candidates(
     violation: Violation, by_symbol: dict[BaselineKey, list[BaselineKey]]
 ) -> Sequence[BaselineKey]:
@@ -255,7 +256,7 @@ def _symbol_candidates(
     return by_symbol.get(slot, ())
 
 
-# [L2] v1 Entries Of A Split Rule (CANON-01/CANON-05): Same Path And Rule, Named Unit First
+# v1 Entries Of A Split Rule (CANON-01/CANON-05): Same Path And Rule, Named Unit First
 def _legacy_candidates(violation: Violation, budget: BaselineCounts) -> list[BaselineKey]:
     if violation.rule not in LEGACY_SPLIT_RULES:
         return []
@@ -269,13 +270,13 @@ def _legacy_candidates(violation: Violation, budget: BaselineCounts) -> list[Bas
     return sorted(pool, key=lambda key: _first_quoted(key[3]) != unit)
 
 
-# [L3] First 'quoted' Name In A Message, Empty When There Is None
+# First 'quoted' Name In A Message, Empty When There Is None
 def _first_quoted(text: str) -> str:
     match = QUOTED_NAME.search(text)
     return match.group(1) if match else ""
 
 
-# [L0] Validate A Decoded Baseline JSON Payload Into Multiset Counts
+# Validate A Decoded Baseline JSON Payload Into Multiset Counts
 def parse_baseline_counts(
     raw_payload: object, source_label: str = "baseline"
 ) -> tuple[BaselineCounts | None, str | None]:
@@ -296,7 +297,7 @@ def parse_baseline_counts(
     return counts, None
 
 
-# [L1] Stable Multiset Key: Normalized Path, Rule, Category, Unit Symbol (Message If Unknown)
+# Stable Multiset Key: Normalized Path, Rule, Category, Unit Symbol (Message If Unknown)
 def baseline_key(violation: Violation) -> BaselineKey:
     if not violation.symbol:
         return _key_for(violation, by_symbol=False)
@@ -305,7 +306,7 @@ def baseline_key(violation: Violation) -> BaselineKey:
     return (*symbol_key[:3], f"{symbol_key[3]}{IDENT_SEPARATOR}{message_slot}")
 
 
-# [L2] Key Whose Last Slot Is Either `symbol:<name>` Or `message:<line-free text>`
+# Key Whose Last Slot Is Either `symbol:<name>` Or `message:<line-free text>`
 def _key_for(violation: Violation, *, by_symbol: bool) -> BaselineKey:
     ident = (
         f"{SYMBOL_PREFIX}{violation.symbol}"
@@ -320,7 +321,7 @@ def _key_for(violation: Violation, *, by_symbol: bool) -> BaselineKey:
     )
 
 
-# [L1] Validate One Baseline Entry Object
+# Validate One Baseline Entry Object
 def _parse_entry(
     raw_entry: object, source_label: str, version: int = BASELINE_VERSION
 ) -> tuple[BaselineEntry | None, str | None]:
@@ -353,24 +354,24 @@ def _parse_entry(
     return BaselineEntry(key, count), None
 
 
-# [L2] Unit Symbol Recorded In A Key Identity, Empty For Message-Only Keys
+# Unit Symbol Recorded In A Key Identity, Empty For Message-Only Keys
 def _symbol_of_ident(ident: str) -> str:
     return _split_ident(ident)[0].removeprefix(SYMBOL_PREFIX)
 
 
-# [L3] Symbol And Message Slots Of A Key Identity (Symbol Slot Empty For Message-Only Keys)
+# Symbol And Message Slots Of A Key Identity (Symbol Slot Empty For Message-Only Keys)
 def _split_ident(ident: str) -> tuple[str, str]:
     unmarked = ident.removeprefix(LEGACY_MARK).removeprefix(LEGACY_V2_MARK)
     symbol_slot, _, message_slot = unmarked.rpartition(IDENT_SEPARATOR)
     return symbol_slot, message_slot
 
 
-# [L3] Drop `(line N)` References And Collapse Bare `line N` So Unrelated Edits Do Not Resurface
+# Drop `(line N)` References And Collapse Bare `line N` So Unrelated Edits Do Not Resurface
 def normalize_baseline_message(message: str) -> str:
     return BARE_LINE_PATTERN.sub("line <N>", PAREN_LINE_PATTERN.sub("", message))
 
 
-# [L3] Forward-Slash Relative Path (Pure String Normalization; No Filesystem Access)
+# Forward-Slash Relative Path (Pure String Normalization; No Filesystem Access)
 def normalize_baseline_path(raw_path: str) -> str:
     slashed = raw_path.replace("\\", "/")
     parts = [part for part in slashed.split("/") if part and part != "."]

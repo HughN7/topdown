@@ -72,8 +72,8 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("topdown.toml:         created", create_proc.stdout)
             self.assertTrue((root / "topdown.toml").is_file())
             self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
-            self.assertIn(
-                "require_tier_tags = false", (root / "topdown.toml").read_text(encoding="utf-8")
+            self.assertNotIn(
+                "require_tier_tags", (root / "topdown.toml").read_text(encoding="utf-8")
             )
 
             from topdown.shell.runner import load_effective_config
@@ -81,7 +81,6 @@ class TestInitCmd(unittest.TestCase):
             loaded_cfg, cfg_error = load_effective_config(root, None)
             self.assertIsNone(cfg_error)
             self.assertEqual(loaded_cfg.exclude_dirs, ("dist",))
-            self.assertFalse(loaded_cfg.thresholds.require_tier_tags)
 
             keep_proc = subprocess.run(
                 [sys.executable, "-m", "topdown", "init", str(root), "--json"],
@@ -193,7 +192,7 @@ class TestInitCmd(unittest.TestCase):
             self.assertIn("zones/frontend-ui.md", text_proc.stdout)
 
             toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
-            self.assertIn("require_tier_tags = false", toml_text)
+            self.assertNotIn("require_tier_tags", toml_text)
             _no_boundaries(root)
 
     def test_init_detects_svelte_rune_modules_and_deduplicates_frontend_zone(self) -> None:
@@ -248,12 +247,10 @@ class TestInitCmd(unittest.TestCase):
                 self.assertEqual(main_entry(["init", str(root)]), 0)
                 _no_boundaries(root)
                 section_toml = root / "section_tier.toml"
-                section_toml.write_text(
-                    "[boundaries]\nrequire_tier_tags = false\n", encoding="utf-8"
-                )
+                section_toml.write_text("[thresholds]\nmax_complexity = 12\n", encoding="utf-8")
                 section_cfg, section_err = load_effective_config(root, section_toml)
                 self.assertIsNone(section_err)
-                self.assertFalse(section_cfg.thresholds.require_tier_tags)
+                self.assertEqual(section_cfg.thresholds.max_complexity, 12)
 
     def test_init_discovers_verify_commands_without_creating_topdown_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1005,29 +1002,35 @@ class TestInitLevelProposals(unittest.TestCase):
 
 
 class TestInitTierTagsAndWorkspace(unittest.TestCase):
-    def test_no_tier_tags_flag_writes_false_and_default_is_written_off(self) -> None:
+    def test_tier_tag_flags_are_retired_noops_with_notice(self) -> None:
         import io
-        from contextlib import redirect_stdout
+        from contextlib import redirect_stderr, redirect_stdout
         from unittest import mock
 
         from topdown.shell import cli
 
-        for flags, expected in ((["--no-tier-tags"], "false"), ([], "false")):
+        for flag in ("--no-tier-tags", "--tier-tags"):
             with tempfile.TemporaryDirectory() as repo_tmp, tempfile.TemporaryDirectory() as home:
                 root = Path(repo_tmp)
                 (root / "app.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
-                argv = ["topdown", "init", str(root), "--yes", "--no-hooks", "--home", home, *flags]
-                with mock.patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
+                argv = ["topdown", "init", str(root), "--yes", "--no-hooks", "--home", home, flag]
+                err = io.StringIO()
+                with (
+                    mock.patch.object(sys, "argv", argv),
+                    redirect_stdout(io.StringIO()),
+                    redirect_stderr(err),
+                ):
                     self.assertEqual(cli.main_entry(), 0)
                 toml_text = (root / "topdown.toml").read_text(encoding="utf-8")
-                self.assertIn(f"require_tier_tags = {expected}", toml_text)
+                self.assertNotIn("require_tier_tags", toml_text)
+                self.assertIn("require_tier_tags", err.getvalue())
 
-    def test_propose_settings_asks_tier_question_unless_flag_answers_it(self) -> None:
+    def test_propose_settings_asks_loop_question_and_not_tier_question(self) -> None:
         from unittest import mock
 
         from topdown.shell.init_propose import propose_settings
         from topdown.shell.init_scan import scan_repo_layout
-        from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
+        from topdown.shell.init_toml import LOOP_NAME_QUESTION, StarterSettings
 
         with tempfile.TemporaryDirectory() as repo_tmp:
             root = Path(repo_tmp)
@@ -1039,27 +1042,18 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
                 mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
             ):
                 settings = propose_settings(scan, StarterSettings(), force=False)
-            self.assertIn(TIER_TAG_QUESTION, [call.args[0] for call in asked.call_args_list])
-            self.assertTrue(settings.require_tier_tags)
-            with (
-                mock.patch("topdown.shell.init_propose.ask_confirm", return_value=True) as asked,
-                mock.patch("topdown.shell.init_propose.ask_checkbox", return_value=()),
-                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
-            ):
-                flagged = propose_settings(
-                    scan, StarterSettings(require_tier_tags=False), force=False, tier_tags=False
-                )
-            self.assertNotIn(TIER_TAG_QUESTION, [call.args[0] for call in asked.call_args_list])
-            self.assertFalse(flagged.require_tier_tags)
+            prompts = [call.args[0] for call in asked.call_args_list]
+            self.assertIn(LOOP_NAME_QUESTION, prompts)
+            self.assertTrue(settings.allow_loop_index_names)
 
-    def test_interactive_tier_question_defaults_to_no(self) -> None:
+    def test_interactive_loop_question_defaults_to_yes(self) -> None:
         import io
         from contextlib import redirect_stdout
         from unittest import mock
 
         from topdown.shell.init_propose import propose_settings
         from topdown.shell.init_scan import scan_repo_layout
-        from topdown.shell.init_toml import TIER_TAG_QUESTION, StarterSettings
+        from topdown.shell.init_toml import LOOP_NAME_QUESTION, StarterSettings
 
         defaults: dict[str, bool] = {}
 
@@ -1078,30 +1072,8 @@ class TestInitTierTagsAndWorkspace(unittest.TestCase):
                 redirect_stdout(io.StringIO()),
             ):
                 settings = propose_settings(scan, StarterSettings(), force=False)
-        self.assertIs(defaults[TIER_TAG_QUESTION], False)
-        self.assertFalse(settings.require_tier_tags)
-
-    def test_set_tier_tags_text_turns_off_inserts_table_and_keeps_other_text(self) -> None:
-        from topdown.shell.init_toml import set_tier_tags_text
-
-        self.assertEqual(
-            set_tier_tags_text("", enabled=False), "[thresholds]\nrequire_tier_tags = false\n"
-        )
-        self.assertEqual(
-            set_tier_tags_text(
-                "[thresholds]\nrequire_tier_tags = true\n[rules]\nx = 1\n", enabled=False
-            ),
-            "[thresholds]\nrequire_tier_tags = false\n[rules]\nx = 1\n",
-        )
-        self.assertEqual(
-            set_tier_tags_text("[rules]\nx = 1\n", enabled=False),
-            "[rules]\nx = 1\n\n[thresholds]\nrequire_tier_tags = false\n",
-        )
-        # The key is always written (never left to the default), so a default change shows.
-        self.assertEqual(
-            set_tier_tags_text("[rules]\nx = 1\n", enabled=True),
-            "[rules]\nx = 1\n\n[thresholds]\nrequire_tier_tags = true\n",
-        )
+        self.assertIs(defaults[LOOP_NAME_QUESTION], True)
+        self.assertTrue(settings.allow_loop_index_names)
 
     def test_scopes_bun_workspaces(self) -> None:
         from topdown.shell.init_scan import detect_workspace_packages

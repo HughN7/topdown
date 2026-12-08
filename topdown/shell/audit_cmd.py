@@ -31,12 +31,13 @@ from topdown.shell.audit_scope import (
 from topdown.shell.base_config import config_from_texts
 from topdown.shell.git import git_root_of, probe_dir_of
 from topdown.shell.git_deadline import clear_git_stall, git_stall_text, git_stalled
+from topdown.shell.tier_tag_notice import tier_tag_removed_notice
 from topdown.shell.workspace_config import CONFIG_FILENAME
 
 EXIT_ERROR = 2
 
 
-# [L0] Run The Audit And Return Its Exit Code (0 Clean, 2 Blocks, Moves, Or Errors)
+# [entry] Run The Audit And Return Its Exit Code (0 Clean, 2 Blocks, Moves, Or Errors)
 def run_audit(since: str, path: Path, as_json: bool) -> int:
     clear_git_stall()
     root = git_root_of(probe_dir_of(path))
@@ -51,11 +52,15 @@ def run_audit(since: str, path: Path, as_json: bool) -> int:
         print(f"topdown audit: {resolved.error}", file=sys.stderr)
         return EXIT_ERROR
     report = build_report(root, resolved.commit)
+    if not as_json:
+        notice = tier_tag_removed_notice(root)
+        if notice:
+            print(notice, file=sys.stderr)
     print(json.dumps(render_json(report), indent=2) if as_json else render_text(report))
     return audit_exit_code(report)
 
 
-# [L0] The Whole Report: Fresh Blocks Not Present At Since, Moves, And What No Check Covered
+# [entry] The Whole Report: Fresh Blocks Not Present At Since, Moves, And What No Check Covered
 def build_report(root: Path, since: str) -> AuditReport:
     read_gaps: list[NotCovered] = []
     approved = _config_text(_text_at_since(root, since, CONFIG_FILENAME, read_gaps), root)
@@ -87,7 +92,7 @@ def build_report(root: Path, since: str) -> AuditReport:
     return AuditReport(since, blocks, preexisting, moved.moves, named, len(scope.texts))
 
 
-# [L2] Each Judged File's Text At Since: Its Current Text When It Predates The Commit, Else The Blob
+# Each Judged File's Text At Since: Its Current Text When It Predates The Commit, Else The Blob
 def _texts_at_since(
     root: Path,
     since: str,
@@ -102,7 +107,7 @@ def _texts_at_since(
     }
 
 
-# [L3] The Text Of `rel` At Since: None When Absent; A Failed Read Is Named Once And Reads As None
+# The Text Of `rel` At Since: None When Absent; A Failed Read Is Named Once And Reads As None
 def _text_at_since(root: Path, since: str, rel: str, gaps: list[NotCovered]) -> str | None:
     try:
         return read_at_since(root, since, rel)
@@ -111,14 +116,14 @@ def _text_at_since(root: Path, since: str, rel: str, gaps: list[NotCovered]) -> 
         return None
 
 
-# [L3] A Root Config Text As A Config, None When There Is No Text Or It Does Not Parse
+# A Root Config Text As A Config, None When There Is No Text Or It Does Not Parse
 def _config_text(text: str | None, root: Path) -> TopdownConfig | None:
     if text is None:
         return None
     return config_from_texts(root, root, {CONFIG_FILENAME: text})
 
 
-# [L3] The Root Config's Text On Disk: None When Absent; A Failed Read Is Named Once, Then None
+# The Root Config's Text On Disk: None When Absent; A Failed Read Is Named Once, Then None
 def _disk_config_text(root: Path, gaps: list[NotCovered]) -> str | None:
     try:
         return read_disk_text(root / CONFIG_FILENAME, CONFIG_FILENAME)
@@ -127,6 +132,6 @@ def _disk_config_text(root: Path, gaps: list[NotCovered]) -> str | None:
         return None
 
 
-# [L3] Built-In Defaults For A Repository With No Config
+# Built-In Defaults For A Repository With No Config
 def _defaults(root: Path) -> TopdownConfig:
     return TopdownConfig(root_posix=root.as_posix())

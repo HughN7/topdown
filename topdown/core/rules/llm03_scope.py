@@ -21,14 +21,14 @@ from topdown.core.ts_node import TreeSitterNode
 MAX_SHORT_SCOPE_CODE_LINES = 15
 
 
-# [L0] Running Code-Line Count: Entry n Counts The Code Lines Among Lines 1..n Of The Block
+# Running Code-Line Count: Entry n Counts The Code Lines Among Lines 1..n Of The Block
 def code_line_prefix(block: ParsedBlock) -> tuple[int, ...]:
     line_numbers = range(1, len(block.raw_lines) + 1)
     flags = [0, *(1 if _is_code(block, number) else 0 for number in line_numbers)]
     return tuple(accumulate(flags))
 
 
-# [L0] Whether A Vague Binding Is Exempt Because Its Scope Is Short Or It Is An Imposed Parameter
+# Whether A Vague Binding Is Exempt Because Its Scope Is Short Or It Is An Imposed Parameter
 def vague_scope_exempt(block: ParsedBlock, prefix: tuple[int, ...], node: TreeSitterNode) -> bool:
     owner = enclosing_scope(block.spec.name, node)
     body = block.root_node if owner is None else scope_body(owner)
@@ -41,7 +41,7 @@ def vague_scope_exempt(block: ParsedBlock, prefix: tuple[int, ...], node: TreeSi
     return is_signature_binding(owner, node) and imposition_of(block, owner) is not Imposition.NONE
 
 
-# [L1] Code Lines From First To Last Inclusive, Minus The Scope Body's Docstring Code Lines
+# Code Lines From First To Last Inclusive, Minus The Scope Body's Docstring Code Lines
 def _code_span(
     block: ParsedBlock,
     prefix: tuple[int, ...],
@@ -56,6 +56,6 @@ def _code_span(
     return prefix[last] - prefix[first - 1] - inside
 
 
-# [L3] Whether One-Based Line Number Holds Code: Not A Comment Line And Not Blank
+# Whether One-Based Line Number Holds Code: Not A Comment Line And Not Blank
 def _is_code(block: ParsedBlock, number: int) -> bool:
     return number not in block.comment_lines and bool(block.raw_lines[number - 1].strip())

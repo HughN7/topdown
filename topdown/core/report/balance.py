@@ -58,17 +58,17 @@ class _Unit(NamedTuple):
     single_use: bool
 
 
-# [L0] Balance Of Parsed Files Under One Config
+# Balance Of Parsed Files Under One Config
 def compute_balance(parsed_files: Sequence[ParsedFile], config: TopdownConfig) -> Balance:
     return balance_of(tally_balance(parsed_files, config))
 
 
-# [L1] Additive Counts For Parsed Files Under One Config (Pool Config Groups With merge_tallies)
+# Additive Counts For Parsed Files Under One Config (Pool Config Groups With merge_tallies)
 def tally_balance(parsed_files: Iterable[ParsedFile], config: TopdownConfig) -> BalanceTally:
     return merge_tallies(_file_tally(parsed, config) for parsed in parsed_files)
 
 
-# [L2] Pool Tallies From Several Config Groups (Each Group Keeps Its Own Bands)
+# Pool Tallies From Several Config Groups (Each Group Keeps Its Own Bands)
 def merge_tallies(tallies: Iterable[BalanceTally]) -> BalanceTally:
     rows = list(tallies)
     return BalanceTally(
@@ -81,7 +81,7 @@ def merge_tallies(tallies: Iterable[BalanceTally]) -> BalanceTally:
     )
 
 
-# [L1] Shares, Cap-Hugging Count And Median Body Length From A Tally
+# Shares, Cap-Hugging Count And Median Body Length From A Tally
 def balance_of(tally: BalanceTally) -> Balance:
     lengths = tally.body_lengths
     return Balance(
@@ -93,7 +93,7 @@ def balance_of(tally: BalanceTally) -> Balance:
     )
 
 
-# [L2] One File's Tally: Each Line Counted Once Across The File's Blocks
+# One File's Tally: Each Line Counted Once Across The File's Blocks
 def _file_tally(parsed: ParsedFile, config: TopdownConfig) -> BalanceTally:
     code: set[int] = set()
     over: set[int] = set()
@@ -117,7 +117,7 @@ def _file_tally(parsed: ParsedFile, config: TopdownConfig) -> BalanceTally:
     )
 
 
-# [L3] Non-Blank, Non-Comment Line Numbers Of One Block
+# Non-Blank, Non-Comment Line Numbers Of One Block
 def _code_lines(block: ParsedBlock) -> frozenset[int]:
     return frozenset(
         line_no
@@ -126,7 +126,7 @@ def _code_lines(block: ParsedBlock) -> frozenset[int]:
     )
 
 
-# [L3] Measured Units Of One Block: Functions (Body Size, Single-Use Shape) And Typed Units
+# Measured Units Of One Block: Functions (Body Size, Single-Use Shape) And Typed Units
 def _units(block: ParsedBlock, config: TopdownConfig) -> list[_Unit]:
     in_test_file = is_test_path(block.file_path, config)
     zig_tests = zig_test_entries(block)
@@ -161,7 +161,7 @@ def _units(block: ParsedBlock, config: TopdownConfig) -> list[_Unit]:
     return units
 
 
-# [L3] Code Lines Inside Over-Target Units; A Module Over Its File Target Counts Whole
+# Code Lines Inside Over-Target Units; A Module Over Its File Target Counts Whole
 def _over_lines(
     block: ParsedBlock, config: TopdownConfig, *, code: frozenset[int], units: list[_Unit]
 ) -> frozenset[int]:
@@ -176,6 +176,6 @@ def _over_lines(
     return frozenset(lines) & code
 
 
-# [L3] Share Of A Total, 0.0 When The Total Is Empty
+# Share Of A Total, 0.0 When The Total Is Empty
 def _share(part: int, total: int) -> float:
     return part / total if total else 0.0

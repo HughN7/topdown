@@ -12,7 +12,7 @@ from topdown.core.models import ParsedFile
 GO_MOD_PATTERN = re.compile(r'^\s*module\s+"?([^\s"]+)"?', re.MULTILINE)
 
 
-# [L0] Discover go.mod Modules And Rust Crate Roots For The Scanned Files
+# [entry] Discover go.mod Modules And Rust Crate Roots For The Scanned Files
 def discover_workspace(parsed_files: Sequence[ParsedFile], config_root: Path) -> Workspace:
     go_modules: dict[str, str] = {}
     rust_crates: set[str] = set()
@@ -25,7 +25,7 @@ def discover_workspace(parsed_files: Sequence[ParsedFile], config_root: Path) ->
     return Workspace(go_modules, tuple(sorted(rust_crates)))
 
 
-# [L2] {module root dir: module path} For The Nearest go.mod Above A Go File
+# {module root dir: module path} For The Nearest go.mod Above A Go File
 def _go_module_for(rel_path: str, config_root: Path) -> dict[str, str]:
     for directory in _ancestor_dirs(rel_path):
         go_mod = config_root / directory / "go.mod"
@@ -39,7 +39,7 @@ def _go_module_for(rel_path: str, config_root: Path) -> dict[str, str]:
     return {}
 
 
-# [L2] Rust Crate Source Roots (lib.rs/main.rs dirs and Cargo `src` dirs) Above A File
+# Rust Crate Source Roots (lib.rs/main.rs dirs and Cargo `src` dirs) Above A File
 def _rust_crates_for(rel_path: str, config_root: Path) -> set[str]:
     crates: set[str] = set()
     cargo_src_found = False
@@ -53,7 +53,7 @@ def _rust_crates_for(rel_path: str, config_root: Path) -> set[str]:
     return crates
 
 
-# [L3] Parent Directories Of A Relative POSIX Path, Nearest First, Ending With "" (the root)
+# Parent Directories Of A Relative POSIX Path, Nearest First, Ending With "" (the root)
 def _ancestor_dirs(rel_path: str) -> list[str]:
     parent = PurePosixPath(rel_path).parent
     dirs = [str(path) for path in (parent, *parent.parents)]

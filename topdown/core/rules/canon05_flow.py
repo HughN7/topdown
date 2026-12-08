@@ -81,7 +81,7 @@ class _Unit(NamedTuple):
     policy: DepthPolicy
 
 
-# [L0] CANON-05/nesting-depth: Control Nesting Above The nesting_depth Target (Up To Its Max)
+# CANON-05/nesting-depth: Control Nesting Above The nesting_depth Target (Up To Its Max)
 def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
     found: list[Violation] = []
@@ -95,7 +95,7 @@ def check_nesting_depth(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] CANON-05/nesting-max: Control Nesting Above The nesting_depth Max
+# CANON-05/nesting-max: Control Nesting Above The nesting_depth Max
 def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     band = band_for(config.thresholds.bands, "nesting_depth", block.spec.name)
     found: list[Violation] = []
@@ -109,7 +109,7 @@ def check_nesting_max(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Every Nesting Unit: Each Function (Body Roots, Depth Policy), Then The Module Unit
+# Every Nesting Unit: Each Function (Body Roots, Depth Policy), Then The Module Unit
 def _units(block: ParsedBlock) -> list[_Unit]:
     adapter = adapter_for(block.spec.name)
     calls = adapter.ui_builder_calls
@@ -139,7 +139,7 @@ def _units(block: ParsedBlock) -> list[_Unit]:
     return [*rows, *tests, module]
 
 
-# [L0] CANON-05/nested-fn: Named Function Declared Inside A Function
+# CANON-05/nested-fn: Named Function Declared Inside A Function
 def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
     message = "Nested function declaration inside a function is banned -> lift to module top level."
     # A has_error entry is a partial tree. Tree-sitter recovery can wrap clean-looking declarations
@@ -155,7 +155,8 @@ def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] CANON-05/nested-ternary: Conditional Expression Directly Containing Another, Or A Flat Chain
+# CANON-05/nested-ternary: Conditional Expression Directly Containing Another, Or A Flat
+# Chain
 # Of More Than MAX_CHAIN_CONDITIONS Conditions
 def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     found = [
@@ -165,19 +166,19 @@ def check_nested_ternary(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] Functions Whose Cognitive Complexity Exceeds max_complexity (Sorted By Line, Name)
+# Functions Whose Cognitive Complexity Exceeds max_complexity (Sorted By Line, Name)
 def collect_cc_hotspots(parsed: ParsedFile, config: TopdownConfig) -> tuple[CcHotspot, ...]:
     limit = config.thresholds.max_complexity
     rows = select_hotspots(measure_file_functions(parsed), limit)
     return tuple(CcHotspot(row.path, row.name, row.line, row.cc) for row in rows)
 
 
-# [L0] Total Complexity Mass (sum of cognitive * sqrt(sloc)) Of Every Function In The File
+# Total Complexity Mass (sum of cognitive * sqrt(sloc)) Of Every Function In The File
 def complexity_mass(parsed: ParsedFile) -> float:
     return round(sum(row.mass for row in measure_file_functions(parsed)), 2)
 
 
-# [L1] Lines Of Named Function Declarations Under A Function Body. Inside A Member Scope (A Type Or
+# Lines Of Named Function Declarations Under A Function Body. Inside A Member Scope (A Type Or
 # Module Declared In The Body) A Named Function Is A Method: Not Flagged, But Its Body Is Searched.
 # A `#[cfg(..)]`-gated declaration is a platform shim: not flagged, but its body is searched.
 def _nested_fn_lines(roots: Sequence[TreeSitterNode], spec: LanguageSpec) -> list[int]:
@@ -197,7 +198,7 @@ def _nested_fn_lines(roots: Sequence[TreeSitterNode], spec: LanguageSpec) -> lis
     return sorted(lines)
 
 
-# [L2] Children To Search For Nested Functions, Each Tagged With Whether It Sits In A Member Scope
+# Children To Search For Nested Functions, Each Tagged With Whether It Sits In A Member Scope
 def _search_children(
     node: TreeSitterNode, spec: LanguageSpec, in_member: bool
 ) -> list[tuple[TreeSitterNode, bool]]:
@@ -214,7 +215,7 @@ def _search_children(
     return [(child, in_member and not opens_body) for child in node.named_children]
 
 
-# [L1] (Line, Message) Of Each Nested-Ternary Finding, At The Outermost Ternary Of Its Tree. A
+# (Line, Message) Of Each Nested-Ternary Finding, At The Outermost Ternary Of Its Tree. A
 # Ternary Nests When Another Sits In Its Condition Or Consequence. A flat else-chain continues at
 # the same level: it is flagged once, at its head, only past MAX_CHAIN_CONDITIONS. Nothing below a
 # flagged ternary is flagged again; a call or other expression in between starts a new tree.
@@ -237,7 +238,7 @@ def _nested_ternary_findings(root: TreeSitterNode, language: str) -> list[tuple[
     return sorted(found)
 
 
-# [L2] True When A Condition Or Consequence Operand (Parentheses Stripped) Is A Ternary. The last
+# True When A Condition Or Consequence Operand (Parentheses Stripped) Is A Ternary. The last
 # operand is the alternative and never nests. An operand that continues a flat chain does not nest
 # either (see `_continues_chain`), so only a parenthesized condition or a consequence nests.
 def _has_nested_operand(node: TreeSitterNode, language: str) -> bool:
@@ -249,7 +250,7 @@ def _has_nested_operand(node: TreeSitterNode, language: str) -> bool:
     )
 
 
-# [L2] Number Of Ternaries In The Flat Chain Headed By A Ternary (One Condition Per Ternary)
+# Number Of Ternaries In The Flat Chain Headed By A Ternary (One Condition Per Ternary)
 def _chain_size(head: TreeSitterNode, language: str) -> int:
     size = 0
     stack = [head]
@@ -266,7 +267,7 @@ def _chain_size(head: TreeSitterNode, language: str) -> int:
     return size
 
 
-# [L2] One Visit Per Operand Of A Ternary: A Ternary Operand Carries Whether It Continues The Chain
+# One Visit Per Operand Of A Ternary: A Ternary Operand Carries Whether It Continues The Chain
 def _operand_visits(
     node: TreeSitterNode, inside: bool, language: str
 ) -> list[tuple[TreeSitterNode, bool, bool]]:
@@ -281,7 +282,7 @@ def _operand_visits(
     return visits
 
 
-# [L3] True When The Operand At `index` Continues A Flat Chain Instead Of Nesting: the else operand
+# True When The Operand At `index` Continues A Flat Chain Instead Of Nesting: the else operand
 # (the last one), or an unparenthesized condition (the first one). No grammar takes a bare ternary
 # as a condition, except tree-sitter-swift: it reads `a ? 1 : b ? 2 : 3` left-associatively, as
 # `(a ? 1 : b) ? 2 : 3`. Python's first operand is its consequence, never a bare ternary.
@@ -291,12 +292,12 @@ def _continues_chain(index: int, operands: Sequence[TreeSitterNode], language: s
     return index == 0 and not is_grouping_paren(operands[0], language)
 
 
-# [L3] True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
+# True When A Node Is A Ternary: A Conditional Expression That Is Not A GNU `?:` Fallback
 def _is_ternary(node: TreeSitterNode, language: str) -> bool:
     return node.type in CONDITIONAL_NODES and not is_gnu_elvis(node, language)
 
 
-# [L1] Per-Function Complexity For Every Function Of Every Block
+# Per-Function Complexity For Every Function Of Every Block
 def measure_file_functions(parsed: ParsedFile) -> list[FunctionMeasure]:
     rows: list[FunctionMeasure] = []
     for block in parsed.blocks:
@@ -308,12 +309,12 @@ def measure_file_functions(parsed: ParsedFile) -> list[FunctionMeasure]:
     return rows
 
 
-# [L1] Nesting Finding Copy: The Depth, Its Band Bound, Then The Ordered Remedies
+# Nesting Finding Copy: The Depth, Its Band Bound, Then The Ordered Remedies
 def _depth_message(name: str, depth: int, bound: str, *, remedies: str) -> str:
     return f"'{name}' has nesting depth {depth} ({bound}). {remedies}"
 
 
-# [L2] Cognitive Complexity, Source Lines, And Mass (cognitive * sqrt(sloc)) For One Function
+# Cognitive Complexity, Source Lines, And Mass (cognitive * sqrt(sloc)) For One Function
 def measure_function_complexity(
     fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[int, int, float]:
@@ -323,7 +324,7 @@ def measure_function_complexity(
     return cognitive, sloc, round(cognitive * math.sqrt(sloc), 2)
 
 
-# [L3] SwiftUI Result-Builder Scope: @ViewBuilder On The Unit's Declaration, Or A Computed `body`
+# SwiftUI Result-Builder Scope: @ViewBuilder On The Unit's Declaration, Or A Computed `body`
 # Property Typed `some View`, `some Scene` Or `some ToolbarContent`. One leaf on purpose: the
 # nesting and complexity call chains already reach call depth three here, so this function calls
 # no other helper.
@@ -355,14 +356,14 @@ def _is_view_builder(fn_node: TreeSitterNode, adapter: LanguageAdapter) -> bool:
     return name_text == "body" and SOME_BUILDER_TYPE.fullmatch(annotation_text) is not None
 
 
-# [L3] Strip Redundant Parentheses Around An Expression
+# Strip Redundant Parentheses Around An Expression
 def _unwrap_parens(node: TreeSitterNode, language: str) -> TreeSitterNode:
     while is_grouping_paren(node, language) and node.named_children:
         node = node.named_children[0]
     return node
 
 
-# [L2] Every Function Root Of A Block For CANON-05 Measures: The Top And Member Functions, Then The
+# Every Function Root Of A Block For CANON-05 Measures: The Top And Member Functions, Then The
 # Methods Of Types Declared Inside A Function Body (The Member Lists Stop At Function Bodies)
 def function_roots(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     spec = block.spec
@@ -381,7 +382,7 @@ def function_roots(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     return (*listed, *(entry for start, entry in scope_entries.items() if start not in known))
 
 
-# [L3] Functions Declared Directly In A Member Scope, Or Held By Its Containers (A Zig Struct Keeps
+# Functions Declared Directly In A Member Scope, Or Held By Its Containers (A Zig Struct Keeps
 # Its Functions As Direct Children), Keyed By Node Start
 def _scope_entries(
     scope: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
@@ -393,7 +394,7 @@ def _scope_entries(
     return {entry.node.start_byte: entry for entry in entries}
 
 
-# [L3] Build A Categorised CANON-05 Violation
+# Build A Categorised CANON-05 Violation
 def _flow(
     block: ParsedBlock, line: int, category: str, *, message: str, measure: int | None = None
 ) -> Violation:
@@ -408,7 +409,7 @@ BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
 )
 
 
-# [L3] Measured Functions Above The Complexity Limit, Sorted By (Line, Name)
+# Measured Functions Above The Complexity Limit, Sorted By (Line, Name)
 def select_hotspots(measures: Sequence[FunctionMeasure], limit: int) -> list[FunctionMeasure]:
     over_limit = (row for row in measures if row.cc > limit)
     return sorted(over_limit, key=lambda row: (row.line, row.name))

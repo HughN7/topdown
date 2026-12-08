@@ -48,7 +48,7 @@ SINGLE_USE_MAX_CODE_LINES = 3
 MODULE_CALLER = "<module>"
 
 
-# [L0] LLM-01/trampoline: A Function Whose Body Only Forwards Its Own Parameters To One Callee
+# LLM-01/trampoline: A Function Whose Body Only Forwards Its Own Parameters To One Callee
 def check_trampoline(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     found: list[Violation] = []
     for entry in all_functions(block):
@@ -68,7 +68,7 @@ def check_trampoline(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] LLM-01/single-use-tiny: A Private Fragment Of At Most Three Lines With Exactly One Caller
+# LLM-01/single-use-tiny: A Private Fragment Of At Most Three Lines With Exactly One Caller
 def check_single_use_tiny(block: ParsedBlock) -> RuleOutcome:
     gaming_lines = {violation.line for violation in check_gaming_names(block).violations}
     found: list[Violation] = []
@@ -90,12 +90,12 @@ def check_single_use_tiny(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] Single-Use-Tiny Shape As A Predicate (Balance F Share; Same Detection, No Rule Dedupe)
+# Single-Use-Tiny Shape As A Predicate (Balance F Share; Same Detection, No Rule Dedupe)
 def is_single_use_tiny(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return _single_use_caller(block, entry) is not None
 
 
-# [L1] The Forwarding Call Of A Trampoline, Or None When The Function Is Not One
+# The Forwarding Call Of A Trampoline, Or None When The Function Is Not One
 def _trampoline_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode | None:
     if _is_decorated(block, entry) or _is_imposed(block, entry):
         return None
@@ -105,7 +105,7 @@ def _trampoline_call(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode
     return call if is_project_callee(block, call) else None
 
 
-# [L1] Name Of The One Function (Or The Module) That Calls This Tiny Private Helper, Or None
+# Name Of The One Function (Or The Module) That Calls This Tiny Private Helper, Or None
 def _single_use_caller(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     if not _is_shape_candidate(block, entry) or _is_imposed(block, entry):
         return None
@@ -120,14 +120,14 @@ def _single_use_caller(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     return MODULE_CALLER if caller is None else caller.name
 
 
-# [L1] A Shell-Directory Function Whose Callee Is Not Defined In This File (I/O boundary adapter)
+# A Shell-Directory Function Whose Callee Is Not Defined In This File (I/O boundary adapter)
 def _is_io_adapter(block: ParsedBlock, config: TopdownConfig, callee: str) -> bool:
     if not any(entry_covers(entry, block.file_path) for entry in config.boundaries.shell_dirs):
         return False
     return callee not in {entry.name for entry in all_functions(block)}
 
 
-# [L2] Call Sites That Count For A Helper: Any For A Free Function, Self-Receiver Calls For A Member
+# Call Sites That Count For A Helper: Any For A Free Function, Self-Receiver Calls For A Member
 def _counted_sites(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSitterNode]:
     sites = call_sites(block, entry.name)
     if not _is_member(block, entry):
@@ -141,12 +141,12 @@ def _counted_sites(block: ParsedBlock, entry: FunctionEntry) -> list[TreeSitterN
     ]
 
 
-# [L3] Whether The Function Is A Member (Method) Of A Type In This Block
+# Whether The Function Is A Member (Method) Of A Type In This Block
 def _is_member(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return entry.node.start_byte in {member.node.start_byte for member in block.member_functions}
 
 
-# [L2] Non-Exported, Not A Test Item Or Decorated, No Branch Or Loop, At Most Three Code Lines
+# Non-Exported, Not A Test Item Or Decorated, No Branch Or Loop, At Most Three Code Lines
 def _is_shape_candidate(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if not _is_non_exported(block, entry) or is_test_item(block, entry):
         return False
@@ -158,14 +158,14 @@ def _is_shape_candidate(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return body is not None and not contains_type(body, block.spec.control_nodes)
 
 
-# [L2] Imposed Signature: Something Other Than The Author Fixes It (trait/interface impl, callback)
+# Imposed Signature: Something Other Than The Author Fixes It (trait/interface impl, callback)
 def _is_imposed(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if imposition_of(block, entry.node) is not Imposition.NONE:
         return True
     return is_contract_imposed(block, entry.node)
 
 
-# [L3] Not Exported: Python `_name` (not in __all__), TS/JS, Rust (not pub), Swift private
+# Not Exported: Python `_name` (not in __all__), TS/JS, Rust (not pub), Swift private
 def _is_non_exported(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if block.spec.name == "go":
         return entry.name[:1].islower()
@@ -177,7 +177,7 @@ def _is_non_exported(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return is_private_function(entry, spec=block.spec, exported_all=exported)
 
 
-# [L3] Decorated Or Attributed: A Python decorated_definition parent, or a decorator on the function
+# Decorated Or Attributed: A Python decorated_definition parent, or a decorator on the function
 def _is_decorated(block: ParsedBlock, entry: FunctionEntry) -> bool:
     parent = entry.node.parent
     if parent is not None and parent.type == DECORATED_WRAPPER:

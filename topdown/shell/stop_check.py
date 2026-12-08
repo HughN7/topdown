@@ -125,7 +125,7 @@ class _Report(NamedTuple):
     problems: tuple[str, ...] = ()
 
 
-# [L0] Run The Stop Check: Exit 2 (Report On Stderr) Blocks The Stop, 0 Lets The Agent Finish
+# [entry] Run The Stop Check: Exit 2 (Report On Stderr) Blocks The Stop, 0 Lets The Agent Finish
 def run_stop_check(raw_input: str) -> int:
     payload = _payload(raw_input)
     # Why: a stop that already blocked once this turn never loops the agent; it only reports.
@@ -140,7 +140,7 @@ def run_stop_check(raw_input: str) -> int:
         return _crashed(exc, payload, report_only=report_only)
 
 
-# [L2] An Internal Crash Fails Closed Once (Exit 2); After A Block Was Ignored It Ends The Session
+# An Internal Crash Fails Closed Once (Exit 2); After A Block Was Ignored It Ends The Session
 def _crashed(exc: Exception, payload: dict[str, object], *, report_only: bool) -> int:
     error = crash_error(exc)
     record_crash(_payload_cwd(payload), error)
@@ -150,7 +150,7 @@ def _crashed(exc: Exception, payload: dict[str, object], *, report_only: bool) -
     return EXIT_BLOCK
 
 
-# [L1] Judge Changed Files Against The Base Under The Stricter Config, And Report
+# Judge Changed Files Against The Base Under The Stricter Config, And Report
 def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Report | None]:
     start = monotonic()
     cwd = _payload_cwd(payload)
@@ -213,7 +213,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     return code, report
 
 
-# [L3] The Stop Judgement As The Fields The Report Reads
+# The Stop Judgement As The Fields The Report Reads
 def _judged_from(judgement: StopJudgement) -> _Judged:
     return _Judged(
         judgement.verdict,
@@ -225,7 +225,7 @@ def _judged_from(judgement: StopJudgement) -> _Judged:
     )
 
 
-# [L2] Judge This Repo's Files, Then The Blocked Files Of Sibling Checkouts Against Their Own Base
+# Judge This Repo's Files, Then The Blocked Files Of Sibling Checkouts Against Their Own Base
 def _judge_all(
     root: Path,
     base: BaseRef,
@@ -262,7 +262,7 @@ def _judge_all(
     return judgement._replace(notices=(*judgement.notices, *gaps)), None
 
 
-# [L2] The Bypass Lines Of This Stop (Base Notice Once Per Change, Moves, Env)
+# The Bypass Lines Of This Stop (Base Notice Once Per Change, Moves, Env)
 def _report_for(root: Path, base: BaseRef, problems: tuple[str, ...] = ()) -> _Report:
     state = current_state(base)
     previous = read_state(root)
@@ -273,7 +273,7 @@ def _report_for(root: Path, base: BaseRef, problems: tuple[str, ...] = ()) -> _R
     return _Report(root, state, tuple(lines), problems)
 
 
-# [L2] Report: Block (2, Stderr) Only On A block Finding, A Broken Config Or An Unfinished Check
+# Report: Block (2, Stderr) Only On A block Finding, A Broken Config Or An Unfinished Check
 def _emit(
     judged: _Judged,
     extra: Sequence[str],
@@ -311,7 +311,7 @@ def _emit(
     return _say(tail)
 
 
-# [L3] The Tail With The Git-Ignored Line Added: Alone When The Session Remembers The Set, Else Only
+# The Tail With The Git-Ignored Line Added: Alone When The Session Remembers The Set, Else Only
 # Beside Output Stop Already Has (A Note: Never A Finding, Never The Exit Code)
 def _with_ignored(tail: list[str], ignored: _Ignored, *, loud: bool) -> list[str]:
     if ignored.line and (ignored.alone or loud or tail):
@@ -319,14 +319,14 @@ def _with_ignored(tail: list[str], ignored: _Ignored, *, loud: bool) -> list[str
     return tail
 
 
-# [L3] The Block Lines: Every Location Without Hint Text For A Repeated Block, Else The Full Text
+# The Block Lines: Every Location Without Hint Text For A Repeated Block, Else The Full Text
 def _listed_blocks(verdict: HookVerdict, *, repeated: bool, held_back: bool) -> list[str]:
     if repeated and not held_back and 0 < len(verdict.blocking) <= MAX_SHORT_LINES:
         return same_findings_lines(verdict.blocking)
     return cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
 
 
-# [L3] The Loop-Guard Message: How Many Block Findings Remain, A Few Of Them, And The Tail
+# The Loop-Guard Message: How Many Block Findings Remain, A Few Of Them, And The Tail
 def _guard_lines(judged: _Judged, config_errors: Sequence[str], tail: Sequence[str]) -> list[str]:
     verdict = judged.verdict
     count = len(verdict.blocking) + len(config_errors)
@@ -335,7 +335,7 @@ def _guard_lines(judged: _Judged, config_errors: Sequence[str], tail: Sequence[s
     return [LOOP_GUARD.format(count=count), *shown, *tail]
 
 
-# [L2] The Config The Event Log Follows: The Nearest topdown.toml (Else Built-In Defaults), Its
+# The Config The Event Log Follows: The Nearest topdown.toml (Else Built-In Defaults), Its
 # [hook] Tightened Against The Approved (Base) One: An Unapproved log = false Cannot Switch It Off
 def _log_config(root: Path, config_path: Path | None, base: BaseRef) -> TopdownConfig:
     if config_path is None:
@@ -346,12 +346,12 @@ def _log_config(root: Path, config_path: Path | None, base: BaseRef) -> TopdownC
     return replace(disk, hook=stricter_hook(approved.hook, disk.hook))
 
 
-# [L3] The One Named Line When The Approved Config Turns The Hook Log Off (Else No Line)
+# The One Named Line When The Approved Config Turns The Hook Log Off (Else No Line)
 def _log_off_lines(config: TopdownConfig) -> tuple[str, ...]:
     return () if config.hook.log else (LOG_OFF_LINE,)
 
 
-# [L2] What The Event Log Remembers For This Session; No Memory (None) When It Is Off Or Unreadable
+# What The Event Log Remembers For This Session; No Memory (None) When It Is Off Or Unreadable
 def _memory(config: TopdownConfig, log_root: Path, session: str) -> _Memory:
     if not config.hook.log or not session:
         return _Memory(session, None)
@@ -362,14 +362,14 @@ def _memory(config: TopdownConfig, log_root: Path, session: str) -> _Memory:
     return _Memory(session, events)
 
 
-# [L2] Whether This Session's Last Stop Blocked With These Same Findings (Any Doubt: False)
+# Whether This Session's Last Stop Blocked With These Same Findings (Any Doubt: False)
 def _repeats_last_block(memory: _Memory, verdict: HookVerdict) -> bool:
     if memory.events is None or not verdict.blocking:
         return False
     return repeated_block(memory.events, memory.session, findings_hash(verdict.blocking))
 
 
-# [L2] The Non-Blocking Line For Git-Ignored Source Files: Said Once Per Change Of The Set Within A
+# The Non-Blocking Line For Git-Ignored Source Files: Said Once Per Change Of The Set Within A
 # Session; Without Memory It Is Offered Every Time (Printed Only Beside Output Stop Already Has)
 def _ignored_notice(root: Path, memory: _Memory, base: BaseRef) -> _Ignored:
     listing = ignored_listing(root, IGNORED_LIMIT, ApprovedExcluder(root, base))
@@ -381,7 +381,7 @@ def _ignored_notice(root: Path, memory: _Memory, base: BaseRef) -> _Ignored:
     return _Ignored(ignored_line(listing), digest, alone=memory.events is not None)
 
 
-# [L2] Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
+# Append The `stop` Event When The Config Logs; A Failed Write Is One Notice Line
 def _log(
     config: TopdownConfig,
     root: Path,
@@ -413,13 +413,13 @@ def _log(
     return [STOP_LOG_NOT_WRITTEN.format(reason=reason)]
 
 
-# [L3] The Working Directory The Payload Names (The Process Directory When It Names none)
+# The Working Directory The Payload Names (The Process Directory When It Names none)
 def _payload_cwd(payload: dict[str, object]) -> Path:
     raw_cwd = payload.get("cwd")
     return Path(raw_cwd) if isinstance(raw_cwd, str) and raw_cwd.strip() else Path.cwd()
 
 
-# [L3] Stop Payload As An Object ({} When Empty Or Not JSON)
+# Stop Payload As An Object ({} When Empty Or Not JSON)
 def _payload(raw_input: str) -> dict[str, object]:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else None
@@ -428,7 +428,7 @@ def _payload(raw_input: str) -> dict[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
-# [L2] The Changed Files Were Not Judged: Block When Git Went Silent, Otherwise Skip With A Reason
+# The Changed Files Were Not Judged: Block When Git Went Silent, Otherwise Skip With A Reason
 def _not_judged(reason: str | None, report_only: bool, *, say_report_only: bool) -> int:
     if not git_stalled():
         return _say(skip_lines(reason, report_only=say_report_only))
@@ -439,7 +439,7 @@ def _not_judged(reason: str | None, report_only: bool, *, say_report_only: bool)
     return EXIT_BLOCK
 
 
-# [L3] Why A Check Could Not Run (Loud After A First Block That Was Ignored); It Never Blocks
+# Why A Check Could Not Run (Loud After A First Block That Was Ignored); It Never Blocks
 def skip_lines(reason: str | None, *, report_only: bool) -> list[str]:
     text = (reason or "scan failed").rstrip(".")
     if report_only:
@@ -447,7 +447,7 @@ def skip_lines(reason: str | None, *, report_only: bool) -> list[str]:
     return [STOP_SKIPPED.format(text=text)]
 
 
-# [L3] Non-Blocking Info For The User: Stop-Hook stdout JSON `systemMessage` (Exit 0)
+# Non-Blocking Info For The User: Stop-Hook stdout JSON `systemMessage` (Exit 0)
 def _say(lines: Sequence[str]) -> int:
     if lines:
         print(json.dumps({"systemMessage": "\n".join(lines)}))

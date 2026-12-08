@@ -9,7 +9,8 @@ from topdown.shell.git import git_root_of
 from topdown.shell.runner import find_config_path
 
 
-# [L0] The Folder Holding A Project's Log: Its topdown.toml's; Without One, The Current Folder When
+# [entry] The Folder Holding A Project's Log: Its topdown.toml's; Without One, The Current Folder
+# When
 # START Lies In It And In The Same Repository (Where Its Hooks Ran), Else START's Git Root Or START
 def log_root(config: TopdownConfig, start: Path) -> Path:
     if find_config_path(start) is not None:

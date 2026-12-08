@@ -18,7 +18,7 @@ from topdown.shell.hook_basis import HookBasis, basis_for
 from topdown.shell.workspace_config import CONFIG_FILENAME, read_config_file
 
 
-# [L0] (State, Line) For The topdown.toml At config_path; ("", "") When It Cannot Be Judged
+# [entry] (State, Line) For The topdown.toml At config_path; ("", "") When It Cannot Be Judged
 def approval_report(config_path: Path | None) -> tuple[str, str]:
     if config_path is None or not config_path.is_file():
         return "", ""
@@ -37,7 +37,7 @@ def approval_report(config_path: Path | None) -> tuple[str, str]:
     return state, approval_text(state, facts, source)
 
 
-# [L2] Where The Config The Hooks Use Lives, In Words A Human Reads (No Hook Jargon)
+# Where The Config The Hooks Use Lives, In Words A Human Reads (No Hook Jargon)
 def _plain_source(origin: str, base_source: str) -> str:
     if origin == "base" and base_source == "remote":
         return "the base branch on the remote"
@@ -46,7 +46,7 @@ def _plain_source(origin: str, base_source: str) -> str:
     return "the last commit (HEAD)"
 
 
-# [L1] The Facts: Git Ignore And HEAD Content For The File, Plus The Basis Comparison
+# The Facts: Git Ignore And HEAD Content For The File, Plus The Basis Comparison
 def _facts(config_path: Path, top: Path, basis: HookBasis) -> ApprovalFacts:
     rel = config_path.resolve().relative_to(top.resolve()).as_posix()
     head = blob_text(top, "HEAD", rel)

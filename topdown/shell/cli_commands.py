@@ -44,7 +44,7 @@ AGENT_HELP = "Harness(es); comma-separated or repeated."
 LOOP_NAMES_HELP = (
     "Allow i, j and k declared in a loop header (writes allow_loop_index_names = true/false)."
 )
-TIER_TAGS_HELP = "Do not require tier-tag comments (writes require_tier_tags = false)."
+TIER_TAGS_HELP = "Deprecated no-op: require_tier_tags was removed (tags are optional [entry])."
 COMMANDS = typer.Typer(add_completion=False)
 
 
@@ -76,7 +76,7 @@ class SetupTarget(NamedTuple):
 class ConfigCommand(TyperCommand):
     """`topdown config` that opens the settings menu when typed bare on a terminal."""
 
-    # [L1] Bare (Or Only --config PATH) On A Terminal Opens The Menu; Else Parses As Before
+    # Bare (Or Only --config PATH) On A Terminal Opens The Menu; Else Parses As Before
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
         explicit = _bare_config_path(args)
         if explicit is not None and is_terminal():
@@ -84,7 +84,7 @@ class ConfigCommand(TyperCommand):
         return super().parse_args(ctx, args)
 
 
-# [L3] "" For No Arguments, The Path For `--config PATH`/`--config=PATH` (None When Empty)
+# "" For No Arguments, The Path For `--config PATH`/`--config=PATH` (None When Empty)
 def _bare_config_path(args: list[str]) -> Path | str | None:
     if not args:
         return ""
@@ -96,7 +96,7 @@ def _bare_config_path(args: list[str]) -> Path | str | None:
     return None
 
 
-# [L0] `topdown config {show,enable,disable,set,reset} [key] [value]`
+# [entry] `topdown config {show,enable,disable,set,reset} [key] [value]`
 @COMMANDS.command("config", cls=ConfigCommand)
 def config_command(
     action: str = typer.Argument(..., help="show | enable | disable | set | reset"),
@@ -111,7 +111,7 @@ def config_command(
     raise typer.Exit(run_config(action, key, value, config_path=config, as_json=as_json))
 
 
-# [L0] `topdown init [dir]`
+# [entry] `topdown init [dir]`
 @COMMANDS.command("init")
 def init_command(
     target: Path = typer.Argument(Path("."), help="Directory to initialize."),
@@ -133,7 +133,7 @@ def init_command(
     baseline: bool = typer.Option(
         False, "--baseline", help="Write .topdown-baseline.json for the CI ratchet."
     ),
-    no_tier_tags: bool = typer.Option(False, "--no-tier-tags", help=TIER_TAGS_HELP),
+    tier_tags: bool | None = typer.Option(None, "--tier-tags/--no-tier-tags", help=TIER_TAGS_HELP),
     loop_names: bool | None = typer.Option(
         None, "--loop-names/--no-loop-names", help=LOOP_NAMES_HELP
     ),
@@ -165,13 +165,13 @@ def init_command(
         pure_dirs=tuple(pure_dirs),
         shell_dirs=tuple(shell_dirs),
         baseline=baseline,
-        tier_tags=False if no_tier_tags else None,
+        tier_tags=tier_tags,
         loop_names=loop_names,
     )
     raise typer.Exit(run_init(options))
 
 
-# [L0] `topdown setup [dir]`
+# [entry] `topdown setup [dir]`
 @COMMANDS.command("setup")
 def setup_command(
     target: Path = typer.Argument(Path("."), help="Repository directory."),
@@ -185,7 +185,7 @@ def setup_command(
     yes: bool = typer.Option(False, "--yes", help="Skip prompts."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable manifest."),
     home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
-    no_tier_tags: bool = typer.Option(False, "--no-tier-tags", help=TIER_TAGS_HELP),
+    tier_tags: bool | None = typer.Option(None, "--tier-tags/--no-tier-tags", help=TIER_TAGS_HELP),
     loop_names: bool | None = typer.Option(
         None, "--loop-names/--no-loop-names", help=LOOP_NAMES_HELP
     ),
@@ -205,14 +205,14 @@ def setup_command(
         dry_run=dry_run,
         yes=yes,
         as_json=as_json,
-        tier_tags=False if no_tier_tags else None,
+        tier_tags=tier_tags,
         loop_names=loop_names,
     )
     runner_fn = run_uninstall if uninstall else run_setup
     raise typer.Exit(runner_fn(options))
 
 
-# [L0] `topdown uninstall [dir]`
+# [entry] `topdown uninstall [dir]`
 @COMMANDS.command("uninstall")
 def uninstall_command(
     target: Path = typer.Argument(Path("."), help="Repository directory."),
@@ -243,7 +243,7 @@ def uninstall_command(
     raise typer.Exit(run_uninstall(options))
 
 
-# [L0] `topdown hook [--always]` (reads the harness payload from stdin)
+# [entry] `topdown hook [--always]` (reads the harness payload from stdin)
 @COMMANDS.command("hook")
 def hook_command(
     always: bool = typer.Option(False, "--always", help="Run even without a topdown.toml."),
@@ -275,7 +275,7 @@ def hook_command(
     raise typer.Exit(run_hook_payload(always=always))
 
 
-# [L1] Route One Antigravity Hook Event
+# Route One Antigravity Hook Event
 def _antigravity_hook(event: HookEvent, *, pre_tool: bool, always: bool) -> int:
     raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     if pre_tool:
@@ -289,7 +289,7 @@ def _antigravity_hook(event: HookEvent, *, pre_tool: bool, always: bool) -> int:
     return run_antigravity_edit(raw_input, always=always)
 
 
-# [L0] `topdown doctor`
+# [entry] `topdown doctor`
 @COMMANDS.command("doctor")
 def doctor_command(
     config: Path | None = typer.Option(None, "--config", help=CONFIG_HELP),
@@ -306,7 +306,7 @@ def doctor_command(
     raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
 
 
-# [L0] `topdown rules [--list | --table [--json] | --digest] [<pack> ...]`
+# [entry] `topdown rules [--list | --table [--json] | --digest] [<pack> ...]`
 @COMMANDS.command("rules")
 def rules_command(
     packs: list[str] = typer.Argument(None, help="Rule pack names to print."),
@@ -327,7 +327,7 @@ def rules_command(
     raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))
 
 
-# [L3] Pointer To `topdown rules --list` For A Pack Name That Does Not Resolve (None When All Do)
+# Pointer To `topdown rules --list` For A Pack Name That Does Not Resolve (None When All Do)
 def rules_pack_pointer(packs: list[str]) -> str | None:
     for pack in packs:
         try:
@@ -337,7 +337,7 @@ def rules_pack_pointer(packs: list[str]) -> str | None:
     return None
 
 
-# [L0] `topdown triage [--sample N] [--rule KEY] [--seed S] [PATH]`
+# [entry] `topdown triage [--sample N] [--rule KEY] [--seed S] [PATH]`
 @COMMANDS.command("triage")
 def triage_command(
     path: Path = typer.Argument(Path("."), help="Scanned when the event log has no findings."),
@@ -350,7 +350,7 @@ def triage_command(
     raise typer.Exit(run_triage(options))
 
 
-# [L0] `topdown report [--json] [PATH]`
+# [entry] `topdown report [--json] [PATH]`
 @COMMANDS.command("report")
 def report_command(
     path: Path = typer.Argument(Path("."), help="Repo or directory the report covers."),
@@ -360,7 +360,7 @@ def report_command(
     raise typer.Exit(run_report(ReportOptions(path=path, as_json=as_json)))
 
 
-# [L0] `topdown audit --since <commit> [--json] [PATH]`
+# [entry] `topdown audit --since <commit> [--json] [PATH]`
 @COMMANDS.command("audit")
 def audit_command(
     path: Path = typer.Argument(Path("."), help="Repo or directory to audit."),
@@ -371,7 +371,7 @@ def audit_command(
     raise typer.Exit(run_audit(since, path, as_json))
 
 
-# [L2] Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
+# Common Setup/Uninstall Target, Scope, Agents, And Home Resolution
 def _setup_options(
     flags: SetupTarget, *, allowed: frozenset[str] = SCOPES
 ) -> tuple[SetupOptions | None, str | None]:
@@ -386,7 +386,7 @@ def _setup_options(
     return options, None
 
 
-# [L3] Parse Repeated/Comma `--agent` Values (error message on an unsupported name)
+# Parse Repeated/Comma `--agent` Values (error message on an unsupported name)
 def _parse_agents(raw_agents: list[str]) -> tuple[tuple[str, ...], str | None]:
     parsed: list[str] = []
     for raw in raw_agents:
@@ -397,7 +397,7 @@ def _parse_agents(raw_agents: list[str]) -> tuple[tuple[str, ...], str | None]:
     return tuple(dict.fromkeys(parsed)), None
 
 
-# [L3] Raw `--home` Text To A Path (An Empty Value Is An Error, Not The Current Directory)
+# Raw `--home` Text To A Path (An Empty Value Is An Error, Not The Current Directory)
 def _home_path(raw_home: str | None) -> tuple[Path | None, str | None]:
     if raw_home is None:
         return None, None

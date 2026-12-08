@@ -22,14 +22,14 @@ INTERNAL_FAILURE_ACTIVE = (
 )
 
 
-# [L2] `ExceptionType: first line of the message`, cut short so one line holds it
+# `ExceptionType: first line of the message`, cut short so one line holds it
 def crash_error(exc: BaseException) -> str:
     lines = str(exc).strip().splitlines()
     text = f"{type(exc).__name__}: {lines[0]}" if lines else type(exc).__name__
     return text if len(text) <= MAX_ERROR_CHARS else text[: MAX_ERROR_CHARS - 3] + "..."
 
 
-# [L1] Record The Crash In The Event Log, Best Effort: Nothing Here May Raise Or Block
+# Record The Crash In The Event Log, Best Effort: Nothing Here May Raise Or Block
 def record_crash(cwd: Path, error: str) -> None:
     try:
         event = stop_crash_event(ts=utc_timestamp(), error=error, version=topdown.__version__)
@@ -38,14 +38,14 @@ def record_crash(cwd: Path, error: str) -> None:
         return
 
 
-# [L1] The Most Recent `stop_crash` Event Under A Working Directory (None When There Is None)
+# The Most Recent `stop_crash` Event Under A Working Directory (None When There Is None)
 def last_crash(cwd: Path) -> dict[str, object] | None:
     events, _skipped = read_events(crash_log_root(cwd))
     crashes = [entry for entry in events if entry.get("event") == STOP_CRASH_EVENT]
     return crashes[-1] if crashes else None
 
 
-# [L2] Where The Event Log Lives For A Working Directory: Beside The Config, Else The Git Root
+# Where The Event Log Lives For A Working Directory: Beside The Config, Else The Git Root
 def crash_log_root(cwd: Path) -> Path:
     config_path = find_config_path(cwd)
     if config_path is not None:

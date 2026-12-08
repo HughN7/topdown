@@ -19,14 +19,14 @@ KeyPath = tuple[str, ...]
 Leaves = dict[KeyPath, object]
 
 
-# [L0] Merge A Workspace Topdown Mapping Under A Package Mapping (Package Wins Per Key)
+# Merge A Workspace Topdown Mapping Under A Package Mapping (Package Wins Per Key)
 def merge_raw(workspace: Mapping[str, object], package: Mapping[str, object]) -> dict[str, object]:
     inherited = _overlay({}, _leaves(canonical_layer(_without_workspace(workspace))))
     own = _leaves(canonical_layer(_without_workspace(package)))
     return _nest(_overlay(_without_shadowed(inherited, own), own))
 
 
-# [L1] Overlay Package Leaves On Inherited Leaves (An extend_ Key Appends To The Inherited List)
+# Overlay Package Leaves On Inherited Leaves (An extend_ Key Appends To The Inherited List)
 def _overlay(base: Leaves, over: Leaves) -> Leaves:
     merged = dict(base)
     for path, value in over.items():
@@ -40,14 +40,14 @@ def _overlay(base: Leaves, over: Leaves) -> Leaves:
     return merged
 
 
-# [L2] One Key's Value: With extend_ The Inherited Items, Then Package Items, Then The Extension
+# One Key's Value: With extend_ The Inherited Items, Then Package Items, Then The Extension
 def _combine(inherited: object, own_value: object, extension: object) -> object:
     if isinstance(extension, list):
         return _unique([*_as_list(inherited), *_as_list(own_value), *extension])
     return own_value
 
 
-# [L1] Flatten A Topdown Mapping To Dotted-Key Leaves (Empty Tables Vanish, As They Do When Read)
+# Flatten A Topdown Mapping To Dotted-Key Leaves (Empty Tables Vanish, As They Do When Read)
 def _leaves(raw: Mapping[str, object]) -> Leaves:
     found: Leaves = {}
     pending: list[tuple[KeyPath, Mapping[str, object]]] = [((), raw)]
@@ -58,7 +58,7 @@ def _leaves(raw: Mapping[str, object]) -> Leaves:
     return found
 
 
-# [L2] Store A Leaf, Or Queue A Non-Empty Sub-Table For Flattening
+# Store A Leaf, Or Queue A Non-Empty Sub-Table For Flattening
 def _place(
     found: Leaves, pending: list[tuple[KeyPath, Mapping[str, object]]], path: KeyPath, value: object
 ) -> None:
@@ -68,7 +68,7 @@ def _place(
         found[path] = value
 
 
-# [L1] Rebuild Nested Tables From Dotted-Key Leaves
+# Rebuild Nested Tables From Dotted-Key Leaves
 def _nest(leaves: Leaves) -> dict[str, object]:
     nested: dict[str, object] = {}
     for path, value in leaves.items():
@@ -76,7 +76,7 @@ def _nest(leaves: Leaves) -> dict[str, object]:
     return nested
 
 
-# [L2] Store One Leaf At Its Path, Creating Intermediate Tables As Needed
+# Store One Leaf At Its Path, Creating Intermediate Tables As Needed
 def _set_path(nested: dict[str, object], path: KeyPath, value: object) -> None:
     table = nested
     for part in path[:-1]:
@@ -87,7 +87,7 @@ def _set_path(nested: dict[str, object], path: KeyPath, value: object) -> None:
     table[path[-1]] = value
 
 
-# [L1] Drop Inherited Entries The Package Restates: Top-Level Key Over Table Entry, RULE Over RULE/x
+# Drop Inherited Entries The Package Restates: Top-Level Key Over Table Entry, RULE Over RULE/x
 def _without_shadowed(inherited: Leaves, own: Leaves) -> Leaves:
     restated = {path[0] for path in own if len(path) == 1}
     bare_rules = {path[1] for path in own if len(path) == 2 and path[0] == "rules"}
@@ -104,12 +104,12 @@ def _without_shadowed(inherited: Leaves, own: Leaves) -> Leaves:
     return kept
 
 
-# [L3] True When The Leaf's Own name Is An extend_ Key
+# True When The Leaf's Own name Is An extend_ Key
 def _is_extension(path: KeyPath) -> bool:
     return path[-1].startswith(EXTEND_PREFIX)
 
 
-# [L3] Items Without Duplicates, Original Order Kept (Items May Be Unhashable)
+# Items Without Duplicates, Original Order Kept (Items May Be Unhashable)
 def _unique(items: list[object]) -> list[object]:
     kept: list[object] = []
     for item in items:
@@ -118,11 +118,11 @@ def _unique(items: list[object]) -> list[object]:
     return kept
 
 
-# [L3] A List Value, Or An Empty List For Anything Else
+# A List Value, Or An Empty List For Anything Else
 def _as_list(value: object) -> list[object]:
     return list(value) if isinstance(value, list) else []
 
 
-# [L3] Copy Of A Topdown Mapping Without Its [workspace] Table
+# Copy Of A Topdown Mapping Without Its [workspace] Table
 def _without_workspace(raw: Mapping[str, object]) -> dict[str, object]:
     return {name: value for name, value in raw.items() if name != WORKSPACE_KEY}

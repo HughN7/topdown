@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from tests.unit._oracle import NO_TIER_TAGS_TOML, TIER_TAGS_TOML, check_source
+from tests.unit._oracle import check_source
 from topdown.core.rule_rows import CHECKED_ROWS
 
 ENTRY_CALLS_ORDINARY = """
@@ -118,13 +118,14 @@ class L0CallerTests(unittest.TestCase):
         self.assertEqual([item.line for item in found], [2, 2])
         self.assertEqual(len({item.message for item in found}), 2)
 
-    def test_tagged_caller_is_left_to_tier_tag_without_a_second_report(self) -> None:
-        everything = check_source(TAGGED_CALLER, "pkg/mod.py", NO_TIER_TAGS_TOML)
-        self.assertEqual([item for item in everything if item.category == "l0-caller"], [])
-        self.assertTrue([item for item in everything if item.category == "tier-tag"])
+    def test_untagged_caller_emits_l0_caller_and_lookalike_on_l1_comment(self) -> None:
+        everything = check_source(TAGGED_CALLER, "pkg/mod.py", None)
+        self.assertTrue([item for item in everything if item.category == "l0-caller"])
+        self.assertTrue([item for item in everything if item.category == "tag-lookalike"])
 
-    def test_required_tags_report_only_the_missing_tag(self) -> None:
-        self.assertEqual(_rows(ORDINARY_CALLS_L0, toml=TIER_TAGS_TOML), [])
+    def test_retired_require_tier_tags_still_checks_l0_caller(self) -> None:
+        found = _rows(ORDINARY_CALLS_L0, toml="[thresholds]\nrequire_tier_tags = true\n")
+        self.assertEqual([(item.line, item.level) for item in found], [(2, "warn")])
 
     def test_mutual_recursion_is_not_a_finding(self) -> None:
         self.assertEqual(_rows(MUTUAL), [])

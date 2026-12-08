@@ -17,13 +17,13 @@ PRE_CODE_GATE = (
     "-> load-calibrated flat code."
 )
 INVARIANTS = (
-    "- **Invariants:** Newspaper layout (callers above callees; optional `[L0]` marks the outer "
-    "layer), nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
+    "- **Invariants:** Newspaper layout (callers above callees; optional `[entry]` marks the "
+    "outer layer), nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
     "pure core / I/O shell, explicit boundary types."
 )
 LAYOUT_DEPTH = (
-    "- **Layout & Depth:** Keep functions top-down (callers above callees; optional `[L0]` marks "
-    "the outer layer), "
+    "- **Layout & Depth:** Keep functions top-down (callers above callees; optional `[entry]` "
+    "marks the outer layer), "
     "nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
     "pure core / I/O shell."
 )
@@ -47,7 +47,7 @@ TASTE_RULINGS: tuple[str, ...] = (
 ORDER_LINES: dict[str, str] = {
     "callers-first": (
         "- **Order (this project: callers-first):** callers above callees, "
-        "optional `[L0]` entry points at the top. `CANON-01/order`"
+        "optional `[entry]` entry points at the top. `CANON-01/order`"
     ),
     "callees-first": (
         "- **Order (this project: callees-first):** helpers above their callers, "
@@ -68,7 +68,7 @@ HUMAN_AUDIT_LINE = (
 )
 
 
-# [L0]
+# [entry]
 def upsert_managed_agents_block(target_path: Path, block: str, *, dry_run: bool = False) -> str:
     """Create or idempotently update the Topdown managed block in an agent doc file."""
     if not target_path.exists():
@@ -87,7 +87,7 @@ def upsert_managed_agents_block(target_path: Path, block: str, *, dry_run: bool 
     return "updated"
 
 
-# [L0]
+# [entry]
 def remove_managed_agents_block(target_path: Path, *, dry_run: bool = False) -> str:
     """Remove the Topdown managed block from an agent doc file while preserving user prose."""
     if not target_path.exists():
@@ -102,7 +102,6 @@ def remove_managed_agents_block(target_path: Path, *, dry_run: bool = False) -> 
     return "removed"
 
 
-# [L2]
 def build_agents_managed_block(
     *,
     languages: tuple[str, ...],
@@ -146,7 +145,6 @@ def build_agents_managed_block(
     return "\n".join(lines)
 
 
-# [L1]
 def build_antigravity_audit_rule() -> str:
     """The audit skill as an Antigravity manual rule: loaded only when a person @-mentions it.
 
@@ -161,7 +159,6 @@ def build_antigravity_audit_rule() -> str:
     return AUDIT_RULE_HEAD + body.replace("/topdown-audit", "@topdown-audit")
 
 
-# [L2]
 def build_cursor_rule_mdc(packs: tuple[str, ...]) -> str:
     """Render a thin project-local `.cursor/rules/topdown.mdc` rule shim."""
     pack_summary = ", ".join(packs) if packs else "core/base.md"
@@ -185,7 +182,6 @@ def build_cursor_rule_mdc(packs: tuple[str, ...]) -> str:
     return "\n".join(lines)
 
 
-# [L2]
 def replace_or_append_managed_block(existing_text: str, block: str) -> str:
     """Replace an existing managed block slice or append cleanly with a blank separator."""
     clean_block = block.rstrip("\n")
@@ -199,7 +195,6 @@ def replace_or_append_managed_block(existing_text: str, block: str) -> str:
     return f"{stripped}\n\n{clean_block}\n"
 
 
-# [L2]
 def strip_managed_block(existing_text: str) -> tuple[str, bool]:
     """Remove the managed block slice and normalize surrounding blank separators."""
     span = locate_managed_block_span(existing_text)
@@ -221,7 +216,6 @@ def strip_managed_block(existing_text: str) -> tuple[str, bool]:
     return "", True
 
 
-# [L3]
 def locate_managed_block_span(content: str) -> tuple[int, int] | None:
     """Validate marker pairing and return `(start_idx, end_idx)` or `None` when absent."""
     start_count = content.count(START_MARKER)

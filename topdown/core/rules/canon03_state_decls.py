@@ -23,13 +23,13 @@ TS_DECLS = TS_PARAMS | frozenset(
 TS_NAME_TYPES = frozenset({"identifier", "property_identifier"})
 
 
-# [L0] Lifecycle Boolean Names Declared By One Node, For The Block's Language
+# Lifecycle Boolean Names Declared By One Node, For The Block's Language
 def declared_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     finder = FINDERS.get(block.spec.name)
     return [] if finder is None else finder(block, node)
 
 
-# [L1] TS/JS Parameters, Declarators, Fields, And Interface Properties
+# TS/JS Parameters, Declarators, Fields, And Interface Properties
 def _ts_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     hook_name = _use_state_name(block, node)
     if hook_name is not None:
@@ -46,7 +46,7 @@ def _ts_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     return _lifecycle([text_of(block, name)]) if is_bool else []
 
 
-# [L1] Rust Struct Fields, Function Parameters, And Let Bindings
+# Rust Struct Fields, Function Parameters, And Let Bindings
 def _rust_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     if node.type not in {"field_declaration", "parameter", "let_declaration"}:
         return []
@@ -60,7 +60,7 @@ def _rust_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     return _lifecycle([text_of(block, name)])
 
 
-# [L1] Swift Stored Properties, Local Properties, And Parameters
+# Swift Stored Properties, Local Properties, And Parameters
 def _swift_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     if node.type not in {"property_declaration", "parameter"}:
         return []
@@ -71,7 +71,7 @@ def _swift_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     return _lifecycle(names[-1:]) if has_bool_type or has_bool_value else []
 
 
-# [L1] Go Struct Fields, Parameters, `var` Specs, And Short Declarations
+# Go Struct Fields, Parameters, `var` Specs, And Short Declarations
 def _go_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     if node.type == "short_var_declaration":
         return _go_short_flags(block, node)
@@ -86,7 +86,7 @@ def _go_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     return _lifecycle(names) if is_bool else []
 
 
-# [L2] `flag := true` style declarations
+# `flag := true` style declarations
 def _go_short_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     left = node.child_by_field_name("left")
     right = node.child_by_field_name("right")
@@ -95,14 +95,14 @@ def _go_short_flags(block: ParsedBlock, node: TreeSitterNode) -> list[str]:
     return _lifecycle([text_of(block, kid) for kid in left.named_children])
 
 
-# [L3] Name node of a TS parameter, declarator, field, or property signature
+# Name node of a TS parameter, declarator, field, or property signature
 def _ts_name_node(node: TreeSitterNode) -> TreeSitterNode | None:
     if node.type in TS_PARAMS:
         return node.child_by_field_name("pattern")
     return node.child_by_field_name("property" if node.type == "field_definition" else "name")
 
 
-# [L3] First element name of `const [flag, setFlag] = useState(...)`
+# First element name of `const [flag, setFlag] = useState(...)`
 def _use_state_name(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     if node.type != "variable_declarator":
         return None
@@ -117,7 +117,7 @@ def _use_state_name(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return None if first is None else text_of(block, first)
 
 
-# [L3] Identifier leaves naming a Swift declaration (pattern child or direct identifiers)
+# Identifier leaves naming a Swift declaration (pattern child or direct identifiers)
 def _swift_name_leaves(node: TreeSitterNode) -> list[TreeSitterNode]:
     if node.type == "parameter":
         return [kid for kid in node.named_children if kid.type == "simple_identifier"]
@@ -127,18 +127,18 @@ def _swift_name_leaves(node: TreeSitterNode) -> list[TreeSitterNode]:
     return [kid for kid in pattern.named_children if kid.type == "simple_identifier"]
 
 
-# [L3] Every element of an expression list is true/false
+# Every element of an expression list is true/false
 def _all_bool_literals(block: ParsedBlock, node: TreeSitterNode) -> bool:
     parts = node.named_children or [node]
     return all(text_of(block, part) in BOOL_LITERALS for part in parts)
 
 
-# [L3] Text Of A Type Annotation Without The Leading Colon
+# Text Of A Type Annotation Without The Leading Colon
 def _type_text(block: ParsedBlock, node: TreeSitterNode | None) -> str:
     return "" if node is None else text_of(block, node).lstrip(": ").strip()
 
 
-# [L3] Keep Only Camel- Or Snake-Case Lifecycle-Named Entries
+# Keep Only Camel- Or Snake-Case Lifecycle-Named Entries
 def _lifecycle(names: list[str]) -> list[str]:
     return [name for name in names if LIFECYCLE_NAME.match(CAMEL_BOUNDARY.sub("_", name).lower())]
 

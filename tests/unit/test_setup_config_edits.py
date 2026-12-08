@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = "# keep me\n[thresholds]\nmax_complexity = 15  # c\n"
 PURE_CORE = (("pure_dirs", ["core"]),)
 ORDER = (("order", "callees-first"),)
-TIER_TAGS = (("require_tier_tags", True),)
+TIER_TAGS = (("allow_loop_index_names", True),)
 REFUSED = None  # Expected result: refused with the file's bytes untouched
 
 # (shape, file text, edits, expected parsed file or REFUSED). An expected dict is the parsed
@@ -126,7 +126,7 @@ AWKWARD_SHAPES = (
         "no final newline",
         "[thresholds]\nmax_complexity = 15",
         TIER_TAGS,
-        {"thresholds": {"max_complexity": 15, "require_tier_tags": True}},
+        {"thresholds": {"max_complexity": 15, "allow_loop_index_names": True}},
     ),
     (
         "duplicate table already invalid",

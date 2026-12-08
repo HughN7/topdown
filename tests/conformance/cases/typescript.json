@@ -6,7 +6,7 @@
    "description": "Well-formed tiered TS module is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.ts": "// [L0] Entry\nexport function entry(count: number): number {\n  return helper(count) + 1;\n}\n\n// [L3] Leaf\nexport function helper(count: number): number {\n  return count + 1;\n}\n"
+    "src/clean.ts": "// [entry] Entry\nexport function entry(count: number): number {\n  return helper(count) + 1;\n}\n\nexport function helper(count: number): number {\n  return count + 1;\n}\n"
    },
    "steps": [
     {

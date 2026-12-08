@@ -1,4 +1,4 @@
-"""Module call graph and declared [L0..L3] tier tags collected once at IR build time."""
+"""Module call graph and declared [entry] / [L0] tags collected once at IR build time."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ class TagScan(NamedTuple):
     line_comment_lines: frozenset[int]
 
 
-# [L0] Collect Module Tier Context
+# Collect Module Tier Context
 def collect_module_tier_context(
     top_functions: Sequence[FunctionEntry],
     member_functions: Sequence[FunctionEntry],
@@ -93,7 +93,7 @@ def collect_module_tier_context(
     )
 
 
-# [L1] Declared Tag, Multi-Tag Violation, And Multi-Tag Key For Every Function Of One Group
+# Declared Tag, Multi-Tag Violation, And Multi-Tag Key For Every Function Of One Group
 def _collect_tags(
     entries: Sequence[FunctionEntry], headers: Sequence[AnchorHeader], scan: TagScan
 ) -> CollectedTags:
@@ -109,12 +109,11 @@ def _collect_tags(
         if has_multiple:
             multi_keys.add(key)
             violations.append(_multi_tag_violation(entry, scan.file_path))
-        if tag_val is None and not has_multiple:
-            lookalikes.extend(_lookalikes_of(key, candidates, scan.raw_lines))
+        lookalikes.extend(_lookalikes_of(key, candidates, scan.raw_lines))
     return CollectedTags(declared, violations, multi_keys, lookalikes)
 
 
-# [L2] The Lookalike Tag Comments Among One Function's Header Comment Lines
+# The Lookalike Tag Comments Among One Function's Header Comment Lines
 def _lookalikes_of(
     key: FnKey, candidate_lines: frozenset[int], raw_lines: tuple[str, ...]
 ) -> list[LookalikeTag]:
@@ -130,7 +129,7 @@ def _lookalikes_of(
     return found
 
 
-# [L1] Map Each Top-Level Function To Its Local Callees (Self Calls Excluded)
+# Map Each Top-Level Function To Its Local Callees (Self Calls Excluded)
 def _build_call_graph(
     top_functions: Sequence[FunctionEntry], source_bytes: bytes, spec: LanguageSpec
 ) -> CallGraph:
@@ -149,7 +148,7 @@ def _build_call_graph(
     }
 
 
-# [L2] Local Call Targets Reachable From One Function Body
+# Local Call Targets Reachable From One Function Body
 def collect_local_calls(
     fn_node: TreeSitterNode,
     source_bytes: bytes,
@@ -175,7 +174,7 @@ def collect_local_calls(
     return callees
 
 
-# [L3] Body, Parameter Default, And Swift Default Value Roots To Scan For Calls
+# Body, Parameter Default, And Swift Default Value Roots To Scan For Calls
 def _call_scan_roots(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
     body = fn_node.child_by_field_name("body")
     params_node = fn_node.child_by_field_name("parameters")
@@ -197,7 +196,7 @@ def _call_scan_roots(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSi
     return ([body] if body is not None else []) + defaults + swift
 
 
-# [L3] End Lines Of Member Functions And Their Absorbed Overload Stubs
+# End Lines Of Member Functions And Their Absorbed Overload Stubs
 def _member_end_lines(member_functions: Sequence[FunctionEntry]) -> list[int]:
     end_lines = [entry.end_line for entry in member_functions]
     for entry in member_functions:
@@ -206,27 +205,27 @@ def _member_end_lines(member_functions: Sequence[FunctionEntry]) -> list[int]:
     return end_lines
 
 
-# [L3] Extract The Single Declared Tier Tag (Or Report Several)
+# Extract The Single Declared [entry] (Or Legacy [L0]) Tag, Or Report Several
 def _function_tier_tags(
     raw_lines: tuple[str, ...], candidate_lines: frozenset[int]
 ) -> tuple[int | None, bool]:
     tiers = [
-        int(match.group(1))
+        0
         for line_no in sorted(candidate_lines)
         if 1 <= line_no <= len(raw_lines)
-        and (match := TIER_TAG_PATTERN.match(raw_lines[line_no - 1])) is not None
+        and TIER_TAG_PATTERN.match(raw_lines[line_no - 1]) is not None
     ]
     if len(tiers) > 1:
         return None, True
     return (tiers[0] if tiers else None), False
 
 
-# [L3] Violation For A Function Carrying More Than One Tier Tag
+# Violation For A Function Carrying More Than One Tier Tag
 def _multi_tag_violation(entry: FunctionEntry, file_path: str) -> Violation:
     return Violation(
         file_path,
         entry.start_line,
         "CANON-01",
-        f"'{entry.name}' has multiple tier tags -> keep a single [L0]..[L3] tag.",
+        f"'{entry.name}' has multiple [entry] tags -> keep a single [entry] tag.",
         "tier-tag",
     )

@@ -9,8 +9,6 @@ import unittest
 
 from tests.unit._oracle import check_source
 
-TIER_TAGS_ON_TOML = "[thresholds]\nrequire_tier_tags = true\n"
-
 SWIFT_CHAIN = """
 final class FeedViewModel: ObservableObject {
     func refresh() { reload() }
@@ -38,16 +36,14 @@ impl Feed {
 
 SWIFT_SHORT = """
 final class FeedViewModel: ObservableObject {
-    // [L0]
+    // [entry]
     func refresh() { reload() }
-    // [L1]
     private func reload() { fetch() }
-    // [L2]
     private func fetch() { print("x") }
 }
 """
 
-SWIFT_UNTAGGED_ROOT = SWIFT_SHORT.replace("    // [L0]\n", "")
+SWIFT_UNTAGGED_ROOT = SWIFT_SHORT.replace("    // [entry]\n", "")
 
 
 def _depth(source: str, path: str) -> list[str]:
@@ -55,7 +51,7 @@ def _depth(source: str, path: str) -> list[str]:
 
 
 def _tier_tag_lines(source: str, path: str) -> list[int]:
-    found = check_source(source, path, TIER_TAGS_ON_TOML)
+    found = check_source(source, path)
     return [v.line for v in found if v.category == "tier-tag"]
 
 
@@ -72,8 +68,10 @@ class ImposedMemberChainTests(unittest.TestCase):
         self.assertEqual(_tier_tag_lines(SWIFT_UNTAGGED_ROOT, "Feed.swift"), [])
 
     def test_callee_below_imposed_member_is_still_tag_checked(self) -> None:
-        untagged = SWIFT_SHORT.replace("    // [L1]\n", "")
-        self.assertEqual(len(_tier_tag_lines(untagged, "Feed.swift")), 1)
+        tagged_callee = SWIFT_UNTAGGED_ROOT.replace(
+            "    private func reload()", "    // [entry]\n    private func reload()"
+        )
+        self.assertEqual(len(_tier_tag_lines(tagged_callee, "Feed.swift")), 1)
 
     def test_short_chain_stays_clean(self) -> None:
         self.assertEqual(_depth(SWIFT_SHORT, "Feed.swift"), [])

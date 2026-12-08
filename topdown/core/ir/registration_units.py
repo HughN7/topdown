@@ -62,7 +62,7 @@ class RegistrationUnit(NamedTuple):
     title_node: TreeSitterNode | None  # the first argument when it is not the callback
 
 
-# [L0] Registration Callbacks Of One Block In File Order (Empty Outside TS/JS)
+# Registration Callbacks Of One Block In File Order (Empty Outside TS/JS)
 def registration_units(block: ParsedBlock) -> tuple[RegistrationUnit, ...]:
     if block.spec.name not in REGISTRATION_LANGUAGES:
         return ()
@@ -82,7 +82,7 @@ def registration_units(block: ParsedBlock) -> tuple[RegistrationUnit, ...]:
     return tuple(units)
 
 
-# [L0] Symbol For A Title Under Parent Titles; `None` Title Is Unstable And Falls Back To #N
+# Symbol For A Title Under Parent Titles; `None` Title Is Unstable And Falls Back To #N
 def title_symbol(parents: tuple[str, ...], title: str | None, ordinal: int) -> str:
     symbol = ""
     for parent in parents:
@@ -90,12 +90,12 @@ def title_symbol(parents: tuple[str, ...], title: str | None, ordinal: int) -> s
     return _child_symbol(symbol, title, ordinal)
 
 
-# [L3] Message Suffix For A Unit Whose Symbol Is Not Title-Based
+# Message Suffix For A Unit Whose Symbol Is Not Title-Based
 def unstable_note(unit: RegistrationUnit) -> str:
     return UNSTABLE_NOTE.format(ordinal=unit.ordinal) if unit.ordinal else ""
 
 
-# [L1] The Unit For One Registration: Symbol Under Its Parent, With Sibling Ordinals
+# The Unit For One Registration: Symbol Under Its Parent, With Sibling Ordinals
 def _unit(
     units: Sequence[RegistrationUnit],
     seen: dict[tuple[int, str | None], int],
@@ -113,7 +113,7 @@ def _unit(
     return RegistrationUnit(symbol, callback, start, end, parent, ordinal, call, title_node)
 
 
-# [L2] One Segment Under A Parent Symbol: Escaped Title With `~N` Among Same-Titled Siblings
+# One Segment Under A Parent Symbol: Escaped Title With `~N` Among Same-Titled Siblings
 def _child_symbol(parent_symbol: str, title: str | None, ordinal: int) -> str:
     if title is None:
         return f"{parent_symbol or TITLE_ROOT + MODULE_PARENT}{UNSTABLE_MARK}{ordinal}"
@@ -124,7 +124,7 @@ def _child_symbol(parent_symbol: str, title: str | None, ordinal: int) -> str:
     return f"{parent_symbol}{TITLE_JOINER}{leaf}" if parent_symbol else TITLE_ROOT + leaf
 
 
-# [L1] (Title, Callback) For A Registration Call; Title Is None When Not A Plain Literal
+# (Title, Callback) For A Registration Call; Title Is None When Not A Plain Literal
 def _registration(call: TreeSitterNode) -> _Found | None:
     name = _registered_name(call.child_by_field_name("function"))
     arguments = call.child_by_field_name("arguments")
@@ -139,7 +139,7 @@ def _registration(call: TreeSitterNode) -> _Found | None:
     return _Found(_literal_title(args[0]), callback, args[0], call)
 
 
-# [L2] Root Name Of A Registration Callee (`it`, `it.skip`, `it.each(rows)`, `describe.skipIf(x)`)
+# Root Name Of A Registration Callee (`it`, `it.skip`, `it.each(rows)`, `describe.skipIf(x)`)
 def _registered_name(callee: TreeSitterNode | None) -> str | None:
     parts: list[str] = []
     unwrapped = False
@@ -159,7 +159,7 @@ def _registered_name(callee: TreeSitterNode | None) -> str | None:
     return root
 
 
-# [L3] Title Of A Plain String Or Substitution-Free Template; None For Anything Computed
+# Title Of A Plain String Or Substitution-Free Template; None For Anything Computed
 def _literal_title(node: TreeSitterNode) -> str | None:
     if node.type not in {"string", "template_string"}:
         return None

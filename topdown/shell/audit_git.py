@@ -59,7 +59,7 @@ class AuditReadError(RuntimeError):
     print a clean result."""
 
 
-# [L0] Resolve `--since` To A Commit Hash Or An Error Message (Unknown, Shallow, No Commits)
+# [entry] Resolve `--since` To A Commit Hash Or An Error Message (Unknown, Shallow, No Commits)
 def resolve_since(root: Path, since: str) -> ResolvedSince:
     if is_option_like(since):
         return ResolvedSince(None, f"'{since}' reads as a command-line option, not a commit")
@@ -75,7 +75,7 @@ def resolve_since(root: Path, since: str) -> ResolvedSince:
     return ResolvedSince(None, _unknown_commit_error(root, since))
 
 
-# [L1] The "Unknown Commit" Message, With A Shallow-Clone Hint When The Commit May Be Cut Off
+# The "Unknown Commit" Message, With A Shallow-Clone Hint When The Commit May Be Cut Off
 def _unknown_commit_error(root: Path, since: str) -> str:
     message = UNKNOWN_COMMIT.format(since=since)
     if is_shallow(root):
@@ -83,7 +83,7 @@ def _unknown_commit_error(root: Path, since: str) -> str:
     return message
 
 
-# [L0] Changed + Untracked + Ignored Files And Files Inside Nested Repos Under Root
+# [entry] Changed + Untracked + Ignored Files And Files Inside Nested Repos Under Root
 def audit_file_set(root: Path, since: str) -> AuditFileSet:
     if is_option_like(since):
         return AuditFileSet((), (), (), (), (f"--since '{since}' is not a commit",))
@@ -109,7 +109,7 @@ def audit_file_set(root: Path, since: str) -> AuditFileSet:
     )
 
 
-# [L2] Paths From One NUL-Separated Git Listing, Or The Reason Git Could Not List Them
+# Paths From One NUL-Separated Git Listing, Or The Reason Git Could Not List Them
 def _listing(
     root: Path, label: str, git_args: tuple[str, ...]
 ) -> tuple[tuple[str, ...], str | None]:
@@ -121,12 +121,12 @@ def _listing(
     return _z_entries(out), None
 
 
-# [L3] Listed Entries That Are Files: A Trailing Slash Marks A Directory (A Nested Repo), Dropped
+# Listed Entries That Are Files: A Trailing Slash Marks A Directory (A Nested Repo), Dropped
 def _file_entries(paths: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(path for path in paths if not path.endswith("/"))
 
 
-# [L3] The Paths Whose Directories Hold No Topdown Skip Directory (`node_modules`, `.venv`...)
+# The Paths Whose Directories Hold No Topdown Skip Directory (`node_modules`, `.venv`...)
 def _outside_skip_dirs(paths: tuple[str, ...]) -> tuple[str, ...]:
     kept: list[str] = []
     for path in paths:
@@ -136,7 +136,7 @@ def _outside_skip_dirs(paths: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(kept)
 
 
-# [L1] Files Under Every Nested Git Repository Below Root, Plus Any Directory Git Could Not Walk
+# Files Under Every Nested Git Repository Below Root, Plus Any Directory Git Could Not Walk
 def _nested_files(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     base = root.resolve()
     failures: list[OSError] = []
@@ -150,7 +150,7 @@ def _nested_files(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     return tuple(sorted(found)), reasons
 
 
-# [L2] Directories Below Base That Hold Their Own `.git`: Outermost Only, Skip Directories Pruned
+# Directories Below Base That Hold Their Own `.git`: Outermost Only, Skip Directories Pruned
 def _nested_repo_dirs(base: Path, failures: list[OSError]) -> list[Path]:
     repos: list[Path] = []
     for dirpath, dirnames, _filenames in _walk(base, failures):
@@ -160,7 +160,7 @@ def _nested_repo_dirs(base: Path, failures: list[OSError]) -> list[Path]:
     return repos
 
 
-# [L3] Split Child Directory Names Into (Keep Walking, Nested Repo Dirs); Skip Directories Dropped
+# Split Child Directory Names Into (Keep Walking, Nested Repo Dirs); Skip Directories Dropped
 def _sort_child_dirs(parent: Path, names: list[str]) -> tuple[list[str], list[Path]]:
     kept: list[str] = []
     found: list[Path] = []
@@ -174,7 +174,7 @@ def _sort_child_dirs(parent: Path, names: list[str]) -> tuple[list[str], list[Pa
     return kept, found
 
 
-# [L2] Repo-Relative POSIX Paths Of Every File Under One Directory (Skip Directories Pruned)
+# Repo-Relative POSIX Paths Of Every File Under One Directory (Skip Directories Pruned)
 def _files_under(directory: Path, base: Path, failures: list[OSError]) -> list[str]:
     found: list[str] = []
     for dirpath, dirnames, filenames in _walk(directory, failures):
@@ -184,12 +184,12 @@ def _files_under(directory: Path, base: Path, failures: list[OSError]) -> list[s
     return found
 
 
-# [L3] `os.walk` Whose Unreadable Directories Are Collected In `failures`, Not Skipped Silently
+# `os.walk` Whose Unreadable Directories Are Collected In `failures`, Not Skipped Silently
 def _walk(directory: Path, failures: list[OSError]) -> Iterator[tuple[str, list[str], list[str]]]:
     return os.walk(directory, onerror=failures.append)
 
 
-# [L0] Text Of `rel` At The Since Commit: None When Absent There; Raises When Git Cannot Give It
+# [entry] Text Of `rel` At The Since Commit: None When Absent There; Raises When Git Cannot Give It
 def read_at_since(root: Path, since: str, rel: str) -> str | None:
     raw = _blob_bytes(root, since, rel)
     if raw is None:
@@ -200,7 +200,7 @@ def read_at_since(root: Path, since: str, rel: str) -> str | None:
         raise _unread_at(rel, since) from error
 
 
-# [L0] Text Of `rel` At Since For `audit_cmd`: Absent Or Unread Both Read As None (Lenient)
+# [entry] Text Of `rel` At Since For `audit_cmd`: Absent Or Unread Both Read As None (Lenient)
 # Why: the audit's moves read through `read_at_since`, which names an unread file. This lenient
 # reader still backs the judged-file and approved-config reads in `audit_cmd`, outside this lane.
 def since_blob(root: Path, since: str, rel: str) -> str | None:
@@ -211,7 +211,7 @@ def since_blob(root: Path, since: str, rel: str) -> str | None:
     return None if raw is None else raw.decode("utf-8", errors="replace")
 
 
-# [L2] The Bytes `git show` gives for `rel` at `since`: None Only When git lists no such path there
+# The Bytes `git show` gives for `rel` at `since`: None Only When git lists no such path there
 def _blob_bytes(root: Path, since: str, rel: str) -> bytes | None:
     if is_option_like(since):
         raise _unread_at(rel, since)
@@ -227,22 +227,22 @@ def _blob_bytes(root: Path, since: str, rel: str) -> bytes | None:
     raise _unread_at(rel, since)
 
 
-# [L3] The Error For A Path git could not give at a commit (named, so it never reads as absent)
+# The Error For A Path git could not give at a commit (named, so it never reads as absent)
 def _unread_at(rel: str, since: str) -> AuditReadError:
     return AuditReadError(f"{COULD_NOT_READ} {rel} at {since[:_SHORT_SHA]}")
 
 
-# [L0] Reflog Entries Of `refs/remotes/*` Newer Than Since (Fetch Entries Included, Unclassified)
+# [entry] Reflog Entries Of `refs/remotes/*` Newer Than Since (Fetch Entries Included, Unclassified)
 def remote_ref_moves(root: Path, since: str) -> list[RefMove]:
     return _moves_under(root, since, _REMOTE_REFS)
 
 
-# [L0] `refs/remotes/*` Refs That Exist But Have No Reflog File, So No Move Of Them Can Be Read
+# [entry] `refs/remotes/*` Refs That Exist But Have No Reflog File, So No Move Of Them Can Be Read
 def remote_refs_without_reflog(root: Path) -> list[str]:
     return _refs_without_reflog(root, _REMOTE_REFS)
 
 
-# [L1] Full Names Of Refs Under A Prefix Whose Reflog File Is Missing (Same Git Calls As Moves)
+# Full Names Of Refs Under A Prefix Whose Reflog File Is Missing (Same Git Calls As Moves)
 def _refs_without_reflog(root: Path, prefix: str) -> list[str]:
     refs = _refs_under(root, prefix)
     if not refs:
@@ -251,7 +251,7 @@ def _refs_without_reflog(root: Path, prefix: str) -> list[str]:
     return [ref for ref in refs if not _reflog_path(root, ref).is_file()]
 
 
-# [L1] Every Reflog Move Under A Ref Prefix Whose Entry Is Not Older Than Since's Commit Time
+# Every Reflog Move Under A Ref Prefix Whose Entry Is Not Older Than Since's Commit Time
 def _moves_under(root: Path, since: str, prefix: str) -> list[RefMove]:
     if is_option_like(since):
         raise AuditReadError(f"'{since}' is not a commit reference")
@@ -266,7 +266,7 @@ def _moves_under(root: Path, since: str, prefix: str) -> list[RefMove]:
     return moves
 
 
-# [L3] Committer Time (Unix Seconds) Of A Commit; Any Failure Raises AuditReadError
+# Committer Time (Unix Seconds) Of A Commit; Any Failure Raises AuditReadError
 def _committer_time(root: Path, since: str) -> int:
     out, rc = _run_git(root, ("show", "-s", "--format=%ct", since, "--"))
     text = out.decode("utf-8", errors="replace").strip() if out is not None and rc == 0 else ""
@@ -275,7 +275,7 @@ def _committer_time(root: Path, since: str) -> int:
     return int(text)
 
 
-# [L3] Full Names Of Every Ref Under A Prefix; A Git Failure Raises AuditReadError
+# Full Names Of Every Ref Under A Prefix; A Git Failure Raises AuditReadError
 def _refs_under(root: Path, prefix: str) -> list[str]:
     out, rc = _run_git(root, ("for-each-ref", "--format=%(refname)", prefix))
     if out is None or rc != 0:
@@ -283,14 +283,14 @@ def _refs_under(root: Path, prefix: str) -> list[str]:
     return out.decode("utf-8", errors="replace").split()
 
 
-# [L3] Reflog Files Exist Only For The `files` Ref Backend; Any Other Format Raises, Never Clean
+# Reflog Files Exist Only For The `files` Ref Backend; Any Other Format Raises, Never Clean
 def _require_files_backend(root: Path) -> None:
     out, rc = _run_git(root, ("rev-parse", "--show-ref-format"))
     if out is None or rc != 0 or out.strip() != b"files":
         raise AuditReadError("reflogs are read only for git's files ref storage, not reftable")
 
 
-# [L2] The Moves One Ref's Reflog Records At Or After `since_time`, Oldest First
+# The Moves One Ref's Reflog Records At Or After `since_time`, Oldest First
 def _reflog_moves(root: Path, ref: str, since_time: int) -> list[RefMove]:
     moves: list[RefMove] = []
     for line in _read_reflog_lines(_reflog_path(root, ref), ref):
@@ -301,7 +301,7 @@ def _reflog_moves(root: Path, ref: str, since_time: int) -> list[RefMove]:
     return moves
 
 
-# [L3] Where Git Keeps A Ref's Reflog File (`git rev-parse --git-path`; Relative To The Top)
+# Where Git Keeps A Ref's Reflog File (`git rev-parse --git-path`; Relative To The Top)
 def _reflog_path(root: Path, ref: str) -> Path:
     out, rc = _run_git(root, ("rev-parse", "--git-path", f"logs/{ref}"))
     if out is None or rc != 0:
@@ -309,7 +309,7 @@ def _reflog_path(root: Path, ref: str) -> Path:
     return root / out.decode("utf-8", errors="replace").strip()
 
 
-# [L3] Lines Of A Reflog File, Oldest First; A Missing File Means The Ref Has No Reflog
+# Lines Of A Reflog File, Oldest First; A Missing File Means The Ref Has No Reflog
 def _read_reflog_lines(path: Path, ref: str) -> list[str]:
     if not path.is_file():
         return []
@@ -320,7 +320,7 @@ def _read_reflog_lines(path: Path, ref: str) -> list[str]:
     return [line for line in text.split("\n") if line]
 
 
-# [L3] One Reflog Line `old new who <unix> tz<TAB>message`; A Malformed Line Raises
+# One Reflog Line `old new who <unix> tz<TAB>message`; A Malformed Line Raises
 def _parse_reflog_line(line: str, ref: str) -> ReflogLine:
     head, _tab, message = line.partition("\t")
     fields = head.split(" ")
@@ -329,6 +329,6 @@ def _parse_reflog_line(line: str, ref: str) -> ReflogLine:
     return ReflogLine(fields[0], fields[1], int(fields[-2]), message)
 
 
-# [L3] An All-Zero Object Id (Ref Created Or Deleted) As "", Else The Id Unchanged
+# An All-Zero Object Id (Ref Created Or Deleted) As "", Else The Id Unchanged
 def _unset_oid(oid: str) -> str:
     return "" if not oid.strip(_ZERO_DIGIT) else oid

@@ -21,15 +21,15 @@ from topdown.core.testing_scope import is_test_path
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
 IO_MESSAGE = (
     "Pure-core file imports I/O module '{target}' "
-    "-> move I/O to an L0 orchestrator or adapter and pass values in."
+    "-> move I/O to an [entry] orchestrator or adapter and pass values in."
 )
 SHELL_MESSAGE = (
     "Pure-core file imports shell module '{target}' "
-    "-> invert dependency and pass data from L0 into pure core."
+    "-> invert dependency and pass data from [entry] into pure core."
 )
 
 
-# [L0] Every Enabled CANON-02 Category For One File (Honors Per-Category Toggles)
+# Every Enabled CANON-02 Category For One File (Honors Per-Category Toggles)
 def check_boundaries(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     checks = (
         ("io-import", check_io_imports),
@@ -43,7 +43,7 @@ def check_boundaries(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] CANON-02/io-import: Pure-Core File Importing An I/O Module
+# CANON-02/io-import: Pure-Core File Importing An I/O Module
 def check_io_imports(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     if not _inside(parsed.rel_posix_path, config.boundaries.pure_dirs):
         return RuleOutcome((), frozenset())
@@ -53,7 +53,7 @@ def check_io_imports(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] CANON-02/shell-import: Pure-Core File Importing A Shell Directory's Module
+# CANON-02/shell-import: Pure-Core File Importing A Shell Directory's Module
 def check_shell_imports(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     cfg = config.boundaries
     if not owned_by(parsed.rel_posix_path, cfg.pure_dirs, cfg.shell_dirs):
@@ -64,7 +64,7 @@ def check_shell_imports(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcom
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L0] CANON-02/unmapped-dir: File Under A Directory No Boundary List Mentions
+# CANON-02/unmapped-dir: File Under A Directory No Boundary List Mentions
 def check_unmapped_dir(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome:
     cfg = config.boundaries
     mapped = (*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs)
@@ -90,7 +90,7 @@ def check_unmapped_dir(parsed: ParsedFile, config: TopdownConfig) -> RuleOutcome
     return RuleOutcome((violation,), frozenset())
 
 
-# [L1] How Many Imports The Shell-Import Rule Could Not Tell Apart In One File It Judges
+# How Many Imports The Shell-Import Rule Could Not Tell Apart In One File It Judges
 def count_unchecked_imports(parsed: ParsedFile, config: TopdownConfig) -> int:
     cfg = config.boundaries
     if not (shell_active(config) and is_rule_enabled("CANON-02", "shell-import", config)):
@@ -104,7 +104,7 @@ def count_unchecked_imports(parsed: ParsedFile, config: TopdownConfig) -> int:
     return unchecked
 
 
-# [L2] I/O Imports Of One Block
+# I/O Imports Of One Block
 def _io_hits(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     cfg = config.boundaries
     defaults = block.spec.default_io_imports if cfg.use_default_io_imports else ()
@@ -117,7 +117,7 @@ def _io_hits(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     return found
 
 
-# [L2] Shell-Directory Imports Of One Block (Imports That Are Not I/O Modules)
+# Shell-Directory Imports Of One Block (Imports That Are Not I/O Modules)
 def _shell_hits(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     found: list[Violation] = []
     for line, target in _non_io_imports(block, config):
@@ -127,7 +127,7 @@ def _shell_hits(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     return found
 
 
-# [L3] The Imports Of One Block That Are Not I/O Modules
+# The Imports Of One Block That Are Not I/O Modules
 def _non_io_imports(block: ParsedBlock, config: TopdownConfig) -> list[tuple[int, str]]:
     cfg = config.boundaries
     defaults = block.spec.default_io_imports if cfg.use_default_io_imports else ()
@@ -135,7 +135,7 @@ def _non_io_imports(block: ParsedBlock, config: TopdownConfig) -> list[tuple[int
     return [(line, tgt) for line, tgt in block.imports if not matches_io_import(tgt, banned)]
 
 
-# [L3] One Import Against shell_dirs; A Deeper pure_dirs Entry Wins Back Its Own Subfolder
+# One Import Against shell_dirs; A Deeper pure_dirs Entry Wins Back Its Own Subfolder
 def _verdict(block: ParsedBlock, config: TopdownConfig, target: str) -> ImportVerdict:
     cfg = config.boundaries
     return classify_import(
@@ -143,22 +143,22 @@ def _verdict(block: ParsedBlock, config: TopdownConfig, target: str) -> ImportVe
     )
 
 
-# [L3] Relative POSIX Path Equals Or Lies Under One Of The Declared Entries
+# Relative POSIX Path Equals Or Lies Under One Of The Declared Entries
 def _inside(rel_posix: str, prefixes: tuple[str, ...]) -> bool:
     return any(entry_covers(prefix, rel_posix) for prefix in prefixes)
 
 
-# [L3] io-import Can Fire Only When pure_dirs Is Declared
+# io-import Can Fire Only When pure_dirs Is Declared
 def io_active(config: TopdownConfig) -> bool:
     return bool(config.boundaries.pure_dirs)
 
 
-# [L3] shell-import Needs Both pure_dirs And shell_dirs
+# shell-import Needs Both pure_dirs And shell_dirs
 def shell_active(config: TopdownConfig) -> bool:
     return bool(config.boundaries.pure_dirs) and bool(config.boundaries.shell_dirs)
 
 
-# [L3] unmapped-dir Needs exhaustive_dirs With At Least One Mapped Directory
+# unmapped-dir Needs exhaustive_dirs With At Least One Mapped Directory
 def unmapped_active(config: TopdownConfig) -> bool:
     cfg = config.boundaries
     return cfg.exhaustive_dirs and bool((*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs))

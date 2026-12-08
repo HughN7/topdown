@@ -43,7 +43,8 @@ SWIFT_CAST_MESSAGE = (
 FORCE_SPEC = RuleSpec("LLM-02", "panic-unwrap")
 
 
-# [L0] Swift `try!`, Force-Unwrap `!` And Forced Cast `as!` Sites Outside Tests; Literal-Only Calls
+# Swift `try!`, Force-Unwrap `!` And Forced Cast `as!` Sites Outside Tests; Literal-Only
+# Calls
 # Are Exempt
 def swift_force_unwraps(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name != "swift" or is_test_path(block.file_path, config):
@@ -64,14 +65,14 @@ def swift_force_unwraps(block: ParsedBlock, config: TopdownConfig) -> RuleOutcom
     return RuleOutcome(found, frozenset())
 
 
-# [L2] The Message For A Site: a forced cast gets its own hint, `try!` and `!` keep the original
+# The Message For A Site: a forced cast gets its own hint, `try!` and `!` keep the original
 def _site_message(node: TreeSitterNode) -> str:
     if node.type == SWIFT_AS_EXPRESSION:
         return SWIFT_CAST_MESSAGE
     return SWIFT_FORCE_MESSAGE
 
 
-# [L1] Whether A Node Is A `try!` Expression, A Forced Cast Or A Force-Unwrap Of A Non-Static
+# Whether A Node Is A `try!` Expression, A Forced Cast Or A Force-Unwrap Of A Non-Static
 # Operand
 def _is_force_site(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type == SWIFT_TRY_NODE:
@@ -86,7 +87,7 @@ def _is_force_site(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return not _is_literal_call(node.named_children[0])
 
 
-# [L3] Whether An `as` Expression Is A Forced Cast: its operator is `as!` and it has an operand
+# Whether An `as` Expression Is A Forced Cast: its operator is `as!` and it has an operand
 def _is_force_cast(block: ParsedBlock, node: TreeSitterNode) -> bool:
     operator = next((part for part in node.children if part.type == SWIFT_AS_OPERATOR), None)
     if operator is None or not node.named_children:
@@ -94,7 +95,7 @@ def _is_force_cast(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return text_of(block, operator) == SWIFT_FORCE_CAST
 
 
-# [L2] Whether A Node Is A Call With At Least One Argument And Only Literal Arguments; a subscript
+# Whether A Node Is A Call With At Least One Argument And Only Literal Arguments; a subscript
 # is never exempt, because its literal key is looked up in data that may lack it
 def _is_literal_call(node: TreeSitterNode) -> bool:
     if node.type != SWIFT_CALL_NODE or _argument_opener(node) == SWIFT_SUBSCRIPT_OPEN:
@@ -108,7 +109,7 @@ def _is_literal_call(node: TreeSitterNode) -> bool:
     )
 
 
-# [L3] The Token That Opens A Call Node's Argument List: `[` for a subscript (`dict["k"]`), `(` for
+# The Token That Opens A Call Node's Argument List: `[` for a subscript (`dict["k"]`), `(` for
 # a real call (`f("k")`), or Empty When There Is None
 def _argument_opener(node: TreeSitterNode) -> str:
     suffix = next((part for part in node.children if part.type == SWIFT_CALL_SUFFIX_NODE), None)
@@ -122,14 +123,14 @@ def _argument_opener(node: TreeSitterNode) -> str:
     return arguments.children[0].type
 
 
-# [L3] Whether A Node Is A Literal Without String Interpolation
+# Whether A Node Is A Literal Without String Interpolation
 def _is_static_literal(node: TreeSitterNode) -> bool:
     if node.type not in SWIFT_LITERAL_NODES:
         return False
     return not any(part.type == SWIFT_INTERPOLATION_NODE for part in node.children)
 
 
-# [L2] Lines Inside Swift Test Items
+# Lines Inside Swift Test Items
 def _test_lines(block: ParsedBlock) -> frozenset[int]:
     spans = [
         range(entry.start_line, entry.end_line + 1)

@@ -17,6 +17,7 @@ from topdown.shell.hook_basis import HookBasis, basis_for, is_excluded_under
 from topdown.shell.hook_report import HookOutcome, analyze_and_report, unchecked_outcome
 from topdown.shell.hook_session import session_id, set_session
 from topdown.shell.runner import find_config_path, load_effective_config
+from topdown.shell.tier_tag_notice import tier_tag_removed_notice
 
 LOCKED_ROOT_FILES = frozenset({"agents.md", "claude.md"})
 LOCKED_RULE_DIRS = frozenset({"core", "languages", "zones"})
@@ -32,7 +33,7 @@ LOCK_REFUSAL = (
 PAYLOAD_PATH_KEYS = ("Path", "TargetFile", "AbsolutePath", "file_path", "path")
 
 
-# [L0] Run The Hook: Exit 2 Blocks (Violations Or Config Lock), 0 Is Always Silent-Safe
+# [entry] Run The Hook: Exit 2 Blocks (Violations Or Config Lock), 0 Is Always Silent-Safe
 def run_hook_payload(
     raw_input: str | None = None,
     *,
@@ -51,17 +52,24 @@ def run_hook_payload(
     return finish_clean_hook(has_event, outcome.context) if outcome.code == 0 else outcome.code
 
 
-# [L0] `topdown hook --event session-start`: the digest only where a topdown.toml governs the cwd
+# [entry] `topdown hook --event session-start`: the digest only where a topdown.toml governs the cwd
 def run_session_start_hook(raw_input: str | None = None, *, always: bool = False) -> int:
     if raw_input is None:
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     # Why: the SessionStart hook is global, so it must stay silent in repos that do not use Topdown.
-    if not always and find_config_path(_session_cwd(raw_input)) is None:
+    cwd = _session_cwd(raw_input)
+    config_path = find_config_path(cwd)
+    if not always and config_path is None:
         return 0
-    return run_digest_cli(["--digest"])
+    code = run_digest_cli(["--digest"])
+    if code == 0 and config_path is not None:
+        notice = tier_tag_removed_notice(cwd, config_path)
+        if notice:
+            print(notice)
+    return code
 
 
-# [L3] The Working Folder Of A SessionStart Payload (the process cwd when the payload has none)
+# The Working Folder Of A SessionStart Payload (the process cwd when the payload has none)
 def _session_cwd(raw_input: str) -> Path:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else None
@@ -73,7 +81,7 @@ def _session_cwd(raw_input: str) -> Path:
     return Path.cwd()
 
 
-# [L3] The Session Id In A Raw Hook Payload ("" When It Has None Or Is Not JSON)
+# The Session Id In A Raw Hook Payload ("" When It Has None Or Is Not JSON)
 def _payload_session(raw_input: str) -> str:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else None
@@ -82,7 +90,7 @@ def _payload_session(raw_input: str) -> str:
     return session_id(payload) if isinstance(payload, dict) else ""
 
 
-# [L1] Gate One Hook Target (Exit Code 2 Blocks, 0 Means Silent-Safe Skip Or Clean)
+# Gate One Hook Target (Exit Code 2 Blocks, 0 Means Silent-Safe Skip Or Clean)
 def evaluate_hook_target(
     target: Path | None,
     *,
@@ -108,7 +116,7 @@ def evaluate_hook_target(
     return analyze_and_report(target, basis, block_rules=block_rules, file_rules=file_rules)
 
 
-# [L2] Print The Config-Lock Refusal And Return True When The Edit Targets Locked Config
+# Print The Config-Lock Refusal And Return True When The Edit Targets Locked Config
 def refuses_locked_edit(target: Path, config_path: Path | None) -> bool:
     root = config_path.parent if config_path is not None else Path.cwd()
     if not (is_lock_enabled() and is_locked_config_path(target, root)):
@@ -117,7 +125,7 @@ def refuses_locked_edit(target: Path, config_path: Path | None) -> bool:
     return True
 
 
-# [L2] Extract Target Path From Hook Payload (Claude, Cursor, And Antigravity Shapes)
+# Extract Target Path From Hook Payload (Claude, Cursor, And Antigravity Shapes)
 def extract_hook_payload(raw_input: str) -> tuple[Path | None, bool]:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else None
@@ -139,7 +147,7 @@ def extract_hook_payload(raw_input: str) -> tuple[Path | None, bool]:
     return None, has_event
 
 
-# [L3] First Non-Empty Path-Like String In A Payload Object
+# First Non-Empty Path-Like String In A Payload Object
 def first_payload_path(source: object) -> str | None:
     if not isinstance(source, dict):
         return None
@@ -150,7 +158,7 @@ def first_payload_path(source: object) -> str | None:
     return None
 
 
-# [L3] Emit Clean Hook Response: `{}`, Or `additionalContext` When There Is Non-Blocking Text
+# Emit Clean Hook Response: `{}`, Or `additionalContext` When There Is Non-Blocking Text
 def finish_clean_hook(has_hook_event_name: bool, context: str = "") -> int:
     if not has_hook_event_name:
         return 0
@@ -162,22 +170,22 @@ def finish_clean_hook(has_hook_event_name: bool, context: str = "") -> int:
     return 0
 
 
-# [L3] Existing Non-Declaration File
+# Existing Non-Declaration File
 def is_hookable_file(target: Path) -> bool:
     return target.is_file() and not target.name.lower().endswith(".d.ts")
 
 
-# [L3] Languages Topdown Can Parse (Including Svelte Components)
+# Languages Topdown Can Parse (Including Svelte Components)
 def is_supported_source(target: Path) -> bool:
     return spec_for_path(str(target)) is not None or is_svelte_path(str(target))
 
 
-# [L3] Config Lock Environment Switch
+# Config Lock Environment Switch
 def is_lock_enabled() -> bool:
     return os.environ.get("TOPDOWN_LOCK_CONFIGS", "").strip().lower() in LOCK_ENABLED_VALUES
 
 
-# [L3] Root-Anchored Lock: topdown.toml Anywhere; Agent Docs, Cursor Rule, And Rule Dirs At Root
+# Root-Anchored Lock: topdown.toml Anywhere; Agent Docs, Cursor Rule, And Rule Dirs At Root
 def is_locked_config_path(target_path: Path, root: Path) -> bool:
     if target_path.name.lower() == CONFIG_FILENAME:
         return True
@@ -197,6 +205,6 @@ def is_locked_config_path(target_path: Path, root: Path) -> bool:
     )
 
 
-# [L3] True When The Base Approves A Config Or Marks A Deleted-Config Fail-Closed Run
+# True When The Base Approves A Config Or Marks A Deleted-Config Fail-Closed Run
 def is_governed_basis(basis: HookBasis) -> bool:
     return basis.origin in APPROVED_ORIGINS or basis.base.ref is None

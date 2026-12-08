@@ -24,7 +24,7 @@ from topdown.core.report.baseline import (
 from topdown.shell.runner import relative_posix
 
 
-# [L0] The Directory Baseline Entry Paths Are Relative To
+# [entry] The Directory Baseline Entry Paths Are Relative To
 def baseline_base(baseline_file: Path, roots: Sequence[Path]) -> Path:
     first = roots[0].resolve()
     if len(roots) == 1:
@@ -33,7 +33,7 @@ def baseline_base(baseline_file: Path, roots: Sequence[Path]) -> Path:
     return folder if all(root.resolve().is_relative_to(folder) for root in roots) else first
 
 
-# [L0] Violations With Paths Re-Based From Their Governing Root To The Baseline Base
+# [entry] Violations With Paths Re-Based From Their Governing Root To The Baseline Base
 def rebase_paths(
     violations: Sequence[Violation], origins: Sequence[Path], base: Path
 ) -> list[Violation]:
@@ -45,7 +45,7 @@ def rebase_paths(
     ]
 
 
-# [L0] Positions Of The Violations The Baseline Does Not Absorb, And How Many It Absorbed
+# [entry] Positions Of The Violations The Baseline Does Not Absorb, And How Many It Absorbed
 def unsuppressed_positions(
     rebased: Sequence[Violation], counts: BaselineCounts
 ) -> tuple[list[int], int]:
@@ -56,7 +56,7 @@ def unsuppressed_positions(
     return positions, outcome.suppressed_count
 
 
-# [L3] One stderr line naming stale version-2 `<module>` entries; not a finding, exit unchanged
+# One stderr line naming stale version-2 `<module>` entries; not a finding, exit unchanged
 def _note_stale(counts: BaselineCounts, leftover: BaselineCounts) -> None:
     stale = stale_from_leftover(counts, leftover)
     if stale:

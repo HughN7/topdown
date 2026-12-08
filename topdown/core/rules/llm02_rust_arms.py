@@ -30,7 +30,7 @@ RUST_OPTION_TYPE = "Option"
 RUST_FUNCTION_ITEM = "function_item"
 
 
-# [L0] Match arms `Err(_) => <default value>`, except a `None` arm inside an `Option` function
+# Match arms `Err(_) => <default value>`, except a `None` arm inside an `Option` function
 def rust_default_err_arms(block: ParsedBlock) -> list[TreeSitterNode]:
     arms: list[TreeSitterNode] = []
     for node in iter_nodes(block.root_node):
@@ -47,7 +47,7 @@ def rust_default_err_arms(block: ParsedBlock) -> list[TreeSitterNode]:
     return arms
 
 
-# [L2] Whether An `Err(_) => None` Arm Sits In A Function Declared To Return `Option<..>`: the None
+# Whether An `Err(_) => None` Arm Sits In A Function Declared To Return `Option<..>`: the None
 # is the function's own typed absence, so the caller must handle it and nothing is masked
 def _is_option_absence(block: ParsedBlock, arm: TreeSitterNode, value: TreeSitterNode) -> bool:
     if value.type != "identifier" or text_of(block, value) != RUST_NONE_NAME:
@@ -56,7 +56,7 @@ def _is_option_absence(block: ParsedBlock, arm: TreeSitterNode, value: TreeSitte
     return function is not None and _returns_option(block, function)
 
 
-# [L3] The Nearest Enclosing Rust `fn` Item Of A Node, Or None At Module Level
+# The Nearest Enclosing Rust `fn` Item Of A Node, Or None At Module Level
 def _enclosing_fn(node: TreeSitterNode) -> TreeSitterNode | None:
     current = node.parent
     while current is not None and current.type != RUST_FUNCTION_ITEM:
@@ -64,7 +64,7 @@ def _enclosing_fn(node: TreeSitterNode) -> TreeSitterNode | None:
     return current
 
 
-# [L3] Whether A Function Declares An `Option` Return Type, Including `std::option::Option<..>`
+# Whether A Function Declares An `Option` Return Type, Including `std::option::Option<..>`
 def _returns_option(block: ParsedBlock, function: TreeSitterNode) -> bool:
     returned = function.child_by_field_name("return_type")
     if returned is None:
@@ -73,7 +73,7 @@ def _returns_option(block: ParsedBlock, function: TreeSitterNode) -> bool:
     return head == RUST_OPTION_TYPE or head.endswith("::" + RUST_OPTION_TYPE)
 
 
-# [L2] Whether An Arm Value Is a literal, `None`, `X::new()` / `X::default()`, or `vec![]`
+# Whether An Arm Value Is a literal, `None`, `X::new()` / `X::default()`, or `vec![]`
 def _is_default_value(block: ParsedBlock, value: TreeSitterNode) -> bool:
     if value.type in RUST_DEFAULT_LITERALS:
         return True
@@ -86,7 +86,7 @@ def _is_default_value(block: ParsedBlock, value: TreeSitterNode) -> bool:
     return False
 
 
-# [L3] Whether A Call Has no arguments and a callee whose last `::` segment is new/default
+# Whether A Call Has no arguments and a callee whose last `::` segment is new/default
 def _is_default_call(block: ParsedBlock, call: TreeSitterNode) -> bool:
     arguments = call.child_by_field_name("arguments")
     callee = call.child_by_field_name("function")
@@ -95,7 +95,7 @@ def _is_default_call(block: ParsedBlock, call: TreeSitterNode) -> bool:
     return text_of(block, callee).rsplit("::", 1)[-1] in RUST_DEFAULT_CALL_NAMES
 
 
-# [L3] Whether A Macro Invocation Is `vec![]` with an empty token tree
+# Whether A Macro Invocation Is `vec![]` with an empty token tree
 def _is_empty_macro(block: ParsedBlock, macro: TreeSitterNode) -> bool:
     name = macro.child_by_field_name("macro")
     tree = next((kid for kid in macro.named_children if kid.type == "token_tree"), None)
@@ -104,7 +104,7 @@ def _is_empty_macro(block: ParsedBlock, macro: TreeSitterNode) -> bool:
     return text_of(block, name) in RUST_EMPTY_MACROS and not tree.named_children
 
 
-# [L0] `if let Err(_) = .. {}` with an empty body and no else branch
+# `if let Err(_) = .. {}` with an empty body and no else branch
 def rust_empty_err_if_lets(block: ParsedBlock) -> list[TreeSitterNode]:
     return [
         node
@@ -113,7 +113,7 @@ def rust_empty_err_if_lets(block: ParsedBlock) -> list[TreeSitterNode]:
     ]
 
 
-# [L1] Whether An `if` Is a `let Err(_)` condition, an empty consequence and no alternative
+# Whether An `if` Is a `let Err(_)` condition, an empty consequence and no alternative
 def _is_empty_err_if_let(block: ParsedBlock, node: TreeSitterNode) -> bool:
     condition = node.child_by_field_name("condition")
     consequence = node.child_by_field_name("consequence")
@@ -125,7 +125,7 @@ def _is_empty_err_if_let(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return pattern is not None and is_wildcard_err_pattern(block, pattern)
 
 
-# [L2] Whether A Pattern Is `Err(_)`, `Err(..)` Or `Err(_name)`: the error is never read
+# Whether A Pattern Is `Err(_)`, `Err(..)` Or `Err(_name)`: the error is never read
 def is_wildcard_err_pattern(block: ParsedBlock, pattern: TreeSitterNode) -> bool:
     node = pattern
     if node.type == RUST_MATCH_PATTERN and node.named_children:
@@ -142,7 +142,7 @@ def is_wildcard_err_pattern(block: ParsedBlock, pattern: TreeSitterNode) -> bool
     return all(_is_ignored_binding(block, kid) for kid in parts[1:])
 
 
-# [L3] Whether A Pattern Part Binds nothing usable: `_`, `..` or an identifier starting with `_`
+# Whether A Pattern Part Binds nothing usable: `_`, `..` or an identifier starting with `_`
 def _is_ignored_binding(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type in RUST_WILDCARD_NODES:
         return True

@@ -90,7 +90,7 @@ class Llm02ErrorsTests(unittest.TestCase):
             self.assertEqual(_run(source, "ok.py", rules), ())
         found = _run(swallow_pass, "s1.py", rules)[0]
         self.assertEqual(found.confidence, "review-candidate")
-        self.assertIn("L0", found.message)
+        self.assertIn("outer layer", found.message)
         self.assertIn("cleanup", found.message)
 
     def test_cleanup_teardown_functions_are_isolation_guards(self) -> None:

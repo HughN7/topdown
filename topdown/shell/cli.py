@@ -43,7 +43,7 @@ app = typer.Typer(
 app.add_typer(cli_commands.COMMANDS)
 
 
-# [L0] Console-Script And `python -m topdown` Entry Point
+# [entry] Console-Script And `python -m topdown` Entry Point
 def main_entry(argv: Sequence[str] | None = None) -> int:
     _use_utf8_streams()
     try:
@@ -56,7 +56,7 @@ def main_entry(argv: Sequence[str] | None = None) -> int:
     return EXIT_OK
 
 
-# [L0] Group Callback Carrying --version
+# [entry] Group Callback Carrying --version
 @app.callback()
 def root(
     version: bool = typer.Option(
@@ -70,7 +70,7 @@ def root(
     """Topdown: tree-sitter architecture checker."""
 
 
-# [L0] Default Check Command
+# [entry] Default Check Command
 @app.command("check")
 def check(
     paths: list[str] = typer.Argument(..., help="Files or directories to check."),
@@ -130,7 +130,7 @@ def check(
     raise typer.Exit(run_check(options))
 
 
-# [L1] Print The Version And Exit When --version Was Passed
+# Print The Version And Exit When --version Was Passed
 def _show_version(requested: bool) -> None:
     if not requested:
         return
@@ -138,7 +138,7 @@ def _show_version(requested: bool) -> None:
     raise typer.Exit(EXIT_OK)
 
 
-# [L3] Version From Package Metadata, Falling Back To topdown.__version__
+# Version From Package Metadata, Falling Back To topdown.__version__
 def resolve_version() -> str:
     try:
         return importlib.metadata.version(DIST_NAME)
@@ -146,14 +146,14 @@ def resolve_version() -> str:
         return topdown.__version__
 
 
-# [L3] Emit UTF-8 on stdout/stderr whatever the console code page (Windows pipes default to cp1252)
+# Emit UTF-8 on stdout/stderr whatever the console code page (Windows pipes default to cp1252)
 def _use_utf8_streams() -> None:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
-# [L3] Integer Exit Code Carried By A SystemExit
+# Integer Exit Code Carried By A SystemExit
 def _exit_code(exc: SystemExit) -> int:
     if isinstance(exc.code, int):
         return exc.code

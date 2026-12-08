@@ -45,11 +45,11 @@ Every rule has a level: `block` (exit `1`), `warn` (printed, never affects the e
 
 ## Proposals from `init` and `setup`
 
-- `topdown init` and `topdown setup` ask about `pure_dirs`, `shell_dirs`, `exhaustive_dirs`, tier tags, order and loop names.
+- `topdown init` and `topdown setup` ask about `pure_dirs`, `shell_dirs`, `exhaustive_dirs`, order and loop names.
 - With an existing config, `setup` asks only unset keys; `init` asks nothing unless `--force`; Enter writes nothing; `--yes` asks nothing.
 - They print the other settings, value and source. They warn (exit code unchanged) about unknown keys, missing pure/shell folders, an unreadable config and approval state; `doctor` checks the same.
 - `init` proposes `[boundaries]`, excludes and rule levels. `--yes` accepts them. `--dry-run` previews; `setup` does not list unapplied proposals, so run `topdown init --dry-run`.
-- `--tier-tags` / `--no-tier-tags` set `require_tier_tags`, `--loop-names` / `--no-loop-names` set `allow_loop_index_names`, `--baseline` writes `.topdown-baseline.json`.
+- `--loop-names` / `--no-loop-names` set `allow_loop_index_names`, `--baseline` writes `.topdown-baseline.json` (`--tier-tags` / `--no-tier-tags` are deprecated no-ops).
 - `config set` and the settings menu (`topdown config` on a terminal) change only the one setting you name. They refuse, and leave the file as it was, when the edit would touch anything else, when the file mixes LF and CRLF line endings or is read-only, or when its folder is read-only. A file with CRLF line endings keeps them. Refused `setup` and `init` flags exit 2.
 - A read-only `topdown.toml` is never replaced, even in a writable folder: `setup`, `init` and `config set` refuse and leave it as it was, so make it writable or edit it by hand.
 - A writable `topdown.toml` in a read-only folder is refused too, because the safe write first needs a temporary file beside it.
@@ -62,7 +62,6 @@ Topdown **never assumes directory names**. Cross-file `CANON-02` checks run *onl
 exclude_dirs = [".svelte-kit", "migrations"]   # optional: skip generated code
 
 [thresholds]
-require_tier_tags = false       # optional: true keeps all four tier tags required
 allow_loop_index_names = false  # optional: true allows i, j and k declared in a loop header
 
 [boundaries]
@@ -86,11 +85,11 @@ allow = ["features/public"]       # optional: imported paths that stay legal
 - Covered: Python, TS/TSX/JS, Svelte `<script>`, Rust `use crate::` paths, Go package imports, and Swift only when a folder is named after its module.
 - Where it runs, and what it skips, is in [`limits.md`](limits.md).
 
-## Tier tags (optional `[L0]`)
+## Outer-layer tags (optional `[entry]`)
 
-An `[L0]` comment above a function marks an entry point: a function with no callers in its file, or one called only by other `[L0]`s in that file. Nothing inside it calls back out to it. It is a depth claim, not a proof of purity. `require_tier_tags` defaults to false.
+An `[entry]` comment above a function marks an entry point: a function with no callers in its file, or one called only by other `[entry]`s in that file (`[L0]` is accepted as a legacy alias). Nothing inside it calls back out to it. It is an outer-layer boundary claim, not a proof of purity.
 
 - **Per file.** Depth is counted inside one file (for class methods, inside one type). A call into another file is not an edge.
-- **Warnings.** With `require_tier_tags = false`, an untagged function that calls an `[L0]` in the same file gets `CANON-01/l0-caller` (warn; also methods of one type, except in Go and for one-line accessors), and a look-alike tag such as `[T0]`, `[L4]` or `[l1]` gets `CANON-01/tag-lookalike` (warn). An `[L0]` never exempts the call-depth limit.
+- **Warnings.** An untagged function that calls an `[entry]` in the same file gets `CANON-01/l0-caller` (warn; also methods of one type, except in Go and for one-line accessors). A look-alike tag such as `[T0]`, `[L4]`, `[l0]`, `[Entry]`, or a retired numbered tier tag gets `CANON-01/tag-lookalike` (warn). An `[entry]` never exempts the call-depth limit.
 - **Not edges.** Module-level registrations, such as Svelte `$effect`, `onMount`, listener registration and markup event handlers, are not call-depth edges.
-- **Upgrading.** A project that never sets `require_tier_tags` sees a one-line notice, and its old `tier-tag` waivers become stale and block. To keep every tag required, set `require_tier_tags = true` under `[thresholds]` and commit and push `topdown.toml` to lock in `true`; unapproved, a disk edit back to `false` takes effect at once.
+- **Upgrading.** `require_tier_tags` and numbered tier tags are retired: missing tags are never reported, and numbered tier tags warn as lookalikes. Configs that still set `require_tier_tags` load cleanly, print a one-line notice, and can drop the line with `topdown config reset require_tier_tags`. Old `CANON-01/tier-tag` waivers for missing tags or retired numbered tier tags become stale and block until removed.

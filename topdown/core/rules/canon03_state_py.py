@@ -33,7 +33,7 @@ class Candidate(NamedTuple):
     value: TreeSitterNode | None
 
 
-# [L0] Ordered Unique Lifecycle Boolean Names Owned By A Python Function
+# Ordered Unique Lifecycle Boolean Names Owned By A Python Function
 def function_flags(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     params = fn_node.child_by_field_name("parameters")
     found = [] if params is None else [_param(block, kid) for kid in params.named_children]
@@ -42,7 +42,7 @@ def function_flags(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str]:
     return _matched(block, candidates)
 
 
-# [L0] Ordered Unique Lifecycle Boolean Names Owned By A Python Class
+# Ordered Unique Lifecycle Boolean Names Owned By A Python Class
 def class_flags(block: ParsedBlock, class_node: TreeSitterNode) -> list[str]:
     body = class_node.child_by_field_name("body")
     direct: list[Candidate] = []
@@ -53,14 +53,14 @@ def class_flags(block: ParsedBlock, class_node: TreeSitterNode) -> list[str]:
     return _matched(block, [*direct, *owned])
 
 
-# [L1] Candidates That Pass The Lifecycle-Name And Boolean Tests, De-duplicated In Order
+# Candidates That Pass The Lifecycle-Name And Boolean Tests, De-duplicated In Order
 def _matched(block: ParsedBlock, candidates: list[Candidate]) -> list[str]:
     ordered = sorted(candidates, key=lambda cand: cand.line)
     names = [cand.name for cand in ordered if _is_lifecycle_bool(block, cand)]
     return list(dict.fromkeys(names))
 
 
-# [L2] Candidate For One Python parameter child (splats and separators yield None)
+# Candidate For One Python parameter child (splats and separators yield None)
 def _param(block: ParsedBlock, child: TreeSitterNode) -> Candidate | None:
     if child.type not in PARAM_TYPES:
         return None
@@ -75,7 +75,7 @@ def _param(block: ParsedBlock, child: TreeSitterNode) -> Candidate | None:
     )
 
 
-# [L2] `name: bool = ...` / `name = ...` statements sitting directly in a class body
+# `name: bool = ...` / `name = ...` statements sitting directly in a class body
 def _class_body_assignment(block: ParsedBlock, stmt: TreeSitterNode) -> list[Candidate]:
     node = stmt.named_children[0] if stmt.type == "expression_statement" else None
     if node is None or node.type != "assignment":
@@ -86,7 +86,7 @@ def _class_body_assignment(block: ParsedBlock, stmt: TreeSitterNode) -> list[Can
     return [_assignment_candidate(block, node, left)]
 
 
-# [L2] Assignment Candidates Reachable Without Crossing A Nested Scope Boundary
+# Assignment Candidates Reachable Without Crossing A Nested Scope Boundary
 def _assignments(
     block: ParsedBlock, scope: TreeSitterNode, *, stop_at: frozenset[str], attrs: bool
 ) -> list[Candidate]:
@@ -103,7 +103,7 @@ def _assignments(
     return found
 
 
-# [L3] Name Matches A Lifecycle Pattern And The Declaration Looks Boolean
+# Name Matches A Lifecycle Pattern And The Declaration Looks Boolean
 def _is_lifecycle_bool(block: ParsedBlock, cand: Candidate) -> bool:
     if LIFECYCLE_NAME.match(cand.name) is None:
         return False
@@ -116,7 +116,7 @@ def _is_lifecycle_bool(block: ParsedBlock, cand: Candidate) -> bool:
     return prefixed and (cand.value is None or value_type not in NON_BOOL_CONSTANTS)
 
 
-# [L3] First Identifier Child Of A Typed Or Defaulted Parameter
+# First Identifier Child Of A Typed Or Defaulted Parameter
 def _first_identifier(child: TreeSitterNode) -> TreeSitterNode | None:
     named = child.child_by_field_name("name")
     if named is not None and named.type == "identifier":
@@ -124,7 +124,7 @@ def _first_identifier(child: TreeSitterNode) -> TreeSitterNode | None:
     return next((kid for kid in child.named_children if kid.type == "identifier"), None)
 
 
-# [L3] Candidate For One assignment node whose target has already been resolved
+# Candidate For One assignment node whose target has already been resolved
 def _assignment_candidate(
     block: ParsedBlock, node: TreeSitterNode, target: TreeSitterNode
 ) -> Candidate:
@@ -136,7 +136,7 @@ def _assignment_candidate(
     )
 
 
-# [L3] Name node an assignment writes to (plain name, or `self.attr` for classes)
+# Name node an assignment writes to (plain name, or `self.attr` for classes)
 def _assignment_target(
     block: ParsedBlock, node: TreeSitterNode, *, attrs: bool
 ) -> TreeSitterNode | None:

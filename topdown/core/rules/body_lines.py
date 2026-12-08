@@ -13,12 +13,12 @@ _OPENER_CHARS = b"{: \t\r"
 _COMMENT_PREFIXES = ("//", "#", "/*")
 
 
-# [L0] Body Code Lines Of One Unit: Non-Blank, Non-Comment Lines From The Body Start To The End
+# Body Code Lines Of One Unit: Non-Blank, Non-Comment Lines From The Body Start To The End
 def body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
     return len(body_line_set(block, entry))
 
 
-# [L1] The Line Numbers Behind body_code_lines
+# The Line Numbers Behind body_code_lines
 def body_line_set(block: ParsedBlock, entry: FunctionEntry) -> frozenset[int]:
     body = entry.node.child_by_field_name("body")
     if body is None:
@@ -33,7 +33,7 @@ def body_line_set(block: ParsedBlock, entry: FunctionEntry) -> frozenset[int]:
     )
 
 
-# [L3] Zig Generic Fn: Lines Of The `return struct {...}` Body, Counted As The Container's Own
+# Zig Generic Fn: Lines Of The `return struct {...}` Body, Counted As The Container's Own
 def _returned_container_lines(entry: FunctionEntry) -> frozenset[int]:
     lines: set[int] = set()
     for container in zig_returned_containers(entry.node):
@@ -41,7 +41,7 @@ def _returned_container_lines(entry: FunctionEntry) -> frozenset[int]:
     return frozenset(lines)
 
 
-# [L3] The Body's First Line Counts Only When Code Follows Its Opener On That Line
+# The Body's First Line Counts Only When Code Follows Its Opener On That Line
 def _first_line_counts(
     block: ParsedBlock, body: TreeSitterNode, *, first: int, skipped: frozenset[int]
 ) -> bool:
@@ -53,7 +53,7 @@ def _first_line_counts(
     return bool(text) and not text.startswith(_COMMENT_PREFIXES)
 
 
-# [L3] Python Docstring Lines: The Body's First Statement When It Is A String Expression
+# Python Docstring Lines: The Body's First Statement When It Is A String Expression
 def docstring_lines(block: ParsedBlock, body: TreeSitterNode) -> frozenset[int]:
     if block.spec.name != "python":
         return frozenset()
@@ -67,7 +67,7 @@ def docstring_lines(block: ParsedBlock, body: TreeSitterNode) -> frozenset[int]:
     return frozenset(range(doc.start_point[0] + 1, doc.end_point[0] + 2))
 
 
-# [L2] Non-Blank, Non-Comment Line Numbers In An Inclusive Range, Skipping Given Lines
+# Non-Blank, Non-Comment Line Numbers In An Inclusive Range, Skipping Given Lines
 def _code_lines(
     block: ParsedBlock, *, first: int, last: int, skipped: frozenset[int]
 ) -> frozenset[int]:
@@ -78,6 +78,6 @@ def _code_lines(
     )
 
 
-# [L3] True When A Line Holds Code: Not Blank And Not A Comment Line
+# True When A Line Holds Code: Not Blank And Not A Comment Line
 def is_code_line(block: ParsedBlock, line_no: int) -> bool:
     return line_no not in block.comment_lines and bool(block.raw_lines[line_no - 1].strip())

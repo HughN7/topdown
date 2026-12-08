@@ -51,7 +51,7 @@ MUTATOR_METHODS: tuple[str, ...] = (
 MUTATOR_CALL = re.compile(r"\.\s*(?:" + "|".join(MUTATOR_METHODS) + r")\s*[({]")
 
 
-# [L1] Whether A Member Has The Shape Of An Accessor: A Single Value Expression, Written Nowhere
+# Whether A Member Has The Shape Of An Accessor: A Single Value Expression, Written Nowhere
 def has_accessor_shape(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if not has_only_receiver_parameters(block, entry.node):
         return False
@@ -61,7 +61,7 @@ def has_accessor_shape(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return value is not None and _is_read_only(block, value)
 
 
-# [L2] Whether A Function Hands A Value Back: Computed Property Or Declared Non-Void Type
+# Whether A Function Hands A Value Back: Computed Property Or Declared Non-Void Type
 def _returns_value(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if is_computed_property(block, entry):
         return True
@@ -71,7 +71,7 @@ def _returns_value(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return block.spec.name not in IMPLICIT_VALUE_LANGUAGES
 
 
-# [L2] The One Value Expression Of The Body, Or None When It Is Anything Else
+# The One Value Expression Of The Body, Or None When It Is Anything Else
 def _single_value(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode | None:
     body = entry.node.child_by_field_name("body")
     if body is not None and body.type not in STATEMENT_CONTAINERS:
@@ -93,7 +93,7 @@ def _single_value(block: ParsedBlock, entry: FunctionEntry) -> TreeSitterNode | 
     return None
 
 
-# [L3] The Statements Of A Body: A Swift Getter Alone, Wrappers Unwrapped, Comments Dropped
+# The Statements Of A Body: A Swift Getter Alone, Wrappers Unwrapped, Comments Dropped
 def _statements(entry: FunctionEntry, body: TreeSitterNode | None) -> list[TreeSitterNode]:
     node = body if body is not None else entry.node
     for kid in entry.node.named_children if body is None else ():
@@ -108,7 +108,7 @@ def _statements(entry: FunctionEntry, body: TreeSitterNode | None) -> list[TreeS
     return kids
 
 
-# [L2] Whether An Expression Assigns Nothing And Calls No Mutating Method
+# Whether An Expression Assigns Nothing And Calls No Mutating Method
 def _is_read_only(block: ParsedBlock, expression: TreeSitterNode) -> bool:
     text = block.source_bytes[expression.start_byte : expression.end_byte].decode(
         "utf-8", "replace"

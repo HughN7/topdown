@@ -56,7 +56,7 @@ class HookOutcome(NamedTuple):
 UNCHECKED_VERDICT = HookVerdict((), (), ())
 
 
-# [L0] Parse Once, Judge Against The Base, Print A Capped Report Only When A New block Remains
+# [entry] Parse Once, Judge Against The Base, Print A Capped Report Only When A New block Remains
 def analyze_and_report(
     target: Path,
     basis: HookBasis,
@@ -99,26 +99,26 @@ def analyze_and_report(
     return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=HookOutcome(2, ""))
 
 
-# [L3] Stderr Lines For Parse Notes That Are Not Syntax Errors (Those Travel In The Verdict)
+# Stderr Lines For Parse Notes That Are Not Syntax Errors (Those Travel In The Verdict)
 def _print_other_notes(parsed: ParsedFile) -> None:
     for note in parsed.parse_errors:
         if SYNTAX_MARK not in note:
             print(PARSE_NOTE.format(note=note), file=sys.stderr)
 
 
-# [L3] Where A Stricter Approved Config Came From, As Verdict Notes (Empty When It Matches The Disk)
+# Where A Stricter Approved Config Came From, As Verdict Notes (Empty When It Matches The Disk)
 def provenance_notes(basis: HookBasis) -> tuple[str, ...]:
     return stricter_than_disk_notes(basis, Path(basis.current.root_posix))
 
 
-# [L3] A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)
+# A Parse Failure With Nothing To Judge That Is Not A Syntax Error (Grammar Missing And Alike)
 def _is_unparsed(parsed: ParsedFile) -> bool:
     if parsed.blocks or not parsed.parse_errors:
         return False
     return not all(SYNTAX_MARK in note for note in parsed.parse_errors)
 
 
-# [L1] Record One Edit In The Local Event Log When Configured; Pass The Hook Outcome Through
+# Record One Edit In The Local Event Log When Configured; Pass The Hook Outcome Through
 def _log_outcome(
     config: TopdownConfig,
     rel_posix: str,
@@ -148,7 +148,7 @@ def _log_outcome(
     return outcome
 
 
-# [L1] Module Outline For A Blocking Verdict; Over Budget It Is Skipped And Named As Skipped
+# Module Outline For A Blocking Verdict; Over Budget It Is Skipped And Named As Skipped
 def _outline_for(
     parsed: ParsedFile, verdict: HookVerdict, deadline: Deadline
 ) -> tuple[str, tuple[str, ...]]:
@@ -159,18 +159,18 @@ def _outline_for(
     return render_outline_block(parsed), ()
 
 
-# [L3] Stderr Line Naming The Phases The Time Budget Cut Short
+# Stderr Line Naming The Phases The Time Budget Cut Short
 def partial_notice(budget_ms: int, skipped: Sequence[str]) -> str:
     return PARTIAL_NOTICE.format(budget=budget_ms, phases=", ".join(skipped))
 
 
-# [L3] A File That Could Not Be Checked Is Loud: stderr Line Plus Agent Context (Edit Allowed)
+# A File That Could Not Be Checked Is Loud: stderr Line Plus Agent Context (Edit Allowed)
 def unchecked_outcome(target: Path, reason: str) -> HookOutcome:
     print(UNCHECKED_STDERR.format(target=target, reason=reason), file=sys.stderr)
     return HookOutcome(0, UNCHECKED_CONTEXT.format(target=target, reason=reason))
 
 
-# [L1] Stderr Report For A Blocking Edit: Topline, New Findings, Warns, Pre-Existing Count, Outline
+# Stderr Report For A Blocking Edit: Topline, New Findings, Warns, Pre-Existing Count, Outline
 def blocking_report(verdict: HookVerdict, target: Path, outline_text: str) -> str:
     lines = [VIOLATIONS_HEADER.format(target=target)]
     lines.extend(cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW))
@@ -182,12 +182,12 @@ def blocking_report(verdict: HookVerdict, target: Path, outline_text: str) -> st
     return JOINER.join(lines)
 
 
-# [L1] Non-Blocking Text For The Agent: Context Lines First, Then Pre-Existing Count And Notices
+# Non-Blocking Text For The Agent: Context Lines First, Then Pre-Existing Count And Notices
 def context_text(verdict: HookVerdict, target: Path) -> str:
     return JOINER.join(tail_lines(verdict, target))
 
 
-# [L2] One Context Line Per Distinct Warn Rule (Then A Count Line), The Pre-Existing Count, Notices
+# One Context Line Per Distinct Warn Rule (Then A Count Line), The Pre-Existing Count, Notices
 def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
     lines = warn_lines(verdict.context)
     if verdict.preexisting:
@@ -195,7 +195,7 @@ def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
     return [*lines, *verdict.notices]
 
 
-# [L3] `<level> path:line: [RULE/cat] message` Lines, Level Per Finding, Capped Per Rule Key
+# `<level> path:line: [RULE/cat] message` Lines, Level Per Finding, Capped Per Rule Key
 # The cap counts raw findings; the shown ones are then grouped by caller (text only).
 def per_rule_lines(findings: Sequence[Violation]) -> list[str]:
     kept: list[Violation] = []
@@ -212,7 +212,7 @@ def per_rule_lines(findings: Sequence[Violation]) -> list[str]:
     return lines
 
 
-# [L3] Render The Module Outline Lazily (Lane C owns core/report/outline; avoids a cli cycle)
+# Render The Module Outline Lazily (Lane C owns core/report/outline; avoids a cli cycle)
 def render_outline_block(parsed: ParsedFile) -> str:
     try:
         from topdown.core.report.outline import render_outline_text
@@ -221,7 +221,7 @@ def render_outline_block(parsed: ParsedFile) -> str:
     return render_outline_text(parsed)
 
 
-# [L3] Cap Output Lines
+# Cap Output Lines
 def cap_lines(lines: list[str], max_lines: int, overflow_line: str) -> list[str]:
     if len(lines) <= max_lines:
         return lines

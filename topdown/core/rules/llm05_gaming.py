@@ -42,7 +42,7 @@ PACKED_STATEMENTS = (
 INLINE_BODY = "Inline conditional body on its condition's line -> put the body on its own line."
 
 
-# [L0] LLM-05/gaming-name: A Helper-Suffixed Function With One Caller And A Tiny Body
+# LLM-05/gaming-name: A Helper-Suffixed Function With One Caller And A Tiny Body
 def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
     entries = (*block.top_functions, *block.member_functions)
     suspects = [entry for entry in entries if GAMING_NAME_PATTERN.search(entry.name)]
@@ -70,7 +70,7 @@ def check_gaming_names(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L2] Start Bytes Of Each Call, Keyed By The Callee's Last Name, For The Given Names
+# Start Bytes Of Each Call, Keyed By The Callee's Last Name, For The Given Names
 def _call_sites(block: ParsedBlock, names: set[str]) -> dict[str, list[int]]:
     sites: dict[str, list[int]] = {}
     for node in _named_nodes(block.root_node):
@@ -82,7 +82,7 @@ def _call_sites(block: ParsedBlock, names: set[str]) -> dict[str, list[int]]:
     return sites
 
 
-# [L2] Key Of The Innermost Function Entry Holding A Byte Offset (None At Module Level)
+# Key Of The Innermost Function Entry Holding A Byte Offset (None At Module Level)
 def _enclosing_key(entries: tuple[FunctionEntry, ...], offset: int) -> FnKey | None:
     holders = [entry for entry in entries if entry.node.start_byte <= offset < entry.node.end_byte]
     if not holders:
@@ -91,7 +91,7 @@ def _enclosing_key(entries: tuple[FunctionEntry, ...], offset: int) -> FnKey | N
     return (inner.name, inner.start_line)
 
 
-# [L2] Code Lines Of A Function Body: Blank, Comment-Only And Punctuation-Only Lines Excluded
+# Code Lines Of A Function Body: Blank, Comment-Only And Punctuation-Only Lines Excluded
 def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
     body = entry.node.child_by_field_name("body")
     root = body if body is not None else entry.node
@@ -100,7 +100,7 @@ def _body_code_lines(block: ParsedBlock, entry: FunctionEntry) -> int:
     return sum(1 for line in text.splitlines() if line.strip().strip(CODE_PUNCTUATION))
 
 
-# [L3] Body Source With Every Comment Node Blanked (Line Breaks Kept), Decoded
+# Body Source With Every Comment Node Blanked (Line Breaks Kept), Decoded
 def _code_text(block: ParsedBlock, root: TreeSitterNode) -> str:
     origin = root.start_byte
     source = bytearray(block.source_bytes[origin : root.end_byte])
@@ -115,7 +115,7 @@ def _code_text(block: ParsedBlock, root: TreeSitterNode) -> str:
     return source.decode("utf-8", errors="replace")
 
 
-# [L0] LLM-05/line-packing: Two Statements, Or An Inline Conditional Body, On One Line
+# LLM-05/line-packing: Two Statements, Or An Inline Conditional Body, On One Line
 def check_line_packing(block: ParsedBlock) -> RuleOutcome:
     sequences = STATEMENT_SEQUENCE.get(block.spec.name, frozenset())
     conditionals = CONDITIONAL_STATEMENT.get(block.spec.name, frozenset())
@@ -133,7 +133,7 @@ def check_line_packing(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Lines Of Inline Bodies Of One Conditional Clause (Not Braced, Not Another Clause, Not A Jump)
+# Lines Of Inline Bodies Of One Conditional Clause (Not Braced, Not Another Clause, Not A Jump)
 def _inline_body_lines(
     clause: TreeSitterNode, conditionals: frozenset[str], block: ParsedBlock
 ) -> list[int]:
@@ -165,7 +165,7 @@ def _inline_body_lines(
     return lines
 
 
-# [L2] A Clause Whose Inline Body Is Not Packing: Its Condition Line Opens A Braced Block That Runs
+# A Clause Whose Inline Body Is Not Packing: Its Condition Line Opens A Braced Block That Runs
 # Past It ("label: {", "|v| {", not a literal's "{"), Or It Is A Single-Line Conditional In A
 # Language Whose Formatter Keeps That Form
 def _is_exempt_clause(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -> bool:
@@ -175,7 +175,7 @@ def _is_exempt_clause(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -
     return _opens_block_on(clause, anchor, block)
 
 
-# [L3] Whether The Clause Opens A Braced Block On The Anchor Line That Runs Past It. The Else
+# Whether The Clause Opens A Braced Block On The Anchor Line That Runs Past It. The Else
 # Branch Is Searched No Further: Its Block Belongs To The Branch, So It Does Not Exempt The Body
 def _opens_block_on(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -> bool:
     openers = BLOCK_OPENER.get(block.spec.name, frozenset())
@@ -195,7 +195,7 @@ def _opens_block_on(clause: TreeSitterNode, anchor: int, block: ParsedBlock) -> 
     return False
 
 
-# [L3] A Body That Is Exactly One Jump, Bare Or As The Only Statement Of A Wrapper (Python's block)
+# A Body That Is Exactly One Jump, Bare Or As The Only Statement Of A Wrapper (Python's block)
 def _is_single_jump(body: TreeSitterNode, jumps: frozenset[str]) -> bool:
     if body.type in jumps:
         return True
@@ -203,7 +203,7 @@ def _is_single_jump(body: TreeSitterNode, jumps: frozenset[str]) -> bool:
     return len(inner) == 1 and inner[0].type in jumps
 
 
-# [L2] A Call In The Body That Opens On The Body's Line And Continues Below (zig fmt's form)
+# A Call In The Body That Opens On The Body's Line And Continues Below (zig fmt's form)
 def _is_formatter_open_call(body: TreeSitterNode, block: ParsedBlock) -> bool:
     calls = FORMATTER_OPEN_CALL.get(block.spec.name, frozenset())
     line = body.start_point[0]
@@ -213,7 +213,7 @@ def _is_formatter_open_call(body: TreeSitterNode, block: ParsedBlock) -> bool:
     )
 
 
-# [L1] Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
+# Start Lines Shared By Two Consecutive Statements Of One Sequence (Both Begin There)
 def _shared_lines(container: TreeSitterNode, block: ParsedBlock) -> list[int]:
     statements = STATEMENT.get(block.spec.name, frozenset())
     kids = [child for child in container.named_children if child.type in statements]
@@ -228,7 +228,7 @@ def _shared_lines(container: TreeSitterNode, block: ParsedBlock) -> list[int]:
     ]
 
 
-# [L3] Two Declarations On The Line That Opens A Nested Block ("{ u32 x; u8 y = f(x);" In A Body):
+# Two Declarations On The Line That Opens A Nested Block ("{ u32 x; u8 y = f(x);" In A Body):
 # The Block Opener Makes Them One Declaration Group, Not Packed Statements
 def _opens_nested_block(
     prev: TreeSitterNode, cur: TreeSitterNode, container: TreeSitterNode, block: ParsedBlock
@@ -246,7 +246,7 @@ def _opens_nested_block(
     )
 
 
-# [L2] A Statement Split Out Of An Unparsed Macro Call That Opens On Its Line ("NAME(do { } while")
+# A Statement Split Out Of An Unparsed Macro Call That Opens On Its Line ("NAME(do { } while")
 def _is_unparsed_macro_split(
     cur: TreeSitterNode, container: TreeSitterNode, block: ParsedBlock
 ) -> bool:
@@ -265,7 +265,7 @@ def _is_unparsed_macro_split(
     return False
 
 
-# [L3] Two Statements On A Declaration Line That Holds An Attribute Or Macro Token (C "__aligned")
+# Two Statements On A Declaration Line That Holds An Attribute Or Macro Token (C "__aligned")
 def _is_attribute_declaration(
     first: TreeSitterNode, second: TreeSitterNode, block: ParsedBlock
 ) -> bool:
@@ -277,7 +277,7 @@ def _is_attribute_declaration(
     return re.search(pattern, block.raw_lines[first.start_point[0]]) is not None
 
 
-# [L3] A Macro Invocation And The Block After It: An Unterminated Call Statement, Then A Block
+# A Macro Invocation And The Block After It: An Unterminated Call Statement, Then A Block
 def _is_macro_invocation(
     call: TreeSitterNode, follower: TreeSitterNode, block: ParsedBlock
 ) -> bool:
@@ -290,7 +290,7 @@ def _is_macro_invocation(
     return block.source_bytes[call.end_byte - 1 : call.end_byte] != b";"
 
 
-# [L3] Last Name Segment Of A Call's Callee ("self.helper" -> "helper", "Self::helper" -> "helper")
+# Last Name Segment Of A Call's Callee ("self.helper" -> "helper", "Self::helper" -> "helper")
 def _callee_name(call: TreeSitterNode, source: bytes) -> str:
     callee = call.child_by_field_name("function")
     if callee is None and call.named_children:
@@ -301,7 +301,7 @@ def _callee_name(call: TreeSitterNode, source: bytes) -> str:
     return re.split(r"[.:>]", text)[-1].strip()
 
 
-# [L3] Every Named Node Under A Root, Depth First
+# Every Named Node Under A Root, Depth First
 def _named_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
     stack = [root]
     while stack:
@@ -310,7 +310,7 @@ def _named_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
         stack.extend(node.named_children)
 
 
-# [L3] Build A Categorised LLM-05 Packing Violation
+# Build A Categorised LLM-05 Packing Violation
 def _packing(block: ParsedBlock, line: int, message: str) -> Violation:
     return Violation(block.file_path, line, "LLM-05", message, category="line-packing")
 

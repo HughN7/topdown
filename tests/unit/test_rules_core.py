@@ -35,7 +35,6 @@ BLOCK_RULES = (
 )
 FILE_RULES = canon02_boundaries.FILE_RULES
 DEFAULT = TopdownConfig()
-REQUIRE_TAGS = TopdownConfig(thresholds=ThresholdConfig(require_tier_tags=True))
 
 
 def parse(source: str, path: str = "pkg/mod.py") -> ParsedFile:
@@ -61,11 +60,10 @@ class Canon01LayoutTests(unittest.TestCase):
     def test_callee_above_caller_is_flagged_with_line_reference(self) -> None:
         found = run(
             """
-            # [L1]
             def leaf():
                 return 1
 
-            # [L0]
+            # [entry]
             def entry():
                 return leaf()
             """
@@ -73,10 +71,10 @@ class Canon01LayoutTests(unittest.TestCase):
         self.assertEqual(keys(found), ["CANON-01/order"])
         self.assertEqual(
             found[0].message,
-            ORDER_MESSAGES["callers-first"].format(name="entry", callee="leaf", line=2),
+            ORDER_MESSAGES["callers-first"].format(name="entry", callee="leaf", line=1),
         )
 
-    def test_missing_and_out_of_range_tier_tags(self) -> None:
+    def test_untagged_and_invalid_entry_tags(self) -> None:
         found = run(
             """
             def entry():
@@ -84,32 +82,31 @@ class Canon01LayoutTests(unittest.TestCase):
 
             def helper():
                 return 1
-            """,
-            config=REQUIRE_TAGS,
+            """
         )
-        self.assertEqual(keys(found), ["CANON-01/tier-tag", "CANON-01/tier-tag"])
-        self.assertTrue(all("missing a tier signpost" in v.message for v in found))
+        self.assertEqual(found, [])
         wrong = run(
             """
             # [L3]
             def entry():
+                return mid()
+
+            def mid():
                 return helper()
 
-            # [L0]
+            # [entry]
             def helper():
                 return 1
-            """,
-            config=REQUIRE_TAGS,
+            """
         )
+        self.assertIn("CANON-01/tag-lookalike", keys(wrong))
         self.assertIn("CANON-01/tier-tag", keys(wrong))
-        self.assertTrue(any("'entry'" in v.message for v in wrong))
+        self.assertIn("CANON-01/l0-caller", keys(wrong))
+        self.assertTrue(any("'helper'" in v.message for v in wrong))
 
-    def test_missing_tags_are_not_required_by_default(self) -> None:
-        source = "def entry():\n    return helper()\n\ndef helper():\n    return 1\n"
-        self.assertEqual(run(source), [])
-
-    def test_require_tier_tags_false_silences_missing_tags(self) -> None:
-        config = TopdownConfig(thresholds=ThresholdConfig(require_tier_tags=False))
+    def test_retired_require_tier_tags_is_ignored(self) -> None:
+        config, error = load_config_from_toml("[thresholds]\nrequire_tier_tags = true\n", "")
+        self.assertIsNone(error)
         source = "def entry():\n    return helper()\n\ndef helper():\n    return 1\n"
         self.assertEqual(run(source, config=config), [])
 
@@ -125,9 +122,9 @@ class Canon01LayoutTests(unittest.TestCase):
         self.assertIn("'long'", found[0].message)
 
     def test_multi_tag_violation_is_emitted_once_by_the_registry(self) -> None:
-        found = run("# [L1]\n# [L2]\ndef only():\n    return 1\n")
+        found = run("# [entry]\n# [L0]\ndef only():\n    return 1\n")
         self.assertEqual([v.message for v in found].count(found[0].message), 1)
-        self.assertIn("multiple tier tags", found[0].message)
+        self.assertIn("multiple [entry] tags", found[0].message)
 
 
 class ModuleCeilingTests(unittest.TestCase):

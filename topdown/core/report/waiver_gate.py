@@ -24,7 +24,7 @@ class SymbolSpan(NamedTuple):
     symbol: str
 
 
-# [L0] Directive Lines Not Present At The Base Ref (Every Directive When There Is No Base);
+# Directive Lines Not Present At The Base Ref (Every Directive When There Is No Base);
 # A Base Waiver Approves One Current Waiver Only On The Same Key And The Same Symbol
 def pending_waiver_lines(
     parsed: ParsedFile, base_text: str | None, *, base_parsed: ParsedFile | None = None
@@ -46,7 +46,7 @@ def pending_waiver_lines(
     return tuple(pending)
 
 
-# [L0] The Pending Lines Whose Waiver Key Sits At The Base On Another Symbol (Moved Or Renamed)
+# The Pending Lines Whose Waiver Key Sits At The Base On Another Symbol (Moved Or Renamed)
 def moved_waiver_lines(
     parsed: ParsedFile, pending: Collection[int], base_parsed: ParsedFile | None
 ) -> tuple[int, ...]:
@@ -57,7 +57,7 @@ def moved_waiver_lines(
     return tuple(line for line in pending if waiver_key(current_lines[line - 1]) in base_keys)
 
 
-# [L0] The Parsed File With The Given Directive Lines Removed From Every Block
+# The Parsed File With The Given Directive Lines Removed From Every Block
 def without_waivers(parsed: ParsedFile, lines: Collection[int]) -> ParsedFile:
     blocks: list[ParsedBlock] = []
     for block in parsed.blocks:
@@ -66,7 +66,7 @@ def without_waivers(parsed: ParsedFile, lines: Collection[int]) -> ParsedFile:
     return replace(parsed, blocks=tuple(blocks))
 
 
-# [L1] Multiset Of (Waiver Key, Symbol) Over Every Directive Of The Parsed Base
+# Multiset Of (Waiver Key, Symbol) Over Every Directive Of The Parsed Base
 def _base_key_counts(base: ParsedFile) -> Counter[tuple[str, str]]:
     counts: Counter[tuple[str, str]] = Counter()
     base_lines = base.raw_source.split("\n")
@@ -77,7 +77,7 @@ def _base_key_counts(base: ParsedFile) -> Counter[tuple[str, str]]:
     return counts
 
 
-# [L2] Waiver Line To The Symbol It Sits On, Over Every Block Of The File
+# Waiver Line To The Symbol It Sits On, Over Every Block Of The File
 def waiver_symbols(parsed: ParsedFile) -> dict[int, str]:
     symbols: dict[int, str] = {}
     for block in parsed.blocks:
@@ -89,7 +89,7 @@ def waiver_symbols(parsed: ParsedFile) -> dict[int, str]:
     return symbols
 
 
-# [L3] Declaration Spans As (Outer Start, End, Header Lines, Symbol): Functions By Name, Types By
+# Declaration Spans As (Outer Start, End, Header Lines, Symbol): Functions By Name, Types By
 # Their Declaration Line Text; The Same Anchors The Suppression Logic Uses
 def _symbol_spans(block: ParsedBlock) -> list[SymbolSpan]:
     functions = block.top_functions + block.member_functions
@@ -118,7 +118,7 @@ def _symbol_spans(block: ParsedBlock) -> list[SymbolSpan]:
     return spans
 
 
-# [L3] Symbol Of The Innermost Span A Waiver Line Sits In Or Directly Above; Empty At Module Level
+# Symbol Of The Innermost Span A Waiver Line Sits In Or Directly Above; Empty At Module Level
 def _symbol_at(line: int, spans: list[SymbolSpan]) -> str:
     hits = [span for span in spans if span.start <= line <= span.end or line in span.header_lines]
     if not hits:
@@ -126,7 +126,7 @@ def _symbol_at(line: int, spans: list[SymbolSpan]) -> str:
     return max(hits, key=lambda span: span.start).symbol
 
 
-# [L3] Identity Of A Waiver Line: Its Argument Text With Whitespace Removed, None Without One
+# Identity Of A Waiver Line: Its Argument Text With Whitespace Removed, None Without One
 def waiver_key(line_text: str) -> str | None:
     match = IGNORE_PATTERN.search(line_text)
     if match is None:

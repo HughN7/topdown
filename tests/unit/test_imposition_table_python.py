@@ -366,7 +366,7 @@ ROWS: tuple[Row, ...] = (
     Row(
         "property-is-not-computed", "k.py", PY_ROLES, "role-computed-property", False, member="size"
     ),
-    Row("property-needs-no-tier-tag", "store.py", PYTHON, "tier-tag", [6, 11]),
+    Row("property-needs-no-tier-tag", "store.py", PYTHON, "tier-tag", []),
 )
 
 

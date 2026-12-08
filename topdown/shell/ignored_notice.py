@@ -16,14 +16,14 @@ PARTIAL_LINE = "at least {count} git-ignored source files were not checked: {nam
 IGNORED_NAMED = 3
 
 
-# [L1] The Notice Line For A Listing: Exact Count Only When Complete; Names Made Printable
+# The Notice Line For A Listing: Exact Count Only When Complete; Names Made Printable
 def ignored_line(listing: IgnoredListing) -> str:
     template = IGNORED_LINE if listing.complete else PARTIAL_LINE
     names = ", ".join(printable(name) for name in listing.paths[:IGNORED_NAMED])
     return template.format(count=len(listing.paths), names=names)
 
 
-# [L3] A Name With Every Control Or Unprintable Character Spelled As An Escape
+# A Name With Every Control Or Unprintable Character Spelled As An Escape
 def printable(name: str) -> str:
     return "".join(
         char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
@@ -34,13 +34,13 @@ def printable(name: str) -> str:
 class ApprovedExcluder:
     """A root-relative path the APPROVED config governing it excludes (never the disk's)."""
 
-    # [L2] One Excluder For A Checkout And Its Base; Each Directory's Config Is Resolved Once
+    # One Excluder For A Checkout And Its Base; Each Directory's Config Is Resolved Once
     def __init__(self, root: Path, base: BaseRef) -> None:
         self.root = root
         self.base = base
         self._configs: dict[Path, TopdownConfig] = {}
 
-    # [L1] Whether The Approved Config Governing REL Excludes It (A Disk-Only Exclusion Never Does)
+    # Whether The Approved Config Governing REL Excludes It (A Disk-Only Exclusion Never Does)
     def __call__(self, rel: str) -> bool:
         path = self.root / rel
         config = self._configs.get(path.parent)

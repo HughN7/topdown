@@ -33,13 +33,13 @@ class FieldGrammar(NamedTuple):
     heritage_nodes: frozenset[str]
 
 
-# [L3] Swift: the named children of a property's `type_annotation`
+# Swift: the named children of a property's `type_annotation`
 def _swift_field_types(node: TreeSitterNode) -> list[TreeSitterNode]:
     annotation = next((kid for kid in node.named_children if kid.type == "type_annotation"), None)
     return [] if annotation is None else list(annotation.named_children)
 
 
-# [L3] Rust: the `type` field of a field declaration
+# Rust: the `type` field of a field declaration
 def _rust_field_types(node: TreeSitterNode) -> list[TreeSitterNode]:
     declared = node.child_by_field_name("type")
     return [] if declared is None else [declared]
@@ -63,7 +63,7 @@ FIELD_GRAMMARS: dict[str, FieldGrammar] = {
 _TUPLE_SKIPPED = frozenset({"visibility_modifier", "attribute_item"})
 
 
-# [L0] (Type Node, Field Name, Confidence) Of Every Type-Member Field Whose Type Is An Escape Bag
+# (Type Node, Field Name, Confidence) Of Every Type-Member Field Whose Type Is An Escape Bag
 def erased_fields(
     block: ParsedBlock,
     aliases: Mapping[str, str],
@@ -79,7 +79,7 @@ def erased_fields(
     return found
 
 
-# [L1] Escaping Fields Declared At One Node (none for an override or weak/unowned property)
+# Escaping Fields Declared At One Node (none for an override or weak/unowned property)
 def _node_fields(
     block: ParsedBlock,
     grammar: FieldGrammar,
@@ -100,7 +100,7 @@ def _node_fields(
     return found
 
 
-# [L3] Whether A Declared Type Node Holds An Escape Bag
+# Whether A Declared Type Node Holds An Escape Bag
 def _has_escape(
     block: ParsedBlock,
     aliases: Mapping[str, str],
@@ -110,7 +110,7 @@ def _has_escape(
     return bool(snippet_of(block, type_node, aliases))
 
 
-# [L2] (Declared Type Nodes, Name) For Each Field A Type-Member Holder Declares At Node
+# (Declared Type Nodes, Name) For Each Field A Type-Member Holder Declares At Node
 def _field_types(
     block: ParsedBlock, grammar: FieldGrammar, node: TreeSitterNode
 ) -> list[tuple[list[TreeSitterNode], str]]:
@@ -125,7 +125,7 @@ def _field_types(
     return [(grammar.type_of(node), _field_name(block, node))]
 
 
-# [L3] Declared Name Of A Swift property (its pattern) or Rust field (its `name` field)
+# Declared Name Of A Swift property (its pattern) or Rust field (its `name` field)
 def _field_name(block: ParsedBlock, node: TreeSitterNode) -> str:
     named = node.child_by_field_name("name")
     if named is None:
@@ -133,7 +133,7 @@ def _field_name(block: ParsedBlock, node: TreeSitterNode) -> str:
     return "?" if named is None else text_of(block, named)
 
 
-# [L3] Whether A Swift property is an override or a weak/unowned back reference
+# Whether A Swift property is an override or a weak/unowned back reference
 def _is_exempt_property(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if block.spec.name != "swift" or node.type != "property_declaration":
         return False
@@ -142,7 +142,7 @@ def _is_exempt_property(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return any(word in _EXEMPT_MODIFIERS for word in words)
 
 
-# [L1] Whether The Escaping Type Node Belongs To A Swift computed property (getter, no storage)
+# Whether The Escaping Type Node Belongs To A Swift computed property (getter, no storage)
 def is_computed_property(type_node: TreeSitterNode) -> bool:
     annotation = type_node.parent
     declaration = None if annotation is None else annotation.parent
@@ -151,7 +151,7 @@ def is_computed_property(type_node: TreeSitterNode) -> bool:
     )
 
 
-# [L3] review-candidate when the enclosing type has a supertype that may require the property
+# review-candidate when the enclosing type has a supertype that may require the property
 def _field_confidence(grammar: FieldGrammar, node: TreeSitterNode) -> Confidence:
     owner = node.parent.parent if node.parent is not None else None
     heritage = owner is not None and any(
@@ -160,7 +160,7 @@ def _field_confidence(grammar: FieldGrammar, node: TreeSitterNode) -> Confidence
     return "review-candidate" if heritage else "structural"
 
 
-# [L1] Alias Name -> Escape Snippet Of Its Aliased Type, For Every Same-File Alias That Erases
+# Alias Name -> Escape Snippet Of Its Aliased Type, For Every Same-File Alias That Erases
 def erased_aliases(
     block: ParsedBlock,
     snippet_of: Callable[[ParsedBlock, TreeSitterNode], str | None],
@@ -179,7 +179,7 @@ def erased_aliases(
     return found
 
 
-# [L2] (Name, Aliased Type Node) Of One Alias Declaration, Else None
+# (Name, Aliased Type Node) Of One Alias Declaration, Else None
 def _alias_parts(block: ParsedBlock, node: TreeSitterNode) -> tuple[str, TreeSitterNode] | None:
     if block.spec.name == "rust":
         name, aliased = node.child_by_field_name("name"), node.child_by_field_name("type")

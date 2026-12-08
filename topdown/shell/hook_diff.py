@@ -53,7 +53,8 @@ HeadState = tuple[tuple[Violation, ...], dict[str, str]]
 Evaluator = Callable[[ParsedFile], Sequence[Violation]]
 
 
-# [L0] Split An Edit's Findings Into Blocking, Context And Pre-Existing Using HEAD As The Baseline
+# [entry] Split An Edit's Findings Into Blocking, Context And Pre-Existing Using HEAD As The
+# Baseline
 def judge_edit(
     target: Path,
     parsed: ParsedFile,
@@ -85,14 +86,15 @@ def judge_edit(
     return _verdict(reported, len(gated) - len(reported), ())
 
 
-# [L3] Why The HEAD Version Is Missing: A Silent Git Is Named As Such, Any Other Failure Is Generic
+# Why The HEAD Version Is Missing: A Silent Git Is Named As Such, Any Other Failure Is Generic
 def _head_error_notice(target: Path) -> str:
     if git_stalled():
         return STALLED_NOTICE.format(path=target, cause=git_stall_text())
     return HEAD_ERROR_NOTICE.format(path=target)
 
 
-# [L0] Fold Syntax Errors Into The Verdict: With `blocks` One Introduced By The Edit Blocks (check
+# [entry] Fold Syntax Errors Into The Verdict: With `blocks` One Introduced By The Edit Blocks
+# (check
 # --changed); Without It (hook, stop) Every Parse Error Is A Partial-Check Notice, Never A Block
 def with_syntax_verdict(
     verdict: HookVerdict,
@@ -122,7 +124,7 @@ def with_syntax_verdict(
     return verdict._replace(notices=(*verdict.notices, notice), partial=True)
 
 
-# [L2] The HEAD Version's First Syntax-Error Note; None When HEAD parsed clean or has no text
+# The HEAD Version's First Syntax-Error Note; None When HEAD parsed clean or has no text
 def _head_syntax_note(blob: HeadBlob, parsed: ParsedFile) -> str | None:
     if blob.status != "tracked":
         return None
@@ -132,18 +134,18 @@ def _head_syntax_note(blob: HeadBlob, parsed: ParsedFile) -> str | None:
     return next((note for note in head_parsed.parse_errors if SYNTAX_MARK in note), None)
 
 
-# [L3] Line Number Out Of A `path:line: syntax error in ...` Note ("?" When Absent)
+# Line Number Out Of A `path:line: syntax error in ...` Note ("?" When Absent)
 def _syntax_line(note: str) -> str:
     match = SYNTAX_LINE.search(note)
     return match.group(1) if match else "?"
 
 
-# [L1] Whether The Time Budget Is Spent Now (No Deadline Means No Budget)
+# Whether The Time Budget Is Spent Now (No Deadline Means No Budget)
 def _budget_spent(deadline: Deadline | None) -> bool:
     return deadline is not None and expired(deadline, monotonic())
 
 
-# [L2] Budget Spent Before HEAD Comparison: Every Finding Is Context, The File Named Unchecked
+# Budget Spent Before HEAD Comparison: Every Finding Is Context, The File Named Unchecked
 def _head_skipped_verdict(gated: Sequence[Violation], notice: str) -> HookVerdict:
     return HookVerdict(
         blocking=(),
@@ -154,7 +156,7 @@ def _head_skipped_verdict(gated: Sequence[Violation], notice: str) -> HookVerdic
     )
 
 
-# [L1] Findings In Units Whose Span Meets A Changed Hunk (A Deletion Anchors At Its Point)
+# Findings In Units Whose Span Meets A Changed Hunk (A Deletion Anchors At Its Point)
 def _touched(
     target: Path,
     parsed: ParsedFile,
@@ -175,7 +177,7 @@ def _touched(
     return touched_findings(gated, spans, diff_hunks(target, rename_from, ref))
 
 
-# [L1] Findings And Unit Fingerprints Of The HEAD Text (Ungated); Empty When HEAD Has No Text
+# Findings And Unit Fingerprints Of The HEAD Text (Ungated); Empty When HEAD Has No Text
 def head_state(blob: HeadBlob, parsed: ParsedFile, evaluate: Evaluator) -> HeadState:
     if blob.status != "tracked":
         return (), {}
@@ -187,14 +189,14 @@ def head_state(blob: HeadBlob, parsed: ParsedFile, evaluate: Evaluator) -> HeadS
     return tuple(evaluate(head_parsed)), unit_fingerprints(head_parsed)
 
 
-# [L3] Blocking Is Every block Finding; Context Is The warn Findings; The Rest Is Pre-Existing
+# Blocking Is Every block Finding; Context Is The warn Findings; The Rest Is Pre-Existing
 def _verdict(fresh: Sequence[Violation], preexisting: int, notices: tuple[str, ...]) -> HookVerdict:
     blocking = tuple(entry for entry in fresh if entry.level == "block")
     context = tuple(entry for entry in fresh if entry.level == "warn")
     return HookVerdict(blocking, context, notices, preexisting)
 
 
-# [L3] Drop CANON-02 Findings Unless Boundaries Were Declared (pure_dirs, layers, forbid, ...)
+# Drop CANON-02 Findings Unless Boundaries Were Declared (pure_dirs, layers, forbid, ...)
 def gate_violations(violations: Sequence[Violation], config: TopdownConfig) -> list[Violation]:
     boundaries = config.boundaries
     declared = (boundaries.pure_dirs, boundaries.layers, boundaries.forbid)

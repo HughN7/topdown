@@ -61,7 +61,7 @@ DISCARD_MESSAGE = (
 )
 
 
-# [L0] LLM-02/discarded-error Over Rust, Go And Zig Discarded Errors Outside Tests
+# LLM-02/discarded-error Over Rust, Go And Zig Discarded Errors Outside Tests
 def check_discarded_error(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
@@ -90,7 +90,7 @@ def check_discarded_error(block: ParsedBlock, config: TopdownConfig) -> RuleOutc
     return RuleOutcome(found, frozenset())
 
 
-# [L1] Rust `let _ = <fallible>;`, `<Result>.ok();` statements, empty `Err(_) => {}` arms
+# Rust `let _ = <fallible>;`, `<Result>.ok();` statements, empty `Err(_) => {}` arms
 # and empty `if let Err(_) = .. {}`
 def _rust_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     result_fns = rust_result_fn_names(block)
@@ -103,7 +103,7 @@ def _rust_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     return found + rust_empty_err_if_lets(block)
 
 
-# [L2] Whether A Rust Node Is A `let _ =` of a fallible value, a `.ok();` statement or an empty
+# Whether A Rust Node Is A `let _ =` of a fallible value, a `.ok();` statement or an empty
 # `Err(_)` arm
 def _is_rust_discard(
     block: ParsedBlock,
@@ -126,7 +126,7 @@ def _is_rust_discard(
     )
 
 
-# [L3] Whether An Expression Is A channel or writer call (`tx.send(..)`) that returns a Result
+# Whether An Expression Is A channel or writer call (`tx.send(..)`) that returns a Result
 def _is_send_call(block: ParsedBlock, expression: TreeSitterNode | None) -> bool:
     if expression is None or expression.type != "call_expression":
         return False
@@ -135,7 +135,7 @@ def _is_send_call(block: ParsedBlock, expression: TreeSitterNode | None) -> bool
     return method is not None and text_of(block, method) in RUST_DISCARD_FALLIBLE_CALLS
 
 
-# [L3] Whether An Expression Statement Is `<Result>.ok();`: the Err is dropped, the Ok ignored
+# Whether An Expression Statement Is `<Result>.ok();`: the Err is dropped, the Ok ignored
 def _is_ok_statement(
     block: ParsedBlock,
     node: TreeSitterNode,
@@ -153,7 +153,7 @@ def _is_ok_statement(
     return rust_receiver_is_result(block, call, result_fns, vetoed_fns)
 
 
-# [L3] Whether A Rust Match Arm Is `Err(<anything>) => {}`: an empty block body
+# Whether A Rust Match Arm Is `Err(<anything>) => {}`: an empty block body
 def _is_empty_err_arm(block: ParsedBlock, arm: TreeSitterNode) -> bool:
     pattern = arm.child_by_field_name("pattern")
     body = arm.child_by_field_name("value")
@@ -169,7 +169,7 @@ def _is_empty_err_arm(block: ParsedBlock, arm: TreeSitterNode) -> bool:
     )
 
 
-# [L2] Rust Lines Inside Test Items Or cfg(test) Spans
+# Rust Lines Inside Test Items Or cfg(test) Spans
 def _rust_test_lines(block: ParsedBlock) -> frozenset[int]:
     spans = [
         range(entry.start_line, entry.end_line + 1)
@@ -179,7 +179,7 @@ def _rust_test_lines(block: ParsedBlock) -> frozenset[int]:
     return block.cfg_test_lines.union(*spans)
 
 
-# [L1] Go `_ = f()` / `_, _ = f()` assignments whose callee is evidenced to return an error
+# Go `_ = f()` / `_, _ = f()` assignments whose callee is evidenced to return an error
 def _go_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     error_fns = _go_error_fn_names(block)
     return [
@@ -189,7 +189,7 @@ def _go_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     ]
 
 
-# [L2] Whether A Go assignment blanks every target and assigns one call known to return an error
+# Whether A Go assignment blanks every target and assigns one call known to return an error
 def _is_go_discard(block: ParsedBlock, node: TreeSitterNode, error_fns: frozenset[str]) -> bool:
     left = node.child_by_field_name("left")
     right = node.child_by_field_name("right")
@@ -203,7 +203,7 @@ def _is_go_discard(block: ParsedBlock, node: TreeSitterNode, error_fns: frozense
     return name in error_fns or name in GO_DISCARD.fallible_calls
 
 
-# [L3] Final Name Of A Go Call: `f` of `f()`, `Remove` of `os.Remove()`
+# Final Name Of A Go Call: `f` of `f()`, `Remove` of `os.Remove()`
 def _go_callee_name(block: ParsedBlock, call: TreeSitterNode) -> str:
     callee = call.child_by_field_name("function")
     if callee is None:
@@ -214,7 +214,7 @@ def _go_callee_name(block: ParsedBlock, call: TreeSitterNode) -> str:
     return text_of(block, callee)
 
 
-# [L2] Names Of Same-File Go Functions Whose Every Definition Ends its Result List With `error`
+# Names Of Same-File Go Functions Whose Every Definition Ends its Result List With `error`
 def _go_error_fn_names(block: ParsedBlock) -> frozenset[str]:
     verdicts: dict[str, set[bool]] = {}
     for node in iter_nodes(block.root_node):
@@ -226,7 +226,7 @@ def _go_error_fn_names(block: ParsedBlock) -> frozenset[str]:
     return frozenset(name for name, kinds in verdicts.items() if kinds == {True})
 
 
-# [L3] Whether A Go Function's Last Result Is `error`
+# Whether A Go Function's Last Result Is `error`
 def _go_returns_error(block: ParsedBlock, function: TreeSitterNode) -> bool:
     result = function.child_by_field_name("result")
     if result is None:
@@ -240,7 +240,7 @@ def _go_returns_error(block: ParsedBlock, function: TreeSitterNode) -> bool:
     return text_of(block, last) == GO_ERROR_TYPE
 
 
-# [L1] Zig `<expr> catch {}` and `<expr> catch |_| {}`: an empty handler block swallows the error
+# Zig `<expr> catch {}` and `<expr> catch |_| {}`: an empty handler block swallows the error
 def _zig_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     for node in iter_nodes(block.root_node):
@@ -252,7 +252,7 @@ def _zig_discards(block: ParsedBlock) -> list[TreeSitterNode]:
     return found
 
 
-# [L1] Whether A Discard Is Idiomatic: its failure is intended, so dropping it loses nothing
+# Whether A Discard Is Idiomatic: its failure is intended, so dropping it loses nothing
 def _is_idiomatic_discard(
     block: ParsedBlock, node: TreeSitterNode, intent_lines: frozenset[int]
 ) -> bool:
@@ -264,7 +264,7 @@ def _is_idiomatic_discard(
     return _is_idiomatic_call(block, node)
 
 
-# [L2] Whether The Call A Discard Throws Away Is A Channel Send, Metric Record, Dropped-Entity
+# Whether The Call A Discard Throws Away Is A Channel Send, Metric Record, Dropped-Entity
 # `.ok()`, Nudge, Or Stream Write Whose Failure Is Not A Lost Result
 def _is_idiomatic_call(block: ParsedBlock, node: TreeSitterNode) -> bool:
     call, ok_form = _discarded_call(block, node)
@@ -287,7 +287,7 @@ def _is_idiomatic_call(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return is_stream_write(method, receiver_text, function_text, language)
 
 
-# [L3] The Call A Discard Throws Away, And Whether It Sits Under A Rust `.ok()` (Err dropped)
+# The Call A Discard Throws Away, And Whether It Sits Under A Rust `.ok()` (Err dropped)
 def _discarded_call(block: ParsedBlock, node: TreeSitterNode) -> tuple[TreeSitterNode | None, bool]:
     if node.type == "expression_statement":
         ok_call = next(iter(code_children(block, node)), None)
@@ -303,7 +303,7 @@ def _discarded_call(block: ParsedBlock, node: TreeSitterNode) -> tuple[TreeSitte
     return None, False
 
 
-# [L2] Whether A Discard Sits In Teardown: a defer or errdefer body, a `Drop` impl, or a function
+# Whether A Discard Sits In Teardown: a defer or errdefer body, a `Drop` impl, or a function
 # named drop, deinit, cleanup, shutdown or close. No caller can act on a failure while releasing.
 def _in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
     language = block.spec.name
@@ -320,7 +320,7 @@ def _in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return function is not None and is_cleanup_function(_named_text(block, function, "name"))
 
 
-# [L2] Whether A Zig Discard Sits In A Catch Handler That Returns Its Own Payload, Ahead Of The
+# Whether A Zig Discard Sits In A Catch Handler That Returns Its Own Payload, Ahead Of The
 # Return. A secondary failure lost there never reaches the caller, which gets the primary error.
 def _in_returning_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
     language = block.spec.name
@@ -335,7 +335,7 @@ def _in_returning_handler(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return False
 
 
-# [L3] Whether A Catch Handler's Last Statement Returns The Handler's Own Payload (`return err;`)
+# Whether A Catch Handler's Last Statement Returns The Handler's Own Payload (`return err;`)
 def _returns_payload(
     block: ParsedBlock, catch: TreeSitterNode, catch_block: TreeSitterNode
 ) -> bool:
@@ -356,7 +356,7 @@ def _returns_payload(
     )
 
 
-# [L1] Lines Holding A Comment That States Intent (the R10b wording and stoplist)
+# Lines Holding A Comment That States Intent (the R10b wording and stoplist)
 def _intent_lines(block: ParsedBlock) -> frozenset[int]:
     return frozenset(
         line_of(kid)
@@ -365,7 +365,7 @@ def _intent_lines(block: ParsedBlock) -> frozenset[int]:
     )
 
 
-# [L3] Ancestors Of A Node, Nearest First
+# Ancestors Of A Node, Nearest First
 def _ancestors(node: TreeSitterNode) -> Iterator[TreeSitterNode]:
     current = node.parent
     while current is not None:
@@ -373,7 +373,7 @@ def _ancestors(node: TreeSitterNode) -> Iterator[TreeSitterNode]:
         current = current.parent
 
 
-# [L3] Source Text Of A Named Field Child, Or Empty When The Field Is Absent
+# Source Text Of A Named Field Child, Or Empty When The Field Is Absent
 def _named_text(block: ParsedBlock, node: TreeSitterNode, field: str) -> str:
     child = node.child_by_field_name(field)
     return text_of(block, child) if child is not None else ""

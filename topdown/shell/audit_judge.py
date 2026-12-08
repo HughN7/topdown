@@ -25,7 +25,7 @@ from topdown.shell.hook_diff import gate_violations
 from topdown.shell.runner import ScanSession, evaluate_session
 
 
-# [L0] Parse Each Text Under Its Repo-Relative Path (In Memory, Nothing Cached)
+# [entry] Parse Each Text Under Its Repo-Relative Path (In Memory, Nothing Cached)
 def parse_texts(root: Path, texts: Mapping[str, str]) -> dict[str, ParsedFile]:
     facts = probe_grammar_facts()
     return {
@@ -33,7 +33,7 @@ def parse_texts(root: Path, texts: Mapping[str, str]) -> dict[str, ParsedFile]:
     }
 
 
-# [L0] Findings Under Every Config, The Stricter Of Them Per File (Hooks' Tighten-Only Rule)
+# [entry] Findings Under Every Config, The Stricter Of Them Per File (Hooks' Tighten-Only Rule)
 def judge_parsed(
     root: Path, parsed: Mapping[str, ParsedFile], configs: Sequence[TopdownConfig]
 ) -> tuple[Violation, ...]:
@@ -47,7 +47,7 @@ def judge_parsed(
     return tuple(ordered)
 
 
-# [L3] Configs Without Repeats, In Order (An Unchanged Config Is Judged Once)
+# Configs Without Repeats, In Order (An Unchanged Config Is Judged Once)
 def _distinct(configs: Sequence[TopdownConfig]) -> list[TopdownConfig]:
     unique: list[TopdownConfig] = []
     for config in configs:
@@ -56,7 +56,7 @@ def _distinct(configs: Sequence[TopdownConfig]) -> list[TopdownConfig]:
     return unique
 
 
-# [L2] One Config's Gated Findings For Every File It Does Not Exclude, Grouped By Path
+# One Config's Gated Findings For Every File It Does Not Exclude, Grouped By Path
 def _findings_by_path(
     root: Path, parsed: Mapping[str, ParsedFile], config: TopdownConfig
 ) -> dict[str, tuple[Violation, ...]]:
@@ -68,7 +68,7 @@ def _findings_by_path(
     return {path: tuple(found) for path, found in grouped.items()}
 
 
-# [L0] Every Waiver Directive In The Parsed Files With The Symbol It Sits In
+# [entry] Every Waiver Directive In The Parsed Files With The Symbol It Sits In
 def waiver_sightings(
     parsed: Mapping[str, ParsedFile], config: TopdownConfig | None = None
 ) -> list[WaiverSighting]:
@@ -80,7 +80,7 @@ def waiver_sightings(
     return sightings
 
 
-# [L2] The Waiver Sightings Of One Block (Directive Line, Key And Enclosing Symbol)
+# The Waiver Sightings Of One Block (Directive Line, Key And Enclosing Symbol)
 def _block_sightings(
     rel: str, block: ParsedBlock, lines: Sequence[str], config: TopdownConfig | None
 ) -> list[WaiverSighting]:
@@ -93,7 +93,7 @@ def _block_sightings(
     return found
 
 
-# [L0] Judged Files That Parsed Only Partly, As Not-Covered Entries
+# [entry] Judged Files That Parsed Only Partly, As Not-Covered Entries
 def partial_parse_entries(parsed: Mapping[str, ParsedFile]) -> list[NotCovered]:
     return [
         NotCovered(rel, f"parsed only partly: {item.parse_errors[0]}")

@@ -68,12 +68,12 @@ class RuleRow:
     # False for a taught row: a principle that only base.md states, with no checker of its own.
     checker: bool = True
 
-    # [L0] Rule Id Part Of The Key (Text Before The Slash)
+    # Rule Id Part Of The Key (Text Before The Slash)
     @property
     def rule(self) -> str:
         return self.key.partition("/")[0]
 
-    # [L0] Category Part Of The Key (Text After The Slash; None For A Bare Rule Id)
+    # Category Part Of The Key (Text After The Slash; None For A Bare Rule Id)
     @property
     def category(self) -> str | None:
         _, sep, category = self.key.partition("/")

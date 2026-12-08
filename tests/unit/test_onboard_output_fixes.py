@@ -59,7 +59,7 @@ class SetupConfigStatusTests(_SetupCase):
         return buf.getvalue()
 
     def test_file_created_by_setup_is_not_called_kept(self) -> None:
-        out = self.run_out(replace(self.options, tier_tags=True))
+        out = self.run_out(replace(self.options, loop_names=True))
         self.assertTrue((self.root / "topdown.toml").is_file())
         self.assertNotIn(KEPT_LINE, out)
 
@@ -71,7 +71,7 @@ class SetupConfigStatusTests(_SetupCase):
     def test_existing_file_changed_by_setup_is_not_called_kept(self) -> None:
         (self.root / "topdown.toml").write_text("", encoding="utf-8")
         before = (self.root / "topdown.toml").read_text(encoding="utf-8")
-        out = self.run_out(replace(self.options, tier_tags=True))
+        out = self.run_out(replace(self.options, loop_names=True))
         self.assertNotEqual(before, (self.root / "topdown.toml").read_text(encoding="utf-8"))
         self.assertNotIn(KEPT_LINE, out)
 

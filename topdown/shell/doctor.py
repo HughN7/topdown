@@ -28,7 +28,7 @@ from topdown.shell.onboard_report import check_lines
 from topdown.shell.runner import find_config_path
 from topdown.shell.setup_health import setup_health
 from topdown.shell.stop_crash import last_crash
-from topdown.shell.tier_tag_notice import tier_tag_default_notice
+from topdown.shell.tier_tag_notice import tier_tag_removed_notice
 
 MIN_PYTHON = (3, 12)
 CORE_MODULE = "tree_sitter"
@@ -52,7 +52,7 @@ class Check(NamedTuple):
     grammar: GrammarInfo | None = None
 
 
-# [L0] Entry Point: Print Health Checks; Exit 2 If Any Check Fails (PATH Misses Only Warn)
+# [entry] Entry Point: Print Health Checks; Exit 2 If Any Check Fails (PATH Misses Only Warn)
 def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int:
     checks = [
         check_python(),
@@ -66,7 +66,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         *check_stop_crash(Path.cwd()),
     ]
     code = _emit(checks, as_json)
-    notice = "" if as_json else tier_tag_default_notice(Path.cwd(), config_path)
+    notice = "" if as_json else tier_tag_removed_notice(Path.cwd(), config_path)
     if notice:  # Why: a human-only line; the JSON envelope stays as it was
         print(notice)
     extra = [] if as_json else check_lines(config_path or find_config_path(Path.cwd()))
@@ -75,7 +75,8 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
     return code
 
 
-# [L0] `topdown doctor --prefetch`: Download And Load Every Grammar Via The Pack; Exit 2 On Failure
+# [entry] `topdown doctor --prefetch`: Download And Load Every Grammar Via The Pack; Exit 2 On
+# Failure
 def run_prefetch(*, as_json: bool = False) -> int:
     facts = probe_grammar_facts()
     checks = [
@@ -85,7 +86,7 @@ def run_prefetch(*, as_json: bool = False) -> int:
     return _emit(checks, as_json)
 
 
-# [L2] Print Checks As Text Or A JSON Envelope; Return The Exit Code
+# Print Checks As Text Or A JSON Envelope; Return The Exit Code
 def _emit(checks: list[Check], as_json: bool) -> int:
     if as_json:
         print(json.dumps({"checks": [check_row(check) for check in checks]}, indent=2))
@@ -94,7 +95,7 @@ def _emit(checks: list[Check], as_json: bool) -> int:
     return FAIL_EXIT if any(check.status == "fail" for check in checks) else 0
 
 
-# [L3] JSON Row For One Check; Grammar Rows Also Carry source, version and abi
+# JSON Row For One Check; Grammar Rows Also Carry source, version and abi
 def check_row(check: Check) -> dict[str, object]:
     row: dict[str, object] = {"name": check.name, "status": check.status, "detail": check.detail}
     if check.grammar is not None:
@@ -104,12 +105,12 @@ def check_row(check: Check) -> dict[str, object]:
     return row
 
 
-# [L3] Human-Readable Single Check Line
+# Human-Readable Single Check Line
 def format_check(check: Check) -> str:
     return f"[{check.status.upper():4}] {check.name}: {check.detail}"
 
 
-# [L3] Python Interpreter Version Gate
+# Python Interpreter Version Gate
 def check_python() -> Check:
     found = ".".join(str(part) for part in sys.version_info[:3])
     if sys.version_info[:2] >= MIN_PYTHON:
@@ -118,7 +119,7 @@ def check_python() -> Check:
     return Check("python", "fail", f"{found} (Topdown needs >= {need})")
 
 
-# [L2] tree-sitter Core Binding (Required By Every Grammar Wheel)
+# tree-sitter Core Binding (Required By Every Grammar Wheel)
 def check_tree_sitter() -> Check:
     if module_available(CORE_MODULE):
         return Check("tree-sitter", "ok", f"core module {CORE_MODULE} installed")
@@ -129,13 +130,13 @@ def check_tree_sitter() -> Check:
 OPTIONAL_PACK_GRAMMARS = frozenset({"zig"})
 
 
-# [L1] One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
+# One Row Per Grammar: Provenance (wheel or pack), Version And ABI; Fail When Unusable
 def check_grammars() -> list[Check]:
     facts = probe_grammar_facts()
     return [grammar_check(grammar_info(lang, facts[lang]), facts[lang]) for lang in GRAMMAR_NAMES]
 
 
-# [L2] Doctor Row For One Grammar: Fail When Unusable, Warn When A Wheel Still Serves It
+# Doctor Row For One Grammar: Fail When Unusable, Warn When A Wheel Still Serves It
 def grammar_check(provenance: GrammarInfo, facts: GrammarFacts) -> Check:
     name = f"grammar {provenance.language}"
     if provenance.source == "missing":
@@ -152,7 +153,7 @@ def grammar_check(provenance: GrammarInfo, facts: GrammarFacts) -> Check:
     return Check(name, "ok", detail, provenance)
 
 
-# [L3] Status And Detail For A Grammar With No Usable Source; Each Cause Gets Its Own Hint
+# Status And Detail For A Grammar With No Usable Source; Each Cause Gets Its Own Hint
 def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str]:
     base = (provenance.error or "").removesuffix(f"; {DOCTOR_HINT}.")
     lang = provenance.language
@@ -177,7 +178,7 @@ def _missing_row(provenance: GrammarInfo, facts: GrammarFacts) -> tuple[str, str
     return "fail", PACK_NETWORK.format(head=head)
 
 
-# [L2] The PreToolUse Guard That Makes Claude Code Ask A Human Before Push Or Setup Changes
+# The PreToolUse Guard That Makes Claude Code Ask A Human Before Push Or Setup Changes
 def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Check:
     places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
     if not any(place.is_dir() for place in places):
@@ -197,7 +198,7 @@ def check_pre_tool_hook(home: Path | None = None, cwd: Path | None = None) -> Ch
     )
 
 
-# [L2] Hook entries, installed skills and the digest, per Claude Code settings folder
+# Hook entries, installed skills and the digest, per Claude Code settings folder
 def check_harness_setup(home: Path | None = None, cwd: Path | None = None) -> list[Check]:
     places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
     opencode = [place.parent / ".opencode" for place in places[:-1]]
@@ -205,7 +206,7 @@ def check_harness_setup(home: Path | None = None, cwd: Path | None = None) -> li
     return [Check(*row) for row in [*harness_setup_rows(places), *opencode_rows(opencode)]]
 
 
-# [L3] The `.claude` Folders That Can Hold Settings: Project Folders Up To The Git Root, Then Home
+# The `.claude` Folders That Can Hold Settings: Project Folders Up To The Git Root, Then Home
 def _claude_dirs(start: Path, home: Path) -> list[Path]:
     folders = [start]
     for parent in [start, *start.parents]:
@@ -215,7 +216,7 @@ def _claude_dirs(start: Path, home: Path) -> list[Path]:
     return [*(folder / ".claude" for folder in folders), home / ".claude"]
 
 
-# [L3] The Tools The Topdown PreToolUse Entries In One Settings File Match (Unreadable: None)
+# The Tools The Topdown PreToolUse Entries In One Settings File Match (Unreadable: None)
 def _guarded_tools(settings_path: Path) -> set[str]:
     try:
         hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks")
@@ -232,7 +233,7 @@ def _guarded_tools(settings_path: Path) -> set[str]:
     return tools
 
 
-# [L3] `topdown` Binary Visibility (Hooks Invoke It By Name)
+# `topdown` Binary Visibility (Hooks Invoke It By Name)
 def check_path() -> Check:
     found = shutil.which("topdown")
     if found is not None:
@@ -240,7 +241,7 @@ def check_path() -> Check:
     return Check("path", "warn", "`topdown` is not on PATH; `topdown hook` will fail in harnesses")
 
 
-# [L1] The Setup Health Check (The Same Verdict Stop Blocks On): Fail With Its Problem Lines
+# The Setup Health Check (The Same Verdict Stop Blocks On): Fail With Its Problem Lines
 def check_setup(start: Path) -> list[Check]:
     git_root = git_root_of(start)
     if git_root is None:
@@ -258,7 +259,7 @@ def check_setup(start: Path) -> list[Check]:
     ]
 
 
-# [L3] topdown.toml Presence And Syntax/Schema Validity
+# topdown.toml Presence And Syntax/Schema Validity
 def check_config(config_path: Path | None) -> Check:
     if config_path is None:
         return Check("config", "ok", "no topdown.toml found (defaults: all rules ON)")
@@ -272,7 +273,7 @@ def check_config(config_path: Path | None) -> Check:
     return Check("config", "ok", f"{config_path} is valid")
 
 
-# [L2] The Most Recent Internal Stop Crash On Record, As A Warning (No Row When There Is None)
+# The Most Recent Internal Stop Crash On Record, As A Warning (No Row When There Is None)
 def check_stop_crash(start: Path) -> list[Check]:
     try:
         crash = last_crash(start)

@@ -82,7 +82,7 @@ class _Work(NamedTuple):
 class _Run:
     """What one stop's judging has gathered: outcomes, unchecked paths, errors and the cache."""
 
-    # [L2] Start With The Cache Read Once; A Read Error Is An Empty Cache
+    # Start With The Cache Read Once; A Read Error Is An Empty Cache
     def __init__(
         self, root: Path, base: BaseRef, start: float, *, errors: list[str], changed: Iterable[Path]
     ) -> None:
@@ -104,7 +104,7 @@ class _Run:
         self._fresh: dict[str, dict[str, object]] = {}
         self._matches: str | None = None
 
-    # [L2] The Cache Key Of One File: Its Text, Its Configs, The Base Commit, The Grammars, And
+    # The Cache Key Of One File: Its Text, Its Configs, The Base Commit, The Grammars, And
     # (Only For A File Not In The Base) The Renames And Deletions Its Base Came From
     def key(self, rel: str, text: str, configs: tuple[object, ...]) -> str:
         in_base = cached_blob(self.root, self.base.ref, rel) is not None
@@ -113,27 +113,27 @@ class _Run:
         matches = "" if in_base or self._matches is None else self._matches
         return outcome_key(text, (*configs, self.stamp[1]), self.stamp[0], matches)
 
-    # [L2] Take A Cached Outcome For REL When KEY Matches; True On A Hit
+    # Take A Cached Outcome For REL When KEY Matches; True On A Hit
     def hit(self, rel: str, key: str) -> bool:
         outcome = cached_outcome(self._cache, rel, key)
         if outcome is not None:
             self.outcomes[rel] = outcome
         return outcome is not None
 
-    # [L2] Keep The Provenance Notes Of A Judged File's Basis; An Equal Config Adds Nothing
+    # Keep The Provenance Notes Of A Judged File's Basis; An Equal Config Adds Nothing
     def note_order(self, basis: HookBasis) -> None:
         self.order_notes.extend(stricter_than_disk_notes(basis, Path(basis.current.root_posix)))
 
-    # [L2] Keep A Fresh Outcome And Remember It In The Cache
+    # Keep A Fresh Outcome And Remember It In The Cache
     def add(self, rel: str, key: str, outcome: FileOutcome) -> None:
         self.outcomes[rel] = outcome
         self._fresh[rel] = entry_for(key, outcome)
 
-    # [L2] The Outcomes In Path Order, So Cold And Warm Stops Print The Same Findings
+    # The Outcomes In Path Order, So Cold And Warm Stops Print The Same Findings
     def ordered(self) -> list[FileOutcome]:
         return [self.outcomes[rel] for rel in sorted(self.outcomes)]
 
-    # [L2] Persist The Cache (Only Paths Still Changed) And The Left-Over List; Failures Are Misses
+    # Persist The Cache (Only Paths Still Changed) And The Left-Over List; Failures Are Misses
     def save(self, rels: Sequence[str]) -> None:
         keep = set(rels)
         merged = {rel: item for rel, item in {**self._cache, **self._fresh}.items() if rel in keep}
@@ -144,7 +144,7 @@ class _Run:
             save_unjudged(self.root, now)
 
 
-# [L0] Base Blobs Of The Changed Files Read In One Batched Git Call, For The Block's Duration
+# [entry] Base Blobs Of The Changed Files Read In One Batched Git Call, For The Block's Duration
 @contextmanager
 def batched_base_blobs(root: Path, base: BaseRef, sources: frozenset[Path]) -> Iterator[None]:
     rels = sorted({_rel_to(root, path.resolve()) for path in sources} - {""})
@@ -152,7 +152,7 @@ def batched_base_blobs(root: Path, base: BaseRef, sources: frozenset[Path]) -> I
         yield
 
 
-# [L1] The Renames And Deletions Against The Base As One Text, From One Git Call Per Stop (A
+# The Renames And Deletions Against The Base As One Text, From One Git Call Per Stop (A
 # Failed Listing Never Matches A Cached Entry; No Base Matches Nothing)
 def base_matches(root: Path, ref: str | None) -> str:
     if ref is None:
@@ -163,7 +163,7 @@ def base_matches(root: Path, ref: str | None) -> str:
     return "\n".join(_rename_and_delete_records(out.decode("utf-8", errors="replace")))
 
 
-# [L2] The Rename And Delete Records Of `--name-status -z` (Modified And Added Ones Left Out)
+# The Rename And Delete Records Of `--name-status -z` (Modified And Added Ones Left Out)
 def _rename_and_delete_records(text: str) -> tuple[str, ...]:
     tokens = text.split("\x00")
     records: list[str] = []
@@ -177,7 +177,8 @@ def _rename_and_delete_records(text: str) -> tuple[str, ...]:
     return tuple(sorted(records))
 
 
-# [L0] Judge The Changed Source Files Against The Base; (None, Reason) When A Group Cannot Be Read
+# [entry] Judge The Changed Source Files Against The Base; (None, Reason) When A Group Cannot Be
+# Read
 def judge_changed(
     root: Path,
     base: BaseRef,
@@ -211,7 +212,7 @@ def judge_changed(
     ), None
 
 
-# [L1] The Cross-File Duplicate Findings Of Every Group; A Pass Cut For Time Is Marked Unfinished
+# The Cross-File Duplicate Findings Of Every Group; A Pass Cut For Time Is Marked Unfinished
 def _duplicate_pass(
     sessions: Sequence[runner.ScanSession],
     work: Sequence[_Work],
@@ -231,7 +232,7 @@ def _duplicate_pass(
     return extra
 
 
-# [L1] Every Governed Changed File As A Work Item: Scanned Ones Carry Their Parse, The Rest Do Not
+# Every Governed Changed File As A Work Item: Scanned Ones Carry Their Parse, The Rest Do Not
 def _work_items(
     sessions: Sequence[runner.ScanSession], by_resolved: Mapping[Path, Path], root: Path
 ) -> list[_Work]:
@@ -250,7 +251,7 @@ def _work_items(
     return work
 
 
-# [L1] This Turn's Files First (Those Differing From HEAD), Then Older Ones; Earlier Leftovers Lead
+# This Turn's Files First (Those Differing From HEAD), Then Older Ones; Earlier Leftovers Lead
 def _prioritised(work: Sequence[_Work], root: Path, carried: frozenset[str]) -> list[_Work]:
     # Why: files differing from HEAD (staged, unstaged, untracked) are this turn's edits.
     changed, _ = changed_since_base(root, BaseRef("HEAD", "head"), resolved=True)
@@ -262,7 +263,7 @@ def _prioritised(work: Sequence[_Work], root: Path, carried: frozenset[str]) -> 
     )
 
 
-# [L1] Judge One Work Item, Or Leave It Unchecked Once The Stop's Deadline Has Passed
+# Judge One Work Item, Or Leave It Unchecked Once The Stop's Deadline Has Passed
 def _judge_one(work_entry: _Work, run: _Run) -> None:
     if _over_total(run.start):  # Why: before any per-file work, so a backlog costs nothing
         run.unchecked.append(work_entry.rel)
@@ -288,7 +289,7 @@ def _judge_one(work_entry: _Work, run: _Run) -> None:
     )
 
 
-# [L3] The Over-Budget Lines: Block Text On A First Stop, A Pass-With-Notice Under The Loop Guard
+# The Over-Budget Lines: Block Text On A First Stop, A Pass-With-Notice Under The Loop Guard
 def _incomplete_lines(run: _Run, *, report_only: bool) -> list[str]:
     lines = [] if report_only or not run.duplicates_unfinished else [DUPLICATES_BLOCK]
     paths = run.unchecked
@@ -304,7 +305,7 @@ def _incomplete_lines(run: _Run, *, report_only: bool) -> list[str]:
     return [*lines, *block]
 
 
-# [L3] A Path Relative To The Git Root, POSIX Style ("" When It Lies Outside)
+# A Path Relative To The Git Root, POSIX Style ("" When It Lies Outside)
 def _rel_to(root: Path, path: Path) -> str:
     try:
         return path.relative_to(root).as_posix()
@@ -312,7 +313,7 @@ def _rel_to(root: Path, path: Path) -> str:
         return ""
 
 
-# [L2] Cross-File Duplicates Of The Changed Files: Partners From The Cache Index, Never Silent
+# Cross-File Duplicates Of The Changed Files: Partners From The Cache Index, Never Silent
 def _duplicates_for(
     session: runner.ScanSession,
     base: BaseRef,
@@ -351,7 +352,7 @@ def _duplicates_for(
     return found, ()
 
 
-# [L3] The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
+# The Partner Files Parsed (Those Whose Root-Relative Path Is Wanted)
 def _parse_partners(
     paths: Sequence[Path], wanted: frozenset[str], config_root: Path
 ) -> tuple[ParsedFile, ...] | None:
@@ -369,7 +370,7 @@ def _parse_partners(
     return tuple(parsed)
 
 
-# [L3] Duplicate Findings Under The Stricter Of The On-Disk And The Approved Config (R7)
+# Duplicate Findings Under The Stricter Of The On-Disk And The Approved Config (R7)
 def _stricter_duplicates(
     parsed_files: Sequence[ParsedFile],
     session: runner.ScanSession,
@@ -394,7 +395,7 @@ def _stricter_duplicates(
     return tuple(merged)
 
 
-# [L2] A Changed File The Scan Skipped: Judged Only When Governed, Unless Excluded Or Generated
+# A Changed File The Scan Skipped: Judged Only When Governed, Unless Excluded Or Generated
 def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
     if not is_hookable_file(path):
         return  # deleted on disk, or a declaration file
@@ -425,7 +426,7 @@ def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
     run.add(rel, key, outcome_of(parsed, config, judged, run.base))
 
 
-# [L3] The topdown.toml Governing A File By Its Repo Path (Not Its Resolved Path), Walking Upward
+# The topdown.toml Governing A File By Its Repo Path (Not Its Resolved Path), Walking Upward
 def _config_for(path: Path) -> Path | None:
     for folder in (path.parent, *path.parent.parents):
         candidate = folder / runner.CONFIG_FILENAME
@@ -434,6 +435,6 @@ def _config_for(path: Path) -> Path | None:
     return None
 
 
-# [L3] Whether The Whole-Stop Budget Is Spent (The Clock Is Read Here)
+# Whether The Whole-Stop Budget Is Spent (The Clock Is Read Here)
 def _over_total(start: float) -> bool:
     return expired(Deadline(start, STOP_TOTAL_BUDGET_S), monotonic())

@@ -15,7 +15,6 @@ HAS_TREE_SITTER = (
 )
 
 
-from topdown.core.rules.canon01_tiers import TIER_TAGS_OFF_HINT  # noqa: E402
 from topdown.core.rules.llm08_dedup import DUPLICATE_LEAF_MESSAGE  # noqa: E402
 
 from ._oracle import (  # noqa: E402
@@ -43,7 +42,7 @@ class TestUniversalEngine(unittest.TestCase):
             ],
         )
         self.assertEqual(outline_entries[0]["declared_tier"], "L0")
-        self.assertEqual(outline_entries[0]["valid_tiers"], ["L0"])
+        self.assertEqual(outline_entries[0]["valid_tiers"], ["L0", "L1"])
 
         proc = subprocess.run(
             [
@@ -58,18 +57,19 @@ class TestUniversalEngine(unittest.TestCase):
             text=True,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn(
-            "[L0] process_payout_batch (L37-L55, 19L) -> format_cents_usd, settle_eligible_payouts",
-            proc.stdout,
+        expected_line = (
+            "[entry] process_payout_batch (L37-L55, 19L) -> "
+            "format_cents_usd, settle_eligible_payouts"
         )
+        self.assertIn(expected_line, proc.stdout)
 
     def test_ts_const_arrow_outline_rows(self) -> None:
         arrows_out_of_order = (
-            "// [L3] Leaf defined above caller\n"
+            "// Leaf defined above caller\n"
             "const formatScore = (score: number): string => {\n"
             "  return `${score}pts`;\n"
             "};\n\n"
-            "// [L0] Orchestrator\n"
+            "// [entry] Orchestrator\n"
             "export const\n"
             "  renderScore = (score: number): string => {\n"
             "    return formatScore(score);\n"
@@ -106,10 +106,10 @@ class TestUniversalEngine(unittest.TestCase):
         overloaded = (
             "import typing\n"
             "from typing import overload\n\n"
-            "# [L0] Orchestrator\n"
+            "# [entry] Orchestrator\n"
             "def run_pipeline(raw_value: str) -> str:\n"
             "    return parse_value(raw_value.strip())\n\n"
-            "# [L3] Leaf parser\n"
+            "# [entry] Leaf parser\n"
             '# topdown-ignore(CANON-05, reason="legacy overloaded branch")\n'
             "@overload\n"
             "def parse_value(val: int, flag_a: bool, flag_b: bool, flag_c: bool) -> int: ...\n"
@@ -148,11 +148,11 @@ class TestUniversalEngine(unittest.TestCase):
 
         outline = outline_source(overloaded, "ov.py")
         self.assertEqual([entry["name"] for entry in outline], ["run_pipeline", "parse_value"])
-        self.assertEqual(outline[1]["declared_tier"], "L3")
+        self.assertEqual(outline[1]["declared_tier"], "L0")
 
         non_contiguous = (
             "from typing import overload\n\n"
-            "# [L3] Interrupted header\n"
+            "# [entry] Interrupted header\n"
             "@overload\n"
             "def parse_value(val: int) -> int: ...\n\n"
             "SENTINEL = 1\n\n"
@@ -163,16 +163,16 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertIsNone(nc_outline[0]["declared_tier"])
 
         decorator_calls_excluded = (
-            "# [L3] Decorator factory\n"
+            "# Decorator factory\n"
             "def make_decorator(config: dict[str, str]):\n"
             "    return lambda fn: fn if config else fn\n\n"
-            "# [L3] Config builder\n"
+            "# Config builder\n"
             "def build_config() -> dict[str, str]:\n"
             '    return {"mode": "strict"}\n\n'
-            "# [L3] Type factory\n"
+            "# Type factory\n"
             "def make_type() -> type[str]:\n"
             "    return str\n\n"
-            "# [L0] Orchestrator\n"
+            "# [entry] Orchestrator\n"
             "@make_decorator(build_config())\n"
             "def run_handler(\n"
             "    raw_text: make_type(),\n"
@@ -181,14 +181,14 @@ class TestUniversalEngine(unittest.TestCase):
             "    prefix: str = default_prefix(),\n"
             ") -> make_type():\n"
             "    return prefix + finish_task(raw_text) + suffix\n\n"
-            "# [L3] Leaf\n"
+            "# Leaf\n"
             "@make_decorator(build_config())\n"
             "def finish_task(raw_text: make_type()) -> make_type():\n"
             "    return raw_text.strip()\n\n"
-            "# [L3] Default suffix\n"
+            "# Default suffix\n"
             "def default_suffix() -> str:\n"
             '    return "!"\n\n'
-            "# [L3] Default prefix\n"
+            "# Default prefix\n"
             "def default_prefix() -> str:\n"
             '    return ">"\n'
         )
@@ -202,16 +202,16 @@ class TestUniversalEngine(unittest.TestCase):
 
     def test_outline_dup_names_and_swift_outline_json(self) -> None:
         dup_names_py = (
-            "# [L0] Entrypoint\n"
+            "# [entry] Entrypoint\n"
             "def run_job(amount_cents: int) -> int:\n"
             "    return render_value(amount_cents + 1)\n\n"
-            "# [L1] First variant\n"
+            "# [entry] First variant\n"
             "def render_value(amount_cents: int) -> int:\n"
             "    return double_amount(amount_cents) + 1\n\n"
-            "# [L3] Second variant\n"
+            "# Second variant\n"
             "def render_value(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n\n"
-            "# [L3] Leaf\n"
+            "# Leaf\n"
             "def double_amount(amount_cents: int) -> int:\n"
             "    return amount_cents * 2\n"
         )
@@ -219,10 +219,10 @@ class TestUniversalEngine(unittest.TestCase):
         dup_outline = outline_source(dup_names_py, "dup_names.py")
         self.assertEqual(len(dup_outline), 4)
         self.assertEqual(dup_outline[0]["callees"], ["render_value"])
-        self.assertEqual(dup_outline[1]["declared_tier"], "L1")
+        self.assertEqual(dup_outline[1]["declared_tier"], "L0")
         self.assertEqual(dup_outline[1]["callers"], ["run_job"])
         self.assertEqual(dup_outline[1]["callees"], ["double_amount"])
-        self.assertEqual(dup_outline[2]["declared_tier"], "L3")
+        self.assertIsNone(dup_outline[2]["declared_tier"])
         self.assertEqual(dup_outline[2]["callers"], ["run_job"])
         self.assertEqual(dup_outline[2]["callees"], [])
         self.assertEqual(dup_outline[3]["callers"], ["render_value"])
@@ -253,7 +253,7 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertEqual(payload[0]["functions"][1]["callers"], ["runAdapter"])
             self.assertEqual(payload[0]["functions"][1]["valid_tiers"], ["L0", "L1", "L2", "L3"])
 
-    def test_load_boundary_config_top_level_tier_tags_and_bad_bool(self) -> None:
+    def test_load_boundary_config_top_level_tier_tags_ignored_and_bad_bool(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
@@ -261,12 +261,11 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIsNone(err)
             self.assertIsInstance(cfg, BoundaryConfig)
             assert cfg is not None
-            self.assertFalse(cfg.require_tier_tags)
             self.assertEqual(cfg.pure_dirs, ())
             self.assertEqual(cfg.exclude_dirs, ())
 
             bad_toml = root / "bad.toml"
-            bad_toml.write_text('require_tier_tags = "false"\n', encoding="utf-8")
+            bad_toml.write_text('use_default_io_imports = "false"\n', encoding="utf-8")
             bad_cfg, bad_err = load_boundary_config(root, bad_toml)
             self.assertIsNone(bad_cfg)
             self.assertIsNotNone(bad_err)
@@ -391,17 +390,17 @@ class TestUniversalEngine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "topdown.toml").write_text(
-                "[boundaries]\nrequire_tier_tags = false\n",
+                '[boundaries]\npure_dirs = ["core"]\n',
                 encoding="utf-8",
             )
             cfg, err = load_boundary_config(root, None)
             self.assertIsNone(err)
             self.assertIsInstance(cfg, BoundaryConfig)
             assert cfg is not None
-            self.assertFalse(cfg.require_tier_tags)
+            self.assertEqual(cfg.pure_dirs, ("core",))
 
             bad_toml = root / "bad_boundaries.toml"
-            bad_toml.write_text('[boundaries]\nrequire_tier_tags = "false"\n', encoding="utf-8")
+            bad_toml.write_text('[boundaries]\nexhaustive_dirs = "false"\n', encoding="utf-8")
             bad_cfg, bad_err = load_boundary_config(root, bad_toml)
             self.assertIsNone(bad_cfg)
             self.assertIsNotNone(bad_err)
@@ -571,8 +570,8 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("use_default_io_imports", bad_err)
             self.assertIn("bool", bad_err)
 
-    def test_default_tier_signpost_line_lists_and_messages(self) -> None:
-        py_missing = (
+    def test_default_entry_tag_messages_and_ordering(self) -> None:
+        py_untagged = (
             "def orchestrate(amount_cents: int) -> int:\n"
             "    return apply_step(amount_cents + 1)\n\n"
             "def apply_step(amount_cents: int) -> int:\n"
@@ -580,112 +579,75 @@ class TestUniversalEngine(unittest.TestCase):
             "def format_cents(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
         )
-        py_viols = analyze_source(py_missing, "src/pipeline.py")
-        self.assertEqual(
-            [(viol.line, viol.rule) for viol in py_viols],
-            [(1, "CANON-01"), (4, "CANON-01"), (7, "CANON-01")],
-        )
-        self.assertIn("# [L0]", py_viols[0].message)
-        self.assertIn("[L0]", py_viols[0].message)
-        self.assertIn("# [L1]", py_viols[1].message)
-        self.assertIn("# [L2]", py_viols[2].message)
-        self.assertIn("[L2]..[L3]", py_viols[2].message)
-        self.assertIn(TIER_TAGS_OFF_HINT, py_viols[0].message)
-        ts_missing = (
-            "export function runJob(amount: number): number {\n"
-            "  return addFee(amount + 1);\n"
-            "}\n"
-            "export function addFee(amount: number): number {\n"
-            "  return amount + 10;\n"
-            "}\n"
-        )
-        ts_viols = analyze_source(ts_missing, "src/job.ts")
-        self.assertEqual(
-            [(viol.line, viol.rule) for viol in ts_viols], [(1, "CANON-01"), (4, "CANON-01")]
-        )
-        self.assertTrue(all("// [L" in viol.message for viol in ts_viols))
-        self.assertTrue(all(TIER_TAGS_OFF_HINT in viol.message for viol in ts_viols))
-        partial_adapter = (
-            "# [L0] Entrypoint\n"
-            "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents + 1)\n\n"
-            "def apply_step(amount_cents: int) -> int:\n"
-            "    return amount_cents + 1\n"
-        )
-        adapter_viols = analyze_source(partial_adapter, "src/partial_adapter.py")
-        self.assertEqual([(viol.line, viol.rule) for viol in adapter_viols], [(5, "CANON-01")])
-        self.assertIn("[L0]..[L3]", adapter_viols[0].message)
-        partial_chain = (
-            "# [L0] Entrypoint\n"
-            "def orchestrate(amount_cents: int) -> int:\n"
-            "    return apply_step(amount_cents + 1)\n\n"
-            "def apply_step(amount_cents: int) -> int:\n"
-            "    return format_cents(amount_cents) * 2\n\n"
-            "# [L3] Leaf\n"
-            "def format_cents(amount_cents: int) -> int:\n"
-            "    return amount_cents + 1\n"
-        )
-        chain_viols = analyze_source(partial_chain, "src/partial_chain.py")
-        self.assertEqual([(viol.line, viol.rule) for viol in chain_viols], [(5, "CANON-01")])
-        self.assertIn("# [L1]", chain_viols[0].message)
-        self.assertIn("[L1]..[L2]", chain_viols[0].message)
+        self.assertEqual(analyze_source(py_untagged, "src/pipeline.py"), [])
         multi_tier_dup_tag = (
-            "# [L0] First\n"
-            "# [L1] Conflicting\n"
+            "# [entry] First\n"
+            "# [L0] Second\n"
             "def orchestrate(amount_cents: int) -> int:\n"
             "    return apply_step(amount_cents + 1)\n\n"
-            "# [L3] Leaf\n"
             "def apply_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n"
         )
         dup_viols = analyze_source(multi_tier_dup_tag, "src/multi_dup.py")
         self.assertEqual([(viol.line, viol.rule) for viol in dup_viols], [(3, "CANON-01")])
-        self.assertIn("multiple tier tags", dup_viols[0].message)
-        self.assertNotIn("missing a tier signpost", dup_viols[0].message)
+        self.assertIn("multiple [entry] tags", dup_viols[0].message)
         out_of_order = (
             "def leaf_step(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n\n"
             "def caller_step(amount_cents: int) -> int:\n"
             "    return leaf_step(amount_cents + 1)\n"
         )
-        ooo_viols = analyze_source(out_of_order, "src/bad.py", require_tier_tags=False)
+        ooo_viols = analyze_source(out_of_order, "src/bad.py")
         self.assertEqual(len(ooo_viols), 1)
         self.assertIn("defined above it", ooo_viols[0].message)
 
-    def test_single_diagnostic_and_no_l4_chain_counts(self) -> None:
-        l1_calling_l0 = (
-            "// [L1] Pure workflow\n"
+    def test_entry_tag_below_untagged_and_ceiling(self) -> None:
+        caller_above_entry = (
+            "// [entry] Top\n"
             "export function workflow(count: number): number {\n"
+            "  return midStep(count);\n"
+            "}\n"
+            "function midStep(count: number): number {\n"
             "  return badLeaf(count);\n"
             "}\n"
-            "// [L0] Invalid L0 below L1\n"
+            "// [entry] Invalid [entry] below untagged\n"
             "function badLeaf(count: number): number {\n"
             "  return count + 1;\n"
             "}\n"
         )
-        single_diag = [v for v in analyze_source(l1_calling_l0, "inv.ts") if v.rule == "CANON-01"]
-        self.assertEqual([v.line for v in single_diag], [6])
-        no_l4_chain = (
-            "// [L2] Start\n"
+        found = [
+            (viol.line, viol.category)
+            for viol in analyze_source(caller_above_entry, "inv.ts")
+            if viol.rule == "CANON-01"
+        ]
+        self.assertEqual(found, [(5, "l0-caller"), (9, "tier-tag")])
+        deep_entry = (
+            "// [entry] Start\n"
             "pub fn mid_step(count: i64) -> i64 {\n"
             "    sub_step(count)\n"
             "}\n"
-            "// [L2] Mid\n"
             "fn sub_step(count: i64) -> i64 {\n"
             "    inner_leaf(count)\n"
             "}\n"
-            "// [L2] End\n"
             "fn inner_leaf(count: i64) -> i64 {\n"
+            "    final_leaf(count)\n"
+            "}\n"
+            "fn final_leaf(count: i64) -> i64 {\n"
+            "    bottom_leaf(count)\n"
+            "}\n"
+            "fn bottom_leaf(count: i64) -> i64 {\n"
             "    count + 1\n"
             "}\n"
         )
-        no_l4_viols = [v for v in analyze_source(no_l4_chain, "nol4.rs") if v.rule == "CANON-01"]
-        self.assertTrue(no_l4_viols)
-        self.assertEqual([v.message for v in no_l4_viols if "L4" in v.message], [])
-        leaf_msgs = [v.message for v in no_l4_viols if v.line == 10]
-        self.assertEqual(len(leaf_msgs), 1)
-        self.assertIn("mid_step", leaf_msgs[0])
-        self.assertIn("[L2]", leaf_msgs[0])
+        chain_viols = [
+            viol for viol in analyze_source(deep_entry, "nol4.rs") if viol.rule == "CANON-01"
+        ]
+        self.assertEqual(
+            {(viol.line, viol.category) for viol in chain_viols},
+            {(2, "tier-tag"), (2, "call-depth")},
+        )
+        for viol in chain_viols:
+            self.assertNotIn("L4", viol.message)
 
     def test_llm08_exact_counts_and_messages(self) -> None:
         py_dups = (
@@ -799,14 +761,10 @@ class TestUniversalEngine(unittest.TestCase):
         deep_viols = [
             v
             for v in analyze_source(deep_chain_ts, "deep_chain.ts")
-            if v.rule == "CANON-01" and "missing a tier signpost" in v.message
+            if v.rule == "CANON-01" and v.category == "call-depth"
         ]
-        self.assertEqual(len(deep_viols), 5, msg=str(deep_viols))
-        for viol in deep_viols:
-            self.assertIn("valid: none", viol.message)
-            self.assertIn("flatten", viol.message.lower())
-            self.assertIn("depth", viol.message.lower())
-            self.assertNotIn("[L0]", viol.message)
+        self.assertEqual(len(deep_viols), 1, msg=str(deep_viols))
+        self.assertIn("depth", deep_viols[0].message.lower())
         monolith = "\n".join(
             f"def fn_{idx}(value: int) -> int:\n"
             + "".join(f"    step_{step} = value + {step}\n" for step in range(28))
@@ -851,10 +809,7 @@ class TestUniversalEngine(unittest.TestCase):
             "# topdown-ignore(CANON-03/tuple-width)\n"
             f"def no_reason() {wide}"
         )
-        kept = [
-            (v.line, v.rule, v.category)
-            for v in analyze_source(routed, "routed.py", require_tier_tags=False)
-        ]
+        kept = [(v.line, v.rule, v.category) for v in analyze_source(routed, "routed.py")]
         # Only the wrong-category (also stale), unknown-category, and reason-less waivers fail to
         # suppress; the wildcard and rule-level waivers cover every category.
         self.assertEqual(

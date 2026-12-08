@@ -61,7 +61,7 @@ class Choice(NamedTuple):
     value: str
 
 
-# [L0] Entry Point: Open The Menu; Exit 0 When Done Or Cancelled, 2 On A Problem, 130 On Ctrl-C
+# [entry] Entry Point: Open The Menu; Exit 0 When Done Or Cancelled, 2 On A Problem, 130 On Ctrl-C
 def run_editor(
     config_path: Path | None,
     *,
@@ -80,7 +80,7 @@ def run_editor(
         return 130
 
 
-# [L1] Show The Menu, Take One Choice At A Time, Until The Person Quits
+# Show The Menu, Take One Choice At A Time, Until The Person Quits
 def _menu_loop(target: Path, config_path: Path | None, console: Console) -> int:
     wrote = False
     while True:
@@ -101,7 +101,7 @@ def _menu_loop(target: Path, config_path: Path | None, console: Console) -> int:
         wrote = _change_one(target, choice, numbered, console) or wrote
 
 
-# [L2] The Effective Config And The File's Parsed Text, Or (None, {}, One Line Saying Why Not)
+# The Effective Config And The File's Parsed Text, Or (None, {}, One Line Saying Why Not)
 def _load_state(
     target: Path, config_path: Path | None
 ) -> tuple[TopdownConfig | None, dict[str, object], str]:
@@ -115,7 +115,7 @@ def _load_state(
     return config, raw, ""
 
 
-# [L2] The Parsed topdown.toml Of The [workspace] Root The Governing File Inherits ({} If None)
+# The Parsed topdown.toml Of The [workspace] Root The Governing File Inherits ({} If None)
 def _inherited_raw(config_path: Path | None) -> dict[str, object]:
     governing = config_path or find_config_path(Path.cwd())
     if governing is None:
@@ -123,7 +123,7 @@ def _inherited_raw(config_path: Path | None) -> dict[str, object]:
     return workspace_raw_for(governing).raw or {}
 
 
-# [L2] Print Every Setting With Its Real Value And Source; Returns The Number Each One Got
+# Print Every Setting With Its Real Value And Source; Returns The Number Each One Got
 def _show_menu(
     target: Path,
     config: TopdownConfig,
@@ -148,7 +148,7 @@ def _show_menu(
     return numbered
 
 
-# [L3] One Menu Row: Key, Real Value, Source And What It Means
+# One Menu Row: Key, Real Value, Source And What It Means
 def _row(
     setting: Setting, config: TopdownConfig, raw: dict[str, object], inherited: dict[str, object]
 ) -> str:
@@ -161,7 +161,7 @@ def _row(
     return f"{setting.key} = {shown}  ({', '.join(notes)}): {setting.help}"
 
 
-# [L2] Handle One Menu Choice: Pick What To Change, Show Before/After, Confirm, Write
+# Handle One Menu Choice: Pick What To Change, Show Before/After, Confirm, Write
 def _change_one(target: Path, choice: str, numbered: dict[int, Setting], console: Console) -> bool:
     if choice == RULE_CHOICE:
         picked = _pick_rule(console)
@@ -187,7 +187,7 @@ def _change_one(target: Path, choice: str, numbered: dict[int, Setting], console
     return _write_and_report(target, raw, final, console)
 
 
-# [L3] The Setting A Number Names And The Value Typed For It, Or None After Saying Why Not
+# The Setting A Number Names And The Value Typed For It, Or None After Saying Why Not
 def _pick_setting(choice: str, numbered: dict[int, Setting], console: Console) -> Choice | None:
     setting = numbered.get(int(choice)) if choice.isascii() and choice.isdigit() else None
     if setting is None:
@@ -200,7 +200,7 @@ def _pick_setting(choice: str, numbered: dict[int, Setting], console: Console) -
     )
 
 
-# [L3] Ask Which Rule And Which Level; The Same Words `config set <rule> <level>` Takes
+# Ask Which Rule And Which Level; The Same Words `config set <rule> <level>` Takes
 def _pick_rule(console: Console) -> Choice | None:
     rule = console.ask("Rule or category (for example LLM-03): ").strip()
     if rule not in KNOWN_RULE_KEYS or rule in SETTINGS_BY_KEY:
@@ -209,7 +209,7 @@ def _pick_rule(console: Console) -> Choice | None:
     return Choice(rule, console.ask(f"Level for {rule} ({'/'.join(LEVEL_WORDS)}): ").strip())
 
 
-# [L3] Write Through The Guarded Writer, Then Say Whether The Hooks Already Use The Change
+# Write Through The Guarded Writer, Then Say Whether The Hooks Already Use The Change
 def _write_and_report(target: Path, planned_from: str, final: str, console: Console) -> bool:
     now, read_error = read_current(target)
     if read_error is not None or now != planned_from:
@@ -228,6 +228,6 @@ def _write_and_report(target: Path, planned_from: str, final: str, console: Cons
     return True
 
 
-# [L1] Is This A Real Terminal On Both Ends (A Pipe Or A File Gets The Old Behaviour)
+# Is This A Real Terminal On Both Ends (A Pipe Or A File Gets The Old Behaviour)
 def is_terminal() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()

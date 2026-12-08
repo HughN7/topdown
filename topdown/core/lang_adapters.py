@@ -293,6 +293,6 @@ ADAPTERS: dict[str, LanguageAdapter] = {
 }
 
 
-# [L0] Resolve A Language's Adapter By Name, Defaulting To Bare Record
+# Resolve A Language's Adapter By Name, Defaulting To Bare Record
 def adapter_for(language: str) -> LanguageAdapter:
     return ADAPTERS.get(language, LanguageAdapter(name=language))

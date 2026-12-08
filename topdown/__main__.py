@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-# [L0] Delegate To Shell CLI
+# [entry] Delegate To Shell CLI
 def run() -> int:
     from topdown.shell.entry import main
 

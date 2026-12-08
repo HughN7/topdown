@@ -27,21 +27,34 @@ class LookalikeTests(unittest.TestCase):
         row = next(entry for entry in CHECKED_ROWS if entry.key == "CANON-01/tag-lookalike")
         self.assertEqual(row.default_level, "warn")
 
-    def test_tight_forms_warn_at_the_comment_when_tags_are_optional(self) -> None:
-        for comment in ("# [T0]", "# [T3] entry point", "# [L4]", "# [L9] x", "# [l0]", "# [l3] y"):
+    def test_tight_forms_warn_at_the_comment(self) -> None:
+        for comment in (
+            "# [L1]",
+            "# [L2] workflow",
+            "# [L3] leaf",
+            "# [Entry]",
+            "# [ENTRY]",
+            "# [T0]",
+            "# [T3] entry point",
+            "# [L4]",
+            "# [L9] x",
+            "# [l0]",
+            "# [l3] y",
+        ):
             with self.subTest(comment=comment):
                 found = _lookalikes(_found(comment))
                 self.assertEqual([(item.line, item.level) for item in found], [(1, "warn")])
-                self.assertIn("use [L0] or no tag", found[0].message)
+                self.assertIn("use [entry] or no tag", found[0].message)
 
     def test_slash_comments_count_too(self) -> None:
         self.assertEqual(len(_lookalikes(_found("// [T1]", ts=True))), 1)
+        self.assertEqual(len(_lookalikes(_found("// [L2]", ts=True))), 1)
 
-    def test_ordinary_bracketed_comments_are_left_alone(self) -> None:
+    def test_ordinary_and_valid_tags_are_left_alone(self) -> None:
         for comment in (
             "# [x] done",
+            "# [entry]",
             "# [L0]",
-            "# [L1]",
             "# [T10]",
             "# [T4]",
             "# [T9]",
@@ -57,17 +70,9 @@ class LookalikeTests(unittest.TestCase):
         source = "def entry():\n    # [T0]\n    return 1\n"
         self.assertEqual(_lookalikes(check_source(source, "pkg/mod.py", None)), [])
 
-    def test_required_tags_fold_the_advice_into_the_missing_tag_message(self) -> None:
-        found = _found("# [T0]", TIER_TAGS_TOML)
-        self.assertEqual(_lookalikes(found), [])
-        missing = [item for item in found if "missing a tier signpost" in item.message]
-        self.assertTrue(missing)
-        folded = [item for item in missing if "'[T0]' is not a tier tag" in item.message]
-        self.assertEqual([item.line for item in folded], [2])
-        self.assertIn("[L0], [L1], [L2], [L3]", folded[0].message)
-
-    def test_explicit_false_behaves_like_the_default(self) -> None:
-        self.assertEqual(len(_lookalikes(_found("# [T0]", NO_TIER_TAGS_TOML))), 1)
+    def test_require_tier_tags_setting_does_not_silence_lookalike(self) -> None:
+        self.assertEqual(len(_lookalikes(_found("# [T0]", TIER_TAGS_TOML))), 1)
+        self.assertEqual(len(_lookalikes(_found("# [L1]", NO_TIER_TAGS_TOML))), 1)
 
 
 if __name__ == "__main__":

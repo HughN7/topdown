@@ -6,19 +6,23 @@ import unittest
 
 from topdown.core.models import Violation
 
-from ._oracle import NO_TIER_TAGS_TOML, TIER_TAGS_TOML, check_source
+from ._oracle import check_source
 
 ORDER_SOURCE = "def helper(): pass\n\n\ndef main():\n    helper()\n"
 BIG_FUNCTION = "def big():\n" + "    amount = 1\n" * 90
-UNTAGGED_PAIR = "def helper() -> int:\n    return 1\n\n\ndef main() -> int:\n    return helper()\n"
+OUTSIDE_ENTRY_PAIR = (
+    "def main() -> int:\n    return mid()\n\n\n"
+    "def mid() -> int:\n    return helper()\n\n\n"
+    "# [entry]\ndef helper() -> int:\n    return 1\n"
+)
 BIG_MODULE = "".join(f"value_{index} = {index}\n" for index in range(801))
 BRANCHY = (
     "def branchy(amount: int) -> int:\n    total = 0\n"
     + "".join(f"    if amount == {index}:\n        total = {index}\n" for index in range(16))
     + "    return total\n"
 )
-ERROR_MODE_TOML = '[thresholds]\ncomplexity_mode = "error"\nrequire_tier_tags = false\n'
-OFF_MODE_TOML = '[thresholds]\ncomplexity_mode = "off"\nrequire_tier_tags = false\n'
+ERROR_MODE_TOML = '[thresholds]\ncomplexity_mode = "error"\n'
+OFF_MODE_TOML = '[thresholds]\ncomplexity_mode = "off"\n'
 
 
 def _labels(found: list[Violation]) -> set[tuple[str, str | None]]:
@@ -35,7 +39,7 @@ class CategorySplitTests(unittest.TestCase):
         self.assertIn(("CANON-01", "fn-lines"), _labels(found))
 
     def test_tier_tag_category(self) -> None:
-        found = check_source(UNTAGGED_PAIR, "pkg/pair.py", TIER_TAGS_TOML)
+        found = check_source(OUTSIDE_ENTRY_PAIR, "pkg/pair.py", None)
         self.assertIn(("CANON-01", "tier-tag"), _labels(found))
 
     def test_file_lines_category(self) -> None:
@@ -50,7 +54,7 @@ class CategorySplitTests(unittest.TestCase):
         found = [
             *check_source(ORDER_SOURCE, "pkg/order.py"),
             *check_source(BIG_FUNCTION, "pkg/big.py"),
-            *check_source(UNTAGGED_PAIR, "pkg/pair.py", None),
+            *check_source(OUTSIDE_ENTRY_PAIR, "pkg/pair.py", None),
             *check_source(BIG_MODULE, "pkg/big_module.py", None),
             *check_source(BRANCHY, "pkg/branchy.py", ERROR_MODE_TOML),
         ]
@@ -61,7 +65,7 @@ class CategorySplitTests(unittest.TestCase):
 class ComplexityGateTests(unittest.TestCase):
     def test_advisory_mode_emits_warn_complexity(self) -> None:
         # Ruling C (Task 0.4): complexity is always active; advisory mode is a warn-level finding
-        found = check_source(BRANCHY, "pkg/branchy.py", NO_TIER_TAGS_TOML)
+        found = check_source(BRANCHY, "pkg/branchy.py", None)
         self.assertIn(("CANON-05", "complexity"), _labels(found))
         self.assertEqual({v.level for v in found if v.category == "complexity"}, {"warn"})
 
@@ -77,14 +81,12 @@ class ComplexityGateTests(unittest.TestCase):
 
 class PerCategoryToggleTests(unittest.TestCase):
     def test_category_off_removes_only_that_category(self) -> None:
-        toml_text = (
-            '[thresholds]\nrequire_tier_tags = false\n[rules]\n"CANON-01/fn-lines" = false\n'
-        )
+        toml_text = '[rules]\n"CANON-01/fn-lines" = false\n'
         found = _labels(check_source(BIG_FUNCTION, "pkg/big.py", toml_text))
         self.assertNotIn(("CANON-01", "fn-lines"), found)
 
     def test_bare_canon01_false_disables_every_canon01_category(self) -> None:
-        toml_text = '[thresholds]\nrequire_tier_tags = false\n[rules]\n"CANON-01" = false\n'
+        toml_text = '[rules]\n"CANON-01" = false\n'
         found = _labels(check_source(ORDER_SOURCE, "pkg/order.py", toml_text))
         self.assertFalse({label for label in found if label[0] == "CANON-01"})
 

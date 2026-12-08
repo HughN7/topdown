@@ -56,11 +56,12 @@ class TestWave11Docs(unittest.TestCase):
         blocks = [
             block
             for block in re.findall(r"```toml\n(.*?)```", README + GUIDES_TEXT, re.DOTALL)
-            if "require_tier_tags" in block
+            if "allow_loop_index_names" in block
         ]
         self.assertEqual(len(blocks), 1)
         data = tomllib.loads(blocks[0])
-        self.assertIn("require_tier_tags", data["thresholds"])
+        self.assertIn("allow_loop_index_names", data["thresholds"])
+        self.assertNotIn("require_tier_tags", data["thresholds"])
         self.assertNotIn("require_tier_tags", data)
 
     def test_no_stale_count_ten(self) -> None:

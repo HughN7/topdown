@@ -46,6 +46,7 @@ from topdown.shell.setup_cmd import (
 from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
 from topdown.shell.setup_support import detect_harnesses, format_setup_text
+from topdown.shell.tier_tag_notice import REMOVED_NOTICE, tier_tag_removed_notice
 
 SETUP_CANCELLED = "Setup cancelled; no further changes made."
 NO_FLAGS_MESSAGE = "Cannot combine --no-hooks and --no-skills: nothing to do."
@@ -93,12 +94,14 @@ class ApplyOutcome(NamedTuple):
     setup_manifest: JsonMap | None
 
 
-# [L0] Entry Point: Returns The Process Exit Code
+# [entry] Entry Point: Returns The Process Exit Code
 def run_init(options: InitOptions) -> int:
     error = validate_init_options(options) or _refused_flag_error(options)
     if error is not None:
         print(error, file=sys.stderr)
         return 2
+    if options.tier_tags is not None:
+        print(REMOVED_NOTICE, file=sys.stderr)
     root_dir = options.target_dir.resolve()
     scan = scan_repo_layout(root_dir)
     plan = InitPlan(
@@ -124,11 +127,20 @@ def run_init(options: InitOptions) -> int:
         print(json.dumps(manifest, indent=2))
     else:
         notes = plan.scan.verify_notes
-        print(init_summary_text(manifest, root_dir, plan.settings, toml_status, verify_notes=notes))
+        print(
+            init_summary_text(
+                manifest,
+                root_dir,
+                plan.settings,
+                toml_status,
+                verify_notes=notes,
+                flag_notice_printed=options.tier_tags is not None,
+            )
+        )
     return _finish_init(0, options, root_dir)
 
 
-# [L1] Hand The Run's Options To The Post-Write Finish Step
+# Hand The Run's Options To The Post-Write Finish Step
 def _finish_init(code: int, options: InitOptions, root_dir: Path) -> int:
     return finish_init(
         code,
@@ -139,7 +151,7 @@ def _finish_init(code: int, options: InitOptions, root_dir: Path) -> int:
     )
 
 
-# [L1] Non-Interactive Apply: topdown.toml, Optional Agents Block, Optional Harness Setup
+# Non-Interactive Apply: topdown.toml, Optional Agents Block, Optional Harness Setup
 def run_init_apply_mode(plan: InitPlan) -> int:
     options = plan.options
     has_setup_target = options.yes or bool(options.agents) or options.scope is not None
@@ -166,7 +178,7 @@ def run_init_apply_mode(plan: InitPlan) -> int:
     return 0
 
 
-# [L2] Write topdown.toml And (Optionally) The Managed Agents Block; Returns Their Statuses
+# Write topdown.toml And (Optionally) The Managed Agents Block; Returns Their Statuses
 def _write_apply_files(plan: InitPlan, block: str, *, write_agents: bool) -> tuple[str, str]:
     options = plan.options
     toml_status = write_config_file(
@@ -178,7 +190,7 @@ def _write_apply_files(plan: InitPlan, block: str, *, write_agents: bool) -> tup
     return toml_status, agents_status
 
 
-# [L2] Harness Setup Step Of Apply Mode (No Options Means The Step Is Skipped)
+# Harness Setup Step Of Apply Mode (No Options Means The Step Is Skipped)
 def _run_apply_setup(
     setup_opts: SetupOptions | None, packs: tuple[str, ...]
 ) -> tuple[JsonMap | None, str | None]:
@@ -187,7 +199,7 @@ def _run_apply_setup(
     return execute_setup(setup_opts, recommended_packs=packs)
 
 
-# [L2] JSON Or Text Report Of One Apply-Mode Run
+# JSON Or Text Report Of One Apply-Mode Run
 def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
     options = plan.options
     manifest = build_init_manifest(plan.scan, outcome.toml_status, plan.settings)
@@ -204,13 +216,14 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
         plan.settings,
         outcome.toml_status,
         verify_notes=plan.scan.verify_notes,
+        flag_notice_printed=options.tier_tags is not None,
     )
     if outcome.setup_manifest is None:
         return text
     return f"{text}\n\n{format_setup_text(outcome.setup_manifest)}"
 
 
-# [L1] TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
+# TTY Walkthrough: Propose Boundaries, Write Config, Confirm Agents Block And Harness Setup
 # Returns (exit code, finished); finished is False after a cancel
 def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     options = plan.options
@@ -221,7 +234,6 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
         plan.scan,
         plan.settings,
         force=options.force,
-        tier_tags=options.tier_tags,
         loop_names=options.loop_names,
     )
     if settings is None:
@@ -234,7 +246,14 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     manifest = build_init_manifest(plan.scan, toml_status, settings)
     notes = plan.scan.verify_notes
     print(
-        init_summary_text(manifest, plan.scan.root_dir, settings, toml_status, verify_notes=notes)
+        init_summary_text(
+            manifest,
+            plan.scan.root_dir,
+            settings,
+            toml_status,
+            verify_notes=notes,
+            flag_notice_printed=options.tier_tags is not None,
+        )
     )
     confirm_agents = ask_confirm("Update AGENTS.md/CLAUDE.md with compact Topdown rules block?")
     if confirm_agents is None:
@@ -250,7 +269,7 @@ def run_init_interactive_mode(plan: InitPlan) -> tuple[int, bool]:
     return finish_interactive_setup(plan, packs)
 
 
-# [L2] Ask For Harness Setup And Execute It; Returns (exit code, finished) like the walkthrough
+# Ask For Harness Setup And Execute It; Returns (exit code, finished) like the walkthrough
 def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> tuple[int, bool]:
     options = plan.options
     confirm_setup = ask_confirm("Configure agent harness hooks and skills now?")
@@ -278,7 +297,7 @@ def finish_interactive_setup(plan: InitPlan, packs: tuple[str, ...]) -> tuple[in
     return 0, True
 
 
-# [L3] Pre-Validate Agents Block And Harness Targets Before Any Write
+# Pre-Validate Agents Block And Harness Targets Before Any Write
 def precheck_apply(
     plan: InitPlan,
     block: str,
@@ -297,7 +316,7 @@ def precheck_apply(
     return execute_setup(replace(setup_opts, dry_run=True), recommended_packs=packs)[1]
 
 
-# [L3] Validate Flag Values Before Scanning Or Prompting
+# Validate Flag Values Before Scanning Or Prompting
 def validate_init_options(options: InitOptions) -> str | None:
     if not options.target_dir.is_dir():
         return f"Directory not found: {options.target_dir}"
@@ -314,18 +333,15 @@ def validate_init_options(options: InitOptions) -> str | None:
     return f"Directories cannot be both pure and shell: {', '.join(sorted(both))}" if both else None
 
 
-# [L3] Why A Tier-Tag Or Loop-Name Flag Cannot Be Written (--force Replaces The File, So It Can)
+# Why A Tier-Tag Or Loop-Name Flag Cannot Be Written (--force Replaces The File, So It Can)
 def _refused_flag_error(options: InitOptions) -> str | None:
     if options.force:
         return None
-    flags = {
-        "require_tier_tags": options.tier_tags,
-        "allow_loop_index_names": options.loop_names,
-    }
+    flags = {"allow_loop_index_names": options.loop_names}
     return refused_flag(options.target_dir.resolve() / "topdown.toml", flags)
 
 
-# [L1] Starter Settings From CLI Flags And Scan Hints (Explicit Dir Flags Activate Boundaries)
+# Starter Settings From CLI Flags And Scan Hints (Explicit Dir Flags Activate Boundaries)
 def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettings:
     return StarterSettings(
         exclude_dirs=scan.suggested_excludes,
@@ -334,8 +350,6 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
         candidate_pure_dirs=scan.candidate_pure_dirs,
         candidate_shell_dirs=scan.candidate_shell_dirs,
         rule_levels=accepted_levels(options, scan),
-        # Tags are optional by default; the key is still written, so a later default change shows.
-        require_tier_tags=options.tier_tags is True,
         allow_loop_index_names=options.loop_names is True,
         workspace_packages=detect_workspace_packages(scan.root_dir),
         # A clean repo blocks on every finding from the start; any finding keeps the new-only mode.
@@ -344,19 +358,19 @@ def settings_from_options(options: InitOptions, scan: RepoScan) -> StarterSettin
     )
 
 
-# [L2] Proposed Rule Levels Are Written Only When --yes Accepts Them (Other Runs Just Print Them)
+# Proposed Rule Levels Are Written Only When --yes Accepts Them (Other Runs Just Print Them)
 def accepted_levels(options: InitOptions, scan: RepoScan) -> tuple[tuple[str, str], ...]:
     if not options.yes:
         return ()
     return tuple(sorted(proposed_levels(scan).items()))
 
 
-# [L2] Order Written Is Always The Default (callers-first); The Detected Style Is Printed Instead
+# Order Written Is Always The Default (callers-first); The Detected Style Is Printed Instead
 def accepted_order() -> OrderDirection:
     return DEFAULT_ORDER
 
 
-# [L3] AGENTS.md, Or CLAUDE.md When It Is The Only Agent Doc (Unless --agents-file Is Given)
+# AGENTS.md, Or CLAUDE.md When It Is The Only Agent Doc (Unless --agents-file Is Given)
 def resolve_agents_doc_path(root_dir: Path, explicit_agents_file: str | None) -> Path:
     if explicit_agents_file:
         return root_dir / explicit_agents_file
@@ -365,7 +379,7 @@ def resolve_agents_doc_path(root_dir: Path, explicit_agents_file: str | None) ->
     return root_dir / "AGENTS.md"
 
 
-# [L2] Managed AGENTS.md Block Text And Recommended Packs
+# Managed AGENTS.md Block Text And Recommended Packs
 def build_repo_managed_block(plan: InitPlan) -> tuple[str, tuple[str, ...]]:
     scan, toml_path = plan.scan, plan.scan.root_dir / "topdown.toml"
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
@@ -387,7 +401,7 @@ def build_repo_managed_block(plan: InitPlan) -> tuple[str, tuple[str, ...]]:
     return block, packs
 
 
-# [L3] Targets For The Setup Step Of `init --yes/--agent/--scope`
+# Targets For The Setup Step Of `init --yes/--agent/--scope`
 def setup_options_for(plan: InitPlan) -> SetupOptions:
     options = plan.options
     home_dir = resolve_home_dir(options.home_dir)
@@ -406,27 +420,18 @@ def setup_options_for(plan: InitPlan) -> SetupOptions:
     )
 
 
-# [L3] Starter Config Write; An Existing File Is Kept, Except An Explicit Flag Edits Its Own Key
+# Starter Config Write; An Existing File Is Kept, Except An Explicit Flag Edits Its Own Key
 def write_config_file(options: InitOptions, toml_path: Path, content: str) -> str:
     status = apply_starter_toml(toml_path, content, dry_run=options.dry_run, force=options.force)
     if status != EXISTS_STATUS:
         return status
-    edits = [
-        text
-        for text in (
-            edit_existing_threshold(
-                toml_path, "require_tier_tags", options.tier_tags, dry_run=options.dry_run
-            ),
-            edit_existing_threshold(
-                toml_path, "allow_loop_index_names", options.loop_names, dry_run=options.dry_run
-            ),
-        )
-        if text
-    ]
-    return f"exists (kept; {'; '.join(edits)})" if edits else status
+    edit = edit_existing_threshold(
+        toml_path, "allow_loop_index_names", options.loop_names, dry_run=options.dry_run
+    )
+    return f"exists (kept; {edit})" if edit else status
 
 
-# [L3] Init Summary: The Text Summary, Then The Coverage Block Shared With setup
+# Init Summary: The Text Summary, Then The Coverage Block Shared With setup
 def init_summary_text(
     manifest: dict[str, object],
     root_dir: Path,
@@ -434,10 +439,12 @@ def init_summary_text(
     toml_status: str,
     *,
     verify_notes: tuple[str, ...] = (),
+    flag_notice_printed: bool = False,
 ) -> str:
     block = summary_block(root_dir, toml_status, settings, verify_notes, proposals=manifest)
     shown = manifest
     if toml_status.startswith("exists") and summary_config(root_dir, settings, toml_status)[1]:
         shown = {**manifest, "topdown_toml_status": UNREADABLE_STATUS}
-    lines = [format_init_text(shown), *block]
+    notice = "" if flag_notice_printed else tier_tag_removed_notice(root_dir)
+    lines = [format_init_text(shown), *block, *([notice] if notice else [])]
     return "\n".join(lines)

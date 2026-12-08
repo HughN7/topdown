@@ -16,7 +16,7 @@ SWIFT_TYPE = frozenset({"class_declaration"})
 SWIFT_TYPE_MEMBER_MODIFIERS = frozenset({"static", "class"})
 
 
-# [L0] Whether A Swift Initializer Only Stores Each Parameter In Its Same-Named Stored Property
+# Whether A Swift Initializer Only Stores Each Parameter In Its Same-Named Stored Property
 def is_stored_field_init(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name != "swift" or fn_node.type != SWIFT_INIT:
         return False
@@ -28,7 +28,7 @@ def is_stored_field_init(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return sorted(assigned) == sorted(names) and set(names) <= stored
 
 
-# [L1] Internal Names Of The Swift Parameters (`_ a: Int` gives a; the argument label is ignored)
+# Internal Names Of The Swift Parameters (`_ a: Int` gives a; the argument label is ignored)
 def _param_names(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str | None]:
     names: list[str | None] = []
     for kid in fn_node.named_children:
@@ -39,7 +39,7 @@ def _param_names(block: ParsedBlock, fn_node: TreeSitterNode) -> list[str | None
     return names
 
 
-# [L1] Statements Of An Initializer Body, Comments Dropped, Statement Lists Flattened
+# Statements Of An Initializer Body, Comments Dropped, Statement Lists Flattened
 def _body_statements(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     body = fn_node.child_by_field_name("body")
     if body is None:
@@ -54,7 +54,7 @@ def _body_statements(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
     return statements
 
 
-# [L2] Field Name When A Statement Is `self.<name> = <name>` With Plain `=`, Else None
+# Field Name When A Statement Is `self.<name> = <name>` With Plain `=`, Else None
 def _self_assignment(block: ParsedBlock, stmt: TreeSitterNode) -> str | None:
     if stmt.type != "assignment":
         return None
@@ -70,7 +70,7 @@ def _self_assignment(block: ParsedBlock, stmt: TreeSitterNode) -> str | None:
     return field if text_of(block, value).strip() == field else None
 
 
-# [L1] Names Of The Instance Stored Properties (No Computed Body, Not `static`/`class`) In The Type
+# Names Of The Instance Stored Properties (No Computed Body, Not `static`/`class`) In The Type
 def _stored_property_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[str]:
     container = nearest_ancestor(fn_node, SWIFT_TYPE)
     body = None if container is None else container.child_by_field_name("body")
@@ -86,7 +86,7 @@ def _stored_property_names(block: ParsedBlock, fn_node: TreeSitterNode) -> set[s
     return names
 
 
-# [L2] Whether A Swift Property Is Declared `static` Or `class` (A Type Member, Not Instance State)
+# Whether A Swift Property Is Declared `static` Or `class` (A Type Member, Not Instance State)
 def _is_type_member(block: ParsedBlock, prop: TreeSitterNode) -> bool:
     for modifiers in prop.named_children:
         if modifiers.type != "modifiers":

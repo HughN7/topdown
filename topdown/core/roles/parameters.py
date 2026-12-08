@@ -7,7 +7,7 @@ from topdown.core.ir.zig_nodes import zig_parameters
 from topdown.core.ts_node import TreeSitterNode
 
 
-# [L0] Parameter Nodes Of One Function (C And Zig Keep Them Outside A `parameters` Field)
+# Parameter Nodes Of One Function (C And Zig Keep Them Outside A `parameters` Field)
 def parameter_nodes(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     container = (
         fn_node.child_by_field_name("parameters")

@@ -28,12 +28,12 @@ class Deadline(NamedTuple):
     budget_s: float
 
 
-# [L0] Whether The Budget Is Spent At `now` (Pure: The Shell Reads The Clock)
+# Whether The Budget Is Spent At `now` (Pure: The Shell Reads The Clock)
 def expired(deadline: Deadline, now: float) -> bool:
     return now - deadline.start >= deadline.budget_s
 
 
-# [L0] Read The [hook] Table (absent keeps the defaults; each bad key yields one error string)
+# Read The [hook] Table (absent keeps the defaults; each bad key yields one error string)
 def parse_hook_config(raw: object) -> tuple[HookConfig, str | None]:
     if raw is None:
         return HookConfig(), None

@@ -26,7 +26,7 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/tier-tag",
         "block",
         "checked",
-        "Tier tag missing, out of range, contradictory, or multiple on one function.",
+        "Written [entry] (or legacy [L0]) tag outside the outer layer or over depth 3.",
         languages=ALL_LANGUAGES,
     ),
     *TAG_ROWS,
@@ -34,8 +34,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "CANON-01/call-depth",
         "block",
         "checked",
-        "Call chain deeper than L0->L1->L2 plus one leaf, counted per file (per type for methods). "
-        "An [L0] with only [L0] callers is valid at any height; depth counts from it.",
+        "Call chain deeper than 3 business hops plus one leaf, counted per file (or per type); "
+        "[entry] (or legacy [L0]) never exempts call depth.",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
@@ -256,11 +256,8 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "LLM-02/default-fallback",
         "warn",
         "checked",
-        "Result error swallowed by a default fallback: Rust .unwrap_or_default() / .unwrap_or(..) "
-        "on a Result, Swift try? discarded or defaulted, or a catch-all whose only statement "
-        "returns a typed sentinel (null/undefined/nil/None/false/[]/{}), or a Rust match arm "
-        "`Err(_) => <default>`, outside tests. "
-        "Option is not flagged.",
+        "Result error swallowed by default fallback: Rust .unwrap_or_default()/.unwrap_or(..) on "
+        "Result (not Option), Swift try?, typed-sentinel catch-all, or Rust `Err(_) => <val>`.",
         languages=("rust", "swift", "python", "typescript", "tsx", "javascript"),
     ),
     RuleRow(

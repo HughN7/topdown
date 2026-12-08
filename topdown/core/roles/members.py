@@ -106,13 +106,13 @@ NO_VALUE_RETURN_TYPES: frozenset[str] = frozenset({"", "()", "void", "Void", "No
 MUTABLE_RECEIVER = re.compile(r"&\s*mut\s+self\b|\bmutating\b")
 
 
-# [L0] A Member That Builds UI: A Conventional Render Name, Or A UI-Element Declared Return Type
+# A Member That Builds UI: A Conventional Render Name, Or A UI-Element Declared Return Type
 def is_ui_element_member(block: ParsedBlock, entry: FunctionEntry) -> bool:
     names = UI_ELEMENT_MEMBER_NAMES[block.spec.name]
     return entry.name in names or returns_ui_element(block, entry)
 
 
-# [L1] The One UI-Element Predicate: Whether The Declared Return Type Is A UI Element Type
+# The One UI-Element Predicate: Whether The Declared Return Type Is A UI Element Type
 def returns_ui_element(block: ParsedBlock, entry: FunctionEntry) -> bool:
     header = _declared_header(block, entry)
     if header is None:
@@ -124,7 +124,7 @@ def returns_ui_element(block: ParsedBlock, entry: FunctionEntry) -> bool:
     )
 
 
-# [L2] The Declared Header: Text From The Function Start (Or Its Property Declaration) To Its Body
+# The Declared Header: Text From The Function Start (Or Its Property Declaration) To Its Body
 def _declared_header(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     if entry.node.type in COMPUTED_PROPERTY_NODES[block.spec.name]:
         parent = entry.node.parent
@@ -137,17 +137,17 @@ def _declared_header(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     return _text_between(block, entry.node.start_byte, body.start_byte)
 
 
-# [L3] Whether The Function Is A Swift Computed Property (a property read, not a call)
+# Whether The Function Is A Swift Computed Property (a property read, not a call)
 def is_computed_property(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return entry.node.type in COMPUTED_PROPERTY_NODES[block.spec.name]
 
 
-# [L1] Whether Every Parameter Of The Function Is Its Receiver (self, cls, this, &self)
+# Whether Every Parameter Of The Function Is Its Receiver (self, cls, this, &self)
 def has_only_receiver_parameters(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return all(_is_receiver(block, node) for node in parameter_nodes(fn_node))
 
 
-# [L2] A Receiver Parameter: A Receiver Node Type, Or A Bare Receiver Name Before Any Annotation
+# A Receiver Parameter: A Receiver Node Type, Or A Bare Receiver Name Before Any Annotation
 def _is_receiver(block: ParsedBlock, node: TreeSitterNode) -> bool:
     if node.type in RECEIVER_PARAMETER_NODES[block.spec.name]:
         return True
@@ -155,7 +155,7 @@ def _is_receiver(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return name in RECEIVER_NAMES[block.spec.name]
 
 
-# [L1] The Declared Return Type Text Of A Function (`-> T`, `: T`), Or None If Undeclared
+# The Declared Return Type Text Of A Function (`-> T`, `: T`), Or None If Undeclared
 def declared_return_type(fn_node: TreeSitterNode) -> str | None:
     for field in ("return_type", "result"):
         node = fn_node.child_by_field_name(field)
@@ -164,13 +164,13 @@ def declared_return_type(fn_node: TreeSitterNode) -> str | None:
     return None
 
 
-# [L1] Whether A Function Takes Its Receiver Mutably (Rust `&mut self`, Swift `mutating`)
+# Whether A Function Takes Its Receiver Mutably (Rust `&mut self`, Swift `mutating`)
 def has_mutable_receiver(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     body = fn_node.child_by_field_name("body")
     end = fn_node.end_byte if body is None else body.start_byte
     return MUTABLE_RECEIVER.search(_text_between(block, fn_node.start_byte, end)) is not None
 
 
-# [L3] Decoded Source Text Between Two Byte Offsets Of One Block
+# Decoded Source Text Between Two Byte Offsets Of One Block
 def _text_between(block: ParsedBlock, start: int, end: int) -> str:
     return block.source_bytes[start:end].decode("utf-8", "replace")

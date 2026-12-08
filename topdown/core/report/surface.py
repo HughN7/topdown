@@ -32,7 +32,7 @@ class FileSurface:
     in_shell_dir: bool
 
 
-# [L0] Collect File Verification Surface
+# Collect File Verification Surface
 def collect_file_surface(parsed: ParsedFile, config: TopdownConfig) -> FileSurface:
     rel = parsed.rel_posix_path
     shell_dirs = config.boundaries.shell_dirs
@@ -42,7 +42,7 @@ def collect_file_surface(parsed: ParsedFile, config: TopdownConfig) -> FileSurfa
     return FileSurface(rel, has_l0, has_io, rel.lower().endswith(UI_SURFACE_EXTENSIONS), in_shell)
 
 
-# [L1] Classify Touched Verification Surface
+# Classify Touched Verification Surface
 def classify_verification_surface(surfaces: tuple[FileSurface, ...]) -> tuple[str, str]:
     if not surfaces:
         return ("Advisory", SURFACE_EMPTY)
@@ -60,7 +60,7 @@ def classify_verification_surface(surfaces: tuple[FileSurface, ...]) -> tuple[st
     return ("Advisory", SURFACE_REQUIRED.format(parts=", ".join(parts)))
 
 
-# [L3] Does The Block Declare Or Infer An L0 Entry
+# Does The Block Declare Or Infer An L0 Entry
 def _block_has_l0(block: ParsedBlock) -> bool:
     bounds = block_tier_bounds(block)
     return any(
@@ -70,7 +70,7 @@ def _block_has_l0(block: ParsedBlock) -> bool:
     )
 
 
-# [L3] Does The Block Import A Default Or Extra I/O Module
+# Does The Block Import A Default Or Extra I/O Module
 def _block_has_io(block: ParsedBlock, config: TopdownConfig) -> bool:
     boundaries = config.boundaries
     defaults = block.spec.default_io_imports if boundaries.use_default_io_imports else ()

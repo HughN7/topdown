@@ -38,7 +38,7 @@ FIXED_BYTE_ARRAY = re.compile(r"\[[^\]]*\]u8")
 _QUALIFIERS = re.compile(r"\b(?:const|mut)\b|[\s&*?!]")
 
 
-# [L3] Whether A Declared Type Spells A Byte Buffer (`indirect`: a pointer or array binding,
+# Whether A Declared Type Spells A Byte Buffer (`indirect`: a pointer or array binding,
 # which makes a C byte element a buffer)
 def is_byte_buffer_type(declared: str | None, *, indirect: bool = False) -> bool:
     if declared is None:

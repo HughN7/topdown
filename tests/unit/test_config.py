@@ -26,7 +26,6 @@ class DefaultConfigTests(unittest.TestCase):
             rule, category = entry.split("/")
             self.assertTrue(is_rule_enabled(rule, category, cfg), entry)
         thr = cfg.thresholds
-        self.assertFalse(thr.require_tier_tags)  # tags are optional unless a project asks
         self.assertEqual(thr.bands.base["file_lines"], Band(400, 800))
         self.assertEqual(thr.max_complexity, 15)
         self.assertEqual(thr.complexity_mode, "advisory")
@@ -44,12 +43,11 @@ class DefaultConfigTests(unittest.TestCase):
         text = 'require_tier_tags = false\nexclude_dirs = ["dist/", "docs"]\n'
         cfg, err = load_config_from_toml(text, "/repo")
         self.assertIsNone(err)
-        self.assertFalse(cfg.thresholds.require_tier_tags)
         self.assertEqual(cfg.exclude_dirs, ("dist", "docs"))
 
     def test_invalid_toml_and_types_report_errors(self) -> None:
         self.assertIsNotNone(load_config_from_toml("[[[", "/repo")[1])
-        self.assertIsNotNone(load_config_from_toml("require_tier_tags = 3\n", "/repo")[1])
+        self.assertIsNotNone(load_config_from_toml("allow_loop_index_names = 3\n", "/repo")[1])
         self.assertIsNotNone(load_config_from_toml('[rules]\n"CANON-99" = false\n', "/repo")[1])
 
 

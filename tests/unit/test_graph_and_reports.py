@@ -68,7 +68,7 @@ def _config(toml_text: str | None = None) -> TopdownConfig:
 
 MULTI_LANG = {
     "pypkg/__init__.py": "",
-    "pypkg/leaf.py": "# [L3]\ndef base() -> int:\n    return 1\n",
+    "pypkg/leaf.py": "def base() -> int:\n    return 1\n",
     "pypkg/cyc_a.py": "from . import cyc_b, leaf\n\ndef a() -> int:\n    return 1\n",
     "pypkg/cyc_b.py": "from pypkg.cyc_a import a\n\ndef b() -> int:\n    return 2\n",
     "pypkg/entry.py": "import pypkg.cyc_a\n\ndef run() -> int:\n    return 3\n",
@@ -268,7 +268,7 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         )
         self.assertEqual(
             render_outline_text(parsed),
-            "app.py\n  [L0] main (L2-L7, 6L) -> helper\n  [L3] helper (L11-L12, 2L) <- main",
+            "app.py\n  [entry] main (L2-L7, 6L) -> helper\n  [-] helper (L11-L12, 2L) <- main",
         )
         empty = _parse({"e.py": "X = 1\n"})[0]
         self.assertEqual(render_outline_text(empty), f"e.py\n{NO_FUNCTIONS_LINE}")
@@ -297,7 +297,7 @@ class TestOutlineXrayReceipt(unittest.TestCase):
         )
         text = format_xray_text([payload])
         self.assertIn("    L1 httpx [io]", text)
-        self.assertIn("[L0] main (L4-L9) async awaits=[6] errors=[try@5, except@7]", text)
+        self.assertIn("[entry] main (L4-L9) async awaits=[6] errors=[try@5, except@7]", text)
         pure = format_xray_text(
             [xray_payload(_parse({"p.py": "def f() -> int:\n    return 1\n"})[0])]
         )
@@ -465,14 +465,14 @@ class TestOutlineMembers(unittest.TestCase):
         source = SWIFT_STORE.replace("func parse()", "// [L0]\n    func parse()")
         text = render_outline_text(parse(source, "m.swift"))
         self.assertIn("  [member] Store.load (L2-L4, 3L)", text)
-        self.assertIn("  [member] [L0] Store.parse (L7-L9, 3L)", text)
+        self.assertIn("  [member] [entry] Store.parse (L7-L9, 3L)", text)
 
     def test_typescript_class_methods_listed_after_functions(self) -> None:
         text = render_outline_text(parse(TS_REPRO, "cls.ts"))
-        self.assertIn("  [L0] entry (L2-L4, 3L)", text)
-        self.assertIn("  [member] [L0] Loader.load (L7-L10, 4L) -> clean", text)
-        self.assertIn("  [member] [L1] Loader.clean (L12-L12, 1L) <- load", text)
-        self.assertLess(text.index("  [L0] entry"), text.index("  [member] [L0] Loader.load"))
+        self.assertIn("  [entry] entry (L2-L4, 3L)", text)
+        self.assertIn("  [member] [entry] Loader.load (L7-L10, 4L) -> clean", text)
+        self.assertIn("  [member] Loader.clean (L12-L12, 1L) <- load", text)
+        self.assertLess(text.index("  [entry] entry"), text.index("  [member] [entry] Loader.load"))
 
     def test_typescript_members_json_keeps_functions_and_adds_members(self) -> None:
         payload = outline_payload(parse(TS_REPRO, "cls.ts"))
@@ -487,7 +487,7 @@ class TestOutlineMembers(unittest.TestCase):
                     "end_line": 10,
                     "line_count": 4,
                     "declared_tier": "L0",
-                    "valid_tiers": ["L0"],
+                    "valid_tiers": ["L0", "L1", "L2"],
                     "callers": [],
                     "callees": ["clean"],
                 },
@@ -497,7 +497,7 @@ class TestOutlineMembers(unittest.TestCase):
                     "start_line": 12,
                     "end_line": 12,
                     "line_count": 1,
-                    "declared_tier": "L1",
+                    "declared_tier": None,
                     "valid_tiers": ["L0", "L1", "L2", "L3"],
                     "callers": ["load"],
                     "callees": [],
@@ -508,16 +508,16 @@ class TestOutlineMembers(unittest.TestCase):
     def test_python_class_async_method_listed(self) -> None:
         parsed = parse(PY_CLASS, "a.py")
         text = render_outline_text(parsed)
-        self.assertIn("  [member] [L0..L2] Loader.load (L2-L6, 5L) -> read", text)
-        self.assertIn("  [member] [L0..L3] Loader.read (L8-L10, 3L) <- load", text)
+        self.assertIn("  [member] Loader.load (L2-L6, 5L) -> read", text)
+        self.assertIn("  [member] Loader.read (L8-L10, 3L) <- load", text)
         self.assertIn("  [member] Loader.fetch_text (L12-L13, 2L)\n", text + "\n")
         self.assertNotIn(NO_FUNCTIONS_LINE.strip(), text)
         self.assertEqual(outline_payload(parsed)["functions"], [])
 
     def test_svelte_ts_class_methods_listed(self) -> None:
         text = render_outline_text(parse(SVELTE_TS_CLASS, "counter.svelte.ts"))
-        self.assertIn("  [member] [L0] Counter.bump (L4-L6, 3L) -> save", text)
-        self.assertIn("  [member] [L1] Counter.save (L8-L8, 1L) <- bump", text)
+        self.assertIn("  [member] [entry] Counter.bump (L4-L6, 3L) -> save", text)
+        self.assertIn("  [member] Counter.save (L8-L8, 1L) <- bump", text)
 
     def test_javascript_and_tsx_class_methods_listed(self) -> None:
         js_text = render_outline_text(parse("class Store {\n  load() { return 1; }\n}\n", "s.js"))

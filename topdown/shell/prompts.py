@@ -6,7 +6,7 @@ import sys
 from types import ModuleType
 
 
-# [L0]
+# [entry]
 def ask_confirm(message: str, *, default: bool = True) -> bool | None:
     """Prompt for a yes/no confirmation, returning `None` on cancellation."""
     questionary_mod = _load_questionary()
@@ -27,7 +27,7 @@ def ask_confirm(message: str, *, default: bool = True) -> bool | None:
         print("Please enter 'y' or 'n'.")
 
 
-# [L0]
+# [entry]
 def ask_select(
     message: str,
     choices: tuple[tuple[str, str], ...],
@@ -43,7 +43,6 @@ def ask_select(
     return _numbered_select(message, choices, default=default)
 
 
-# [L1]
 def _questionary_select(
     questionary_mod: ModuleType,
     message: str,
@@ -60,7 +59,6 @@ def _questionary_select(
     return str(answer) if answer is not None else None
 
 
-# [L1]
 def _numbered_select(
     message: str, choices: tuple[tuple[str, str], ...], *, default: str | None
 ) -> str | None:
@@ -84,7 +82,7 @@ def _numbered_select(
         print(f"Please enter a number between 1 and {len(choices)}.")
 
 
-# [L0]
+# [entry]
 def ask_checkbox(
     message: str,
     choices: tuple[tuple[str, str], ...],
@@ -120,7 +118,6 @@ def ask_checkbox(
         print(f"Please enter comma-separated numbers between 1 and {len(choices)}.")
 
 
-# [L2]
 def read_fallback_line(prompt_text: str) -> str | None:
     """Read a line from stdin, returning `None` on EOF or keyboard interrupt."""
     try:
@@ -129,13 +126,11 @@ def read_fallback_line(prompt_text: str) -> str | None:
         return None
 
 
-# [L3]
 def is_interactive_tty() -> bool:
     """Return `True` only when both stdin and stdout are attached to a TTY."""
     return bool(sys.stdin.isatty() and sys.stdout.isatty())
 
 
-# [L3]
 def _load_questionary() -> ModuleType | None:
     """Import `questionary` lazily so CLI cold paths never pay import overhead."""
     try:
@@ -145,7 +140,6 @@ def _load_questionary() -> ModuleType | None:
     return questionary
 
 
-# [L3]
 def parse_confirm_input(raw_input: str, *, default: bool) -> bool | None:
     """Parse a yes/no fallback response, returning `None` when unrecognized."""
     normalized = raw_input.strip().lower()
@@ -158,7 +152,6 @@ def parse_confirm_input(raw_input: str, *, default: bool) -> bool | None:
     return None
 
 
-# [L3]
 def parse_select_input(
     raw_input: str,
     choices: tuple[tuple[str, str], ...],
@@ -178,7 +171,6 @@ def parse_select_input(
     return choices[index - 1][0]
 
 
-# [L3]
 def parse_checkbox_input(
     raw_input: str,
     choices: tuple[tuple[str, str], ...],

@@ -9,7 +9,7 @@ from topdown.core.models import ParsedBlock
 from topdown.core.ts_node import TreeSitterNode
 
 
-# [L0] Whether A Swift Protocol Requirement Has A Same-Signature Default In A Protocol Extension
+# Whether A Swift Protocol Requirement Has A Same-Signature Default In A Protocol Extension
 def has_extension_default(block: ParsedBlock, requirement: TreeSitterNode) -> bool:
     if block.spec.name != "swift":
         return False
@@ -24,7 +24,7 @@ def has_extension_default(block: ParsedBlock, requirement: TreeSitterNode) -> bo
     return wanted in _extension_defaults(block)
 
 
-# [L1] (Extended Type, Whitespace-Free Header) Of Every Function Declared In A Swift Extension
+# (Extended Type, Whitespace-Free Header) Of Every Function Declared In A Swift Extension
 def _extension_defaults(block: ParsedBlock) -> set[tuple[str, str]]:
     keys: set[tuple[str, str]] = set()
     stack = [block.root_node]
@@ -40,7 +40,7 @@ def _extension_defaults(block: ParsedBlock) -> set[tuple[str, str]]:
     return keys
 
 
-# [L2] (Owner, Header) Of Each Function Declaration Below One Node
+# (Owner, Header) Of Each Function Declaration Below One Node
 def _functions_under(block: ParsedBlock, root: TreeSitterNode, owner: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     stack = [root]
@@ -52,7 +52,7 @@ def _functions_under(block: ParsedBlock, root: TreeSitterNode, owner: str) -> li
     return found
 
 
-# [L3] A Function Header From Its Name To Its Body, Whitespace Removed
+# A Function Header From Its Name To Its Body, Whitespace Removed
 def _header(block: ParsedBlock, node: TreeSitterNode) -> str:
     name = node.child_by_field_name("name")
     body = node.child_by_field_name("body")

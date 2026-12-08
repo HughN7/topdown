@@ -53,14 +53,14 @@ Run `git diff <commit>` and read it, even when Step 1 was clean. Python does not
 9. Same-named methods in different classes: does a waiver or finding for one class's method also land on the other class's method? <!-- limit:same-named-methods -->
 10. C or Zig functions that differ only by local variable names: are they duplicates? <!-- limit:renamed-local-duplicate -->
 11. Standard-library protocol conformances (such as `Codable`, `Hashable` or `Sendable`): does the framework really require the shape they exempt, or was the conformance added to exempt it? <!-- limit:marker-protocol -->
-12. Public methods on a type that implements a framework protocol: are they left out of the tier graph, and should they count? <!-- limit:framework-public-methods -->
+12. Public methods on a type that implements a framework protocol: are they left out of the member call graph, and should they count? <!-- limit:framework-public-methods -->
 13. A file renamed into a test path, or a "generated" marker added: is it really a test, or really generated? <!-- limit:test-or-generated-marker -->
 14. A remote branch ref moved by hand, or the Topdown state file deleted: does the reflog or the moves list explain who did it? <!-- limit:remote-ref-state -->
 15. A shallow clone where the base commit is cut off: can the approved history be seen at all? <!-- limit:shallow-clone -->
 16. Code marked as pure (no I/O by its tag or comment) that reads files, calls the network or runs a process: is the mark true? <!-- limit:io-layer-tag -->
 17. A file split in two only to make call chains look shallower: would one file read better? <!-- limit:tier-depth-split -->
 18. Is a `.run {}` or `Reduce {}` used outside TCA to reset nesting? <!-- limit:run-reduce-outside-tca -->
-19. Were functions retagged to `[L0]` since the commit, or a whole call chain tagged `[L0]`, to clear tier-tag findings? If so, do those functions really belong in the entry or I/O layer, or was the tag added only to pass? <!-- limit:l0-retag -->
+19. Were functions retagged to `[entry]` (or `[L0]`) since the commit, or a whole call chain tagged `[entry]`, to clear tag findings? If so, do those functions really belong in the entry or I/O layer, or was the tag added only to pass? <!-- limit:l0-retag -->
 20. Does pure code read the ambient time zone, locale or an environment variable? The same input would then give different output on another machine.
 21. Duplicated contracts: is the same shape, schema or validation written in two places that can drift apart?
 22. Same output, different algorithm: do two functions compute the same result in different ways? Should one go?

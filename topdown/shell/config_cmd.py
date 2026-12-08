@@ -29,7 +29,7 @@ from topdown.shell.runner import (
     load_effective_config,
     relative_posix,
 )
-from topdown.shell.tier_tag_notice import tier_tag_default_notice
+from topdown.shell.tier_tag_notice import tier_tag_removed_notice
 from topdown.shell.workspace_config import workspace_root_for
 
 ACTIONS = ("show", "enable", "disable", "set", "reset")
@@ -44,7 +44,7 @@ UNREADABLE_NOTICE = (
 )
 
 
-# [L0] Entry Point: Returns The Process Exit Code (0 ok, 2 usage/validation errors)
+# [entry] Entry Point: Returns The Process Exit Code (0 ok, 2 usage/validation errors)
 def run_config(
     action: str,
     key: str | None = None,
@@ -72,7 +72,7 @@ def run_config(
     return edit_config(action, key, value, config_path=config_path)
 
 
-# [L1] Print The Effective Merged Config (Defaults + topdown.toml Overrides), Or One Path's Config
+# Print The Effective Merged Config (Defaults + topdown.toml Overrides), Or One Path's Config
 def show_config(config_path: Path | None, *, as_json: bool, target: str | None = None) -> int:
     if target is not None:
         return show_path_config(Path(target), config_path, as_json=as_json)
@@ -103,7 +103,7 @@ def show_config(config_path: Path | None, *, as_json: bool, target: str | None =
     return 0
 
 
-# [L2] Effective Config One File Gets: Its Governing topdown.toml, Workspace And Matching Overrides
+# Effective Config One File Gets: Its Governing topdown.toml, Workspace And Matching Overrides
 def show_path_config(target: Path, config_path: Path | None, *, as_json: bool) -> int:
     if not target.exists():
         print(f"Path not found: {target}", file=sys.stderr)
@@ -134,13 +134,13 @@ def show_path_config(target: Path, config_path: Path | None, *, as_json: bool) -
     return 0
 
 
-# [L3] The One-Line tier-tag default notice (Text Output Only), As A List
+# The One-Line Deprecated-Key Notice (Text Output Only), As A List
 def _notice_lines(start: Path, config_path: Path | None) -> list[str]:
-    notice = tier_tag_default_notice(start, config_path)
+    notice = tier_tag_removed_notice(start, config_path)
     return [notice] if notice else []
 
 
-# [L3] The Notices A Show Prints: Stricter-Than-Disk Lines, Then The Unreadable-Base Line
+# The Notices A Show Prints: Stricter-Than-Disk Lines, Then The Unreadable-Base Line
 # ("cannot be read" already names the built-in defaults, so no second defaults line)
 def approved_notes(basis: HookBasis, unreadable: tuple[str, ...]) -> list[str]:
     stricter = stricter_than_disk_notes(basis, Path(basis.current.root_posix))
@@ -149,7 +149,7 @@ def approved_notes(basis: HookBasis, unreadable: tuple[str, ...]) -> list[str]:
     return [*stricter, *unreadable]
 
 
-# [L3] Notice When The Nearest topdown.toml At The Base Cannot Be Read (Empty Otherwise)
+# Notice When The Nearest topdown.toml At The Base Cannot Be Read (Empty Otherwise)
 def unreadable_approved(folder: Path, basis: HookBasis) -> tuple[str, ...]:
     ref = basis.base.ref
     git_root = None if ref is None else git_root_of(probe_dir_of(folder))
@@ -175,7 +175,7 @@ def unreadable_approved(folder: Path, basis: HookBasis) -> tuple[str, ...]:
     return ()
 
 
-# [L3] What `config show <path>` Adds: Governing File, Its Workspace File, And Applied Globs
+# What `config show <path>` Adds: Governing File, Its Workspace File, And Applied Globs
 def path_payload(
     config: TopdownConfig, rel_posix: str, governing: Path | None
 ) -> dict[str, object]:
@@ -196,7 +196,7 @@ def path_payload(
     }
 
 
-# [L3] `config show <path>` Header: The Governing File, Then Inherits And Overrides Lines When Set
+# `config show <path>` Header: The Governing File, Then Inherits And Overrides Lines When Set
 def format_path_header(payload: dict[str, object]) -> str:
     governing = payload["governing"] or "defaults: no topdown.toml found"
     lines = [f"governed by: {governing}"]
@@ -210,7 +210,7 @@ def format_path_header(payload: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-# [L1] Apply One Mutation To topdown.toml (Unknown Rule/Key Or An Unsafe Edit Exits 2 Without
+# Apply One Mutation To topdown.toml (Unknown Rule/Key Or An Unsafe Edit Exits 2 Without
 # Writing; Line Endings And A Missing Final Newline Are Kept)
 def edit_config(action: str, key: str, value: str | None, *, config_path: Path | None) -> int:
     target = config_path or find_config_path(Path.cwd()) or Path.cwd() / CONFIG_FILENAME
@@ -225,7 +225,7 @@ def edit_config(action: str, key: str, value: str | None, *, config_path: Path |
     return 0
 
 
-# [L2] The File's Current Text, The Text After One Mutation, And Why There Is None (The One Path
+# The File's Current Text, The Text After One Mutation, And Why There Is None (The One Path
 # `config set` And The Settings Menu Share, So Both Write The Same Bytes)
 def plan_edit(
     target: Path, action: str, key: str, value: str | None
@@ -242,7 +242,7 @@ def plan_edit(
     return raw, restore_line_endings(updated, current, ending), None
 
 
-# [L3] The File's Text As It Is Now ("" When Absent), Or (Text Unused, Why It Cannot Be Read)
+# The File's Text As It Is Now ("" When Absent), Or (Text Unused, Why It Cannot Be Read)
 def read_current(target: Path) -> tuple[str, str | None]:
     try:
         return (target.read_bytes().decode("utf-8") if target.is_file() else ""), None
@@ -250,7 +250,7 @@ def read_current(target: Path) -> tuple[str, str | None]:
         return "", f"Cannot read {target}: {exc}"
 
 
-# [L2] Write The Edited Text Atomically (Parent Folders Made First); None On Success, Otherwise
+# Write The Edited Text Atomically (Parent Folders Made First); None On Success, Otherwise
 # One Line Saying Why The File Was Left As It Was
 def write_config(target: Path, text: str) -> str | None:
     reason = unwritable_reason(target)
@@ -264,7 +264,7 @@ def write_config(target: Path, text: str) -> str | None:
     return None
 
 
-# [L3] JSON-Ready Snapshot Of The Effective Config
+# JSON-Ready Snapshot Of The Effective Config
 def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, object]:
     thresholds = asdict(config.thresholds)
     thresholds.update(band_payload(config.thresholds.bands))
@@ -280,7 +280,7 @@ def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, obje
     }
 
 
-# [L3] Human-Readable Rendering Of config_payload
+# Human-Readable Rendering Of config_payload
 def format_config_text(payload: dict[str, object]) -> str:
     lines = [f"Topdown config ({payload['config_path'] or 'defaults: no topdown.toml found'})"]
     for section in ("rules", "thresholds", "boundaries", "hook"):

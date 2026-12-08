@@ -251,7 +251,6 @@ class InitTests(unittest.TestCase):
             self.assertIsNone(err)
             self.assertEqual(cfg.boundaries.pure_dirs, ())
             self.assertEqual(cfg.rules.overrides, {})
-            self.assertFalse(cfg.thresholds.require_tier_tags)
 
     def test_next_steps_never_reference_legacy_hook_script(self) -> None:
         with temp_repo() as root:
@@ -555,7 +554,11 @@ class VerifyDiscoveryTests(unittest.TestCase):
 
 class DoctorTests(unittest.TestCase):
     def test_reports_ok_when_wheels_present_and_path_only_warns(self) -> None:
-        with temp_repo(), mock.patch("topdown.shell.doctor.shutil.which", return_value=None):
+        with (
+            temp_repo() as root,
+            mock.patch("pathlib.Path.home", return_value=root),
+            mock.patch("topdown.shell.doctor.shutil.which", return_value=None),
+        ):
             code, out, _ = call(doctor.run_doctor)
         self.assertEqual(code, 0)
         self.assertIn("[WARN] path", out)
@@ -564,6 +567,7 @@ class DoctorTests(unittest.TestCase):
     def test_missing_grammars_and_bad_toml_fail_with_exit_2(self) -> None:
         with (
             temp_repo() as root,
+            mock.patch("pathlib.Path.home", return_value=root),
             mock.patch("topdown.shell.grammar_probe.module_available", return_value=False),
             mock.patch.object(parser_loader, "_pack_language", side_effect=RuntimeError("offline")),
         ):
@@ -578,7 +582,8 @@ class DoctorTests(unittest.TestCase):
     def test_language_pack_counts_as_grammar_source(self) -> None:
         pack_stand_in = Language(tree_sitter_python.language())
         with (
-            temp_repo(),
+            temp_repo() as root,
+            mock.patch("pathlib.Path.home", return_value=root),
             mock.patch(
                 "topdown.shell.grammar_probe.module_available",
                 side_effect=lambda name: name == parser_loader.PACK_MODULE,
@@ -593,7 +598,11 @@ class DoctorTests(unittest.TestCase):
         def no_core(name: str) -> bool:
             return name != doctor.CORE_MODULE
 
-        with temp_repo(), mock.patch.object(doctor, "module_available", side_effect=no_core):
+        with (
+            temp_repo() as root,
+            mock.patch("pathlib.Path.home", return_value=root),
+            mock.patch.object(doctor, "module_available", side_effect=no_core),
+        ):
             code, out, _ = call(doctor.run_doctor)
         self.assertEqual(code, 2)
         self.assertIn("[FAIL] tree-sitter", out)

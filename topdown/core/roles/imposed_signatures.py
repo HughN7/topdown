@@ -102,7 +102,8 @@ class Imposition(enum.Enum):
     UNRESOLVED = "unresolved"
 
 
-# [L0] How A Function's Signature Is Imposed: Proven (Exempt), Only Guessed (Demote), Or Not At All
+# How A Function's Signature Is Imposed: Proven (Exempt), Only Guessed (Demote), Or Not At
+# All
 def imposition_of(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
     if _has_override(block, fn_node) or is_contract_imposed(block, fn_node):
         return Imposition.IMPOSED
@@ -116,7 +117,7 @@ def imposition_of(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
     return imposition
 
 
-# [L1] What The Function's Container Imposes: A Trait Impl Or Resolved Supertype Proves It; An
+# What The Function's Container Imposes: A Trait Impl Or Resolved Supertype Proves It; An
 # Unresolvable Supertype (Declared In Another File) Only Guesses It
 def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposition:
     imposing = IMPOSING_CONTAINERS.get(block.spec.name)
@@ -135,7 +136,8 @@ def _container_imposition(block: ParsedBlock, fn_node: TreeSitterNode) -> Imposi
     return Imposition.IMPOSED if any(key in names for key in keys) else Imposition.NONE
 
 
-# [L0] Whether A Method's Name Is One A Standard Library Interface Mandates (Escape-Bag Exemption)
+# Whether A Method's Name Is One A Standard Library Interface Mandates (Escape-Bag
+# Exemption)
 def is_stdlib_mandated(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     mandated = STDLIB_MANDATED_METHODS.get(block.spec.name)
     if mandated is None or fn_node.type not in mandated.member_types:
@@ -145,7 +147,7 @@ def is_stdlib_mandated(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return extract_node_name(fn_node, block.source_bytes) in mandated.names
 
 
-# [L1] Whether A Function Is A Function-Table Member (Role SIGNATURE_FAMILY): It shares its
+# Whether A Function Is A Function-Table Member (Role SIGNATURE_FAMILY): It shares its
 # parameter list, names and types alike, with at least SIGNATURE_FAMILY_MIN_SIZE siblings of its
 # container, and one of those siblings is a CALLBACK_REFERENCE (table evidence)
 def is_signature_family(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
@@ -160,7 +162,7 @@ def is_signature_family(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
 _FAMILY_SLOT: list[tuple[TreeSitterNode, FamilyIndex]] = []
 
 
-# [L2] (Container, Parameter List) -> (Sibling Count, Any Sibling A Callback Reference); Once A File
+# (Container, Parameter List) -> (Sibling Count, Any Sibling A Callback Reference); Once A File
 def _family_index(block: ParsedBlock) -> FamilyIndex:
     if _FAMILY_SLOT and _FAMILY_SLOT[0][0] is block.root_node:
         return _FAMILY_SLOT[0][1]
@@ -174,7 +176,7 @@ def _family_index(block: ParsedBlock) -> FamilyIndex:
     return index
 
 
-# [L3] A Function's Container (Decorator And Export Wrappers Skipped) And Its Parameter List As
+# A Function's Container (Decorator And Export Wrappers Skipped) And Its Parameter List As
 # Whitespace-Free Text, One Entry Per Parameter
 def _family_key(
     source_bytes: bytes, fn_node: TreeSitterNode
@@ -189,7 +191,7 @@ def _family_key(
     return container, params
 
 
-# [L2] Member Carries An `override` Modifier: Swift On Its Modifiers Node, TypeScript As A Child
+# Member Carries An `override` Modifier: Swift On Its Modifiers Node, TypeScript As A Child
 def _has_override(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name == "swift":
         return any(
@@ -202,7 +204,7 @@ def _has_override(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     return False
 
 
-# [L2] A Swift `private`/`fileprivate` Member Cannot Satisfy A Protocol Requirement, So It Is Never
+# A Swift `private`/`fileprivate` Member Cannot Satisfy A Protocol Requirement, So It Is Never
 # Imposed By A Conformance (An Inherent Rust `impl` Names No Trait and already resolves to NONE)
 def _is_file_private_swift(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     if block.spec.name != "swift":
@@ -214,7 +216,7 @@ def _is_file_private_swift(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Children Of Every Swift `modifiers` Node Of A Member, In Source Order
+# Children Of Every Swift `modifiers` Node Of A Member, In Source Order
 def _swift_modifier_kids(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     kids: list[TreeSitterNode] = []
     for modifiers in fn_node.named_children:
@@ -223,18 +225,18 @@ def _swift_modifier_kids(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     return kids
 
 
-# [L2] Rust `impl Trait for T` Names A Trait; An Inherent `impl T` Does Not
+# Rust `impl Trait for T` Names A Trait; An Inherent `impl T` Does Not
 def _rust_references(container: TreeSitterNode) -> list[TreeSitterNode]:
     trait = container.child_by_field_name("trait")
     return [] if trait is None else [trait]
 
 
-# [L2] Swift `struct/class/enum/actor/extension T: P` Names Its Protocols Or Base (None Without)
+# Swift `struct/class/enum/actor/extension T: P` Names Its Protocols Or Base (None Without)
 def _swift_references(container: TreeSitterNode) -> list[TreeSitterNode]:
     return _inheritance_specifiers(container)
 
 
-# [L2] TypeScript `class C implements I, J`: Each Type Named By A class_heritage implements_clause
+# TypeScript `class C implements I, J`: Each Type Named By A class_heritage implements_clause
 def _typescript_references(container: TreeSitterNode) -> list[TreeSitterNode]:
     parts: list[TreeSitterNode] = []
     for heritage in container.named_children:
@@ -243,7 +245,7 @@ def _typescript_references(container: TreeSitterNode) -> list[TreeSitterNode]:
     return parts
 
 
-# [L3] The Children Of Each implements_clause Inside One class_heritage Node
+# The Children Of Each implements_clause Inside One class_heritage Node
 def _implements_parts(heritage: TreeSitterNode) -> list[TreeSitterNode]:
     parts: list[TreeSitterNode] = []
     for clause in heritage.named_children:
@@ -252,12 +254,12 @@ def _implements_parts(heritage: TreeSitterNode) -> list[TreeSitterNode]:
     return parts
 
 
-# [L3] Swift Protocol Parents (`protocol P: Q`) And Extension Protocols Share One Node Type
+# Swift Protocol Parents (`protocol P: Q`) And Extension Protocols Share One Node Type
 def _inheritance_specifiers(node: TreeSitterNode) -> list[TreeSitterNode]:
     return [kid for kid in node.named_children if kid.type == "inheritance_specifier"]
 
 
-# [L2] TypeScript Interface Parents (`interface I extends J, K`)
+# TypeScript Interface Parents (`interface I extends J, K`)
 def _typescript_parents(declaration: TreeSitterNode) -> list[TreeSitterNode]:
     parents: list[TreeSitterNode] = []
     for clause in declaration.named_children:
@@ -317,7 +319,7 @@ SWIFT_SUPERTYPES = SupertypeGrammar(
 )
 
 
-# [L2] Names Of The Members The Named Supertypes Declare In This File, Following Their Parents.
+# Names Of The Members The Named Supertypes Declare In This File, Following Their Parents.
 # None When Any Named Supertype (Or Parent) Is Not Declared In This File, So It Cannot Be Resolved.
 def _names_declared_by(
     block: ParsedBlock, references: list[TreeSitterNode], grammar: SupertypeGrammar
@@ -352,7 +354,7 @@ def _names_declared_by(
     return frozenset(names)
 
 
-# [L3] Name A Member Declares: A Swift Protocol Property Keeps Its Identifier Inside A Pattern
+# Name A Member Declares: A Swift Protocol Property Keeps Its Identifier Inside A Pattern
 def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     if member.type == SWIFT_PROTOCOL_PROPERTY:
         pattern = member.child_by_field_name("name")
@@ -362,7 +364,7 @@ def _member_name(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     return extract_node_name(member, block.source_bytes)
 
 
-# [L3] A Swift Member's Requirement Key: `var name` For A Property, Else Its Full Name (`f(a:)`)
+# A Swift Member's Requirement Key: `var name` For A Property, Else Its Full Name (`f(a:)`)
 def _signature_key(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     if member.type == SWIFT_PROTOCOL_PROPERTY:
         pattern = member.child_by_field_name("name")
@@ -381,7 +383,7 @@ def _signature_key(block: ParsedBlock, member: TreeSitterNode) -> str | None:
     return f"{name}({colons})"
 
 
-# [L3] Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)
+# Bare Name A Supertype Reference Spells (`ns.Store<T>` Gives Store)
 def _reference_name(block: ParsedBlock, reference: TreeSitterNode) -> str:
     text = node_text(block.source_bytes, reference)
     return text.split("<", 1)[0].rsplit(".", 1)[-1].strip()

@@ -26,7 +26,7 @@ MAX_CONFIG_BYTES = 1_000_000
 MAX_FOLDER_ENTRIES = 200
 
 
-# [L0] Warning Lines For One topdown.toml File (Empty When It Is Clean Or Absent)
+# [entry] Warning Lines For One topdown.toml File (Empty When It Is Clean Or Absent)
 def config_check_lines(config_path: Path | None) -> tuple[str, ...]:
     if config_path is None or not config_path.is_file():
         return ()
@@ -49,7 +49,7 @@ def config_check_lines(config_path: Path | None) -> tuple[str, ...]:
     return (*lines, *folder_lines(entries, problems))
 
 
-# [L1] Entry -> "" When Nothing Matches Under The Folder; Entry -> Disk Spelling On A Case Mismatch
+# Entry -> "" When Nothing Matches Under The Folder; Entry -> Disk Spelling On A Case Mismatch
 def folder_problems(root: Path, entries: list[str]) -> Mapping[str, str]:
     problems: dict[str, str] = {}
     for entry in dict.fromkeys(entries):
@@ -59,7 +59,7 @@ def folder_problems(root: Path, entries: list[str]) -> Mapping[str, str]:
     return problems
 
 
-# [L2] None When The Entry Exists As Written; "" When Absent; The Disk Spelling On A Case Mismatch
+# None When The Entry Exists As Written; "" When Absent; The Disk Spelling On A Case Mismatch
 def _lookup(root: Path, entry: str) -> str | None:
     current = root
     walked: list[str] = []
@@ -76,7 +76,7 @@ def _lookup(root: Path, entry: str) -> str | None:
     return None
 
 
-# [L3] A Segment Missing From A Listed Folder: Absent (""), Spelled Differently, Or Not Judged
+# A Segment Missing From A Listed Folder: Absent (""), Spelled Differently, Or Not Judged
 def _absent(segment: str, names: frozenset[str], walked: list[str]) -> str | None:
     if segment == "..":
         return None  # leaves the folder: not judged
@@ -87,7 +87,7 @@ def _absent(segment: str, names: frozenset[str], walked: list[str]) -> str | Non
     return "" if exact is None else "/".join([*walked, exact])
 
 
-# [L3] Names Directly Inside A Folder, Or None When It Cannot Be Listed (Loops, Permissions)
+# Names Directly Inside A Folder, Or None When It Cannot Be Listed (Loops, Permissions)
 def _names(folder: Path) -> frozenset[str] | None:
     try:
         with os.scandir(folder) as listing:

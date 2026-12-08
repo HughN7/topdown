@@ -39,7 +39,7 @@ class CoverageRow(NamedTuple):
     entries: tuple[str, ...]
 
 
-# [L0] Coverage Of The On-Disk And Approved Configs The Hooks Judge Under: One Block When Equal,
+# Coverage Of The On-Disk And Approved Configs The Hooks Judge Under: One Block When Equal,
 # Else Two Blocks Labelled `disk:` and `approved (hooks use this too):` (Lines Unindented)
 def coverage_sections(disk: TopdownConfig, approved: TopdownConfig) -> list[str]:
     on_disk, on_approved = coverage_lines(disk), coverage_lines(approved)
@@ -53,12 +53,12 @@ def coverage_sections(disk: TopdownConfig, approved: TopdownConfig) -> list[str]
     ]
 
 
-# [L1] Coverage Lines Of One Config (Rows, Then The [rules] Levels That Switch Them Off)
+# Coverage Lines Of One Config (Rows, Then The [rules] Levels That Switch Them Off)
 def coverage_lines(config: TopdownConfig) -> list[str]:
     return coverage_text(boundary_coverage(config), off=off_categories(config))
 
 
-# [L2] One Row Per Boundary Category, In Fixed Order, With The Entries It Reads
+# One Row Per Boundary Category, In Fixed Order, With The Entries It Reads
 def boundary_coverage(config: TopdownConfig) -> tuple[CoverageRow, ...]:
     cfg = config.boundaries
     mapped = (*cfg.pure_dirs, *cfg.shell_dirs, *config.exclude_dirs)
@@ -74,7 +74,7 @@ def boundary_coverage(config: TopdownConfig) -> tuple[CoverageRow, ...]:
     )
 
 
-# [L3] Boundary Categories Whose CANON-02 [rules] Level Is Off
+# Boundary Categories Whose CANON-02 [rules] Level Is Off
 def off_categories(config: TopdownConfig) -> frozenset[str]:
     return frozenset(
         category
@@ -83,7 +83,7 @@ def off_categories(config: TopdownConfig) -> frozenset[str]:
     )
 
 
-# [L3] One Line Per Boundary Category: Active (What It Reads), Inactive (What It Needs), Or Off
+# One Line Per Boundary Category: Active (What It Reads), Inactive (What It Needs), Or Off
 def coverage_text(rows: Sequence[CoverageRow], off: Collection[str] = ()) -> list[str]:
     lines: list[str] = []
     for row in rows:

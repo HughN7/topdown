@@ -127,7 +127,7 @@ VALUE_LAYOUTS: dict[str, ValueLayout] = {
 }
 
 
-# [L0] Whether A Function's Own Name Is Handed Over As A Value Somewhere In Its File
+# Whether A Function's Own Name Is Handed Over As A Value Somewhere In Its File
 def is_callback_reference(block: ParsedBlock, fn_node: TreeSitterNode) -> bool:
     name = extract_node_name(fn_node, block.source_bytes)
     names = _referenced_names(
@@ -149,7 +149,7 @@ class _FileScope:
 # One file's reference set is built once: the arity and escape rules ask for each function in turn.
 # Holding the last root node keeps only that tree alive; a new file parses to a new root.
 @functools.lru_cache(maxsize=1)
-# [L1] Names Used As Values (Call Argument, Literal Entry, Keyed Field, Member Assignment) That No
+# Names Used As Values (Call Argument, Literal Entry, Keyed Field, Member Assignment) That No
 # Enclosing Function Rebinds
 def _referenced_names(
     root_node: TreeSitterNode,
@@ -172,7 +172,7 @@ def _referenced_names(
     return frozenset(names)
 
 
-# [L2] Names A Value Position Spells: A Bare Name, A Path Tail, A Self Member, Through Wrappers
+# Names A Value Position Spells: A Bare Name, A Path Tail, A Self Member, Through Wrappers
 def _names_in_value(value: TreeSitterNode, scope: _FileScope) -> list[str]:
     names: list[str] = []
     pending = [value]
@@ -183,7 +183,7 @@ def _names_in_value(value: TreeSitterNode, scope: _FileScope) -> list[str]:
     return names
 
 
-# [L2] Whether An Enclosing Function Rebinds The Name As A Parameter Or Local (Not The Function)
+# Whether An Enclosing Function Rebinds The Name As A Parameter Or Local (Not The Function)
 def _is_rebound(node: TreeSitterNode, name: str, scope: _FileScope) -> bool:
     current = node.parent
     while current is not None:
@@ -193,7 +193,7 @@ def _is_rebound(node: TreeSitterNode, name: str, scope: _FileScope) -> bool:
     return False
 
 
-# [L3] Value-Position Children Of One Node: Container Items, A Keyed Field, A Member Assignment
+# Value-Position Children Of One Node: Container Items, A Keyed Field, A Member Assignment
 def _value_positions_of(node: TreeSitterNode, layout: ValueLayout) -> list[TreeSitterNode]:
     if node.type in layout.item_containers:
         return list(node.named_children)
@@ -216,7 +216,7 @@ def _value_positions_of(node: TreeSitterNode, layout: ValueLayout) -> list[TreeS
     return [slot] if any(kid.type in layout.member_fields for kid in targets) else []
 
 
-# [L3] The Names One Value Node Spells, And The Nodes To Look Into Next (Wrappers, `&` Operands)
+# The Names One Value Node Spells, And The Nodes To Look Into Next (Wrappers, `&` Operands)
 def _spell(
     current: TreeSitterNode, layout: ValueLayout, source_bytes: bytes
 ) -> tuple[list[str], list[TreeSitterNode]]:
@@ -237,7 +237,7 @@ def _spell(
     return ([] if member is None else [node_text(source_bytes, member)]), []
 
 
-# [L3] Names One Function Binds: Its Parameters, And The Locals Its Own Body Declares
+# Names One Function Binds: Its Parameters, And The Locals Its Own Body Declares
 def _rebound_names(fn_node: TreeSitterNode, scope: _FileScope) -> frozenset[str]:
     key = (fn_node.start_byte, fn_node.end_byte, fn_node.type)
     known = scope.rebound.get(key)

@@ -32,7 +32,7 @@ from topdown.shell.verify_discovery import discover_dead_code_commands
 from topdown.shell.workspace import discover_workspace
 
 
-# [L0] Build And Print The Refactor Plan Over The Full Scan (`--changed` only narrows the queue)
+# [entry] Build And Print The Refactor Plan Over The Full Scan (`--changed` only narrows the queue)
 def run_plan(
     options: CheckOptions, session: runner.ScanSession, baseline: BaselineCounts | None
 ) -> int:
@@ -66,7 +66,7 @@ def run_plan(
     return EXIT_OK
 
 
-# [L1] Rel-Path Set Visible In The Queue (None = all) Plus The Targets That Define Coverage
+# Rel-Path Set Visible In The Queue (None = all) Plus The Targets That Define Coverage
 def _visible_files(
     options: CheckOptions, session: runner.ScanSession
 ) -> tuple[frozenset[str] | None, ScanTargets, str | None]:
@@ -83,7 +83,7 @@ def _visible_files(
     return visible, active, None
 
 
-# [L1] Per-File Violations (Post-Baseline), CC Hotspots, Mass, And Suppressed Counts
+# Per-File Violations (Post-Baseline), CC Hotspots, Mass, And Suppressed Counts
 def _build_facts(
     session: runner.ScanSession, baseline: BaselineCounts | None
 ) -> dict[str, FileFacts]:
@@ -105,7 +105,7 @@ def _build_facts(
     }
 
 
-# [L2] Facts For One File From Its Measured Functions
+# Facts For One File From Its Measured Functions
 def _file_facts(
     parsed: ParsedFile, config: TopdownConfig, violations: tuple[Violation, ...]
 ) -> FileFacts:
@@ -122,7 +122,7 @@ def _file_facts(
     )
 
 
-# [L2] Baseline-Filtered Violations And Per-Path Suppressed Counts
+# Baseline-Filtered Violations And Per-Path Suppressed Counts
 def _split_baseline(
     violations: Sequence[Violation], baseline: BaselineCounts | None
 ) -> tuple[list[Violation], dict[str, int]]:
@@ -137,7 +137,7 @@ def _split_baseline(
     return outcome.remaining, suppressed
 
 
-# [L3] (total_violations, baseline_suppressed) From A Plan Payload
+# (total_violations, baseline_suppressed) From A Plan Payload
 def _summary_counts(payload: dict[str, object]) -> tuple[int, int | None]:
     summary = payload.get("summary")
     total = summary.get("total_violations") if isinstance(summary, dict) else 0

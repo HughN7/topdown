@@ -74,7 +74,7 @@ Titles = dict[tuple[int, int], RegistrationUnit]
 MODULE_SCOPE = _Scope("", ".", "")
 
 
-# [L0] Attach Each Finding's Enclosing Unit Symbol
+# Attach Each Finding's Enclosing Unit Symbol
 def attach_symbols(
     violations: Sequence[Violation], parsed: ParsedFile, config: TopdownConfig | None = None
 ) -> tuple[Violation, ...]:
@@ -87,14 +87,15 @@ def attach_symbols(
     return tuple(_with_symbol(entry, table, starting) for entry in violations)
 
 
-# [L0] Unit Spans Under Every Test-File Decision That Names Them Differently (Fingerprints, Callers)
+# Unit Spans Under Every Test-File Decision That Names Them Differently (Fingerprints,
+# Callers)
 def decision_spans(block: ParsedBlock) -> tuple[tuple[UnitSpan, ...], ...]:
     plain = unit_spans(block, False)
     titled = unit_spans(block, True)
     return (plain,) if plain == titled else (plain, titled)
 
 
-# [L1] Qualified Unit Spans Of One Block In File Order, Overloads Suffixed; `test_file` is the
+# Qualified Unit Spans Of One Block In File Order, Overloads Suffixed; `test_file` is the
 # caller's test-file decision (None: the built-in path rules, for callers that have no config)
 def unit_spans(block: ParsedBlock, test_file: bool | None = None) -> tuple[UnitSpan, ...]:
     units: list[_Unit] = []
@@ -117,7 +118,7 @@ def unit_spans(block: ParsedBlock, test_file: bool | None = None) -> tuple[UnitS
     )
 
 
-# [L2] Registration Callbacks By Node Span, Only For Files Decided To Be Test Files
+# Registration Callbacks By Node Span, Only For Files Decided To Be Test Files
 def _titles(block: ParsedBlock, test_file: bool | None) -> Titles:
     if test_file is None:
         test_file = built_in_test_path(block.file_path)
@@ -126,7 +127,7 @@ def _titles(block: ParsedBlock, test_file: bool | None) -> Titles:
     return {(unit.node.start_byte, unit.node.end_byte): unit for unit in registration_units(block)}
 
 
-# [L2] Symbol And Old Symbol; Module-Level Categories Pin To The Module, Others The Innermost Unit
+# Symbol And Old Symbol; Module-Level Categories Pin To The Module, Others The Innermost Unit
 def _with_symbol(
     entry: Violation, table: dict[int, UnitSpan], starting: dict[int, UnitSpan]
 ) -> Violation:
@@ -148,7 +149,7 @@ def _with_symbol(
     return replace(entry, symbol=span.symbol, legacy_symbol=span.legacy_symbol)
 
 
-# [L2] Per Line, The Largest Unit Starting There When A Test Registration Shares That Line
+# Per Line, The Largest Unit Starting There When A Test Registration Shares That Line
 def _starting_here(spans: Sequence[UnitSpan]) -> dict[int, UnitSpan]:
     starting: dict[int, list[UnitSpan]] = {}
     for span in spans:
@@ -160,7 +161,7 @@ def _starting_here(spans: Sequence[UnitSpan]) -> dict[int, UnitSpan]:
     return largest
 
 
-# [L3] A Size Finding On A Line Shared With A Test Registration: Named For The Largest Unit There
+# A Size Finding On A Line Shared With A Test Registration: Named For The Largest Unit There
 def _shared_line(
     entry: Violation, old: UnitSpan | None, starting: dict[int, UnitSpan]
 ) -> Violation | None:
@@ -173,12 +174,12 @@ def _shared_line(
     return replace(entry, symbol=owner.symbol, legacy_symbol=legacy)
 
 
-# [L3] A test file's `<module>` size finding, which the size rule names before symbols attach
+# A test file's `<module>` size finding, which the size rule names before symbols attach
 def _is_module_size(entry: Violation) -> bool:
     return entry.symbol == MODULE_SYMBOL and (entry.rule, entry.category) in MODULE_SIZE_CATEGORIES
 
 
-# [L2] Innermost Unit For Every Covered Line (Same Winner As symbol_for_line), One Pass
+# Innermost Unit For Every Covered Line (Same Winner As symbol_for_line), One Pass
 def _line_spans(spans: Sequence[UnitSpan]) -> dict[int, UnitSpan]:
     innermost: dict[int, UnitSpan] = {}
     for span in spans:
@@ -186,7 +187,7 @@ def _line_spans(spans: Sequence[UnitSpan]) -> dict[int, UnitSpan]:
     return innermost
 
 
-# [L3] Give The Span Every Line Where It Is No Larger Than The Current Holder
+# Give The Span Every Line Where It Is No Larger Than The Current Holder
 def _claim_lines(innermost: dict[int, UnitSpan], span: UnitSpan) -> None:
     size = span.end_line - span.start_line
     for line in range(span.start_line, span.end_line + 1):
@@ -195,7 +196,7 @@ def _claim_lines(innermost: dict[int, UnitSpan], span: UnitSpan) -> None:
             innermost[line] = span
 
 
-# [L3] Innermost Unit Containing The Line, Else The Module
+# Innermost Unit Containing The Line, Else The Module
 def symbol_for_line(spans: Sequence[UnitSpan], line: int) -> str:
     best: UnitSpan | None = None
     for span in spans:
@@ -206,7 +207,7 @@ def symbol_for_line(spans: Sequence[UnitSpan], line: int) -> str:
     return MODULE_SYMBOL if best is None else best.symbol
 
 
-# [L2] Overloadable Units Always Carry Their Signature; Repeated Names Gain A Declaration Order
+# Overloadable Units Always Carry Their Signature; Repeated Names Gain A Declaration Order
 def _finalize(units: Sequence[_Unit]) -> tuple[UnitSpan, ...]:
     current = _finalized_symbols([(unit.span.symbol, unit.signature) for unit in units])
     old = _finalized_symbols([(unit.legacy or unit.span.symbol, unit.signature) for unit in units])
@@ -216,7 +217,7 @@ def _finalize(units: Sequence[_Unit]) -> tuple[UnitSpan, ...]:
     )
 
 
-# [L3] Signature-Suffixed Symbols, Repeats Marked With Their Declaration Order
+# Signature-Suffixed Symbols, Repeats Marked With Their Declaration Order
 def _finalized_symbols(named: Sequence[tuple[str, str]]) -> list[str]:
     seen: dict[str, int] = {}
     symbols: list[str] = []
@@ -229,7 +230,7 @@ def _finalized_symbols(named: Sequence[tuple[str, str]]) -> list[str]:
     return symbols
 
 
-# [L2] A Unit (If Any) And The Scope Its Children Live In, When This Node Opens One
+# A Unit (If Any) And The Scope Its Children Live In, When This Node Opens One
 def _classify(
     node: TreeSitterNode, block: ParsedBlock, scope: _Scope, memo: tuple[dict[str, int], Titles]
 ) -> tuple[_Unit | None, _Scope]:
@@ -244,7 +245,7 @@ def _classify(
     return None, scope
 
 
-# [L3] Type, Impl Or Module Unit; Nameless Default Export Is `default`
+# Type, Impl Or Module Unit; Nameless Default Export Is `default`
 def _type_unit(
     node: TreeSitterNode, block: ParsedBlock, scope: _Scope
 ) -> tuple[_Unit | None, _Scope]:
@@ -259,7 +260,7 @@ def _type_unit(
     return _Unit(UnitSpan(symbol, start, end), "", legacy), _Scope(symbol, joiner, legacy)
 
 
-# [L3] Function, Method Or Closure Unit; Unnamed Callables Become Enclosing#ordinal
+# Function, Method Or Closure Unit; Unnamed Callables Become Enclosing#ordinal
 def _function_unit(
     node: TreeSitterNode, block: ParsedBlock, scope: _Scope, memo: tuple[dict[str, int], Titles]
 ) -> tuple[_Unit, _Scope]:

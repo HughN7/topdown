@@ -47,7 +47,7 @@ class _Step(NamedTuple):
     onward: list[_Visit]
 
 
-# [L0] Cognitive Complexity Of One Function Node (Nested Named Functions Are Skipped). In A
+# Cognitive Complexity Of One Function Node (Nested Named Functions Are Skipped). In A
 # Result-Builder Scope (Its Caller Says So) A Trailing Closure Adds No Nesting.
 def cognitive_complexity(
     fn_node: TreeSitterNode,
@@ -68,7 +68,7 @@ def cognitive_complexity(
     return total
 
 
-# [L1] Cost And Onward Visits For One Node, Chosen By Its Role
+# Cost And Onward Visits For One Node, Chosen By Its Role
 def _score(visit: _Visit, source_bytes: bytes, language: str, result_builder: bool) -> _Step:
     node = visit.node
     role = _effective_role(node, language)
@@ -87,7 +87,7 @@ def _score(visit: _Visit, source_bytes: bytes, language: str, result_builder: bo
     return _Step(0, _same_level(node, visit.nest))
 
 
-# [L2] An if / else-if: cost 1 (plus nesting unless it continues a chain); else parts cost 1 flat
+# An if / else-if: cost 1 (plus nesting unless it continues a chain); else parts cost 1 flat
 def _if_step(visit: _Visit, language: str) -> _Step:
     node = visit.node
     flat = visit.chained or role_of(language, node.type) is Role.ELSE_IF
@@ -105,7 +105,7 @@ def _if_step(visit: _Visit, language: str) -> _Step:
     return _Step(cost, onward)
 
 
-# [L2] 1 For A Boolean Operator Node That Opens A Run, 0 For A Continuation Of The Same Operator
+# 1 For A Boolean Operator Node That Opens A Run, 0 For A Continuation Of The Same Operator
 def _bool_cost(node: TreeSitterNode, source_bytes: bytes, language: str) -> int:
     operator = _operator_key(node, source_bytes)
     allowed = BOOL_OPERATORS.get(language, {}).get(node.type)
@@ -119,7 +119,7 @@ def _bool_cost(node: TreeSitterNode, source_bytes: bytes, language: str) -> int:
     return 1
 
 
-# [L3] Role Of A Node: A GNU `a ?: b` Fallback Is Not A Ternary
+# Role Of A Node: A GNU `a ?: b` Fallback Is Not A Ternary
 def _effective_role(node: TreeSitterNode, language: str) -> Role | None:
     role = role_of(language, node.type)
     if role is Role.TERNARY and is_gnu_elvis(node, language):
@@ -127,7 +127,7 @@ def _effective_role(node: TreeSitterNode, language: str) -> Role | None:
     return role
 
 
-# [L3] One Child Of An if: its cost and visits. Condition and body sit one level deeper; an else-if
+# One Child Of An if: its cost and visits. Condition and body sit one level deeper; an else-if
 # (an if reached as an else part, wrapped or not) continues the chain at this level for no
 # nesting; a plain else body costs 1 flat and its contents sit one level deeper.
 def _if_child(
@@ -145,12 +145,12 @@ def _if_child(
     return _Step(1, [_Visit(node, nest + 1, False) for node in inner])
 
 
-# [L3] Every Named Child At The Same Nesting Level
+# Every Named Child At The Same Nesting Level
 def _same_level(node: TreeSitterNode, nest: int) -> list[_Visit]:
     return [_Visit(child, nest, False) for child in node.named_children]
 
 
-# [L3] A break/continue that names a label (its first token is the keyword, a label node follows)
+# A break/continue that names a label (its first token is the keyword, a label node follows)
 def _names_label(node: TreeSitterNode, language: str) -> bool:
     if not node.children:
         return False
@@ -159,7 +159,7 @@ def _names_label(node: TreeSitterNode, language: str) -> bool:
     return first in JUMP_KEYWORDS and any(child.type in labels for child in node.named_children)
 
 
-# [L3] Operator Spelling Of A Boolean Node, Or Its Node Type When It Carries No Operator Field
+# Operator Spelling Of A Boolean Node, Or Its Node Type When It Carries No Operator Field
 def _operator_key(node: TreeSitterNode, source_bytes: bytes) -> bytes:
     operator = node.child_by_field_name("operator")
     if operator is None:

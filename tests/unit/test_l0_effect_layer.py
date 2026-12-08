@@ -1,64 +1,118 @@
-"""CANON-01 tier tags: [L0] is the effect layer (valid under all-[L0] callers at any height)."""
+"""CANON-01 effect layer: [entry] under all-[entry] callers stays in the outer layer."""
 
 from __future__ import annotations
 
 import unittest
 
-from tests.unit._oracle import check_source
+from tests.unit._oracle import check_source, outline_rows, parse
+from topdown.core.rules.canon01_chains import compute_all_pairs_longest_paths
+from topdown.core.rules.canon01_effect_layer import depth_below_effect_layer, effect_layer_of
 
-CONFIG = 'order = "callers-first"\n[thresholds]\nrequire_tier_tags = true\n'
-
-CHAIN = """// [L0] Connect And Recover
+CHAIN = """// [entry] Connect And Recover
 export async function startPort(name: string): Promise<boolean> {
   const ok = await connect(name);
   console.info("connected", ok);
   return ok;
 }
 
-// [L0] Open The Port
+// [entry] Open The Port
 async function connect(name: string): Promise<boolean> {
   const port = await fetch(name);
   console.info("opened", port.status);
   return isHealthy(port.status);
 }
 
-// [L3] Pure Status Rule
+// Pure Status Rule
 function isHealthy(status: number): boolean {
-  return status >= 200 && status < 300;
+  if (status < 200) return false;
+  if (status >= 300) return false;
+  return true;
 }
 """
 
 
-def tier_messages(source: str) -> list[str]:
-    found = check_source(source, "chain.ts", CONFIG)
-    return [item.message for item in found if item.category == "tier-tag"]
-
-
-def retag(source: str, old: str, new: str) -> str:
-    return source.replace(old, new)
+def canon01_pairs(source: str, path: str = "chain.ts") -> list[tuple[str, str]]:
+    found = check_source(source, path)
+    return [(item.symbol, item.category) for item in found if item.rule == "CANON-01"]
 
 
 class EffectLayerTests(unittest.TestCase):
-    def test_l0_chain_with_honest_tags_is_clean(self) -> None:
-        self.assertEqual(tier_messages(CHAIN), [])
+    def test_entry_chain_and_untagged_leaf_are_clean(self) -> None:
+        self.assertEqual(check_source(CHAIN, "chain.ts"), [])
 
-    def test_leaf_under_an_l0_chain_accepts_l1_to_l3_and_l0(self) -> None:
-        for tier in ("L0", "L1", "L2", "L3"):
-            with self.subTest(tier=tier):
-                source = retag(CHAIN, "// [L3] Pure Status Rule", f"// [{tier}] Pure Status Rule")
-                self.assertEqual(tier_messages(source), [])
+    def test_leaf_under_entry_chain_accepts_entry_or_untagged(self) -> None:
+        tagged = CHAIN.replace("// Pure Status Rule", "// [entry] Status Probe")
+        self.assertEqual(check_source(tagged, "chain.ts"), [])
 
-    def test_l0_under_an_l1_caller_is_still_flagged(self) -> None:
-        source = retag(CHAIN, "// [L0] Connect And Recover", "// [L1] Connect And Recover")
-        self.assertTrue(any("'connect'" in message for message in tier_messages(source)))
+    def test_entry_under_untagged_caller_flags_caller_and_callee(self) -> None:
+        source = CHAIN.replace("// [entry] Connect And Recover\n", "")
+        self.assertEqual(
+            canon01_pairs(source),
+            [("startPort", "l0-caller"), ("connect", "tier-tag")],
+        )
 
-    def test_l0_under_an_l3_caller_is_still_flagged(self) -> None:
-        source = retag(CHAIN, "// [L0] Connect And Recover", "// [L3] Connect And Recover")
-        self.assertTrue(tier_messages(source))
+    def test_direct_edge_masked_by_longer_path_still_flags_both_entries(self) -> None:
+        source = (
+            "def entry_a(count: int) -> int:\n"
+            "    return mid_b(count) + leaf_c(count)\n\n"
+            "# [entry] Middle\n"
+            "def mid_b(count: int) -> int:\n"
+            "    return leaf_c(count)\n\n"
+            "# [entry] Leaf\n"
+            "def leaf_c(count: int) -> int:\n"
+            "    return count + 1\n"
+        )
+        self.assertEqual(
+            canon01_pairs(source, "masked.py"),
+            [
+                ("entry_a", "l0-caller"),
+                ("entry_a", "l0-caller"),
+                ("mid_b", "tier-tag"),
+                ("leaf_c", "tier-tag"),
+            ],
+        )
 
-    def test_honest_tagging_is_never_worse_than_false_l1(self) -> None:
-        lie = retag(CHAIN, "// [L0] Open The Port", "// [L1] Open The Port")
-        self.assertLessEqual(len(tier_messages(CHAIN)), len(tier_messages(lie)))
+    def test_effect_layer_is_transitive_below_untagged_caller(self) -> None:
+        source = (
+            "def untagged_top(count: int) -> int:\n"
+            "    return first_entry(count)\n\n"
+            "# [entry] First\n"
+            "def first_entry(count: int) -> int:\n"
+            "    return second_entry(count)\n\n"
+            "# [entry] Second\n"
+            "def second_entry(count: int) -> int:\n"
+            "    return pure_leaf(count)\n\n"
+            "def pure_leaf(count: int) -> int:\n"
+            "    return count + 1\n"
+        )
+        self.assertEqual(
+            canon01_pairs(source, "transitive.py"),
+            [
+                ("untagged_top", "l0-caller"),
+                ("first_entry", "tier-tag"),
+                ("second_entry", "tier-tag"),
+            ],
+        )
+
+    def test_mutual_entry_cycle_preserves_depth_below_effect_layer(self) -> None:
+        source = (
+            "# [entry] Alpha\n"
+            "def alpha(flag: bool) -> int:\n"
+            "    return beta(False) if flag else 0\n\n"
+            "# [entry] Beta\n"
+            "def beta(flag: bool) -> int:\n"
+            "    return alpha(True) if flag else helper()\n\n"
+            "def helper() -> int:\n"
+            "    return 1\n"
+        )
+        block = parse(source, "cycle.py").blocks[0]
+        keys = [(fn.name, fn.start_line) for fn in block.top_functions]
+        dist = compute_all_pairs_longest_paths(keys, block.call_graph)
+        layer = effect_layer_of(keys, dist, block.declared_tags, block.call_graph)
+        helper_key = next(key for key in keys if key[0] == "helper")
+        self.assertGreater(depth_below_effect_layer(helper_key, layer), 0)
+        rows = {row["name"]: row for row in outline_rows(source, "cycle.py")}
+        self.assertNotIn("L0", rows["helper"]["valid_tiers"])
 
 
 if __name__ == "__main__":

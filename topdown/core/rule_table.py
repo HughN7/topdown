@@ -48,13 +48,13 @@ RULE_IDS: frozenset[str] = frozenset({row.rule for row in ROWS_BY_KEY.values()})
 RULE_CATEGORIES: frozenset[str] = frozenset(ROWS_BY_KEY)
 
 
-# [L0] Default Level For A Rule Key (Unknown Keys And Bare Rule Ids Fall Back To block)
+# Default Level For A Rule Key (Unknown Keys And Bare Rule Ids Fall Back To block)
 def default_level(key: str) -> Level:
     row = ROWS_BY_KEY.get(key)
     return "block" if row is None else row.default_level
 
 
-# [L2] One `topdown rules --table` Line: Key, Default Level, Label (With Scope), Summary, Then Any
+# One `topdown rules --table` Line: Key, Default Level, Label (With Scope), Summary, Then Any
 # Language Whose Default Differs (`  {rust: off}`)
 def format_rule_line(row: RuleRow, adapters: Mapping[str, LanguageAdapter] = ADAPTERS) -> str:
     tag = f"{row.label}: {row.scope}" if row.scope else row.label
@@ -67,6 +67,6 @@ def format_rule_line(row: RuleRow, adapters: Mapping[str, LanguageAdapter] = ADA
     return f"{line}  {{{', '.join(differing)}}}" if differing else line
 
 
-# [L2] Rule Rows As Plain Dicts (the `topdown rules --table --json` shape)
+# Rule Rows As Plain Dicts (the `topdown rules --table --json` shape)
 def rule_row_dicts(rows: Sequence[RuleRow]) -> list[dict[str, object]]:
     return [dataclasses.asdict(row) for row in rows]

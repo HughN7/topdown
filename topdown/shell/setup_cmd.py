@@ -18,11 +18,7 @@ from topdown.shell.harness_configs import (
     validate_json_targets,
 )
 from topdown.shell.init_propose import setup_summary_lines
-from topdown.shell.init_toml import (
-    apply_loop_names_file,
-    apply_tier_tags_file,
-    threshold_flag_error,
-)
+from topdown.shell.init_toml import apply_loop_names_file, threshold_flag_error
 from topdown.shell.managed_docs import (
     remove_managed_agents_block,
 )
@@ -44,13 +40,13 @@ from topdown.shell.setup_support import (
     topdown_row,
     validate_setup_options,
 )
-from topdown.shell.tier_tag_notice import tier_tag_default_notice
+from topdown.shell.tier_tag_notice import REMOVED_NOTICE, tier_tag_removed_notice
 
 UNINSTALL_CLI_NOTE = "To remove the CLI itself, run: uv tool uninstall topdown-arch"
 __all__ = ["SetupOptions", "execute_setup", "resolve_home_dir", "run_setup", "run_uninstall"]
 
 
-# [L0] Entry Point For `topdown setup`
+# [entry] Entry Point For `topdown setup`
 def run_setup(options: SetupOptions) -> int:
     if not options.install_hooks and not options.install_skills:
         print("Cannot combine --no-hooks and --no-skills: nothing to do.", file=sys.stderr)
@@ -58,12 +54,12 @@ def run_setup(options: SetupOptions) -> int:
     return run_resolved_options(replace(options, uninstall=False, full_uninstall=False))
 
 
-# [L0] Entry Point For `topdown uninstall`
+# [entry] Entry Point For `topdown uninstall`
 def run_uninstall(options: SetupOptions) -> int:
     return run_resolved_options(replace(options, uninstall=True, full_uninstall=True))
 
 
-# [L1] Validate, Resolve Prompts, Execute, And Print
+# Validate, Resolve Prompts, Execute, And Print
 def run_resolved_options(options: SetupOptions) -> int:
     validation_err = validate_setup_options(options)
     if validation_err is not None:
@@ -76,6 +72,8 @@ def run_resolved_options(options: SetupOptions) -> int:
         return 2
     if resolved is None:
         return 0
+    if not options.uninstall and options.tier_tags is not None:
+        print(REMOVED_NOTICE, file=sys.stderr)
     manifest, exec_err = execute_setup(resolved)
     if exec_err is not None or manifest is None:
         print(exec_err or "Setup failed.", file=sys.stderr)
@@ -91,7 +89,7 @@ def run_resolved_options(options: SetupOptions) -> int:
     return 0
 
 
-# [L2] One Line Naming The Keys Interactive Answers Changed In topdown.toml, Else No Line
+# One Line Naming The Keys Interactive Answers Changed In topdown.toml, Else No Line
 def changed_config_lines(manifest: JsonMap, options: SetupOptions) -> list[str]:
     if not config_written(manifest) or not options.config_edits:
         return []
@@ -99,18 +97,18 @@ def changed_config_lines(manifest: JsonMap, options: SetupOptions) -> list[str]:
     return [f"Changed topdown.toml: {keys}. Hooks use these once a human approves the config."]
 
 
-# [L2] Text Or JSON Report; A Setup (Not Uninstall) Text Report Ends With init's Coverage Block
+# Text Or JSON Report; A Setup (Not Uninstall) Text Report Ends With init's Coverage Block
 def setup_report(manifest: JsonMap, options: SetupOptions) -> str:
     if options.as_json:
         return json.dumps(manifest, indent=2)
     if options.uninstall:
         return format_setup_text(manifest)
     summary = setup_summary_lines(options.target_dir.resolve(), config_written(manifest))
-    notice = tier_tag_default_notice(options.target_dir)
+    notice = "" if options.tier_tags is not None else tier_tag_removed_notice(options.target_dir)
     return "\n".join([format_setup_text(manifest), *summary, *([notice] if notice else [])])
 
 
-# [L3] True When This Run Created Or Updated topdown.toml (A Dry Run Writes Nothing)
+# True When This Run Created Or Updated topdown.toml (A Dry Run Writes Nothing)
 def config_written(manifest: JsonMap) -> bool:
     rows = manifest.get("actions")
     return isinstance(rows, list) and any(
@@ -121,7 +119,7 @@ def config_written(manifest: JsonMap) -> bool:
     )
 
 
-# [L2] Resolve Interactive Prompts Or Enforce Non-Interactive Safety Guards
+# Resolve Interactive Prompts Or Enforce Non-Interactive Safety Guards
 def resolve_execution_options(options: SetupOptions) -> tuple[SetupOptions | None, str | None]:
     repo_root = options.target_dir.resolve()
     if asks_questions(options):
@@ -135,14 +133,14 @@ def resolve_execution_options(options: SetupOptions) -> tuple[SetupOptions | Non
     return replace(options, target_dir=repo_root, scope=scope, agents=agents), None
 
 
-# [L3] True When The Run Asks Questions On A Terminal (No Answer Flags Given, Real TTY On Both Ends)
+# True When The Run Asks Questions On A Terminal (No Answer Flags Given, Real TTY On Both Ends)
 def asks_questions(options: SetupOptions) -> bool:
     explicit = bool(options.agents) or options.scope is not None
     answered = options.yes or options.dry_run or options.as_json or explicit
     return not answered and is_interactive_tty()
 
 
-# [L2] Pre-Validate Every Target, Then Apply Or Preview Setup/Uninstall
+# Pre-Validate Every Target, Then Apply Or Preview Setup/Uninstall
 def execute_setup(
     options: SetupOptions, *, recommended_packs: tuple[str, ...] = ("core/base.md",)
 ) -> tuple[JsonMap | None, str | None]:
@@ -160,7 +158,6 @@ def execute_setup(
     validation_err = prevalidate_setup_targets(
         options, targets, repo_root, validate_local_docs=include_extras
     )
-    validation_err = validation_err or tier_tags_error(options, repo_root)
     validation_err = validation_err or loop_names_error(options, repo_root)
     validation_err = validation_err or config_error(options, repo_root)
     if validation_err is not None:
@@ -168,7 +165,6 @@ def execute_setup(
     actions, notes = apply_harness_targets(options, targets, recommended_packs)
     config_rows = (
         config_edits_row(options, repo_root),
-        tier_tags_row(options, repo_root),
         loop_names_row(options, repo_root),
     )
     for config_row in config_rows:
@@ -188,7 +184,7 @@ def execute_setup(
     return manifest, None
 
 
-# [L3] Pre-Validate Harness JSON Files And Managed Doc Markers
+# Pre-Validate Harness JSON Files And Managed Doc Markers
 def prevalidate_setup_targets(
     options: SetupOptions,
     targets: list[HarnessTargets],
@@ -210,7 +206,7 @@ def prevalidate_setup_targets(
     return None
 
 
-# [L3] Apply Or Preview Hook Configs, Skill Bundles, And Cursor Rules (Deduped By Path)
+# Apply Or Preview Hook Configs, Skill Bundles, And Cursor Rules (Deduped By Path)
 def apply_harness_targets(
     options: SetupOptions, targets: list[HarnessTargets], recommended_packs: tuple[str, ...]
 ) -> tuple[list[JsonMap], list[str]]:
@@ -238,7 +234,7 @@ def apply_harness_targets(
     return actions, build_setup_notes(options, targets)
 
 
-# [L3] Remove Managed Doc Blocks And Optional topdown.toml During Full Uninstall
+# Remove Managed Doc Blocks And Optional topdown.toml During Full Uninstall
 def apply_full_uninstall_extras(options: SetupOptions, repo_root: Path) -> list[JsonMap]:
     actions: list[JsonMap] = []
     doc_names = () if options.keep_agents_block else ("AGENTS.md", "CLAUDE.md")
@@ -256,7 +252,7 @@ def apply_full_uninstall_extras(options: SetupOptions, repo_root: Path) -> list[
     return actions
 
 
-# [L3] Topdown.toml Action Row For The Interactive Answers (None When Nothing Was Answered)
+# Topdown.toml Action Row For The Interactive Answers (None When Nothing Was Answered)
 def config_edits_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
     if options.uninstall or not options.config_edits:
         return None
@@ -265,25 +261,14 @@ def config_edits_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
     return topdown_row("config", toml_path, status)
 
 
-# [L3] Error When The Interactive Answers Cannot Be Written To The Existing topdown.toml
+# Error When The Interactive Answers Cannot Be Written To The Existing topdown.toml
 def config_error(options: SetupOptions, repo_root: Path) -> str | None:
     if options.uninstall:
         return None
     return config_edits_error(repo_root / "topdown.toml", options.config_edits)
 
 
-# [L3] Topdown.toml Action Row For The Tier-Tag Choice (None When Nothing Was Chosen On Install)
-def tier_tags_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
-    if options.uninstall or options.tier_tags is None:
-        return None
-    toml_path = repo_root / "topdown.toml"
-    status = apply_tier_tags_file(
-        toml_path, enabled=bool(options.tier_tags), dry_run=options.dry_run
-    )
-    return topdown_row("config", toml_path, status)
-
-
-# [L3] Topdown.toml Action Row For The Loop-Name Choice (None When Nothing Was Chosen On Install)
+# Topdown.toml Action Row For The Loop-Name Choice (None When Nothing Was Chosen On Install)
 def loop_names_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
     if options.uninstall or options.loop_names is None:
         return None
@@ -294,7 +279,7 @@ def loop_names_row(options: SetupOptions, repo_root: Path) -> JsonMap | None:
     return topdown_row("config", toml_path, status)
 
 
-# [L3] Error When The Existing topdown.toml Cannot Be Edited For The Loop-Name Choice
+# Error When The Existing topdown.toml Cannot Be Edited For The Loop-Name Choice
 def loop_names_error(options: SetupOptions, repo_root: Path) -> str | None:
     if options.uninstall or options.loop_names is None:
         return None
@@ -304,15 +289,7 @@ def loop_names_error(options: SetupOptions, repo_root: Path) -> str | None:
     )
 
 
-# [L3] Error When The Repo's Existing topdown.toml Cannot Be Edited For The Tier-Tag Choice
-def tier_tags_error(options: SetupOptions, repo_root: Path) -> str | None:
-    if options.uninstall or options.tier_tags is None:
-        return None
-    toml_path = repo_root / "topdown.toml"
-    return threshold_flag_error(toml_path, "require_tier_tags", enabled=bool(options.tier_tags))
-
-
-# [L3] Effective Scope And Agents (Explicit Flags, Else Full-Uninstall Or Detected Defaults)
+# Effective Scope And Agents (Explicit Flags, Else Full-Uninstall Or Detected Defaults)
 def _scope_and_agents(
     options: SetupOptions, repo_root: Path, *, full: bool
 ) -> tuple[str, tuple[str, ...]]:

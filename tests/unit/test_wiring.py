@@ -47,11 +47,9 @@ BRANCHY = (
     + "    return 0\n"
 )
 
-OFF_CONFIG = 'require_tier_tags = false\nmax_complexity = 5\ncomplexity_mode = "off"\n'
-EXHAUSTIVE_CONFIG = (
-    'require_tier_tags = false\n[boundaries]\npure_dirs = ["core"]\nexhaustive_dirs = true\n'
-)
-ERROR_CONFIG = 'require_tier_tags = false\ncomplexity_mode = "error"\nmax_complexity = 5\n'
+OFF_CONFIG = 'max_complexity = 5\ncomplexity_mode = "off"\n'
+EXHAUSTIVE_CONFIG = '[boundaries]\npure_dirs = ["core"]\nexhaustive_dirs = true\n'
+ERROR_CONFIG = 'complexity_mode = "error"\nmax_complexity = 5\n'
 
 
 def _config(text: str = "") -> TopdownConfig:
@@ -111,16 +109,23 @@ class RegistryWiringTests(unittest.TestCase):
 
 
 class CarryOverTests(unittest.TestCase):
-    def test_hook_honors_require_tier_tags_false_with_real_rules(self) -> None:
+    def test_hook_honors_threshold_change_with_real_rules(self) -> None:
+        sample = (
+            "def entry(value: int) -> int:\n"
+            "    total = value\n"
+            "    total += 1\n"
+            "    total += 2\n"
+            "    return total\n"
+        )
         with _temp_project(
-            {"topdown.toml": "require_tier_tags = false\n", "m.py": PY_NO_TAGS}
+            {"topdown.toml": "[thresholds]\nmax_function_lines = 10\n", "m.py": sample}
         ) as root:
             payload = json.dumps({"tool_input": {"file_path": str(root / "m.py")}})
             err = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.chdir(root):
                 code = hook.run_hook_payload(payload)
             self.assertEqual((code, err.getvalue()), (0, ""))
-            (root / "topdown.toml").write_text("require_tier_tags = true\n", "utf-8")
+            (root / "topdown.toml").write_text("[thresholds]\nmax_function_lines = 3\n", "utf-8")
             err = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.chdir(root):
                 code = hook.run_hook_payload(payload)
@@ -131,7 +136,7 @@ class CarryOverTests(unittest.TestCase):
         source = (
             '# topdown-ignore(CANON-02/unmapped-dir, reason="legacy dir for tests")\nVALUE = 1\n'
         )
-        self.assertEqual(_rules(source, "pkg/mod.py", "require_tier_tags = false\n"), [])
+        self.assertEqual(_rules(source, "pkg/mod.py", ""), [])
         exhaustive = EXHAUSTIVE_CONFIG
         self.assertEqual(
             _rules(
@@ -156,7 +161,7 @@ class CarryOverTests(unittest.TestCase):
             entry.line
             for entry in evaluate_parsed_file(
                 build_parsed_file(source, "src/a.py", "/proj/src/a.py"),
-                _config("require_tier_tags = false\n"),
+                _config(""),
             )
             if (entry.rule, entry.category) == ("LLM-06", "unlinked-todo")
         ]

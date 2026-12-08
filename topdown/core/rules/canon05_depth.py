@@ -35,7 +35,8 @@ class DepthPolicy(NamedTuple):
     action_calls: frozenset[str] = frozenset()
 
 
-# [L0] Maximum Nesting Depth Under Root Nodes (Roots Sit At Depth 0, Nested Functions Are Skipped,
+# Maximum Nesting Depth Under Root Nodes (Roots Sit At Depth 0, Nested Functions Are
+# Skipped,
 # A Framework-Required Closure Restarts At Depth 0, A SwiftUI Action Closure Restarts And Counts)
 def max_nesting_depth(
     roots: Sequence[TreeSitterNode], spec: LanguageSpec, policy: DepthPolicy
@@ -60,7 +61,7 @@ def max_nesting_depth(
     return max_depth
 
 
-# [L3] The Policy Inside A SwiftUI Action Closure: Its Ifs And Switches Count, And Its Closures
+# The Policy Inside A SwiftUI Action Closure: Its Ifs And Switches Count, And Its Closures
 # Count As They Do In Plain Code (The Builder Exemptions Stop At The Action's Edge)
 def action_policy(policy: DepthPolicy) -> DepthPolicy:
     return DepthPolicy(
@@ -68,7 +69,7 @@ def action_policy(policy: DepthPolicy) -> DepthPolicy:
     )
 
 
-# [L3] True When A Closure Is A SwiftUI Action Inside A View Body: it starts a fresh scope, and the
+# True When A Closure Is A SwiftUI Action Inside A View Body: it starts a fresh scope, and the
 # nesting inside it counts normally (`Button { if .. }`, `.onTapGesture { }`, `Button(action: {})`)
 def is_action_scope(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPolicy) -> bool:
     return (
@@ -78,7 +79,7 @@ def is_action_scope(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPolic
     )
 
 
-# [L1] True When A Node Opens A Nesting Level: A control node (not an else-if or a flat UI branch),
+# True When A Node Opens A Nesting Level: A control node (not an else-if or a flat UI branch),
 # or a Swift/Rust closure outside a UI builder scope or builder call whose body holds nesting
 def adds_depth(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPolicy) -> bool:
     if is_depth_closure(node, spec.name):
@@ -92,7 +93,7 @@ def adds_depth(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPolicy) ->
     return not (policy.flat_branches and node.type in VIEW_BUILDER_BRANCH_NODES)
 
 
-# [L3] Node Hanging Off An if/else Parent Outside Its Consequence (Else-If Chain, Not Nesting)
+# Node Hanging Off An if/else Parent Outside Its Consequence (Else-If Chain, Not Nesting)
 def is_else_if(node: TreeSitterNode) -> bool:
     parent = node.parent
     return (
@@ -102,7 +103,7 @@ def is_else_if(node: TreeSitterNode) -> bool:
     )
 
 
-# [L2] True When A Closure Body Holds A Control Node Or Another Closure (A One-Expression Leaf
+# True When A Closure Body Holds A Control Node Or Another Closure (A One-Expression Leaf
 # Closure such as `xs.filter { $0.ok }` adds no level). A framework closure inside it is a fresh
 # scope, so it is skipped like a nested function
 def _holds_nesting(closure: TreeSitterNode, spec: LanguageSpec, policy: DepthPolicy) -> bool:
@@ -119,7 +120,7 @@ def _holds_nesting(closure: TreeSitterNode, spec: LanguageSpec, policy: DepthPol
     return False
 
 
-# [L3] True When A Closure Is One A Framework Requires (Swift `Task`, GPUI `cx.spawn`): its body
+# True When A Closure Is One A Framework Requires (Swift `Task`, GPUI `cx.spawn`): its body
 # is a fresh nesting scope, so it adds no level to the enclosing code
 def is_framework_scope(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPolicy) -> bool:
     return is_depth_closure(node, spec.name) and framework_call_closure(
@@ -127,7 +128,7 @@ def is_framework_scope(node: TreeSitterNode, spec: LanguageSpec, policy: DepthPo
     )
 
 
-# [L1] The Framework Closure Entries For One File: The Base List, Plus Each Group Gated On A Module
+# The Framework Closure Entries For One File: The Base List, Plus Each Group Gated On A Module
 # The File Uses (TCA's `Reduce { }` and `.run { }` restart the count only in files that use TCA)
 def framework_entries(block: ParsedBlock, adapter: LanguageAdapter) -> frozenset[str]:
     entries = set(adapter.framework_closure_calls)
@@ -137,7 +138,7 @@ def framework_entries(block: ParsedBlock, adapter: LanguageAdapter) -> frozenset
     return frozenset(entries)
 
 
-# [L2] True When The File Imports The Module, Or Sits In Its Own Source Directory (A Module Cannot
+# True When The File Imports The Module, Or Sits In Its Own Source Directory (A Module Cannot
 # Import Itself, So TCA's own sources use `Reduce { }` with no import)
 def file_uses_module(block: ParsedBlock, module: str) -> bool:
     if in_module_source_dir(block.file_path, module):
@@ -145,11 +146,11 @@ def file_uses_module(block: ParsedBlock, module: str) -> bool:
     return any(imports_module(target, module) for _, target in block.imports)
 
 
-# [L3] True When A Path Runs Through The Module's SwiftPM Source Directory (`Sources/<module>/`)
+# True When A Path Runs Through The Module's SwiftPM Source Directory (`Sources/<module>/`)
 def in_module_source_dir(file_path: str, module: str) -> bool:
     return f"/Sources/{module}/" in "/" + file_path.replace("\\", "/")
 
 
-# [L3] True When An Import Target Names The Module Or One Of Its Members (`import struct Module.X`)
+# True When An Import Target Names The Module Or One Of Its Members (`import struct Module.X`)
 def imports_module(target: str, module: str) -> bool:
     return target == module or target.startswith(f"{module}.")

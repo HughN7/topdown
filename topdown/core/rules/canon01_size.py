@@ -60,7 +60,8 @@ MODULE_DEFINITION_NODES = frozenset(
 )
 
 
-# [L0] Band Findings For Each Function Unit And The Module Unit: fn-lines Over Max, Else fn-target
+# Band Findings For Each Function Unit And The Module Unit: fn-lines Over Max, Else
+# fn-target
 def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
     in_test_file = is_test_path(block.file_path, config)
     found: list[Violation] = []
@@ -92,7 +93,7 @@ def function_band_violations(block: ParsedBlock, config: TopdownConfig) -> list[
     return found
 
 
-# [L1] fn-lines / fn-target Findings For Registration Callbacks, Reported At The Callback Line
+# fn-lines / fn-target Findings For Registration Callbacks, Reported At The Callback Line
 def _registration_findings(
     block: ParsedBlock,
     config: TopdownConfig,
@@ -118,7 +119,7 @@ def _registration_findings(
     return found
 
 
-# [L2] One Entry Per Zig `test "name" { }` Block, Named By Its Test Title
+# One Entry Per Zig `test "name" { }` Block, Named By Its Test Title
 def zig_test_entries(block: ParsedBlock) -> list[FunctionEntry]:
     if block.spec.name != "zig":
         return []
@@ -142,7 +143,7 @@ def zig_test_entries(block: ParsedBlock) -> list[FunctionEntry]:
     return entries
 
 
-# [L1] The <module> Unit's Band Finding: Its Entry Statements Measured Against The Function Band
+# The <module> Unit's Band Finding: Its Entry Statements Measured Against The Function Band
 def _module_findings(
     block: ParsedBlock, config: TopdownConfig, *, in_test_file: bool, claimed: frozenset[int]
 ) -> list[Violation]:
@@ -161,7 +162,7 @@ def _module_findings(
     ]
 
 
-# [L2] The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
+# The fn-lines Or fn-target Verdict For One Unit's Count Against Its Band (None When Within)
 def _band_verdict(name: str, count: int, band: Band) -> tuple[str, str] | None:
     if count > band.max:
         message = FN_LINES_MESSAGE.format(
@@ -173,7 +174,7 @@ def _band_verdict(name: str, count: int, band: Band) -> tuple[str, str] | None:
     return None
 
 
-# [L2] The Module Unit's Code Lines And First Line: Non-Blank, Non-Comment Lines Under It
+# The Module Unit's Code Lines And First Line: Non-Blank, Non-Comment Lines Under It
 def module_unit_lines(
     block: ParsedBlock, adapter: LanguageAdapter, claimed: frozenset[int] = frozenset()
 ) -> tuple[int, int]:
@@ -185,7 +186,7 @@ def module_unit_lines(
     return count, (rows[0] if rows else 1)
 
 
-# [L3] Top-Level Statements That Make Up The Module Unit (Defs, Imports, Assignments Left Out)
+# Top-Level Statements That Make Up The Module Unit (Defs, Imports, Assignments Left Out)
 def module_entry_statements(block: ParsedBlock, adapter: LanguageAdapter) -> list[TreeSitterNode]:
     kept: list[TreeSitterNode] = []
     for node in block.root_node.named_children:
@@ -203,7 +204,8 @@ def module_entry_statements(block: ParsedBlock, adapter: LanguageAdapter) -> lis
     return kept
 
 
-# [L0] File Band Findings For One Module: file-lines Over The Max, Else file-target Over The Target
+# File Band Findings For One Module: file-lines Over The Max, Else file-target Over The
+# Target
 def file_band_violations(
     block: ParsedBlock, config: TopdownConfig
 ) -> tuple[list[Violation], frozenset[int]]:
@@ -229,7 +231,7 @@ def file_band_violations(
     return [finding], frozenset()
 
 
-# [L1] Line Numbers Of Non-Blank, Non-Comment Lines In The Whole Module
+# Line Numbers Of Non-Blank, Non-Comment Lines In The Whole Module
 def _code_line_numbers(block: ParsedBlock) -> list[int]:
     return [
         line_no
@@ -238,7 +240,7 @@ def _code_line_numbers(block: ParsedBlock) -> list[int]:
     ]
 
 
-# [L1] Reasoned Waiver Lines Above The First Code Line That Cover This Finding (Shared Matching)
+# Reasoned Waiver Lines Above The First Code Line That Cover This Finding (Shared Matching)
 def _preamble_waivers(block: ParsedBlock, category: str, first_code_line: int) -> frozenset[int]:
     return frozenset(
         line_no

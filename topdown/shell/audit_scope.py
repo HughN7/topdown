@@ -67,7 +67,7 @@ class Aging(NamedTuple):
     not_covered: tuple[NotCovered, ...]
 
 
-# [L0] Split Every Audited Path Into Judged Files And Not-Covered Entries With A Reason
+# [entry] Split Every Audited Path Into Judged Files And Not-Covered Entries With A Reason
 def classify_files(root: Path, files: AuditFileSet, configs: Sequence[TopdownConfig]) -> Scope:
     nested = frozenset(files.nested)
     every = sorted({*files.changed, *files.untracked, *files.ignored, *nested})
@@ -87,7 +87,7 @@ def classify_files(root: Path, files: AuditFileSet, configs: Sequence[TopdownCon
     return Scope(texts, tuple(generated), tuple(skipped))
 
 
-# [L0] Split The Git-Ignored Files Into Pre-Existing And New, With The Notice
+# [entry] Split The Git-Ignored Files Into Pre-Existing And New, With The Notice
 def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
     loose = tuple(rel for rel in files.ignored if not _is_state_path(rel))
     if not loose:
@@ -101,7 +101,7 @@ def age_loose_files(root: Path, files: AuditFileSet, since: str) -> Aging:
     return Aging(pre_existing, (NotCovered("(audit)", MTIME_LIMIT_REASON),))
 
 
-# [L1] The Files Of `paths` With An Edit Event After `stamp` In The Event Log (It Only Adds)
+# The Files Of `paths` With An Edit Event After `stamp` In The Event Log (It Only Adds)
 # Why: a modification time can be set back by hand; the log is local text and can be forged too,
 # so it may only move a file from "pre-existing" to "new" (an exit 2), never the other way. A
 # missing, corrupt, unreadable or huge log names no file, which is today's result.
@@ -125,7 +125,7 @@ def _edited_after(root: Path, paths: frozenset[str], stamp: int) -> frozenset[st
     return paths & edited
 
 
-# [L3] Whether A Logged Timestamp Is A Readable ISO Time Later Than `stamp` (Unix Seconds)
+# Whether A Logged Timestamp Is A Readable ISO Time Later Than `stamp` (Unix Seconds)
 def _logged_after(logged: object, stamp: int) -> bool:
     if not isinstance(logged, str):
         return False
@@ -138,7 +138,7 @@ def _logged_after(logged: object, stamp: int) -> bool:
         return False
 
 
-# [L1] One Not-Covered Entry Per Pre-Existing Loose File That Holds Blocks, With Its Block Count
+# One Not-Covered Entry Per Pre-Existing Loose File That Holds Blocks, With Its Block Count
 def pre_existing_block_notes(
     pre_existing: frozenset[str], block_counts: dict[str, int]
 ) -> tuple[NotCovered, ...]:
@@ -151,27 +151,27 @@ def pre_existing_block_notes(
     return tuple(notes)
 
 
-# [L1] The Layer-Import Limit When Any Config Declares Layers Or Forbidden Edges, Else Nothing
+# The Layer-Import Limit When Any Config Declares Layers Or Forbidden Edges, Else Nothing
 def layer_limit_notes(configs: Sequence[TopdownConfig]) -> tuple[NotCovered, ...]:
     if any(config.boundaries.layers or config.boundaries.forbid for config in configs):
         return (NotCovered("(audit)", LAYER_LIMIT_REASON),)
     return ()
 
 
-# [L1] The Scope Without Pre-Existing Loose Files' Generated Markers (Only A New Marker Is A Move)
+# The Scope Without Pre-Existing Loose Files' Generated Markers (Only A New Marker Is A Move)
 def without_pre_existing_generated(scope: Scope, pre_existing: frozenset[str]) -> Scope:
     kept = tuple(rel for rel in scope.generated if rel not in pre_existing)
     return Scope(scope.texts, kept, scope.not_covered)
 
 
-# [L3] Whether A Path Is One Of Topdown's Own State Files (Inside `.topdown/`, Not Source Code)
+# Whether A Path Is One Of Topdown's Own State Files (Inside `.topdown/`, Not Source Code)
 def _is_state_path(rel: str) -> bool:
     if PurePosixPath(rel).parts[:1] != (TOPDOWN_STATE_DIR,):
         return False
     return not is_supported_target(Path(rel))
 
 
-# [L3] A File's Modification Time In Unix Seconds; Infinity When Unreadable (So It Counts As New)
+# A File's Modification Time In Unix Seconds; Infinity When Unreadable (So It Counts As New)
 def _modified_at(root: Path, rel: str) -> float:
     try:
         return (root / rel).stat().st_mtime
@@ -179,7 +179,7 @@ def _modified_at(root: Path, rel: str) -> float:
         return math.inf
 
 
-# [L2] Why A Path Is Not Judged Before Its Text Is Read, Or None When It Should Be Read
+# Why A Path Is Not Judged Before Its Text Is Read, Or None When It Should Be Read
 def _reason_not_judged(
     root: Path, rel: str, in_nested_repo: bool, configs: Sequence[TopdownConfig]
 ) -> str | None:
@@ -195,7 +195,7 @@ def _reason_not_judged(
     return None
 
 
-# [L3] The Nested Repository's Own Config File Above A Path (Below Root), Else None
+# The Nested Repository's Own Config File Above A Path (Below Root), Else None
 def _own_config_above(root: Path, posix: PurePosixPath) -> Path | None:
     for parent in posix.parents:
         if str(parent) == ".":
@@ -206,7 +206,7 @@ def _own_config_above(root: Path, posix: PurePosixPath) -> Path | None:
     return None
 
 
-# [L2] Judge One Readable File (Fills `texts`, Or `generated`), Else Return Why It Is Not Covered
+# Judge One Readable File (Fills `texts`, Or `generated`), Else Return Why It Is Not Covered
 def _read_into(root: Path, rel: str, texts: dict[str, str], generated: list[str]) -> str | None:
     text, problem = _read_text(root, rel)
     if text is None:
@@ -218,7 +218,7 @@ def _read_into(root: Path, rel: str, texts: dict[str, str], generated: list[str]
     return None
 
 
-# [L3] A File's UTF-8 Text And None, Or None And The Reason It Could Not Be Read
+# A File's UTF-8 Text And None, Or None And The Reason It Could Not Be Read
 def _read_text(root: Path, rel: str) -> tuple[str | None, str | None]:
     try:
         return (root / rel).read_text(encoding="utf-8"), None
@@ -226,7 +226,7 @@ def _read_text(root: Path, rel: str) -> tuple[str | None, str | None]:
         return None, FILE_UNREADABLE.format(error=type(error).__name__)
 
 
-# [L2] Every Nested topdown.toml (Not The Root's) Tracked At Since Or On Disk, Outside Skip Dirs
+# Every Nested topdown.toml (Not The Root's) Tracked At Since Or On Disk, Outside Skip Dirs
 # Why: a package's own config is compared like the root's; a listing git cannot give is named.
 def nested_config_paths(root: Path, since: str) -> tuple[list[str], list[NotCovered]]:
     gaps: list[NotCovered] = []
@@ -244,7 +244,7 @@ def nested_config_paths(root: Path, since: str) -> tuple[list[str], list[NotCove
     return nested, gaps
 
 
-# [L2] A Nested Config's Effective Config At Since And Now, And Whether Its File Was Deleted
+# A Nested Config's Effective Config At Since And Now, And Whether Its File Was Deleted
 def nested_endpoints(
     root: Path, since: str, rel: str
 ) -> tuple[TopdownConfig | None, TopdownConfig | None, bool]:
@@ -256,7 +256,7 @@ def nested_endpoints(
     return before_cfg, after_cfg, rel in before and rel not in after
 
 
-# [L3] topdown.toml Texts Of A Config's Folder And Each Ancestor, Keyed By Git-Root-Relative Path
+# topdown.toml Texts Of A Config's Folder And Each Ancestor, Keyed By Git-Root-Relative Path
 def _chain_texts(rel: str, read: Callable[[str], str | None]) -> dict[str, str]:
     parts = PurePosixPath(rel).parent.parts
     texts: dict[str, str] = {}
@@ -268,7 +268,7 @@ def _chain_texts(rel: str, read: Callable[[str], str | None]) -> dict[str, str]:
     return texts
 
 
-# [L3] The Nested topdown.toml Paths git lists at a commit; a failed listing raises
+# The Nested topdown.toml Paths git lists at a commit; a failed listing raises
 def _listed_at_since(root: Path, since: str) -> list[str]:
     out, rc = _run_git(root, ("ls-tree", "-r", "-z", "--full-tree", "--name-only", since))
     if out is None or rc != 0:
@@ -276,7 +276,7 @@ def _listed_at_since(root: Path, since: str) -> list[str]:
     return list(_outside_skip_dirs(_z_entries(out)))
 
 
-# [L3] Every topdown.toml path on disk, skipping only the skip dirs (a `.git` entry never skips)
+# Every topdown.toml path on disk, skipping only the skip dirs (a `.git` entry never skips)
 # Why: a `.git` file or folder is no proof of a nested repository. An agent could hide a loosened
 # topdown.toml behind an empty `.git`, a fake gitdir or a real `git init`, so every one is walked.
 def _disk_config_paths(root: Path) -> list[str]:
@@ -288,7 +288,7 @@ def _disk_config_paths(root: Path) -> list[str]:
     return found
 
 
-# [L3] A File's UTF-8 Text On Disk: None When Absent (Or Its Folder Is A File); Raises When Unread
+# A File's UTF-8 Text On Disk: None When Absent (Or Its Folder Is A File); Raises When Unread
 def read_disk_text(path: Path, label: str) -> str | None:
     try:
         return path.read_text(encoding="utf-8")

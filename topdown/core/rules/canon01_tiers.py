@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from types import MappingProxyType
+from collections.abc import Sequence
 from typing import NamedTuple
 
-from topdown.core.config import TopdownConfig
 from topdown.core.models import (
     CallGraph,
     DeclaredTags,
@@ -24,31 +22,19 @@ from topdown.core.rules.canon01_chains import (
 from topdown.core.rules.canon01_effect_layer import (
     EffectLayer,
     depth_below_effect_layer,
+    direct_callers_map,
     effect_layer_of,
     is_effect_shadowed,
 )
-from topdown.core.rules.canon01_lookalike import LOOKALIKE_FOLD
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
-from topdown.core.testing_scope import is_test_path
 
-TIER_TAGS_OFF_HINT = "require_tier_tags = false in topdown.toml"
 RANGE_MESSAGE = (
-    "'{name}' is tagged [L{tag}] outside valid tier range ({valid}) "
-    "for depth {depth} and height {height} -> update tier tag."
+    "'{name}' is tagged [entry] outside the outer layer "
+    "(depth {depth}, height {height}) -> move to entry layer or remove [entry]."
 )
 CEILING_MESSAGE = (
-    "'{name}' is tagged [L{tag}] in a call chain exceeding L0->L3 ceiling "
+    "'{name}' is tagged [entry] in a call chain exceeding the 4-tier ceiling "
     "(depth {depth}, height {height}) -> flatten call depth."
-)
-MISSING_DEEP_MESSAGE = (
-    "'{name}' is missing a tier signpost comment in a call chain exceeding L0..L3 depth "
-    "(valid: none) -> flatten the call chain to fit within L0..L3 depth and add a tier "
-    "signpost."
-)
-MISSING_MULTI_MESSAGE = (
-    "'{name}' is missing a tier signpost comment in a multi-tier module -> "
-    "add '{prefix} [{first}]' (valid: {label}) above the function "
-    "or set " + TIER_TAGS_OFF_HINT + "."
 )
 _ALL_TIERS = ("L0", "L1", "L2", "L3")  # what "no tier is ruled out" looks like
 
@@ -66,119 +52,58 @@ class TierBounds(NamedTuple):
 
 
 class TierContext(NamedTuple):
-    """Everything the per-function tag check needs, computed once per block."""
+    """Everything the per-function [entry] tag check needs, computed once per block."""
 
     file_path: str
     call_graph: CallGraph
     declared_tags: DeclaredTags
     dist_map: dict[FnPair, int]
     bounds_map: dict[FnKey, TierBounds]
-    comment_prefix: str
     effect_layer: EffectLayer
-    lookalikes: Mapping[FnKey, str] = MappingProxyType({})  # key -> the lookalike comment text
 
 
-# [L0] Tier-Tag Violations (Missing, Out Of Range, Or Too Close To A Tagged Ancestor)
-def check_tier_tags(block: ParsedBlock, config: TopdownConfig) -> list[Violation]:
-    found = _graph_tier_violations(block, config, block.top_functions, block.call_graph)
+# Tag Violations (Outside Outer Layer Or Exceeding Call-Depth Ceiling)
+def check_tier_tags(block: ParsedBlock) -> list[Violation]:
+    found = _graph_tier_violations(block, block.top_functions, block.call_graph)
     for graph in member_tier_graphs(block):
-        found.extend(
-            _graph_tier_violations(
-                block, config, graph.members, graph.call_graph, waived=graph.tag_exempt
-            )
-        )
+        found.extend(_graph_tier_violations(block, graph.members, graph.call_graph))
     return found
 
 
-# [L1] Tier-Tag Violations Within One Call Graph (Free Functions Or One Type's Members)
+# Entry-Tag Violations Within One Call Graph (Free Functions Or One Type's Members)
 def _graph_tier_violations(
-    block: ParsedBlock,
-    config: TopdownConfig,
-    functions: Sequence[FunctionEntry],
-    call_graph: CallGraph,
-    *,
-    waived: frozenset[FnKey] = frozenset(),
+    block: ParsedBlock, functions: Sequence[FunctionEntry], call_graph: CallGraph
 ) -> list[Violation]:
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
     dist_map = compute_all_pairs_longest_paths(keys, call_graph)
-    bounds_map = compute_tier_bounds(keys, dist_map, declared_tags=block.declared_tags)
-    prefix = "#" if block.spec.name == "python" else "//"
-    layer = effect_layer_of(keys, dist_map, block.declared_tags)
-    ctx = TierContext(
-        block.file_path, call_graph, block.declared_tags, dist_map, bounds_map, prefix, layer
+    bounds_map = compute_tier_bounds(
+        keys, dist_map, declared_tags=block.declared_tags, call_graph=call_graph
     )
-    ctx = ctx._replace(lookalikes={tag.key: tag.text for tag in block.lookalike_tags})
-    needs_tags = (
-        config.thresholds.require_tier_tags
-        and not is_test_path(block.file_path, config)
-        and len(functions) >= 2
-        and any(call_graph.values())
-    )
-    found = (
-        _entry_violation(entry, ctx, needs_tags, skip_keys=block.multi_tag_keys | waived)
-        for entry in functions
-    )
+    layer = effect_layer_of(keys, dist_map, block.declared_tags, call_graph)
+    ctx = TierContext(block.file_path, call_graph, block.declared_tags, dist_map, bounds_map, layer)
+    found = (_entry_violation(entry, ctx) for entry in functions)
     return [violation for violation in found if violation is not None]
 
 
-# [L2] One Function's Tier-Tag Verdict
-def _entry_violation(
-    entry: FunctionEntry, ctx: TierContext, needs_tags: bool, *, skip_keys: frozenset[FnKey]
-) -> Violation | None:
+# One Function's [entry] Verdict (Untagged Functions Emit No Finding)
+def _entry_violation(entry: FunctionEntry, ctx: TierContext) -> Violation | None:
     key: FnKey = (entry.name, entry.start_line)
-    tag = ctx.declared_tags.get(key)
+    if ctx.declared_tags.get(key) != 0:
+        return None
     bounds = ctx.bounds_map[key]
-    if bounds.unknown:
-        return _unknown_bounds_violation(entry, ctx, needs_tags=needs_tags, skip_keys=skip_keys)
-    message: str | None = None
-    if tag is None:
-        if needs_tags and key not in skip_keys:
-            message = missing_tier_message(
-                entry.name, bounds.valid_tiers, ctx.comment_prefix, ctx.lookalikes.get(key, "")
-            )
-    elif tag == 3 and bounds.height > 0:
-        message = (
-            f"'{entry.name}' is tagged [L3] (leaf) but calls local functions "
-            "-> update tag or move local calls to L1/L2."
-        )
-    elif tag < bounds.lb_0 or tag > bounds.ub_0:
-        message = _range_message(entry.name, tag, bounds)
-    else:
-        ancestor = _shallow_ancestor(key, tag, bounds.is_adapter, ctx=ctx)
-        message = None if ancestor is None else _ancestor_message(entry.name, tag, ancestor)
-    if message is None:
-        return None
-    return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
+    if bounds.lb_0 > 0 or bounds.ub_0 < 0:
+        message = _range_message(entry.name, bounds)
+        return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
+    return None
 
 
-# [L3] What Is Certain About A Function Whose Call Depth Could Not Be Measured (Nothing Else)
-def _unknown_bounds_violation(
-    entry: FunctionEntry, ctx: TierContext, *, needs_tags: bool, skip_keys: frozenset[FnKey]
-) -> Violation | None:
-    # Why: lengths found are real paths, so only "missing" and "[L3] but calls local code" hold;
-    # a tier range or an ancestor distance could be off, so those are neither blocked nor passed.
-    key: FnKey = (entry.name, entry.start_line)
-    tag = ctx.declared_tags.get(key)
-    message: str | None = None
-    if tag is None and needs_tags and key not in skip_keys:
-        message = (
-            f"'{entry.name}' is missing a tier signpost comment and its call chains are too "
-            "tangled to measure within the step budget (valid tiers unknown) -> flatten the "
-            "call chains, then add the tier signpost."
-        )
-    elif tag == 3 and ctx.bounds_map[key].height > 0:
-        message = (
-            f"'{entry.name}' is tagged [L3] (leaf) but calls local functions "
-            "-> update tag or move local calls to L1/L2."
-        )
-    if message is None:
-        return None
-    return Violation(ctx.file_path, entry.start_line, "CANON-01", message, "tier-tag")
-
-
-# [L2] Valid Tier Ranges For Every Function Given Declared Tags Elsewhere
+# Valid Tier Ranges For Every Function Given Declared Tags Elsewhere
 def compute_tier_bounds(
-    fn_keys: list[FnKey], dist: dict[FnPair, int], *, declared_tags: DeclaredTags
+    fn_keys: list[FnKey],
+    dist: dict[FnPair, int],
+    *,
+    declared_tags: DeclaredTags,
+    call_graph: CallGraph | None = None,
 ) -> dict[FnKey, TierBounds]:
     d_max: dict[FnKey, int] = {}
     height: dict[FnKey, int] = {}
@@ -187,15 +112,14 @@ def compute_tier_bounds(
         height[key] = max(
             (distance for (src, _), distance in dist.items() if src == key), default=0
         )
-    layer = effect_layer_of(fn_keys, dist, declared_tags)
+    direct_callers = direct_callers_map(fn_keys, dist, call_graph)
+    layer = effect_layer_of(fn_keys, dist, declared_tags, call_graph)
     adapters: set[FnKey] = set()
     for key in fn_keys:
         if height[key] != 0 or d_max[key] != 1:
             continue
         if all(
-            d_max[caller] == 0 and declared_tags.get(caller) in {0, None}
-            for (caller, dst), distance in dist.items()
-            if dst == key and distance == 1
+            d_max[caller] == 0 and declared_tags.get(caller) == 0 for caller in direct_callers[key]
         ):
             adapters.add(key)
     unmeasured = getattr(dist, "unknown", frozenset())
@@ -217,69 +141,25 @@ def compute_tier_bounds(
     return bounds
 
 
-# [L3] Message For A Tag Outside The Valid Tier Range
-def _range_message(name: str, tag: int, bounds: TierBounds) -> str:
-    valid = [f"[L{tier}]" for tier in range(4) if bounds.lb_0 <= tier <= bounds.ub_0]
-    if valid:
-        return RANGE_MESSAGE.format(
-            name=name, tag=tag, valid=", ".join(valid), depth=bounds.d_max, height=bounds.height
-        )
-    return CEILING_MESSAGE.format(name=name, tag=tag, depth=bounds.d_max, height=bounds.height)
+# Message For An [entry] Tag Outside The Valid Outer-Layer Range Or Exceeding Ceiling
+def _range_message(name: str, bounds: TierBounds) -> str:
+    if bounds.lb_0 <= bounds.ub_0:
+        return RANGE_MESSAGE.format(name=name, depth=bounds.d_max, height=bounds.height)
+    return CEILING_MESSAGE.format(name=name, depth=bounds.d_max, height=bounds.height)
 
 
-# [L3] First Tagged Ancestor As (key, tag, distance) That Sits Too Close To A Tag
-def _shallow_ancestor(
-    key: FnKey, tag: int, is_adapter: bool, *, ctx: TierContext
-) -> tuple[FnKey, int, int] | None:
-    for anc_key, anc_tag in ctx.declared_tags.items():
-        dist = ctx.dist_map.get((anc_key, key))
-        if anc_key == key or anc_tag is None or dist is None:
-            continue
-        if is_effect_shadowed(anc_key, key, ctx.effect_layer):
-            continue
-        if tag - anc_tag < dist and not (is_adapter and (dist, anc_tag, tag) == (1, 0, 0)):
-            return anc_key, anc_tag, dist
-    return None
-
-
-# [L3] Message For A Tag Too Shallow Relative To A Tagged Ancestor
-def _ancestor_message(name: str, tag: int, ancestor: tuple[FnKey, int, int]) -> str:
-    anc_key, anc_tag, dist = ancestor
-    required = anc_tag + dist
-    head = f"'{name}' is tagged [L{tag}] at call distance {dist} below '{anc_key[0]}'"
-    if required <= 3:
-        return f"{head} ([L{anc_tag}]) -> callee tier must be at least [L{required}]."
-    return (
-        f"{head} ([L{anc_tag}]), which exceeds L0->L3 depth "
-        f"-> update '{anc_key[0]}' tier tag or flatten call depth."
-    )
-
-
-# [L3] Missing Tier Signpost Message
-def missing_tier_message(
-    name: str, valid_tiers: list[str], comment_prefix: str, lookalike: str = ""
-) -> str:
-    fold = LOOKALIKE_FOLD.format(text=lookalike) if lookalike else ""  # Why: name the valid tags
-    if not valid_tiers:
-        return MISSING_DEEP_MESSAGE.format(name=name) + fold
-    first, last = valid_tiers[0], valid_tiers[-1]
-    label = f"[{first}]" if len(valid_tiers) == 1 else f"[{first}]..[{last}]"
-    multi = MISSING_MULTI_MESSAGE.format(name=name, prefix=comment_prefix, first=first, label=label)
-    return multi + fold
-
-
-# [L3] Deepest Local Call Chain From One Function (And Whether Its End Calls Locally)
+# Deepest Local Call Chain From One Function (And Whether Its End Calls Locally)
 def compute_chain_depth(start_key: FnKey, call_graph: CallGraph) -> tuple[int, bool]:
     found = chain_depths([start_key], call_graph)[start_key]
     return found.depth, found.leaf_calls_local
 
 
-# [L3] Longest Simple Call Path From One Function (Callees In Sorted Order; Strictly Longer Wins)
+# Longest Simple Call Path From One Function (Callees In Sorted Order; Strictly Longer Wins)
 def deepest_chain(start_key: FnKey, call_graph: CallGraph) -> tuple[FnKey, ...]:
     return full_chain(start_key, chain_depths([start_key], call_graph))
 
 
-# [L3] Minimum Tier Implied By Tagged Ancestors
+# Minimum Tier Implied By Tagged Ancestors
 def _ancestor_lower_bounds(
     key: FnKey,
     dist: dict[FnPair, int],
@@ -298,7 +178,7 @@ def _ancestor_lower_bounds(
     ]
 
 
-# [L3] Maximum Tier Implied By Tagged Descendants
+# Maximum Tier Implied By Tagged Descendants
 def _descendant_upper_bounds(
     key: FnKey,
     dist: dict[FnPair, int],

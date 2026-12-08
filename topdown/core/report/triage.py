@@ -28,7 +28,8 @@ class TriageCandidate(NamedTuple):
     line: int
 
 
-# [L0] At Most `per_key` Fresh Candidates Per Rule Key (One Key When Asked), By Key Then Seed Rank
+# At Most `per_key` Fresh Candidates Per Rule Key (One Key When Asked), By Key Then Seed
+# Rank
 def sample_candidates(
     candidates: Sequence[TriageCandidate],
     *,
@@ -49,7 +50,7 @@ def sample_candidates(
     return picked
 
 
-# [L0] Triage Records Read Back From Their Lines, Plus How Many Non-blank Lines Were Unparsable
+# Triage Records Read Back From Their Lines, Plus How Many Non-blank Lines Were Unparsable
 def parse_triage_lines(lines: Sequence[str]) -> tuple[tuple[dict[str, object], ...], int]:
     records: list[dict[str, object]] = []
     skipped = 0
@@ -64,14 +65,14 @@ def parse_triage_lines(lines: Sequence[str]) -> tuple[tuple[dict[str, object], .
     return tuple(records), skipped
 
 
-# [L1] The Finding's Line Plus One Line Either Side (1-based Line, Clamped To The Source)
+# The Finding's Line Plus One Line Either Side (1-based Line, Clamped To The Source)
 def snippet_around(source: str, line: int) -> str:
     lines = source.splitlines()
     start = max(line - 1 - SNIPPET_CONTEXT_LINES, 0)
     return "\n".join(lines[start : line + SNIPPET_CONTEXT_LINES])
 
 
-# [L1] Every Finding Listed In The Event Log's Records, In Log Order (Malformed Entries Skipped)
+# Every Finding Listed In The Event Log's Records, In Log Order (Malformed Entries Skipped)
 def candidates_from_events(events: Sequence[Mapping[str, object]]) -> tuple[TriageCandidate, ...]:
     candidates: list[TriageCandidate] = []
     for event in events:
@@ -79,7 +80,7 @@ def candidates_from_events(events: Sequence[Mapping[str, object]]) -> tuple[Tria
     return tuple(candidates)
 
 
-# [L2] The Candidate For One Violation, Keyed `RULE` Or `RULE/category` As The Rule Table Does
+# The Candidate For One Violation, Keyed `RULE` Or `RULE/category` As The Rule Table Does
 def candidate_from_violation(violation: Violation) -> TriageCandidate:
     key = RuleSpec(violation.rule, violation.category).key
     return TriageCandidate(
@@ -87,7 +88,7 @@ def candidate_from_violation(violation: Violation) -> TriageCandidate:
     )
 
 
-# [L2] Judged Records (Verdict tp, fp or meh) Per Rule Key; Unjudged Records Are Not Counted
+# Judged Records (Verdict tp, fp or meh) Per Rule Key; Unjudged Records Are Not Counted
 def verdict_counts(records: Sequence[Mapping[str, object]]) -> dict[str, int]:
     counts: Counter[str] = Counter()
     for record in records:
@@ -97,7 +98,7 @@ def verdict_counts(records: Sequence[Mapping[str, object]]) -> dict[str, int]:
     return dict(counts)
 
 
-# [L2] The (path, key, symbol) Of Every Record Already In The Triage File, Judged Or Not
+# The (path, key, symbol) Of Every Record Already In The Triage File, Judged Or Not
 def existing_identities(
     records: Sequence[Mapping[str, object]],
 ) -> frozenset[tuple[str, str, str]]:
@@ -109,7 +110,7 @@ def existing_identities(
     return frozenset(identities)
 
 
-# [L2] One Unjudged Triage.jsonl Record For A Candidate (Verdict And Note Start Empty)
+# One Unjudged Triage.jsonl Record For A Candidate (Verdict And Note Start Empty)
 def triage_record(candidate: TriageCandidate, snippet: str) -> TriageRecord:
     return TriageRecord(
         rule=candidate.key,
@@ -122,7 +123,7 @@ def triage_record(candidate: TriageCandidate, snippet: str) -> TriageRecord:
     )
 
 
-# [L2] Candidates Not Yet In The Triage File, Of The Asked Rule, Under The Verdict Cap
+# Candidates Not Yet In The Triage File, Of The Asked Rule, Under The Verdict Cap
 def _fresh(
     candidates: Sequence[TriageCandidate],
     *,
@@ -144,7 +145,7 @@ def _fresh(
     return fresh
 
 
-# [L2] The Candidates Of One Event's `findings` List (Entries That Are Not Findings Skipped)
+# The Candidates Of One Event's `findings` List (Entries That Are Not Findings Skipped)
 def _event_candidates(event: Mapping[str, object]) -> list[TriageCandidate]:
     findings = event.get("findings")
     if not isinstance(findings, list):
@@ -153,7 +154,7 @@ def _event_candidates(event: Mapping[str, object]) -> list[TriageCandidate]:
     return [candidate for candidate in converted if candidate is not None]
 
 
-# [L3] One Finding Entry As A Candidate; None When Its key, path, symbol Or line Is Not Usable
+# One Finding Entry As A Candidate; None When Its key, path, symbol Or line Is Not Usable
 def _candidate_from_finding(finding: object) -> TriageCandidate | None:
     if not isinstance(finding, dict):
         return None
@@ -166,7 +167,7 @@ def _candidate_from_finding(finding: object) -> TriageCandidate | None:
     return TriageCandidate(key=key, path=path, symbol=symbol, line=line)
 
 
-# [L3] True When The Candidate Is The Asked Rule (Or Any Rule) And Its Key Is Under The Cap
+# True When The Candidate Is The Asked Rule (Or Any Rule) And Its Key Is Under The Cap
 def _wanted(
     candidate: TriageCandidate, *, rule: str | None, verdicts_per_rule: Mapping[str, int]
 ) -> bool:
@@ -175,14 +176,14 @@ def _wanted(
     return verdicts_per_rule.get(candidate.key, 0) < VERDICT_CAP_PER_KEY
 
 
-# [L3] Sort Token For A Seed: SHA-256 Of The Seed And The Candidate, Stable Across Runs
+# Sort Token For A Seed: SHA-256 Of The Seed And The Candidate, Stable Across Runs
 def _seeded_rank(seed: int, candidate: TriageCandidate) -> str:
     fields = (seed, candidate.key, candidate.path, candidate.symbol, candidate.line)
     text = "\x1f".join(str(field) for field in fields)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-# [L3] One Triage Object From A Line; None When It Is Not A JSON Object With A Known Verdict
+# One Triage Object From A Line; None When It Is Not A JSON Object With A Known Verdict
 def _parse_record(line: str) -> dict[str, object] | None:
     try:
         value = json.loads(line)

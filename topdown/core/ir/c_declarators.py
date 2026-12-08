@@ -12,7 +12,7 @@ NAME_LEAVES = frozenset({"identifier", "field_identifier", "type_identifier"})
 NO_PARTS: tuple[TreeSitterNode | None, TreeSitterNode | None] = (None, None)
 
 
-# [L3] (Name Identifier, Parameter List) Of A C Definition Or Prototype; (None, None) Otherwise
+# (Name Identifier, Parameter List) Of A C Definition Or Prototype; (None, None) Otherwise
 def c_function_parts(node: TreeSitterNode) -> tuple[TreeSitterNode | None, TreeSitterNode | None]:
     function: TreeSitterNode | None = None
     current = node.child_by_field_name("declarator")

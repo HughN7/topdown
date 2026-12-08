@@ -22,7 +22,8 @@ MAX_CLAUSES_PER_KIND = 1
 MIN_CHAIN_ADAPTERS = 5
 
 
-# [L0] CANON-05/complex-comprehension: Comprehension Or Adapter Chain Too Dense To Read In One Step
+# CANON-05/complex-comprehension: Comprehension Or Adapter Chain Too Dense To Read In One
+# Step
 def check_complex_comprehension(block: ParsedBlock) -> RuleOutcome:
     language = block.spec.name
     lines = [
@@ -36,7 +37,7 @@ def check_complex_comprehension(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Start Lines Of Comprehensions That Are Complex; Empty For A Language With No Comprehension
+# Start Lines Of Comprehensions That Are Complex; Empty For A Language With No Comprehension
 def _comprehension_lines(root: TreeSitterNode, language: str) -> list[int]:
     shape = COMPREHENSION_SHAPES.get(language)
     if shape is None:
@@ -48,7 +49,7 @@ def _comprehension_lines(root: TreeSitterNode, language: str) -> list[int]:
     ]
 
 
-# [L2] Complex: More Than One For Clause, More Than One If Clause, Or A Comprehension Nested Inside
+# Complex: More Than One For Clause, More Than One If Clause, Or A Comprehension Nested Inside
 def _is_complex_comprehension(node: TreeSitterNode, shape: ComprehensionShape) -> bool:
     clauses = node.named_children
     for_count = sum(1 for clause in clauses if clause.type == shape.for_clause)
@@ -58,7 +59,7 @@ def _is_complex_comprehension(node: TreeSitterNode, shape: ComprehensionShape) -
     return _holds_comprehension(node, shape)
 
 
-# [L1] Start Lines Of Adapter Chains With MIN_CHAIN_ADAPTERS Or More Adapter Calls. A Chain Is
+# Start Lines Of Adapter Chains With MIN_CHAIN_ADAPTERS Or More Adapter Calls. A Chain Is
 # Counted Once, From Its Outermost Call: the receiver links below it are covered, not counted.
 def _chain_lines(root: TreeSitterNode, language: str) -> list[int]:
     shape = ITERATOR_CHAIN_SHAPES.get(language)
@@ -74,7 +75,7 @@ def _chain_lines(root: TreeSitterNode, language: str) -> list[int]:
     return lines
 
 
-# [L2] Adapter Calls Down A Receiver Chain From `head`; Every Link Visited Is Marked Covered
+# Adapter Calls Down A Receiver Chain From `head`; Every Link Visited Is Marked Covered
 def _count_adapters(head: TreeSitterNode, shape: ChainShape, covered: set[tuple[int, int]]) -> int:
     count = 0
     node = head
@@ -89,7 +90,7 @@ def _count_adapters(head: TreeSitterNode, shape: ChainShape, covered: set[tuple[
     return count
 
 
-# [L3] Every Node Under `root`, Each Parent Before Its Children
+# Every Node Under `root`, Each Parent Before Its Children
 def _walk(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
     stack = [root]
     while stack:
@@ -98,7 +99,7 @@ def _walk(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
         stack.extend(node.named_children)
 
 
-# [L3] True When A Comprehension Node Sits Anywhere Below `node` (Iterative, Not A Helper Call)
+# True When A Comprehension Node Sits Anywhere Below `node` (Iterative, Not A Helper Call)
 def _holds_comprehension(node: TreeSitterNode, shape: ComprehensionShape) -> bool:
     stack = list(node.named_children)
     while stack:
@@ -109,7 +110,7 @@ def _holds_comprehension(node: TreeSitterNode, shape: ComprehensionShape) -> boo
     return False
 
 
-# [L3] A Method Call As (Method Name, Receiver), Or None For Any Node That Is Not One
+# A Method Call As (Method Name, Receiver), Or None For Any Node That Is Not One
 def _method_call(node: TreeSitterNode, shape: ChainShape) -> tuple[str, TreeSitterNode] | None:
     if node.type != shape.call or not node.named_children:
         return None
@@ -121,12 +122,12 @@ def _method_call(node: TreeSitterNode, shape: ChainShape) -> tuple[str, TreeSitt
     return name_text.lstrip(b".").decode("utf-8", errors="replace"), receiver
 
 
-# [L3] Byte Span Of A Node, Which Identifies It Across Tree Walks
+# Byte Span Of A Node, Which Identifies It Across Tree Walks
 def _span(node: TreeSitterNode) -> tuple[int, int]:
     return node.start_byte, node.end_byte
 
 
-# [L3] One-Based Start Line Of A Node
+# One-Based Start Line Of A Node
 def _line(node: TreeSitterNode) -> int:
     return node.start_point[0] + 1
 

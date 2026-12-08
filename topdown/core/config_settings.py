@@ -50,7 +50,6 @@ SETTINGS: tuple[Setting, ...] = (
         "What too-complex functions do: advisory (warn), error (block) or off.",
         COMPLEXITY_MODES,
     ),
-    Setting("require_tier_tags", "thresholds", "bool", "Require a [L0]-[L3] comment on functions."),
     Setting("allow_loop_index_names", "thresholds", "bool", "Allow i, j, k as loop names."),
     Setting(
         "arity_exempt_decorators", "thresholds", "list", "Decorators that skip the argument count."
@@ -78,7 +77,8 @@ LEGACY_SET_KEYS = frozenset(SETTING_SECTIONS)
 VIEW_ONLY_LISTS = ("overrides", "layers", "forbid")
 
 
-# [L0] `mutate_rule_config` For Every Action; A Table Key Is Checked By The Table First, And A Key
+# `mutate_rule_config` For Every Action; A Table Key Is Checked By The Table First, And A
+# Key
 # Only The Table Knows Is Written Here With The Same Guard (Changes Exactly That Key Or Refuses)
 def mutate_config(
     text: str, *, action: str, key: str, value: str | None = None
@@ -94,7 +94,7 @@ def mutate_config(
     return _write_new_key(text, setting, parsed)
 
 
-# [L2] One Table-Only Key Written Into Its Table (Or The Top Of The File), Guarded And Re-Read
+# One Table-Only Key Written Into Its Table (Or The Top Of The File), Guarded And Re-Read
 def _write_new_key(text: str, setting: Setting, parsed: object) -> tuple[str | None, str | None]:
     try:
         tomllib.loads(text)
@@ -118,7 +118,7 @@ def _write_new_key(text: str, setting: Setting, parsed: object) -> tuple[str | N
     return updated, None
 
 
-# [L1] Text Taken For A Setting As (Value, None), Or (None, Why Not): The One Check Everyone Uses
+# Text Taken For A Setting As (Value, None), Or (None, Why Not): The One Check Everyone Uses
 def parse_value(setting: Setting, text: str) -> tuple[object | None, str | None]:
     if setting.kind == "list":
         return [item.strip() for item in text.split(",") if item.strip()], None
@@ -131,7 +131,7 @@ def parse_value(setting: Setting, text: str) -> tuple[object | None, str | None]
     return None, f"Invalid value '{text}' for {setting.key} ({_expected(setting)})."
 
 
-# [L3] What A Setting Accepts, In Plain Words
+# What A Setting Accepts, In Plain Words
 def _expected(setting: Setting) -> str:
     if setting.kind == "choice":
         return "expected one of " + ", ".join(setting.choices)
@@ -140,7 +140,7 @@ def _expected(setting: Setting) -> str:
     return "expected true or false" if setting.kind == "bool" else "expected a comma list"
 
 
-# [L1] The Value A Loaded Config Holds For A Setting (What Hooks And Checks Would Use)
+# The Value A Loaded Config Holds For A Setting (What Hooks And Checks Would Use)
 def value_in(config: TopdownConfig, setting: Setting) -> object:
     if setting.table is None:
         return config.order if setting.key == "order" else list(config.exclude_dirs)
@@ -149,7 +149,7 @@ def value_in(config: TopdownConfig, setting: Setting) -> object:
     return list(value) if isinstance(value, tuple) else value
 
 
-# [L1] Where A Setting's Value Comes From: "file" When The File Sets It, "workspace" When The
+# Where A Setting's Value Comes From: "file" When The File Sets It, "workspace" When The
 # [workspace] root it inherits from sets it, else "default"
 def source_of(
     raw: Mapping[str, object], setting: Setting, inherited: Mapping[str, object] | None = None
@@ -161,7 +161,7 @@ def source_of(
     return "default"
 
 
-# [L3] Does The Parsed File Set This Key (In Its Own Table Or As A Legacy Top-Level Key)?
+# Does The Parsed File Set This Key (In Its Own Table Or As A Legacy Top-Level Key)?
 def _in_file(raw: Mapping[str, object], setting: Setting) -> bool:
     if setting.table is None:
         return setting.name in raw
@@ -171,7 +171,7 @@ def _in_file(raw: Mapping[str, object], setting: Setting) -> bool:
     return setting.table in LEGACY_TABLES and setting.name in raw
 
 
-# [L2] How Many [[overrides]] Entries Change A Threshold Key For Some Paths
+# How Many [[overrides]] Entries Change A Threshold Key For Some Paths
 def override_count(raw: Mapping[str, object], setting: Setting) -> int:
     entries = raw.get("overrides")
     if setting.table != "thresholds" or not isinstance(entries, list):
@@ -185,13 +185,13 @@ def override_count(raw: Mapping[str, object], setting: Setting) -> int:
     )
 
 
-# [L3] The Python Type Each Old Threshold Key Must Have (Kept Here So Tests Pin The Two Together)
+# The Python Type Each Old Threshold Key Must Have (Kept Here So Tests Pin The Two Together)
 def threshold_kind(key: str) -> str:
     expected = THRESHOLD_TYPES[key]
     return {bool: "bool", int: "int"}.get(expected, "choice")
 
 
-# [L3] A Value The Way A Person Reads It
+# A Value The Way A Person Reads It
 def display_value(value: object) -> str:
     if value is None:
         return "the built-in list"

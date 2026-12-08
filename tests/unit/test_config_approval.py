@@ -25,8 +25,8 @@ from topdown.core.config_approval import (
 )
 from topdown.shell.config_approval import approval_report
 
-CONFIG = "[thresholds]\nrequire_tier_tags = true\n"
-EDITED = "[thresholds]\nrequire_tier_tags = false\n"
+CONFIG = "[thresholds]\nmax_function_lines = 40\n"
+EDITED = "[thresholds]\nmax_function_lines = 80\n"
 
 
 class MissingGitTests(unittest.TestCase):

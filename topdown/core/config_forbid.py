@@ -19,7 +19,7 @@ class ForbidEdge:
     allow: tuple[str, ...] = ()
 
 
-# [L0] The [[boundaries.forbid]] Entries Of A Raw Config, Or The First Error Found
+# The [[boundaries.forbid]] Entries Of A Raw Config, Or The First Error Found
 def parse_forbid(raw: dict[str, object]) -> tuple[tuple[ForbidEdge, ...], str | None]:
     table = raw.get("boundaries")
     entries = table.get("forbid", []) if isinstance(table, dict) else []
@@ -35,7 +35,7 @@ def parse_forbid(raw: dict[str, object]) -> tuple[tuple[ForbidEdge, ...], str | 
     return tuple(edges), None
 
 
-# [L0] The Error For A layers List That Names One Folder Twice (Its Position Would Be Ambiguous)
+# The Error For A layers List That Names One Folder Twice (Its Position Would Be Ambiguous)
 def layers_error(layers: tuple[str, ...]) -> str | None:
     for name in layers:
         if layers.count(name) > 1:
@@ -43,7 +43,7 @@ def layers_error(layers: tuple[str, ...]) -> str | None:
     return None
 
 
-# [L1] One Entry: A Required `from` And `to` Glob And An Optional `allow` List Of Globs
+# One Entry: A Required `from` And `to` Glob And An Optional `allow` List Of Globs
 def _parse_edge(entry: dict[str, object], position: int) -> tuple[ForbidEdge | None, str | None]:
     label = f"[[boundaries.forbid]] entry {position}"
     unknown = sorted(set(entry) - FORBID_KEYS)
@@ -60,6 +60,6 @@ def _parse_edge(entry: dict[str, object], position: int) -> tuple[ForbidEdge | N
     return ForbidEdge(_norm(source), _norm(target), tuple(map(_norm, allow))), None
 
 
-# [L3] A Glob In Bare POSIX Form (Backslashes Flipped, ./ And Edge Slashes Dropped)
+# A Glob In Bare POSIX Form (Backslashes Flipped, ./ And Edge Slashes Dropped)
 def _norm(glob: str) -> str:
     return glob.replace("\\", "/").strip().strip("/").removeprefix("./")

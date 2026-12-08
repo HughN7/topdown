@@ -53,7 +53,8 @@ class HookVerdict(NamedTuple):
     partial: bool = False
 
 
-# [L0] Symbol -> Stable Hash Of The Unit's Normalized Text (Comments, Whitespace, Own Name Removed)
+# Symbol -> Stable Hash Of The Unit's Normalized Text (Comments, Whitespace, Own Name
+# Removed)
 def unit_fingerprints(parsed: ParsedFile) -> dict[str, str]:
     prints: dict[str, str] = {}
     for block in parsed.blocks:
@@ -62,7 +63,7 @@ def unit_fingerprints(parsed: ParsedFile) -> dict[str, str]:
     return prints
 
 
-# [L2] Hash Of One Unit's Source After Normalization
+# Hash Of One Unit's Source After Normalization
 def _fingerprint(block: ParsedBlock, span: UnitSpan) -> str:
     kept = (
         line
@@ -73,20 +74,20 @@ def _fingerprint(block: ParsedBlock, span: UnitSpan) -> str:
     return hashlib.sha1(WHITESPACE.sub("", text).encode("utf-8")).hexdigest()
 
 
-# [L3] Final Name Segment Of A Qualified Symbol, Without Overload Signature Or Order Suffix
+# Final Name Segment Of A Qualified Symbol, Without Overload Signature Or Order Suffix
 def leaf_name(symbol: str) -> str:
     bare = ORDER_SUFFIX.sub("", symbol.removeprefix(SYMBOL_PREFIX).split("/", 1)[0])
     return NAME_SPLIT.split(bare)[-1]
 
 
-# [L3] Text With Whole-Word Occurrences Of The Unit's Own Name Removed
+# Text With Whole-Word Occurrences Of The Unit's Own Name Removed
 def _without_name(text: str, name: str) -> str:
     if not name.isidentifier():
         return text
     return re.sub(rf"\b{re.escape(name)}\b", "", text)
 
 
-# [L0] Current Findings With No HEAD Counterpart: Same Symbol Claims First, Then Same Fingerprint
+# Current Findings With No HEAD Counterpart: Same Symbol Claims First, Then Same Fingerprint
 def new_findings(
     current: Sequence[Violation],
     head: Sequence[Violation],
@@ -100,7 +101,7 @@ def new_findings(
     return tuple(unmatched)
 
 
-# [L1] Pair Each Finding With The First Unclaimed HEAD Finding It Matches; Return Leftovers
+# Pair Each Finding With The First Unclaimed HEAD Finding It Matches; Return Leftovers
 def _claim(
     findings: Sequence[Violation], pool: Sequence[Violation], matches: Matcher
 ) -> tuple[list[Violation], list[Violation]]:
@@ -117,14 +118,14 @@ def _claim(
     return unclaimed, remaining
 
 
-# [L2] Same Rule And Category On The Same Non-Empty Unit Symbol, Unless The Measure Grew Since HEAD
+# Same Rule And Category On The Same Non-Empty Unit Symbol, Unless The Measure Grew Since HEAD
 def _same_symbol(finding: Violation, candidate: Violation) -> bool:
     if not finding.symbol or _grew(finding, candidate):
         return False
     return finding.symbol == candidate.symbol and _same_rule(finding, candidate)
 
 
-# [L2] Same Rule And Category, Where The HEAD Unit's Body Fingerprint Equals The Current Unit's,
+# Same Rule And Category, Where The HEAD Unit's Body Fingerprint Equals The Current Unit's,
 # Unless The Measure Grew (A Reflow Keeps The Fingerprint but Adds Lines)
 def _same_fingerprint(
     finding: Violation,
@@ -139,19 +140,19 @@ def _same_fingerprint(
     return current_print == head_prints.get(candidate.symbol) and _same_rule(finding, candidate)
 
 
-# [L3] Whether A Finding's Measured Value Is Larger Than Its HEAD Counterpart's (Both Measured)
+# Whether A Finding's Measured Value Is Larger Than Its HEAD Counterpart's (Both Measured)
 def _grew(finding: Violation, candidate: Violation) -> bool:
     if finding.measure is None or candidate.measure is None:
         return False
     return finding.measure > candidate.measure
 
 
-# [L3] Same Rule Id And Category
+# Same Rule Id And Category
 def _same_rule(finding: Violation, candidate: Violation) -> bool:
     return finding.rule == candidate.rule and finding.category == candidate.category
 
 
-# [L0] Findings Whose Unit Span Intersects A Changed Hunk; Module Findings Touch On Any Hunk
+# Findings Whose Unit Span Intersects A Changed Hunk; Module Findings Touch On Any Hunk
 def touched_findings(
     current: Sequence[Violation],
     spans: Sequence[UnitSpan],
@@ -171,7 +172,7 @@ def touched_findings(
     )
 
 
-# [L0] Fragmenting Splits Take The Highest HEAD Level Of The Length/Complexity Finding Replaced
+# Fragmenting Splits Take The Highest HEAD Level Of The Length/Complexity Finding Replaced
 def inherit_split_levels(
     new: Sequence[Violation],
     head: Sequence[Violation],
@@ -186,7 +187,7 @@ def inherit_split_levels(
     )
 
 
-# [L1] HEAD Length/Complexity Findings Grouped By The Unit Symbol They Belong To
+# HEAD Length/Complexity Findings Grouped By The Unit Symbol They Belong To
 def _split_sources_by_symbol(head: Sequence[Violation]) -> dict[str, list[Violation]]:
     grouped: dict[str, list[Violation]] = {}
     for entry in head:
@@ -195,7 +196,7 @@ def _split_sources_by_symbol(head: Sequence[Violation]) -> dict[str, list[Violat
     return grouped
 
 
-# [L1] A New Fragment Takes The Level And Suffix Of The HEAD Split Finding It Resolves
+# A New Fragment Takes The Level And Suffix Of The HEAD Split Finding It Resolves
 def _inherit_one(
     entry: Violation,
     *,
@@ -216,7 +217,7 @@ def _inherit_one(
     return replace(entry, level=level, message=entry.message + suffix)
 
 
-# [L2] Highest-Level HEAD Split Finding Across The Callers; None Unless Every Caller Had One
+# Highest-Level HEAD Split Finding Across The Callers; None Unless Every Caller Had One
 def _driving_finding(
     caller_symbols: frozenset[str], replaced: Mapping[str, list[Violation]]
 ) -> Violation | None:
@@ -226,12 +227,12 @@ def _driving_finding(
     return max(found, key=lambda entry: _level_rank(entry.level))
 
 
-# [L3] Numeric Rank Of A Level Name, For Choosing The Higher Of Two
+# Numeric Rank Of A Level Name, For Choosing The Higher Of Two
 def _level_rank(level: str) -> int:
     return LEVEL_RANK[level]
 
 
-# [L0] Unit Symbol -> Symbols Of The Units That Call It, Over Every Function (Methods Included)
+# Unit Symbol -> Symbols Of The Units That Call It, Over Every Function (Methods Included)
 def callers_by_symbol(parsed: ParsedFile) -> dict[str, frozenset[str]]:
     callers: dict[str, set[str]] = {}
     for block in parsed.blocks:
@@ -240,7 +241,7 @@ def callers_by_symbol(parsed: ParsedFile) -> dict[str, frozenset[str]]:
     return {callee: frozenset(names) for callee, names in callers.items()}
 
 
-# [L1] (Callee Symbol, Caller Symbol) Pairs For Every Function Of One Block
+# (Callee Symbol, Caller Symbol) Pairs For Every Function Of One Block
 def _block_call_edges(block: ParsedBlock) -> list[tuple[str, str]]:
     edges: list[tuple[str, str]] = []
     for spans in decision_spans(block):
@@ -249,7 +250,7 @@ def _block_call_edges(block: ParsedBlock) -> list[tuple[str, str]]:
     return edges
 
 
-# [L2] (Callee Symbol, Caller Symbol) For Each Call Of One Function; Its Own Recursion Is Skipped
+# (Callee Symbol, Caller Symbol) For Each Call Of One Function; Its Own Recursion Is Skipped
 def _entry_call_edges(
     block: ParsedBlock, spans: Sequence[UnitSpan], entry: FunctionEntry
 ) -> list[tuple[str, str]]:

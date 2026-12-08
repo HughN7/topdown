@@ -35,7 +35,7 @@ class Reach(NamedTuple):
     lines: tuple[str, ...] = ()
 
 
-# [L0] The Hook-Blocked Files Still On Disk, Sorted Into This Repo, Sibling Checkouts, And Gaps
+# [entry] The Hook-Blocked Files Still On Disk, Sorted Into This Repo, Sibling Checkouts, And Gaps
 def reached(root: Path, log_root: Path, session: str = "") -> Reach:
     checkouts = checkout_roots(root)
     here: set[Path] = set()
@@ -56,7 +56,7 @@ def reached(root: Path, log_root: Path, session: str = "") -> Reach:
     return Reach(frozenset(here), groups, (*lines, *submodule_lines(root)))
 
 
-# [L1] Every Checkout Of The Repository (Main And `git worktree add` Ones), Resolved, Root Included
+# Every Checkout Of The Repository (Main And `git worktree add` Ones), Resolved, Root Included
 def checkout_roots(root: Path) -> tuple[Path, ...]:
     out, code = run_git(root, ("worktree", "list", "--porcelain"))
     if out is None or code != 0:
@@ -68,7 +68,7 @@ def checkout_roots(root: Path) -> tuple[Path, ...]:
     return tuple(sorted(found))
 
 
-# [L1] Files Whose Latest Logged Edit Was Blocked Since The Last Stop That Did Not Block
+# Files Whose Latest Logged Edit Was Blocked Since The Last Stop That Did Not Block
 def blocked_paths(log_root: Path, checkouts: Iterable[Path], session: str = "") -> list[Path]:
     paths: dict[Path, None] = {}
     for other in dict.fromkeys([log_root, *checkouts]):
@@ -77,7 +77,7 @@ def blocked_paths(log_root: Path, checkouts: Iterable[Path], session: str = "") 
     return list(paths)
 
 
-# [L2] One Line Per Submodule With Changes: Its Files Are Another Repository, So Not Judged Here
+# One Line Per Submodule With Changes: Its Files Are Another Repository, So Not Judged Here
 def submodule_lines(root: Path) -> tuple[str, ...]:
     out, code = run_git(root, ("submodule", "status"))
     if out is None or code != 0:
@@ -93,7 +93,7 @@ def submodule_lines(root: Path) -> tuple[str, ...]:
     return tuple(lines)
 
 
-# [L2] The Blocked Edit Files Of One Log Still On Disk, Newer Than Its Last Clear Stop
+# The Blocked Edit Files Of One Log Still On Disk, Newer Than Its Last Clear Stop
 def _blocked_in(log_root: Path, session: str, *, current: bool) -> list[Path]:
     events, _ = read_events(log_root)
     since = _last_clear_stop(events, session)
@@ -104,7 +104,7 @@ def _blocked_in(log_root: Path, session: str, *, current: bool) -> list[Path]:
     return [path for path in found if path is not None and path.is_file()]
 
 
-# [L3] Whether An Event Belongs To This Stop's Session (No Id On Either Side: Only The Current Log)
+# Whether An Event Belongs To This Stop's Session (No Id On Either Side: Only The Current Log)
 def _same_session(event: dict[str, object], session: str, *, current: bool) -> bool:
     logged = event.get("session")
     if session and isinstance(logged, str) and logged:
@@ -112,7 +112,7 @@ def _same_session(event: dict[str, object], session: str, *, current: bool) -> b
     return current
 
 
-# [L3] The Timestamp After Which Edits Count: This Session's Latest Stop Without A Block ("" = All)
+# The Timestamp After Which Edits Count: This Session's Latest Stop Without A Block ("" = All)
 def _last_clear_stop(events: Iterable[dict[str, object]], session: str) -> str:
     since = ""
     for event in events:
@@ -127,7 +127,7 @@ def _last_clear_stop(events: Iterable[dict[str, object]], session: str) -> str:
     return since
 
 
-# [L3] The File Of A Blocked Edit Event Newer Than SINCE, Anchored At The Log's Config Root
+# The File Of A Blocked Edit Event Newer Than SINCE, Anchored At The Log's Config Root
 def _blocked_edit(event: dict[str, object], since: str, log_root: Path) -> Path | None:
     stamp, name = event.get("ts"), event.get("file")
     if event.get("event") != EDIT or event.get("outcome") != BLOCKED:

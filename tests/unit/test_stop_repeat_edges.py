@@ -4,23 +4,16 @@ from __future__ import annotations
 
 import io
 from contextlib import redirect_stderr
-from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
 from tests.unit._gitrepo import GitRepoCase
-from topdown.core.config import ThresholdConfig, TopdownConfig
 from topdown.core.models import Violation
 from topdown.core.report.diff_findings import HookVerdict
 from topdown.shell import stop_check
-from topdown.shell.base_config import BaseOrigin
-from topdown.shell.config_origin import OFF_HINT_TAIL, without_spent_tier_hint
-from topdown.shell.git import BaseRef
-from topdown.shell.hook_basis import HookBasis
 from topdown.shell.hook_report import MAX_VIOLATION_LINES, OVERFLOW, cap_lines, per_rule_lines
 from topdown.shell.stop_check import MAX_SHORT_LINES, _Judged, _listed_blocks
 
-T = "[thresholds]\nrequire_tier_tags = false\n"
 NESTED_TWO = (
     "def first(a: int) -> int:\n    return (1 if a else 2) if a else 3\n\n\n"
     "def second(a: int) -> int:\n    return (4 if a else 5) if a else 6\n"
@@ -85,34 +78,9 @@ class ListedBlocksTests(GitRepoCase):
         self.assertIn("same 2 findings", text)
 
 
-class SpentHintTests(GitRepoCase):
-    def _basis(self, approved: bool, disk: bool) -> HookBasis:
-        def config(value: bool) -> TopdownConfig:
-            return replace(TopdownConfig(), thresholds=ThresholdConfig(require_tier_tags=value))
-
-        origin: BaseOrigin = "base"
-        return HookBasis(
-            BaseRef("origin/main", "remote"), config(disk), config(approved), "a", "a", origin
-        )
-
-    def _hinted(self) -> tuple[Violation, ...]:
-        message = "missing tier tag -> add it" + OFF_HINT_TAIL
-        return (Violation("a.py", 1, "CANON-01", message, category="tier-tag"),)
-
-    def test_the_spent_hint_is_dropped_only_when_the_disk_already_sets_it(self) -> None:
-        stripped = without_spent_tier_hint(self._hinted(), self._basis(True, False))
-        self.assertNotIn(OFF_HINT_TAIL, stripped[0].message)
-
-    def test_the_hint_stays_when_approved_does_not_require_tags(self) -> None:
-        for approved, disk in ((False, False), (False, True), (True, True)):
-            with self.subTest(approved=approved, disk=disk):
-                kept = without_spent_tier_hint(self._hinted(), self._basis(approved, disk))
-                self.assertEqual(kept, self._hinted())
-
-
 class GuardThenRepeatTests(GitRepoCase):
     def test_a_guard_stop_then_a_repeated_stop_keeps_the_exit_codes(self) -> None:
-        self.write("topdown.toml", T)
+        self.write("topdown.toml", "")
         self.write("a.py", "def f(a: int) -> int:\n    return a\n")
         self.commit_all()
         self.write("b.py", NESTED_TWO)

@@ -51,7 +51,7 @@ class BaseRef:
     notice: str = ""
 
 
-# [L0] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)
+# [entry] Resolve Files Changed Relative To A Base Ref (None On Error, With A Message)
 def resolve_changed_paths(
     repo_probe: Path, base_ref: str
 ) -> tuple[frozenset[Path] | None, str | None]:
@@ -66,7 +66,7 @@ def resolve_changed_paths(
     return frozenset((git_root / rel).resolve() for rel in rel_paths), None
 
 
-# [L0] Commits-Per-File Counts Over The Last N Days (Empty Outside Git Or On Error)
+# [entry] Commits-Per-File Counts Over The Last N Days (Empty Outside Git Or On Error)
 def collect_git_churn(root_dir: Path, days: int = 90) -> dict[str, int]:
     out, rc = _run_git(
         root_dir,
@@ -82,7 +82,7 @@ def collect_git_churn(root_dir: Path, days: int = 90) -> dict[str, int]:
     return counts
 
 
-# [L0] Text Of A File At A Ref (Default HEAD; None Means No Base), Or Why There Is None
+# [entry] Text Of A File At A Ref (Default HEAD; None Means No Base), Or Why There Is None
 def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
     git_root = _git_root(path.parent)
     if git_root is None:
@@ -116,7 +116,7 @@ def head_blob(path: Path, ref: str | None = "HEAD") -> HeadBlob:
     )
 
 
-# [L0] The Base To Compare Against: Remote Default Merge-Base, Else HEAD
+# [entry] The Base To Compare Against: Remote Default Merge-Base, Else HEAD
 def resolve_base_ref(probe: Path) -> BaseRef:
     git_root = _git_root(probe_dir_of(probe))
     if git_root is None:
@@ -130,7 +130,7 @@ def resolve_base_ref(probe: Path) -> BaseRef:
     return BaseRef("HEAD", "head", "HEAD", HEAD_FALLBACK_NOTICE)
 
 
-# [L0] Paths Changed Since The Base (Every Tracked Or Untracked File When The Base Ref Is None)
+# [entry] Paths Changed Since The Base (Every Tracked Or Untracked File When The Base Ref Is None)
 def changed_since_base(
     probe: Path, base: BaseRef, *, resolved: bool = True
 ) -> tuple[frozenset[Path] | None, str | None]:
@@ -150,7 +150,7 @@ def changed_since_base(
     ), None
 
 
-# [L1] Every Tracked-Or-Untracked Relative Path In The Working Tree (None With A Message On Failure)
+# Every Tracked-Or-Untracked Relative Path In The Working Tree (None With A Message On Failure)
 def _every_relative_path(git_root: Path) -> tuple[set[str] | None, str | None]:
     out, rc = _run_git(git_root, ("ls-files", "-co", "--exclude-standard", "-z"))
     if out is None or rc != 0:
@@ -158,7 +158,7 @@ def _every_relative_path(git_root: Path) -> tuple[set[str] | None, str | None]:
     return set(_z_entries(out)), None
 
 
-# [L0] Which Of The Given Repo-Relative Paths Exist At A Ref (None On A Git Failure)
+# [entry] Which Of The Given Repo-Relative Paths Exist At A Ref (None On A Git Failure)
 def present_paths(git_root: Path, ref: str, rel_paths: Sequence[str]) -> frozenset[str] | None:
     if is_option_like(ref):
         return None
@@ -170,7 +170,7 @@ def present_paths(git_root: Path, ref: str, rel_paths: Sequence[str]) -> frozens
     return frozenset(_z_entries(out))
 
 
-# [L0] Text Of A Repo-Relative File At A Ref (None When Git Cannot Show It)
+# [entry] Text Of A Repo-Relative File At A Ref (None When Git Cannot Show It)
 def blob_text(git_root: Path, ref: str, rel_posix: str) -> str | None:
     if is_option_like(ref):
         return None
@@ -180,7 +180,7 @@ def blob_text(git_root: Path, ref: str, rel_posix: str) -> str | None:
     return out.decode("utf-8", errors="replace")
 
 
-# [L0] The Remote Base: (Merge-Base BaseRef Or None, Remote Default Ref Or None When No Remote)
+# [entry] The Remote Base: (Merge-Base BaseRef Or None, Remote Default Ref Or None When No Remote)
 def remote_base_of(git_root: Path) -> tuple[BaseRef | None, str | None]:
     remote_ref = _remote_default_ref(git_root)
     if remote_ref is None:
@@ -188,7 +188,7 @@ def remote_base_of(git_root: Path) -> tuple[BaseRef | None, str | None]:
     return _remote_base(git_root, remote_ref), remote_ref
 
 
-# [L1] The Configured Remote Names, In Git's Order (Empty Outside Git Or On A Git Error)
+# The Configured Remote Names, In Git's Order (Empty Outside Git Or On A Git Error)
 def remote_names(git_root: Path) -> tuple[str, ...]:
     out, rc = _run_git(git_root, ("remote",))
     if out is None or rc != 0:
@@ -196,13 +196,13 @@ def remote_names(git_root: Path) -> tuple[str, ...]:
     return tuple(out.decode("utf-8", errors="replace").split())
 
 
-# [L0] Whether This Is A Shallow Clone (Older Commits May Be Missing)
+# [entry] Whether This Is A Shallow Clone (Older Commits May Be Missing)
 def is_shallow(git_root: Path) -> bool:
     out, rc = _run_git(git_root, ("rev-parse", "--is-shallow-repository"))
     return rc == 0 and out is not None and out.strip() == b"true"
 
 
-# [L1] Remote Default Branch As `<remote>/<name>`: HEAD Symref, Then `main`, Then `master`
+# Remote Default Branch As `<remote>/<name>`: HEAD Symref, Then `main`, Then `master`
 def _remote_default_ref(git_root: Path) -> str | None:
     for candidate in _candidate_refs(git_root):
         if resolve_commit(git_root, f"refs/remotes/{candidate}") is not None:
@@ -210,7 +210,7 @@ def _remote_default_ref(git_root: Path) -> str | None:
     return None
 
 
-# [L2] Default-Branch Names To Try, In Order: `origin`, Else The Only Remote; Each Remote Offers
+# Default-Branch Names To Try, In Order: `origin`, Else The Only Remote; Each Remote Offers
 # Its HEAD Symref, Then `main`, Then `master` (Never Another Remote Chosen By An Upstream Setting)
 def _candidate_refs(git_root: Path) -> tuple[str, ...]:
     out, rc = _run_git(git_root, ("remote",))
@@ -223,7 +223,7 @@ def _candidate_refs(git_root: Path) -> tuple[str, ...]:
     return tuple(ref for ref in refs if ref)
 
 
-# [L1] Merge-Base With The Remote Default Branch (None When The Remote Shares No History With HEAD)
+# Merge-Base With The Remote Default Branch (None When The Remote Shares No History With HEAD)
 def _remote_base(git_root: Path, remote_ref: str) -> BaseRef | None:
     sha = _merge_base(git_root, "HEAD", remote_ref)
     if sha is None:
@@ -231,7 +231,7 @@ def _remote_base(git_root: Path, remote_ref: str) -> BaseRef | None:
     return BaseRef(sha, "remote", remote_ref)
 
 
-# [L2] Full Sha Of A Revision That Names An Existing Commit (None When Missing Or Not A Commit)
+# Full Sha Of A Revision That Names An Existing Commit (None When Missing Or Not A Commit)
 def resolve_commit(git_root: Path, rev: str) -> str | None:
     if is_option_like(rev):
         return None
@@ -241,7 +241,7 @@ def resolve_commit(git_root: Path, rev: str) -> str | None:
     return out.decode("utf-8", errors="replace").strip() or None
 
 
-# [L2] Best Common Ancestor Of Two Revisions (None When There Is None Or Git Fails)
+# Best Common Ancestor Of Two Revisions (None When There Is None Or Git Fails)
 def _merge_base(git_root: Path, left: str, right: str) -> str | None:
     out, rc = _run_git(git_root, ("merge-base", left, right))
     if out is None or rc != 0:
@@ -249,7 +249,7 @@ def _merge_base(git_root: Path, left: str, right: str) -> str | None:
     return out.decode("utf-8", errors="replace").strip() or None
 
 
-# [L0] Added, Changed Or Deletion-Point Line Ranges Of The Working Copy vs A Ref (Empty On Error)
+# [entry] Added, Changed Or Deletion-Point Line Ranges Of The Working Copy vs A Ref (Empty On Error)
 def diff_hunks(path: Path, rename_from: str = "", ref: str = "HEAD") -> tuple[tuple[int, int], ...]:
     out, rc = _run_git(path.parent, _diff_args(path, rename_from, ref))
     if out is None or rc != 0:
@@ -258,7 +258,7 @@ def diff_hunks(path: Path, rename_from: str = "", ref: str = "HEAD") -> tuple[tu
     return tuple(span for span in spans if span is not None)
 
 
-# [L1] `git diff` Arguments For One File vs A Ref; A Renamed File Is Diffed Against Its Ref Path
+# `git diff` Arguments For One File vs A Ref; A Renamed File Is Diffed Against Its Ref Path
 def _diff_args(path: Path, rename_from: str, ref: str) -> tuple[str, ...]:
     base = ("diff", "--no-color", "--no-ext-diff", "-U0")
     if not rename_from:
@@ -270,7 +270,7 @@ def _diff_args(path: Path, rename_from: str, ref: str) -> tuple[str, ...]:
     return (*base, "-M", ref, "--", f":(top){rel_posix}", f":(top){rename_from}")
 
 
-# [L1] Whether HEAD Lists The Path (Second Value False When Git Itself Failed)
+# Whether HEAD Lists The Path (Second Value False When Git Itself Failed)
 def _in_head(git_root: Path, rel_posix: str, ref: str) -> tuple[bool, bool]:
     out, rc = _run_git(git_root, ("ls-tree", "--name-only", "-z", ref, "--", rel_posix))
     if out is None or rc != 0:
@@ -278,7 +278,7 @@ def _in_head(git_root: Path, rel_posix: str, ref: str) -> tuple[bool, bool]:
     return bool(out.strip(b"\x00")), True
 
 
-# [L1] The HEAD Path A Renamed Working-Copy File Came From (None When It Is Not A Rename)
+# The HEAD Path A Renamed Working-Copy File Came From (None When It Is Not A Rename)
 def _renamed_from(git_root: Path, rel_posix: str, ref: str) -> str | None:
     out, rc = _run_git(git_root, ("diff", "-M", "--name-status", "-z", ref))
     if out is None or rc != 0:
@@ -287,7 +287,7 @@ def _renamed_from(git_root: Path, rel_posix: str, ref: str) -> str | None:
     return _rename_source(entries, rel_posix)
 
 
-# [L1] HEAD Path An Untracked File Was Plain-`mv`d From (None Without A Matching Deleted File)
+# HEAD Path An Untracked File Was Plain-`mv`d From (None Without A Matching Deleted File)
 def _moved_from(git_root: Path, path: Path, rel_posix: str, ref: str) -> str | None:
     deleted, listed_ok = _deleted_paths(git_root, ref)
     if not listed_ok or not deleted:
@@ -304,7 +304,7 @@ def _moved_from(git_root: Path, path: Path, rel_posix: str, ref: str) -> str | N
     return moved_source(rel_posix, new_text, texts)
 
 
-# [L2] Tracked Paths The Working Copy Deleted Since The Ref (Second Value False On A Git Failure)
+# Tracked Paths The Working Copy Deleted Since The Ref (Second Value False On A Git Failure)
 def _deleted_paths(git_root: Path, ref: str) -> tuple[tuple[str, ...], bool]:
     out, rc = _run_git(git_root, ("diff", "--name-only", "--diff-filter=D", "-z", ref))
     if out is None or rc != 0:
@@ -313,7 +313,7 @@ def _deleted_paths(git_root: Path, ref: str) -> tuple[tuple[str, ...], bool]:
     return tuple(name for name in names if name), True
 
 
-# [L2] Old Path Of The Rename Whose New Path Is rel_posix, From `--name-status -z` Entries
+# Old Path Of The Rename Whose New Path Is rel_posix, From `--name-status -z` Entries
 def _rename_source(entries: list[str], rel_posix: str) -> str | None:
     position = 0
     while position < len(entries) and entries[position]:
@@ -325,7 +325,7 @@ def _rename_source(entries: list[str], rel_posix: str) -> str | None:
     return None
 
 
-# [L3] Within The Block, Repository-Root Lookups Are Asked Of Git Once Per Directory
+# Within The Block, Repository-Root Lookups Are Asked Of Git Once Per Directory
 @contextmanager
 def memoized_git_roots() -> Iterator[None]:
     token = _ROOT_MEMO.set({})
@@ -337,7 +337,7 @@ def memoized_git_roots() -> Iterator[None]:
         _ROOT_MEMO.reset(token)
 
 
-# [L2] Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
+# Resolved Repository Root Above A Directory (None Outside Git Or Without Git)
 def _git_root(probe_dir: Path) -> Path | None:
     memo = _ROOT_MEMO.get()
     if memo is not None and probe_dir in memo:
@@ -354,7 +354,7 @@ def _git_root(probe_dir: Path) -> Path | None:
 git_root_of = _git_root
 
 
-# [L3] Posix Path Of A File Relative To The Repository Root (None If Outside It)
+# Posix Path Of A File Relative To The Repository Root (None If Outside It)
 def _repo_relative_posix(git_root: Path, path: Path) -> str | None:
     try:
         return path.resolve().relative_to(git_root).as_posix()
@@ -362,7 +362,7 @@ def _repo_relative_posix(git_root: Path, path: Path) -> str | None:
         return None
 
 
-# [L1] New-Side Line Span Of One Hunk Header; A Pure Deletion Anchors At The Line Before It
+# New-Side Line Span Of One Hunk Header; A Pure Deletion Anchors At The Line Before It
 def _hunk_span(line: str) -> tuple[int, int] | None:
     match = _HUNK_HEADER.match(line)
     if match is None:
@@ -375,7 +375,7 @@ def _hunk_span(line: str) -> tuple[int, int] | None:
     return (start, start + count - 1)
 
 
-# [L1] Relative Paths Changed Against The Ref (None With A Message On Failure)
+# Relative Paths Changed Against The Ref (None With A Message On Failure)
 def _changed_relative_paths(git_root: Path, base_ref: str) -> tuple[set[str] | None, str | None]:
     queries = [
         ("diff", "--name-only", "-z", "HEAD"),
@@ -401,7 +401,7 @@ def _changed_relative_paths(git_root: Path, base_ref: str) -> tuple[set[str] | N
     return rel_paths, None
 
 
-# [L2] Changed Paths In A Repository With No Commits Yet
+# Changed Paths In A Repository With No Commits Yet
 def _unborn_head_paths(git_root: Path) -> tuple[set[str] | None, str | None]:
     out, rc = _run_git(git_root, ("status", "--porcelain=v1", "-z", "--untracked-files=all"))
     if out is None or rc != 0:
@@ -409,7 +409,7 @@ def _unborn_head_paths(git_root: Path) -> tuple[set[str] | None, str | None]:
     return set(_parse_porcelain_z_paths(out)), None
 
 
-# [L3] Paths Out Of `git status --porcelain=v1 -z` (Renames Consume Two Entries)
+# Paths Out Of `git status --porcelain=v1 -z` (Renames Consume Two Entries)
 def _parse_porcelain_z_paths(raw_output: bytes) -> tuple[str, ...]:
     entries = raw_output.split(b"\x00")
     paths: list[str] = []
@@ -424,13 +424,13 @@ def _parse_porcelain_z_paths(raw_output: bytes) -> tuple[str, ...]:
     return tuple(paths)
 
 
-# [L1] Whether Git Ignores A Root-Relative Path (`check-ignore -q`); A Git Failure Is "Not Ignored"
+# Whether Git Ignores A Root-Relative Path (`check-ignore -q`); A Git Failure Is "Not Ignored"
 def is_git_ignored(root: Path, rel: str) -> bool:
     out, code = _run_git(root, ("check-ignore", "-q", "--", rel))
     return out is not None and code == 0
 
 
-# [L3] Run Git, Returning (stdout bytes or None on launch failure, return code)
+# Run Git, Returning (stdout bytes or None on launch failure, return code)
 def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, int]:
     memo = _RUN_MEMO.get()
     key = (cwd_dir.resolve(), git_args)  # Why: one directory, one answer, any symlink spelling
@@ -459,7 +459,7 @@ def _run_git(cwd_dir: Path, git_args: tuple[str, ...]) -> tuple[bytes | None, in
     return outcome
 
 
-# [L3] Directory To Ask Git From: The Probe If A Directory, Else Its Nearest Existing Ancestor
+# Directory To Ask Git From: The Probe If A Directory, Else Its Nearest Existing Ancestor
 def probe_dir_of(probe: Path) -> Path:
     current = probe
     while not current.is_dir() and current.parent != current:
@@ -467,7 +467,7 @@ def probe_dir_of(probe: Path) -> Path:
     return current
 
 
-# [L3] Non-Empty Names From A NUL-Separated Git Output
+# Non-Empty Names From A NUL-Separated Git Output
 def _z_entries(out: bytes) -> tuple[str, ...]:
     return tuple(entry.decode("utf-8", errors="replace") for entry in out.split(b"\x00") if entry)
 

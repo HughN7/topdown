@@ -9,7 +9,7 @@ from topdown.core.models import Violation, format_rule_label
 MAX_WARN_RULES: int = 8
 
 
-# [L2] Warn Lines: The First Finding Of Each Of The Rarest Rules, Then A Count Of Everything Hidden
+# Warn Lines: The First Finding Of Each Of The Rarest Rules, Then A Count Of Everything Hidden
 def warn_lines(findings: Sequence[Violation], max_rules: int = MAX_WARN_RULES) -> list[str]:
     # Why: dict order is first-seen and sorted() is stable, so count-1 ties keep first-seen order.
     ranked = sorted(_groups(findings).values(), key=len)
@@ -25,7 +25,7 @@ def warn_lines(findings: Sequence[Violation], max_rules: int = MAX_WARN_RULES) -
     return lines
 
 
-# [L3] Findings Grouped By Rule Label, Groups In First-Seen Order
+# Findings Grouped By Rule Label, Groups In First-Seen Order
 def _groups(findings: Sequence[Violation]) -> dict[str, list[Violation]]:
     groups: dict[str, list[Violation]] = {}
     for entry in findings:
@@ -33,7 +33,7 @@ def _groups(findings: Sequence[Violation]) -> dict[str, list[Violation]]:
     return groups
 
 
-# [L3] `<level> path:line: [RULE/cat] message` For One Finding
+# `<level> path:line: [RULE/cat] message` For One Finding
 def finding_line(entry: Violation) -> str:
     label = format_rule_label(entry.rule, entry.category)
     return f"{entry.level} {entry.path}:{entry.line}: {label} {entry.message}"

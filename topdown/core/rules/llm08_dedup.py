@@ -32,7 +32,7 @@ DUPLICATE_LEAF_MESSAGE = (
 )
 
 
-# [L0] LLM-08/duplicate-leaf: A 6+ Line Non-Entry Leaf Whose Skeleton Matches An Earlier One
+# LLM-08/duplicate-leaf: A 6+ Line Non-Entry Leaf Whose Skeleton Matches An Earlier One
 def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
     seen: dict[tuple[object, ...], FnKey] = {}
     found: list[Violation] = []
@@ -54,7 +54,7 @@ def check_duplicate_leaves(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Top-Level Functions And Type Members With No Out-Edge, In Source Order
+# Top-Level Functions And Type Members With No Out-Edge, In Source Order
 def leaf_candidates(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     found: list[FunctionEntry] = []
     for domain in order_domains(block):
@@ -62,7 +62,7 @@ def leaf_candidates(block: ParsedBlock) -> tuple[FunctionEntry, ...]:
     return tuple(sorted(found, key=lambda entry: entry.start_line))
 
 
-# [L0] Hash Of A Function's Alpha-Renamed Shape; None Below The Statement Floor Or Without A Body
+# Hash Of A Function's Alpha-Renamed Shape; None Below The Statement Floor Or Without A Body
 def function_skeleton_hash(block: ParsedBlock, entry: FunctionEntry) -> str | None:
     sig = extract_signature(entry.node, block.source_bytes, block.spec)
     stmts = sig.body_stmts
@@ -75,7 +75,7 @@ def function_skeleton_hash(block: ParsedBlock, entry: FunctionEntry) -> str | No
     return hashlib.sha256(repr(skeleton).encode("utf-8")).hexdigest()
 
 
-# [L1] Count Substantive Body Lines (No Blanks, Comments, Braces, Docstring)
+# Count Substantive Body Lines (No Blanks, Comments, Braces, Docstring)
 def count_leaf_body_lines(fn_node: TreeSitterNode, block: ParsedBlock) -> int:
     stmts = _body_statements(fn_node, block.spec)
     if not stmts:
@@ -92,7 +92,7 @@ def count_leaf_body_lines(fn_node: TreeSitterNode, block: ParsedBlock) -> int:
     )
 
 
-# [L1] Async Flag, Parameter Shapes, (Target, Default) Pairs, And Docstring-Free Body Statements
+# Async Flag, Parameter Shapes, (Target, Default) Pairs, And Docstring-Free Body Statements
 def extract_signature(
     fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> Signature:
@@ -116,7 +116,7 @@ def extract_signature(
     return Signature(_is_async(fn_node), tuple(shape), tuple(ops), tuple(stmts))
 
 
-# [L1] Swift Method Whose Signature A Conformance Imposes (Not An Override Or A Contract Form)
+# Swift Method Whose Signature A Conformance Imposes (Not An Override Or A Contract Form)
 def _is_swift_requirement(block: ParsedBlock, entry: FunctionEntry) -> bool:
     if block.spec.name != "swift":
         return False
@@ -125,7 +125,7 @@ def _is_swift_requirement(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return imposition_of(block, entry.node) is Imposition.IMPOSED
 
 
-# [L2] Whether A Swift Method Carries The `override` Modifier (Signature Set By A Superclass)
+# Whether A Swift Method Carries The `override` Modifier (Signature Set By A Superclass)
 def _is_swift_override(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return any(
         kid.type == "member_modifier" and node_text(block.source_bytes, kid) == "override"
@@ -133,7 +133,7 @@ def _is_swift_override(block: ParsedBlock, entry: FunctionEntry) -> bool:
     )
 
 
-# [L3] Children Of Every Swift `modifiers` Node Of A Member, In Source Order
+# Children Of Every Swift `modifiers` Node Of A Member, In Source Order
 def _swift_modifier_kids(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     kids: list[TreeSitterNode] = []
     for modifiers in fn_node.named_children:
@@ -142,7 +142,7 @@ def _swift_modifier_kids(fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     return kids
 
 
-# [L2] Statement Nodes Of A Function Body Without Comments Or Python Docstring
+# Statement Nodes Of A Function Body Without Comments Or Python Docstring
 def _body_statements(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
     body = fn_node.child_by_field_name("body")
     stmts = _non_comment_children(body, spec)
@@ -151,7 +151,7 @@ def _body_statements(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSi
     return _strip_docstring(stmts, spec)
 
 
-# [L2] Parameter Nodes (With Swift External Defaults) In Declaration Order
+# Parameter Nodes (With Swift External Defaults) In Declaration Order
 def _raw_params(
     fn_node: TreeSitterNode, spec: LanguageSpec
 ) -> list[tuple[TreeSitterNode, TreeSitterNode | None]]:
@@ -166,7 +166,7 @@ def _raw_params(
     return [(child, None) for child in box.children if child.type in spec.param_nodes]
 
 
-# [L2] Variable Names Bound By One Parameter (Go Groups Several Names Per Declaration)
+# Variable Names Bound By One Parameter (Go Groups Several Names Per Declaration)
 def _param_targets(param: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
     names = _go_names(param) if spec.name == "go" else []
     if len(names) > 1:
@@ -185,7 +185,7 @@ def _param_targets(param: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitter
     return [target]
 
 
-# [L3] Domain Members With No Out-Edge Other Than A Self-Edge And No Entry Tag
+# Domain Members With No Out-Edge Other Than A Self-Edge And No Entry Tag
 def _domain_leaves(block: ParsedBlock, domain: OrderDomain) -> list[FunctionEntry]:
     edges = member_call_edges(block, domain)
     leaves: list[FunctionEntry] = []
@@ -196,7 +196,7 @@ def _domain_leaves(block: ParsedBlock, domain: OrderDomain) -> list[FunctionEntr
     return leaves
 
 
-# [L3] Duplicate-Leaf Violation Pointing At The First Occurrence
+# Duplicate-Leaf Violation Pointing At The First Occurrence
 def _duplicate(path: str, entry: FunctionEntry, first: FnKey) -> Violation:
     message = DUPLICATE_LEAF_MESSAGE.format(
         name=entry.name, first_name=first[0], first_line=first[1]
@@ -204,14 +204,14 @@ def _duplicate(path: str, entry: FunctionEntry, first: FnKey) -> Violation:
     return Violation(path, entry.start_line, "LLM-08", message, category="duplicate-leaf")
 
 
-# [L3] Non-Comment Named Children Of An Optional Node
+# Non-Comment Named Children Of An Optional Node
 def _non_comment_children(node: TreeSitterNode | None, spec: LanguageSpec) -> list[TreeSitterNode]:
     if node is None:
         return []
     return [child for child in node.named_children if child.type not in spec.comment_nodes]
 
 
-# [L3] Drop A Leading Python Docstring Statement
+# Drop A Leading Python Docstring Statement
 def _strip_docstring(stmts: list[TreeSitterNode], spec: LanguageSpec) -> list[TreeSitterNode]:
     if spec.name != "python" or not stmts:
         return stmts
@@ -224,7 +224,7 @@ def _strip_docstring(stmts: list[TreeSitterNode], spec: LanguageSpec) -> list[Tr
     return stmts[1:] if first.type == "string" or is_expr_doc else stmts
 
 
-# [L3] Whether The Function Is Declared async
+# Whether The Function Is Declared async
 def _is_async(fn_node: TreeSitterNode) -> bool:
     for child in fn_node.children:
         if child.type == "async":
@@ -236,7 +236,7 @@ def _is_async(fn_node: TreeSitterNode) -> bool:
     return False
 
 
-# [L3] Swift Parameters Paired With The default_value Child That Follows Each
+# Swift Parameters Paired With The default_value Child That Follows Each
 def _swift_params(fn_node: TreeSitterNode) -> list[tuple[TreeSitterNode, TreeSitterNode | None]]:
     items = [
         (fn_node.field_name_for_child(idx), child)
@@ -252,7 +252,7 @@ def _swift_params(fn_node: TreeSitterNode) -> list[tuple[TreeSitterNode, TreeSit
     return params
 
 
-# [L3] Splat / Rest / Self / Optional / External-Name Marker For A Parameter
+# Splat / Rest / Self / Optional / External-Name Marker For A Parameter
 def _shape_tag(param: TreeSitterNode, source_bytes: bytes) -> str:
     kinds = {child.type for child in param.children} | {param.type}
     tag = ""
@@ -273,7 +273,7 @@ def _shape_tag(param: TreeSitterNode, source_bytes: bytes) -> str:
     return f"{name}:{tag}"
 
 
-# [L3] Name Children Of A Go Parameter Declaration
+# Name Children Of A Go Parameter Declaration
 def _go_names(param: TreeSitterNode) -> list[TreeSitterNode]:
     return [
         child

@@ -18,7 +18,7 @@ SWIFT_IMPORT_PATTERN = re.compile(
 )
 
 
-# [L0] Extract (1-Based Line, Import Target) Pairs In Source Order
+# Extract (1-Based Line, Import Target) Pairs In Source Order
 def extract_imports(
     root_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[tuple[int, str], ...]:
@@ -35,14 +35,14 @@ def extract_imports(
     return tuple(sorted(found, key=lambda pair: pair[0]))
 
 
-# [L1] Targets For One Node (Re-Exports Use Quoted Sources)
+# Targets For One Node (Re-Exports Use Quoted Sources)
 def _targets_for_node(node_type: str, text: str, lang_name: str) -> list[str]:
     if node_type == "export_statement":
         return QUOTED_IMPORT_PATTERN.findall(text)
     return parse_import_targets(text, lang_name)
 
 
-# [L2] Parse Import Target Strings For One Import Statement
+# Parse Import Target Strings For One Import Statement
 def parse_import_targets(text: str, lang_name: str) -> list[str]:
     if lang_name == "python":
         return _python_targets(text)
@@ -54,7 +54,7 @@ def parse_import_targets(text: str, lang_name: str) -> list[str]:
     return QUOTED_IMPORT_PATTERN.findall(text)
 
 
-# [L3] Import Nodes Without Descending Into Them
+# Import Nodes Without Descending Into Them
 def _import_nodes(root_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack: list[TreeSitterNode] = [root_node]
@@ -67,7 +67,7 @@ def _import_nodes(root_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSit
     return found
 
 
-# [L3] Python `from x import y` / `import a, b` Targets
+# Python `from x import y` / `import a, b` Targets
 def _python_targets(text: str) -> list[str]:
     from_match = PY_FROM_PATTERN.search(text)
     if from_match:
@@ -78,7 +78,7 @@ def _python_targets(text: str) -> list[str]:
     return [part.strip().split()[0] for part in imp_match.group(1).split(",") if part.strip()]
 
 
-# [L3] Rust `use a::b;` / `use a::{b, c};` Targets
+# Rust `use a::b;` / `use a::{b, c};` Targets
 def _rust_targets(text: str) -> list[str]:
     group_match = RUST_GROUP_PATTERN.search(text)
     if group_match:

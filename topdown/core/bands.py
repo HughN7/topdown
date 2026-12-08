@@ -68,18 +68,18 @@ class _BandError(ValueError):
     """A band entry that cannot be used; the message is shown to the user as written."""
 
 
-# [L0] Effective Band For A Language: Its Own Entry Else The Universal Base
+# Effective Band For A Language: Its Own Entry Else The Universal Base
 def band_for(bands: BandConfig, name: BandName, language: str) -> Band:
     override = bands.per_language.get(language, {}).get(name)
     return bands.base[name] if override is None else override
 
 
-# [L0] Arity Limit For A Language: Its Own Entry Else The "*" Default
+# Arity Limit For A Language: Its Own Entry Else The "*" Default
 def arity_limit(bands: BandConfig, language: str) -> int:
     return bands.max_arity.get(language, bands.max_arity["*"])
 
 
-# [L0] Read Bands From A Thresholds Mapping; Returns (bands, notices, error)
+# Read Bands From A Thresholds Mapping; Returns (bands, notices, error)
 def parse_bands(
     raw_thresholds: Mapping[str, object],
 ) -> tuple[BandConfig, tuple[str, ...], str | None]:
@@ -100,7 +100,7 @@ def parse_bands(
     return BandConfig(base, per_language, max_arity), tuple(notices), None
 
 
-# [L1] Built-In Language Bands Minus Any Band The User Set Universally, Then User Language Tables
+# Built-In Language Bands Minus Any Band The User Set Universally, Then User Language Tables
 def _merge_defaults(
     raw: Mapping[str, object], user_languages: dict[str, dict[str, Band]]
 ) -> dict[str, dict[str, Band]]:
@@ -113,7 +113,7 @@ def _merge_defaults(
     return merged
 
 
-# [L3] Band Names The User Set Universally, By Bare Name Or By Its Legacy Integer Key
+# Band Names The User Set Universally, By Bare Name Or By Its Legacy Integer Key
 def _universal_bands(raw: Mapping[str, object]) -> set[str]:
     universal: set[str] = set()
     for name in BAND_NAMES:
@@ -123,7 +123,7 @@ def _universal_bands(raw: Mapping[str, object]) -> set[str]:
     return universal
 
 
-# [L0] Built-In Bands: Universal Base, Rust/Zig/C/Go Overrides, And max_arity
+# Built-In Bands: Universal Base, Rust/Zig/C/Go Overrides, And max_arity
 def default_bands() -> BandConfig:
     return BandConfig(
         base=dict(DEFAULT_BANDS),
@@ -132,7 +132,7 @@ def default_bands() -> BandConfig:
     )
 
 
-# [L1] Band Tables, Language Tables And max_arity From The Raw Mapping
+# Band Tables, Language Tables And max_arity From The Raw Mapping
 def _read_entries(
     raw: Mapping[str, object],
     *,
@@ -149,7 +149,7 @@ def _read_entries(
             _read_language(key, value, per_language=per_language, max_arity=max_arity)
 
 
-# [L2] One [thresholds.<language>] Table: Band Entries And max_arity For That Language Only
+# One [thresholds.<language>] Table: Band Entries And max_arity For That Language Only
 def _read_language(
     language: str,
     table: dict[str, object],
@@ -164,7 +164,7 @@ def _read_language(
             per_language.setdefault(language, {})[name] = _band(name, value)
 
 
-# [L1] Legacy Integer Keys Map To A Band Unless Its Table Is Set (The Table Wins With A Notice)
+# Legacy Integer Keys Map To A Band Unless Its Table Is Set (The Table Wins With A Notice)
 def _apply_legacy(raw: Mapping[str, object], base: dict[str, Band], notices: list[str]) -> None:
     for legacy, name in LEGACY_BANDS.items():
         if legacy not in raw:
@@ -178,7 +178,7 @@ def _apply_legacy(raw: Mapping[str, object], base: dict[str, Band], notices: lis
         notices.append(MODULE_FUNCTIONS_NOTICE)
 
 
-# [L2] Legacy Integer To Band (max_function_lines Target Is 75 Percent Of max, Rounded To 5)
+# Legacy Integer To Band (max_function_lines Target Is 75 Percent Of max, Rounded To 5)
 def legacy_band(legacy: str, value: int) -> Band:
     if legacy == "max_function_lines":
         # round(0.75 * value / 5) * 5 in integer math, ties up; never above value
@@ -188,7 +188,7 @@ def legacy_band(legacy: str, value: int) -> Band:
     return Band(value, value + 1)
 
 
-# [L3] A Band Entry Is A { target, max } Table Of Integers With target <= max
+# A Band Entry Is A { target, max } Table Of Integers With target <= max
 def _band(name: str, value: object) -> Band:
     hint = BAND_HINT.format(name=name)
     if not isinstance(value, dict):
@@ -201,14 +201,14 @@ def _band(name: str, value: object) -> Band:
     return Band(target, limit)
 
 
-# [L3] Integer Check For max_arity And The Legacy Keys
+# Integer Check For max_arity And The Legacy Keys
 def _int(name: str, value: object) -> int:
     if type(value) is not int:
         raise _BandError(f"{name} must be of type int.")
     return value
 
 
-# [L0] JSON-Ready Snapshot: Base Bands, Per-Language Bands, And max_arity
+# JSON-Ready Snapshot: Base Bands, Per-Language Bands, And max_arity
 def band_payload(bands: BandConfig) -> dict[str, object]:
     return {
         "bands": _entries_json(bands.base),
@@ -219,6 +219,6 @@ def band_payload(bands: BandConfig) -> dict[str, object]:
     }
 
 
-# [L1] One Name-To-Band Mapping As { name: { target, max } }
+# One Name-To-Band Mapping As { name: { target, max } }
 def _entries_json(entries: Mapping[str, Band]) -> dict[str, dict[str, int]]:
     return {name: {"target": band.target, "max": band.max} for name, band in entries.items()}

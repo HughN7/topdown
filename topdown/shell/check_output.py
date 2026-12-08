@@ -43,7 +43,7 @@ class _Row(NamedTuple):
     violation: Violation
 
 
-# [L0] Print Violations As Text (stdout) With A Coverage Summary (stderr) Or As A JSON Envelope
+# [entry] Print Violations As Text (stdout) With A Coverage Summary (stderr) Or As A JSON Envelope
 def emit_violations(
     violations: Sequence[Violation],
     coverage: CoverageStats,
@@ -86,14 +86,14 @@ def emit_violations(
         )
 
 
-# [L3] `path:line: [RULE/cat] message [warn]` For One Finding, Its Path As Printed
+# `path:line: [RULE/cat] message [warn]` For One Finding, Its Path As Printed
 def _text_line(entry: Violation) -> str:
     label = format_rule_label(entry.rule, entry.category)
     suffix = " [warn]" if entry.level == "warn" else ""
     return f"{entry.path}:{entry.line}: {label} {entry.message}{suffix}"
 
 
-# [L2] Findings With Their Printed Path And Root, Ordered By Printed Path Then Line
+# Findings With Their Printed Path And Root, Ordered By Printed Path Then Line
 def _ordered_rows(violations: Sequence[Violation], roots: Sequence[str] | None) -> list[_Row]:
     labels: Sequence[str | None] = roots if roots is not None else [None] * len(violations)
     rows = [
@@ -103,14 +103,14 @@ def _ordered_rows(violations: Sequence[Violation], roots: Sequence[str] | None) 
     return sorted(rows, key=lambda row: (row.shown, row.violation.line))
 
 
-# [L3] Path As Printed: Prefixed With Its Governing Root Dir Only When Several Roots Ran
+# Path As Printed: Prefixed With Its Governing Root Dir Only When Several Roots Ran
 def _printed_path(path: str, root: str | None) -> str:
     if root is None or root == ".":
         return path
     return f"{root}/{path}"
 
 
-# [L1] Parse Errors Of Every Parsed File, In Scan Order
+# Parse Errors Of Every Parsed File, In Scan Order
 def _parse_errors_of(parsed: Sequence[ParsedFile]) -> list[str]:
     errors: list[str] = []
     for unit in parsed:
@@ -118,7 +118,7 @@ def _parse_errors_of(parsed: Sequence[ParsedFile]) -> list[str]:
     return errors
 
 
-# [L0] Print `--outline` Output (JSON array or text blocks) Plus The Coverage Summary
+# [entry] Print `--outline` Output (JSON array or text blocks) Plus The Coverage Summary
 def emit_outline(
     parsed_files: Sequence[ParsedFile],
     labels: Sequence[str],
@@ -136,7 +136,7 @@ def emit_outline(
     typer.echo(format_coverage_summary(coverage, changed_filter=changed_filter), err=True)
 
 
-# [L0] Print `--xray` Output (JSON envelope or text) Plus The Coverage Summary
+# [entry] Print `--xray` Output (JSON envelope or text) Plus The Coverage Summary
 def emit_xray(
     parsed_files: Sequence[ParsedFile],
     coverage: CoverageStats,
@@ -156,7 +156,8 @@ def emit_xray(
     typer.echo(format_coverage_summary(coverage, changed_filter=changed_filter), err=True)
 
 
-# [L0] Receipt Inputs Summed Over Every Scan Group (Files, Waivers, Boundaries, Surfaces, Hotspots)
+# [entry] Receipt Inputs Summed Over Every Scan Group (Files, Waivers, Boundaries, Surfaces,
+# Hotspots)
 def receipt_stats(
     sessions: Sequence[ScanSession], *, changed_ref: str | None, suppressed: int | None
 ) -> ReceiptStats:
@@ -176,7 +177,7 @@ def receipt_stats(
     )
 
 
-# [L1] Whether Any Scan Group's Config Turns Boundary Checks On
+# Whether Any Scan Group's Config Turns Boundary Checks On
 def _boundaries_enabled(sessions: Sequence[ScanSession]) -> bool:
     return any(
         bool(session.config.boundaries.pure_dirs) or session.config.boundaries.exhaustive_dirs
@@ -184,7 +185,7 @@ def _boundaries_enabled(sessions: Sequence[ScanSession]) -> bool:
     )
 
 
-# [L1] File Surfaces Of Every Scan Group's Parsed Files
+# File Surfaces Of Every Scan Group's Parsed Files
 def _surfaces_of(sessions: Sequence[ScanSession]) -> tuple[FileSurface, ...]:
     surfaces: list[FileSurface] = []
     for session in sessions:
@@ -193,7 +194,7 @@ def _surfaces_of(sessions: Sequence[ScanSession]) -> tuple[FileSurface, ...]:
     return tuple(surfaces)
 
 
-# [L1] CC Hotspots Of Every Scan Group Whose Complexity Mode Is Not off
+# CC Hotspots Of Every Scan Group Whose Complexity Mode Is Not off
 def _hotspots_of(sessions: Sequence[ScanSession]) -> tuple[CcHotspot, ...]:
     spots: list[CcHotspot] = []
     for session in sessions:
@@ -205,7 +206,7 @@ def _hotspots_of(sessions: Sequence[ScanSession]) -> tuple[CcHotspot, ...]:
     return tuple(spots)
 
 
-# [L1] Parse Errors Of Every Scan Group, In Scan Order
+# Parse Errors Of Every Scan Group, In Scan Order
 def _session_parse_errors(sessions: Sequence[ScanSession]) -> tuple[str, ...]:
     errors: list[str] = []
     for session in sessions:
@@ -213,7 +214,7 @@ def _session_parse_errors(sessions: Sequence[ScanSession]) -> tuple[str, ...]:
     return tuple(errors)
 
 
-# [L2] Coverage Counts From The Scan Targets; Files With Parse Errors Count As Partial
+# Coverage Counts From The Scan Targets; Files With Parse Errors Count As Partial
 def coverage_of(
     targets: ScanTargets,
     parsed: Sequence[ParsedFile] = (),
@@ -241,7 +242,7 @@ def coverage_of(
     )
 
 
-# [L3] Imports The shell-import Rule Could Not Tell Apart, Over The Files It Judges
+# Imports The shell-import Rule Could Not Tell Apart, Over The Files It Judges
 def _unchecked_imports(parsed: Sequence[ParsedFile], config: TopdownConfig | None) -> int:
     if config is None:
         return 0
@@ -251,12 +252,12 @@ def _unchecked_imports(parsed: Sequence[ParsedFile], config: TopdownConfig | Non
     )
 
 
-# [L3] A File Whose Every Parse Note Is A Missing Grammar, Not A Syntax Error
+# A File Whose Every Parse Note Is A Missing Grammar, Not A Syntax Error
 def _grammar_gap(entry: ParsedFile) -> bool:
     return all(UNAVAILABLE_MARK in note for note in entry.parse_errors)
 
 
-# [L2] Grammar Provenance For Every Language Present In The Scanned Files
+# Grammar Provenance For Every Language Present In The Scanned Files
 def grammars_for_scan(parsed: Sequence[ParsedFile]) -> dict[str, GrammarInfo]:
     names: set[str] = set()
     for unit in parsed:
@@ -265,14 +266,14 @@ def grammars_for_scan(parsed: Sequence[ParsedFile]) -> dict[str, GrammarInfo]:
     return {name: grammar_info(name, facts[name]) for name in sorted(names)}
 
 
-# [L3] JSON Map Of Grammar Provenance (`source` and `version`) By Language
+# JSON Map Of Grammar Provenance (`source` and `version`) By Language
 def grammar_rows(grammars: Mapping[str, GrammarInfo]) -> dict[str, dict[str, str]]:
     return {
         lang: {"source": info.source, "version": info.version} for lang, info in grammars.items()
     }
 
 
-# [L3] Grammar Names One Parsed File Needs (A Svelte Component also needs the svelte grammar)
+# Grammar Names One Parsed File Needs (A Svelte Component also needs the svelte grammar)
 def _languages_of(unit: ParsedFile) -> set[str]:
     names = {block.spec.name for block in unit.blocks}
     if is_svelte_path(unit.rel_posix_path):
@@ -283,7 +284,7 @@ def _languages_of(unit: ParsedFile) -> set[str]:
     return names
 
 
-# [L3] Run-Level Coverage: Each Scan Group's CoverageStats Summed Into One
+# Run-Level Coverage: Each Scan Group's CoverageStats Summed Into One
 def merge_coverage(parts: Sequence[CoverageStats]) -> CoverageStats:
     scopes: dict[str, None] = {}
     extensions: set[str] = set()
@@ -302,12 +303,12 @@ def merge_coverage(parts: Sequence[CoverageStats]) -> CoverageStats:
     )
 
 
-# [L2] JSON Rows For Violations (Stable Keys); A "root" Key Appears Only In Multi-Root Runs
+# JSON Rows For Violations (Stable Keys); A "root" Key Appears Only In Multi-Root Runs
 def violation_rows(rows: Sequence[_Row]) -> list[dict[str, object]]:
     return [_violation_row(row) for row in rows]
 
 
-# [L3] One JSON Row: Path Relative To Its Governing Root, Plus That Root When Several Ran
+# One JSON Row: Path Relative To Its Governing Root, Plus That Root When Several Ran
 def _violation_row(row: _Row) -> dict[str, object]:
     entry = row.violation
     body: dict[str, object] = {
@@ -325,7 +326,7 @@ def _violation_row(row: _Row) -> dict[str, object]:
     return body
 
 
-# [L3] Envelope Header Shared By JSON Modes: backend, coverage, optional filters
+# Envelope Header Shared By JSON Modes: backend, coverage, optional filters
 def _envelope(
     coverage: CoverageStats, changed_filter: str | None, baseline_suppressed: int | None
 ) -> dict[str, object]:

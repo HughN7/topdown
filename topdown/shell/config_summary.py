@@ -21,7 +21,7 @@ LEVELS = ("block", "warn", "off")
 FILE_TABLES = ("thresholds", "boundaries", "paths")
 
 
-# [L0] The Summary Lines For The topdown.toml At config_path (Empty When It Cannot Be Read)
+# [entry] The Summary Lines For The topdown.toml At config_path (Empty When It Cannot Be Read)
 def settings_summary(config_path: Path | None) -> list[str]:
     if config_path is None or not config_path.is_file():
         return []
@@ -42,7 +42,7 @@ def settings_summary(config_path: Path | None) -> list[str]:
     return summary_lines(rows, (_rules_note(config), *_overrides_note(config)))
 
 
-# [L1] Every Setting As A Flat Key -> JSON-Ready Value, Straight From The Config Dataclasses
+# Every Setting As A Flat Key -> JSON-Ready Value, Straight From The Config Dataclasses
 def flat_settings(config: TopdownConfig) -> dict[str, object]:
     payload = config_payload(config, None)
     bands = band_payload(config.thresholds.bands)
@@ -61,13 +61,13 @@ def flat_settings(config: TopdownConfig) -> dict[str, object]:
     return flat
 
 
-# [L3] One Section Of A config_payload As A Dict (Empty When It Is Not A Table)
+# One Section Of A config_payload As A Dict (Empty When It Is Not A Table)
 def payload_table(payload: dict[str, object], name: str) -> dict[str, object]:
     table = payload[name]
     return table if isinstance(table, dict) else {}
 
 
-# [L2] The Flat Keys The File Spells: In Its Tables, At The Top Level (Legacy), Or As A Band
+# The Flat Keys The File Spells: In Its Tables, At The Top Level (Legacy), Or As A Band
 def _spelled(raw: dict[str, object]) -> frozenset[str]:
     names: set[str] = {key for key in raw if not isinstance(raw[key], dict)}
     for table in FILE_TABLES:
@@ -82,7 +82,7 @@ def _spelled(raw: dict[str, object]) -> frozenset[str]:
     return frozenset(names)
 
 
-# [L2] The Flat Keys An [[overrides]] Entry Also Sets For Some Paths
+# The Flat Keys An [[overrides]] Entry Also Sets For Some Paths
 def _overridden(raw: dict[str, object]) -> frozenset[str]:
     names: set[str] = set()
     entries = raw.get("overrides")
@@ -94,7 +94,7 @@ def _overridden(raw: dict[str, object]) -> frozenset[str]:
     return frozenset(names)
 
 
-# [L2] "rules: N checks (counts by effective level)", Then Which [rules] Entries Move Any Check Off
+# "rules: N checks (counts by effective level)", Then Which [rules] Entries Move Any Check Off
 # Its Default. Counted Over The Rule Table, So A Rule Switched Off Counts Each Check It Covers
 def _rules_note(config: TopdownConfig) -> str:
     overrides = config.rules.overrides
@@ -120,7 +120,7 @@ def _rules_note(config: TopdownConfig) -> str:
     return f"{head}; {len(moved)} differ from default: {shown}{more}; edit [rules] in topdown.toml"
 
 
-# [L2] One Line About [[overrides]] Entries When There Are Any (Their Globs, Capped)
+# One Line About [[overrides]] Entries When There Are Any (Their Globs, Capped)
 def _overrides_note(config: TopdownConfig) -> tuple[str, ...]:
     if not config.overrides:
         return ()

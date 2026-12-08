@@ -27,10 +27,6 @@ from topdown.shell.threshold_write import (
 )
 
 TEST_DIRS_SHOWN = 3
-TIER_TAG_QUESTION = (
-    "Require a tier-tag comment above every function? "
-    "(off is fine: tags are optional, only an optional [L0] is taught)"
-)
 LOOP_NAME_QUESTION = (
     "Allow i, j and k as names declared in a loop header (for i in ..., for (let i = 0; ...))? "
     "(recommended: yes; other one-letter names stay flagged)"
@@ -76,7 +72,6 @@ class StarterSettings:
     shell_dirs: tuple[str, ...] = ()
     candidate_pure_dirs: tuple[str, ...] = ()
     candidate_shell_dirs: tuple[str, ...] = ()
-    require_tier_tags: bool = False
     allow_loop_index_names: bool = False
     exhaustive_dirs: bool = True
     rule_levels: tuple[tuple[str, str], ...] = ()
@@ -85,7 +80,7 @@ class StarterSettings:
     order: OrderDirection = DEFAULT_ORDER
 
 
-# [L2] Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
+# Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
 def build_starter_toml(settings: StarterSettings) -> str:
     lines = [
         "# topdown.toml - all AST rules default ON. Rule levels are changed by a human.",
@@ -111,21 +106,21 @@ def build_starter_toml(settings: StarterSettings) -> str:
     return "\n".join(lines) + "\n"
 
 
-# [L3] `[hook]` Table Only When A Clean Repo Blocks On All Findings (Otherwise The Default "new")
+# `[hook]` Table Only When A Clean Repo Blocks On All Findings (Otherwise The Default "new")
 def hook_lines(settings: StarterSettings) -> list[str]:
     if settings.block_on != "all":
         return []
     return ["", "[hook]", 'block_on = "all"']
 
 
-# [L3] Root `[workspace]` Table For Detected Packages (Empty When The Repo Declares No Workspace)
+# Root `[workspace]` Table For Detected Packages (Empty When The Repo Declares No Workspace)
 def workspace_lines(packages: tuple[str, ...]) -> list[str]:
     if not packages:
         return []
     return ["[workspace]", f"packages = {json.dumps(list(packages))}", "inherit = true", ""]
 
 
-# [L2] Manifest Dict (JSON Output And Text Summary Source)
+# Manifest Dict (JSON Output And Text Summary Source)
 def build_init_manifest(
     scan: RepoScan, toml_status: str, settings: StarterSettings
 ) -> dict[str, object]:
@@ -157,7 +152,7 @@ def build_init_manifest(
     return manifest
 
 
-# [L3] Order Proposal Counts For The Manifest (written Is None When An Existing Config Is Kept)
+# Order Proposal Counts For The Manifest (written Is None When An Existing Config Is Kept)
 def order_manifest(
     findings: FindingScan, proposed: str, toml_status: str, settings: StarterSettings
 ) -> dict[str, object]:
@@ -169,7 +164,7 @@ def order_manifest(
     }
 
 
-# [L3] Scan Counts For The Manifest (Files, Test-Classified Files, Their Dirs, Code kloc)
+# Scan Counts For The Manifest (Files, Test-Classified Files, Their Dirs, Code kloc)
 def scan_manifest(findings: FindingScan) -> dict[str, object]:
     return {
         "files": findings.file_count,
@@ -179,7 +174,7 @@ def scan_manifest(findings: FindingScan) -> dict[str, object]:
     }
 
 
-# [L3] Proposed Level And Findings Per kloc For Each Proposed Rule Key
+# Proposed Level And Findings Per kloc For Each Proposed Rule Key
 def proposal_rows(scan: RepoScan) -> dict[str, dict[str, object]]:
     findings = scan.findings
     return {
@@ -191,13 +186,13 @@ def proposal_rows(scan: RepoScan) -> dict[str, dict[str, object]]:
     }
 
 
-# [L3] Starter Pack List: Base + Language Packs + Zones
+# Starter Pack List: Base + Language Packs + Zones
 def recommended_packs(scan: RepoScan) -> tuple[str, ...]:
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
     return ("core/base.md", *lang_packs, *scan.recommended_zones)
 
 
-# [L3] Next Steps (Never References enforcement/run_hook.py)
+# Next Steps (Never References enforcement/run_hook.py)
 def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: bool) -> list[str]:
     steps = [
         f"Add {', '.join(packs)} to AGENTS.md (or CLAUDE.md / .cursor/rules), "
@@ -221,7 +216,7 @@ def build_next_steps(scan: RepoScan, packs: tuple[str, ...], has_boundaries: boo
     return steps
 
 
-# [L3] Write The Starter Config Unless One Exists (Overwrite Only With force)
+# Write The Starter Config Unless One Exists (Overwrite Only With force)
 def apply_starter_toml(toml_path: Path, content: str, *, dry_run: bool, force: bool) -> str:
     existed = toml_path.exists()
     if existed and not force:
@@ -232,11 +227,10 @@ def apply_starter_toml(toml_path: Path, content: str, *, dry_run: bool, force: b
     return "overwritten" if existed else "created"
 
 
-# [L3] Active [thresholds] Lines From The Shared Defaults
+# Active [thresholds] Lines From The Shared Defaults
 def threshold_lines(settings: StarterSettings) -> list[str]:
     values = {
         **THRESHOLD_DEFAULTS,
-        "require_tier_tags": settings.require_tier_tags,
         "allow_loop_index_names": settings.allow_loop_index_names,
     }
     return [
@@ -246,7 +240,7 @@ def threshold_lines(settings: StarterSettings) -> list[str]:
     ]
 
 
-# [L3] Active Boundaries When Chosen; Otherwise Commented Candidates
+# Active Boundaries When Chosen; Otherwise Commented Candidates
 def boundary_lines(settings: StarterSettings) -> list[str]:
     if settings.pure_dirs or settings.shell_dirs:
         return [
@@ -269,7 +263,7 @@ def boundary_lines(settings: StarterSettings) -> list[str]:
     ]
 
 
-# [L0] Human-Readable Summary Of An Init Manifest
+# [entry] Human-Readable Summary Of An Init Manifest
 def format_init_text(manifest: dict[str, object]) -> str:
     lines = [f"Topdown init ({manifest['root']})"]
     rows = (
@@ -300,7 +294,7 @@ def format_init_text(manifest: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-# [L3] "Order direction:" Line (Empty For Manifests Without An Order Entry)
+# "Order direction:" Line (Empty For Manifests Without An Order Entry)
 def order_text_lines(manifest: dict[str, object]) -> list[str]:
     order = manifest.get("order")
     if not isinstance(order, dict):
@@ -321,7 +315,7 @@ def order_text_lines(manifest: dict[str, object]) -> list[str]:
     ]
 
 
-# [L3] "Package configs" Hint Printed Only When The Root Config Declares Workspace Packages
+# "Package configs" Hint Printed Only When The Root Config Declares Workspace Packages
 def workspace_text_lines(manifest: dict[str, object]) -> list[str]:
     packages = manifest.get("workspace_packages")
     if not isinstance(packages, list) or not packages:
@@ -331,7 +325,7 @@ def workspace_text_lines(manifest: dict[str, object]) -> list[str]:
     return [f"  Package configs: {hint} Note: {inherit}."]
 
 
-# [L1] "Scan:" Summary Line And One Line Per Proposed Rule Level (Empty For Manifests Without Scan)
+# "Scan:" Summary Line And One Line Per Proposed Rule Level (Empty For Manifests Without Scan)
 def scan_text_lines(manifest: dict[str, object]) -> list[str]:
     scan = manifest.get("scan")
     proposals = manifest.get("proposed_levels")
@@ -348,7 +342,7 @@ def scan_text_lines(manifest: dict[str, object]) -> list[str]:
     return lines
 
 
-# [L2] "<n> files (<t> treated as tests in <dirs>), <k> kloc" From A scan Manifest Entry
+# "<n> files (<t> treated as tests in <dirs>), <k> kloc" From A scan Manifest Entry
 def scan_summary_text(scan: dict[str, object]) -> str:
     test_files = scan.get("test_files", 0)
     test_dirs = scan.get("test_dirs")
@@ -360,7 +354,7 @@ def scan_summary_text(scan: dict[str, object]) -> str:
     )
 
 
-# [L3] At Most TEST_DIRS_SHOWN Test Directories Named, The Rest Counted
+# At Most TEST_DIRS_SHOWN Test Directories Named, The Rest Counted
 def _dirs_text(dirs: list[object]) -> str:
     shown = ", ".join(map(str, dirs[:TEST_DIRS_SHOWN]))
     extra = len(dirs) - TEST_DIRS_SHOWN
@@ -369,7 +363,7 @@ def _dirs_text(dirs: list[object]) -> str:
     return f"{shown} +{extra} more"
 
 
-# [L0] One Flag's Edit Of An Existing Config As Status Text (Empty When The Flag Was Not Given)
+# [entry] One Flag's Edit Of An Existing Config As Status Text (Empty When The Flag Was Not Given)
 def edit_existing_threshold(
     toml_path: Path, key: str, chosen: bool | None, *, dry_run: bool
 ) -> str:
@@ -382,7 +376,7 @@ def edit_existing_threshold(
     return f"{key} = {str(chosen).lower()}: {edited}"
 
 
-# [L0] The First Refused Flag Edit Of An Existing Config (None When Every Given Flag Can Be Set)
+# [entry] The First Refused Flag Edit Of An Existing Config (None When Every Given Flag Can Be Set)
 def refused_flag(toml_path: Path, flags: dict[str, bool | None]) -> str | None:
     if not toml_path.is_file():
         return None
@@ -395,7 +389,7 @@ def refused_flag(toml_path: Path, flags: dict[str, bool | None]) -> str | None:
     return None
 
 
-# [L1] Why One Flag Cannot Be Set To The Value Asked For (The Check Below, Or A Read-Only File Or
+# Why One Flag Cannot Be Set To The Value Asked For (The Check Below, Or A Read-Only File Or
 # Folder), Or None When It Can Be Written Or Already Has That Value
 def threshold_flag_error(toml_path: Path, key: str, *, enabled: bool) -> str | None:
     blocked = threshold_toml_error(toml_path, key)
@@ -405,7 +399,7 @@ def threshold_flag_error(toml_path: Path, key: str, *, enabled: bool) -> str | N
     return status if status.startswith("not changed") else None
 
 
-# [L2] Why A [thresholds] Boolean Line Cannot Be Edited Safely (Unreadable, Invalid TOML,
+# Why A [thresholds] Boolean Line Cannot Be Edited Safely (Unreadable, Invalid TOML,
 # Inline/Dotted Or Non-Table thresholds, Or A Guard Refusal For Either Value), Or None When It Can
 def threshold_toml_error(toml_path: Path, key: str) -> str | None:
     raw, read_error = read_threshold_text(toml_path)
@@ -425,12 +419,6 @@ def threshold_toml_error(toml_path: Path, key: str) -> str | None:
     return threshold_edit_refusal(raw, key)
 
 
-# The tier-tag form of the check above
-tier_tags_toml_error = partial(threshold_toml_error, key="require_tier_tags")
-
-
-# The require_tier_tags and allow_loop_index_names forms of the writers above
-apply_tier_tags_file = partial(apply_threshold_file, key="require_tier_tags")
+# The allow_loop_index_names forms of the writers above
 apply_loop_names_file = partial(apply_threshold_file, key="allow_loop_index_names")
-set_tier_tags_text = partial(set_threshold_text, key="require_tier_tags")
 set_loop_names_text = partial(set_threshold_text, key="allow_loop_index_names")

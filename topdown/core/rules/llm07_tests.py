@@ -19,7 +19,7 @@ from topdown.core.ts_node import TreeSitterNode
 SPEC = RuleSpec("LLM-07", "test-branching")
 
 
-# [L0] LLM-07/test-branching Across Python, TS/JS, And Rust Runtime Functions
+# LLM-07/test-branching Across Python, TS/JS, And Rust Runtime Functions
 def check_test_branching(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return NO_OUTCOME
@@ -30,7 +30,7 @@ def check_test_branching(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
     return RuleOutcome(found, frozenset())
 
 
-# [L1] (node, message) For Every Branching Node In Non-test Function Bodies
+# (node, message) For Every Branching Node In Non-test Function Bodies
 def _branching_nodes(block: ParsedBlock) -> list[tuple[TreeSitterNode, str]]:
     unique: dict[tuple[int, int, str], TreeSitterNode] = {}
     for entry in block_functions(block):

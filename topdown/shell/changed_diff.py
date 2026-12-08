@@ -38,7 +38,7 @@ class _FileJudgement(NamedTuple):
     notices: tuple[str, ...]
 
 
-# [L0] One Group's Findings Reduced To Those New Since The Ref, Plus Syntax-Error Notices
+# [entry] One Group's Findings Reduced To Those New Since The Ref, Plus Syntax-Error Notices
 def evaluate_changed(
     session: runner.ScanSession,
     ref: str,
@@ -72,7 +72,7 @@ def evaluate_changed(
     return ChangedOutcome(tuple(kept), preexisting, tuple(notices), syntax_blocked, partial)
 
 
-# [L0] Cross-File Duplicates Among The Changed Files That Changed Against The Ref, Plus Partners
+# [entry] Cross-File Duplicates Among The Changed Files That Changed Against The Ref, Plus Partners
 def fresh_duplicates(
     parsed_files: Sequence[ParsedFile],
     config: TopdownConfig,
@@ -83,7 +83,7 @@ def fresh_duplicates(
     return tuple(_fresh_cross_file(found, parsed_files, ref, only, partners=True))
 
 
-# [L1] The Cross-File Findings To Keep: Unit Changed On A Changed File, Or Naming One From Outside
+# The Cross-File Findings To Keep: Unit Changed On A Changed File, Or Naming One From Outside
 def _fresh_cross_file(
     found: Sequence[Violation],
     parsed_files: Sequence[ParsedFile],
@@ -103,12 +103,12 @@ def _fresh_cross_file(
     return kept
 
 
-# [L3] Evaluator Stand-In When Only The HEAD Unit Fingerprints Are Needed
+# Evaluator Stand-In When Only The HEAD Unit Fingerprints Are Needed
 def _no_findings(_parsed: ParsedFile) -> tuple[Violation, ...]:
     return ()
 
 
-# [L2] One File's Cross-File Findings Whose Unit Differs From (Or Is Absent At) The Ref
+# One File's Cross-File Findings Whose Unit Differs From (Or Is Absent At) The Ref
 def _changed_units(
     own: Sequence[Violation], parsed: ParsedFile, ref: str | None
 ) -> list[Violation]:
@@ -120,7 +120,7 @@ def _changed_units(
     return [entry for entry in own if unit_changed(entry.symbol, current_prints, head_prints)]
 
 
-# [L2] Duplicate Findings Landing On An Unchanged File That Name A Changed File As The Original
+# Duplicate Findings Landing On An Unchanged File That Name A Changed File As The Original
 def _duplicates_naming_changed(
     found: Sequence[Violation], parsed_files: Sequence[ParsedFile], only: frozenset[Path]
 ) -> list[Violation]:
@@ -140,7 +140,7 @@ def _duplicates_naming_changed(
     return kept
 
 
-# [L1] One File's Local Findings Compared With Its Version At The Ref
+# One File's Local Findings Compared With Its Version At The Ref
 def _judge_file(
     session: runner.ScanSession, parsed: ParsedFile, own: Sequence[Violation], ref: str
 ) -> _FileJudgement:
@@ -157,12 +157,12 @@ def _judge_file(
     return _FileJudgement(fresh, len(local) - len(fresh), ())
 
 
-# [L3] Workspace-Wide Findings The Per-File HEAD Evaluation Cannot Reproduce
+# Workspace-Wide Findings The Per-File HEAD Evaluation Cannot Reproduce
 def _is_cross_file(entry: Violation) -> bool:
     return entry.rule == DUPLICATE_RULE and entry.category == DUPLICATE_CATEGORY
 
 
-# [L2] Syntax-Error Verdict For One File: Introduced Blocks, Pre-Existing Is A Partial Notice
+# Syntax-Error Verdict For One File: Introduced Blocks, Pre-Existing Is A Partial Notice
 def _syntax_verdict(parsed: ParsedFile, ref: str, blocks: bool) -> HookVerdict:
     empty = HookVerdict((), (), ())
     if not any(SYNTAX_MARK in note for note in parsed.parse_errors):

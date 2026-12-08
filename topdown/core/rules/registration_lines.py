@@ -22,7 +22,7 @@ TOP = -1
 OwnLines = tuple[tuple[RegistrationUnit, frozenset[int]], ...]
 
 
-# [L0] Each Registration's Own Code Lines, And The Lines The Module Unit Must Not Count
+# Each Registration's Own Code Lines, And The Lines The Module Unit Must Not Count
 def registration_lines(block: ParsedBlock) -> tuple[OwnLines, frozenset[int]]:
     units = registration_units(block)
     entries = [
@@ -43,7 +43,7 @@ def registration_lines(block: ParsedBlock) -> tuple[OwnLines, frozenset[int]]:
     return owned, hidden.get(TOP, frozenset())
 
 
-# [L1] Lines Of Sibling Registrations (Body And Scaffolding) That Hold No Code Of The Container's
+# Lines Of Sibling Registrations (Body And Scaffolding) That Hold No Code Of The Container's
 def _hidden_lines(
     block: ParsedBlock, group: Sequence[tuple[RegistrationUnit, frozenset[int]]]
 ) -> frozenset[int]:
@@ -62,7 +62,7 @@ def _hidden_lines(
     return frozenset(hidden)
 
 
-# [L2] Owned Byte Columns On The Lines Where A Span Starts Or Ends (Interior Lines Need None)
+# Owned Byte Columns On The Lines Where A Span Starts Or Ends (Interior Lines Need None)
 def _edge_columns(spans: Sequence[Span]) -> dict[int, list[tuple[int, int]]]:
     edges: dict[int, list[tuple[int, int]]] = {}
     for start, end in spans:
@@ -74,7 +74,7 @@ def _edge_columns(spans: Sequence[Span]) -> dict[int, list[tuple[int, int]]]:
     return edges
 
 
-# [L3] True When The Line Holds Code Outside The (Start, End) Byte Columns Registrations own
+# True When The Line Holds Code Outside The (Start, End) Byte Columns Registrations own
 def _has_other_code(block: ParsedBlock, line: int, spans: Sequence[tuple[int, int]]) -> bool:
     text = block.raw_lines[line - 1].encode("utf-8")
     kept = bytearray()

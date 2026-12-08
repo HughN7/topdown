@@ -13,7 +13,7 @@ const NOT_SENT = "topdown: OpenCode did not take the end-of-turn findings"
 
 export default { id: "topdown", setup }
 
-// [L0] Register Hooks On The OpenCode Plugin Context
+// [entry] Register Hooks On The OpenCode Plugin Context
 async function setup(ctx) {
   const directory = ctx.location.directory
   const parentOf = async (sessionID) => (await ctx.session.get({ sessionID })).parentID
@@ -62,7 +62,7 @@ async function setup(ctx) {
   })
 }
 
-// [L1] The Checks, Bound To One Project Folder
+// The Checks, Bound To One Project Folder
 function createBridge(directory, parentOf) {
   const roots = new Map()
   const blocked = new Set()
@@ -106,7 +106,7 @@ function createBridge(directory, parentOf) {
   }
 }
 
-// [L2] The Main Session Above A Subagent Session (Itself When It Has No Parent)
+// The Main Session Above A Subagent Session (Itself When It Has No Parent)
 async function rootSession(sessionID, parentOf) {
   let current = sessionID
   let parent = await settled(() => parentOf(current))
@@ -117,7 +117,7 @@ async function rootSession(sessionID, parentOf) {
   return current
 }
 
-// [L2] Why A Human Must Approve This Tool Call ("" When They Need Not)
+// Why A Human Must Approve This Tool Call ("" When They Need Not)
 async function guardReason(directory, tool, input) {
   const command = input?.command
   const files = EDIT_TOOLS.has(tool) ? editedFiles(directory, input) : []
@@ -136,7 +136,7 @@ async function guardReason(directory, tool, input) {
   return ""
 }
 
-// [L2] Edit-Check Findings For The Files One Tool Call Changed
+// Edit-Check Findings For The Files One Tool Call Changed
 async function editReport(directory, files, sessionID) {
   const reports = []
   for (const file of files) {
@@ -153,7 +153,7 @@ async function editReport(directory, files, sessionID) {
   return reports.filter(Boolean).join("\n\n")
 }
 
-// [L2] What The End-Of-Turn Check Wants Fixed ("" Lets The Turn End)
+// What The End-Of-Turn Check Wants Fixed ("" Lets The Turn End)
 async function stopReport(directory, sessionID, retry) {
   const payload = {
     hook_event_name: "Stop",
@@ -165,14 +165,14 @@ async function stopReport(directory, sessionID, retry) {
   return result.code === 0 ? "" : failureText(result, directory)
 }
 
-// [L2] The Style Digest ("" Where No topdown.toml Governs)
+// The Style Digest ("" Where No topdown.toml Governs)
 async function readDigest(directory) {
   const args = ["hook", "--event", "session-start"]
   const result = await runTopdown(args, { cwd: directory }, directory)
   return result.code === 0 ? result.stdout.trim() : ""
 }
 
-// [L3] Absolute Paths An Edit Tool Call Names
+// Absolute Paths An Edit Tool Call Names
 function editedFiles(directory, input) {
   const named = [input?.path]
   if (typeof input?.patchText === "string") {
@@ -183,7 +183,7 @@ function editedFiles(directory, input) {
   return [...new Set(files.map((file) => path.resolve(directory, file)))]
 }
 
-// [L3] Tool Result Content With One More Text Part
+// Tool Result Content With One More Text Part
 function withText(result, text) {
   const { content, output } = result
   const fallback = typeof output === "string" ? output : JSON.stringify(output ?? "")
@@ -191,7 +191,7 @@ function withText(result, text) {
   return [...parts, { type: "text", text }]
 }
 
-// [L3] A Block's Report, Or A Named Failure Where Topdown Governs The Folder
+// A Block's Report, Or A Named Failure Where Topdown Governs The Folder
 function failureText(result, folder) {
   if (result.code === EXIT_BLOCK) {
     return result.stderr.trim()
@@ -207,7 +207,7 @@ function failureText(result, folder) {
   return `Topdown could not run (${why}); this change is unchecked. Run \`topdown doctor\`.`
 }
 
-// [L3] Parse JSON Output (Undefined When It Is Not JSON)
+// Parse JSON Output (Undefined When It Is Not JSON)
 function parsed(text) {
   try {
     return JSON.parse(text)
@@ -219,7 +219,7 @@ function parsed(text) {
   }
 }
 
-// [L3] A Host Call As A Value Or An Error, So Its Failure Cannot Crash The Session
+// A Host Call As A Value Or An Error, So Its Failure Cannot Crash The Session
 async function settled(call) {
   try {
     return { value: await call() }
@@ -228,7 +228,7 @@ async function settled(call) {
   }
 }
 
-// [L3] Run `topdown` With A JSON Payload; Never Rejects (Code -1 Means It Could Not Run)
+// Run `topdown` With A JSON Payload; Never Rejects (Code -1 Means It Could Not Run)
 function runTopdown(args, payload, cwd) {
   return new Promise((resolve) => {
     const child = spawn("topdown", args, { cwd, timeout: HOOK_TIMEOUT_MS })

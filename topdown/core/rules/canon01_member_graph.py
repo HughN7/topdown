@@ -32,7 +32,7 @@ class MemberGraph(NamedTuple):
     tag_exempt: frozenset[FnKey] = frozenset()
 
 
-# [L0] One Member Graph Per Type In Languages With R8 Member Tiers, Else Nothing
+# One Member Graph Per Type In Languages With R8 Member Tiers, Else Nothing
 def member_tier_graphs(block: ParsedBlock) -> tuple[MemberGraph, ...]:
     if block.spec.name not in MEMBER_TIER_LANGUAGES:
         return ()
@@ -41,7 +41,7 @@ def member_tier_graphs(block: ParsedBlock) -> tuple[MemberGraph, ...]:
     )
 
 
-# [L1] The Graph Of One Type: Hidden Members Removed As Nodes, Requirement Members Kept
+# The Graph Of One Type: Hidden Members Removed As Nodes, Requirement Members Kept
 def _type_graph(block: ParsedBlock, domain: OrderDomain) -> MemberGraph:
     raw = member_call_edges(block, domain)
     hidden = ui_element_keys(block, domain.members) | accessor_keys(block, domain.members, raw)
@@ -50,7 +50,7 @@ def _type_graph(block: ParsedBlock, domain: OrderDomain) -> MemberGraph:
     return MemberGraph(domain.name, kept, _restrict(raw, hidden), required)
 
 
-# [L2] Edges Between Non-Exempt Members Only
+# Edges Between Non-Exempt Members Only
 def _restrict(edges: CallGraph, exempt: frozenset[FnKey]) -> CallGraph:
     kept: CallGraph = {}
     for caller, callees in edges.items():
@@ -59,7 +59,7 @@ def _restrict(edges: CallGraph, exempt: frozenset[FnKey]) -> CallGraph:
     return kept
 
 
-# [L1] Whether A Member Is An Accessor Of Its Type: Short Getter Shape, Calls Only Other Accessors
+# Whether A Member Is An Accessor Of Its Type: Short Getter Shape, Calls Only Other Accessors
 def is_accessor_member(block: ParsedBlock, entry: FunctionEntry) -> bool:
     key = (entry.name, entry.start_line)
     for domain in order_domains(block)[1:]:

@@ -42,7 +42,7 @@ SETTINGS_REASON = "This changes the hooks that check the agent's work."
 UNINSTALL_REASON = "This removes the hooks that check the agent's work. Only approve if asked."
 
 
-# [L0] Print An "ask" Decision For A Guarded Tool Call; Always Exit 0 (Never Block)
+# [entry] Print An "ask" Decision For A Guarded Tool Call; Always Exit 0 (Never Block)
 def run_pre_tool(raw_input: str) -> int:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else None
@@ -59,7 +59,7 @@ def run_pre_tool(raw_input: str) -> int:
     return 0
 
 
-# [L1] Why The Human Must Be Asked About This Tool Call, Or None
+# Why The Human Must Be Asked About This Tool Call, Or None
 def _reason_for(payload: dict[str, object]) -> str | None:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -79,7 +79,7 @@ def _reason_for(payload: dict[str, object]) -> str | None:
     return GUARDED_ACTIONS[name][1]
 
 
-# [L2] The Name Of The Guarded Action The Shell Segments Perform, Or None
+# The Name Of The Guarded Action The Shell Segments Perform, Or None
 def guarded_action(segments: list[list[str]]) -> str | None:
     for words in segments:
         name = _first_match([word.lower() for word in words])
@@ -88,12 +88,12 @@ def guarded_action(segments: list[list[str]]) -> str | None:
     return None
 
 
-# [L3] The Matching Action Name For One Segment's Words, Or None
+# The Matching Action Name For One Segment's Words, Or None
 def _first_match(words: list[str]) -> str | None:
     return next((name for name, (matches, _why) in GUARDED_ACTIONS.items() if matches(words)), None)
 
 
-# [L3] Each Shell Segment (Split On && || ; | &) As Words With Quotes Dropped, Slashes Forward
+# Each Shell Segment (Split On && || ; | &) As Words With Quotes Dropped, Slashes Forward
 def _segment_words(command: str) -> list[list[str]]:
     result: list[list[str]] = []
     for segment in SEGMENT_SPLIT.split(command):
@@ -102,7 +102,7 @@ def _segment_words(command: str) -> list[list[str]]:
     return result
 
 
-# [L2] Is The Command Running In A Repo Topdown Governs (Config Above, Or Its State Directory)
+# Is The Command Running In A Repo Topdown Governs (Config Above, Or Its State Directory)
 def _is_governed(cwd: object, segments: list[list[str]]) -> bool:
     start = _start_dir(cwd, segments)
     root = next((up for up in [start, *start.parents] if (up / ".git").exists()), None)
@@ -114,7 +114,7 @@ def _is_governed(cwd: object, segments: list[list[str]]) -> bool:
     return any((folder / "topdown.toml").is_file() for folder in chain[: chain.index(root) + 1])
 
 
-# [L3] Where The Command Runs: The Payload's cwd Moved By An Obvious `cd X` Or `git -C X`
+# Where The Command Runs: The Payload's cwd Moved By An Obvious `cd X` Or `git -C X`
 def _start_dir(cwd: object, segments: list[list[str]]) -> Path:
     base = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
     target = ""
@@ -126,41 +126,41 @@ def _start_dir(cwd: object, segments: list[list[str]]) -> Path:
     return (base / Path(target).expanduser()) if target else base
 
 
-# [L2] `topdown hook` (The Harness Runs Hooks Itself; By Hand It Could Forge A Clean Stop)
+# `topdown hook` (The Harness Runs Hooks Itself; By Hand It Could Forge A Clean Stop)
 def _is_hook(words: list[str]) -> bool:
     return _topdown_args(words)[:1] == ["hook"]
 
 
-# [L2] `topdown init --force`
+# `topdown init --force`
 def _is_init_force(words: list[str]) -> bool:
     return _topdown_args(words)[:1] == ["init"] and "--force" in words
 
 
-# [L2] `topdown uninstall` or `topdown setup --uninstall`
+# `topdown uninstall` or `topdown setup --uninstall`
 def _is_uninstall(words: list[str]) -> bool:
     args = _topdown_args(words)[:1]
     return args == ["uninstall"] or (args == ["setup"] and "--uninstall" in words)
 
 
-# [L2] Remove Or Move `.topdown` Or `topdown.toml`
+# Remove Or Move `.topdown` Or `topdown.toml`
 def _is_remove_state(words: list[str]) -> bool:
     if not REMOVE_WORDS.intersection(words):
         return False
     return any(STATE_NAMES.intersection(word.rstrip("/").split("/")) for word in words)
 
 
-# [L2] `git update-ref` On `refs/remotes/` (Forging The Remote Base)
+# `git update-ref` On `refs/remotes/` (Forging The Remote Base)
 def _is_remote_ref(words: list[str]) -> bool:
     sub, rest = _git_call(words)
     return sub == "update-ref" and any(REMOTE_REFS in word for word in rest)
 
 
-# [L2] `git push` (Any Form), `gh repo create --push`, `gh pr merge`, `gh repo sync`
+# `git push` (Any Form), `gh repo create --push`, `gh pr merge`, `gh repo sync`
 def _is_push(words: list[str]) -> bool:
     return _git_call(words)[0] == "push" or _is_gh_remote_move(words)
 
 
-# [L3] `gh repo create ... --push`, `gh pr merge` or `gh repo sync` (Each Can Move The Remote Base)
+# `gh repo create ... --push`, `gh pr merge` or `gh repo sync` (Each Can Move The Remote Base)
 def _is_gh_remote_move(words: list[str]) -> bool:
     programs = [word.rsplit("/", 1)[-1].removesuffix(".exe") for word in words]
     if "gh" not in programs:
@@ -171,14 +171,14 @@ def _is_gh_remote_move(words: list[str]) -> bool:
     return rest[:2] == ["pr", "merge"] or (rest[:2] == ["repo", "create"] and "--push" in words)
 
 
-# [L2] `git remote add|remove|rm|rename|set-url`
+# `git remote add|remove|rm|rename|set-url`
 def _is_remote_change(words: list[str]) -> bool:
     sub, rest = _git_call(words)
     verbs = [word for word in rest if not word.startswith("-")][:1]
     return sub == "remote" and verbs != [] and verbs[0] in REMOTE_EDIT_WORDS
 
 
-# [L3] The Words After The First `topdown` Program Word, Option Words Left Out
+# The Words After The First `topdown` Program Word, Option Words Left Out
 def _topdown_args(words: list[str]) -> list[str]:
     programs = [word.rsplit("/", 1)[-1].split("@")[0].removesuffix(".exe") for word in words]
     start = next((index for index, name in enumerate(programs) if name == "topdown"), None)
@@ -187,7 +187,7 @@ def _topdown_args(words: list[str]) -> list[str]:
     return [word for word in words[start + 1 :] if not word.startswith("-")]
 
 
-# [L3] The Git Subcommand (After Global Options Such As `-C dir`, `-c k=v`) And The Words After It
+# The Git Subcommand (After Global Options Such As `-C dir`, `-c k=v`) And The Words After It
 def _git_call(words: list[str]) -> tuple[str, list[str]]:
     programs = [word.rsplit("/", 1)[-1] for word in words]
     start = next((index for index, name in enumerate(programs) if name in {"git", "git.exe"}), None)

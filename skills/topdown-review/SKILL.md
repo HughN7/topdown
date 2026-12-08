@@ -18,7 +18,7 @@ Run this 5-step audit deterministically, read-only: do not edit any file. Cite c
    - **Review-Loop Circuit Breaker:** Require every review finding to cite a concrete production failure trigger, and **escalate to a human** instead of piling on edits whenever a proposed fix exceeds the size of the reviewed diff or targets code introduced during a prior review-fix loop.
    - **Reversibility (no one-way doors):** Verify create/enable/install paths have clean teardown/undo paths.
 4. **Implicit State Machine Audit:**
-   - Scan for parallel lifecycle booleans (`isLoading` + `isError`), phase-dependent nullables, and scattered state mutations across `L0`/UI handlers; once the state problem is shown, propose explicit discriminated unions / sum-type enums with pure transition functions.
+   - Scan for parallel lifecycle booleans (`isLoading` + `isError`), phase-dependent nullables, and scattered state mutations across `[entry]`/UI handlers; once the state problem is shown, propose explicit discriminated unions / sum-type enums with pure transition functions.
 5. **Matching-Surface Proof Audit:**
    - Run `topdown --receipt <target>` and inspect the **`Verification Surface`** row alongside repo verify commands (`topdown init --dry-run --json` -> `suggested_verify_commands`).
-   - Mark missing unmocked `L0`/UI execution as **INCONCLUSIVE / FAIL** — compile-only checks or mocked `L0` boundaries do not prove `L0` or UI behavior.
+   - Mark missing unmocked outer-layer (`[entry]`)/UI execution as **INCONCLUSIVE / FAIL** — compile-only checks or mocked outer-layer boundaries do not prove entry or UI behavior.

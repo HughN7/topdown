@@ -77,7 +77,7 @@ class _Evidence(NamedTuple):
     repeats: Counter[str]
 
 
-# [L0] Field Statistics For One Repo: Per-rule Rates, Hook Block And Timing, Waivers, Demotions
+# Field Statistics For One Repo: Per-rule Rates, Hook Block And Timing, Waivers, Demotions
 def compute_field_stats(
     *,
     events: Sequence[Mapping[str, object]],
@@ -113,7 +113,7 @@ def compute_field_stats(
     )
 
 
-# [L1] One Rule's Rates And Its Written Recommendation (Empty When No Threshold Is Crossed)
+# One Rule's Rates And Its Written Recommendation (Empty When No Threshold Is Crossed)
 def _rule_stats(
     key: str,
     *,
@@ -153,7 +153,7 @@ def _rule_stats(
     )
 
 
-# [L2] The One Written Recommendation For A Level: cut outranks demote and promote; off is inert
+# The One Written Recommendation For A Level: cut outranks demote and promote; off is inert
 def _recommendation(
     level: str,
     *,
@@ -183,7 +183,7 @@ def _recommendation(
     return ""
 
 
-# [L2] Count Of Each (rule, verdict) Over Triage Records; Empty Or Unknown Verdicts Are Not Triage
+# Count Of Each (rule, verdict) Over Triage Records; Empty Or Unknown Verdicts Are Not Triage
 def _verdict_tallies(triage: Sequence[Mapping[str, object]]) -> Counter[tuple[str, str]]:
     tallies: Counter[tuple[str, str]] = Counter()
     for record in triage:
@@ -194,7 +194,7 @@ def _verdict_tallies(triage: Sequence[Mapping[str, object]]) -> Counter[tuple[st
     return tallies
 
 
-# [L2] Blocks And Repeat-blocks Per Key; A Repeat Is A Block Whose File's Last Edit Blocked It Too
+# Blocks And Repeat-blocks Per Key; A Repeat Is A Block Whose File's Last Edit Blocked It Too
 def _block_tallies(
     edit_events: Sequence[Mapping[str, object]],
 ) -> tuple[Counter[str], Counter[str]]:
@@ -211,7 +211,7 @@ def _block_tallies(
     return blocks, repeats
 
 
-# [L2] Hook Times In Milliseconds Of The Edit Events, Sorted (Non-integer Times Are Skipped)
+# Hook Times In Milliseconds Of The Edit Events, Sorted (Non-integer Times Are Skipped)
 def _hook_ms(edit_events: Sequence[Mapping[str, object]]) -> list[int]:
     times = [entry.get("ms") for entry in edit_events]
     return sorted(
@@ -219,7 +219,7 @@ def _hook_ms(edit_events: Sequence[Mapping[str, object]]) -> list[int]:
     )
 
 
-# [L2] Nearest-rank Percentile Of Sorted Times (0 Without Samples)
+# Nearest-rank Percentile Of Sorted Times (0 Without Samples)
 def _nearest_rank(sorted_times: Sequence[int], percent: int) -> int:
     if not sorted_times:
         return 0
@@ -227,7 +227,7 @@ def _nearest_rank(sorted_times: Sequence[int], percent: int) -> int:
     return sorted_times[rank - 1]
 
 
-# [L2] Keys Whose Configured Level Sits Below The Table Default (block above warn above off)
+# Keys Whose Configured Level Sits Below The Table Default (block above warn above off)
 def _demoted_keys(levels: Mapping[str, str]) -> tuple[str, ...]:
     demoted: list[str] = []
     for key in sorted(levels):
@@ -237,17 +237,17 @@ def _demoted_keys(levels: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(demoted)
 
 
-# [L3] Share Of A Total (None When Nothing Was Counted, So A Zero Denominator Never Divides)
+# Share Of A Total (None When Nothing Was Counted, So A Zero Denominator Never Divides)
 def _rate(part: int, total: int) -> float | None:
     return part / total if total else None
 
 
-# [L3] Edit Events Whose Outcome Is The Given Word
+# Edit Events Whose Outcome Is The Given Word
 def _count_outcome(edit_events: Sequence[Mapping[str, object]], outcome: str) -> int:
     return sum(1 for entry in edit_events if entry.get("outcome") == outcome)
 
 
-# [L3] The Text Items Of A JSON List Field (Anything Else Reads As Empty)
+# The Text Items Of A JSON List Field (Anything Else Reads As Empty)
 def _string_items(value: object) -> list[str]:
     if not isinstance(value, list):
         return []

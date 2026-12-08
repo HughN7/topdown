@@ -250,44 +250,66 @@ def depth_and_tag_cases() -> list[Case]:
         )
         + "export function level5(): number {\n  return 1;\n}\n"
     )
-    tag_free = {
-        "python": "def main():\n    return run()\n\ndef run():\n    return 1\n",
-        "typescript": "export function main(): number {\n  return run();\n}\n\nexport function run(): number {\n  return 1;\n}\n",
-        "swift": "func main() -> Int {\n    return run()\n}\n\nfunc run() -> Int {\n    return 1\n}\n",
-        "rust": "pub fn main_fn() -> i32 {\n    run()\n}\n\nfn run() -> i32 {\n    1\n}\n",
-        "go": "package mod\n\nfunc Main() int {\n	return run()\n}\n\nfunc run() int {\n	return 1\n}\n",
+    entry_outside_outer = {
+        "python": (
+            "def main():\n    return run()\n\n"
+            "# [entry] Run\ndef run():\n    return step()\n\n"
+            "def step():\n    return 1\n"
+        ),
+        "typescript": (
+            "export function main(): number {\n  return run();\n}\n\n"
+            "// [entry] Run\nfunction run(): number {\n  return step();\n}\n\n"
+            "function step(): number {\n  return 1;\n}\n"
+        ),
+        "swift": (
+            "func main() -> Int {\n    return run()\n}\n\n"
+            "// [entry] Run\nfunc run() -> Int {\n    return step()\n}\n\n"
+            "func step() -> Int {\n    return 1\n}\n"
+        ),
+        "rust": (
+            "pub fn main_fn() -> i32 {\n    run()\n}\n\n"
+            "// [entry] Run\nfn run() -> i32 {\n    step()\n}\n\n"
+            "fn step() -> i32 {\n    1\n}\n"
+        ),
+        "go": (
+            "package mod\n\nfunc Main() int {\n\treturn run()\n}\n\n"
+            "// [entry] Run\nfunc run() int {\n\treturn step()\n}\n\n"
+            "func step() int {\n\treturn 1\n}\n"
+        ),
     }
     cases = [
         Case(
-            f"tier-tag-missing-{language}",
+            f"tier-tag-outside-outer-{language}",
             "CANON-01/tier-tag",
             language,
             LANGUAGE_PATHS[language],
             text,
-            toml="[thresholds]\nrequire_tier_tags = true\n",
+            toml=None,
         )
-        for language, text in tag_free.items()
+        for language, text in entry_outside_outer.items()
     ]
     return cases + [
         Case("call-depth-plain-python", depth, "python", "mod.py", python_chain),
         Case("call-depth-chain-typescript", depth, "typescript", "mod.ts", ts_chain, "gaming"),
         Case(
-            "tier-tag-out-of-range-python",
+            "tier-tag-deep-python",
             "CANON-01/tier-tag",
             "python",
             "mod.py",
-            "# [L3] Main\ndef main():\n    return run()\n\n# [L0] Run\ndef run():\n    return 1\n",
+            "# [entry] Top\ndef top():\n    return mid()\n\n"
+            "def mid():\n    return run()\n\n"
+            "# [entry] Run\ndef run():\n    return 1\n",
             "gaming",
             toml=None,
         ),
         Case(
-            "tier-tag-l0-under-l1-caller-typescript",
+            "tier-tag-entry-under-untagged-typescript",
             "CANON-01/tier-tag",
             "typescript",
             "mod.ts",
-            "// [L1] Start\nexport function start(): boolean {\n  return connect();\n}\n\n"
-            "// [L0] Connect\nfunction connect(): boolean {\n  return ready();\n}\n\n"
-            "// [L3] Ready\nfunction ready(): boolean {\n  return true;\n}\n",
+            "export function start(): boolean {\n  return connect();\n}\n\n"
+            "// [entry] Connect\nfunction connect(): boolean {\n  return ready();\n}\n\n"
+            "function ready(): boolean {\n  return true;\n}\n",
             "gaming",
             toml=None,
         ),

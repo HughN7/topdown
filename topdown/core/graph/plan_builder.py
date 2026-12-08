@@ -78,7 +78,7 @@ class PlanRequest:
     dead_code_commands: tuple[str, ...] = ()
 
 
-# [L0] Build The Refactor Plan Payload (legacy `--refactor-plan --json` shape)
+# Build The Refactor Plan Payload (legacy `--refactor-plan --json` shape)
 def build_refactor_plan_data(
     request: PlanRequest, churn_counts: dict[str, int] | None = None
 ) -> dict[str, object]:
@@ -130,7 +130,7 @@ def build_refactor_plan_data(
     }
 
 
-# [L1] Annotated Queue Node For One File
+# Annotated Queue Node For One File
 def _node_row(
     parsed: ParsedFile,
     request: PlanRequest,
@@ -182,7 +182,7 @@ def _node_row(
     return row
 
 
-# [L2] Deterministic Queue Ordering (churn participates only when supplied)
+# Deterministic Queue Ordering (churn participates only when supplied)
 def _sort_key(row: Row, with_churn: bool) -> QueueSortKey:
     churn = int(str(row.get("churn_commits", 0))) if with_churn else 0
     return QueueSortKey(
@@ -195,7 +195,7 @@ def _sort_key(row: Row, with_churn: bool) -> QueueSortKey:
     )
 
 
-# [L2] Multi-File Cycle Entries (limited to groups touching the visible set)
+# Multi-File Cycle Entries (limited to groups touching the visible set)
 def _cycles_payload(tarjan: TarjanResult, visible: frozenset[str] | None) -> list[Row]:
     payload: list[Row] = []
     for group in tarjan.sccs:
@@ -204,7 +204,7 @@ def _cycles_payload(tarjan: TarjanResult, visible: frozenset[str] | None) -> lis
     return payload
 
 
-# [L2] Aggregate Plan Summary
+# Aggregate Plan Summary
 def _summary(queue: list[Row], cycle_count: int) -> Row:
     return {
         "files": len(queue),

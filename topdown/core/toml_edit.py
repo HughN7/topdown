@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections.abc import Mapping
 from typing import NamedTuple
 
 SECTION_PATTERN = re.compile(r"^\s*\[+\s*([^\[\]]+?)\s*\]+\s*(?:#.*)?$")
@@ -19,7 +20,30 @@ class SectionEdit(NamedTuple):
     adds: tuple[str, ...]
 
 
-# [L0] Drop Keys (whole multi-line values) From A Section, Append Lines, Validate Result
+# Strip `key` From [thresholds], Top Level, And Every [overrides.thresholds] Section
+def strip_retired_key_text(
+    toml_text: str, parsed: Mapping[str, object], *, key: str
+) -> tuple[str | None, str | None]:
+    current = toml_text
+    table = parsed.get("thresholds")
+    if isinstance(table, dict) and key in table:
+        current_opt, error = rewrite_section(
+            current, SectionEdit("thresholds", frozenset({key}), ())
+        )
+        if current_opt is None:
+            return None, error
+        current = current_opt
+    if key in parsed:
+        current = drop_top_level_text(current, key)
+    if isinstance(parsed.get("overrides"), list):
+        current_opt, error = drop_key_in_all_sections(current, "overrides.thresholds", key)
+        if current_opt is None:
+            return None, error
+        current = current_opt
+    return current, None
+
+
+# Drop Keys (whole multi-line values) From A Section, Append Lines, Validate Result
 def rewrite_section(text: str, edit: SectionEdit) -> tuple[str | None, str | None]:
     lines = text.splitlines()
     bounds = _section_bounds(lines, edit.section)
@@ -39,7 +63,7 @@ def rewrite_section(text: str, edit: SectionEdit) -> tuple[str | None, str | Non
     return out, None
 
 
-# [L1] Text With One Top-Level `key = value` Line Set: Replaced In Place When Present, Otherwise
+# Text With One Top-Level `key = value` Line Set: Replaced In Place When Present, Otherwise
 # Placed After The Last Top-Level Value (Or After The Leading Comments), Before Any Table Header
 def set_top_level_text(text: str, key: str, value_line: str) -> str:
     lines = text.splitlines()
@@ -68,7 +92,55 @@ def set_top_level_text(text: str, key: str, value_line: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-# [L1] Section Body Lines Without The Dropped Keys (Trailing Blank Lines Trimmed)
+# Drop `key` From Every Occurrence Of `[section]` (Such As Repeated `[overrides.thresholds]`)
+def drop_key_in_all_sections(text: str, section: str, key: str) -> tuple[str | None, str | None]:
+    lines = text.splitlines()
+    headers = _matching_section_headers(lines)
+    if not any(name == section for _, name in headers):
+        return text, None
+    out = list(lines[: headers[0][0]])
+    for pos, (start, name) in enumerate(headers):
+        end = headers[pos + 1][0] if pos + 1 < len(headers) else len(lines)
+        out.append(lines[start])
+        if name != section:
+            out.extend(lines[start + 1 : end])
+            continue
+        out.extend(_kept_lines(lines, start + 1, end, drop=frozenset({key})))
+        if end < len(lines):
+            out.append("")
+    result = ("\n".join(out) + "\n") if out else ""
+    try:
+        tomllib.loads(result)
+    except tomllib.TOMLDecodeError as exc:
+        return None, INVALID_TOML_MESSAGE.format(error=exc)
+    return result, None
+
+
+# Every `(header_line_index, section_name)` In Order Of Appearance
+def _matching_section_headers(lines: list[str]) -> list[tuple[int, str]]:
+    headers: list[tuple[int, str]] = []
+    for index, row in enumerate(lines):
+        match = SECTION_PATTERN.match(row)
+        if match:
+            headers.append((index, match.group(1)))
+    return headers
+
+
+# Text With One Top-Level Key Dropped (Before Any Table Header)
+def drop_top_level_text(text: str, key: str) -> str:
+    lines = text.splitlines()
+    first_table = next(
+        (index for index, row in enumerate(lines) if SECTION_PATTERN.match(row)), len(lines)
+    )
+    kept = _kept_lines(lines, 0, first_table, drop=frozenset({key}))
+    rest = lines[first_table:]
+    if kept and rest and kept[-1].strip() and rest[0].strip():
+        kept.append("")
+    merged = [*kept, *rest]
+    return ("\n".join(merged) + "\n") if merged else ""
+
+
+# Section Body Lines Without The Dropped Keys (Trailing Blank Lines Trimmed)
 def _kept_lines(lines: list[str], first: int, end: int, *, drop: frozenset[str]) -> list[str]:
     kept: list[str] = []
     index = first
@@ -84,7 +156,7 @@ def _kept_lines(lines: list[str], first: int, end: int, *, drop: frozenset[str])
     return kept
 
 
-# [L3] Locate [section] Body As (header_index, end_exclusive)
+# Locate [section] Body As (header_index, end_exclusive)
 def _section_bounds(lines: list[str], section: str) -> tuple[int, int] | None:
     start = None
     for index, line in enumerate(lines):
@@ -96,7 +168,7 @@ def _section_bounds(lines: list[str], section: str) -> tuple[int, int] | None:
     return None if start is None else (start, len(lines))
 
 
-# [L3] Index Of The Last Line Of A (possibly multi-line) TOML Value Starting At `start`
+# Index Of The Last Line Of A (possibly multi-line) TOML Value Starting At `start`
 def _value_end(lines: list[str], start: int, end: int) -> int:
     for stop in range(start, end):
         try:

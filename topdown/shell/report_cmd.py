@@ -39,7 +39,8 @@ class FieldReport:
     kloc: float
 
 
-# [L0] Scan PATH, Read The Event Log And Triage File, Then Print The Field Report (Text Or --json)
+# [entry] Scan PATH, Read The Event Log And Triage File, Then Print The Field Report (Text Or
+# --json)
 def run_report(options: ReportOptions) -> int:
     if not options.path.exists():
         return _fail(f"Path not found: {options.path}")
@@ -57,7 +58,7 @@ def run_report(options: ReportOptions) -> int:
     return EXIT_OK
 
 
-# [L1] The Field Report For One Repo: Event Log, Triage Lines, Scan Counts, Size, Waivers, Levels
+# The Field Report For One Repo: Event Log, Triage Lines, Scan Counts, Size, Waivers, Levels
 def _field_report(
     root: Path, sessions: Sequence[runner.ScanSession], overrides: Mapping[str, RuleValue]
 ) -> FieldReport:
@@ -78,7 +79,7 @@ def _field_report(
     return FieldReport(stats=stats, kloc=kloc)
 
 
-# [L1] The Text Report: Header, Hook Line, One Row Per Active Rule, Then The Demotions
+# The Text Report: Header, Hook Line, One Row Per Active Rule, Then The Demotions
 def _render_text(report: FieldReport) -> str:
     stats = report.stats
     lines = [
@@ -94,7 +95,7 @@ def _render_text(report: FieldReport) -> str:
     return "\n".join(lines)
 
 
-# [L1] The JSON Report: The Same Fields As The Text, Rule Rows As Their RuleStats Fields
+# The JSON Report: The Same Fields As The Text, Rule Rows As Their RuleStats Fields
 def _render_json(report: FieldReport) -> str:
     stats = report.stats
     document = {
@@ -110,7 +111,7 @@ def _render_json(report: FieldReport) -> str:
     return json.dumps(document, indent=2)
 
 
-# [L2] One Rule Row: Key, Level, Density, Triage Rates And Count, Repeat-block Share, Advice
+# One Rule Row: Key, Level, Density, Triage Rates And Count, Repeat-block Share, Advice
 def _row_text(rule: RuleStats) -> str:
     row = (
         f"{rule.key}  {rule.level}  {rule.per_kloc:.1f}/kloc  "
@@ -120,7 +121,7 @@ def _row_text(rule: RuleStats) -> str:
     return row.rstrip()
 
 
-# [L2] Findings Per Rule Key Across Every Scanned Group (Findings Already Carry Their Level)
+# Findings Per Rule Key Across Every Scanned Group (Findings Already Carry Their Level)
 def _scan_counts(sessions: Sequence[runner.ScanSession]) -> dict[str, int]:
     counts: Counter[str] = Counter()
     for session in sessions:
@@ -129,7 +130,7 @@ def _scan_counts(sessions: Sequence[runner.ScanSession]) -> dict[str, int]:
     return dict(counts)
 
 
-# [L2] Every Parsed File Of Every Scanned Group, In Group Order
+# Every Parsed File Of Every Scanned Group, In Group Order
 def _scanned_files(sessions: Sequence[runner.ScanSession]) -> tuple[ParsedFile, ...]:
     files: list[ParsedFile] = []
     for session in sessions:
@@ -137,7 +138,7 @@ def _scanned_files(sessions: Sequence[runner.ScanSession]) -> tuple[ParsedFile, 
     return tuple(files)
 
 
-# [L2] Effective Level Of Every Key With A [rules] Value Or A Finding (Table Default When Unset)
+# Effective Level Of Every Key With A [rules] Value Or A Finding (Table Default When Unset)
 def _effective_levels(
     overrides: Mapping[str, RuleValue], scan_counts: Mapping[str, int]
 ) -> dict[str, str]:
@@ -149,17 +150,17 @@ def _effective_levels(
     return levels
 
 
-# [L3] Rule Rows To Show: Those With A Finding Or A Triage Verdict (Config-only Keys Are Left Out)
+# Rule Rows To Show: Those With A Finding Or A Triage Verdict (Config-only Keys Are Left Out)
 def _active_rules(rules: Sequence[RuleStats]) -> tuple[RuleStats, ...]:
     return tuple(rule for rule in rules if rule.findings >= 1 or rule.triaged >= 1)
 
 
-# [L3] A Share As A One-decimal Percentage (n/a When Nothing Was Triaged Or Counted)
+# A Share As A One-decimal Percentage (n/a When Nothing Was Triaged Or Counted)
 def _pct(share: float | None) -> str:
     return "n/a" if share is None else f"{share * 100:.1f}%"
 
 
-# [L3] A Triage File's Lines; Empty When It Does Not Exist Yet Or Cannot Be Read
+# A Triage File's Lines; Empty When It Does Not Exist Yet Or Cannot Be Read
 def _read_triage_lines(path: Path) -> list[str]:
     try:
         return path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -167,7 +168,7 @@ def _read_triage_lines(path: Path) -> list[str]:
         return []
 
 
-# [L3] Print A Message To stderr And Return The Usage/Internal Exit Code
+# Print A Message To stderr And Return The Usage/Internal Exit Code
 def _fail(message: str) -> int:
     typer.echo(message, err=True)
     return EXIT_ERROR

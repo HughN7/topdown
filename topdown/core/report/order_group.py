@@ -51,7 +51,7 @@ class _Key(NamedTuple):
     direction: OrderDirection
 
 
-# [L0] One Line Per Caller Listing Every Helper; A Caller With One Helper Renders As Before
+# One Line Per Caller Listing Every Helper; A Caller With One Helper Renders As Before
 def group_by_caller(
     findings: Sequence[Violation], render: Callable[[Violation], str] = finding_line
 ) -> list[str]:
@@ -76,7 +76,7 @@ def group_by_caller(
     return lines
 
 
-# [L1] Indexes Of Each Caller's Findings, Keyed By The Caller's Identity, In Finding Order
+# Indexes Of Each Caller's Findings, Keyed By The Caller's Identity, In Finding Order
 def _groups_by_index(
     findings: Sequence[Violation], units: Sequence[_OrderUnit | None]
 ) -> dict[_Key, list[int]]:
@@ -87,12 +87,12 @@ def _groups_by_index(
     return groups
 
 
-# [L2] The Identity Of A Caller: Same Path, Caller Line, Name, Level And Direction
+# The Identity Of A Caller: Same Path, Caller Line, Name, Level And Direction
 def _key(entry: Violation, unit: _OrderUnit) -> _Key:
     return _Key(entry.path, entry.line, unit.name, entry.level, unit.direction)
 
 
-# [L2] A Structured Order Finding Whose Message Matches One Direction's Template, Else None
+# A Structured Order Finding Whose Message Matches One Direction's Template, Else None
 def _parse(entry: Violation) -> _OrderUnit | None:
     if entry.rule != ORDER_RULE or entry.category != ORDER_CATEGORY:
         return None
@@ -104,7 +104,7 @@ def _parse(entry: Violation) -> _OrderUnit | None:
     return None
 
 
-# [L3] A Regex For One Message Template: Each Placeholder Captured Once, Repeats Back-Referenced
+# A Regex For One Message Template: Each Placeholder Captured Once, Repeats Back-Referenced
 def _pattern(template: str) -> re.Pattern[str]:
     pieces: list[str] = []
     seen: set[str] = set()

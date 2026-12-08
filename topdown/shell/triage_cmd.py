@@ -37,7 +37,7 @@ class TriageOptions:
     seed: int
 
 
-# [L0] Sample Findings (The Event Log's, Else A Fresh Scan Of PATH) And Append Unjudged Records
+# [entry] Sample Findings (The Event Log's, Else A Fresh Scan Of PATH) And Append Unjudged Records
 def run_triage(options: TriageOptions) -> int:
     usage_error = _usage_error(options)
     if usage_error is not None:
@@ -72,7 +72,7 @@ def run_triage(options: TriageOptions) -> int:
     return EXIT_OK
 
 
-# [L3] Usage Problems Reported As Exit 2: A Sample Below 1, Or A PATH That Does Not Exist
+# Usage Problems Reported As Exit 2: A Sample Below 1, Or A PATH That Does Not Exist
 def _usage_error(options: TriageOptions) -> str | None:
     if options.sample < 1:
         return "Topdown triage: --sample needs a whole number of at least 1."
@@ -81,7 +81,7 @@ def _usage_error(options: TriageOptions) -> str | None:
     return None
 
 
-# [L1] Each Candidate With Its Snippet: The Event Log's Findings, Else A Fresh Scan Of PATH
+# Each Candidate With Its Snippet: The Event Log's Findings, Else A Fresh Scan Of PATH
 def _candidate_snippets(root: Path, path: Path) -> tuple[dict[TriageCandidate, str], str | None]:
     logged = _logged_snippets(root)
     if logged:
@@ -92,7 +92,7 @@ def _candidate_snippets(root: Path, path: Path) -> tuple[dict[TriageCandidate, s
     return _scanned_snippets(sessions), None
 
 
-# [L2] Snippets For The Findings The Event Log Lists (Each Source File Is Read Once)
+# Snippets For The Findings The Event Log Lists (Each Source File Is Read Once)
 def _logged_snippets(root: Path) -> dict[TriageCandidate, str]:
     events, _skipped = read_events(root)
     sources: dict[str, str] = {}
@@ -104,7 +104,7 @@ def _logged_snippets(root: Path) -> dict[TriageCandidate, str]:
     return snippets
 
 
-# [L2] Snippets For Every Violation Of Every Scanned Group, Read From That Group's Own Source
+# Snippets For Every Violation Of Every Scanned Group, Read From That Group's Own Source
 def _scanned_snippets(sessions: Sequence[runner.ScanSession]) -> dict[TriageCandidate, str]:
     snippets: dict[TriageCandidate, str] = {}
     for session in sessions:
@@ -116,7 +116,7 @@ def _scanned_snippets(sessions: Sequence[runner.ScanSession]) -> dict[TriageCand
     return snippets
 
 
-# [L3] A File's Text For Snippets; Empty When It Cannot Be Read Or Does Not Exist
+# A File's Text For Snippets; Empty When It Cannot Be Read Or Does Not Exist
 def _read_source(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8", errors="replace")
@@ -124,7 +124,7 @@ def _read_source(path: Path) -> str:
         return ""
 
 
-# [L3] Print A Message To stderr And Return The Usage/Internal Exit Code
+# Print A Message To stderr And Return The Usage/Internal Exit Code
 def _fail(message: str) -> int:
     typer.echo(message, err=True)
     return EXIT_ERROR

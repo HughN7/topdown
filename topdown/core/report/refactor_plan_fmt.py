@@ -10,7 +10,7 @@ DEAD_CODE_HEADER = "Phase 3 Dead-Code Verify:"
 DEAD_CODE_NONE = "Phase 3 Dead-Code Verify: none discovered"
 
 
-# [L0] Render Cycles, Phase-Grouped Queue, And The Dead-Code Verify Footer
+# Render Cycles, Phase-Grouped Queue, And The Dead-Code Verify Footer
 def format_refactor_plan_text(plan_payload: dict[str, object]) -> str:
     lines: list[str] = []
     cycles = dict_rows(plan_payload.get("cycles"))
@@ -32,7 +32,7 @@ def format_refactor_plan_text(plan_payload: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-# [L1] Phase Headers And Per-File Queue Lines
+# Phase Headers And Per-File Queue Lines
 def _queue_lines(queue: list[dict[str, object]]) -> list[str]:
     lines: list[str] = []
     current_phase: int | None = None

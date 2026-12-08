@@ -30,18 +30,18 @@ class Pin:
     locked: bool = False  # never read, measured or tuned on outside the controller and judge
     config: str = "neutral"  # one of PIN_CONFIG_MODES
 
-    # [L3] Checkout Directory Name Taken From The Repository URL (zed, ghostty, linux...)
+    # Checkout Directory Name Taken From The Repository URL (zed, ghostty, linux...)
     @property
     def repo_dir(self) -> str:
         return self.url.rstrip("/").rsplit("/", 1)[-1]
 
 
-# [L1] Parse pins.toml Into Pins, Dropping Locked Pins Unless `include_locked` Is True
+# Parse pins.toml Into Pins, Dropping Locked Pins Unless `include_locked` Is True
 def load_pins(path: Path, *, include_locked: bool = False) -> list[Pin]:
     return [pin for pin in load_all_pins(path) if include_locked or not pin.locked]
 
 
-# [L2] Parse pins.toml Into Every Pin, Locked Ones Included, And Reject Unknown Languages
+# Parse pins.toml Into Every Pin, Locked Ones Included, And Reject Unknown Languages
 def load_all_pins(path: Path) -> list[Pin]:
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     pins = [pin_from_row(row) for row in raw["repo"]]
@@ -51,7 +51,7 @@ def load_all_pins(path: Path) -> list[Pin]:
     return pins
 
 
-# [L3] One pins.toml [[repo]] Row As A Pin; A Locked Pin Must Be Held Out (Never Gating)
+# One pins.toml [[repo]] Row As A Pin; A Locked Pin Must Be Held Out (Never Gating)
 def pin_from_row(row: Mapping[str, object]) -> Pin:
     name = row["name"]
     locked = row.get("locked", False)

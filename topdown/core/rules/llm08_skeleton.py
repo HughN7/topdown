@@ -154,12 +154,12 @@ class _Walker:
     counters: list[int] = field(default_factory=lambda: [0, 0])
     stack: list[Op] = field(default_factory=list)
 
-    # [L0] Process Pending Ops Until The Stack Is Empty
+    # Process Pending Ops Until The Stack Is Empty
     def run(self) -> None:
         while self.stack:
             self.step(self.stack.pop())
 
-    # [L1] Handle One Op: Emit, Pop Scope, Skip Trivia, Rename A Leaf, Or Open A Node
+    # Handle One Op: Emit, Pop Scope, Skip Trivia, Rename A Leaf, Or Open A Node
     def step(self, op: Op) -> None:
         if op.kind == "EMIT":
             self.tokens.append(op.emit)
@@ -182,7 +182,7 @@ class _Walker:
         if not self._leaf(op, node):
             self._open(op, node)
 
-    # [L2] Emit Tokens For Identifiers, Shorthands, And Childless Nodes; False To Descend
+    # Emit Tokens For Identifiers, Shorthands, And Childless Nodes; False To Descend
     def _leaf(self, op: Op, node: TreeSitterNode) -> bool:
         spec = self.spec
         raw = self.source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
@@ -200,7 +200,7 @@ class _Walker:
             return False
         return True
 
-    # [L3] Bind A Parameter/Variable Name To A Fresh Placeholder Unless Already Bound
+    # Bind A Parameter/Variable Name To A Fresh Placeholder Unless Already Bound
     def _bind(self, op: Op, node: TreeSitterNode, raw: str) -> None:
         scope = self.env if op.kind == "BIND_A" else self.scopes[-1]
         if raw not in scope:
@@ -213,7 +213,7 @@ class _Walker:
         else:
             self.tokens.append((op.field, "ID", self.env[raw]))
 
-    # [L2] Open A Compound Node: Emit OPEN, Schedule CLOSE (+ POP), Queue Tagged Children
+    # Open A Compound Node: Emit OPEN, Schedule CLOSE (+ POP), Queue Tagged Children
     def _open(self, op: Op, node: TreeSitterNode) -> None:
         spec = self.spec
         scoped = node.type in (COMP_NODE_TYPES | CLOSURE_NODE_TYPES) or (
@@ -233,7 +233,7 @@ class _Walker:
         )
 
 
-# [L0] Alpha-Renamed Token Skeleton Of A Function; Empty Tuple When It Has No Body
+# Alpha-Renamed Token Skeleton Of A Function; Empty Tuple When It Has No Body
 def normalize_leaf_skeleton(
     fn_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec, *, sig: Signature
 ) -> tuple[object, ...]:
@@ -246,7 +246,7 @@ def normalize_leaf_skeleton(
     return tuple(walker.tokens)
 
 
-# [L1] Starting Stack: Parameters Bound First, END_SIG, Then The Body Statements In Order
+# Starting Stack: Parameters Bound First, END_SIG, Then The Body Statements In Order
 def _initial_stack(sig: Signature) -> list[Op]:
     param_ops: list[Op] = []
     for target, default in reversed(sig.param_ops):
@@ -260,7 +260,7 @@ def _initial_stack(sig: Signature) -> list[Op]:
     return [*body, Op("EMIT", None, None, ("END_SIG",)), *param_ops]
 
 
-# [L2] Children Of A Node As (field, child) Pairs, Reordered So Bindings Precede Their Uses
+# Children Of A Node As (field, child) Pairs, Reordered So Bindings Precede Their Uses
 def _ordered_children(
     node: TreeSitterNode, spec: LanguageSpec
 ) -> Sequence[tuple[str | None, TreeSitterNode]]:
@@ -277,7 +277,7 @@ def _ordered_children(
     return rows
 
 
-# [L3] Sort Key For Loop Headers: Iterated Expression First, Body Last
+# Sort Key For Loop Headers: Iterated Expression First, Body Last
 def _loop_order(row: tuple[str | None, TreeSitterNode]) -> int:
     name, child = row
     return int(name not in LOOP_RHS_FIELDS) + 2 * int(
@@ -285,7 +285,7 @@ def _loop_order(row: tuple[str | None, TreeSitterNode]) -> int:
     )
 
 
-# [L2] How A Child Is Visited Given Its Parent's Mode: Literal, Plain, Inherited, Or Binding
+# How A Child Is Visited Given Its Parent's Mode: Literal, Plain, Inherited, Or Binding
 def _child_kind(
     kind: str,
     parent: TreeSitterNode,
@@ -304,7 +304,7 @@ def _child_kind(
     return "BIND_A" if (parent.type, name) in BIND_ASSIGN_FIELDS else "AST"
 
 
-# [L3] Child Whose Text Is A Member Key, Type Annotation, Or Inside A Literal Context
+# Child Whose Text Is A Member Key, Type Annotation, Or Inside A Literal Context
 def _is_literal_child(
     kind: str,
     parent: TreeSitterNode,

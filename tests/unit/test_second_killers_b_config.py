@@ -13,7 +13,7 @@ from topdown.core.config_settings import SETTINGS_BY_KEY, parse_value
 from topdown.shell.setup_cmd import changed_config_lines, run_setup
 from topdown.shell.setup_config import config_edits_error
 from topdown.shell.setup_support import SetupOptions
-from topdown.shell.tier_tag_notice import tier_tag_default_notice
+from topdown.shell.tier_tag_notice import tier_tag_removed_notice
 
 CRLF_TOML = b"[thresholds]\r\nmax_complexity = 15\r\n"
 DOTTED_TOML = b"thresholds.max_complexity = 15\n"
@@ -64,13 +64,13 @@ class OrderReportPathTests(unittest.TestCase):
 
 
 class TierNoticeTests(GitRepoCase):
-    def test_a_key_commented_out_on_disk_keeps_the_approved_claim_silent(self) -> None:
+    def test_a_key_commented_out_on_disk_keeps_the_notice_silent(self) -> None:
         self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
         self.commit_all()
         self.write(
             "topdown.toml", "[thresholds]\n# require_tier_tags = true\nmax_complexity = 15\n"
         )
-        self.assertEqual(tier_tag_default_notice(self.root), "")
+        self.assertEqual(tier_tag_removed_notice(self.root), "")
 
 
 class SetupStopsFirstTests(unittest.TestCase):

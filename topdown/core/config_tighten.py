@@ -17,7 +17,8 @@ BLOCK_ON_RANK = {"new": 0, "touched": 1, "all": 2}
 FindingKey = tuple[str, str | None, int, str]
 
 
-# [L0] Stricter Hook: Blockier block_on, Larger Budget (At Least The Floor), Log On If Either Logs
+# Stricter Hook: Blockier block_on, Larger Budget (At Least The Floor), Log On If Either
+# Logs
 def stricter_hook(base: HookConfig, current: HookConfig) -> HookConfig:
     block_on = max(base.block_on, current.block_on, key=lambda mode: BLOCK_ON_RANK[mode])
     budget = max(base.budget_ms, current.budget_ms, HOOK_BUDGET_FLOOR_MS)
@@ -25,7 +26,7 @@ def stricter_hook(base: HookConfig, current: HookConfig) -> HookConfig:
     return HookConfig(cast(BlockOn, block_on), budget, logging)
 
 
-# [L0] Union Of Findings By Key: Shared Keys Keep Current, Raised To block If Either Blocks
+# Union Of Findings By Key: Shared Keys Keep Current, Raised To block If Either Blocks
 def stricter_findings(
     current: Sequence[Violation], base: Sequence[Violation]
 ) -> tuple[Violation, ...]:
@@ -44,28 +45,28 @@ def stricter_findings(
     return tuple(sorted(merged, key=_output_order))
 
 
-# [L2] The Current Entry, Raised To block When Either Side Blocks (Its Message And Location Stay)
+# The Current Entry, Raised To block When Either Side Blocks (Its Message And Location Stay)
 def _raised(current: Violation, base: Violation) -> Violation:
     if "block" in (current.level, base.level):
         return replace(current, level="block")
     return current
 
 
-# [L3] Merge Key Of A Finding: Rule, Category, Line And Symbol (Not The Path)
+# Merge Key Of A Finding: Rule, Category, Line And Symbol (Not The Path)
 def _finding_key(entry: Violation) -> FindingKey:
     return (entry.rule, entry.category, entry.line, entry.symbol)
 
 
-# [L3] Output Order: Line, Then Rule, Then Category (A Missing Category Sorts As Empty)
+# Output Order: Line, Then Rule, Then Category (A Missing Category Sorts As Empty)
 def _output_order(entry: Violation) -> tuple[int, str, str]:
     return (entry.line, entry.rule, entry.category or "")
 
 
-# [L0] Whether Two Configs Set The Same Rules (Root, Notices, Overrides And [hook] Are Not Rules)
+# Whether Two Configs Set The Same Rules (Root, Notices, Overrides And [hook] Are Not Rules)
 def same_rules(first: TopdownConfig, second: TopdownConfig) -> bool:
     return _rules_only(first) == _rules_only(second)
 
 
-# [L2] A Config With Its Root, Notices, Overrides And [hook] Table Cleared
+# A Config With Its Root, Notices, Overrides And [hook] Table Cleared
 def _rules_only(config: TopdownConfig) -> TopdownConfig:
     return replace(config, root_posix="", notices=(), overrides=(), hook=HookConfig())

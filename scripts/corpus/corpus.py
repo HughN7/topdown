@@ -100,7 +100,7 @@ SNIPPET_LIMIT = 200
 HELD_OUT_KEY = "held_out"  # `measure --json` section holding the ungated held-out pins
 
 
-# [L0] Entry Point: Run The Chosen Subcommand; Usage, Corpus And Topdown Errors Exit 2
+# [entry] Entry Point: Run The Chosen Subcommand; Usage, Corpus And Topdown Errors Exit 2
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
     try:
@@ -110,7 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
 
-# [L0] `fetch`: Make Every Pinned Repo Available At Its SHA Under The Corpus Root
+# [entry] `fetch`: Make Every Pinned Repo Available At Its SHA Under The Corpus Root
 def cmd_fetch(arguments: argparse.Namespace) -> int:
     root = corpus_root()
     for pin in pins_for(arguments):
@@ -118,7 +118,7 @@ def cmd_fetch(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `init-config --pin NAME --out PATH`: Write The Config `topdown init --yes` Makes For A Pin
+# [entry] `init-config --pin NAME --out PATH`: Write The Config `topdown init --yes` Makes For A Pin
 def cmd_init_config(arguments: argparse.Namespace) -> int:
     pin = next((pin for pin in pins_for(arguments) if pin.name == arguments.pin), None)
     if pin is None:
@@ -130,7 +130,7 @@ def cmd_init_config(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
+# [entry] `measure [--json]`: Findings Per Kloc By Rule Key And Language (Taste Rules Included)
 def cmd_measure(arguments: argparse.Namespace) -> int:
     tuning, held_out = split_scans(scan_selected(arguments, pins_for(arguments)))
     main_part, held_part = measured(tuning), measured(held_out)
@@ -147,7 +147,7 @@ def cmd_measure(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `sample --rule KEY|all`: Random Findings Per Rule, Narrowed By --pin, --level And --out
+# [entry] `sample --rule KEY|all`: Random Findings Per Rule, Narrowed By --pin, --level And --out
 def cmd_sample(arguments: argparse.Namespace) -> int:
     scans = rows_for_sample(
         scan_selected(arguments, sample_pins(arguments)), arguments.pin, arguments.level
@@ -165,7 +165,7 @@ def cmd_sample(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Drift Floor
+# [entry] `compare`: Exit 1 When A Non-Taste Rate Exceeds Its Ceiling Or Drops Below Its Drift Floor
 def cmd_compare(arguments: argparse.Namespace) -> int:
     tuning, _held_out = split_scans(scan_selected(arguments, pins_for(arguments)))
     totals, rates = measured(tuning)
@@ -181,7 +181,7 @@ def cmd_compare(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L0] `limits [--keys K1,K2] [--write]`: Propose Ceilings And Floors From The Tuning Rates
+# [entry] `limits [--keys K1,K2] [--write]`: Propose Ceilings And Floors From The Tuning Rates
 def cmd_limits(arguments: argparse.Namespace) -> int:
     ceilings, floors = load_ceilings(CEILINGS_PATH), load_drift_floors(DRIFT_FLOORS_PATH)
     keys = limit_keys(arguments.keys, ceilings, floors)
@@ -199,7 +199,7 @@ def cmd_limits(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L1] `taste [--json]`: Tuning Pins Scanned Twice (Neutral, Then Tier-Tagged); Never Gated
+# `taste [--json]`: Tuning Pins Scanned Twice (Neutral, Then Tier-Tagged); Never Gated
 def cmd_taste(arguments: argparse.Namespace) -> int:
     pins = [pin for pin in pins_for(arguments) if not pin.held_out]
     root = corpus_root()
@@ -210,7 +210,7 @@ def cmd_taste(arguments: argparse.Namespace) -> int:
     return 0
 
 
-# [L1] `judge-table --verdicts DIR --before JSON --after JSON --control JSON`: Judgment Tables
+# `judge-table --verdicts DIR --before JSON --after JSON --control JSON`: Judgment Tables
 def cmd_judge_table(arguments: argparse.Namespace) -> int:
     languages = {pin.name: pin.language for pin in pins_for(arguments)}
     before = read_payload(arguments.before)
@@ -235,13 +235,13 @@ HANDLERS = {
 }
 
 
-# [L1] Scan The Given Pins, Each Under Its `--pin-config` File When Given
+# Scan The Given Pins, Each Under Its `--pin-config` File When Given
 def scan_selected(arguments: argparse.Namespace, pins: Sequence[Pin]) -> list[PinScan]:
     configs = parse_pin_configs(arguments.pin_config)
     return scan_all(pins, corpus_root(), pin_configs=configs)
 
 
-# [L1] The Pins `sample` Scans: All Of Them, Or Only `--pin NAME`; An Unloaded Name Is Refused
+# The Pins `sample` Scans: All Of Them, Or Only `--pin NAME`; An Unloaded Name Is Refused
 def sample_pins(arguments: argparse.Namespace) -> list[Pin]:
     pins = pins_for(arguments)
     if arguments.pin is None:
@@ -252,7 +252,7 @@ def sample_pins(arguments: argparse.Namespace) -> list[Pin]:
     return chosen
 
 
-# [L2] The Pins A Subcommand Works On: Locked Pins Are Dropped (Named On stderr) Unless Asked For
+# The Pins A Subcommand Works On: Locked Pins Are Dropped (Named On stderr) Unless Asked For
 def pins_for(arguments: argparse.Namespace) -> list[Pin]:
     pins = load_all_pins(PINS_PATH)
     if arguments.include_locked:
@@ -267,7 +267,7 @@ def pins_for(arguments: argparse.Namespace) -> list[Pin]:
     return [pin for pin in pins if not pin.locked]
 
 
-# [L2] Keep The Scans Of `--pin` (When Given), With Each Scan's Rows Narrowed To `--level`
+# Keep The Scans Of `--pin` (When Given), With Each Scan's Rows Narrowed To `--level`
 def rows_for_sample(scans: Sequence[PinScan], pin: str | None, level: str | None) -> list[PinScan]:
     kept: list[PinScan] = []
     for scan in scans:
@@ -278,7 +278,7 @@ def rows_for_sample(scans: Sequence[PinScan], pin: str | None, level: str | None
     return kept
 
 
-# [L2] Up To `count` Findings For One Rule Across All Pins, Chosen Reproducibly By Seed
+# Up To `count` Findings For One Rule Across All Pins, Chosen Reproducibly By Seed
 def pick_sample(
     scans: Sequence[PinScan], rule_key: str, count: int, seed: int
 ) -> list[dict[str, object]]:
@@ -290,7 +290,7 @@ def pick_sample(
     return random.Random(seed).sample(candidates, count)
 
 
-# [L2] Add The Stripped Source Line Of Each Picked Finding (Length-Capped)
+# Add The Stripped Source Line Of Each Picked Finding (Length-Capped)
 def attach_snippets(rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
     return [
         {**row, "snippet": read_snippet(Path(str(row["file"])), int(str(row["line"])))}
@@ -298,7 +298,7 @@ def attach_snippets(rows: Sequence[Mapping[str, object]]) -> list[dict[str, obje
     ]
 
 
-# [L2] One samples/<rule>.jsonl Record; `verdict` Is Filled In By Hand Afterwards
+# One samples/<rule>.jsonl Record; `verdict` Is Filled In By Hand Afterwards
 def sample_record(row: Mapping[str, object]) -> dict[str, object]:
     return {
         "pin": row["pin"],
@@ -312,7 +312,7 @@ def sample_record(row: Mapping[str, object]) -> dict[str, object]:
     }
 
 
-# [L3] The Stripped Text Of One 1-Based Line (Empty When Out Of Range)
+# The Stripped Text Of One 1-Based Line (Empty When Out Of Range)
 def read_snippet(source: Path, line_number: int) -> str:
     lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
     if 1 <= line_number <= len(lines):
@@ -320,14 +320,14 @@ def read_snippet(source: Path, line_number: int) -> str:
     return ""
 
 
-# [L3] Write Records As JSON Lines, Creating The Parent Directory And Replacing The File
+# Write Records As JSON Lines, Creating The Parent Directory And Replacing The File
 def write_jsonl(target: Path, records: Iterable[Mapping[str, object]]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     text = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records)
     target.write_text(text, encoding="utf-8")
 
 
-# [L3] JSON Payload For `measure --json`: Kloc, Raw Counts And Rates Per Language
+# JSON Payload For `measure --json`: Kloc, Raw Counts And Rates Per Language
 def report_payload(totals: Mapping[str, Measure], rates: Mapping[str, object]) -> dict[str, object]:
     return {
         language: {
@@ -340,13 +340,13 @@ def report_payload(totals: Mapping[str, Measure], rates: Mapping[str, object]) -
     }
 
 
-# [L2] One Line Counting Partly Parsed Files Across Languages; Their Lines Stay In kloc
+# One Line Counting Partly Parsed Files Across Languages; Their Lines Stay In kloc
 def parse_error_summary(totals: Mapping[str, Measure]) -> str:
     unparsed = sum(measure.unparsed for measure in totals.values())
     return f"parse-error files (partly parsed, counted in kloc and findings): {unparsed}"
 
 
-# [L3] Human-Readable `measure` Table: A Header Per Language, Then One Row Per Rule
+# Human-Readable `measure` Table: A Header Per Language, Then One Row Per Rule
 def format_table(totals: Mapping[str, Measure], rates: Mapping[str, dict[str, float]]) -> str:
     lines: list[str] = []
     for language in sorted(totals):

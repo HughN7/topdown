@@ -20,7 +20,7 @@ class WorkspaceRaw(NamedTuple):
     error: str | None
 
 
-# [L0] One topdown.toml Parsed Into Its Config; Its Directory Is The Governing Root
+# [entry] One topdown.toml Parsed Into Its Config; Its Directory Is The Governing Root
 def read_config_file(config_path: Path) -> tuple[TopdownConfig, str | None]:
     root_posix = config_path.resolve().parent.as_posix()
     try:
@@ -33,7 +33,7 @@ def read_config_file(config_path: Path) -> tuple[TopdownConfig, str | None]:
     return load_config_from_toml(text, root_posix, workspace.raw, workspace.base)
 
 
-# [L1] Parsed Workspace Root topdown.toml For A Package Config; raw Is None When Nothing Inherits
+# Parsed Workspace Root topdown.toml For A Package Config; raw Is None When Nothing Inherits
 def workspace_raw_for(config_path: Path) -> WorkspaceRaw:
     root = workspace_root_for(config_path)
     if root is None:
@@ -46,7 +46,7 @@ def workspace_raw_for(config_path: Path) -> WorkspaceRaw:
         return WorkspaceRaw(None, base, f"Invalid config {workspace_file}: {exc}")
 
 
-# [L2] Nearest Ancestor Inside The Repository Whose topdown.toml Has An Inheriting [workspace]
+# Nearest Ancestor Inside The Repository Whose topdown.toml Has An Inheriting [workspace]
 def workspace_root_for(config_path: Path) -> Path | None:
     start = config_path.resolve().parent
     repo_root = _repo_root(start)
@@ -62,7 +62,7 @@ def workspace_root_for(config_path: Path) -> Path | None:
     return None
 
 
-# [L3] Nearest Directory At Or Above The Start That Holds A .git Entry (None Outside Repositories)
+# Nearest Directory At Or Above The Start That Holds A .git Entry (None Outside Repositories)
 def _repo_root(start: Path) -> Path | None:
     for folder in (start, *start.parents):
         if (folder / ".git").exists():
@@ -70,7 +70,7 @@ def _repo_root(start: Path) -> Path | None:
     return None
 
 
-# [L3] The Parsed topdown.toml At A Candidate, None When Absent Or Unreadable (Not A Workspace)
+# The Parsed topdown.toml At A Candidate, None When Absent Or Unreadable (Not A Workspace)
 def _raw_or_none(candidate: Path) -> dict[str, object] | None:
     if not candidate.is_file():
         return None
@@ -80,7 +80,7 @@ def _raw_or_none(candidate: Path) -> dict[str, object] | None:
         return None  # an unreadable ancestor is not a workspace, so it cannot break the package
 
 
-# [L3] True When Parsed topdown.toml Content Has A [workspace] Table Not Set To inherit = false
+# True When Parsed topdown.toml Content Has A [workspace] Table Not Set To inherit = false
 def declares_inheritance(raw: Mapping[str, object]) -> bool:
     table = raw.get("workspace")
     return isinstance(table, dict) and table.get("inherit") is not False

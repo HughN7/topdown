@@ -30,7 +30,7 @@ class StopJudgement(NamedTuple):
     duplicates_unfinished: bool = False
 
 
-# [L1] A Judged File As The Fold Needs It: Verdict, Pending Waiver Rows, Balance Before And After
+# A Judged File As The Fold Needs It: Verdict, Pending Waiver Rows, Balance Before And After
 def outcome_of(
     parsed: ParsedFile, config: TopdownConfig, judged: JudgedFile, base: BaseRef
 ) -> FileOutcome:
@@ -42,7 +42,7 @@ def outcome_of(
     return FileOutcome(judged.verdict, pending, before, tally_balance((parsed,), config))
 
 
-# [L1] One Judgement For All Files: Verdicts Fold, Pending Waivers List, Trade Uses Base Versions
+# One Judgement For All Files: Verdicts Fold, Pending Waivers List, Trade Uses Base Versions
 def fold(
     outcomes: Sequence[FileOutcome], extra: Sequence[Violation], base: BaseRef
 ) -> StopJudgement:
@@ -67,7 +67,7 @@ def fold(
     return StopJudgement(merged, pending, trade_line(before, after), len(outcomes))
 
 
-# [L3] The Items Of Every Group, In Order
+# The Items Of Every Group, In Order
 def _flat[T](groups: Iterable[Iterable[T]]) -> tuple[T, ...]:
     items: list[T] = []
     for group in groups:
@@ -75,7 +75,7 @@ def _flat[T](groups: Iterable[Iterable[T]]) -> tuple[T, ...]:
     return tuple(items)
 
 
-# [L3] The Base Version Of A File When It Has One (Untracked And Unreadable Files Have None)
+# The Base Version Of A File When It Has One (Untracked And Unreadable Files Have None)
 def _base_parsed(parsed: ParsedFile, base: BaseRef) -> tuple[ParsedFile, ...]:
     blob = head_blob(Path(parsed.abs_path_str), base.ref)
     if blob.status != "tracked":
@@ -87,7 +87,7 @@ def _base_parsed(parsed: ParsedFile, base: BaseRef) -> tuple[ParsedFile, ...]:
     )
 
 
-# [L2] The Merged Judgement Of Two Groups Of Files (The First One's Trade Line Is Kept)
+# The Merged Judgement Of Two Groups Of Files (The First One's Trade Line Is Kept)
 def merge_judgements(first: StopJudgement, second: StopJudgement) -> StopJudgement:
     one, two = first.verdict, second.verdict
     verdict = one._replace(

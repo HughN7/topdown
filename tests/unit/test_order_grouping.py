@@ -38,27 +38,12 @@ FIXTURE_B = (
 # Pinned from the pre-change text output (commit 61bc935) for FIXTURE_A and FIXTURE_B.
 TEXT_STDOUT = [
     (
-        "a.ts:1: [CANON-01/tier-tag] 'helperA' is missing a tier signpost comment in a multi-tier "
-        "module -> add '// [L0]' (valid: [L0]..[L3]) above the function or set require_tier_tags = "
-        "false in topdown.toml."
-    ),
-    (
         "a.ts:1: [LLM-01/single-use-tiny] 'helperA' is 1 lines with one caller ('run') -> inline "
         "it unless it names a real domain step. [warn]"
     ),
     (
-        "a.ts:2: [CANON-01/tier-tag] 'helperB' is missing a tier signpost comment in a multi-tier "
-        "module -> add '// [L0]' (valid: [L0]..[L3]) above the function or set require_tier_tags = "
-        "false in topdown.toml."
-    ),
-    (
         "a.ts:2: [LLM-01/single-use-tiny] 'helperB' is 1 lines with one caller ('run') -> inline "
         "it unless it names a real domain step. [warn]"
-    ),
-    (
-        "a.ts:3: [CANON-01/tier-tag] 'helperC' is missing a tier signpost comment in a multi-tier "
-        "module -> add '// [L0]' (valid: [L0]..[L3]) above the function or set require_tier_tags = "
-        "false in topdown.toml."
     ),
     (
         "a.ts:3: [LLM-01/single-use-tiny] 'helperC' is 1 lines with one caller ('run') -> inline "
@@ -77,16 +62,6 @@ TEXT_STDOUT = [
         "'helperC' below 'run' for top-down order."
     ),
     (
-        "a.ts:4: [CANON-01/tier-tag] 'run' is missing a tier signpost comment in a multi-tier "
-        "module -> add '// [L0]' (valid: [L0]..[L2]) above the function or set require_tier_tags = "
-        "false in topdown.toml."
-    ),
-    (
-        "b.ts:1: [CANON-01/tier-tag] 'helperA' is missing a tier signpost comment in a multi-tier "
-        "module -> add '// [L0]' (valid: [L0]..[L3]) above the function or set require_tier_tags = "
-        "false in topdown.toml."
-    ),
-    (
         "b.ts:1: [LLM-01/single-use-tiny] 'helperA' is 1 lines with one caller ('run') -> inline "
         "it unless it names a real domain step. [warn]"
     ),
@@ -94,17 +69,12 @@ TEXT_STDOUT = [
         "b.ts:2: [CANON-01/order] 'run' calls 'helperA' defined above it (line 1) -> move "
         "'helperA' below 'run' for top-down order."
     ),
-    (
-        "b.ts:2: [CANON-01/tier-tag] 'run' is missing a tier signpost comment in a multi-tier "
-        "module -> add '// [L0]' (valid: [L0]..[L2]) above the function or set require_tier_tags = "
-        "false in topdown.toml."
-    ),
 ]
-# Pinned from `check --json` stdout of commit 878188d run on these two files plus the fixture's
-# topdown.toml (tags required; the toml counts as 1 unsupported file), byte for byte.
-JSON_SHA256 = "89c48de0398581341d6d16b0ad6b5535bfc7224d7d9714935328f76478c5cccd"
+# Pinned from `check --json` stdout run on these two files plus the fixture's empty topdown.toml
+# (the toml counts as 1 unsupported file), byte for byte.
+JSON_SHA256 = "a2ab68fe9491d56a3d9796b0ab63c3fb154f34ea39298be54b11db7e8ba8e5e5"
 SUMMARY = (
-    "topdown [tree-sitter]: 2 checked, 0 excluded, 1 unsupported (.toml), 10 blocking, 4 advisory; "
+    "topdown [tree-sitter]: 2 checked, 0 excluded, 1 unsupported (.toml), 4 blocking, 4 advisory; "
     "structural-only (behavioral/async paths unverified)"
 )
 
@@ -304,9 +274,7 @@ class TestCheckOutputFixture(unittest.TestCase):
         self.root = Path(temp_dir.name)
         (self.root / "a.ts").write_text(FIXTURE_A, encoding="utf-8")
         (self.root / "b.ts").write_text(FIXTURE_B, encoding="utf-8")
-        (self.root / "topdown.toml").write_text(  # tags required: the fixture pins their findings
-            "[thresholds]\nrequire_tier_tags = true\n", encoding="utf-8"
-        )
+        (self.root / "topdown.toml").write_text("", encoding="utf-8")
 
     def test_text_output_groups_fixture_callers(self) -> None:
         result = run_check(self.root)
@@ -314,7 +282,7 @@ class TestCheckOutputFixture(unittest.TestCase):
             "a.ts:4: [CANON-01/order] 'run' calls 3 helpers: helperA@1, helperB@2, helperC@3 "
             "-> move each helper below 'run' for top-down order."
         ]
-        expected = [*TEXT_STDOUT[:6], *grouped, *TEXT_STDOUT[9:]]
+        expected = [*TEXT_STDOUT[:3], *grouped, *TEXT_STDOUT[6:]]
         self.assertEqual(result.stdout.splitlines(), expected)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stderr.splitlines()[-1], SUMMARY)

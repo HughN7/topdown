@@ -78,7 +78,7 @@ class RunOutcome(NamedTuple):
     stale: bool
 
 
-# [L0] Parse Arguments, Run The Selected Mutants And Print The Report
+# [entry] Parse Arguments, Run The Selected Mutants And Print The Report
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     mutants = _selected(load_mutants(), args)
@@ -93,13 +93,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     return _exit_code(results, args.require_killers)
 
 
-# [L2] Every Mutant Table File In The Directory, Parsed And Checked (Sorted By Id)
+# Every Mutant Table File In The Directory, Parsed And Checked (Sorted By Id)
 def load_mutants(directory: Path = MUTANTS_DIR) -> list[Mutant]:
     files = [(path.stem, _read_toml(path)) for path in sorted(directory.glob("*.toml"))]
     return parse_mutant_files(files)
 
 
-# [L3] One Table File Read As TOML; A Syntax Error Is Re-raised With The File Name
+# One Table File Read As TOML; A Syntax Error Is Re-raised With The File Name
 def _read_toml(path: Path) -> dict[str, object]:
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
@@ -107,7 +107,7 @@ def _read_toml(path: Path) -> dict[str, object]:
         raise ValueError(f"{path.name}: {error}") from error
 
 
-# [L3] The Command-Line Parser
+# The Command-Line Parser
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Plant one-line bugs and see which tests notice.")
     parser.add_argument("--only", help="comma-separated mutant ids to run")
@@ -119,7 +119,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-# [L2] The Mutants Picked By --only (All When Absent); An Unknown Id Raises
+# The Mutants Picked By --only (All When Absent); An Unknown Id Raises
 def _selected(mutants: list[Mutant], args: argparse.Namespace) -> list[Mutant]:
     if not args.only:
         return mutants
@@ -130,7 +130,7 @@ def _selected(mutants: list[Mutant], args: argparse.Namespace) -> list[Mutant]:
     return [mutant for mutant in mutants if mutant.ident in wanted]
 
 
-# [L2] Ids Whose File Is Missing Or Whose Snippet Does Not Occur Exactly Once
+# Ids Whose File Is Missing Or Whose Snippet Does Not Occur Exactly Once
 def _stale_ids(mutants: Sequence[Mutant]) -> set[str]:
     stale: set[str] = set()
     for mutant in mutants:
@@ -141,7 +141,7 @@ def _stale_ids(mutants: Sequence[Mutant]) -> set[str]:
     return stale
 
 
-# [L1] Run The Baseline Of Each Distinct Test List, Then Every Mutant, In A Process Pool
+# Run The Baseline Of Each Distinct Test List, Then Every Mutant, In A Process Pool
 def _run_all(mutants: Sequence[Mutant], *, jobs: int, timeout: int) -> dict[str, RunOutcome]:
     distinct = list(dict.fromkeys(mutant.tests for mutant in mutants))
     base_jobs = [Job(_baseline_id(tests), None, tests, timeout) for tests in distinct]
@@ -153,7 +153,7 @@ def _run_all(mutants: Sequence[Mutant], *, jobs: int, timeout: int) -> dict[str,
     }
 
 
-# [L1] Run One Job In A Scratch Copy Of The Repo (The Working Tree Is Never Written)
+# Run One Job In A Scratch Copy Of The Repo (The Working Tree Is Never Written)
 def run_job(job: Job) -> RunOutcome:
     with tempfile.TemporaryDirectory(prefix="topdown-mutate-") as scratch:
         scratch_root = Path(scratch)
@@ -163,7 +163,7 @@ def run_job(job: Job) -> RunOutcome:
         return _run_tests(scratch_root, _test_args(scratch_root, job.tests), job.timeout)
 
 
-# [L2] Copy The Directories And Files The Tests Read (Bytecode Excluded) Into The Scratch Dir
+# Copy The Directories And Files The Tests Read (Bytecode Excluded) Into The Scratch Dir
 def _copy_repo(scratch_root: Path) -> None:
     skip = shutil.ignore_patterns("__pycache__", "*.pyc", ".venv", ".topdown")
     for name in COPIED:
@@ -174,7 +174,7 @@ def _copy_repo(scratch_root: Path) -> None:
             shutil.copy2(source, scratch_root / name)
 
 
-# [L2] Apply The Mutant's Replacement To Its File In The Scratch Copy; False When It Is Stale
+# Apply The Mutant's Replacement To Its File In The Scratch Copy; False When It Is Stale
 def _plant(scratch_root: Path, mutant: Mutant) -> bool:
     target = scratch_root / mutant.file
     if not target.is_file():
@@ -186,7 +186,7 @@ def _plant(scratch_root: Path, mutant: Mutant) -> bool:
     return True
 
 
-# [L2] The unittest Arguments: Dotted Modules (Path Globs Expanded In The Copy), Or Discovery
+# The unittest Arguments: Dotted Modules (Path Globs Expanded In The Copy), Or Discovery
 def _test_args(scratch_root: Path, tests: Sequence[str]) -> list[str]:
     if ALL_TESTS in tests:
         return ["discover", "-s", "tests", "-p", "test_*.py"]
@@ -200,7 +200,7 @@ def _test_args(scratch_root: Path, tests: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(modules))
 
 
-# [L2] Run unittest In The Scratch Copy; The Copy (Not The Install) Wins On sys.path
+# Run unittest In The Scratch Copy; The Copy (Not The Install) Wins On sys.path
 def _run_tests(scratch_root: Path, args: list[str], timeout: int) -> RunOutcome:
     env = {**os.environ, "PYTHONPATH": str(scratch_root), "PYTHONDONTWRITEBYTECODE": "1"}
     command = [sys.executable, "-m", "unittest", *args]
@@ -213,7 +213,7 @@ def _run_tests(scratch_root: Path, args: list[str], timeout: int) -> RunOutcome:
     return RunOutcome(parse_failures(done.stderr + done.stdout), done.returncode, False, False)
 
 
-# [L1] One Result Per Mutant From Its Run And The Baseline Run Of The Same Test List
+# One Result Per Mutant From Its Run And The Baseline Run Of The Same Test List
 def _results(
     mutants: Sequence[Mutant], stale: set[str], outcomes: dict[str, RunOutcome]
 ) -> list[MutantResult]:
@@ -234,12 +234,12 @@ def _results(
     return results
 
 
-# [L3] Key Of The Baseline Run For One Test List
+# Key Of The Baseline Run For One Test List
 def _baseline_id(tests: tuple[str, ...]) -> str:
     return f"{BASELINE_ID}:{'|'.join(tests)}"
 
 
-# [L3] Results Of A --check Run: Stale Or ok (Nothing Was Run)
+# Results Of A --check Run: Stale Or ok (Nothing Was Run)
 def _check_results(mutants: Sequence[Mutant], stale: set[str]) -> list[MutantResult]:
     return [
         MutantResult(mutant.ident, "stale" if mutant.ident in stale else "ok", ())
@@ -247,7 +247,7 @@ def _check_results(mutants: Sequence[Mutant], stale: set[str]) -> list[MutantRes
     ]
 
 
-# [L3] Print The Table, Or The JSON When Asked
+# Print The Table, Or The JSON When Asked
 def _report(results: Sequence[MutantResult], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(results_json(results), indent=2))
@@ -255,7 +255,7 @@ def _report(results: Sequence[MutantResult], *, as_json: bool) -> None:
     print(render_table(results))
 
 
-# [L3] 1 When --require-killers is set and a mutant has fewer killers; else 0
+# 1 When --require-killers is set and a mutant has fewer killers; else 0
 def _exit_code(results: Sequence[MutantResult], required: int) -> int:
     if required <= 0:
         return 0

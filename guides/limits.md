@@ -22,7 +22,7 @@ Use this when you need to know what Topdown does not check, so you do not read "
 - It does not run in the per-edit hook, the Stop sweep, a single-path `topdown check <path>` or `topdown audit`. `topdown audit` reports removing a layer or forbid edge as loosening.
 - Only imports that resolve to a scanned file are judged. Unresolved ones are skipped, never guessed.
 - `LLM-08/duplicate-function` is cross-file and runs in `check` and `stop` only.
-- Tier-tag depth is counted per file. A call into another file is not an edge.
+- Entry-tag and call-depth analysis are counted per file. A call into another file is not an edge.
 
 ## Parse errors and partial scopes
 
@@ -33,7 +33,7 @@ Use this when you need to know what Topdown does not check, so you do not read "
 
 ## Receipts: `false` is unknown
 
-`needs_unmocked_run` is `true` when an I/O signal or an `[L0]` tag was found. `false` means only that no I/O signal was found, which is NOT proof of purity, because aliased imports and helpers are missed. Treat `false` as unknown.
+`needs_unmocked_run` is `true` when an I/O signal or an `[entry]` (or `[L0]`) tag was found. `false` means only that no I/O signal was found, which is NOT proof of purity, because aliased imports and helpers are missed. Treat `false` as unknown.
 
 ## The config lock is a speed bump
 

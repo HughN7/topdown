@@ -33,7 +33,7 @@ class SpanHeader(NamedTuple):
     header_lines: frozenset[int]
 
 
-# [L0] Drop Waived Violations And Report Which Directive Lines Were Used
+# Drop Waived Violations And Report Which Directive Lines Were Used
 def filter_suppressed_with_hits(
     violations: Sequence[Violation], block: ParsedBlock
 ) -> tuple[list[Violation], frozenset[int]]:
@@ -52,7 +52,7 @@ def filter_suppressed_with_hits(
     return kept, frozenset(used)
 
 
-# [L3] Violations For Directives Whose reason Is Under Three Words
+# Violations For Directives Whose reason Is Under Three Words
 def missing_reason_violations(block: ParsedBlock) -> tuple[Violation, ...]:
     return tuple(
         Violation(
@@ -67,7 +67,7 @@ def missing_reason_violations(block: ParsedBlock) -> tuple[Violation, ...]:
     )
 
 
-# [L3] Violations For Reasoned Waivers That Matched Nothing
+# Violations For Reasoned Waivers That Matched Nothing
 def stale_waiver_violations(
     directives: dict[int, IgnoreDirective],
     used_lines: frozenset[int],
@@ -80,8 +80,7 @@ def stale_waiver_violations(
             file_path,
             line_no,
             "CANON-08",
-            f"Unused topdown-ignore({', '.join(sorted(directive.rules))}) waiver "
-            "-> remove stale override.",
+            _stale_waiver_message(directive),
             category="stale-waiver",
         )
         for line_no, directive in sorted(directives.items())
@@ -93,7 +92,18 @@ def stale_waiver_violations(
     )
 
 
-# [L3] Declaration Spans With Their Header Lines (Decorators, Attributes, Comments): Functions Span
+# Stale-Waiver Message, Noting Retired Tier-Tag Enforcement When Applicable
+def _stale_waiver_message(directive: IgnoreDirective) -> str:
+    rules = ", ".join(sorted(directive.rules))
+    tail = (
+        " (`require_tier_tags` and [L1]-[L3] were removed)"
+        if "CANON-01/tier-tag" in directive.rules
+        else ""
+    )
+    return f"Unused topdown-ignore({rules}) waiver{tail} -> remove stale override."
+
+
+# Declaration Spans With Their Header Lines (Decorators, Attributes, Comments): Functions Span
 # To Their End; A Type Matches Only On Its Declaration Line
 def _span_headers(
     functions: Sequence[FunctionEntry],
@@ -128,7 +138,7 @@ def _span_headers(
     return spans
 
 
-# [L3] Every Span, Listed Under Each Line It Covers (Span Order Kept)
+# Every Span, Listed Under Each Line It Covers (Span Order Kept)
 def _spans_by_line(spans: Sequence[SpanHeader]) -> dict[int, list[SpanHeader]]:
     by_line: dict[int, list[SpanHeader]] = {}
     for span in spans:
@@ -137,7 +147,7 @@ def _spans_by_line(spans: Sequence[SpanHeader]) -> dict[int, list[SpanHeader]]:
     return by_line
 
 
-# [L3] Directive Lines Whose Rule Selector Matches This Violation
+# Directive Lines Whose Rule Selector Matches This Violation
 def _matched_directive_lines(
     entry: Violation,
     by_line: dict[int, list[SpanHeader]],

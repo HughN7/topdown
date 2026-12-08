@@ -24,12 +24,12 @@ PY_SOURCE = (
     "import os\n"
     "from pkg.mod import thing\n"
     "\n"
-    "# [L0] Entry\n"
+    "# [entry] Entry\n"
     "def main() -> int:\n"
     "    return helper()\n"
     "\n"
     "\n"
-    "# [L3] Leaf\n"
+    "# [L1] Lookalike leaf\n"
     "def helper() -> int:\n"
     '    # topdown-ignore(LLM-03, reason="demo for tests")\n'
     "    return 1\n"
@@ -127,7 +127,9 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual([f.name for f in block.member_functions], ["method"])
         self.assertEqual(block.imports, ((1, "os"), (2, "pkg.mod")))
         self.assertEqual(block.declared_tags[("main", 5)], 0)
-        self.assertEqual(block.declared_tags[("helper", 10)], 3)
+        self.assertIsNone(block.declared_tags[("helper", 10)])
+        self.assertEqual(len(block.lookalike_tags), 1)
+        self.assertEqual(block.lookalike_tags[0].text, "[L1]")
         self.assertEqual(block.call_graph[("main", 5)], {("helper", 10)})
         self.assertIn(4, block.line_comment_lines)
         self.assertIn(11, block.directives)

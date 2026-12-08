@@ -72,7 +72,7 @@ class TestEngineXray(unittest.TestCase):
             "import httpx\n"
             "import custom_sdk\n"
             "from pathlib import Path\n\n"
-            "# [L0] Orchestrator\n"
+            "# [entry] Orchestrator\n"
             "async def fetch_data(endpoint: str) -> str:\n"
             "    try:\n"
             "        response = await client.get(endpoint)\n"
@@ -89,7 +89,7 @@ class TestEngineXray(unittest.TestCase):
             "        async def nested_method(self) -> None:\n"
             "            await never_counted()\n"
             "    return str(Path(response))\n\n"
-            "# [L3] Pure leaf\n"
+            "# Pure leaf\n"
             "def pure_helper(amount_cents: int) -> int:\n"
             "    return amount_cents + 50\n\n"
             'boot_hook = getattr(custom_sdk, "init")\n'
@@ -131,7 +131,7 @@ class TestEngineXray(unittest.TestCase):
                 {"line": 11, "kind": "dynamic-edge", "detail": "getattr"},
             ],
         )
-        self.assertEqual(pure_fn["declared_tier"], "L3")
+        self.assertIsNone(pure_fn["declared_tier"])
         self.assertFalse(pure_fn["is_async"])
         self.assertEqual(pure_fn["await_lines"], [])
         self.assertEqual(pure_fn["error_sites"], [])
@@ -409,9 +409,9 @@ class TestEngineXray(unittest.TestCase):
 
     def test_typescript_class_members_in_xray_text(self) -> None:
         text = format_xray_text([xray_source(XRAY_TS_REPRO, "cls.ts")])
-        self.assertIn("    [L0] entry (L2-L4) async awaits=[3]", text)
-        self.assertIn("    [L0] Loader.load (L7-L10) async awaits=[8, 9]", text)
-        self.assertIn("    [L1] Loader.clean (L12-L12)", text)
+        self.assertIn("    [entry] entry (L2-L4) async awaits=[3]", text)
+        self.assertIn("    [entry] Loader.load (L7-L10) async awaits=[8, 9]", text)
+        self.assertIn("    [-] Loader.clean (L12-L12)", text)
         self.assertLess(text.index("entry (L2-L4)"), text.index("Loader.load (L7-L10)"))
 
     def test_python_class_async_method_in_xray(self) -> None:
@@ -428,6 +428,9 @@ class TestEngineXray(unittest.TestCase):
         self.assertEqual((bump["name"], bump["await_lines"]), ("Counter.bump", [5]))
         self.assertEqual((save["name"], save["await_lines"]), ("Counter.save", [8]))
 
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestCliXray(unittest.TestCase):
     def test_cli_xray_and_outline_list_class_methods(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             source_path = Path(tmp_dir) / "cls.ts"
@@ -451,7 +454,9 @@ class TestEngineXray(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(outline_proc.returncode, 0, msg=outline_proc.stderr)
-            self.assertIn("  [member] [L0] Loader.load (L7-L10, 4L) -> clean", outline_proc.stdout)
+            self.assertIn(
+                "  [member] [entry] Loader.load (L7-L10, 4L) -> clean", outline_proc.stdout
+            )
 
     def test_cli_xray_json_and_text_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

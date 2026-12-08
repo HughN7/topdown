@@ -35,7 +35,7 @@ class BatchSummary:
     settled_payouts: tuple[SettledPayout, ...]
 
 
-# [L0] Orchestrator (I/O Shell) — CANON-03: 4th positional argument `is_dry_run`
+# [entry] Orchestrator (I/O Shell) — CANON-03: 4th positional argument `is_dry_run`
 def process_payout_batch(
     requests: tuple[PayoutRequest, ...],
     tier: str,
@@ -60,7 +60,7 @@ def process_payout_batch(
     return summary
 
 
-# [L1] Pure Workflow — CANON-05: depth-3 nested conditionals
+# Pure Workflow — CANON-05: depth-3 nested conditionals
 def settle_eligible_payouts(
     requests: tuple[PayoutRequest, ...],
     *,
@@ -77,7 +77,7 @@ def settle_eligible_payouts(
     return tuple(settled)
 
 
-# [L2] Pure Rule
+# Pure Rule
 def build_settled_payout(
     request: PayoutRequest,
     *,
@@ -100,7 +100,7 @@ def build_settled_payout(
     )
 
 
-# [L3] Leaf Primitive
+# Leaf Primitive
 def format_usd_cents(amount_cents: int) -> str:
     sign_prefix = "-" if amount_cents < 0 else ""
     abs_cents = abs(amount_cents)
@@ -110,7 +110,7 @@ def format_usd_cents(amount_cents: int) -> str:
     return f"{sign_prefix}${decimal_text}"
 
 
-# [L3] Leaf Primitive — LLM-08: duplicate 6-line formatting leaf
+# Leaf Primitive — LLM-08: duplicate 6-line formatting leaf
 def format_converted_usd_cents(converted_cents: int) -> str:
     sign_marker = "-" if converted_cents < 0 else ""
     magnitude_cents = abs(converted_cents)

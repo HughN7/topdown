@@ -18,7 +18,12 @@ from topdown.core.bands import (
     parse_bands,
 )
 from topdown.core.config_forbid import ForbidEdge, layers_error, parse_forbid
-from topdown.core.config_guard import Expectation, guard_reason, refusal_line
+from topdown.core.config_guard import (
+    Expectation,
+    guard_reason,
+    refusal_line,
+    retired_reset_reason,
+)
 from topdown.core.config_layer import COMPLEXITY_KEY, COMPLEXITY_MODE_LEVELS
 from topdown.core.config_merge import merge_raw
 from topdown.core.config_order import (
@@ -31,19 +36,23 @@ from topdown.core.hook_config import HookConfig, parse_hook_config
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
 from topdown.core.rule_levels import LEVEL_BY_WORD, RuleValue, parse_rule_levels, rule_level
 from topdown.core.rule_table import default_level
-from topdown.core.toml_edit import SectionEdit, rewrite_section
+from topdown.core.toml_edit import SectionEdit, rewrite_section, strip_retired_key_text
 
 KNOWN_RULE_KEYS: frozenset[str] = VALID_RULE_IDS | VALID_RULE_CATEGORIES
+RETIRED_THRESHOLD_KEYS = frozenset({"require_tier_tags"})
+RETIRED_TIER_TAGS_ERROR = (
+    "`require_tier_tags` was removed: missing tags and [L1]-[L3] are no longer checked "
+    "(use optional `[entry]`). Delete the line (or run `topdown config reset require_tier_tags`)."
+)
 OVERRIDE_KEYS = frozenset({"paths", "rules", "thresholds"})
 INVALID_CONFIG_MESSAGE = "Invalid topdown.toml: {error}"
 OVERRIDE_PATHS_MESSAGE = '{label} needs a non-empty "paths" list of strings.'
 NOT_A_STRING_LIST_MESSAGE = "{name} must be a list of strings."
 # Thresholds a [[overrides]] entry may set: scalars, then size bands (or their legacy integers).
-OVERRIDE_SCALAR_KEYS = ("require_tier_tags", "max_complexity", "allow_loop_index_names")
+OVERRIDE_SCALAR_KEYS = ("max_complexity", "allow_loop_index_names")
 OVERRIDE_THRESHOLD_KEYS = frozenset({*OVERRIDE_SCALAR_KEYS, *BAND_NAMES, *LEGACY_BANDS})
 COMPLEXITY_MODES = ("advisory", "error", "off")
 THRESHOLD_TYPES: dict[str, type] = {
-    "require_tier_tags": bool,
     "allow_loop_index_names": bool,
     "max_function_lines": int,
     "max_nesting_depth": int,
@@ -51,7 +60,6 @@ THRESHOLD_TYPES: dict[str, type] = {
     "complexity_mode": str,
 }
 THRESHOLD_DEFAULTS: dict[str, bool | int | str] = {
-    "require_tier_tags": False,
     "allow_loop_index_names": False,
     "max_function_lines": 80,
     "max_nesting_depth": 2,
@@ -81,7 +89,6 @@ class RuleConfig:
 
 @dataclass(frozen=True)
 class ThresholdConfig:
-    require_tier_tags: bool = False
     allow_loop_index_names: bool = False
     max_function_lines: int = 80
     max_nesting_depth: int = 2
@@ -136,7 +143,8 @@ class TopdownConfig:
     order: OrderDirection = DEFAULT_ORDER
 
 
-# [L0] Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under It)
+# Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under
+# It)
 def load_config_from_toml(
     toml_text: str | None,
     root_posix: str,
@@ -193,25 +201,28 @@ def load_config_from_toml(
     return cfg, None
 
 
-# [L3] Copy Of A Topdown Mapping Without Its [[overrides]] (They Append Across Layers)
+# Copy Of A Topdown Mapping Without Its [[overrides]] (They Append Across Layers)
 def _without_overrides(raw: Mapping[str, object]) -> dict[str, object]:
     return {name: value for name, value in raw.items() if name != "overrides"}
 
 
-# [L0] Cascade Resolution (explicit RULE/category beats RULE; default level, off disables)
+# Cascade Resolution (explicit RULE/category beats RULE; default level, off disables)
 def is_rule_enabled(rule: str, category: str | None, cfg: TopdownConfig) -> bool:
     return rule_level(rule, category, cfg.rules.overrides) != "off"
 
 
-# [L0] Deterministic Edit Of topdown.toml Text (disable|enable|reset|set); The Result Differs From
+# Deterministic Edit Of topdown.toml Text (disable|enable|reset|set); The Result Differs
+# From
 # The Input By Exactly The Requested Key, Or The Edit Is Refused
 def mutate_rule_config(
     toml_text: str, *, action: str, key: str, value: str | None = None
 ) -> tuple[str | None, str | None]:
     try:
-        tomllib.loads(toml_text)
+        parsed = tomllib.loads(toml_text)
     except tomllib.TOMLDecodeError as exc:
         return None, INVALID_CONFIG_MESSAGE.format(error=exc)
+    if key in RETIRED_THRESHOLD_KEYS:
+        return _mutate_retired_key(toml_text, parsed, action=action, key=key)
     planned = _plan_edit(action, key, value)
     if isinstance(planned, str):
         return None, planned
@@ -224,7 +235,24 @@ def mutate_rule_config(
     return updated, None
 
 
-# [L1] The Section Edit For An Action And What That Edit Is Allowed To Change (Or Why It Is Unknown)
+# Set Is Refused And Reset Drops A Retired Threshold Key Everywhere It Appears
+def _mutate_retired_key(
+    toml_text: str, parsed: Mapping[str, object], *, action: str, key: str
+) -> tuple[str | None, str | None]:
+    if action == "set":
+        return None, RETIRED_TIER_TAGS_ERROR
+    if action in ("enable", "disable"):
+        return None, f"Unknown rule or category '{key}'."
+    if action != "reset":
+        return None, f"Unknown config action '{action}'."
+    updated, error = strip_retired_key_text(toml_text, parsed, key=key)
+    if updated is None:
+        return None, error or refusal_line(key, "the edit failed")
+    reason = retired_reset_reason(parsed, updated, key=key)
+    return (None, refusal_line(key, reason)) if reason is not None else (updated, None)
+
+
+# The Section Edit For An Action And What That Edit Is Allowed To Change (Or Why It Is Unknown)
 def _plan_edit(action: str, key: str, value: str | None) -> _Plan | str:
     if action == "set":
         return _plan_setting(key, value)
@@ -244,7 +272,7 @@ def _plan_edit(action: str, key: str, value: str | None) -> _Plan | str:
     return _Plan(edit, Expectation("rules", frozenset(drop), ((key, enabled),)))
 
 
-# [L1] Legacy complexity_mode Becomes CANON-05/complexity Unless [rules] Already Names CANON-05
+# Legacy complexity_mode Becomes CANON-05/complexity Unless [rules] Already Names CANON-05
 def _with_complexity_mapping(raw: dict[str, object]) -> object:
     rules = raw.get("rules")
     mode = _pick(raw, "complexity_mode", None)
@@ -259,7 +287,7 @@ def _with_complexity_mapping(raw: dict[str, object]) -> object:
     return {**named, COMPLEXITY_KEY: level}
 
 
-# [L1] Merge Defaults With [thresholds] And Legacy Top-Level Keys; Bands Set The Legacy Mirrors
+# Merge Defaults With [thresholds] And Legacy Top-Level Keys; Bands Set The Legacy Mirrors
 def _parse_thresholds(
     raw: dict[str, object],
 ) -> tuple[ThresholdConfig, tuple[str, ...], str | None]:
@@ -286,7 +314,7 @@ def _parse_thresholds(
     return replace(ThresholdConfig(), **{**merged, **mirrors}, bands=bands, **lists), notices, None
 
 
-# [L2] Optional [thresholds] Arity Lists: Unset Keeps The Adapter Default, A List Replaces It
+# Optional [thresholds] Arity Lists: Unset Keeps The Adapter Default, A List Replaces It
 def _arity_lists(raw: dict[str, object]) -> dict[str, tuple[str, ...] | None]:
     lists: dict[str, tuple[str, ...] | None] = {}
     for name in ARITY_LIST_KEYS:
@@ -295,7 +323,7 @@ def _arity_lists(raw: dict[str, object]) -> dict[str, tuple[str, ...] | None]:
     return lists
 
 
-# [L2] Legacy Mirrors From Bands (function_lines max, nesting_depth target)
+# Legacy Mirrors From Bands (function_lines max, nesting_depth target)
 def legacy_mirrors(bands: BandConfig) -> dict[str, int]:
     return {
         "max_function_lines": bands.base["function_lines"].max,
@@ -303,7 +331,7 @@ def legacy_mirrors(bands: BandConfig) -> dict[str, int]:
     }
 
 
-# [L1] Read [boundaries]; exhaustive_dirs defaults ON once dirs are declared
+# Read [boundaries]; exhaustive_dirs defaults ON once dirs are declared
 def _parse_boundaries(raw: dict[str, object]) -> tuple[BoundaryConfig, str | None]:
     lists = {name: tuple(_str_list(_pick(raw, name, ()))) for name in BOUNDARY_LIST_KEYS}
     pure = tuple(map(_norm_dir, lists["pure_dirs"]))
@@ -325,7 +353,7 @@ def _parse_boundaries(raw: dict[str, object]) -> tuple[BoundaryConfig, str | Non
     return BoundaryConfig(pure, shell, extra, layers=layers, forbid=forbid, **flags), None
 
 
-# [L1] Every [[overrides]] Entry In File Order; The First Invalid Entry Is Reported
+# Every [[overrides]] Entry In File Order; The First Invalid Entry Is Reported
 def _parse_overrides(raw: Mapping[str, object]) -> tuple[tuple[PathOverride, ...], str | None]:
     entries = raw.get("overrides", [])
     if not (isinstance(entries, list) and all(isinstance(entry, dict) for entry in entries)):
@@ -340,7 +368,7 @@ def _parse_overrides(raw: Mapping[str, object]) -> tuple[tuple[PathOverride, ...
     return tuple(found), None
 
 
-# [L2] One [[overrides]] Entry: Its paths Globs, [rules] Levels And Allowed [thresholds]
+# One [[overrides]] Entry: Its paths Globs, [rules] Levels And Allowed [thresholds]
 def _parse_override(
     entry: dict[str, object], position: int
 ) -> tuple[PathOverride | None, str | None]:
@@ -363,22 +391,24 @@ def _parse_override(
     threshold_error = _override_threshold_error(table)
     if threshold_error is not None:
         return None, f"{label}: {threshold_error}"
-    return PathOverride(tuple(globs), rules, dict(table)), None
+    cleaned = {name: value for name, value in table.items() if name not in RETIRED_THRESHOLD_KEYS}
+    return PathOverride(tuple(globs), rules, cleaned), None
 
 
-# [L3] Why An Override's thresholds Table Cannot Apply (Keys, Scalar Types, Band Shapes), Or None
+# Why An Override's thresholds Table Cannot Apply (Keys, Scalar Types, Band Shapes), Or None
 def _override_threshold_error(table: Mapping[str, object]) -> str | None:
-    refused = sorted(set(table) - OVERRIDE_THRESHOLD_KEYS)
+    cleaned = {name: value for name, value in table.items() if name not in RETIRED_THRESHOLD_KEYS}
+    refused = sorted(set(cleaned) - OVERRIDE_THRESHOLD_KEYS)
     if refused:
         return f"thresholds.{refused[0]} cannot be set per path."
     for name in OVERRIDE_SCALAR_KEYS:
-        if name in table and type(table[name]) is not THRESHOLD_TYPES[name]:
+        if name in cleaned and type(cleaned[name]) is not THRESHOLD_TYPES[name]:
             return f"{name} must be of type {THRESHOLD_TYPES[name].__name__}."
-    _bands, _notices, error = parse_bands(table)
+    _bands, _notices, error = parse_bands(cleaned)
     return error
 
 
-# [L2] Plan `topdown config set <key> <value>`
+# Plan `topdown config set <key> <value>`
 def _plan_setting(key: str, value: str | None) -> _Plan | str:
     if key in KNOWN_RULE_KEYS and value is not None:
         return _plan_rule_level(key, value)
@@ -392,7 +422,7 @@ def _plan_setting(key: str, value: str | None) -> _Plan | str:
     return _Plan(edit, Expectation(section, frozenset({key}), ((key, json.loads(literal)),)))
 
 
-# [L3] Plan A Level In [rules]; A Bare RULE Also Clears Its RULE/* Children
+# Plan A Level In [rules]; A Bare RULE Also Clears Its RULE/* Children
 def _plan_rule_level(key: str, value: str) -> _Plan | str:
     if value not in LEVEL_BY_WORD:
         return f"Invalid level '{value}' for {key} (expected block, warn or off)."
@@ -402,7 +432,7 @@ def _plan_rule_level(key: str, value: str) -> _Plan | str:
     return _Plan(edit, Expectation("rules", drop, ((key, value),)))
 
 
-# [L3] Coerce CLI String Into A TOML Literal Using The Setting's Declared Type
+# Coerce CLI String Into A TOML Literal Using The Setting's Declared Type
 def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
     if key in BOUNDARY_LIST_KEYS:
         items = [item.strip() for item in value.split(",") if item.strip()]
@@ -417,7 +447,7 @@ def _coerce_value(key: str, value: str) -> tuple[str | None, str | None]:
     return None, f"Invalid value '{value}' for {key} (expected {expected.__name__})."
 
 
-# [L2] Error For The First List-Valued Setting Given As Anything But A List Of Strings
+# Error For The First List-Valued Setting Given As Anything But A List Of Strings
 def _list_setting_error(raw: dict[str, object]) -> str | None:
     for name in (
         *BOUNDARY_LIST_KEYS,
@@ -434,7 +464,7 @@ def _list_setting_error(raw: dict[str, object]) -> str | None:
     return None
 
 
-# [L3] Look Up A Key In [thresholds], [boundaries], [paths], then top level (legacy)
+# Look Up A Key In [thresholds], [boundaries], [paths], then top level (legacy)
 def _pick(raw: dict[str, object], name: str, default: object) -> object:
     for table_name in ("thresholds", "boundaries", "paths"):
         table = raw.get(table_name)
@@ -443,11 +473,11 @@ def _pick(raw: dict[str, object], name: str, default: object) -> object:
     return raw.get(name, default)
 
 
-# [L3] Keep Only String Entries From A TOML Array
+# Keep Only String Entries From A TOML Array
 def _str_list(value: object) -> list[str]:
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
-# [L3] Normalize Directory Prefix To Bare Posix Form
+# Normalize Directory Prefix To Bare Posix Form
 def _norm_dir(entry: str) -> str:
     return entry.replace("\\", "/").strip().strip("/").removeprefix("./")

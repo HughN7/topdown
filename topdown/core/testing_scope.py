@@ -18,7 +18,7 @@ _RUST_SKIPPED_SIBLINGS = frozenset({"line_comment", "block_comment"})
 _WORD = re.compile(r"\w+")
 
 
-# [L0] Is This Repo-Relative Path Test Code (not_test_globs win; test_globs replace built-ins)
+# Is This Repo-Relative Path Test Code (not_test_globs win; test_globs replace built-ins)
 def is_test_path(rel_posix: str, config: TopdownConfig) -> bool:
     paths = config.paths
     if _matches_any(paths.not_test_globs, rel_posix):
@@ -28,7 +28,7 @@ def is_test_path(rel_posix: str, config: TopdownConfig) -> bool:
     return built_in_test_path(rel_posix)
 
 
-# [L0] Is This Function Entry A Test Item (Rust cfg(test)/attribute, Swift XCTest/@Test/@Suite)
+# Is This Function Entry A Test Item (Rust cfg(test)/attribute, Swift XCTest/@Test/@Suite)
 def is_test_item(block: ParsedBlock, entry: FunctionEntry) -> bool:
     adapter = adapter_for(block.spec.name)
     if block.spec.name == "rust":
@@ -40,7 +40,7 @@ def is_test_item(block: ParsedBlock, entry: FunctionEntry) -> bool:
     return False
 
 
-# [L1] Built-In Path Rules: TEST_PATH_PATTERN, Then The Path's Language Adapter Globs
+# Built-In Path Rules: TEST_PATH_PATTERN, Then The Path's Language Adapter Globs
 def built_in_test_path(rel_posix: str) -> bool:
     if TEST_PATH_PATTERN.search(rel_posix) is not None:
         return True
@@ -48,7 +48,7 @@ def built_in_test_path(rel_posix: str) -> bool:
     return spec is not None and _matches_any(adapter_for(spec.name).test_path_globs, rel_posix)
 
 
-# [L1] Rust Test Item: Inside A cfg(test) Span, Or Preceded By A test-like Or bench Attribute
+# Rust Test Item: Inside A cfg(test) Span, Or Preceded By A test-like Or bench Attribute
 def _rust_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
     if entry.start_line in block.cfg_test_lines:
         return True
@@ -60,7 +60,7 @@ def _rust_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageA
     return False
 
 
-# [L1] Swift Test Item: Preceded By @Test/@Suite, Or Enclosing Type Inherits XCTestCase/@Suite
+# Swift Test Item: Preceded By @Test/@Suite, Or Enclosing Type Inherits XCTestCase/@Suite
 def _swift_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter) -> bool:
     if _has_test_attr(_swift_attr_nodes(entry.node), adapter.test_item_attrs):
         return True
@@ -75,7 +75,7 @@ def _swift_test_item(block: ParsedBlock, entry: FunctionEntry, adapter: Language
     return _has_test_attr(_swift_attr_nodes(container), adapter.test_item_attrs)
 
 
-# [L2] Zig Test Item: A Function Declared Inside A `test "..." { }` Block
+# Zig Test Item: A Function Declared Inside A `test "..." { }` Block
 def _inside_zig_test(node: TreeSitterNode) -> bool:
     current = node.parent
     while current is not None and current.type != "test_declaration":
@@ -83,7 +83,7 @@ def _inside_zig_test(node: TreeSitterNode) -> bool:
     return current is not None
 
 
-# [L2] Nearest Enclosing Swift Type Declaration Node, If Any
+# Nearest Enclosing Swift Type Declaration Node, If Any
 def _enclosing_type(node: TreeSitterNode) -> TreeSitterNode | None:
     current = node.parent
     while current is not None and current.type != "class_declaration":
@@ -91,17 +91,17 @@ def _enclosing_type(node: TreeSitterNode) -> TreeSitterNode | None:
     return current
 
 
-# [L2] Does Any Attribute Node Carry One Of The Named Test Attributes
+# Does Any Attribute Node Carry One Of The Named Test Attributes
 def _has_test_attr(attr_nodes: list[TreeSitterNode], attrs: tuple[str, ...]) -> bool:
     return any(_attr_name(node) in attrs for node in attr_nodes)
 
 
-# [L2] Match A Repo-Relative Path Against Any Glob In The Sequence
+# Match A Repo-Relative Path Against Any Glob In The Sequence
 def _matches_any(patterns: tuple[str, ...], rel_posix: str) -> bool:
     return any(glob_match(pattern, rel_posix) for pattern in patterns)
 
 
-# [L2] Rust attribute_item Siblings Directly Above A Function (Comments Skipped)
+# Rust attribute_item Siblings Directly Above A Function (Comments Skipped)
 def _rust_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
     attrs: list[TreeSitterNode] = []
     sibling = cast(_SiblingNode, node).prev_named_sibling
@@ -114,13 +114,13 @@ def _rust_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
     return attrs
 
 
-# [L2] Node Protocol Extension Exposing The Previous Named Sibling (Walks Attributes In O(k))
+# Node Protocol Extension Exposing The Previous Named Sibling (Walks Attributes In O(k))
 class _SiblingNode(TreeSitterNode, Protocol):
     @property
     def prev_named_sibling(self) -> _SiblingNode | None: ...
 
 
-# [L2] Swift Attribute Nodes In A Declaration's Modifiers (@Test, @Suite, @MainActor, ...)
+# Swift Attribute Nodes In A Declaration's Modifiers (@Test, @Suite, @MainActor, ...)
 def _swift_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
     attrs: list[TreeSitterNode] = []
     for modifiers in node.named_children:
@@ -129,13 +129,13 @@ def _swift_attr_nodes(node: TreeSitterNode) -> list[TreeSitterNode]:
     return attrs
 
 
-# [L3] Attribute Name Of An attribute_item Or Swift attribute Node (`tokio::test(...)` Gives test)
+# Attribute Name Of An attribute_item Or Swift attribute Node (`tokio::test(...)` Gives test)
 def _attr_name(node: TreeSitterNode) -> str | None:
     match = _ATTR_NAME.match((node.text or b"").decode("utf-8", errors="replace"))
     return match.group(1) if match else None
 
 
-# [L3] Match A Path Against A Glob (`**/` Spans Zero Or More Directories; `*` Stays In One)
+# Match A Path Against A Glob (`**/` Spans Zero Or More Directories; `*` Stays In One)
 def glob_match(pattern: str, path: str) -> bool:
     tokens = _GLOB_TOKEN.findall(pattern)
     regex = "".join(_GLOB_REGEX.get(token, re.escape(token)) for token in tokens)

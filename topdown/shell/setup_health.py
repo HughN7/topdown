@@ -31,7 +31,7 @@ class Health:
     problems: tuple[str, ...] = ()
 
 
-# [L0] The Setup's Health: Whether Its Config Survived, And The Base To Compare Against
+# [entry] The Setup's Health: Whether Its Config Survived, And The Base To Compare Against
 def setup_health(git_root: Path) -> Health:
     config_here = has_config(git_root) or find_config_path(git_root) is not None
     base = resolve_base_ref(git_root)
@@ -44,12 +44,12 @@ def setup_health(git_root: Path) -> Health:
     return Health(False, usable, (CONFIG_REMOVED,))
 
 
-# [L1] Whether Any topdown.toml Exists Under ROOT (Not Only At Its Top)
+# Whether Any topdown.toml Exists Under ROOT (Not Only At Its Top)
 def has_config(root: Path) -> bool:
     return any((root / rel).is_file() for rel in _config_paths(root))
 
 
-# [L2] Root-Relative Posix Paths Of Every topdown.toml: Git's Unignored Files, Else A Pruned Walk
+# Root-Relative Posix Paths Of Every topdown.toml: Git's Unignored Files, Else A Pruned Walk
 def _config_paths(root: Path) -> list[str]:
     out, rc = run_git(root, ("ls-files", "-co", "--exclude-standard", "-z"))
     if out is not None and rc == 0:

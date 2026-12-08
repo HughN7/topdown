@@ -89,7 +89,7 @@ class Step(NamedTuple):
     children: Frontier
 
 
-# [L0] Type-Annotation Root Nodes Reachable From A Function Without Entering Nested Scopes
+# Type-Annotation Root Nodes Reachable From A Function Without Entering Nested Scopes
 def collect_type_nodes(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack: list[tuple[TreeSitterNode, str, str | None]] = [(fn_node, "", None)]
@@ -108,7 +108,7 @@ def collect_type_nodes(fn_node: TreeSitterNode, spec: LanguageSpec) -> list[Tree
     return found
 
 
-# [L0] Max Generic Depth And Max Anonymous Tuple Width Of One Type Annotation
+# Max Generic Depth And Max Anonymous Tuple Width Of One Type Annotation
 def measure_type(
     type_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> TypeComplexity:
@@ -124,7 +124,7 @@ def measure_type(
     return TypeComplexity(max_depth=max_depth, max_tuple_width=max_width)
 
 
-# [L3] Whether A Node Is The Annotation Root For The Language Under A Declaration Parent
+# Whether A Node Is The Annotation Root For The Language Under A Declaration Parent
 def _is_type_root(lang: str, node: TreeSitterNode, field: str | None) -> bool:
     if lang == "python":
         return node.type == "type"
@@ -137,7 +137,7 @@ def _is_type_root(lang: str, node: TreeSitterNode, field: str | None) -> bool:
     return lang == "go" and field in {"type", "result"}
 
 
-# [L1] Measure One Node And Return Its Children With Updated Depth
+# Measure One Node And Return Its Children With Updated Depth
 def _step(node: TreeSitterNode, depth: int, *, source_bytes: bytes, spec: LanguageSpec) -> Step:
     if node.type in {"generic_type", "user_type"}:
         return _generic_step(node, depth, source_bytes=source_bytes, spec=spec)
@@ -151,7 +151,7 @@ def _step(node: TreeSitterNode, depth: int, *, source_bytes: bytes, spec: Langua
     return Step(depth, 0, [(kid, depth) for kid in node.named_children])
 
 
-# [L2] Generic/User Type Node: depth bump unless transparent, plus Python tuple width
+# Generic/User Type Node: depth bump unless transparent, plus Python tuple width
 def _generic_step(
     node: TreeSitterNode, depth: int, *, source_bytes: bytes, spec: LanguageSpec
 ) -> Step:
@@ -167,7 +167,7 @@ def _generic_step(
     return Step(nxt, width, [(kid, nxt) for kid in named[1:]])
 
 
-# [L3] Element Count Of `tuple[...]` / `Tuple[...]` (0 for variadic `tuple[X, ...]`)
+# Element Count Of `tuple[...]` / `Tuple[...]` (0 for variadic `tuple[X, ...]`)
 def _python_tuple_width(node: TreeSitterNode, base: str, source_bytes: bytes) -> int:
     if base not in {"tuple", "Tuple"}:
         return 0

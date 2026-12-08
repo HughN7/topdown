@@ -30,7 +30,7 @@ class DeclSpans(NamedTuple):
     overload_spans: dict[str, list[SpanRange]]
 
 
-# [L0] Whether A Top-Level Function Is Private By The Language's Own Convention
+# Whether A Top-Level Function Is Private By The Language's Own Convention
 def is_private_function(
     entry: FunctionEntry, *, spec: LanguageSpec, exported_all: frozenset[str]
 ) -> bool:
@@ -45,7 +45,7 @@ def is_private_function(
     return False
 
 
-# [L0] Rust: Whether The File Declares Body-Less `mod x;` Children Whose Items Live Elsewhere
+# Rust: Whether The File Declares Body-Less `mod x;` Children Whose Items Live Elsewhere
 def declares_child_module_files(block: ParsedBlock) -> bool:
     return block.spec.name == "rust" and bool(block.inline_mods)
 
@@ -53,7 +53,7 @@ def declares_child_module_files(block: ParsedBlock) -> bool:
 # Every rule asks per function; one file's answer is built once. Holding the last two root nodes
 # keeps only the current file's tree alive.
 @functools.lru_cache(maxsize=2)
-# [L0] String Entries Of A Module-Level `__all__ = [...]` (Python)
+# String Entries Of A Module-Level `__all__ = [...]` (Python)
 def extract_python_all_exports(root: TreeSitterNode, source_bytes: bytes) -> frozenset[str]:
     stack: list[TreeSitterNode] = [
         value for stmt in _statements(root) if (value := _all_value(stmt, source_bytes)) is not None
@@ -67,7 +67,7 @@ def extract_python_all_exports(root: TreeSitterNode, source_bytes: bytes) -> fro
     return frozenset(exports)
 
 
-# [L1] Byte And Overload-Line Spans Of Each Candidate's Own Declaration
+# Byte And Overload-Line Spans Of Each Candidate's Own Declaration
 def build_decl_spans(top_functions: Sequence[FunctionEntry], names: set[str]) -> DeclSpans:
     byte_spans: dict[str, list[SpanRange]] = {}
     overload_spans: dict[str, list[SpanRange]] = {}
@@ -83,7 +83,7 @@ def build_decl_spans(top_functions: Sequence[FunctionEntry], names: set[str]) ->
     return DeclSpans(byte_spans, {name: spans for name, spans in overload_spans.items() if spans})
 
 
-# [L1] True When An Identifier Sits Inside The Function's Own Declaration
+# True When An Identifier Sits Inside The Function's Own Declaration
 def is_in_decl_spans(
     ident: TreeSitterNode, byte_spans: Sequence[SpanRange], overload_spans: Sequence[SpanRange]
 ) -> bool:
@@ -93,7 +93,7 @@ def is_in_decl_spans(
     return any(span.start <= line <= span.end for span in overload_spans)
 
 
-# [L2] Python: Underscore-Named, Undecorated, Non-Dunder, Not In __all__
+# Python: Underscore-Named, Undecorated, Non-Dunder, Not In __all__
 def _is_private_python(entry: FunctionEntry, exported_all: frozenset[str]) -> bool:
     name = entry.name
     is_dunder = name.startswith("__") and name.endswith("__")
@@ -110,7 +110,7 @@ def _is_private_python(entry: FunctionEntry, exported_all: frozenset[str]) -> bo
     )
 
 
-# [L2] JS/TS: Not Wrapped In An export Statement
+# JS/TS: Not Wrapped In An export Statement
 def _is_private_js(entry: FunctionEntry) -> bool:
     cur = entry.node.parent
     while cur is not None and cur.type != "program":
@@ -120,14 +120,14 @@ def _is_private_js(entry: FunctionEntry) -> bool:
     return True
 
 
-# [L2] Rust: No `pub`, Not `main`, No Attribute Such As #[test]
+# Rust: No `pub`, Not `main`, No Attribute Such As #[test]
 def _is_private_rust(entry: FunctionEntry, spec: LanguageSpec) -> bool:
     if entry.name == "main" or any(ch.type == "visibility_modifier" for ch in entry.node.children):
         return False
     return not _has_rust_attribute(entry.node, spec.comment_nodes)
 
 
-# [L2] Swift: Explicit `private` / `fileprivate` Modifier Only
+# Swift: Explicit `private` / `fileprivate` Modifier Only
 def _is_private_swift(entry: FunctionEntry) -> bool:
     modifiers = next((ch for ch in entry.node.named_children if ch.type == "modifiers"), None)
     return modifiers is not None and any(
@@ -136,7 +136,7 @@ def _is_private_swift(entry: FunctionEntry) -> bool:
     )
 
 
-# [L3] Top-Level Statements With Expression Wrappers Removed
+# Top-Level Statements With Expression Wrappers Removed
 def _statements(root: TreeSitterNode) -> list[TreeSitterNode]:
     return [
         child.named_children[0]
@@ -146,7 +146,7 @@ def _statements(root: TreeSitterNode) -> list[TreeSitterNode]:
     ]
 
 
-# [L3] Right-Hand Side Of `__all__ = ...` / `__all__ += ...`
+# Right-Hand Side Of `__all__ = ...` / `__all__ += ...`
 def _all_value(stmt: TreeSitterNode, source_bytes: bytes) -> TreeSitterNode | None:
     if stmt.type not in ASSIGNMENT_NODES:
         return None
@@ -156,7 +156,7 @@ def _all_value(stmt: TreeSitterNode, source_bytes: bytes) -> TreeSitterNode | No
     return stmt.child_by_field_name("right")
 
 
-# [L3] Evaluated Value Of A Python String Literal Node, If It Is Plain
+# Evaluated Value Of A Python String Literal Node, If It Is Plain
 def _string_literal(node: TreeSitterNode, source_bytes: bytes) -> str | None:
     raw = source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
     try:
@@ -166,7 +166,7 @@ def _string_literal(node: TreeSitterNode, source_bytes: bytes) -> str | None:
     return value if isinstance(value, str) else None
 
 
-# [L3] Node Whose Span Counts As The Declaration (Arrow Functions Use Their Declarator)
+# Node Whose Span Counts As The Declaration (Arrow Functions Use Their Declarator)
 def _declaration_node(node: TreeSitterNode) -> TreeSitterNode:
     parent = node.parent
     if (
@@ -178,7 +178,7 @@ def _declaration_node(node: TreeSitterNode) -> TreeSitterNode:
     return node
 
 
-# [L3] Whether The Closest Preceding Non-Comment Sibling Is An Attribute Item
+# Whether The Closest Preceding Non-Comment Sibling Is An Attribute Item
 def _has_rust_attribute(fn_node: TreeSitterNode, comment_nodes: frozenset[str]) -> bool:
     parent = fn_node.parent
     if parent is None:

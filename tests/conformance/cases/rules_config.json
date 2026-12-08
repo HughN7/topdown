@@ -27,7 +27,7 @@
   },
   {
    "id": "cfg-tier-tags-required-when-set",
-   "description": "require_tier_tags = true set explicitly: multi-tier module without signposts is flagged on each top-level function.",
+   "description": "Retired require_tier_tags = true is ignored silently (multi-tier untagged module passes).",
    "files": {
     "topdown.toml": "[thresholds]\nrequire_tier_tags = true\n",
     "src/mod.py": "def entry(count: int) -> int:\n    return middle(count) + 1\n\n\ndef middle(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count\n"
@@ -38,30 +38,9 @@
       "--json",
       "."
      ],
-     "exit_code": 1,
-     "violations": [
-      {
-       "path": "src/mod.py",
-       "line": 1,
-       "rule": "CANON-01",
-       "category": "tier-tag"
-      },
-      {
-       "path": "src/mod.py",
-       "line": 5,
-       "rule": "CANON-01",
-       "category": "tier-tag"
-      },
-      {
-       "path": "src/mod.py",
-       "line": 9,
-       "rule": "CANON-01",
-       "category": "tier-tag"
-      }
-     ],
-     "rules_exact": [
-      "CANON-01/tier-tag"
-     ]
+     "exit_code": 0,
+     "violations": [],
+     "rules_exact": []
     }
    ]
   },
@@ -365,7 +344,7 @@
    "files": {
     "topdown.toml": "require_tier_tags = false\nexclude_dirs = [\"gen\"]\n",
     "gen/bad.py": "def leaf() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return leaf()\n",
-    "src/ok.py": "# [L0] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\n# [L3] Leaf\ndef helper(count: int) -> int:\n    return count + 1\n"
+    "src/ok.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count) + 1\n\n\ndef helper(count: int) -> int:\n    return count + 1\n"
    },
    "steps": [
     {

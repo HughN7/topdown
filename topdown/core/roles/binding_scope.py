@@ -86,7 +86,7 @@ CAMEL_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|[0-9]+")
 INTERFACE_PREFIX = re.compile(r"^I(?=[A-Z])")
 
 
-# [L1] The Nearest Enclosing Scope Owner Of A Node, Or None When It Is Module-Level
+# The Nearest Enclosing Scope Owner Of A Node, Or None When It Is Module-Level
 def enclosing_scope(language: str, node: TreeSitterNode) -> TreeSitterNode | None:
     owner_types = SCOPE_OWNER_TYPES.get(language, frozenset())
     current = node.parent
@@ -95,13 +95,13 @@ def enclosing_scope(language: str, node: TreeSitterNode) -> TreeSitterNode | Non
     return current
 
 
-# [L1] Whether A Binding Sits In Its Owner's Signature (before the body), So It Is A Parameter
+# Whether A Binding Sits In Its Owner's Signature (before the body), So It Is A Parameter
 def is_signature_binding(owner: TreeSitterNode, node: TreeSitterNode) -> bool:
     body = scope_body(owner)
     return body is not None and node.start_byte < body.start_byte
 
 
-# [L2] The Statement Body Of A Scope Owner: Its `body` Field, Else A Statement-Body Child
+# The Statement Body Of A Scope Owner: Its `body` Field, Else A Statement-Body Child
 def scope_body(owner: TreeSitterNode) -> TreeSitterNode | None:
     body = owner.child_by_field_name("body")
     if body is not None:
@@ -109,7 +109,7 @@ def scope_body(owner: TreeSitterNode) -> TreeSitterNode | None:
     return next((kid for kid in owner.named_children if kid.type in BODY_CHILD_TYPES), None)
 
 
-# [L1] The Value Nodes A Binding Is Initialised With: Named Children Of Its Declaration (Go lists
+# The Value Nodes A Binding Is Initialised With: Named Children Of Its Declaration (Go lists
 # flattened); the declaration is the binding's parent, or its grandparent (Swift pattern, Go list)
 def bound_values(node: TreeSitterNode) -> list[TreeSitterNode]:
     parent = node.parent
@@ -124,7 +124,7 @@ def bound_values(node: TreeSitterNode) -> list[TreeSitterNode]:
     return values
 
 
-# [L1] Whether A Binding Is A Pointer Or An Array: an indirect declarator wrapper sits above it
+# Whether A Binding Is A Pointer Or An Array: an indirect declarator wrapper sits above it
 def is_indirect_binding(node: TreeSitterNode) -> bool:
     current = node.parent
     while current is not None and current.type in DECLARATOR_WRAPPERS:
@@ -134,7 +134,7 @@ def is_indirect_binding(node: TreeSitterNode) -> bool:
     return False
 
 
-# [L2] Declared Type Text Of A Binding: `type` field or `type_annotation` child of its declaring
+# Declared Type Text Of A Binding: `type` field or `type_annotation` child of its declaring
 # node, else of the node around that
 def declared_text(node: TreeSitterNode) -> str | None:
     owner = declaring_node(node)
@@ -152,7 +152,7 @@ def declared_text(node: TreeSitterNode) -> str | None:
     return None
 
 
-# [L3] The Nearest Ancestor Of A Binding That Is Not A Declarator Wrapper (C `*data = v` sits in a
+# The Nearest Ancestor Of A Binding That Is Not A Declarator Wrapper (C `*data = v` sits in a
 # declaration two levels up)
 def declaring_node(node: TreeSitterNode) -> TreeSitterNode | None:
     current = node.parent
@@ -161,7 +161,7 @@ def declaring_node(node: TreeSitterNode) -> TreeSitterNode | None:
     return current
 
 
-# [L2] Lower-Cased Last Word Of A Type's Final Identifier (`http.Handler` -> handler, `struct
+# Lower-Cased Last Word Of A Type's Final Identifier (`http.Handler` -> handler, `struct
 # assoc_array_walk_result` -> result); constructed types must be capitalised (a constructor)
 def type_word(text: str | None, *, constructed: bool = False) -> str | None:
     match = None if text is None else TYPE_WORD.fullmatch(text.strip())
@@ -172,6 +172,6 @@ def type_word(text: str | None, *, constructed: bool = False) -> str | None:
     return (words[-1] if words else noun).lower()
 
 
-# [L3] Source Text Of A Node ("" when absent)
+# Source Text Of A Node ("" when absent)
 def node_text(node: TreeSitterNode | None) -> str:
     return "" if node is None else (node.text or b"").decode("utf-8", errors="replace")

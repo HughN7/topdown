@@ -362,7 +362,6 @@ ORACLE_6CFCA4D = (
         "0",
         b"# keep this comment\r\n[thresholds]\r\nmax_complexity = 0\r\n\r\n" + HOOK_LOG,
     ),
-    ("require_tier_tags", "True", NINE + b"require_tier_tags = true\r\n\r\n" + HOOK_LOG),
     (
         "allow_loop_index_names",
         "True",

@@ -20,7 +20,6 @@ from topdown.shell.init_scan import (
 )
 from topdown.shell.init_toml import (
     LOOP_NAME_QUESTION,
-    TIER_TAG_QUESTION,
     StarterSettings,
     build_starter_toml,
 )
@@ -55,7 +54,6 @@ ALL_KEYS = frozenset(
         "pure_dirs",
         "shell_dirs",
         "exhaustive_dirs",
-        "require_tier_tags",
         "order",
         "allow_loop_index_names",
     }
@@ -80,7 +78,6 @@ class ConfigAnswers(NamedTuple):
     pure_dirs: tuple[str, ...] | None = None
     shell_dirs: tuple[str, ...] | None = None
     exhaustive_dirs: bool | None = None
-    require_tier_tags: bool | None = None
     order: OrderDirection | None = None
     allow_loop_index_names: bool | None = None
 
@@ -88,19 +85,17 @@ class ConfigAnswers(NamedTuple):
 class ConfigDefaults(NamedTuple):
     """What Enter means for the yes/no and order questions, and how the order note reads."""
 
-    tier_tags: bool = False
     loop_names: bool = True
     order: OrderDirection = DEFAULT_ORDER
     order_note: str = "callers-first is the default"
 
 
-# [L0] Interactive Boundary/Tier/Level Proposals (Detected Dirs Are Defaults, Never Silent)
+# [entry] Interactive Boundary/Tier/Level Proposals (Detected Dirs Are Defaults, Never Silent)
 def propose_settings(
     scan: RepoScan,
     settings: StarterSettings,
     *,
     force: bool,
-    tier_tags: bool | None = None,
     loop_names: bool | None = None,
 ) -> StarterSettings | None:
     if (scan.root_dir / "topdown.toml").exists() and not force:
@@ -115,7 +110,6 @@ def propose_settings(
         ConfigAnswers(
             pure_dirs=settings.pure_dirs or None,
             shell_dirs=settings.shell_dirs or None,
-            require_tier_tags=tier_tags,
             allow_loop_index_names=loop_names,
         ),
         ConfigDefaults(order=proposed, order_note=f"existing code suggests {proposed}"),
@@ -129,28 +123,27 @@ def propose_settings(
         shell_dirs=answers.shell_dirs or (),
         exclude_dirs=tuple(dict.fromkeys((*settings.exclude_dirs, *excluded))),
         exhaustive_dirs=answers.exhaustive_dirs is not False,
-        require_tier_tags=bool(answers.require_tier_tags),
         allow_loop_index_names=bool(answers.allow_loop_index_names),
         rule_levels=levels,
         order=answers.order or DEFAULT_ORDER,
     )
 
 
-# [L1] The Config Questions Init And Setup Share, In One Order: pure_dirs, shell_dirs,
-# exhaustive_dirs (Only When A Dir Was Chosen), Tier Tags, Order, Loop Names. `wanted` limits which
+# The Config Questions Init And Setup Share, In One Order: pure_dirs, shell_dirs,
+# exhaustive_dirs (Only When A Dir Was Chosen), Order, Loop Names. `wanted` limits which
 # are asked; a `preset` value is used without asking. None back means the user cancelled
 def ask_config_answers(
     hints: DirHints, wanted: frozenset[str], preset: ConfigAnswers, defaults: ConfigDefaults
 ) -> ConfigAnswers | None:
     try:
         pure, shell, exhaustive = _ask_boundaries(hints, wanted, preset)
-        tags, order, names = _ask_choices(wanted, preset, defaults)
+        order, names = _ask_choices(wanted, preset, defaults)
     except _Cancelled:
         return None
-    return ConfigAnswers(pure, shell, exhaustive, tags, order, names)
+    return ConfigAnswers(pure, shell, exhaustive, order, names)
 
 
-# [L2] pure_dirs, shell_dirs And (When Any Dir Was Chosen) exhaustive_dirs; Raises _Cancelled
+# pure_dirs, shell_dirs And (When Any Dir Was Chosen) exhaustive_dirs; Raises _Cancelled
 def _ask_boundaries(
     hints: DirHints, wanted: frozenset[str], preset: ConfigAnswers
 ) -> tuple[tuple[str, ...] | None, tuple[str, ...] | None, bool | None]:
@@ -177,24 +170,22 @@ def _ask_boundaries(
     return pure, shell, exhaustive
 
 
-# [L2] Tier Tags, Order And Loop Names; Raises _Cancelled
+# Order And Loop Names; Raises _Cancelled
 def _ask_choices(
     wanted: frozenset[str], preset: ConfigAnswers, defaults: ConfigDefaults
-) -> tuple[bool | None, OrderDirection | None, bool | None]:
-    tags = order = names = None
-    if "require_tier_tags" in wanted:
-        tags = _ask_flag(preset.require_tier_tags, TIER_TAG_QUESTION, defaults.tier_tags)
+) -> tuple[OrderDirection | None, bool | None]:
     order = preset.order
     if "order" in wanted and order is None:
         order = ask_order_direction(defaults.order_note, defaults.order)
         if order is None:
             raise _Cancelled
+    names = None
     if "allow_loop_index_names" in wanted:
         names = _ask_flag(preset.allow_loop_index_names, LOOP_NAME_QUESTION, defaults.loop_names)
-    return tags, order, names
+    return order, names
 
 
-# [L3] One directory question: given by a flag -> that; no folders -> (); else the user's pick
+# One directory question: given by a flag -> that; no folders -> (); else the user's pick
 def _ask_dirs(
     preset: tuple[str, ...] | None,
     question: str,
@@ -209,7 +200,7 @@ def _ask_dirs(
     return picked
 
 
-# [L3] One yes/no question: given by a flag -> that; else Enter means `default`
+# One yes/no question: given by a flag -> that; else Enter means `default`
 def _ask_flag(preset: bool | None, question: str, default: bool) -> bool:
     if preset is not None:
         return preset
@@ -219,13 +210,13 @@ def _ask_flag(preset: bool | None, question: str, default: bool) -> bool:
     return answer
 
 
-# [L2] Order Direction Picked By The User (The Detected Direction Is The Default)
+# Order Direction Picked By The User (The Detected Direction Is The Default)
 def ask_order(scan: RepoScan) -> OrderDirection | None:
     proposed = proposed_order(scan)
     return ask_order_direction(f"existing code suggests {proposed}", proposed)
 
 
-# [L3] The order prompt with its note in the parentheses; None when cancelled
+# The order prompt with its note in the parentheses; None when cancelled
 def ask_order_direction(note: str, default: OrderDirection) -> OrderDirection | None:
     picked = ask_select(f"{ORDER_QUESTION} ({note}):", ORDER_CHOICES, default=default)
     if picked is None:
@@ -233,7 +224,7 @@ def ask_order_direction(note: str, default: OrderDirection) -> OrderDirection | 
     return "callees-first" if picked == "callees-first" else "callers-first"
 
 
-# [L2] Agent Folders To Exclude From Checks (Interactive Only; Default None; Shows What Each Stops)
+# Agent Folders To Exclude From Checks (Interactive Only; Default None; Shows What Each Stops)
 def _ask_agent_folders(scan: RepoScan) -> tuple[str, ...] | None:
     choices: list[tuple[str, str]] = []
     for name in AGENT_FOLDER_CANDIDATES:
@@ -255,7 +246,7 @@ def _ask_agent_folders(scan: RepoScan) -> tuple[str, ...] | None:
     )
 
 
-# [L3] One Confirmation For All Proposed Levels (Nothing Proposed Means Nothing Is Asked)
+# One Confirmation For All Proposed Levels (Nothing Proposed Means Nothing Is Asked)
 def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | None:
     if not proposals:
         return ()
@@ -268,7 +259,8 @@ def _ask_levels(proposals: Mapping[str, str]) -> tuple[tuple[str, str], ...] | N
 WRITTEN_BY_SETUP = "exists (written by setup)"
 
 
-# [L0] setup's Summary: The Config On Disk And The Lockfile Notes Only (It Never Runs The Repo Scan)
+# [entry] setup's Summary: The Config On Disk And The Lockfile Notes Only (It Never Runs The Repo
+# Scan)
 def setup_summary_lines(root_dir: Path, toml_written: bool = False) -> list[str]:
     notes = discover_verify_notes(root_dir)
     if (root_dir / "topdown.toml").is_file():
@@ -278,7 +270,7 @@ def setup_summary_lines(root_dir: Path, toml_written: bool = False) -> list[str]
     return [absent, *summary_block(root_dir, "not written by setup", StarterSettings(), notes)]
 
 
-# [L1] The Block init And setup Print After Their Report: Notes, Boundaries, Config Status, Skips
+# The Block init And setup Print After Their Report: Notes, Boundaries, Config Status, Skips
 def summary_block(
     root_dir: Path,
     toml_status: str,
@@ -299,14 +291,14 @@ def summary_block(
     return [*lines, *skip_summary_lines(config)]
 
 
-# [L2] "Verify notes:" Block, Printed Only When Some Lockfile Or Config Note Exists
+# "Verify notes:" Block, Printed Only When Some Lockfile Or Config Note Exists
 def verify_note_lines(notes: tuple[str, ...]) -> list[str]:
     if not notes:
         return []
     return ["", "Verify notes:", *(f"  {note}" for note in notes)]
 
 
-# [L2] A Kept topdown.toml Is Said Unchanged, With Proposals Not Applied; A New One Lists Candidates
+# A Kept topdown.toml Is Said Unchanged, With Proposals Not Applied; A New One Lists Candidates
 def config_status_lines(
     config: TopdownConfig, toml_status: str, proposals: dict[str, object] | None
 ) -> list[str]:
@@ -339,7 +331,7 @@ def config_status_lines(
     return lines
 
 
-# [L3] (label, names) For Each Candidate Dir Kind The Config Does Not Already Set
+# (label, names) For Each Candidate Dir Kind The Config Does Not Already Set
 def _candidate_pairs(
     config: TopdownConfig, manifest: dict[str, object] | None
 ) -> list[tuple[str, str]]:
@@ -354,7 +346,7 @@ def _candidate_pairs(
     return pairs
 
 
-# [L3] One "rule levels" Item: Proposed Levels Whose Effective Kept Level Differs (rule/category)
+# One "rule levels" Item: Proposed Levels Whose Effective Kept Level Differs (rule/category)
 def _level_items(config: TopdownConfig, manifest: dict[str, object]) -> list[str]:
     levels = manifest.get("proposed_levels")
     if not isinstance(levels, dict):
@@ -368,7 +360,7 @@ def _level_items(config: TopdownConfig, manifest: dict[str, object]) -> list[str
     return [f"rule levels {', '.join(sorted(differing))}"] if differing else []
 
 
-# [L3] One "detected order" Item, Only When The Detected Order Differs From The Kept Order
+# One "detected order" Item, Only When The Detected Order Differs From The Kept Order
 def _order_items(config: TopdownConfig, manifest: dict[str, object]) -> list[str]:
     order = manifest.get("order")
     if not isinstance(order, dict) or order.get("proposed") == config.order:
@@ -376,7 +368,7 @@ def _order_items(config: TopdownConfig, manifest: dict[str, object]) -> list[str
     return [f"detected order {order.get('proposed')} (not applied)"]
 
 
-# [L2] Fixed Skips (Always On) And Config Exclusions, So Nothing Is Silently Left Out
+# Fixed Skips (Always On) And Config Exclusions, So Nothing Is Silently Left Out
 def skip_summary_lines(config: TopdownConfig) -> list[str]:
     lines = ["", "Always skipped by the scan: " + ", ".join(fixed_skip_names())]
     lines.append("  The scan does not read .gitignore; ignored files are still checked.")
@@ -385,7 +377,7 @@ def skip_summary_lines(config: TopdownConfig) -> list[str]:
     return lines
 
 
-# [L2] The Config The Summary Describes, And Why It Could Not Be Read (None When It Was)
+# The Config The Summary Describes, And Why It Could Not Be Read (None When It Was)
 def summary_config(
     root_dir: Path, settings: StarterSettings, toml_status: str
 ) -> tuple[TopdownConfig, str | None]:

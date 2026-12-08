@@ -61,7 +61,7 @@ class ApprovalFacts:
     same_as_approved: bool
 
 
-# [L0] The One State This topdown.toml is in, from facts the hooks' own basis supplied
+# The One State This topdown.toml is in, from facts the hooks' own basis supplied
 def approval_state(facts: ApprovalFacts) -> str:
     if not facts.has_git:
         return NO_GIT
@@ -78,13 +78,13 @@ def approval_state(facts: ApprovalFacts) -> str:
     return NOT_ON_BASE
 
 
-# [L0] The One-Line Text For A State; source Is The hooks' Origin Phrase (Escaped By The Caller)
+# The One-Line Text For A State; source Is The hooks' Origin Phrase (Escaped By The Caller)
 def approval_text(state: str, facts: ApprovalFacts, source: str) -> str:
     fix = _next_step(state, facts)
     return LINES[state].format(source=source, fix=fix)
 
 
-# [L1] The Human Step That Clears A State: Merge Into The Base Branch Only Where A Remote Base
+# The Human Step That Clears A State: Merge Into The Base Branch Only Where A Remote Base
 # Holds An Older topdown.toml; Otherwise Commit It
 def _next_step(state: str, facts: ApprovalFacts) -> str:
     unignore = "un-ignores and " if state == IGNORED else ""

@@ -22,7 +22,7 @@ SWIFT_KEYWORD_NAMES: dict[str, str] = {
 }
 
 
-# [L0] Collect Top-Level Function Entries
+# Collect Top-Level Function Entries
 def collect_top_functions(
     root_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[FunctionEntry, ...]:
@@ -34,7 +34,7 @@ def collect_top_functions(
     )
 
 
-# [L0] Collect Functions Nested In Classes, Impls, And Modules
+# Collect Functions Nested In Classes, Impls, And Modules
 def collect_member_functions(
     root_node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec
 ) -> tuple[FunctionEntry, ...]:
@@ -44,7 +44,7 @@ def collect_member_functions(
     return tuple(members)
 
 
-# [L0] Rust: 1-Based Lines Covered By Items Gated With A cfg(test) Attribute
+# Rust: 1-Based Lines Covered By Items Gated With A cfg(test) Attribute
 def rust_cfg_test_lines(root_node: TreeSitterNode, source_bytes: bytes) -> frozenset[int]:
     lines: set[int] = set()
     stack: list[TreeSitterNode] = [root_node]
@@ -55,7 +55,7 @@ def rust_cfg_test_lines(root_node: TreeSitterNode, source_bytes: bytes) -> froze
     return frozenset(lines)
 
 
-# [L1] Collect Block Function Entries, Absorbing Python Overload Stubs
+# Collect Block Function Entries, Absorbing Python Overload Stubs
 def collect_block_functions(
     children: Sequence[TreeSitterNode],
     source_bytes: bytes,
@@ -89,7 +89,7 @@ def collect_block_functions(
     return tuple(entries)
 
 
-# [L1] Container Child Lists That Can Hold Member Functions
+# Container Child Lists That Can Hold Member Functions
 def _member_containers(
     root_node: TreeSitterNode, spec: LanguageSpec
 ) -> list[Sequence[TreeSitterNode]]:
@@ -107,7 +107,7 @@ def _member_containers(
     return containers
 
 
-# [L2] Zig Containers Returned By A Fn Returning `type` (`return struct {...}`), File-Wide
+# Zig Containers Returned By A Fn Returning `type` (`return struct {...}`), File-Wide
 def _zig_returned(root_node: TreeSitterNode) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack = [root_node]
@@ -119,7 +119,7 @@ def _zig_returned(root_node: TreeSitterNode) -> list[TreeSitterNode]:
     return sorted(found, key=lambda node: node.start_byte)
 
 
-# [L2] Unwrap `export? const name = (...) => { ... }` Into Function Entries
+# Unwrap `export? const name = (...) => { ... }` Into Function Entries
 def unwrap_const_arrows(node: TreeSitterNode, source_bytes: bytes) -> tuple[FunctionEntry, ...]:
     decl = node
     if node.type == "export_statement":
@@ -134,7 +134,7 @@ def unwrap_const_arrows(node: TreeSitterNode, source_bytes: bytes) -> tuple[Func
     return tuple(entry for entry in entries if entry is not None)
 
 
-# [L2] Detect Python Overload Decorators On A Decorated Definition
+# Detect Python Overload Decorators On A Decorated Definition
 def is_python_overload(wrapper_node: TreeSitterNode) -> bool:
     if wrapper_node.type != "decorated_definition":
         return False
@@ -146,7 +146,7 @@ def is_python_overload(wrapper_node: TreeSitterNode) -> bool:
     return any(_is_overload_expr(deco.named_children[0]) for deco in decorators)
 
 
-# [L2] Children That Are Containers Or Wrappers But Not Functions
+# Children That Are Containers Or Wrappers But Not Functions
 def _descendable(children: Sequence[TreeSitterNode], spec: LanguageSpec) -> list[TreeSitterNode]:
     return [
         child
@@ -156,7 +156,7 @@ def _descendable(children: Sequence[TreeSitterNode], spec: LanguageSpec) -> list
     ]
 
 
-# [L3] Unwrap Decorated Or Exported Function
+# Unwrap Decorated Or Exported Function
 def unwrap_function_node(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitterNode | None:
     if node.type in spec.function_nodes:
         return node
@@ -166,7 +166,7 @@ def unwrap_function_node(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitter
     return next((child for child in node.named_children if child.type in wrapped_units), None)
 
 
-# [L2] Extract A Function's Name (Swift Members With No Identifier: Keyword Or Property)
+# Extract A Function's Name (Swift Members With No Identifier: Keyword Or Property)
 def extract_node_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | None:
     name_node = fn_node.child_by_field_name("name")
     if name_node is None:
@@ -180,7 +180,7 @@ def extract_node_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | Non
     return node_text(source_bytes, name_node)
 
 
-# [L3] Unnamed Functions: Swift init/deinit/subscript Keyword Or Property Name, And `default`
+# Unnamed Functions: Swift init/deinit/subscript Keyword Or Property Name, And `default`
 def _unnamed_member_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | None:
     if fn_node.type in SWIFT_KEYWORD_NAMES:
         return SWIFT_KEYWORD_NAMES[fn_node.type]
@@ -195,7 +195,7 @@ def _unnamed_member_name(fn_node: TreeSitterNode, source_bytes: bytes) -> str | 
     return node_text(source_bytes, pattern) if pattern is not None else None
 
 
-# [L3] Rust: Names Of Body-Less `mod name;` Declarations At Module Level
+# Rust: Names Of Body-Less `mod name;` Declarations At Module Level
 def rust_declared_mods(root_node: TreeSitterNode, source_bytes: bytes) -> tuple[str, ...]:
     names = [
         child.child_by_field_name("name")
@@ -205,7 +205,7 @@ def rust_declared_mods(root_node: TreeSitterNode, source_bytes: bytes) -> tuple[
     return tuple(node_text(source_bytes, node) for node in names if node is not None)
 
 
-# [L3] Build A FunctionEntry From An Unwrapped Target
+# Build A FunctionEntry From An Unwrapped Target
 def _entry_from(
     target: TreeSitterNode, name: str, span: OverloadSpan, *, absorbed: tuple[OverloadSpan, ...]
 ) -> FunctionEntry:
@@ -219,7 +219,7 @@ def _entry_from(
     )
 
 
-# [L3] Build An Entry For `name = (...) => { ... }` With A Block Body
+# Build An Entry For `name = (...) => { ... }` With A Block Body
 def _arrow_entry(
     var_decl: TreeSitterNode, outer_line: int, source_bytes: bytes
 ) -> FunctionEntry | None:
@@ -240,7 +240,7 @@ def _arrow_entry(
     )
 
 
-# [L3] Detect @overload Or @typing.overload Expression
+# Detect @overload Or @typing.overload Expression
 def _is_overload_expr(expr: TreeSitterNode) -> bool:
     if expr.type == "identifier":
         return expr.text == b"overload"
@@ -251,7 +251,7 @@ def _is_overload_expr(expr: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Line Spans Of One Sibling List's cfg(test)-Gated Items
+# Line Spans Of One Sibling List's cfg(test)-Gated Items
 def _cfg_test_spans(siblings: Sequence[TreeSitterNode], source_bytes: bytes) -> set[int]:
     lines: set[int] = set()
     run_start, has_cfg = 0, False

@@ -275,7 +275,7 @@ LANGUAGE_SPECS: tuple[LanguageSpec, ...] = (
 )
 
 
-# [L3] Each File Extension Mapped To The Language Spec That Claims It
+# Each File Extension Mapped To The Language Spec That Claims It
 def _extension_map(specs: tuple[LanguageSpec, ...]) -> dict[str, LanguageSpec]:
     by_extension: dict[str, LanguageSpec] = {}
     for spec in specs:
@@ -295,22 +295,22 @@ NOT_STATICALLY_PROVEN: tuple[str, ...] = (
 )
 
 
-# [L0] Resolve Spec By File Suffix
+# Resolve Spec By File Suffix
 def spec_for_path(file_path: str) -> LanguageSpec | None:
     return EXTENSION_TO_SPEC.get(_suffix_of(file_path))
 
 
-# [L0] Resolve Spec By Language Name
+# Resolve Spec By Language Name
 def spec_for_language(lang_name: str) -> LanguageSpec | None:
     return NAME_TO_SPEC.get(lang_name.lower())
 
 
-# [L0] Detect Svelte Component Path
+# Detect Svelte Component Path
 def is_svelte_path(file_path: str) -> bool:
     return _suffix_of(file_path) == ".svelte"
 
 
-# [L3] Import Target Equals Or Lies Under An I/O Module (`.`, `/`, `::` Separated Prefix Match)
+# Import Target Equals Or Lies Under An I/O Module (`.`, `/`, `::` Separated Prefix Match)
 def matches_io_import(target: str, banned_io: tuple[str, ...]) -> bool:
     return any(
         target == prefix or target.startswith((f"{prefix}.", f"{prefix}/", f"{prefix}::"))
@@ -318,6 +318,6 @@ def matches_io_import(target: str, banned_io: tuple[str, ...]) -> bool:
     )
 
 
-# [L3] Lowercased Suffix Of A Path String
+# Lowercased Suffix Of A Path String
 def _suffix_of(file_path: str) -> str:
     return posixpath.splitext(posixpath.basename(file_path.replace("\\", "/")))[1].lower()

@@ -53,7 +53,7 @@ class _Tally:
     extensions: set[str] = field(default_factory=set)
 
 
-# [L0] Collect Supported Source Files Under The Given Paths
+# [entry] Collect Supported Source Files Under The Given Paths
 def collect_supported_files(
     raw_paths: Sequence[str],
     *,
@@ -78,7 +78,7 @@ def collect_supported_files(
     return targets, None
 
 
-# [L1] First Bad Argument In Order (Missing Path, Or Unsupported Named File), Else None
+# First Bad Argument In Order (Missing Path, Or Unsupported Named File), Else None
 def _argument_problem(raw_paths: Sequence[str]) -> str | None:
     for raw_entry in raw_paths:
         target = Path(raw_entry)
@@ -92,7 +92,7 @@ def _argument_problem(raw_paths: Sequence[str]) -> str | None:
     return None
 
 
-# [L3] Keep Only Targets Present In The Changed-Path Set
+# Keep Only Targets Present In The Changed-Path Set
 def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Path]) -> ScanTargets:
     normalized = frozenset(entry.resolve() for entry in changed_paths)
     kept = tuple(
@@ -111,7 +111,7 @@ def filter_targets_to_changed(targets: ScanTargets, changed_paths: frozenset[Pat
     )
 
 
-# [L1] Walk One Directory, Classifying Every File Once Per Real Path
+# Walk One Directory, Classifying Every File Once Per Real Path
 def _scan_directory(
     target_dir: Path, is_excluded: Callable[[Path], bool] | None, *, tally: _Tally
 ) -> None:
@@ -129,7 +129,7 @@ def _scan_directory(
             _add_supported(tally, path)
 
 
-# [L2] Regular Files Under A Directory; Skipped Directories Are Pruned In Place Before Descending
+# Regular Files Under A Directory; Skipped Directories Are Pruned In Place Before Descending
 def _walk_regular_files(target_dir: Path) -> list[Path]:
     found: list[Path] = []
     for dir_path, dir_names, file_names in os.walk(target_dir):
@@ -141,12 +141,12 @@ def _walk_regular_files(target_dir: Path) -> list[Path]:
     return found
 
 
-# [L3] Whether A Directory Name Is Skipped: A SKIP_DIRS Name, Or A SKIP_DIR_SUFFIXES Bundle
+# Whether A Directory Name Is Skipped: A SKIP_DIRS Name, Or A SKIP_DIR_SUFFIXES Bundle
 def is_skipped_dir_name(name: str) -> bool:
     return name in SKIP_DIRS or name.lower().endswith(SKIP_DIR_SUFFIXES)
 
 
-# [L3] Whether A Supported File Carries A Generated-Code Marker Or Generated Name
+# Whether A Supported File Carries A Generated-Code Marker Or Generated Name
 def _is_generated(path: Path) -> bool:
     try:
         with path.open("rb") as handle:
@@ -156,7 +156,7 @@ def _is_generated(path: Path) -> bool:
     return is_generated_source(head, path.name)
 
 
-# [L1] Record A Named Supported File Unless The Same Real File Was Already Named
+# Record A Named Supported File Unless The Same Real File Was Already Named
 def _add_explicit(tally: _Tally, path: Path) -> None:
     real_path = path.resolve()
     if real_path in tally.seen:
@@ -165,7 +165,7 @@ def _add_explicit(tally: _Tally, path: Path) -> None:
     _add_supported(tally, path)
 
 
-# [L3] Claim A Walked File On First Sighting; Repeats And Files A Named Path Covers Are Skipped
+# Claim A Walked File On First Sighting; Repeats And Files A Named Path Covers Are Skipped
 def _claim_first_sighting(tally: _Tally, path: Path) -> bool:
     real_path = path.resolve()
     if real_path in tally.seen or real_path in tally.named:
@@ -174,13 +174,13 @@ def _claim_first_sighting(tally: _Tally, path: Path) -> bool:
     return True
 
 
-# [L3] Record A Supported File
+# Record A Supported File
 def _add_supported(tally: _Tally, path: Path) -> None:
     tally.files.append(path)
     tally.partial += 1 if is_svelte_path(path.as_posix()) else 0
 
 
-# [L3] Freeze A Tally Into ScanTargets
+# Freeze A Tally Into ScanTargets
 def _targets_from(tally: _Tally) -> ScanTargets:
     return ScanTargets(
         files=tuple(tally.files),
@@ -192,7 +192,7 @@ def _targets_from(tally: _Tally) -> ScanTargets:
     )
 
 
-# [L3] Error Text When A Scan Finds Nothing To Check
+# Error Text When A Scan Finds Nothing To Check
 def _empty_scan_message(raw_paths: Sequence[str], targets: ScanTargets) -> str:
     detail = (
         f" ({', '.join(targets.unsupported_extensions)})" if targets.unsupported_extensions else ""
@@ -204,7 +204,7 @@ def _empty_scan_message(raw_paths: Sequence[str], targets: ScanTargets) -> str:
     )
 
 
-# [L3] Supported Languages Only; TypeScript Declaration Files Are Skipped
+# Supported Languages Only; TypeScript Declaration Files Are Skipped
 def is_supported_target(file_path: Path) -> bool:
     if file_path.name.lower().endswith(".d.ts"):
         return False
@@ -212,7 +212,7 @@ def is_supported_target(file_path: Path) -> bool:
     return spec_for_path(posix) is not None or is_svelte_path(posix)
 
 
-# [L3] Human Label For A File's Extension
+# Human Label For A File's Extension
 def describe_file_extension(file_path: Path) -> str:
     if file_path.name.lower().endswith(".d.ts"):
         return ".d.ts"

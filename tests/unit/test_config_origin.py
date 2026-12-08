@@ -17,7 +17,6 @@ from topdown.shell.git import BaseRef, is_git_ignored
 from topdown.shell.hook_basis import HookBasis, basis_for, judged_config
 
 IGNORED = "git-ignored or not committed"
-TIER_HINT = "require_tier_tags = false"
 WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
 TWO_FUNCTIONS = "def g(v: int) -> int:\n    return v\n\n\ndef h(v: int) -> int:\n    return g(v)\n"
 
@@ -38,8 +37,8 @@ def _basis(
     )
 
 
-def _tiers(value: bool) -> TopdownConfig:
-    return TopdownConfig(thresholds=ThresholdConfig(require_tier_tags=value))
+def _lines(limit: int) -> TopdownConfig:
+    return TopdownConfig(thresholds=ThresholdConfig(max_function_lines=limit))
 
 
 class OriginNoteTests(GitRepoCase):
@@ -54,7 +53,7 @@ class OriginNoteTests(GitRepoCase):
     def test_defaults_origin_with_ignored_toml(self) -> None:
         with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
             notes = stricter_than_disk_notes(
-                _basis(_tiers(True), _tiers(False), "defaults", "head"), self.root
+                _basis(_lines(40), _lines(80), "defaults", "head"), self.root
             )
         self.assertEqual(len(notes), 1)
         self.assertIn(IGNORED, notes[0])
@@ -63,34 +62,32 @@ class OriginNoteTests(GitRepoCase):
 
     def test_ignored_toml_is_detected_by_git(self) -> None:
         self.write(".gitignore", "topdown.toml\n")
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        self.write("topdown.toml", "[thresholds]\nmax_function_lines = 80\n")
         self.commit_all()
         self.assertTrue(is_git_ignored(self.root, "topdown.toml"))
-        notes = stricter_than_disk_notes(_basis(_tiers(True), _tiers(False), "defaults"), self.root)
+        notes = stricter_than_disk_notes(_basis(_lines(40), _lines(80), "defaults"), self.root)
         self.assertIn(IGNORED, notes[0])
 
     def test_ignored_hint_never_when_value_equal(self) -> None:
         with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
             for origin in ("base", "defaults"):
                 with self.subTest(origin=origin):
-                    equal = _basis(_tiers(False), _tiers(False), origin)  # type: ignore[arg-type]
+                    equal = _basis(_lines(80), _lines(80), origin)  # type: ignore[arg-type]
                     self.assertEqual(stricter_than_disk_notes(equal, self.root), ())
 
     def test_origin_same_has_no_note(self) -> None:
-        notes = stricter_than_disk_notes(_basis(_tiers(True), _tiers(False), "same"), self.root)
+        notes = stricter_than_disk_notes(_basis(_lines(40), _lines(80), "same"), self.root)
         self.assertEqual(notes, ())
 
     def test_value_already_set_gets_no_hint(self) -> None:
         with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
-            notes = stricter_than_disk_notes(
-                _basis(_tiers(True), _tiers(False), "defaults"), self.root
-            )
+            notes = stricter_than_disk_notes(_basis(_lines(40), _lines(80), "defaults"), self.root)
         for line in notes:
-            self.assertNotIn(TIER_HINT, line)
-            self.assertNotIn("require_tier_tags = true", line)
+            self.assertNotIn("max_function_lines = 80", line)
+            self.assertNotIn("max_function_lines = 40", line)
 
     def test_a_looser_approved_value_is_not_a_note(self) -> None:
-        notes = stricter_than_disk_notes(_basis(_tiers(False), _tiers(True), "base"), self.root)
+        notes = stricter_than_disk_notes(_basis(_lines(80), _lines(40), "base"), self.root)
         self.assertEqual(notes, ())
 
     def test_hook_table_differences_are_named(self) -> None:
@@ -107,9 +104,7 @@ class OriginNoteTests(GitRepoCase):
     def test_git_check_ignore_failure_is_not_ignored(self) -> None:
         with mock.patch("topdown.shell.git._run_git", return_value=(None, 1)):
             self.assertFalse(is_git_ignored(self.root, "topdown.toml"))
-            notes = stricter_than_disk_notes(
-                _basis(_tiers(True), _tiers(False), "defaults"), self.root
-            )
+            notes = stricter_than_disk_notes(_basis(_lines(40), _lines(80), "defaults"), self.root)
         self.assertIn("built-in defaults", notes[0])
         self.assertNotIn(IGNORED, notes[0])
 
@@ -125,7 +120,7 @@ class OriginNoteTests(GitRepoCase):
         for origin in ("base", "defaults"):
             with mock.patch("topdown.shell.config_origin.is_git_ignored", return_value=True):
                 notes = stricter_than_disk_notes(
-                    _basis(_tiers(True), _tiers(False), origin),  # type: ignore[arg-type]
+                    _basis(_lines(40), _lines(80), origin),  # type: ignore[arg-type]
                     self.root,
                 )
             for line in notes:
@@ -153,18 +148,21 @@ class EnforcementUnchangedTests(GitRepoCase):
         self.assertEqual(basis.baseline.thresholds.max_function_lines, 80)
         self.assertEqual(basis.current.thresholds.max_function_lines, 200)
 
-    def test_approved_true_still_blocks_after_the_disk_says_false(self) -> None:
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
-        self.write("a.py", "# [L0]\ndef f(v: int) -> int:\n    return v\n")
+    def test_approved_stricter_still_blocks_after_the_disk_loosens(self) -> None:
+        self.write("topdown.toml", "[thresholds]\nmax_function_lines = 3\n")
+        self.write("a.py", "def f(v: int) -> int:\n    return v\n")
         self.commit_all()
         self.make_remote()
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
-        target = self.write("b.py", TWO_FUNCTIONS)
+        self.write("topdown.toml", "[thresholds]\nmax_function_lines = 80\n")
+        six_lines = (
+            "def f(v: int) -> int:\n"
+            "    total = v\n    total += 1\n    total += 2\n    total += 3\n    return total\n"
+        )
+        target = self.write("b.py", six_lines)
         code, _out, err = self.hook(target)
         self.assertEqual(code, 2)
-        self.assertIn("CANON-01/tier-tag", err)
-        self.assertNotIn(TIER_HINT, err)
-        self.assertIn("require_tier_tags true (disk false)", err)
+        self.assertIn("CANON-01/fn-lines", err)
+        self.assertIn("max_function_lines 3 (disk 80)", err)
 
     def test_field_case_still_blocks_and_the_hint_is_not_the_disk_value(self) -> None:
         self._field_case()
@@ -176,7 +174,6 @@ class EnforcementUnchangedTests(GitRepoCase):
         code, _out, err = self.hook(target)
         self.assertEqual(code, 2)
         self.assertIn("CANON-01/fn-lines", err)
-        self.assertNotIn(TIER_HINT, err)
         self.assertIn(IGNORED, err)
 
 
@@ -187,20 +184,20 @@ HEAD_FIX = "a human commits topdown.toml"
 
 class FixWordingTests(GitRepoCase):
     def test_remote_base_names_the_merge(self) -> None:
-        notes = stricter_than_disk_notes(_basis(_tiers(True), _tiers(False), "base"), self.root)
+        notes = stricter_than_disk_notes(_basis(_lines(40), _lines(80), "base"), self.root)
         self.assertIn(BASE_FIX, notes[0])
         self.assertNotIn("topdown trust", notes[0])
 
     def test_head_source_names_commit(self) -> None:
         notes = stricter_than_disk_notes(
-            _basis(_tiers(True), _tiers(False), "defaults", "head"), self.root
+            _basis(_lines(40), _lines(80), "defaults", "head"), self.root
         )
         self.assertIn(HEAD_FIX, notes[0])
         self.assertNotIn("merges", notes[0])
 
     def test_base_that_misses_the_governing_config_is_not_called_remote_base(self) -> None:
-        baseline = replace(_tiers(True), root_posix="/repo")
-        current = replace(_tiers(False), root_posix="/repo/pkg")
+        baseline = replace(_lines(40), root_posix="/repo")
+        current = replace(_lines(80), root_posix="/repo/pkg")
         notes = stricter_than_disk_notes(_basis(baseline, current, "base"), self.root)
         self.assertNotIn("(the approved config: remote base)", notes[0])
         self.assertIn("does not hold the governing topdown.toml", notes[0])
@@ -223,9 +220,9 @@ class FixWordingTests(GitRepoCase):
         self.assertEqual(stricter_than_disk_notes(basis_for(target, disk), self.root), ())
 
     def test_replay_nested_config_missing_from_base_fix_clears_the_note(self) -> None:
-        self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
+        self.write("topdown.toml", "[thresholds]\nmax_function_lines = 40\n")
         self.write(".gitignore", "pkg/topdown.toml\n")
-        self.write("pkg/topdown.toml", "[thresholds]\nrequire_tier_tags = false\n")
+        self.write("pkg/topdown.toml", "[thresholds]\nmax_function_lines = 80\n")
         self.write("pkg/a.py", "def f(v: int) -> int:\n    return v\n")
         self.commit_all()
         self.make_remote()
@@ -246,7 +243,7 @@ class FixWordingTests(GitRepoCase):
     def test_stop_names_the_same_origin_root_as_the_edit_hook(self) -> None:
         from topdown.shell import stop_judge
 
-        basis = _basis(_tiers(True), replace(_tiers(False), root_posix="/repo/pkg"))
+        basis = _basis(_lines(40), replace(_lines(80), root_posix="/repo/pkg"))
         run = object.__new__(stop_judge._Run)
         run.root = Path("/repo")
         run.order_notes = []
@@ -258,44 +255,38 @@ class FixWordingTests(GitRepoCase):
     def test_several_differences_share_one_compact_line(self) -> None:
         baseline = replace(
             TopdownConfig(),
-            thresholds=ThresholdConfig(require_tier_tags=True, max_function_lines=40),
+            thresholds=ThresholdConfig(allow_loop_index_names=False, max_function_lines=40),
             hook=HookConfig(block_on="all", budget_ms=900, log=True),
         )
         current = replace(
             TopdownConfig(),
-            thresholds=ThresholdConfig(require_tier_tags=False, max_function_lines=60),
+            thresholds=ThresholdConfig(allow_loop_index_names=True, max_function_lines=60),
             hook=HookConfig(block_on="new", budget_ms=500, log=False),
         )
         notes = stricter_than_disk_notes(_basis(baseline, current, "base"), self.root)
         self.assertEqual(len(notes), 1)
-        for name in ("require_tier_tags", "max_function_lines", "block_on", "budget_ms", "log"):
+        for name in (
+            "allow_loop_index_names",
+            "max_function_lines",
+            "block_on",
+            "budget_ms",
+            "log",
+        ):
             self.assertIn(name, notes[0])
         self.assertEqual(notes[0].count(BASE_FIX), 1)
         self.assertNotIn("\n", notes[0])
 
     def test_order_and_settings_make_at_most_two_lines(self) -> None:
-        baseline = replace(_tiers(True), order="callees-first")
-        current = replace(_tiers(False), order="callers-first")
+        baseline = replace(_lines(40), order="callees-first")
+        current = replace(_lines(80), order="callers-first")
         notes = stricter_than_disk_notes(_basis(baseline, current, "base"), self.root)
         self.assertEqual(len(notes), 2)
 
     def test_order_note_names_the_fix_for_its_origin(self) -> None:
-        baseline = replace(_tiers(False), order="callees-first")
-        current = replace(_tiers(False), order="callers-first")
+        baseline = replace(_lines(80), order="callees-first")
+        current = replace(_lines(80), order="callers-first")
         remote = stricter_than_disk_notes(_basis(baseline, current, "base", "remote"), self.root)
         head = stricter_than_disk_notes(_basis(baseline, current, "base", "head"), self.root)
         self.assertTrue(remote[0].endswith(BASE_FIX + "."))
         self.assertNotIn("topdown trust", remote[0])
         self.assertTrue(head[0].endswith(HEAD_FIX + "."))
-
-    def test_a_hint_that_is_not_spent_is_kept(self) -> None:
-        from topdown.core.models import Violation
-        from topdown.shell.config_origin import OFF_HINT_TAIL, without_spent_tier_hint
-
-        finding = Violation("a.py", 1, "CANON-01", "missing tag -> add" + OFF_HINT_TAIL)
-        for approved, disk in ((False, False), (False, True), (True, True)):
-            with self.subTest(approved=approved, disk=disk):
-                basis = _basis(_tiers(approved), _tiers(disk))
-                self.assertEqual(without_spent_tier_hint([finding], basis), (finding,))
-        spent = without_spent_tier_hint([finding], _basis(_tiers(True), _tiers(False)))
-        self.assertNotIn(OFF_HINT_TAIL, spent[0].message)

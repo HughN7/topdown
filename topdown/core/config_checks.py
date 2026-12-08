@@ -24,7 +24,7 @@ UNREADABLE_LINE = "topdown.toml cannot be used: {error}"
 TOO_BIG_LINE = "topdown.toml is over {limit} bytes; config checks were skipped."
 
 
-# [L0] One Line Per Unknown Key In A Parsed topdown.toml, Every Table (Capped)
+# One Line Per Unknown Key In A Parsed topdown.toml, Every Table (Capped)
 def unknown_key_lines(raw: Mapping[str, object]) -> tuple[str, ...]:
     found = _collect_unknown(raw, allowed_keys())
     lines = [UNKNOWN_LINE.format(where=at, key=show(key), hint=hint) for at, key, hint in found]
@@ -33,7 +33,7 @@ def unknown_key_lines(raw: Mapping[str, object]) -> tuple[str, ...]:
     return (*lines[:MAX_UNKNOWN_LINES], MORE_LINE.format(count=len(lines) - MAX_UNKNOWN_LINES))
 
 
-# [L1] (Table Label, Key, Did-You-Mean Hint) For Every Key No Table Accepts
+# (Table Label, Key, Did-You-Mean Hint) For Every Key No Table Accepts
 def _collect_unknown(
     raw: Mapping[str, object], allowed: Mapping[str, frozenset[str]]
 ) -> list[tuple[str, str, str]]:
@@ -49,7 +49,7 @@ def _collect_unknown(
     return found + _array_unknown(forbid, "[[boundaries.forbid]]", allowed)
 
 
-# [L2] Unknown Keys Inside [thresholds.<language>] Tables
+# Unknown Keys Inside [thresholds.<language>] Tables
 def _language_unknown(thresholds: object, allowed: frozenset[str]) -> list[tuple[str, str, str]]:
     if not isinstance(thresholds, dict):
         return []
@@ -60,7 +60,7 @@ def _language_unknown(thresholds: object, allowed: frozenset[str]) -> list[tuple
     return found
 
 
-# [L2] Unknown Keys In Each Entry Of [[overrides]] (And Their thresholds) Or [[boundaries.forbid]]
+# Unknown Keys In Each Entry Of [[overrides]] (And Their thresholds) Or [[boundaries.forbid]]
 def _array_unknown(
     entries: object, label: str, allowed: Mapping[str, frozenset[str]]
 ) -> list[tuple[str, str, str]]:
@@ -81,7 +81,7 @@ def _array_unknown(
     return found
 
 
-# [L3] Keys Of One Table The Allowed Set Does Not Hold, In File Order, Each With A Close Match
+# Keys Of One Table The Allowed Set Does Not Hold, In File Order, Each With A Close Match
 def _unknown_in(
     table: Mapping[str, object], where: str, allowed: frozenset[str]
 ) -> list[tuple[str, str, str]]:
@@ -94,7 +94,7 @@ def _unknown_in(
     return found
 
 
-# [L0] (Setting, Entry) For Each Pure Or Shell Folder A Config Names (Generated Ones Not Checked)
+# (Setting, Entry) For Each Pure Or Shell Folder A Config Names (Generated Ones Not Checked)
 def folder_entries(config: TopdownConfig) -> tuple[tuple[str, str], ...]:
     boundaries = config.boundaries
     pairs = [
@@ -104,7 +104,7 @@ def folder_entries(config: TopdownConfig) -> tuple[tuple[str, str], ...]:
     return tuple(pair for pair in pairs if pair[1])
 
 
-# [L0] One Warning Per Entry The Shell Found Wrong: problems Maps Entry To "" (Missing) Or The
+# One Warning Per Entry The Shell Found Wrong: problems Maps Entry To "" (Missing) Or The
 # Spelling On Disk When Only The Case Differs
 def folder_lines(
     entries: tuple[tuple[str, str], ...], problems: Mapping[str, str]
@@ -119,12 +119,12 @@ def folder_lines(
     return tuple(lines)
 
 
-# [L3] True When A Folder Entry Is A Glob (Wildcards Are Never Reported As Missing Names)
+# True When A Folder Entry Is A Glob (Wildcards Are Never Reported As Missing Names)
 def is_glob(entry: str) -> bool:
     return any(char in GLOB_CHARS for char in entry)
 
 
-# [L3] Escape Control Characters And Non-ASCII, Cap The Length (Config Text Is Untrusted)
+# Escape Control Characters And Non-ASCII, Cap The Length (Config Text Is Untrusted)
 def show(text: object) -> str:
     escaped = str(text).encode("unicode_escape").decode("ascii")
     if len(escaped) > MAX_SHOWN_CHARS:

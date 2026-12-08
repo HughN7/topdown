@@ -17,7 +17,7 @@ THRESHOLDS_ERROR = "order is a top-level key; it cannot be set in [thresholds]."
 OVERRIDE_ERROR = "order is set once per project in its own topdown.toml, not per path."
 
 
-# [L0] Read A Project's Own order Key (Errors Carry No "Invalid topdown.toml:" Prefix)
+# Read A Project's Own order Key (Errors Carry No "Invalid topdown.toml:" Prefix)
 def parse_order(own: Mapping[str, object]) -> tuple[OrderDirection, str | None]:
     workspace = own.get("workspace")
     if isinstance(workspace, dict) and ORDER_KEY in workspace:
@@ -31,7 +31,7 @@ def parse_order(own: Mapping[str, object]) -> tuple[OrderDirection, str | None]:
     return DEFAULT_ORDER, VALUE_ERROR
 
 
-# [L0] Why A [[overrides]] Entry Cannot Set order (It Is Per Project, Not Per Path), Or None
+# Why A [[overrides]] Entry Cannot Set order (It Is Per Project, Not Per Path), Or None
 def override_order_error(entry: Mapping[str, object]) -> str | None:
     thresholds = entry.get("thresholds")
     nested = isinstance(thresholds, dict) and ORDER_KEY in thresholds

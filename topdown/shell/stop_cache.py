@@ -38,7 +38,7 @@ class FileOutcome(NamedTuple):
     after: BalanceTally
 
 
-# [L1] The Cache Key For One File Under One Basis: Content, Configs, Base Blob, Matches, Version
+# The Cache Key For One File Under One Basis: Content, Configs, Base Blob, Matches, Version
 # The base matches are the renames and deletions a new file's base came from ("" for a base file).
 def outcome_key(
     text: str, configs: tuple[object, ...], base_blob: str, base_matches: str = ""
@@ -58,7 +58,7 @@ def outcome_key(
     return "|".join(parts)
 
 
-# [L3] A Config Value JSON Cannot Hold: Dataclass Fields, Mappings And Sets In A Fixed Order
+# A Config Value JSON Cannot Hold: Dataclass Fields, Mappings And Sets In A Fixed Order
 def _plain(value: object) -> object:
     if is_dataclass(value) and not isinstance(value, type):
         return {field.name: getattr(value, field.name) for field in fields(value)}
@@ -69,12 +69,12 @@ def _plain(value: object) -> object:
     return str(value)
 
 
-# [L3] A Short Stable Hash Of Text
+# A Short Stable Hash Of Text
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:32]
 
 
-# [L2] The Cached Entries By Root-Relative Path ({} On A Missing, Corrupt Or Foreign File)
+# The Cached Entries By Root-Relative Path ({} On A Missing, Corrupt Or Foreign File)
 def load_verdicts(root: Path) -> Entries:
     try:
         data = json.loads(root.joinpath(*VERDICT_PATH).read_text(encoding="utf-8"))
@@ -88,7 +88,7 @@ def load_verdicts(root: Path) -> Entries:
     return {rel: item for rel, item in files.items() if isinstance(item, dict)}
 
 
-# [L1] The Cached Outcome Of One Path When Its Key Matches (None Is A Miss, Including A Bad Shape)
+# The Cached Outcome Of One Path When Its Key Matches (None Is A Miss, Including A Bad Shape)
 def cached_outcome(entries: Entries, rel: str, key: str) -> FileOutcome | None:
     item = entries.get(rel)
     if item is None or item.get("key") != key:
@@ -99,12 +99,12 @@ def cached_outcome(entries: Entries, rel: str, key: str) -> FileOutcome | None:
         return None
 
 
-# [L1] One Cache Entry For A Judged File
+# One Cache Entry For A Judged File
 def entry_for(key: str, outcome: FileOutcome) -> dict[str, object]:
     return {"key": key, "outcome": _encode(outcome)}
 
 
-# [L1] Write The Verdict Cache Atomically; The Failure Reason Or None (Never Raises)
+# Write The Verdict Cache Atomically; The Failure Reason Or None (Never Raises)
 def save_verdicts(root: Path, entries: Entries) -> str | None:
     body = {"format": CACHE_FORMAT, "version": __version__, "files": entries}
     return _write_json(root.joinpath(*VERDICT_PATH), body)
@@ -117,7 +117,7 @@ class Unjudged(NamedTuple):
     duplicates: bool = False
 
 
-# [L2] What The Last Stop Left Over (Nothing On A Missing Or Unreadable List; Never Raises)
+# What The Last Stop Left Over (Nothing On A Missing Or Unreadable List; Never Raises)
 def load_unjudged(root: Path) -> Unjudged:
     try:
         data = json.loads(root.joinpath(*UNJUDGED_PATH).read_text(encoding="utf-8"))
@@ -130,7 +130,7 @@ def load_unjudged(root: Path) -> Unjudged:
     return Unjudged(frozenset(name for name in names if isinstance(name, str)), duplicates)
 
 
-# [L2] Remember What This Stop Did Not Get To (Nothing Clears The List); The Failure Or None
+# Remember What This Stop Did Not Get To (Nothing Clears The List); The Failure Or None
 def save_unjudged(root: Path, left: Unjudged) -> str | None:
     target = root.joinpath(*UNJUDGED_PATH)
     if not left.paths and not left.duplicates:
@@ -142,7 +142,7 @@ def save_unjudged(root: Path, left: Unjudged) -> str | None:
     return _write_json(target, {"paths": sorted(left.paths), "duplicates": left.duplicates})
 
 
-# [L3] Write JSON Atomically Under `.topdown/cache`; The Failure Reason Or None
+# Write JSON Atomically Under `.topdown/cache`; The Failure Reason Or None
 def _write_json(target: Path, body: object) -> str | None:
     scratch = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     try:
@@ -156,7 +156,7 @@ def _write_json(target: Path, body: object) -> str | None:
     return None
 
 
-# [L2] One Outcome As JSON Data
+# One Outcome As JSON Data
 def _encode(outcome: FileOutcome) -> dict[str, object]:
     verdict = outcome.verdict
     return {
@@ -173,7 +173,7 @@ def _encode(outcome: FileOutcome) -> dict[str, object]:
     }
 
 
-# [L2] One Outcome From JSON Data (Raises KeyError/TypeError/ValueError On A Wrong Shape)
+# One Outcome From JSON Data (Raises KeyError/TypeError/ValueError On A Wrong Shape)
 def _decode(data: object) -> FileOutcome:
     if not isinstance(data, dict):
         raise TypeError("outcome is not an object")
@@ -190,7 +190,7 @@ def _decode(data: object) -> FileOutcome:
     return FileOutcome(verdict, pending, _tally(data["before"]), _tally(data["after"]))
 
 
-# [L3] A Balance Tally From JSON Data
+# A Balance Tally From JSON Data
 def _tally(data: object) -> BalanceTally:
     if not isinstance(data, dict):
         raise TypeError("tally is not an object")

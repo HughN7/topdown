@@ -38,14 +38,14 @@ class CrossFileOutcome:
     consumed_waivers: frozenset[tuple[str, int]]
 
 
-# [L0] Findings For Every Function Shape Shared By Two Or More Files (Check Only, Never The Hook)
+# Findings For Every Function Shape Shared By Two Or More Files (Check Only, Never The Hook)
 def duplicate_function_findings(
     parsed_files: Sequence[ParsedFile], config: TopdownConfig
 ) -> tuple[Violation, ...]:
     return duplicate_function_outcome(parsed_files, config).violations
 
 
-# [L1] Findings Plus Consumed Waivers; Each File Is Judged Under Its Own Effective Config
+# Findings Plus Consumed Waivers; Each File Is Judged Under Its Own Effective Config
 def duplicate_function_outcome(
     parsed_files: Sequence[ParsedFile], config: TopdownConfig
 ) -> CrossFileOutcome:
@@ -66,7 +66,7 @@ def duplicate_function_outcome(
     return _judged(pending, by_path, config)
 
 
-# [L2] Hashed Functions And Methods Of Every File, Grouped By Shape
+# Hashed Functions And Methods Of Every File, Grouped By Shape
 def _groups_by_hash(parsed_files: Sequence[ParsedFile]) -> dict[str, list[Member]]:
     groups: dict[str, list[Member]] = {}
     for path, block in _path_blocks(parsed_files):
@@ -75,7 +75,7 @@ def _groups_by_hash(parsed_files: Sequence[ParsedFile]) -> dict[str, list[Member
     return groups
 
 
-# [L2] Each Block's Violations After Level, Rule Toggle And Waivers; Symbols Once Per File
+# Each Block's Violations After Level, Rule Toggle And Waivers; Symbols Once Per File
 def _judged(
     pending: dict[int, tuple[ParsedBlock, list[Violation]]],
     by_path: dict[str, ParsedFile],
@@ -96,14 +96,14 @@ def _judged(
     return CrossFileOutcome(tuple(sorted(found, key=_sort_key)), frozenset(consumed))
 
 
-# [L3] Every (Path, Block) Pair Of The Parsed Files
+# Every (Path, Block) Pair Of The Parsed Files
 def _path_blocks(parsed_files: Sequence[ParsedFile]) -> Iterator[tuple[str, ParsedBlock]]:
     for parsed in parsed_files:
         for block in parsed.blocks:
             yield parsed.rel_posix_path, block
 
 
-# [L3] (Digest, Entry) For Each Top-Level Function And Type Member Above The Statement Floor
+# (Digest, Entry) For Each Top-Level Function And Type Member Above The Statement Floor
 def hashed_entries(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
     hashed: list[tuple[str, FunctionEntry]] = []
     for entry in (*block.top_functions, *block.member_functions):
@@ -115,6 +115,6 @@ def hashed_entries(block: ParsedBlock) -> list[tuple[str, FunctionEntry]]:
     return hashed
 
 
-# [L3] Report Order: Path, Line
+# Report Order: Path, Line
 def _sort_key(entry: Violation) -> tuple[str, int]:
     return entry.path, entry.line

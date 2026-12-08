@@ -14,7 +14,7 @@ from topdown.core.report.diff_findings import (
 )
 
 
-# [L0] Findings New Against HEAD (Plus Kept Extras) With Split Levels; Hook And Check Use It
+# Findings New Against HEAD (Plus Kept Extras) With Split Levels; Hook And Check Use It
 def new_since_head(
     current: Sequence[Violation],
     head: Sequence[Violation],
@@ -35,6 +35,6 @@ def new_since_head(
     )
 
 
-# [L0] Whether A Unit Is New Or Its Fingerprint Differs From HEAD's (Rename-Blind By Design)
+# Whether A Unit Is New Or Its Fingerprint Differs From HEAD's (Rename-Blind By Design)
 def unit_changed(symbol: str, current: Mapping[str, str], head: Mapping[str, str]) -> bool:
     return symbol not in head or current.get(symbol) != head[symbol]

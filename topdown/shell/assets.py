@@ -20,7 +20,7 @@ SKILL_NAMES: tuple[str, ...] = ("topdown", "topdown-review", "topdown-refactor")
 HUMAN_ONLY_SKILL_AGENTS: dict[str, tuple[str, ...]] = {"topdown-audit": ("claude", "opencode")}
 
 
-# [L0]
+# [entry]
 def run_rules_cli(raw_args: list[str]) -> int:
     if "--digest" in raw_args:
         return run_digest_cli(raw_args)
@@ -53,7 +53,7 @@ def run_rules_cli(raw_args: list[str]) -> int:
     return 0
 
 
-# [L1] `topdown rules --digest`: the short always-on style digest (core/digest.md)
+# `topdown rules --digest`: the short always-on style digest (core/digest.md)
 def run_digest_cli(raw_args: list[str]) -> int:
     if raw_args != ["--digest"]:
         print("Usage: topdown rules --digest", file=sys.stderr)
@@ -66,7 +66,7 @@ def run_digest_cli(raw_args: list[str]) -> int:
     return 0
 
 
-# [L1] `topdown rules --table [--json]`: one line per rule-table row, or the rows as a JSON list
+# `topdown rules --table [--json]`: one line per rule-table row, or the rows as a JSON list
 def run_rule_table_cli(raw_args: list[str]) -> int:
     flags = set(raw_args)
     if flags not in ({"--table"}, {"--table", "--json"}):
@@ -79,7 +79,7 @@ def run_rule_table_cli(raw_args: list[str]) -> int:
     return 0
 
 
-# [L0]
+# [entry]
 def copy_skill_bundle(skill_name: str, skills_parent_dir: Path, *, dry_run: bool = False) -> str:
     if skill_name not in (*SKILL_NAMES, *HUMAN_ONLY_SKILL_AGENTS):
         raise ValueError(f"Unknown Topdown skill: {skill_name}")
@@ -87,13 +87,12 @@ def copy_skill_bundle(skill_name: str, skills_parent_dir: Path, *, dry_run: bool
     return sync_skill_files(skills_parent_dir / skill_name, desired_files, dry_run=dry_run)
 
 
-# [L2] Skill Folders A Harness Gets: The Shared Set, Plus Any Human-Only Skill It Can Hide
+# Skill Folders A Harness Gets: The Shared Set, Plus Any Human-Only Skill It Can Hide
 def skill_names_for_agent(agent: str) -> tuple[str, ...]:
     human_only = tuple(name for name, agents in HUMAN_ONLY_SKILL_AGENTS.items() if agent in agents)
     return (*SKILL_NAMES, *human_only)
 
 
-# [L1]
 def collect_rule_pack_paths(pack_args: tuple[str, ...]) -> tuple[str, ...]:
     available_packs = tuple(
         asset_path for asset_path in list_asset_files() if asset_path.startswith(RULE_PACK_PREFIXES)
@@ -101,7 +100,6 @@ def collect_rule_pack_paths(pack_args: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(resolve_rule_pack_path(pack_arg, available_packs) for pack_arg in pack_args)
 
 
-# [L1]
 def build_skill_file_map(skill_name: str) -> dict[str, str]:
     file_map: dict[str, str] = {"SKILL.md": read_asset_text(f"skills/{skill_name}/SKILL.md")}
     if skill_name != "topdown":
@@ -119,7 +117,6 @@ def build_skill_file_map(skill_name: str) -> dict[str, str]:
     return file_map
 
 
-# [L2]
 def list_asset_files(prefix: str = "") -> tuple[str, ...]:
     norm_prefix = validate_rel_asset_path(prefix) if prefix else ""
     assets_root = resolve_assets_root()
@@ -143,7 +140,6 @@ def list_asset_files(prefix: str = "") -> tuple[str, ...]:
     return tuple(sorted(collected))
 
 
-# [L2]
 def read_asset_text(rel_path: str) -> str:
     norm_rel = validate_rel_asset_path(rel_path)
     assets_root = resolve_assets_root().resolve()
@@ -155,7 +151,6 @@ def read_asset_text(rel_path: str) -> str:
     return target_path.read_text(encoding="utf-8")
 
 
-# [L2]
 def resolve_rule_pack_path(pack_arg: str, available_packs: tuple[str, ...]) -> str:
     norm_arg = validate_rel_asset_path(pack_arg)
     available_set = frozenset(available_packs)
@@ -172,7 +167,6 @@ def resolve_rule_pack_path(pack_arg: str, available_packs: tuple[str, ...]) -> s
     raise ValueError(f"Unknown rule pack: {pack_arg}")
 
 
-# [L3]
 def parse_rules_args(raw_args: list[str]) -> tuple[bool, tuple[str, ...]] | None:
     list_mode = False
     packs: list[str] = []
@@ -188,7 +182,6 @@ def parse_rules_args(raw_args: list[str]) -> tuple[bool, tuple[str, ...]] | None
     return list_mode, tuple(packs)
 
 
-# [L3]
 def sync_skill_files(dest_dir: Path, desired_files: dict[str, str], *, dry_run: bool) -> str:
     has_existing = (dest_dir / "SKILL.md").is_file()
     pending_writes: list[tuple[Path, str]] = []
@@ -207,7 +200,6 @@ def sync_skill_files(dest_dir: Path, desired_files: dict[str, str], *, dry_run: 
     return "updated" if has_existing else "installed"
 
 
-# [L3]
 def resolve_assets_root() -> Path:
     package_dir = Path(__file__).resolve().parent.parent
     bundled_dir = package_dir / "_assets"
@@ -216,7 +208,6 @@ def resolve_assets_root() -> Path:
     return package_dir.parent
 
 
-# [L3]
 def validate_rel_asset_path(rel_path: str) -> str:
     raw_path = rel_path.strip()
     if not raw_path or "\\" in raw_path or raw_path.startswith("/"):

@@ -6,7 +6,7 @@
    "description": "LLM-02/discarded-error: a channel send and a Drop impl discard are idiomatic and exempt; a comment-backed discard is exempt; a plain write_all discard in an ordinary fn is flagged.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/lib.rs": "use std::sync::mpsc::Sender;\n\n// [L0] Entry\npub fn announce(tx: &Sender<u32>, file: &mut File) {\n    // the receiver hangs up during shutdown, so a lost send is expected\n    let _ = tx.send(1);\n    let _ = file.write_all(b\"data\");\n}\n\n// [L3] Leaf\npub fn save(file: &mut File) {\n    let _ = file.write_all(b\"end\");\n}\n\npub struct Guard {\n    file: File,\n}\n\nimpl Drop for Guard {\n    fn drop(&mut self) {\n        let _ = self.file.write_all(b\"bye\");\n    }\n}\n"
+    "src/lib.rs": "use std::sync::mpsc::Sender;\n\n// [entry] Entry\npub fn announce(tx: &Sender<u32>, file: &mut File) {\n    // the receiver hangs up during shutdown, so a lost send is expected\n    let _ = tx.send(1);\n    let _ = file.write_all(b\"data\");\n}\n\npub fn save(file: &mut File) {\n    let _ = file.write_all(b\"end\");\n}\n\npub struct Guard {\n    file: File,\n}\n\nimpl Drop for Guard {\n    fn drop(&mut self) {\n        let _ = self.file.write_all(b\"bye\");\n    }\n}\n"
    },
    "steps": [
     {
@@ -24,7 +24,7 @@
       },
       {
        "path": "src/lib.rs",
-       "line": 12,
+       "line": 11,
        "rule": "LLM-02",
        "category": "discarded-error"
       }
@@ -40,7 +40,7 @@
    "description": "Well-formed tiered Rust module is clean.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
-    "src/clean.rs": "// [L0] Entry\npub fn entry(count: i32) -> i32 {\n    helper(count) + 1\n}\n\n// [L3] Leaf\npub fn helper(count: i32) -> i32 {\n    count + 1\n}\n"
+    "src/clean.rs": "// [entry] Entry\npub fn entry(count: i32) -> i32 {\n    helper(count) + 1\n}\n\npub fn helper(count: i32) -> i32 {\n    count + 1\n}\n"
    },
    "steps": [
     {

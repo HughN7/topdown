@@ -22,7 +22,7 @@ class BlockXray(NamedTuple):
     module_unknown: list[dict[str, object]]
 
 
-# [L0] X-Ray Payload For One File (legacy xray_source shape; `members` lists class methods)
+# X-Ray Payload For One File (legacy xray_source shape; `members` lists class methods)
 def xray_payload(
     parsed: ParsedFile, *, extra_io_imports: tuple[str, ...] = ()
 ) -> dict[str, object]:
@@ -50,12 +50,12 @@ def xray_payload(
     }
 
 
-# [L0] Human-Readable X-Ray Text For A List Of File Payloads
+# Human-Readable X-Ray Text For A List Of File Payloads
 def format_xray_text(files: list[dict[str, object]]) -> str:
     return "\n".join(_format_file(entry) for entry in files)
 
 
-# [L0] Aggregate Per-File X-Ray Counts For The Refactor Plan
+# Aggregate Per-File X-Ray Counts For The Refactor Plan
 def xray_summary(payload: dict[str, object]) -> dict[str, int]:
     funcs = dict_rows(payload.get("functions"))
     imports = dict_rows(payload.get("imports"))
@@ -69,7 +69,7 @@ def xray_summary(payload: dict[str, object]) -> dict[str, int]:
     }
 
 
-# [L1] X-Ray One Parsed Block
+# X-Ray One Parsed Block
 def _block_xray(block: ParsedBlock, extra_io_imports: tuple[str, ...]) -> BlockXray:
     io_prefixes = block.spec.default_io_imports + extra_io_imports
     imports: list[dict[str, object]] = [
@@ -92,7 +92,7 @@ def _block_xray(block: ParsedBlock, extra_io_imports: tuple[str, ...]) -> BlockX
     return BlockXray(imports, functions, members, module_unknown)
 
 
-# [L2] X-Ray Row For One Function; A Class Member Gets Its Owner-Qualified Name And `owner`
+# X-Ray Row For One Function; A Class Member Gets Its Owner-Qualified Name And `owner`
 def _function_row(
     block: ParsedBlock,
     entry: FunctionEntry,
@@ -127,7 +127,7 @@ def _function_row(
     return row
 
 
-# [L3] True When A Function Carries `async`, Bare Or Inside Its Modifiers
+# True When A Function Carries `async`, Bare Or Inside Its Modifiers
 def _is_async(entry: FunctionEntry) -> bool:
     for child in entry.node.children:
         if child.type == "async":
@@ -137,7 +137,7 @@ def _is_async(entry: FunctionEntry) -> bool:
     return False
 
 
-# [L1] Format One File Payload As X-Ray Text
+# Format One File Payload As X-Ray Text
 def _format_file(entry: dict[str, object]) -> str:
     lines = [str(entry["path"])]
     imports = dict_rows(entry.get("imports"))
@@ -166,12 +166,12 @@ def _format_file(entry: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-# [L2] Format One Function Row, Reporting Whether It Carries Signals
+# Format One Function Row, Reporting Whether It Carries Signals
 def _format_function(fn_row: dict[str, object]) -> tuple[str, bool]:
     kind = fn_row.get("script_kind")
     prefix = f"[{kind}] " if isinstance(kind, str) and kind else ""
     declared = fn_row.get("declared_tier")
-    badge = f"[{declared}]" if isinstance(declared, str) and declared else "[-]"
+    badge = "[entry]" if isinstance(declared, str) and declared else "[-]"
     clauses = _signal_clauses(fn_row)
     async_part = " async" if fn_row.get("is_async") else ""
     clause_part = f" {' '.join(clauses)}" if clauses else ""
@@ -180,7 +180,7 @@ def _format_function(fn_row: dict[str, object]) -> tuple[str, bool]:
     return text, bool(fn_row.get("is_async") or clauses)
 
 
-# [L3] `awaits=[..] errors=[..] unknown=[..]` Clauses That Have Content
+# `awaits=[..] errors=[..] unknown=[..]` Clauses That Have Content
 def _signal_clauses(fn_row: dict[str, object]) -> list[str]:
     awaits = ", ".join(str(ln) for ln in items(fn_row.get("await_lines")))
     errors = ", ".join(

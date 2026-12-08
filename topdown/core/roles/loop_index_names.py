@@ -30,7 +30,7 @@ ZIG_LOOP_NODE = "for_statement"
 ZIG_CAPTURES = "payload"
 
 
-# [L1] Whether A Declared Name Is An i/j/k Declared In A Loop Header
+# Whether A Declared Name Is An i/j/k Declared In A Loop Header
 def is_loop_index_name(language: str, name: str, node: TreeSitterNode) -> bool:
     if name not in LOOP_INDEX_NAMES:
         return False
@@ -45,7 +45,7 @@ def is_loop_index_name(language: str, name: str, node: TreeSitterNode) -> bool:
     return False
 
 
-# [L2] The Part Of A Loop Node That Declares Names (None: not a loop node, or no such part)
+# The Part Of A Loop Node That Declares Names (None: not a loop node, or no such part)
 def _header_of(language: str, loop: TreeSitterNode) -> TreeSitterNode | None:
     if language == "zig":
         if loop.type != ZIG_LOOP_NODE:

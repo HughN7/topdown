@@ -31,7 +31,7 @@ class ArityCount(NamedTuple):
     total: int
 
 
-# [L0] Counted Parameters: Receiver Free, Two Ambient Free, Then The Language Count
+# Counted Parameters: Receiver Free, Two Ambient Free, Then The Language Count
 def counted_params(
     block: ParsedBlock, entry: FunctionEntry, adapter: LanguageAdapter
 ) -> ArityCount:
@@ -40,7 +40,7 @@ def counted_params(
     return _language_count(block, kept)
 
 
-# [L0] (Name, Line) Of Each Named Parameter; Swift Gives The Internal Name, Not The Label
+# (Name, Line) Of Each Named Parameter; Swift Gives The Internal Name, Not The Label
 def parameter_names(block: ParsedBlock, fn_node: TreeSitterNode) -> tuple[tuple[str, int], ...]:
     found: list[tuple[str, int]] = []
     for param in _parameter_nodes(block, fn_node):
@@ -50,7 +50,7 @@ def parameter_names(block: ParsedBlock, fn_node: TreeSitterNode) -> tuple[tuple[
     return tuple(found)
 
 
-# [L2] The Identifier A Parameter Declares: A Bare Name, Its `name`/`pattern` Field, Or A Splat's
+# The Identifier A Parameter Declares: A Bare Name, Its `name`/`pattern` Field, Or A Splat's
 def _declared_name(param: TreeSitterNode) -> TreeSitterNode | None:
     if param.type in NAME_NODES:
         return param
@@ -61,7 +61,7 @@ def _declared_name(param: TreeSitterNode) -> TreeSitterNode | None:
     return _splat_name(param)
 
 
-# [L3] The Name Inside A Python `*args` / `**kwargs` Capture, Also Under A Typed Parameter
+# The Name Inside A Python `*args` / `**kwargs` Capture, Also Under A Typed Parameter
 def _splat_name(param: TreeSitterNode) -> TreeSitterNode | None:
     node: TreeSitterNode | None = param
     while node is not None:
@@ -79,7 +79,7 @@ def _splat_name(param: TreeSitterNode) -> TreeSitterNode | None:
     return None
 
 
-# [L1] Direct Parameter Nodes Of A Function (comments excluded)
+# Direct Parameter Nodes Of A Function (comments excluded)
 def _parameter_nodes(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     single = fn_node.child_by_field_name("parameter")
     if single is not None:
@@ -101,7 +101,7 @@ def _parameter_nodes(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSi
     return wanted
 
 
-# [L3] C `(void)`: One Nameless `void` Parameter Declares No Parameters
+# C `(void)`: One Nameless `void` Parameter Declares No Parameters
 def _is_void_list(block: ParsedBlock, params: list[TreeSitterNode]) -> bool:
     if block.spec.name != "c" or len(params) != 1:
         return False
@@ -110,7 +110,7 @@ def _is_void_list(block: ParsedBlock, params: list[TreeSitterNode]) -> bool:
     )
 
 
-# [L1] Drop The Receiver, Caller-Context Params, And The First Two Ambient Parameters (Cost 0;
+# Drop The Receiver, Caller-Context Params, And The First Two Ambient Parameters (Cost 0;
 # Further Ambient Ones Count)
 def _kept_params(
     block: ParsedBlock, params: list[TreeSitterNode], ambient: frozenset[str]
@@ -130,7 +130,7 @@ def _kept_params(
     return [param for index, param in enumerate(params) if index not in free]
 
 
-# [L3] Whether A Parameter Defaults To The Caller's Location (role CALLER_CONTEXT_PARAM, Swift
+# Whether A Parameter Defaults To The Caller's Location (role CALLER_CONTEXT_PARAM, Swift
 # `fileID: StaticString = #fileID`): the compiler supplies it, so it is not a count the author made
 def _is_caller_context(block: ParsedBlock, param: TreeSitterNode) -> bool:
     literals = CALLER_CONTEXT_PARAM.get(block.spec.name, frozenset())
@@ -146,14 +146,14 @@ def _is_caller_context(block: ParsedBlock, param: TreeSitterNode) -> bool:
     return match is not None and match.group(1) in literals
 
 
-# [L3] Whether A Parameter Is The Receiver: Rust self_parameter, or a leading self/cls/this
+# Whether A Parameter Is The Receiver: Rust self_parameter, or a leading self/cls/this
 def _is_receiver(param_type: str, index: int, name: str) -> bool:
     if param_type == "self_parameter":
         return True
     return index == 0 and name in RECEIVER_NAMES
 
 
-# [L1] Positional/Total Counts For The Remaining Parameters, By Language Shape
+# Positional/Total Counts For The Remaining Parameters, By Language Shape
 def _language_count(block: ParsedBlock, params: list[TreeSitterNode]) -> ArityCount:
     if block.spec.name == "python":
         return _count_python(params)
@@ -164,12 +164,12 @@ def _language_count(block: ParsedBlock, params: list[TreeSitterNode]) -> ArityCo
     return _uniform(len(params))
 
 
-# [L3] Same Count For Positional And Total
+# Same Count For Positional And Total
 def _uniform(size: int) -> ArityCount:
     return ArityCount(size, size)
 
 
-# [L2] Python Counts Honoring `*`, `*args`, `/`, and **kwargs; Keyword-Only Params Count Nowhere
+# Python Counts Honoring `*`, `*args`, `/`, and **kwargs; Keyword-Only Params Count Nowhere
 # A keyword-only param is named at each call site, so it has no positional hazard; it is the
 # remedy the python adapter's arity_remedy advises for the positional limit. It counts toward
 # neither limit.
@@ -187,7 +187,7 @@ def _count_python(params: list[TreeSitterNode]) -> ArityCount:
     return ArityCount(positional, positional)
 
 
-# [L3] Swift Parameters Whose External Argument Label Is `_` (`_ x: Int`), Counted
+# Swift Parameters Whose External Argument Label Is `_` (`_ x: Int`), Counted
 def _swift_unlabeled_count(block: ParsedBlock, params: list[TreeSitterNode]) -> int:
     unlabeled = 0
     for param in params:
@@ -197,7 +197,7 @@ def _swift_unlabeled_count(block: ParsedBlock, params: list[TreeSitterNode]) -> 
     return unlabeled
 
 
-# [L3] Parameters that never count: `/` marker and `**kwargs` captures
+# Parameters that never count: `/` marker and `**kwargs` captures
 def _is_python_ignored(param: TreeSitterNode) -> bool:
     if param.type in {"positional_separator", "dictionary_splat_pattern"}:
         return True
@@ -206,7 +206,7 @@ def _is_python_ignored(param: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Whether A Python parameter is a bare `*` or a `*args` capture (typed or not)
+# Whether A Python parameter is a bare `*` or a `*args` capture (typed or not)
 def _starts_keywords(param: TreeSitterNode) -> bool:
     if param.type in PY_KEYWORD_STARTERS:
         return True
@@ -215,7 +215,7 @@ def _starts_keywords(param: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Names The Go Parameters Bind In Total: `a, b int` binds two; no name still binds one
+# Names The Go Parameters Bind In Total: `a, b int` binds two; no name still binds one
 def _go_name_count(params: list[TreeSitterNode]) -> int:
     total = 0
     for param in params:

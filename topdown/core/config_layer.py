@@ -17,7 +17,7 @@ COMPLEXITY_MODE_LEVELS: dict[str, str] = {"error": "block", "advisory": "warn", 
 MODE_KEY = "complexity_mode"
 
 
-# [L0] A Layer With Legacy Band Integers And complexity_mode Rewritten To Their Canonical Keys
+# A Layer With Legacy Band Integers And complexity_mode Rewritten To Their Canonical Keys
 def canonical_layer(raw: Mapping[str, object]) -> dict[str, object]:
     layer = dict(raw)
     table = layer.get("thresholds")
@@ -30,7 +30,7 @@ def canonical_layer(raw: Mapping[str, object]) -> dict[str, object]:
     return layer
 
 
-# [L1] Replace One Legacy Integer By Its Band Table Unless The Layer Already Sets That Band
+# Replace One Legacy Integer By Its Band Table Unless The Layer Already Sets That Band
 def _move_legacy_band(
     layer: dict[str, object], thresholds: dict[str, object], legacy: str, band_name: str
 ) -> None:
@@ -43,7 +43,7 @@ def _move_legacy_band(
     del holder[legacy]
 
 
-# [L1] complexity_mode Also Written As An Explicit CANON-05/complexity Level (Layer Rules Win)
+# complexity_mode Also Written As An Explicit CANON-05/complexity Level (Layer Rules Win)
 def _add_complexity_rule(layer: dict[str, object]) -> None:
     table = layer.get("thresholds")
     mode = layer.get(MODE_KEY, table.get(MODE_KEY) if isinstance(table, dict) else None)

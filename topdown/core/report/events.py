@@ -14,7 +14,7 @@ STOP_CRASH_EVENT = "stop_crash"
 REPORTED_NEW = True
 
 
-# [L2] The Decision Word For One Edit; None Means The File Was Not Checked
+# The Decision Word For One Edit; None Means The File Was Not Checked
 def edit_outcome(verdict: HookVerdict | None) -> str:
     if verdict is None:
         return "error"
@@ -25,7 +25,7 @@ def edit_outcome(verdict: HookVerdict | None) -> str:
     return "warned" if verdict.context else "clean"
 
 
-# [L2] One Edit's Event Record: Decision, Counts, Skipped Phases, Block Mode, Timing (Never Text)
+# One Edit's Event Record: Decision, Counts, Skipped Phases, Block Mode, Timing (Never Text)
 def edit_event(
     *,
     ts: str,
@@ -68,7 +68,7 @@ def edit_event(
     return record
 
 
-# [L2] One End-Of-Turn Check's Event Record: Decision, Rule Keys, Files Judged, Timing (No Text)
+# One End-Of-Turn Check's Event Record: Decision, Rule Keys, Files Judged, Timing (No Text)
 def stop_event(
     *,
     ts: str,
@@ -103,11 +103,11 @@ def stop_event(
     return record
 
 
-# [L3] Rule Key `RULE/category` (Bare `RULE` When The Finding Has No Category)
+# Rule Key `RULE/category` (Bare `RULE` When The Finding Has No Category)
 def rule_key(entry: Violation) -> str:
     return f"{entry.rule}/{entry.category}" if entry.category else entry.rule
 
 
-# [L2] One Internal Stop Crash's Event Record: Exception Type And Short Message, Never A Path List
+# One Internal Stop Crash's Event Record: Exception Type And Short Message, Never A Path List
 def stop_crash_event(*, ts: str, error: str, version: str) -> dict[str, object]:
     return {"ts": ts, "event": STOP_CRASH_EVENT, "error": error, "topdown": version}

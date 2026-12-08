@@ -157,8 +157,7 @@ class TestHookCmd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "topdown.toml").write_text(
-                'exclude_dirs = ["ignored_dir"]\n[boundaries]\npure_dirs = ["pure_core"]\n'
-                "[thresholds]\nrequire_tier_tags = true\n",
+                'exclude_dirs = ["ignored_dir"]\n[boundaries]\npure_dirs = ["pure_core"]\n',
                 encoding="utf-8",
             )
 
@@ -167,7 +166,6 @@ class TestHookCmd(unittest.TestCase):
                 "# [L0]\n"
                 "def run_app(value: int) -> int:\n"
                 "    return add_one(value) * 2\n\n"
-                "# [L3]\n"
                 "def add_one(value: int) -> int:\n"
                 "    return value + 1\n",
                 encoding="utf-8",
@@ -233,7 +231,7 @@ class TestHookCmd(unittest.TestCase):
             pure_dir.mkdir()
             pure_py = pure_dir / "logic.py"
             pure_py.write_text(
-                "import requests\n\n# [L3]\ndef fetch_data(url: str) -> str:\n    return url\n",
+                "import requests\n\ndef fetch_data(url: str) -> str:\n    return url\n",
                 encoding="utf-8",
             )
             pure_proc = run_cli_hook_subprocess(
@@ -249,8 +247,14 @@ class TestHookCmd(unittest.TestCase):
                 "def orchestrate(value: int) -> int:\n    return helper_leaf(value)\n",
             ]
             extra_funcs = [
-                f"def worker_fn_{idx:02d}(value: int) -> int:\n    return value + {idx + 2}\n"
-                for idx in range(28)
+                f"def worker_fn_{idx:02d}(value: int) -> int:\n"
+                "    if value > 0:\n"
+                "        if value > 1:\n"
+                "            if value > 2:\n"
+                "                if value > 3:\n"
+                f"                    return value + {idx + 2}\n"
+                "    return value\n"
+                for idx in range(15)
             ]
             many_py = root / "many.py"
             many_py.write_text("\n".join(header_funcs + extra_funcs), encoding="utf-8")

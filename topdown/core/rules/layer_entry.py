@@ -7,7 +7,7 @@ from topdown.core.testing_scope import glob_match
 GLOB_CHARS = frozenset("*?[")
 
 
-# [L3] A Path Is, Or Lies Under, A Written Entry (A Folder Or File Literally, Or A Glob)
+# A Path Is, Or Lies Under, A Written Entry (A Folder Or File Literally, Or A Glob)
 def entry_covers(entry: str, path: str) -> bool:
     folder = entry.replace("\\", "/").rstrip("/")
     target = path.replace("\\", "/")

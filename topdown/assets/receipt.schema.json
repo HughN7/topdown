@@ -119,7 +119,7 @@
               "L3",
               null
             ],
-            "description": "The tier tag the author wrote. A depth claim, not proof of purity."
+            "description": "The tag the author wrote (`L0` for `[entry]` or legacy `[L0]`, or `null` when untagged). An outer-layer claim, not proof of purity."
           },
           "declared_surface": {
             "enum": [
@@ -160,7 +160,7 @@
           },
           "needs_unmocked_run": {
             "type": "boolean",
-            "description": "True means an observed I/O signal or an [L0] tag was found. False means only \"no I/O signal detected\", NOT proof of purity: aliased imports (import subprocess as sp, from os import system as shell), I/O through a helper function and injected clients are not detected. Treat `false` as unknown and decide with your own tests. Tags alone never lower it: a false [L1] on I/O code still reports true."
+            "description": "True means an observed I/O signal or an `[entry]` (or legacy `[L0]`) tag was found. False means only \"no I/O signal detected\", NOT proof of purity: aliased imports (import subprocess as sp, from os import system as shell), I/O through a helper function and injected clients are not detected. Treat `false` as unknown and decide with your own tests. Comments alone never lower it: an untagged helper doing I/O still reports true."
           }
         }
       }

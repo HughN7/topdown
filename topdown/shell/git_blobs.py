@@ -15,13 +15,13 @@ _BLOBS: ContextVar[dict[tuple[Path, str, str], str] | None] = ContextVar(
 )
 
 
-# [L0] The Prefetched Text Of `rel` At `ref` (None When Not Prefetched Or Absent At The Ref)
+# [entry] The Prefetched Text Of `rel` At `ref` (None When Not Prefetched Or Absent At The Ref)
 def cached_blob(git_root: Path, ref: str, rel_posix: str) -> str | None:
     memo = _BLOBS.get()
     return None if memo is None else memo.get((git_root, ref, rel_posix))
 
 
-# [L0] Within The Block, Base Blobs Of The Paths Come From One Batched Git Call
+# [entry] Within The Block, Base Blobs Of The Paths Come From One Batched Git Call
 @contextmanager
 def prefetched_blobs(git_root: Path, ref: str | None, rel_paths: Sequence[str]) -> Iterator[None]:
     found = _batch_read(git_root, ref, rel_paths) if ref is not None and rel_paths else {}
@@ -32,7 +32,7 @@ def prefetched_blobs(git_root: Path, ref: str | None, rel_paths: Sequence[str]) 
         _BLOBS.reset(token)
 
 
-# [L1] `{path: text at ref}` For Every Path Present At The Ref ({} On Any Git Failure)
+# `{path: text at ref}` For Every Path Present At The Ref ({} On Any Git Failure)
 def _batch_read(git_root: Path, ref: str, rel_paths: Sequence[str]) -> dict[str, str]:
     rel_paths = [rel for rel in rel_paths if "\n" not in rel and "\r" not in rel]
     request = "".join(f"{ref}:{rel}\n" for rel in rel_paths).encode("utf-8")
@@ -57,7 +57,7 @@ def _batch_read(git_root: Path, ref: str, rel_paths: Sequence[str]) -> dict[str,
     return _parse_batch(proc.stdout, ref, rel_paths) if proc.returncode == 0 else {}
 
 
-# [L2] The Batch Reply Read In Request Order; Only `blob` Replies Are Kept, Any Odd Header Aborts
+# The Batch Reply Read In Request Order; Only `blob` Replies Are Kept, Any Odd Header Aborts
 def _parse_batch(data: bytes, ref: str, rel_paths: Sequence[str]) -> dict[str, str]:
     found: dict[str, str] = {}
     position = 0

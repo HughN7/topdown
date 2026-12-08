@@ -450,7 +450,7 @@ ROWS: tuple[Row, ...] = (
     ),
     Row("rust-view-is-ui-element", "lib.rs", ROLES_RUST, "role-ui-element", True, member="view"),
     # Tier tags: exempt members need no tag.
-    Row("rust-exempt-members-need-no-tag", "src/list.rs", LIST_RUST, "tier-tag", [8, 14]),
+    Row("rust-exempt-members-need-no-tag", "src/list.rs", LIST_RUST, "tier-tag", []),
     # Call depth: a chain is counted across impls, and a free chain names its fix.
     Row(
         "free-chain-message-shows-the-fix",

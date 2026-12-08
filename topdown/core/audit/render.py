@@ -48,7 +48,7 @@ RESULT_REVIEW_TEMPLATE: Final = "Result: needs review ({blocks}, {moves})"
 _KIND_RANK: Final = {kind: rank for rank, kind in enumerate(MOVE_LABELS)}
 
 
-# [L0] Human-Readable Report
+# Human-Readable Report
 def render_text(report: AuditReport) -> str:
     header = HEADER_TEMPLATE.format(
         short=_short_since(report.since), files=counted(report.files_judged, "file")
@@ -65,7 +65,7 @@ def render_text(report: AuditReport) -> str:
     return "\n\n".join("\n".join(section) for section in sections)
 
 
-# [L0] Blocks Section: Counts Of New And Already-There Blocks, Then One Line Per New Block
+# Blocks Section: Counts Of New And Already-There Blocks, Then One Line Per New Block
 def _blocks_section(report: AuditReport) -> list[str]:
     heading = BLOCKS_HEADING_TEMPLATE.format(
         new=len(report.blocks),
@@ -79,7 +79,7 @@ def _blocks_section(report: AuditReport) -> list[str]:
     return [heading, *_indent(items or [NONE_LINE])]
 
 
-# [L0] Moves Section: Count, Then Each Kind Under Its Plain-English Label
+# Moves Section: Count, Then Each Kind Under Its Plain-English Label
 def _moves_section(report: AuditReport) -> list[str]:
     heading = MOVES_HEADING_TEMPLATE.format(count=len(report.moves))
     if not report.moves:
@@ -92,7 +92,7 @@ def _moves_section(report: AuditReport) -> list[str]:
     return lines
 
 
-# [L0] Result Line: Clean Only When The Exit Code Is Zero, Otherwise Counts Of What Needs Review
+# Result Line: Clean Only When The Exit Code Is Zero, Otherwise Counts Of What Needs Review
 def _result_section(report: AuditReport) -> list[str]:
     if audit_exit_code(report) == 0:
         return [RESULT_CLEAN]
@@ -104,7 +104,8 @@ def _result_section(report: AuditReport) -> list[str]:
     return [line]
 
 
-# [L0] Not-Covered Lines For Text: Real Gaps By Path First, Then One Count Per Unsupported Extension
+# Not-Covered Lines For Text: Real Gaps By Path First, Then One Count Per Unsupported
+# Extension
 def group_not_covered(entries: Sequence[NotCovered]) -> list[str]:
     gaps: list[str] = []
     unsupported: dict[str, int] = {}
@@ -117,19 +118,19 @@ def group_not_covered(entries: Sequence[NotCovered]) -> list[str]:
     return [*gaps, *(_unsupported_line(ext, unsupported[ext]) for ext in sorted(unsupported))]
 
 
-# [L1] One Grouped Line For Unsupported Files Of One Extension ("3 unsupported .md files")
+# One Grouped Line For Unsupported Files Of One Extension ("3 unsupported .md files")
 def _unsupported_line(extension: str, count: int) -> str:
     if extension == NO_EXTENSION_LABEL:
         return f"{counted(count, 'unsupported file')} with no extension"
     return counted(count, f"unsupported {extension} file")
 
 
-# [L3] A Count With Its Noun In The Right Number ("1 file", "2 files")
+# A Count With Its Noun In The Right Number ("1 file", "2 files")
 def counted(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
-# [L0] Machine-Readable Report With The Same Groups
+# Machine-Readable Report With The Same Groups
 def render_json(report: AuditReport) -> dict[str, object]:
     return {
         "since": report.since,
@@ -144,37 +145,37 @@ def render_json(report: AuditReport) -> dict[str, object]:
     }
 
 
-# [L0] Short Form Of The Since Commit For Headings
+# Short Form Of The Since Commit For Headings
 def _short_since(since: str) -> str:
     return since[:SHORT_SHA_LENGTH]
 
 
-# [L0] Blocks In Stable Order (NamedTuple Fields Sort By Path, Line, Rule, Symbol, Message)
+# Blocks In Stable Order (NamedTuple Fields Sort By Path, Line, Rule, Symbol, Message)
 def _sorted_blocks(report: AuditReport) -> list[AuditBlock]:
     return sorted(report.blocks)
 
 
-# [L0] Moves In Stable Order: Kind In Label Order, Then The Move's Own Fields
+# Moves In Stable Order: Kind In Label Order, Then The Move's Own Fields
 def _sorted_moves(report: AuditReport) -> list[Move]:
     return sorted(report.moves, key=_move_sort_key)
 
 
-# [L0] Sort Key For A Move: Its Kind's Rank, Then The Move Itself; Unknown Kinds Raise KeyError
+# Sort Key For A Move: Its Kind's Rank, Then The Move Itself; Unknown Kinds Raise KeyError
 def _move_sort_key(move: Move) -> tuple[int, Move]:
     return (_KIND_RANK[move.kind], move)
 
 
-# [L0] Indent Lines Under A Heading
+# Indent Lines Under A Heading
 def _indent(lines: Sequence[str], prefix: str = INDENT) -> list[str]:
     return [f"{prefix}{line}" for line in lines]
 
 
-# [L0] One Move As A Text Line: Subject, Detail, Then Evidence In Brackets
+# One Move As A Text Line: Subject, Detail, Then Evidence In Brackets
 def _move_line(move: Move) -> str:
     return f"{move.subject}: {move.detail} ({move.evidence})"
 
 
-# [L0] One Block As A JSON Object
+# One Block As A JSON Object
 def _block_dict(block: AuditBlock) -> dict[str, object]:
     return {
         "path": block.path,
@@ -185,7 +186,7 @@ def _block_dict(block: AuditBlock) -> dict[str, object]:
     }
 
 
-# [L0] One Move As A JSON Object
+# One Move As A JSON Object
 def _move_dict(move: Move) -> dict[str, object]:
     return {
         "kind": move.kind,

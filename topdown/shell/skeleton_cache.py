@@ -41,7 +41,7 @@ class SkeletonIndex(NamedTuple):
     complete: bool
 
 
-# [L1] Skeleton Rows For Paths, From The Cache Where The File Key Matches; Misses Are Parsed
+# Skeleton Rows For Paths, From The Cache Where The File Key Matches; Misses Are Parsed
 def skeleton_index(
     root: Path, config_root: Path, paths: Sequence[Path], *, deadline: Deadline | None
 ) -> SkeletonIndex:
@@ -79,7 +79,7 @@ def skeleton_index(
     return SkeletonIndex(rows, hits, misses, complete)
 
 
-# [L2] Cache Key Per Path: Blob Sha For Files Equal To HEAD, Content Sha256 For Any Other
+# Cache Key Per Path: Blob Sha For Files Equal To HEAD, Content Sha256 For Any Other
 def file_keys(root: Path, paths: Sequence[Path]) -> dict[Path, str]:
     git_root = git_root_of(root)
     blobs = _head_blobs(git_root) if git_root is not None else {}
@@ -91,7 +91,7 @@ def file_keys(root: Path, paths: Sequence[Path]) -> dict[Path, str]:
     return keys
 
 
-# [L3] A File's Bytes, Read Once (None When Unreadable)
+# A File's Bytes, Read Once (None When Unreadable)
 def _read_bytes(path: Path) -> bytes | None:
     try:
         return path.read_bytes()
@@ -99,7 +99,7 @@ def _read_bytes(path: Path) -> bytes | None:
         return None
 
 
-# [L3] The Blob Key When The Bytes Equal HEAD's, Else The Content-Hash Key
+# The Blob Key When The Bytes Equal HEAD's, Else The Content-Hash Key
 def _one_key(data: bytes, head_sha: str | None) -> str:
     if head_sha is not None:
         blob = hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False)
@@ -108,7 +108,7 @@ def _one_key(data: bytes, head_sha: str | None) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-# [L3] The HEAD Blob Sha Recorded For A Path (None When Untracked Or Outside Git)
+# The HEAD Blob Sha Recorded For A Path (None When Untracked Or Outside Git)
 def _head_sha(path: Path, git_root: Path | None, blobs: Mapping[str, str]) -> str | None:
     if git_root is None:
         return None
@@ -118,7 +118,7 @@ def _head_sha(path: Path, git_root: Path | None, blobs: Mapping[str, str]) -> st
         return None
 
 
-# [L3] `{path relative to the git root: blob sha}` At HEAD ({} Outside Git Or On Any Failure)
+# `{path relative to the git root: blob sha}` At HEAD ({} Outside Git Or On Any Failure)
 def _head_blobs(git_root: Path) -> dict[str, str]:
     out, rc = _run_git(git_root, ("ls-tree", "-r", "-z", "HEAD"))
     if out is None or rc != 0:
@@ -132,7 +132,7 @@ def _head_blobs(git_root: Path) -> dict[str, str]:
     return blobs
 
 
-# [L2] Cached Entries ({} On A Missing, Unreadable, Mismatched Or Malformed File; Never Raises)
+# Cached Entries ({} On A Missing, Unreadable, Mismatched Or Malformed File; Never Raises)
 def load_cache(root: Path) -> CacheEntries:
     try:
         data = json.loads(root.joinpath(*CACHE_PATH).read_text(encoding="utf-8"))
@@ -148,7 +148,7 @@ def load_cache(root: Path) -> CacheEntries:
     return {rel: entry for rel, entry in entries.items() if entry is not None}
 
 
-# [L3] One Cached File Entry (None When Its Shape Is Wrong)
+# One Cached File Entry (None When Its Shape Is Wrong)
 def _decode_entry(item: object) -> tuple[str, tuple[SkeletonRow, ...]] | None:
     if not isinstance(item, dict) or not isinstance(item.get("key"), str):
         return None
@@ -166,7 +166,7 @@ def _decode_entry(item: object) -> tuple[str, tuple[SkeletonRow, ...]] | None:
     return item["key"], tuple(rows)
 
 
-# [L2] Write The Cache Atomically; The Failure Reason Or None (Never Raises)
+# Write The Cache Atomically; The Failure Reason Or None (Never Raises)
 def save_cache(
     root: Path, entries: Mapping[str, tuple[str, tuple[SkeletonRow, ...]]]
 ) -> str | None:
@@ -192,6 +192,6 @@ def save_cache(
     return None
 
 
-# [L3] Installed Grammar State As JSON Data: An Upgrade Changes It And Drops The Cache
+# Installed Grammar State As JSON Data: An Upgrade Changes It And Drops The Cache
 def _grammar_stamp() -> dict[str, list[object]]:
     return {lang: list(facts) for lang, facts in sorted(probe_grammar_facts().items())}

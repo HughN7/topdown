@@ -13,14 +13,14 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from topdown.shell.init_toml import LOOP_NAME_QUESTION, TIER_TAG_QUESTION
+from topdown.shell.init_toml import LOOP_NAME_QUESTION
 from topdown.shell.setup_cmd import SetupOptions, run_setup
 
 PURE = "Select pure_dirs"
 SHELL = "Select shell_dirs"
 EXHAUSTIVE = "Require every source dir"
 ORDER = "Order direction for CANON-01/order"
-SIX = (PURE, SHELL, EXHAUSTIVE, TIER_TAG_QUESTION, ORDER, LOOP_NAME_QUESTION)
+FIVE = (PURE, SHELL, EXHAUSTIVE, ORDER, LOOP_NAME_QUESTION)
 SCAN_NAMES = (
     "topdown.shell.init_scan.scan_repo_layout",
     "topdown.shell.init_scan.scan_findings",
@@ -58,7 +58,7 @@ class Script:
         return self._answer(message, defaults)
 
     def kinds(self) -> list[str]:
-        return [next((name for name in SIX if text.startswith(name)), text) for text in self.asked]
+        return [next((name for name in FIVE if text.startswith(name)), text) for text in self.asked]
 
 
 class _Case(unittest.TestCase):
@@ -112,7 +112,7 @@ class NewConfigTests(_Case):
         script = Script()
         code, _ = self.run_setup(script)
         self.assertEqual(code, 0)
-        self.assertEqual(script.kinds(), list(SIX))
+        self.assertEqual(script.kinds(), list(FIVE))
 
     def test_defaults_are_recorded_for_a_new_config(self) -> None:
         self.run_setup(Script())
@@ -121,29 +121,26 @@ class NewConfigTests(_Case):
         self.assertEqual(data["boundaries"]["shell_dirs"], ["adapters"])  # type: ignore[index]
         self.assertIs(data["boundaries"]["exhaustive_dirs"], True)  # type: ignore[index]
         self.assertEqual(data["order"], "callers-first")
-        self.assertIs(data["thresholds"]["require_tier_tags"], False)  # type: ignore[index]
         self.assertIs(data["thresholds"]["allow_loop_index_names"], True)  # type: ignore[index]
 
     def test_exhaustive_is_asked_only_when_a_directory_was_chosen(self) -> None:
         script = Script({PURE: (), SHELL: ()})
         self.run_setup(script)
-        self.assertEqual(
-            script.kinds(), [PURE, SHELL, TIER_TAG_QUESTION, ORDER, LOOP_NAME_QUESTION]
-        )
+        self.assertEqual(script.kinds(), [PURE, SHELL, ORDER, LOOP_NAME_QUESTION])
         self.assertNotIn("boundaries", self.written())
 
     def test_chosen_answers_are_written(self) -> None:
         script = Script(
-            {PURE: ("core",), SHELL: (), ORDER: "callees-first", TIER_TAG_QUESTION: True}
+            {PURE: ("core",), SHELL: (), ORDER: "callees-first", LOOP_NAME_QUESTION: False}
         )
         self.run_setup(script)
         data = self.written()
         self.assertEqual(data["order"], "callees-first")
         self.assertEqual(data["boundaries"]["pure_dirs"], ["core"])  # type: ignore[index]
-        self.assertIs(data["thresholds"]["require_tier_tags"], True)  # type: ignore[index]
+        self.assertIs(data["thresholds"]["allow_loop_index_names"], False)  # type: ignore[index]
 
     def test_cancel_at_any_question_writes_nothing(self) -> None:
-        for index in range(len(SIX)):
+        for index in range(len(FIVE)):
             with self.subTest(question=index):
                 script = Script()
                 script.cancel_at = index
@@ -182,12 +179,11 @@ class ExistingConfigTests(_Case):
         code, _ = self.run_setup(script)
         self.assertEqual(code, 0)
         self.assertEqual(self.toml.read_bytes(), before)
-        self.assertEqual(script.kinds(), [name for name in SIX if name != EXHAUSTIVE])
+        self.assertEqual(script.kinds(), [name for name in FIVE if name != EXHAUSTIVE])
 
     def test_only_keys_the_file_does_not_set_are_asked(self) -> None:
         self.toml.write_text(
-            'order = "callers-first"\n[boundaries]\npure_dirs = ["core"]\nshell_dirs = []\n'
-            "[thresholds]\nrequire_tier_tags = true\n",
+            'order = "callers-first"\n[boundaries]\npure_dirs = ["core"]\nshell_dirs = []\n',
             encoding="utf-8",
         )
         script = Script()
@@ -197,7 +193,7 @@ class ExistingConfigTests(_Case):
     def test_changed_answers_touch_only_their_own_lines_and_keep_comments(self) -> None:
         self.toml.write_text(COMMENTED, encoding="utf-8")
         script = Script(
-            {PURE: ("core",), SHELL: (), ORDER: "callees-first", TIER_TAG_QUESTION: True}
+            {PURE: ("core",), SHELL: (), ORDER: "callees-first", LOOP_NAME_QUESTION: True}
         )
         self.run_setup(script)
         before = COMMENTED.splitlines()
@@ -214,7 +210,7 @@ class ExistingConfigTests(_Case):
                 "[boundaries]",
                 'pure_dirs = ["core"]',
                 "exhaustive_dirs = true",
-                "require_tier_tags = true",
+                "allow_loop_index_names = true",
             ],
         )
         self.assertIn("# keep me", after)
@@ -332,12 +328,12 @@ class SharedWordingTests(_Case):
             contextlib.redirect_stdout(io.StringIO()),
         ):
             propose_settings(scan, StarterSettings(), force=False)
-        shared = [text for text in init_script.asked if text.startswith(tuple(SIX))]
-        self.assertEqual(len(shared), len(SIX))
+        shared = [text for text in init_script.asked if text.startswith(tuple(FIVE))]
+        self.assertEqual(len(shared), len(FIVE))
         for index, (from_init, from_setup) in enumerate(zip(shared, setup_script.asked)):
-            if index != SIX.index(ORDER):
+            if index != FIVE.index(ORDER):
                 self.assertEqual(from_init, from_setup)
-        self.assertTrue(shared[SIX.index(ORDER)].startswith(ORDER))
+        self.assertTrue(shared[FIVE.index(ORDER)].startswith(ORDER))
 
 
 if __name__ == "__main__":

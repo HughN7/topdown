@@ -34,7 +34,8 @@ FORBID_MESSAGE = (
 )
 
 
-# [L0] Layer-Import Findings For Every Scanned File (Empty, And No Work Done, When Not Configured)
+# Layer-Import Findings For Every Scanned File (Empty, And No Work Done, When Not
+# Configured)
 def layer_import_outcome(
     parsed_files: tuple[ParsedFile, ...], config: TopdownConfig, context: ResolverContext
 ) -> CrossFileOutcome:
@@ -57,7 +58,7 @@ def layer_import_outcome(
     return CrossFileOutcome(tuple(ordered), frozenset(consumed))
 
 
-# [L1] Violations Of One Block: Each Import That Resolves To A File Under A Written Rule
+# Violations Of One Block: Each Import That Resolves To A File Under A Written Rule
 def _block_findings(
     path: str, block: ParsedBlock, boundaries: BoundaryConfig, context: ResolverContext
 ) -> list[Violation]:
@@ -69,7 +70,7 @@ def _block_findings(
     return list(found.values())
 
 
-# [L2] (Line, Imported File) For Every Import Of The Block That Resolves To Another Scanned File
+# (Line, Imported File) For Every Import Of The Block That Resolves To Another Scanned File
 def _resolved_imports(
     path: str, block: ParsedBlock, context: ResolverContext
 ) -> Iterator[tuple[int, str]]:
@@ -82,7 +83,7 @@ def _resolved_imports(
         )
 
 
-# [L2] Why An Import Of `target` From `path` Is Forbidden By The Written Rules, Or None
+# Why An Import Of `target` From `path` Is Forbidden By The Written Rules, Or None
 def _ban_message(path: str, target: str, boundaries: BoundaryConfig) -> str | None:
     source_dir, target_dir = posixpath.dirname(path) or ".", posixpath.dirname(target) or "."
     source_rank = _layer_rank(path, boundaries.layers)
@@ -106,13 +107,13 @@ def _ban_message(path: str, target: str, boundaries: BoundaryConfig) -> str | No
     return None
 
 
-# [L3] Position Of The First Layer Folder A File Sits Under, Or None When It Is In No Layer
+# Position Of The First Layer Folder A File Sits Under, Or None When It Is In No Layer
 def _layer_rank(path: str, layers: tuple[str, ...]) -> int | None:
     ranks = [rank for rank, layer in enumerate(layers) if entry_covers(layer, path)]
     return ranks[0] if ranks else None
 
 
-# [L3] Whether A [[boundaries.forbid]] Edge Bans This Import (The Target Is Not Allow-Listed)
+# Whether A [[boundaries.forbid]] Edge Bans This Import (The Target Is Not Allow-Listed)
 def _edge_forbids(edge: ForbidEdge, path: str, target: str) -> bool:
     if not (entry_covers(edge.source, path) and entry_covers(edge.target, target)):
         return False

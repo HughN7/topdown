@@ -52,7 +52,7 @@ HANDLER_TYPES = frozenset({"except_clause", "except_group_clause", "catch_clause
 DEFAULT_METHODS = frozenset({"unwrap_or_default", "unwrap_or", "unwrap_or_else"})
 SWALLOW_MESSAGE = (
     "Empty or silent error handler swallows errors -> catch a specific exception or propagate "
-    "to L0; if isolating multi-resource cleanup/recovery, log or report failure so later "
+    "to outer layer; if isolating multi-resource cleanup/recovery, log or report failure so later "
     "cleanups still run."
 )
 UNWRAP_MESSAGE = (
@@ -84,7 +84,7 @@ DEFAULT_SPEC = RuleSpec("LLM-02", "default-fallback")
 QUIET_SPEC = RuleSpec("LLM-02", "quiet-fallback")
 
 
-# [L0] LLM-02/empty-catch Over Python, TS/JS, And Swift Catch-All Handlers With No Typed Default
+# LLM-02/empty-catch Over Python, TS/JS, And Swift Catch-All Handlers With No Typed Default
 def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     found = tuple(
         violation_at(
@@ -99,7 +99,7 @@ def check_empty_catch(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(found, frozenset())
 
 
-# [L0] LLM-02/panic-unwrap For Rust .unwrap() And Swift try!/force-unwrap Outside Tests
+# LLM-02/panic-unwrap For Rust .unwrap() And Swift try!/force-unwrap Outside Tests
 def check_panic_unwrap(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name == "swift":
         return swift_force_unwraps(block, config)
@@ -113,7 +113,7 @@ def check_panic_unwrap(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome
     )
 
 
-# [L0] LLM-02/default-fallback For Rust Result Fallbacks, Swift `try?` Swallows, And Catch-All
+# LLM-02/default-fallback For Rust Result Fallbacks, Swift `try?` Swallows, And Catch-All
 # Handlers That Return A Typed Default (warn, review candidate)
 def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name == "swift":
@@ -133,7 +133,8 @@ def check_default_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOut
     return RuleOutcome(primary.violations + sentinels, frozenset())
 
 
-# [L0] LLM-02/quiet-fallback For Catch And Except Handlers Of Any Type That Log And Carry On (warn)
+# LLM-02/quiet-fallback For Catch And Except Handlers Of Any Type That Log And Carry On
+# (warn)
 def check_quiet_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     reported_starts: set[int] = set()
     for kind in ("empty", "sentinel"):
@@ -153,7 +154,7 @@ def check_quiet_fallback(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
     return RuleOutcome(found, frozenset())
 
 
-# [L1] Handlers Of Any Exception Type Whose Body Is One Or More Logging Calls, Then At Most One
+# Handlers Of Any Exception Type Whose Body Is One Or More Logging Calls, Then At Most One
 # Quiet Tail Statement
 def _quiet_handlers(block: ParsedBlock) -> list[TreeSitterNode]:
     return [
@@ -163,7 +164,7 @@ def _quiet_handlers(block: ParsedBlock) -> list[TreeSitterNode]:
     ]
 
 
-# [L2] The Body Of A Handler: the Python `block`, the TS `body` field, or the Swift `statements`
+# The Body Of A Handler: the Python `block`, the TS `body` field, or the Swift `statements`
 def _handler_body(block: ParsedBlock, node: TreeSitterNode) -> TreeSitterNode | None:
     if node.type == "catch_clause":
         return node.child_by_field_name("body")
@@ -173,7 +174,7 @@ def _handler_body(block: ParsedBlock, node: TreeSitterNode) -> TreeSitterNode | 
     return kids[-1] if kids and kids[-1].type == "block" else None
 
 
-# [L2] Whether A Handler Body Logs At Least Once, then ends or ends with one quiet tail statement
+# Whether A Handler Body Logs At Least Once, then ends or ends with one quiet tail statement
 def _is_quiet_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
     if body is None:
         return False
@@ -185,7 +186,7 @@ def _is_quiet_body(block: ParsedBlock, body: TreeSitterNode | None) -> bool:
     return not tail or (len(tail) == 1 and _is_quiet_tail(block, tail[0]))
 
 
-# [L3] Whether A Statement Calls A Logger: its callee names one as a dotted segment, or is one
+# Whether A Statement Calls A Logger: its callee names one as a dotted segment, or is one
 def _is_log_call(block: ParsedBlock, text: str) -> bool:
     names = LOG_CALLEE_NAMES.get(block.spec.name, frozenset())
     callee = text.partition("(")[0].strip().lower()
@@ -193,7 +194,7 @@ def _is_log_call(block: ParsedBlock, text: str) -> bool:
     return callee in names or any(receiver in names for receiver in receivers)
 
 
-# [L3] Whether A Final Statement Lets Code Go On Without The Error: pass, continue, a bare return,
+# Whether A Final Statement Lets Code Go On Without The Error: pass, continue, a bare return,
 # or a return of a literal (a keyword, a number, a quoted string or an empty collection). Error
 # exits are no quiet tail: a positive integer return (an exit code), and any exit call such as
 # sys.exit, process.exit or exit, which is no pass, continue or return at all.
@@ -215,7 +216,7 @@ def _is_quiet_tail(block: ParsedBlock, text: str) -> bool:
     )
 
 
-# [L1] Catch-All Handlers Whose Silence Kind ("empty" or "sentinel") No Exemption Clears
+# Catch-All Handlers Whose Silence Kind ("empty" or "sentinel") No Exemption Clears
 def _flagged_handlers(block: ParsedBlock, config: TopdownConfig, kind: str) -> list[TreeSitterNode]:
     return [
         node
@@ -224,7 +225,7 @@ def _flagged_handlers(block: ParsedBlock, config: TopdownConfig, kind: str) -> l
     ]
 
 
-# [L0] LLM-02/discarded-error Over Discarded Errors, Plus An Empty Catch Around One Cleanup Call
+# LLM-02/discarded-error Over Discarded Errors, Plus An Empty Catch Around One Cleanup Call
 def check_discards_and_cleanup(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     base = check_discarded_error(block, config)
     if block.spec.name not in CLEANUP_DISCARD_LANGUAGES or is_test_path(block.file_path, config):
@@ -243,7 +244,7 @@ def check_discards_and_cleanup(block: ParsedBlock, config: TopdownConfig) -> Rul
     return RuleOutcome(base.violations + cleanups, base.used_directive_lines)
 
 
-# [L2] Catch-All Handlers Of One Silence Kind That Survive Every Exemption But The Cleanup Try
+# Catch-All Handlers Of One Silence Kind That Survive Every Exemption But The Cleanup Try
 def _candidate_handlers(
     block: ParsedBlock, config: TopdownConfig, kind: str
 ) -> list[TreeSitterNode]:
@@ -259,7 +260,7 @@ def _candidate_handlers(
     ]
 
 
-# [L1] Rust `.unwrap_or_default()` / `.unwrap_or(..)` Whose Receiver Is A Result, Outside Tests
+# Rust `.unwrap_or_default()` / `.unwrap_or(..)` Whose Receiver Is A Result, Outside Tests
 def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name != "rust" or is_test_path(block.file_path, config):
         return NO_OUTCOME
@@ -289,7 +290,7 @@ def _rust_result_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOut
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Rust `Err(_) => <default>` Arms Outside Tests
+# Rust `Err(_) => <default>` Arms Outside Tests
 def _rust_err_arm_defaults(block: ParsedBlock, config: TopdownConfig) -> tuple[Violation, ...]:
     if block.spec.name != "rust" or is_test_path(block.file_path, config):
         return ()
@@ -307,7 +308,7 @@ def _rust_err_arm_defaults(block: ParsedBlock, config: TopdownConfig) -> tuple[V
     )
 
 
-# [L1] Swift `try?` Whose Optional Is Discarded Or Defaulted, Outside Tests And Cleanup Scopes
+# Swift `try?` Whose Optional Is Discarded Or Defaulted, Outside Tests And Cleanup Scopes
 def _swift_try_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if block.spec.name != "swift" or is_test_path(block.file_path, config):
         return NO_OUTCOME
@@ -329,7 +330,7 @@ def _swift_try_fallbacks(block: ParsedBlock, config: TopdownConfig) -> RuleOutco
     return RuleOutcome(found, frozenset())
 
 
-# [L1] Rust Calls To One Method Name, Skipping Test Paths, Test Items, And cfg(test) Lines
+# Rust Calls To One Method Name, Skipping Test Paths, Test Items, And cfg(test) Lines
 def _rust_method_calls(
     block: ParsedBlock,
     spec: RuleSpec,
@@ -353,13 +354,13 @@ def _rust_method_calls(
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L2] Method-Name Nodes Of Rust `value.method()` Calls Whose Name Is One Of `methods`
+# Method-Name Nodes Of Rust `value.method()` Calls Whose Name Is One Of `methods`
 def _rust_method_fields(block: ParsedBlock, methods: frozenset[str]) -> list[TreeSitterNode]:
     fields = [_called_method(node) for node in iter_nodes(block.root_node)]
     return [field for field in fields if field is not None and text_of(block, field) in methods]
 
 
-# [L2] Lines Inside Rust Test Items (test/bench functions, cfg(test) spans) Plus cfg(test) Lines
+# Lines Inside Rust Test Items (test/bench functions, cfg(test) spans) Plus cfg(test) Lines
 def _test_lines(block: ParsedBlock) -> frozenset[int]:
     spans = [
         range(entry.start_line, entry.end_line + 1)
@@ -369,7 +370,7 @@ def _test_lines(block: ParsedBlock) -> frozenset[int]:
     return block.cfg_test_lines.union(*spans)
 
 
-# [L3] Method-Name Node Of A Rust `value.method()` Call Expression
+# Method-Name Node Of A Rust `value.method()` Call Expression
 def _called_method(node: TreeSitterNode) -> TreeSitterNode | None:
     if node.type != "call_expression":
         return None

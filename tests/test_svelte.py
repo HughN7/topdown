@@ -263,11 +263,11 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             '<script module lang="ts">\n'
             '  // topdown-ignore(CANON-02, reason="intentional module fs mock")\n'
             '  import fs from "node:fs";\n'
-            "  // [L0] Module orchestrator\n"
+            "  // [entry] Module orchestrator\n"
             "  export function loadSummary(rawId: string): string {\n"
             "    return formatLabel(rawId) + formatLabel(rawId.slice(0, 8));\n"
             "  }\n"
-            "  // [L3] Module leaf\n"
+            "  // Module leaf\n"
             "  function formatLabel(rawId: string): string {\n"
             "    return rawId.trim();\n"
             "  }\n"
@@ -299,20 +299,15 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
         )
         self.assertEqual([row["start_line"] for row in outline], [5, 9, 37, 40])
         self.assertEqual(outline[0]["declared_tier"], "L0")
-        self.assertEqual(outline[1]["declared_tier"], "L3")
+        self.assertIsNone(outline[1]["declared_tier"])
         self.assertIsNone(outline[2]["declared_tier"])
         self.assertEqual(outline[3]["callees"], ["helperLeaf"])
 
         viols = analyze_source(svelte_source, svelte_path)
         canon01 = [(viol.line, viol.message) for viol in viols if viol.rule == "CANON-01"]
-        self.assertEqual(len(canon01), 3, msg=str(viols))
-        self.assertEqual(canon01[0][0], 37)
-        self.assertIn("missing a tier signpost", canon01[0][1])
-        self.assertIn("// [L", canon01[0][1])
-        submit_msgs = [msg for line_no, msg in canon01 if line_no == 40]
-        self.assertEqual(len(submit_msgs), 2)
-        self.assertTrue(any("defined above it (line 37)" in msg for msg in submit_msgs))
-        self.assertTrue(any("missing a tier signpost" in msg for msg in submit_msgs))
+        self.assertEqual(len(canon01), 1, msg=str(viols))
+        self.assertEqual(canon01[0][0], 40)
+        self.assertIn("defined above it (line 37)", canon01[0][1])
 
         no_req_viols = analyze_source(svelte_source, svelte_path, require_tier_tags=False)
         self.assertEqual([(viol.line, viol.rule) for viol in no_req_viols], [(40, "CANON-01")])
@@ -321,9 +316,6 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
     def test_svelte_boundaries_and_ignore_preserve_exact_lines(self) -> None:
         svelte_source = self._build_multi_script_svelte_source()
         suppressed_source = svelte_source.replace(
-            "  function helperLeaf",
-            '  // topdown-ignore(CANON-01, reason="legacy order for tests")\n  function helperLeaf',
-        ).replace(
             "  export function submitForm",
             '  // topdown-ignore(CANON-01, reason="legacy order for tests")\n'
             "  export function submitForm",
@@ -361,9 +353,7 @@ class TestSvelteAnalyzerIntegration(unittest.TestCase):
             "<p>{runMain(1)}</p>\n"
         )
         js_viols = analyze_source(plain_js, "Plain.svelte")
-        self.assertEqual(
-            [(viol.line, viol.rule) for viol in js_viols], [(2, "CANON-01"), (5, "CANON-01")]
-        )
+        self.assertEqual(js_viols, [])
         js_outline = outline_source(plain_js, "Plain.svelte")
         self.assertEqual([row["script_kind"] for row in js_outline], ["instance", "instance"])
 

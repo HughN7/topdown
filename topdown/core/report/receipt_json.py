@@ -45,7 +45,7 @@ class Unit(NamedTuple):
     entry: FunctionEntry
 
 
-# [L0] The `--receipt --json` Document (Statuses Mirror The Exit Codes; Never Edits Anything)
+# The `--receipt --json` Document (Statuses Mirror The Exit Codes; Never Edits Anything)
 def receipt_json_payload(
     stats: ReceiptStats,
     violations: Sequence[Violation],
@@ -62,7 +62,7 @@ def receipt_json_payload(
     return payload
 
 
-# [L3] Status, Completeness, Scopes, Parse Errors, Summary And Optional Baseline Counts
+# Status, Completeness, Scopes, Parse Errors, Summary And Optional Baseline Counts
 # status: block mirrors exit 1; warn is warnings or a partial parse; clean otherwise.
 # complete: only when every analyzed file parsed fully (no parse errors, no partial files).
 def _header(
@@ -87,7 +87,7 @@ def _header(
     return header
 
 
-# [L1] One Row Per Function And Class Member In A File
+# One Row Per Function And Class Member In A File
 def file_function_rows(
     parsed: ParsedFile, extra_io_imports: tuple[str, ...]
 ) -> list[dict[str, object]]:
@@ -103,7 +103,7 @@ def file_function_rows(
     return sorted(rows, key=lambda row: (int(str(row["start_line"])), str(row["name"])))
 
 
-# [L2] The Receipt Row For One Function
+# The Receipt Row For One Function
 def _function_row(
     unit: Unit, xray_row: dict[str, object], *, path: str, prefixes: tuple[str, ...]
 ) -> dict[str, object]:
@@ -126,7 +126,7 @@ def _function_row(
     return row
 
 
-# [L3] X-Ray Rows Of A File Payload, Keyed By Qualified Name And Start Line
+# X-Ray Rows Of A File Payload, Keyed By Qualified Name And Start Line
 def _xray_rows_by_key(payload: dict[str, object]) -> dict[FunctionKey, dict[str, object]]:
     rows: dict[FunctionKey, dict[str, object]] = {}
     for group in ("functions", "members"):
@@ -135,7 +135,7 @@ def _xray_rows_by_key(payload: dict[str, object]) -> dict[FunctionKey, dict[str,
     return rows
 
 
-# [L3] Top-Level Functions (No Owner) Then Class Members (With Owner) Of Every Block
+# Top-Level Functions (No Owner) Then Class Members (With Owner) Of Every Block
 def _units_of(parsed: ParsedFile) -> list[Unit]:
     units: list[Unit] = []
     for block in parsed.blocks:
@@ -144,14 +144,14 @@ def _units_of(parsed: ParsedFile) -> list[Unit]:
     return units
 
 
-# [L3] pure_tagged For L1-L3, io_tagged For L0, untagged When No Tag Was Declared
+# pure_tagged For L1-L3, io_tagged For L0, untagged When No Tag Was Declared
 def _declared_surface(tier: object) -> str:
     if tier is None:
         return "untagged"
     return "io_tagged" if tier == "L0" else "pure_tagged"
 
 
-# [L3] Awaits, Error Sites And Unknown Edges From The X-Ray Row, As Signals
+# Awaits, Error Sites And Unknown Edges From The X-Ray Row, As Signals
 def _xray_signals(xray_row: dict[str, object]) -> list[dict[str, object]]:
     signals: list[dict[str, object]] = [
         {"kind": "await", "line": line, "detail": ""} for line in items(xray_row["await_lines"])
@@ -163,7 +163,7 @@ def _xray_signals(xray_row: dict[str, object]) -> list[dict[str, object]]:
     return signals
 
 
-# [L3] Calls Into An I/O Import (By Its Local Names) Or A Bare I/O Entry Point
+# Calls Into An I/O Import (By Its Local Names) Or A Bare I/O Entry Point
 def _io_call_signals(unit: Unit, prefixes: tuple[str, ...]) -> list[dict[str, object]]:
     block = unit.block
     aliases: set[str] = set()

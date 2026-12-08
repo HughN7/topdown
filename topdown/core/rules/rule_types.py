@@ -18,7 +18,7 @@ FileChecker = Callable[[ParsedFile, TopdownConfig], RuleOutcome]
 ActivePredicate = Callable[[TopdownConfig], bool]
 
 
-# [L3] Default `active` predicate: the rule can fire whenever its config toggle is on
+# Default `active` predicate: the rule can fire whenever its config toggle is on
 def always_active(config: TopdownConfig) -> bool:
     return True
 

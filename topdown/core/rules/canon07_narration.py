@@ -24,13 +24,13 @@ EXCERPT_CHARS = 40
 EDIT_SPEC = RuleSpec("CANON-07", "edit-narration")
 
 
-# [L0] CANON-07/edit-narration: Comments That Narrate The Edit Instead Of Saying Why
+# CANON-07/edit-narration: Comments That Narrate The Edit Instead Of Saying Why
 def check_edit_narration(block: ParsedBlock) -> RuleOutcome:
     found = [_narration_violation(block, node) for node in _comment_nodes(block)]
     return RuleOutcome(tuple(hit for hit in found if hit is not None), frozenset())
 
 
-# [L1] Comment Nodes Of The Block, Picked By CST Kind From The Language Spec (Not Text Prefixes)
+# Comment Nodes Of The Block, Picked By CST Kind From The Language Spec (Not Text Prefixes)
 def _comment_nodes(block: ParsedBlock) -> list[TreeSitterNode]:
     found: list[TreeSitterNode] = []
     stack: list[TreeSitterNode] = [block.root_node]
@@ -42,7 +42,7 @@ def _comment_nodes(block: ParsedBlock) -> list[TreeSitterNode]:
     return found
 
 
-# [L1] Violation For One Comment Whose Body Narrates The Edit; None For Directives And Why-Comments
+# Violation For One Comment Whose Body Narrates The Edit; None For Directives And Why-Comments
 def _narration_violation(block: ParsedBlock, node: TreeSitterNode) -> Violation | None:
     text = text_of(block, node)
     # Tier tags and waiver lines are directives, never narration.

@@ -83,7 +83,7 @@ C_DECLARATORS = frozenset(
 )
 
 
-# [L0] Identifier Bindings (param and local) Declared Anywhere Inside One Function Node
+# Identifier Bindings (param and local) Declared Anywhere Inside One Function Node
 def collect_bindings(block: ParsedBlock, function_node: TreeSitterNode) -> list[Binding]:
     collector = COLLECTORS.get(block.spec.name)
     if collector is None:
@@ -94,7 +94,7 @@ def collect_bindings(block: ParsedBlock, function_node: TreeSitterNode) -> list[
     return bindings
 
 
-# [L0] Bindings Of Module Or Class Body Declaration Kinds (signature lists excluded)
+# Bindings Of Module Or Class Body Declaration Kinds (signature lists excluded)
 def collect_module_bindings(block: ParsedBlock) -> list[Binding]:
     collector = COLLECTORS.get(block.spec.name)
     kinds = MODULE_KINDS.get(block.spec.name, frozenset())
@@ -107,14 +107,14 @@ def collect_module_bindings(block: ParsedBlock) -> list[Binding]:
     return bindings
 
 
-# [L1] One Node's Bindings: A Loop Head's Target Is Loop-Scoped, Anything Else Goes To Collector
+# One Node's Bindings: A Loop Head's Target Is Loop-Scoped, Anything Else Goes To Collector
 def _node_bindings(language: str, collector: Collector, node: TreeSitterNode) -> list[Binding]:
     if is_loop_head(language, node):
         return _flag(_loop_leaves(language, node), exempt=True)
     return collector(node)
 
 
-# [L2] Identifier Leaves A Loop Head Binds; TS/JS for-in/of targets are plain names (no destructure)
+# Identifier Leaves A Loop Head Binds; TS/JS for-in/of targets are plain names (no destructure)
 def _loop_leaves(language: str, node: TreeSitterNode) -> list[TreeSitterNode]:
     target = loop_target(language, node)
     if language in JS_FAMILY:
@@ -122,7 +122,7 @@ def _loop_leaves(language: str, node: TreeSitterNode) -> list[TreeSitterNode]:
     return _pattern_idents(target)
 
 
-# [L0] Callback Parameters Of TS/JS Arrow Or Function Expressions Anywhere In The Block
+# Callback Parameters Of TS/JS Arrow Or Function Expressions Anywhere In The Block
 def collect_callback_bindings(block: ParsedBlock) -> list[Binding]:
     if block.spec.name not in JS_FAMILY:
         return []
@@ -133,7 +133,7 @@ def collect_callback_bindings(block: ParsedBlock) -> list[Binding]:
     return bindings
 
 
-# [L1] Python Parameters (def and lambda), Assignment Targets, And Alias Targets (loop heads: role)
+# Python Parameters (def and lambda), Assignment Targets, And Alias Targets (loop heads: role)
 def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameters", "lambda_parameters"}:
@@ -153,7 +153,7 @@ def _python_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] TS/JS Parameters (closure params exempt when iterator-fed), Catch Params, Plain Declarators
+# TS/JS Parameters (closure params exempt when iterator-fed), Catch Params, Plain Declarators
 def _js_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind == "formal_parameters":
@@ -173,7 +173,7 @@ def _js_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] Rust Parameters, Let/Const/Static Bindings, Closure Params, Match/Let Patterns
+# Rust Parameters, Let/Const/Static Bindings, Closure Params, Match/Let Patterns
 def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameter", "let_declaration"}:
@@ -194,7 +194,7 @@ def _rust_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] Swift Parameters (internal name), Closure Parameters, Local Properties (loop heads: role)
+# Swift Parameters (internal name), Closure Parameters, Local Properties (loop heads: role)
 def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
     if node.type == "parameter":
         names = [child for child in node.named_children if child.type == "simple_identifier"]
@@ -208,7 +208,7 @@ def _swift_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] Go Parameters (method receivers included), Short Declarations, And Vars (range: role)
+# Go Parameters (method receivers included), Short Declarations, And Vars (range: role)
 def _go_bindings(node: TreeSitterNode) -> list[Binding]:
     kind = node.type
     if kind in {"parameter_declaration", "variadic_parameter_declaration"}:
@@ -220,7 +220,7 @@ def _go_bindings(node: TreeSitterNode) -> list[Binding]:
     return []
 
 
-# [L1] C Parameters And Declared Locals/Globals (`int a, *b = 0;`, `int (*callback)(int)`)
+# C Parameters And Declared Locals/Globals (`int a, *b = 0;`, `int (*callback)(int)`)
 def _c_bindings(node: TreeSitterNode) -> list[Binding]:
     if node.type not in {"parameter_declaration", "declaration"}:
         return []
@@ -231,7 +231,7 @@ def _c_bindings(node: TreeSitterNode) -> list[Binding]:
     return _flag([leaf for leaf in leaves if leaf is not None])
 
 
-# [L2] Identifier A C Declarator Chain Declares; Function Prototypes Declare No Variable
+# Identifier A C Declarator Chain Declares; Function Prototypes Declare No Variable
 def _c_declared_name(node: TreeSitterNode) -> TreeSitterNode | None:
     current: TreeSitterNode | None = node
     while current is not None and current.type in C_DECLARATORS:
@@ -239,7 +239,7 @@ def _c_declared_name(node: TreeSitterNode) -> TreeSitterNode | None:
     return current if current is not None and current.type == "identifier" else None
 
 
-# [L3] Next Declarator Down A C Chain: Through `(*name)`, And Past A Prototype Never
+# Next Declarator Down A C Chain: Through `(*name)`, And Past A Prototype Never
 def _c_inner_declarator(node: TreeSitterNode) -> TreeSitterNode | None:
     inner = node.child_by_field_name("declarator")
     if inner is not None and inner.type == "parenthesized_declarator":
@@ -247,7 +247,7 @@ def _c_inner_declarator(node: TreeSitterNode) -> TreeSitterNode | None:
     return None if node.type == "function_declarator" else inner
 
 
-# [L2] Identifier Naming One Python Parameter Child
+# Identifier Naming One Python Parameter Child
 def _python_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     if child.type in {"default_parameter", "typed_default_parameter"}:
         return _pattern_idents(child.child_by_field_name("name"))
@@ -256,7 +256,7 @@ def _python_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     return _pattern_idents(child)
 
 
-# [L2] `with ... as name` or `except ... as name` alias (the bound name of either form)
+# `with ... as name` or `except ... as name` alias (the bound name of either form)
 def _python_with_alias(node: TreeSitterNode) -> list[Binding]:
     owner = node.parent.parent if node.parent is not None else None
     if owner is None or owner.type not in ALIAS_OWNERS:
@@ -264,7 +264,7 @@ def _python_with_alias(node: TreeSitterNode) -> list[Binding]:
     return _flag(_pattern_idents(node.named_children[0] if node.named_children else None))
 
 
-# [L2] Whether one Python assignment declares a generic type parameter (`T = TypeVar("T")`)
+# Whether one Python assignment declares a generic type parameter (`T = TypeVar("T")`)
 def _is_type_param_declaration(node: TreeSitterNode) -> bool:
     right = node.child_by_field_name("right")
     if node.type != "assignment" or right is None or right.type != "call":
@@ -274,19 +274,19 @@ def _is_type_param_declaration(node: TreeSitterNode) -> bool:
     return text.rsplit(".", 1)[-1] in TYPE_PARAM_CALLS
 
 
-# [L2] Identifier Leaves Of One TS/JS Formal Parameter
+# Identifier Leaves Of One TS/JS Formal Parameter
 def _js_param(child: TreeSitterNode) -> list[TreeSitterNode]:
     if child.type in {"required_parameter", "optional_parameter"}:
         return _pattern_idents(child.child_by_field_name("pattern"))
     return _pattern_idents(child)
 
 
-# [L3] The Node Itself When It Is A Plain Identifier (TS/JS destructuring patterns excluded)
+# The Node Itself When It Is A Plain Identifier (TS/JS destructuring patterns excluded)
 def _js_plain_identifier(name: TreeSitterNode | None) -> list[TreeSitterNode]:
     return [name] if name is not None and name.type == "identifier" else []
 
 
-# [L2] Pattern Of One Rust Match Arm (first child of its `match_pattern` wrapper; guards excluded)
+# Pattern Of One Rust Match Arm (first child of its `match_pattern` wrapper; guards excluded)
 def _rust_arm_pattern(arm: TreeSitterNode) -> TreeSitterNode | None:
     pattern = arm.child_by_field_name("pattern")
     if pattern is None or pattern.type != "match_pattern":
@@ -294,7 +294,7 @@ def _rust_arm_pattern(arm: TreeSitterNode) -> TreeSitterNode | None:
     return pattern.named_children[0] if pattern.named_children else None
 
 
-# [L3] Identifier Leaves Bound By A Destructuring Or Plain Pattern, Walked Depth-First With A Stack
+# Identifier Leaves Bound By A Destructuring Or Plain Pattern, Walked Depth-First With A Stack
 def _pattern_idents(node: TreeSitterNode | None) -> list[TreeSitterNode]:
     leaves: list[TreeSitterNode] = []
     pending: list[TreeSitterNode | None] = [node]
@@ -314,12 +314,12 @@ def _pattern_idents(node: TreeSitterNode | None) -> list[TreeSitterNode]:
     return leaves
 
 
-# [L3] Mark Pattern Leaves With The Loop-Target Vague-Name Exemption Flag
+# Mark Pattern Leaves With The Loop-Target Vague-Name Exemption Flag
 def _flag(leaves: list[TreeSitterNode], *, exempt: bool = False) -> list[Binding]:
     return [(leaf, exempt) for leaf in leaves]
 
 
-# [L3] An arrow function or the formal parameters owned by a function expression
+# An arrow function or the formal parameters owned by a function expression
 def _is_callback_node(node: TreeSitterNode) -> bool:
     if node.type == "arrow_function":
         return True

@@ -26,8 +26,8 @@ from topdown.shell.hook_basis import HookBasis, basis_for
 MODES = ("remote", "head")
 PURE = '[boundaries]\npure_dirs = ["core"]\n'
 OFF_IO = '[rules]\n"CANON-02/io-import" = false\n'
-TIERS_TRUE = "[thresholds]\nrequire_tier_tags = true\n"
-TIERS_FALSE = "[thresholds]\nrequire_tier_tags = false\n"
+STRICT_LINES = "[thresholds]\nmax_function_lines = 40\n"
+LOOSE_LINES = "[thresholds]\nmax_function_lines = 80\n"
 WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
 IO_IMPORT = "import subprocess\n\n\ndef g() -> int:\n    return 1\n"
 PY_FILE = "def f(v: int) -> int:\n    return v\n"
@@ -152,7 +152,9 @@ class GenericFamilyNoticeTests(GitRepoCase):
         self.assertIn("differs in: boundaries, rules", notes[0])
 
     def test_thresholds_family_is_not_repeated_when_a_threshold_is_named(self) -> None:
-        notes = stricter_than_disk_notes(basis_of(parse(TIERS_TRUE), parse(TIERS_FALSE)), self.root)
+        notes = stricter_than_disk_notes(
+            basis_of(parse(STRICT_LINES), parse(LOOSE_LINES)), self.root
+        )
         self.assertNotIn("also differs", notes[0])
 
     def test_fields_are_all_covered(self) -> None:
@@ -167,14 +169,14 @@ class RealBaseSourceTests(ModeCase):
         return " ".join(notes)
 
     def test_remote_is_called_remote_base_and_fixed_by_merge(self) -> None:
-        self.prepare("remote", TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
+        self.prepare("remote", STRICT_LINES, LOOSE_LINES, {"a.py": PY_FILE})
         text = self.note(self.root / "a.py")
         self.assertIn("remote base", text)
         self.assertIn("into the base branch", text)
         self.assertNotIn("topdown trust", text)
 
     def test_head_is_not_called_remote(self) -> None:
-        self.prepare("head", TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
+        self.prepare("head", STRICT_LINES, LOOSE_LINES, {"a.py": PY_FILE})
         text = self.note(self.root / "a.py")
         self.assertNotIn("remote base", text)
         self.assertNotIn("base branch", text)
@@ -184,7 +186,7 @@ class RealBaseSourceTests(ModeCase):
         for mode in MODES:
             with self.subTest(mode=mode):
                 self.setUp()
-                self.prepare(mode, TIERS_TRUE, TIERS_FALSE, {"a.py": PY_FILE})
+                self.prepare(mode, STRICT_LINES, LOOSE_LINES, {"a.py": PY_FILE})
                 target = self.root / "a.py"
                 self.assertTrue(self.note(target))
                 self.commit_all("config")
@@ -229,7 +231,7 @@ class UntrackedConfigTests(ModeCase):
 
 class UnreadableApprovedTests(ModeCase):
     def test_unreadable_base_prints_only_cannot_be_read(self) -> None:
-        self.prepare("remote", "[thresholds\nx = \n", TIERS_FALSE, {"a.py": PY_FILE})
+        self.prepare("remote", "[thresholds\nx = \n", LOOSE_LINES, {"a.py": PY_FILE})
         text = show(self.root / "a.py")
         self.assertIn("cannot be read", text)
         self.assertNotIn("(the approved config: built-in defaults)", text)

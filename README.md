@@ -81,6 +81,14 @@ More in [hooks](guides/hooks.md) and [configuration](guides/configuration.md).
 - **Errors:** no silent catch blocks or quiet fallbacks.
 - **Types:** no untyped dictionaries; names say what things are.
 
+## Outer-layer tag (`[entry]`)
+
+Add an optional `# [entry]` or `// [entry]` comment above entry points and outer I/O shell functions. Leave ordinary helpers untagged.
+
+- An `[entry]` function may call other `[entry]` functions or untagged helpers in the same file.
+- An untagged helper should not call back into an `[entry]` function (`CANON-01/l0-caller`).
+- Legacy `[L0]` comments still work as an alias; numbered tier tags warn (`CANON-01/tag-lookalike`).
+
 ## What blocks, what warns
 
 A rule is `block`, `warn` or `off`. Only `block` findings fail the run.

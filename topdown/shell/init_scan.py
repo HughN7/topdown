@@ -88,7 +88,7 @@ class RepoScan:
     findings: FindingScan = field(default_factory=FindingScan)
 
 
-# [L0] Walk The Repo Once For Languages, Frameworks, Zones, Source Dirs, Boundary Hints, Findings
+# [entry] Walk The Repo Once For Languages, Frameworks, Zones, Source Dirs, Boundary Hints, Findings
 def scan_repo_layout(root_dir: Path) -> RepoScan:
     langs: set[str] = set()
     frameworks: set[str] = set()
@@ -135,12 +135,12 @@ def scan_repo_layout(root_dir: Path) -> RepoScan:
     )
 
 
-# [L3] Names The Scan Always Skips (Fixed In Code; The Scan Does Not Read .gitignore)
+# Names The Scan Always Skips (Fixed In Code; The Scan Does Not Read .gitignore)
 def fixed_skip_names() -> tuple[str, ...]:
     return (*sorted(SKIP_DIRS), *(f"*{suffix}" for suffix in SKIP_DIR_SUFFIXES))
 
 
-# [L1] Run The Rule Engine Over The Discovered Sources (Same File Set As check)
+# Run The Rule Engine Over The Discovered Sources (Same File Set As check)
 def scan_findings(root_dir: Path) -> FindingScan:
     session, _error = scan_paths([str(root_dir)])
     if session is None:
@@ -172,7 +172,7 @@ def scan_findings(root_dir: Path) -> FindingScan:
     )
 
 
-# [L2] Levels Proposed For This Repo From Its Scan (Dense Block Rules Warn, Plain TODOs Off)
+# Levels Proposed For This Repo From Its Scan (Dense Block Rules Warn, Plain TODOs Off)
 def proposed_levels(scan: RepoScan) -> dict[str, str]:
     findings = scan.findings
     return propose_levels(
@@ -182,18 +182,18 @@ def proposed_levels(scan: RepoScan) -> dict[str, str]:
     )
 
 
-# [L2] Order Direction The Existing Call Edges Suggest (Callees-First Needs A Clear Majority)
+# Order Direction The Existing Call Edges Suggest (Callees-First Needs A Clear Majority)
 def proposed_order(scan: RepoScan) -> OrderDirection:
     findings = scan.findings
     return propose_order(OrderTally(findings.order_callee_below, findings.order_callee_above))
 
 
-# [L3] Parent Directories Of The Test-Classified Files, Sorted And De-Duplicated
+# Parent Directories Of The Test-Classified Files, Sorted And De-Duplicated
 def test_dirs_of(test_paths: Sequence[str]) -> tuple[str, ...]:
     return tuple(sorted({PurePosixPath(path).parent.as_posix() for path in test_paths}))
 
 
-# [L3] Non-Blank, Non-Comment Lines Of One Parsed Block
+# Non-Blank, Non-Comment Lines Of One Parsed Block
 def block_code_lines(block: ParsedBlock) -> int:
     return sum(
         1
@@ -202,7 +202,7 @@ def block_code_lines(block: ParsedBlock) -> int:
     )
 
 
-# [L3] Language, Framework, And Frontend-UI Flag For One Source Path
+# Language, Framework, And Frontend-UI Flag For One Source Path
 def classify_source_path(path: Path) -> tuple[str | None, str | None, bool]:
     lower_name = path.name.lower()
     suffix = path.suffix.lower()
@@ -211,7 +211,7 @@ def classify_source_path(path: Path) -> tuple[str | None, str | None, bool]:
     return EXT_TO_LANG.get(suffix), None, suffix in FRONTEND_UI_SUFFIXES
 
 
-# [L3] Candidate Boundary Directory For A Source File (Empty For Root-Level Files)
+# Candidate Boundary Directory For A Source File (Empty For Root-Level Files)
 def source_dir_of(rel_parts: tuple[str, ...]) -> str:
     dir_parts = rel_parts[:-1]
     if not dir_parts:
@@ -220,7 +220,7 @@ def source_dir_of(rel_parts: tuple[str, ...]) -> str:
     return "/".join(dir_parts[:keep])
 
 
-# [L3] "pure" | "shell" | "" By Directory Basename (Hints Only; Never Applied Silently)
+# "pure" | "shell" | "" By Directory Basename (Hints Only; Never Applied Silently)
 def hint_of(rel_dir: str) -> str:
     name = rel_dir.rsplit("/", 1)[-1].lower()
     if name in PURE_HINTS:
@@ -228,7 +228,7 @@ def hint_of(rel_dir: str) -> str:
     return "shell" if name in SHELL_HINTS else ""
 
 
-# [L3] Comma-Split, Slash-Normalized, Glob-Stripped, De-Duplicated Directory List
+# Comma-Split, Slash-Normalized, Glob-Stripped, De-Duplicated Directory List
 def normalize_dirs(raw_dirs: Sequence[str]) -> tuple[str, ...]:
     parts: list[str] = []
     for raw in raw_dirs:
@@ -238,7 +238,7 @@ def normalize_dirs(raw_dirs: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(entry for entry in cleaned if entry))
 
 
-# [L1] Package Dirs Declared By package.json, pnpm-workspace.yaml, Or Cargo.toml (Existing Only)
+# Package Dirs Declared By package.json, pnpm-workspace.yaml, Or Cargo.toml (Existing Only)
 def detect_workspace_packages(root_dir: Path) -> tuple[str, ...]:
     patterns = (
         *_package_json_globs(root_dir),
@@ -248,7 +248,7 @@ def detect_workspace_packages(root_dir: Path) -> tuple[str, ...]:
     return _expand_workspace_globs(root_dir, patterns)
 
 
-# [L2] Globs From package.json "workspaces" (A Plain List, Or An Object With "packages")
+# Globs From package.json "workspaces" (A Plain List, Or An Object With "packages")
 def _package_json_globs(root_dir: Path) -> list[str]:
     manifest = _parse_json_object(_read_text_or_none(root_dir / "package.json"))
     workspaces = manifest.get("workspaces")
@@ -257,7 +257,7 @@ def _package_json_globs(root_dir: Path) -> list[str]:
     return _string_items(workspaces)
 
 
-# [L2] Globs From Cargo.toml [workspace] members
+# Globs From Cargo.toml [workspace] members
 def _cargo_member_globs(root_dir: Path) -> list[str]:
     cargo = _parse_toml_object(_read_text_or_none(root_dir / "Cargo.toml"))
     workspace = cargo.get("workspace")
@@ -265,7 +265,7 @@ def _cargo_member_globs(root_dir: Path) -> list[str]:
     return _string_items(members)
 
 
-# [L2] Existing Directories Matched By The Workspace Globs (A "!" Pattern Removes Its Matches)
+# Existing Directories Matched By The Workspace Globs (A "!" Pattern Removes Its Matches)
 def _expand_workspace_globs(root_dir: Path, patterns: Sequence[str]) -> tuple[str, ...]:
     found: set[str] = set()
     excluded: set[str] = set()
@@ -279,7 +279,7 @@ def _expand_workspace_globs(root_dir: Path, patterns: Sequence[str]) -> tuple[st
     return tuple(sorted(found - excluded))
 
 
-# [L3] Text Of One File, Or None When It Is Missing Or Not UTF-8
+# Text Of One File, Or None When It Is Missing Or Not UTF-8
 def _read_text_or_none(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
@@ -287,7 +287,7 @@ def _read_text_or_none(path: Path) -> str | None:
         return None
 
 
-# [L3] Top-Level JSON Object From File Text (Empty When Missing, Malformed, Or Not An Object)
+# Top-Level JSON Object From File Text (Empty When Missing, Malformed, Or Not An Object)
 def _parse_json_object(text: str | None) -> dict[str, object]:
     if text is None:
         return {}
@@ -298,7 +298,7 @@ def _parse_json_object(text: str | None) -> dict[str, object]:
     return data if isinstance(data, dict) else {}
 
 
-# [L3] Top-Level TOML Table From File Text (Empty When Missing Or Malformed)
+# Top-Level TOML Table From File Text (Empty When Missing Or Malformed)
 def _parse_toml_object(text: str | None) -> dict[str, object]:
     if text is None:
         return {}
@@ -308,14 +308,14 @@ def _parse_toml_object(text: str | None) -> dict[str, object]:
         return {}
 
 
-# [L3] Only The String Entries Of A Parsed List (Anything Else Yields Nothing)
+# Only The String Entries Of A Parsed List (Anything Else Yields Nothing)
 def _string_items(value: object) -> list[str]:
     if not isinstance(value, list):
         return []
     return [item for item in value if isinstance(item, str)]
 
 
-# [L3] Items Of A Block-Style "- glob" List Under One Top-Level Key (Simple pnpm Form)
+# Items Of A Block-Style "- glob" List Under One Top-Level Key (Simple pnpm Form)
 def _yaml_list_items(text: str | None, key: str) -> list[str]:
     if text is None:
         return []
@@ -333,7 +333,7 @@ def _yaml_list_items(text: str | None, key: str) -> list[str]:
     return items
 
 
-# [L3] Trimmed Glob Relative To The Repo Root, Or None For Absolute Or Parent Paths
+# Trimmed Glob Relative To The Repo Root, Or None For Absolute Or Parent Paths
 def _usable_glob(pattern: str) -> str | None:
     cleaned = pattern.strip().rstrip("/")
     if not cleaned or Path(cleaned).anchor or ".." in cleaned.split("/"):
@@ -341,7 +341,7 @@ def _usable_glob(pattern: str) -> str | None:
     return cleaned
 
 
-# [L3] Relative Posix Paths Of The Directories One Glob Matches (Skipped Directory Names Excluded)
+# Relative Posix Paths Of The Directories One Glob Matches (Skipped Directory Names Excluded)
 def _matching_package_dirs(root_dir: Path, pattern: str) -> list[str]:
     dirs: list[str] = []
     for match in root_dir.glob(pattern):

@@ -24,8 +24,8 @@ TAGGED = (
     "    return helper()\n"
     "\n"
     "\n"
-    "# [L3] Leaf\n"
-    "# [L2] Leaf again\n"
+    "# [entry] Leaf\n"
+    "# [L0] Leaf again\n"
     "def helper() -> int:\n"
     "    return 1\n"
 )
@@ -58,7 +58,7 @@ class IrParityTests(unittest.TestCase):
         self.assertEqual(block.multi_tag_keys, frozenset({("helper", 8)}))
         result = evaluate_parsed_file(_build(TAGGED, "t.py"), _config())
         self.assertEqual([(v.rule, v.line) for v in result], [("CANON-01", 8)])
-        self.assertIn("multiple tier tags", result[0].message)
+        self.assertIn("multiple [entry] tags", result[0].message)
 
     def test_directive_parsing_variants(self) -> None:
         source = (

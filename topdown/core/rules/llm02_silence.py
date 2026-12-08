@@ -34,7 +34,7 @@ DISCARD_STATEMENT = re.compile(r"_\s*=\s*[A-Za-z_]\w*;?")
 WORD_PATTERN = re.compile(r"[a-z]+(?:-[a-z]+)*")
 
 
-# [L0] How A Python/TS/JS/Swift Handler Silently Swallows Errors: "empty" (no statement, `pass`,
+# How A Python/TS/JS/Swift Handler Silently Swallows Errors: "empty" (no statement, `pass`,
 # or a bare/empty-literal return), "sentinel" (only `return <typed default>`), or None when not
 # silent. An intent comment inside the handler, or directly before its keyword, makes it not silent
 # (R10b).
@@ -52,7 +52,7 @@ def silent_handler_kind(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return "empty" if statements is None else _silent_body_kind(block, statements)
 
 
-# [L0] Whether A Handler's Try/Do Body Is Exactly One Cleanup Call (a best-effort cleanup)
+# Whether A Handler's Try/Do Body Is Exactly One Cleanup Call (a best-effort cleanup)
 def in_single_cleanup_try(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     guarded = _guarded_body(block, catch_node)
     if guarded is None:
@@ -62,7 +62,7 @@ def in_single_cleanup_try(block: ParsedBlock, catch_node: TreeSitterNode) -> boo
     return len(statements) == 1 and _is_cleanup_statement(block, statements[0], roles)
 
 
-# [L1] Whether A Statement Is One Cleanup Call, Possibly awaited or wrapped in a Swift `try`
+# Whether A Statement Is One Cleanup Call, Possibly awaited or wrapped in a Swift `try`
 def _is_cleanup_statement(
     block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles
 ) -> bool:
@@ -72,7 +72,7 @@ def _is_cleanup_statement(
     return call.type in roles.call_nodes and _callee_leaf(block, call) in CLEANUP_CALLS
 
 
-# [L3] The Last Name Segment Of A Call's Callee: `fs.promises.rm` gives `rm`. A Swift argument
+# The Last Name Segment Of A Call's Callee: `fs.promises.rm` gives `rm`. A Swift argument
 # label such as `removeItem(at:)` is not part of the callee, so it gives `removeItem`.
 def _callee_leaf(block: ParsedBlock, call: TreeSitterNode) -> str:
     callees = code_children(block, call)
@@ -81,7 +81,7 @@ def _callee_leaf(block: ParsedBlock, call: TreeSitterNode) -> str:
     return text_of(block, callees[0]).replace("::", ".").rsplit(".", 1)[-1].strip()
 
 
-# [L0] Handler Sitting Inside A Cleanup/Teardown Function (isolation guard)
+# Handler Sitting Inside A Cleanup/Teardown Function (isolation guard)
 def in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
     current = node.parent
     while current is not None and current.type not in FUNCTION_LIKE:
@@ -93,7 +93,7 @@ def in_cleanup_scope(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return CLEANUP_NAME.match(snake) is not None
 
 
-# [L0] Whether A Handler Guards A Try/Do Body That Is Only A Cancellation-Tolerant Sleep
+# Whether A Handler Guards A Try/Do Body That Is Only A Cancellation-Tolerant Sleep
 def in_sleep_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     guarded = _guarded_body(block, catch_node)
     if guarded is None:
@@ -105,7 +105,8 @@ def in_sleep_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     return not roles.cancel_clauses or _names_cancellation(block, owner, roles.cancel_clauses)
 
 
-# [L0] Whether A Handler Guards A Try/Do Body That Is An Expected-Throw Guard: it calls an explicit
+# Whether A Handler Guards A Try/Do Body That Is An Expected-Throw Guard: it calls an
+# explicit
 # test failure (assert.fail, ...), or it ends in a throw (`throw`/`raise`) of its own
 def in_test_fail_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     guarded = _guarded_body(block, catch_node)
@@ -123,7 +124,7 @@ def in_test_fail_guard(block: ParsedBlock, catch_node: TreeSitterNode) -> bool:
     )
 
 
-# [L2] The Last Statement Of A Body, Descending Into Trailing Loop Bodies; None When Empty
+# The Last Statement Of A Body, Descending Into Trailing Loop Bodies; None When Empty
 def _last_statement(
     block: ParsedBlock, roles: SleepGuardRoles, body: TreeSitterNode
 ) -> TreeSitterNode | None:
@@ -141,7 +142,7 @@ def _last_statement(
     return None
 
 
-# [L2] Whether A Statement Is A Throw: a throw statement node whose first word is the throw keyword
+# Whether A Statement Is A Throw: a throw statement node whose first word is the throw keyword
 def _is_throw(block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles) -> bool:
     if statement.type not in roles.throw_nodes:
         return False
@@ -149,7 +150,7 @@ def _is_throw(block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRo
     return bool(words) and words[0] in roles.throw_words
 
 
-# [L0] Whether An Expression Statement Wrapper (Swift `try`) Holds A SLEEP_CALL, Awaited Or Not
+# Whether An Expression Statement Wrapper (Swift `try`) Holds A SLEEP_CALL, Awaited Or Not
 def wraps_sleep_call(block: ParsedBlock, wrapper: TreeSitterNode) -> bool:
     roles = SLEEP_GUARDS.get(block.spec.name)
     if roles is None:
@@ -160,7 +161,7 @@ def wraps_sleep_call(block: ParsedBlock, wrapper: TreeSitterNode) -> bool:
     return call.type in roles.call_nodes and _is_sleep_call(block, call, roles)
 
 
-# [L2] The Try/Do Owner And Body A Handler Guards, With The Language's Guard Roles, Or None
+# The Try/Do Owner And Body A Handler Guards, With The Language's Guard Roles, Or None
 def _guarded_body(
     block: ParsedBlock, catch_node: TreeSitterNode
 ) -> tuple[SleepGuardRoles, TreeSitterNode, TreeSitterNode] | None:
@@ -172,7 +173,7 @@ def _guarded_body(
     return None if body is None else (roles, owner, body)
 
 
-# [L1] Classify One Guarded Statement As A Sleep, Trivial Loop Control, Or Anything Else. A guarded
+# Classify One Guarded Statement As A Sleep, Trivial Loop Control, Or Anything Else. A guarded
 # body is sleep-only when every statement is a sleep or control and at least one is a sleep.
 def _statement_kind(block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles) -> str:
     if _is_trivial_control(block, statement, roles):
@@ -187,7 +188,7 @@ def _statement_kind(block: ParsedBlock, statement: TreeSitterNode, roles: SleepG
     return "sleep" if call is not None and _is_sleep_call(block, call, roles) else "other"
 
 
-# [L2] The Expression Inside A Statement Wrapper (expression statement, Swift `try`), Else The Node
+# The Expression Inside A Statement Wrapper (expression statement, Swift `try`), Else The Node
 def _unwrap_statement(
     block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles
 ) -> TreeSitterNode:
@@ -197,7 +198,7 @@ def _unwrap_statement(
     return parts[-1] if parts else statement
 
 
-# [L2] Whether A Statement Is Trivial Loop Control: `break`/`continue` (optional label), or a bare
+# Whether A Statement Is Trivial Loop Control: `break`/`continue` (optional label), or a bare
 # `return` with no value
 def _is_trivial_control(
     block: ParsedBlock, statement: TreeSitterNode, roles: SleepGuardRoles
@@ -208,7 +209,7 @@ def _is_trivial_control(
     return bool(words) and (words[0] in LOOP_CONTROL_WORDS or words == ["return"])
 
 
-# [L2] The Single Operand Of An AWAIT Expression, Or None
+# The Single Operand Of An AWAIT Expression, Or None
 def _awaited_operand(
     block: ParsedBlock, expression: TreeSitterNode, roles: SleepGuardRoles
 ) -> TreeSitterNode | None:
@@ -218,12 +219,12 @@ def _awaited_operand(
     return operands[0] if len(operands) == 1 else None
 
 
-# [L2] Whether A Call's Callee Text Is A SLEEP_CALL Name, Matched On A Dotted Segment Boundary
+# Whether A Call's Callee Text Is A SLEEP_CALL Name, Matched On A Dotted Segment Boundary
 def _is_sleep_call(block: ParsedBlock, call: TreeSitterNode, roles: SleepGuardRoles) -> bool:
     return _callee_matches(block, call, roles.sleep_calls)
 
 
-# [L3] Whether A Call's Callee Text Is One Of `names`, Matched On A Dotted Segment Boundary
+# Whether A Call's Callee Text Is One Of `names`, Matched On A Dotted Segment Boundary
 def _callee_matches(block: ParsedBlock, call: TreeSitterNode, names: frozenset[str]) -> bool:
     callees = code_children(block, call)
     if not callees:
@@ -232,7 +233,7 @@ def _callee_matches(block: ParsedBlock, call: TreeSitterNode, names: frozenset[s
     return any(name == target or name.endswith("." + target) for target in names)
 
 
-# [L2] The Sleep Call Of A Timer Promise: `new Promise(executor)` whose executor body is one call
+# The Sleep Call Of A Timer Promise: `new Promise(executor)` whose executor body is one call
 def _promise_timer_call(
     block: ParsedBlock, expression: TreeSitterNode, roles: SleepGuardRoles
 ) -> TreeSitterNode | None:
@@ -243,7 +244,7 @@ def _promise_timer_call(
     return body if body is not None and body.type in roles.call_nodes else None
 
 
-# [L3] The Executor Function Of A `new Promise(executor)` Expression, Or None For Anything Else
+# The Executor Function Of A `new Promise(executor)` Expression, Or None For Anything Else
 def _timer_executor(
     block: ParsedBlock, expression: TreeSitterNode, roles: SleepGuardRoles
 ) -> TreeSitterNode | None:
@@ -260,7 +261,7 @@ def _timer_executor(
     return executors[0]
 
 
-# [L3] The Body Of An Executor: Its Expression, Or The Expression Of A Single-Statement Block
+# The Body Of An Executor: Its Expression, Or The Expression Of A Single-Statement Block
 def _executor_body(
     block: ParsedBlock, executor: TreeSitterNode, roles: SleepGuardRoles
 ) -> TreeSitterNode | None:
@@ -274,7 +275,7 @@ def _executor_body(
     return inner[-1] if inner else None
 
 
-# [L1] Whether An Explicit Clause On The Same Try Catches A Required Cancellation Type
+# Whether An Explicit Clause On The Same Try Catches A Required Cancellation Type
 def _names_cancellation(
     block: ParsedBlock, owner: TreeSitterNode, required: frozenset[str]
 ) -> bool:
@@ -285,7 +286,7 @@ def _names_cancellation(
     )
 
 
-# [L2] Exception Type Names In An except Clause Head, With Parens, Tuples And `as` Removed
+# Exception Type Names In An except Clause Head, With Parens, Tuples And `as` Removed
 def _clause_names(block: ParsedBlock, clause: TreeSitterNode) -> frozenset[str]:
     heads = [kid for kid in code_children(block, clause) if kid.type != "block"]
     if not heads:
@@ -294,7 +295,7 @@ def _clause_names(block: ParsedBlock, clause: TreeSitterNode) -> frozenset[str]:
     return frozenset(part.split(" as ")[0].strip() for part in raw.split(","))
 
 
-# [L1] Python Broad Handler Whose Body Is Quiet (`pass`, an empty return, or a typed default)
+# Python Broad Handler Whose Body Is Quiet (`pass`, an empty return, or a typed default)
 def _silent_python_kind(block: ParsedBlock, clause: TreeSitterNode) -> str | None:
     kids = code_children(block, clause)
     if not kids or kids[-1].type != "block":
@@ -307,7 +308,7 @@ def _silent_python_kind(block: ParsedBlock, clause: TreeSitterNode) -> str | Non
     return _silent_body_kind(block, kids[-1])
 
 
-# [L2] Kind Of A Body That Quietly Gives Up: "empty" for no statement, `pass`, a bare return or an
+# Kind Of A Body That Quietly Gives Up: "empty" for no statement, `pass`, a bare return or an
 # empty-literal return; "sentinel" for one lone return of a typed default; None otherwise. The
 # caller has already ruled out an intent comment anywhere in the handler.
 def _silent_body_kind(block: ParsedBlock, body: TreeSitterNode | None) -> str | None:
@@ -330,7 +331,7 @@ def _silent_body_kind(block: ParsedBlock, body: TreeSitterNode | None) -> str | 
     return "empty" if value in EMPTY_RETURN_VALUES else None
 
 
-# [L2] Whether A Comment Directly Before A Handler's Keyword States Intent (R10b): the nearest
+# Whether A Comment Directly Before A Handler's Keyword States Intent (R10b): the nearest
 # comment ends before the keyword, and only whitespace or closing braces lie between them
 def _has_intent_comment_before(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     owner = handler.parent
@@ -343,7 +344,7 @@ def _has_intent_comment_before(block: ParsedBlock, handler: TreeSitterNode) -> b
     return CLOSING_GAP.fullmatch(gap) is not None
 
 
-# [L3] The Comment Under `owner` That Ends Latest At Or Before `offset`; None When There Is None
+# The Comment Under `owner` That Ends Latest At Or Before `offset`; None When There Is None
 def _nearest_comment_before(
     block: ParsedBlock, owner: TreeSitterNode, offset: int
 ) -> TreeSitterNode | None:
@@ -355,7 +356,7 @@ def _nearest_comment_before(
     return max(earlier, key=lambda kid: kid.end_byte, default=None)
 
 
-# [L2] Whether A Swift `catch` Names A Specific Error Type (`catch is X`, `catch let e as X`). A
+# Whether A Swift `catch` Names A Specific Error Type (`catch is X`, `catch let e as X`). A
 # catch with no pattern, or a binding with no type, catches every error, and so does `Error`.
 def _is_specific_swift_catch(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     if handler.type != "catch_block":
@@ -369,7 +370,7 @@ def _is_specific_swift_catch(block: ParsedBlock, handler: TreeSitterNode) -> boo
     )
 
 
-# [L3] The Text After `return` In A Return Statement (empty for a bare return), or None for others
+# The Text After `return` In A Return Statement (empty for a bare return), or None for others
 def _returned_text(block: ParsedBlock, statement: TreeSitterNode) -> str | None:
     if statement.type not in {"return_statement", "control_transfer_statement"}:
         return None
@@ -379,7 +380,7 @@ def _returned_text(block: ParsedBlock, statement: TreeSitterNode) -> str | None:
     return text.removeprefix("return").strip()
 
 
-# [L2] Whether A Handler Holds A Comment That States Intent Anywhere In It. Trailing comments
+# Whether A Handler Holds A Comment That States Intent Anywhere In It. Trailing comments
 # (`return None  # reason`) and comments on other lines both count.
 def _has_intent_comment(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     return any(
@@ -389,7 +390,7 @@ def _has_intent_comment(block: ParsedBlock, handler: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Whether A Comment States Intent (R10b): at least four words, and not all of them
+# Whether A Comment States Intent (R10b): at least four words, and not all of them
 # INTENT_STOPLIST tokens. A bare `# ignore` or `// noop` stays silent, while the vscode-style
 # `// Do nothing if the file does not exist` is intent.
 def _states_intent(comment: str) -> bool:

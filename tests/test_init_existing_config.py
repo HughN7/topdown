@@ -1,13 +1,11 @@
 """Review fixes I5, I6, M2: init and setup never silently drop or reverse a tier-tag choice."""
 
-import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
@@ -47,7 +45,7 @@ class ExistingConfigInitTests(unittest.TestCase):
             self.assertEqual((root / "topdown.toml").read_bytes(), before)
             self.assertIn("exists (kept", result.stdout)
 
-    def test_no_tier_tags_edits_existing_file_in_place(self) -> None:
+    def test_no_tier_tags_leaves_existing_file_untouched_with_notice(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
             root.mkdir()
@@ -56,22 +54,8 @@ class ExistingConfigInitTests(unittest.TestCase):
             result = _run(*args, cwd=root)
             self.assertEqual(result.returncode, 0, result.stderr)
             text = (root / "topdown.toml").read_text(encoding="utf-8")
-            self.assertIn("require_tier_tags = false", text)
-            self.assertIn('"LLM-03" = "off"', text)
-            self.assertIn("require_tier_tags = false:", result.stdout)
-            self.assertIn("updated", result.stdout)
-
-    def test_inline_thresholds_are_refused_not_corrupted(self) -> None:
-        original = "thresholds = { max_complexity = 10 }\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "repo"
-            root.mkdir()
-            home = _repo(root, original)
-            args = ("init", "--yes", "--no-tier-tags", "--no-skills", "--home", str(home))
-            result = _run(*args, cwd=root)
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertEqual((root / "topdown.toml").read_text(encoding="utf-8"), original)
-            self.assertIn("inline table or dotted keys", result.stderr)
+            self.assertEqual(text, '[rules]\n"LLM-03" = "off"\n')
+            self.assertIn("require_tier_tags", result.stderr)
 
     def test_manifest_text_says_proposals_were_not_applied(self) -> None:
         from topdown.shell.init_toml import NOT_APPLIED_LINE, scan_text_lines
@@ -87,124 +71,6 @@ class ExistingConfigInitTests(unittest.TestCase):
         self.assertIn("--force", NOT_APPLIED_LINE)
         self.assertNotIn("edit it manually", NOT_APPLIED_LINE)
         self.assertFalse(any("accepted" in line for line in lines))
-
-
-class TierTagTextTests(unittest.TestCase):
-    def test_wave6_top_level_line_is_rewritten_both_ways(self) -> None:
-        from topdown.shell.init_toml import set_tier_tags_text
-
-        legacy = "require_tier_tags = false\n[rules]\nx = 1\n"
-        self.assertEqual(
-            set_tier_tags_text(legacy, enabled=True), "require_tier_tags = true\n[rules]\nx = 1\n"
-        )
-
-    def test_dotted_and_inline_thresholds_are_reported(self) -> None:
-        from topdown.shell.init_toml import tier_tags_toml_error
-
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "topdown.toml"
-            for text in (
-                "thresholds.max_complexity = 10\n",
-                "thresholds = { max_complexity = 10 }\n",
-            ):
-                path.write_text(text, encoding="utf-8")
-                self.assertIn("by hand", tier_tags_toml_error(path) or "")
-            path.write_text("[thresholds.python]\nmax_arity = 3\n", encoding="utf-8")
-            self.assertIsNone(tier_tags_toml_error(path))
-
-
-class SetupTierDefaultTests(unittest.TestCase):
-    def test_rerun_defaults_to_the_current_opt_out(self) -> None:
-        from topdown.shell.init_toml import TIER_TAG_QUESTION
-        from topdown.shell.setup_prompts import prompt_interactive_setup
-        from topdown.shell.setup_support import SetupOptions
-
-        seen: dict[str, bool] = {}
-
-        def answer(message: str, *, default: bool = True) -> bool:
-            seen[message] = default
-            return default
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "topdown.toml").write_text(OPT_OUT, encoding="utf-8")
-            options = SetupOptions(target_dir=root, home_dir=root / "home")
-            with (
-                mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
-                mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-                mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
-                mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer),
-                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
-                mock.patch("sys.stdout", new_callable=io.StringIO),
-            ):
-                chosen = prompt_interactive_setup(options, root)
-        self.assertIsNotNone(chosen)
-        self.assertNotIn(TIER_TAG_QUESTION, seen)  # the file already sets the key: not asked
-        self.assertNotIn("require_tier_tags", dict(chosen.config_edits))
-
-    def test_fresh_repo_defaults_to_off(self) -> None:
-        from topdown.shell.init_toml import TIER_TAG_QUESTION
-        from topdown.shell.setup_prompts import prompt_interactive_setup
-        from topdown.shell.setup_support import SetupOptions
-
-        seen: dict[str, bool] = {}
-
-        def answer(message: str, *, default: bool = True) -> bool:
-            seen[message] = default
-            return default
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            options = SetupOptions(target_dir=root, home_dir=root / "home")
-            with (
-                mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
-                mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-                mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
-                mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer),
-                mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
-                mock.patch("sys.stdout", new_callable=io.StringIO),
-            ):
-                prompt_interactive_setup(options, root)
-        self.assertIs(seen[TIER_TAG_QUESTION], False)
-
-    def _ask(self, root: Path, answer_for_question):  # noqa: ANN001, ANN202
-        from topdown.shell.setup_prompts import prompt_interactive_setup
-        from topdown.shell.setup_support import SetupOptions
-
-        options = SetupOptions(target_dir=root, home_dir=root / "home")
-        with (
-            mock.patch("topdown.shell.setup_prompts.ask_checkbox", return_value=("claude",)),
-            mock.patch("topdown.shell.setup_prompts.ask_select", return_value="local"),
-            mock.patch("topdown.shell.setup_prompts.ask_confirm", return_value=True),
-            mock.patch("topdown.shell.init_propose.ask_confirm", side_effect=answer_for_question),
-            mock.patch("topdown.shell.init_propose.ask_select", return_value="callers-first"),
-            mock.patch("sys.stdout", new_callable=io.StringIO),
-        ):
-            return prompt_interactive_setup(options, root)
-
-    def test_existing_config_without_the_key_stays_unchanged_on_the_default_answer(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "topdown.toml").write_text("[thresholds]\nmax_complexity = 9\n")
-            chosen = self._ask(root, lambda _message, *, default=True: default)
-        self.assertNotIn("require_tier_tags", dict(chosen.config_edits))
-
-    def test_existing_config_without_the_key_records_a_changed_answer(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "topdown.toml").write_text("[thresholds]\nmax_complexity = 9\n")
-            from topdown.shell.init_toml import TIER_TAG_QUESTION
-
-            def flip(message: str, *, default: bool = True) -> bool:
-                return (not default) if message == TIER_TAG_QUESTION else default
-
-            chosen = self._ask(root, flip)
-        self.assertIs(dict(chosen.config_edits)["require_tier_tags"], True)
-
-    def test_a_new_config_still_gets_the_key(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            chosen = self._ask(Path(tmp), lambda _message, *, default=True: default)
-        self.assertIs(dict(chosen.config_edits)["require_tier_tags"], False)
 
 
 if __name__ == "__main__":

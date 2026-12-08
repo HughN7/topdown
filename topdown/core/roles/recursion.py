@@ -36,7 +36,7 @@ SWIFT_OPERATOR_NODES: frozenset[str] = frozenset(
 )
 
 
-# [L2] Real Callee Of A Swift Call: Descend Operator Operand Chains To Their Last Operand
+# Real Callee Of A Swift Call: Descend Operator Operand Chains To Their Last Operand
 def swift_tail_callee(callee: TreeSitterNode | None) -> TreeSitterNode | None:
     while callee is not None and callee.type in SWIFT_OPERATOR_NODES:
         operation = callee.child_by_field_name("operation")
@@ -124,13 +124,13 @@ PARAMETER_NAME_FIELDS: dict[str, frozenset[str]] = {
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
-# [L1] Whether A Parameter Name Documents A Recursion Bound (camelCase names count as snake_case)
+# Whether A Parameter Name Documents A Recursion Bound (camelCase names count as snake_case)
 def is_depth_name(name: str) -> bool:
     snake = _CAMEL_BOUNDARY.sub("_", name).lower()
     return snake in DEPTH_PARAM_NAMES or snake.startswith(DEPTH_PARAM_PREFIX)
 
 
-# [L1] Binder Names One Parameter Declares (Its Name Fields, Else Its First Identifier Child)
+# Binder Names One Parameter Declares (Its Name Fields, Else Its First Identifier Child)
 def declared_names(language: str, param: TreeSitterNode) -> list[str]:
     identifiers = IDENTIFIER_NODES.get(language, frozenset())
     if param.type in identifiers:
@@ -140,7 +140,7 @@ def declared_names(language: str, param: TreeSitterNode) -> list[str]:
     return [name for name in names if name is not None]
 
 
-# [L2] Children Of A Parameter That Hold Its Binder (Named Fields, Or The First Identifier Child)
+# Children Of A Parameter That Hold Its Binder (Named Fields, Or The First Identifier Child)
 def _binder_children(language: str, param: TreeSitterNode) -> list[TreeSitterNode]:
     fields = PARAMETER_NAME_FIELDS.get(language, frozenset())
     named = [
@@ -153,7 +153,7 @@ def _binder_children(language: str, param: TreeSitterNode) -> list[TreeSitterNod
     return [] if first is None else [first]
 
 
-# [L2] Pre-Order First Identifier Leaf Under A Node, Or None
+# Pre-Order First Identifier Leaf Under A Node, Or None
 def _first_identifier(node: TreeSitterNode, identifiers: frozenset[str]) -> str | None:
     stack = [node]
     while stack:
@@ -164,24 +164,24 @@ def _first_identifier(node: TreeSitterNode, identifiers: frozenset[str]) -> str 
     return None
 
 
-# [L1] Whether A Callee Spelling Is This Method Called Through Its Own Type
+# Whether A Callee Spelling Is This Method Called Through Its Own Type
 def is_self_call(language: str, callee: str, name: str) -> bool:
     prefixes = SELF_CALL_PREFIXES.get(language, ())
     bare = BARE_CALL_IS_METHOD.get(language, False)
     return (bare and callee == name) or any(callee == prefix + name for prefix in prefixes)
 
 
-# [L0] Names Used As Operands Of Arithmetic Under A Node (`depth - 1`, `remaining - n`)
+# Names Used As Operands Of Arithmetic Under A Node (`depth - 1`, `remaining - n`)
 def arithmetic_names(language: str, node: TreeSitterNode) -> frozenset[str]:
     return _operand_names(language, node, ARITHMETIC_OPERATORS)
 
 
-# [L0] Names Used As Operands Of A Comparison Under A Node (`depth <= 0`, `depth < limit`)
+# Names Used As Operands Of A Comparison Under A Node (`depth <= 0`, `depth < limit`)
 def compared_names(language: str, node: TreeSitterNode) -> frozenset[str]:
     return _operand_names(language, node, COMPARISON_OPERATORS)
 
 
-# [L1] Identifier Names Under Binary Expressions Whose Operator Is In The Given Set
+# Identifier Names Under Binary Expressions Whose Operator Is In The Given Set
 def _operand_names(
     language: str, node: TreeSitterNode, operators: frozenset[str]
 ) -> frozenset[str]:
@@ -196,7 +196,7 @@ def _operand_names(
     return frozenset(names)
 
 
-# [L2] Identifier Names Anywhere Under A Node
+# Identifier Names Anywhere Under A Node
 def _identifiers_under(language: str, node: TreeSitterNode) -> set[str]:
     identifiers = IDENTIFIER_NODES.get(language, frozenset())
     names: set[str] = set()
@@ -209,6 +209,6 @@ def _identifiers_under(language: str, node: TreeSitterNode) -> set[str]:
     return names
 
 
-# [L3] Decoded Source Text Of One Node
+# Decoded Source Text Of One Node
 def _text(node: TreeSitterNode) -> str:
     return (node.text or b"").decode("utf-8", errors="replace")

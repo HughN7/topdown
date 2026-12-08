@@ -94,7 +94,7 @@ class Signal(NamedTuple):
     detail: str
 
 
-# [L0] Collect Awaits, Error Sites, And Unknown Edges For One Scope
+# Collect Awaits, Error Sites, And Unknown Edges For One Scope
 def collect_scope_signals(
     root_node: TreeSitterNode,
     source_bytes: bytes,
@@ -134,7 +134,7 @@ def collect_scope_signals(
     )
 
 
-# [L1] Classify One Node Into An X-Ray Signal
+# Classify One Node Into An X-Ray Signal
 def _classify(node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec) -> Signal | None:
     line = node.start_point[0] + 1
     if node.type == AWAIT_NODE_TYPES.get(spec.name, ""):
@@ -150,7 +150,7 @@ def _classify(node: TreeSitterNode, source_bytes: bytes, spec: LanguageSpec) -> 
     return _classify_call(spec, callee, _node_text(callee, source_bytes), line=line)
 
 
-# [L0] (Line, Callee Text) Of Every Call In One Scope, Nested Definitions Skipped
+# (Line, Callee Text) Of Every Call In One Scope, Nested Definitions Skipped
 def collect_call_sites(
     root_node: TreeSitterNode,
     source_bytes: bytes,
@@ -171,7 +171,7 @@ def collect_call_sites(
     return sorted(sites)
 
 
-# [L2] Classify One Call Expression By Callee
+# Classify One Call Expression By Callee
 def _classify_call(
     spec: LanguageSpec, callee: TreeSitterNode, text: str, *, line: int
 ) -> Signal | None:
@@ -192,7 +192,7 @@ def _classify_call(
     return None
 
 
-# [L3] The Callee Node Of A Call Expression (None For Any Other Node)
+# The Callee Node Of A Call Expression (None For Any Other Node)
 def _callee_of(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitterNode | None:
     if node.type not in spec.call_nodes:
         return None
@@ -201,7 +201,7 @@ def _callee_of(node: TreeSitterNode, spec: LanguageSpec) -> TreeSitterNode | Non
     )
 
 
-# [L3] Whitespace-Normalised Source Text Of One Node
+# Whitespace-Normalised Source Text Of One Node
 def _node_text(node: TreeSitterNode, source_bytes: bytes) -> str:
     return " ".join(
         source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace").split()

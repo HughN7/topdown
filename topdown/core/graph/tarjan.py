@@ -33,7 +33,7 @@ class _State:
     next_index: int = 0
 
 
-# [L0] Compute Iterative Tarjan SCCs And Phases
+# Compute Iterative Tarjan SCCs And Phases
 def compute_tarjan_sccs(nodes: tuple[str, ...], deps: Deps) -> TarjanResult:
     node_set = frozenset(nodes)
     ordered = tuple(sorted(nodes))
@@ -55,7 +55,7 @@ def compute_tarjan_sccs(nodes: tuple[str, ...], deps: Deps) -> TarjanResult:
     return TarjanResult(sccs, _assign_phases(sccs, filtered), cycle_ids)
 
 
-# [L2] Process One Neighbor Edge Or Finish A Node
+# Process One Neighbor Edge Or Finish A Node
 def _advance(deps: Deps, state: _State) -> None:
     frame = state.calls[-1]
     current = frame.node
@@ -71,7 +71,7 @@ def _advance(deps: Deps, state: _State) -> None:
         state.lowlink[current] = min(state.lowlink[current], state.indices[neighbor])
 
 
-# [L3] Finish A Node, Propagating Lowlink And Emitting A Completed SCC
+# Finish A Node, Propagating Lowlink And Emitting A Completed SCC
 def _finish(state: _State, current: str) -> None:
     state.calls.pop()
     if state.calls:
@@ -86,7 +86,7 @@ def _finish(state: _State, current: str) -> None:
     state.raw_sccs.append(tuple(sorted(members)))
 
 
-# [L3] Mark A Node Visited And Push Its DFS Frame
+# Mark A Node Visited And Push Its DFS Frame
 def _visit(state: _State, node: str) -> None:
     state.indices[node] = state.next_index
     state.lowlink[node] = state.next_index
@@ -96,7 +96,7 @@ def _visit(state: _State, node: str) -> None:
     state.calls.append(_Frame(node))
 
 
-# [L2] Assign Leaf-First Topological Phases To SCCs
+# Assign Leaf-First Topological Phases To SCCs
 def _assign_phases(sccs: list[tuple[str, ...]], deps: Deps) -> dict[str, int]:
     node_to_scc = _scc_index(sccs)
     scc_deps: dict[int, set[int]] = {idx: set() for idx in range(len(sccs))}
@@ -121,7 +121,7 @@ def _assign_phases(sccs: list[tuple[str, ...]], deps: Deps) -> dict[str, int]:
     return _phase_by_member(sccs, phase)
 
 
-# [L3] Index Of The SCC Each Member Node Belongs To
+# Index Of The SCC Each Member Node Belongs To
 def _scc_index(sccs: list[tuple[str, ...]]) -> dict[str, int]:
     node_to_scc: dict[str, int] = {}
     for idx, group in enumerate(sccs):
@@ -130,7 +130,7 @@ def _scc_index(sccs: list[tuple[str, ...]]) -> dict[str, int]:
     return node_to_scc
 
 
-# [L3] Distinct (dependent SCC, depended-on SCC) Pairs For Every Dependency That Crosses SCCs
+# Distinct (dependent SCC, depended-on SCC) Pairs For Every Dependency That Crosses SCCs
 def _cross_scc_edges(
     sccs: list[tuple[str, ...]], deps: Deps, node_to_scc: dict[str, int]
 ) -> set[tuple[int, int]]:
@@ -143,7 +143,7 @@ def _cross_scc_edges(
     return edges
 
 
-# [L3] Each Member Node's Phase, Taken From The Phase Of Its SCC
+# Each Member Node's Phase, Taken From The Phase Of Its SCC
 def _phase_by_member(sccs: list[tuple[str, ...]], phase: dict[int, int]) -> dict[str, int]:
     member_phase: dict[str, int] = {}
     for idx, group in enumerate(sccs):

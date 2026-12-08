@@ -1,4 +1,4 @@
-"""The --loop-names and --no-tier-tags writers: CRLF kept, atomic, unsafe edits refused, dry run."""
+"""Flag writer (--loop-names) and retired --no-tier-tags no-op: CRLF, atomic, refusals, dry run."""
 
 from __future__ import annotations
 
@@ -11,14 +11,10 @@ from pathlib import Path
 from unittest import mock
 
 from topdown.shell.cli import main_entry
-from topdown.shell.init_toml import (
-    apply_loop_names_file,
-    apply_tier_tags_file,
-    threshold_toml_error,
-)
+from topdown.shell.init_toml import apply_loop_names_file, threshold_toml_error
 
 # Two CRLF lines and one LF line: the file mixes endings, so it cannot be edited safely
-MIXED_ENDINGS = b"[thresholds]\r\nmax_complexity = 15\nrequire_tier_tags = true\r\n"
+MIXED_ENDINGS = b"[thresholds]\r\nmax_complexity = 15\nallow_loop_index_names = true\r\n"
 
 
 class _Folder(unittest.TestCase):
@@ -43,20 +39,20 @@ class CrlfTests(_Folder):
             b"allow_loop_index_names = true\r\n",
         )
 
-    def test_no_tier_tags_flag_keeps_crlf(self) -> None:
-        self.write(b"[thresholds]\r\nmax_complexity = 15\r\nrequire_tier_tags = true\r\n")
-        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+    def test_no_loop_names_flag_keeps_crlf(self) -> None:
+        self.write(b"[thresholds]\r\nmax_complexity = 15\r\nallow_loop_index_names = true\r\n")
+        status = apply_loop_names_file(self.path, enabled=False, dry_run=False)
         self.assertEqual(status, "updated")
         self.assertEqual(
             self.path.read_bytes(),
-            b"[thresholds]\r\nmax_complexity = 15\r\nrequire_tier_tags = false\r\n",
+            b"[thresholds]\r\nmax_complexity = 15\r\nallow_loop_index_names = false\r\n",
         )
 
     def test_unchanged_file_is_not_rewritten(self) -> None:
-        original = b"[thresholds]\r\nrequire_tier_tags = false\r\n"
+        original = b"[thresholds]\r\nallow_loop_index_names = false\r\n"
         self.write(original)
         with mock.patch("topdown.shell.config_write.os.replace") as replace:
-            status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+            status = apply_loop_names_file(self.path, enabled=False, dry_run=False)
         self.assertEqual(status, "unchanged")
         replace.assert_not_called()
         self.assertEqual(self.path.read_bytes(), original)
@@ -67,7 +63,7 @@ class AtomicTests(_Folder):
         original = b"[thresholds]\nmax_complexity = 15\n"
         self.write(original)
         with mock.patch("topdown.shell.config_write.os.replace", side_effect=OSError("disk full")):
-            status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+            status = apply_loop_names_file(self.path, enabled=False, dry_run=False)
         self.assertTrue(status.startswith("not changed"), status)
         self.assertIn("disk full", status)
         self.assertEqual(self.path.read_bytes(), original)
@@ -77,12 +73,12 @@ class AtomicTests(_Folder):
 class RefusalTests(_Folder):
     def test_flag_writer_refuses_unsafe_edit_exit_2(self) -> None:
         self.write(MIXED_ENDINGS)
-        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        status = apply_loop_names_file(self.path, enabled=False, dry_run=False)
         self.assertTrue(status.startswith("not changed"), status)
-        self.assertIn("require_tier_tags", status)
+        self.assertIn("allow_loop_index_names", status)
         self.assertIn("by hand", status)
         self.assertEqual(self.path.read_bytes(), MIXED_ENDINGS)
-        self.assertIn("by hand", threshold_toml_error(self.path, "require_tier_tags") or "")
+        self.assertIn("by hand", threshold_toml_error(self.path, "allow_loop_index_names") or "")
 
         repo, home = self.folder / "repo", self.folder / "home"
         repo.mkdir()
@@ -96,13 +92,13 @@ class RefusalTests(_Folder):
                     "--yes",
                     "--agent",
                     "claude",
-                    "--no-tier-tags",
+                    "--no-loop-names",
                     "--home",
                     str(home),
                 ]
             )
         self.assertEqual(code, 2)
-        self.assertIn("require_tier_tags", err.getvalue())
+        self.assertIn("allow_loop_index_names", err.getvalue())
         self.assertEqual((repo / "topdown.toml").read_bytes(), MIXED_ENDINGS)
 
     def test_array_of_tables_thresholds_refused_identical(self) -> None:
@@ -131,13 +127,11 @@ class RefusalTests(_Folder):
 
     def test_flags_on_a_file_holding_nan_are_written(self) -> None:
         self.write(b"[extra]\nscore = nan\n\n[thresholds]\nmax_complexity = 15\n")
-        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
-        self.assertEqual(status, "updated", status)
-        self.assertIn(b"require_tier_tags = false", self.path.read_bytes())
-        self.write(b"[extra]\nscore = nan\n\n[thresholds]\nmax_complexity = 15\n")
         status = apply_loop_names_file(self.path, enabled=True, dry_run=False)
         self.assertEqual(status, "updated", status)
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        self.assertIn(b"allow_loop_index_names = true", self.path.read_bytes())
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             code = main_entry(
                 [
                     "setup",
@@ -151,11 +145,12 @@ class RefusalTests(_Folder):
                 ]
             )
         self.assertEqual(code, 0)
+        self.assertIn("require_tier_tags", err.getvalue())
 
     def test_invalid_toml_refused_identical(self) -> None:
         original = b"[thresholds\nmax_complexity = 15\n"
         self.write(original)
-        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        status = apply_loop_names_file(self.path, enabled=False, dry_run=False)
         self.assertTrue(status.startswith("not changed"), status)
         self.assertEqual(self.path.read_bytes(), original)
 
@@ -165,7 +160,7 @@ class RefusalTests(_Folder):
         self.write(original)
         os.chmod(self.path, 0o444)
         self.addCleanup(os.chmod, self.path, 0o644)
-        status = apply_tier_tags_file(self.path, enabled=False, dry_run=False)
+        status = apply_loop_names_file(self.path, enabled=False, dry_run=False)
         self.assertTrue(status.startswith("not changed"), status)
         self.assertIn("read-only", status)
         self.assertEqual(self.path.read_bytes(), original)
@@ -244,13 +239,13 @@ class GuardRefusalTests(_Folder):
         repo = self.folder / "repo"
         repo.mkdir()
         toml = repo / "topdown.toml"
-        original = b"[thresholds]\nallow_loop_index_names = true\nrequire_tier_tags = true\n"
+        original = b"[thresholds]\nallow_loop_index_names = true\n"
         toml.write_bytes(original)
         os.chmod(toml, 0o444)
         self.addCleanup(os.chmod, toml, 0o644)
         for flag, expected in (
             ("--no-loop-names", 2),
-            ("--no-tier-tags", 2),
+            ("--no-tier-tags", 0),
             ("--loop-names", 0),
         ):
             with self.subTest(flag=flag):

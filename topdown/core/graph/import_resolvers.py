@@ -39,7 +39,7 @@ class RustSearchRoot(NamedTuple):
 ImportResolver = Callable[[str, str, ResolverContext], tuple[str, ...]]
 
 
-# [L1] Resolver Table Keyed By Language Name
+# Resolver Table Keyed By Language Name
 def resolver_for(lang_name: str) -> ImportResolver | None:
     table: dict[str, ImportResolver] = {
         "python": resolve_python_import,
@@ -53,7 +53,7 @@ def resolver_for(lang_name: str) -> ImportResolver | None:
     return table.get(lang_name)
 
 
-# [L2] Resolve Python Relative And Dotted Module Imports
+# Resolve Python Relative And Dotted Module Imports
 def resolve_python_import(token: str, file_path: str, ctx: ResolverContext) -> tuple[str, ...]:
     stripped = token.lstrip(".")
     dot_count = len(token) - len(stripped)
@@ -73,7 +73,7 @@ def resolve_python_import(token: str, file_path: str, ctx: ResolverContext) -> t
     return _first_match(candidates, ctx.files)
 
 
-# [L2] Resolve Relative `./`, `../`, And SvelteKit `$lib/` Imports
+# Resolve Relative `./`, `../`, And SvelteKit `$lib/` Imports
 def resolve_ts_import(token: str, file_path: str, ctx: ResolverContext) -> tuple[str, ...]:
     if token.startswith(("./", "../")) or token in {".", ".."}:
         bases = [norm_path(posixpath.join(posixpath.dirname(file_path), token))]
@@ -93,7 +93,7 @@ def resolve_ts_import(token: str, file_path: str, ctx: ResolverContext) -> tuple
     return _first_match(candidates, ctx.files)
 
 
-# [L2] Resolve Rust `mod`, `crate::`, `self::`, And `super::` Imports
+# Resolve Rust `mod`, `crate::`, `self::`, And `super::` Imports
 def resolve_rust_import(token: str, file_path: str, ctx: ResolverContext) -> tuple[str, ...]:
     stem = posixpath.splitext(posixpath.basename(file_path))[0]
     parent = posixpath.dirname(file_path)
@@ -107,7 +107,7 @@ def resolve_rust_import(token: str, file_path: str, ctx: ResolverContext) -> tup
     return _first_match(candidates, ctx.files)
 
 
-# [L2] Resolve Go go.mod Module Imports To Non-Test .go Files
+# Resolve Go go.mod Module Imports To Non-Test .go Files
 def resolve_go_import(token: str, file_path: str, ctx: ResolverContext) -> tuple[str, ...]:
     mod_root = _nearest_go_root(posixpath.dirname(file_path), ctx.go_modules)
     if mod_root is None:
@@ -122,7 +122,7 @@ def resolve_go_import(token: str, file_path: str, ctx: ResolverContext) -> tuple
     return ctx.go_dir_files.get(target_dir, ())
 
 
-# [L2] Resolve Conservative Swift Local Target Directory Imports
+# Resolve Conservative Swift Local Target Directory Imports
 def resolve_swift_import(token: str, file_path: str, ctx: ResolverContext) -> tuple[str, ...]:
     own_dir = posixpath.dirname(file_path)
     return tuple(
@@ -132,7 +132,7 @@ def resolve_swift_import(token: str, file_path: str, ctx: ResolverContext) -> tu
     )
 
 
-# [L3] Rust Search Roots For One Import Token
+# Rust Search Roots For One Import Token
 def _rust_roots(token: str, mod_base: str, ctx: ResolverContext) -> list[RustSearchRoot]:
     skip = {"self", "*"}
     if token.startswith("mod:"):
@@ -160,7 +160,7 @@ def _rust_roots(token: str, mod_base: str, ctx: ResolverContext) -> list[RustSea
     return []
 
 
-# [L3] Candidate Paths For A TS/JS/Svelte Base Path
+# Candidate Paths For A TS/JS/Svelte Base Path
 def ts_candidates(base: str) -> list[str]:
     suffix = posixpath.splitext(base)[1].lower()
     swaps = JS_TO_TS_SWAP.get(suffix, ())
@@ -172,14 +172,14 @@ def ts_candidates(base: str) -> list[str]:
     return out
 
 
-# [L3] Candidate Paths For A Python Module Base
+# Candidate Paths For A Python Module Base
 def py_candidates(base: str) -> list[str]:
     return (
         [f"{base}.py", join_path(base, "__init__.py")] if base else [join_path(base, "__init__.py")]
     )
 
 
-# [L3] Highest Package Directory Without A Parent __init__.py
+# Highest Package Directory Without A Parent __init__.py
 def _package_root(file_path: str, files: frozenset[str]) -> str:
     pkg_root = posixpath.dirname(file_path)
     while pkg_root and join_path(pkg_root, "__init__.py") in files:
@@ -187,7 +187,7 @@ def _package_root(file_path: str, files: frozenset[str]) -> str:
     return pkg_root
 
 
-# [L3] Nearest Ancestor Directory That Is A Registered go.mod Root
+# Nearest Ancestor Directory That Is A Registered go.mod Root
 def _nearest_go_root(directory: str, go_modules: dict[str, str]) -> str | None:
     current = directory
     while True:
@@ -198,6 +198,6 @@ def _nearest_go_root(directory: str, go_modules: dict[str, str]) -> str | None:
         current = posixpath.dirname(current)
 
 
-# [L3] First Candidate That Is A Scanned File
+# First Candidate That Is A Scanned File
 def _first_match(candidates: list[str], files: frozenset[str]) -> tuple[str, ...]:
     return next(((cand,) for cand in candidates if cand in files), ())

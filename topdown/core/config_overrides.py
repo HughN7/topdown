@@ -27,7 +27,7 @@ from topdown.core.testing_scope import glob_match
 WINDOWS_DRIVE = re.compile(r"[A-Za-z]:")
 
 
-# [L0] Effective Config For One File: Every Matching Entry Applied In File Order
+# Effective Config For One File: Every Matching Entry Applied In File Order
 def config_for_path(config: TopdownConfig, rel_posix: str) -> TopdownConfig:
     effective = config
     for entry in matching_overrides(config, rel_posix):
@@ -37,7 +37,7 @@ def config_for_path(config: TopdownConfig, rel_posix: str) -> TopdownConfig:
     return effective
 
 
-# [L1] The Entries Whose Globs Match A Root-Relative Path (Nothing Outside The Governing Root)
+# The Entries Whose Globs Match A Root-Relative Path (Nothing Outside The Governing Root)
 def matching_overrides(config: TopdownConfig, rel_posix: str) -> tuple[PathOverride, ...]:
     if rel_posix == ".." or rel_posix.startswith(("../", "/")) or WINDOWS_DRIVE.match(rel_posix):
         return ()
@@ -50,7 +50,7 @@ def matching_overrides(config: TopdownConfig, rel_posix: str) -> tuple[PathOverr
     return tuple(matched)
 
 
-# [L2] Entry Levels Replace Earlier Ones; A Bare RULE Also Clears Its RULE/category Children
+# Entry Levels Replace Earlier Ones; A Bare RULE Also Clears Its RULE/category Children
 def _with_rules(
     current: Mapping[str, RuleValue], added: Mapping[str, RuleValue]
 ) -> Mapping[str, RuleValue]:
@@ -63,7 +63,7 @@ def _with_rules(
     return MappingProxyType({**kept, **added})
 
 
-# [L2] Entry Scalars And Bands Replace The Effective Ones (A Band Replaces Every Language's Entry)
+# Entry Scalars And Bands Replace The Effective Ones (A Band Replaces Every Language's Entry)
 def _with_thresholds(thresholds: ThresholdConfig, table: Mapping[str, object]) -> ThresholdConfig:
     if not table:
         return thresholds
@@ -72,7 +72,7 @@ def _with_thresholds(thresholds: ThresholdConfig, table: Mapping[str, object]) -
     return replace(thresholds, **scalars, bands=bands, **legacy_mirrors(bands))
 
 
-# [L3] Entry Bands Replace The Universal Band For Every Language (Per-Language Entries Dropped)
+# Entry Bands Replace The Universal Band For Every Language (Per-Language Entries Dropped)
 def _with_bands(bands: BandConfig, table: Mapping[str, object]) -> BandConfig:
     named = {name for name in BAND_NAMES if name in table}
     named |= {band for legacy, band in LEGACY_BANDS.items() if legacy in table}

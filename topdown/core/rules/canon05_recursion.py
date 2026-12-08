@@ -30,7 +30,7 @@ MESSAGE = (
 )
 
 
-# [L0] CANON-05/recursion: Direct Or Mutual Recursion With No Depth Or Limit Parameter Passed On
+# CANON-05/recursion: Direct Or Mutual Recursion With No Depth Or Limit Parameter Passed On
 def check_recursion(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if is_test_path(block.file_path, config):
         return RuleOutcome((), frozenset())
@@ -47,7 +47,7 @@ def check_recursion(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L2] Calls In The Body That Re-enter This Function: Itself, Or A Member Of Its Cycle
+# Calls In The Body That Re-enter This Function: Itself, Or A Member Of Its Cycle
 def _recursive_calls(
     block: ParsedBlock, entry: FunctionEntry, groups: tuple[frozenset[FnKey], ...]
 ) -> list[TreeSitterNode]:
@@ -68,7 +68,7 @@ def _recursive_calls(
     ]
 
 
-# [L2] Whether A Depth Or Limit Parameter Is Computed With In A Recursive Call Or Compared
+# Whether A Depth Or Limit Parameter Is Computed With In A Recursive Call Or Compared
 def _bounded_by_parameter(
     block: ParsedBlock, entry: FunctionEntry, calls: list[TreeSitterNode]
 ) -> bool:
@@ -82,7 +82,7 @@ def _bounded_by_parameter(
     return body is not None and bool(depth_names & compared_names(language, body))
 
 
-# [L3] Depth Or Limit Parameter Names A Function Declares
+# Depth Or Limit Parameter Names A Function Declares
 def _depth_parameters(language: str, fn_node: TreeSitterNode) -> set[str]:
     depth_names: set[str] = set()
     for param in parameter_nodes(fn_node):
@@ -90,7 +90,7 @@ def _depth_parameters(language: str, fn_node: TreeSitterNode) -> set[str]:
     return depth_names
 
 
-# [L3] Call Nodes Anywhere In One Function's Body, Nested Calls Included
+# Call Nodes Anywhere In One Function's Body, Nested Calls Included
 def _body_calls(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterNode]:
     body = fn_node.child_by_field_name("body")
     stack = [] if body is None else [body]
@@ -103,7 +103,7 @@ def _body_calls(block: ParsedBlock, fn_node: TreeSitterNode) -> list[TreeSitterN
     return calls
 
 
-# [L3] Callee Text Of One Call (The `function` Field, Else The First Named Child)
+# Callee Text Of One Call (The `function` Field, Else The First Named Child)
 def _callee_name(language: str, call: TreeSitterNode) -> str:
     callee = call.child_by_field_name("function") or next(iter(call.named_children), None)
     if language == "swift":

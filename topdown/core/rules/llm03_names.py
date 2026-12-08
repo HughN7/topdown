@@ -27,19 +27,19 @@ VAGUE_SPEC = RuleSpec("LLM-03", "vague-name")
 SINGLE_SPEC = RuleSpec("LLM-03", "single-char")
 
 
-# [L0] LLM-03/vague-name For data/info/item/temp/result/handler Bindings
+# LLM-03/vague-name For data/info/item/temp/result/handler Bindings
 def check_vague_names(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(_scan(block, "vague-name"), frozenset())
 
 
-# [L0] LLM-03/single-char For One-Letter Parameter And Local Names; allow_loop_index_names lets
+# LLM-03/single-char For One-Letter Parameter And Local Names; allow_loop_index_names lets
 # i/j/k declared in a loop header pass
 def check_single_char_names(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     allow_loop = config.thresholds.allow_loop_index_names
     return RuleOutcome(_scan(block, "single-char", allow_loop=allow_loop), frozenset())
 
 
-# [L1] Violations Of One Category Across The Block (module-scope entries first)
+# Violations Of One Category Across The Block (module-scope entries first)
 def _scan(block: ParsedBlock, category: str, *, allow_loop: bool = False) -> tuple[Violation, ...]:
     unique = {
         ident.start_byte: (ident, exempt_vague)
@@ -65,7 +65,7 @@ def _scan(block: ParsedBlock, category: str, *, allow_loop: bool = False) -> tup
     return tuple(hits)
 
 
-# [L2] (Identifier, Exempt) For Every Function Binding; Test Items Are Exempt From Vague Names
+# (Identifier, Exempt) For Every Function Binding; Test Items Are Exempt From Vague Names
 def _function_bindings(block: ParsedBlock) -> list[tuple[TreeSitterNode, bool]]:
     found: list[tuple[TreeSitterNode, bool]] = []
     for entry in block_functions(block):
@@ -75,7 +75,7 @@ def _function_bindings(block: ParsedBlock) -> list[tuple[TreeSitterNode, bool]]:
     return found
 
 
-# [L2] Vague Binding Its Own Type, Value Or Role Names (S9); Else It Needs The Scope Gate
+# Vague Binding Its Own Type, Value Or Role Names (S9); Else It Needs The Scope Gate
 def _bound_by_role(block: ParsedBlock, node: TreeSitterNode, name: str) -> bool:
     declared = declared_text(node)
     if type_word(declared) == name or declared_names_binding(block, declared, name):
@@ -87,7 +87,7 @@ def _bound_by_role(block: ParsedBlock, node: TreeSitterNode, name: str) -> bool:
     return is_callback_context(block, node, declared) or value_names_binding(block, node, name)
 
 
-# [L3] Category Of One Name Given Its Vague-Name And Math-Scope Exemptions (None: not flagged).
+# Category Of One Name Given Its Vague-Name And Math-Scope Exemptions (None: not flagged).
 # Only the coordinate names x/y/z/w/u/v are math-exempt; loop indexes stay flagged
 def _category_of(name: str, exempt_vague: bool, math_exempt: bool) -> str | None:
     if name in EXEMPT_NAMES:
@@ -97,7 +97,7 @@ def _category_of(name: str, exempt_vague: bool, math_exempt: bool) -> str | None
     return "vague-name" if name in VAGUE_NOUNS and not exempt_vague else None
 
 
-# [L3] Build The Category-Specific LLM-03 Violation
+# Build The Category-Specific LLM-03 Violation
 def _violation(block: ParsedBlock, line: int, *, name: str, category: str) -> Violation:
     label = "Vague" if category == "vague-name" else "Single-char"
     spec = VAGUE_SPEC if category == "vague-name" else SINGLE_SPEC

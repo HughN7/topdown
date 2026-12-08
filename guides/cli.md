@@ -40,7 +40,7 @@ topdown doctor [--json]                             # Check Python version, tree
 topdown config                                      # On a terminal: a settings menu (shows each setting's real value and source, the lines that would change, asks before writing)
 topdown config show|enable|disable|set|reset [key] [value]  # Rules are default-ON; `set` takes a rule level or any setting key (`allow_loop_index_names true`)
 topdown config show <path>                          # Config for one file (nearest topdown.toml, [workspace], [[overrides]]); hooks judge the stricter of approved and disk
-topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--tier-tags|--no-tier-tags] [--loop-names|--no-loop-names] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
+topdown init [dir] [--yes] [--write-agents] [--dry-run] [--force] [--baseline] [--loop-names|--no-loop-names] [--json]  # Proposes a topdown.toml from a repo scan, managed AGENTS.md block
 topdown setup [dir] [--scope local|global] [--agent antigravity|claude|cursor|generic|opencode|all] [--no-hooks] [--no-skills] [--dry-run] [--yes] [--json]
 topdown uninstall [dir] [--scope local|global|all] [--agent ...] [--keep-agents-block] [--remove-config] [--dry-run] [--yes] [--json]
 topdown rules [--list|--table [--json]|--digest] [<pack> ...] # List or print bundled packs; --table prints every rule with its default level; --digest prints the 11-line style digest
@@ -51,7 +51,7 @@ topdown audit [path] --since <commit> [--json]      # re-checks everything chang
 topdown src/                                        # AST checks across every supported language + Svelte scripts (zero config)
 topdown check --changed src/                        # Incremental adoption: only findings new since HEAD in changed files (or --changed=<ref>)
 topdown check --strict src/                         # Promote warn findings to block (never the *-target rules)
-topdown --outline src/                              # 1-second module outline (tier tags, spans, callers/callees)
+topdown --outline src/                              # 1-second module outline (outer-layer tags, spans, callers/callees)
 topdown --xray src/                                 # Cross-boundary X-Ray: imports [io], await lines, error sites, unknown edges
 topdown --refactor-plan [--churn] [--json] src/     # Local-import DAG, Tarjan SCC cycles, leaf-first phases, cognitive-complexity hotspots (--churn ranks by git churn)
 topdown --write-baseline .topdown-baseline.json src/ # Snapshot preexisting violations into a line-shift-resilient multiset baseline
@@ -92,7 +92,7 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 - **Debt and traceability checks** (an unlinked TODO is a traceability gap, not a bug): `CANON-08/stale-waiver` (unused `topdown-ignore` waivers), `CANON-03/type-laundering` (TS/TSX chained casts via `unknown`/`any`), `LLM-06/unlinked-todo` (`TODO`/`FIXME` comments without `#123`, `PROJ-42`, or URL links), and `LLM-06/dead-private` (unused private top-level functions; Python module-level `_name` is a warn, since a sibling module may import it).
 - **Cross-boundary X-Ray (`--xray`):** Emits per-file `[io]` imports, `is_async`, `await_lines`, `error_sites` and `unknown_edges` / `module_unknown_edges` (timers, dynamic imports, lifecycle hooks, spawned tasks), as text or `--json`.
 - **Class members in `--outline` and `--xray`:** Python, TypeScript, TSX and JavaScript classes list methods as `Owner.method` rows after the top-level functions; Swift and Rust member rows are owner-qualified too. JSON adds `members` (`--outline --json`: each row has `owner`; `--xray --json`: beside `functions`). Closures are not members.
-- **Matching-surface receipt (`--receipt`):** Its **`Verification Surface`** row separates pure changes (unit/property tests suffice) from I/O, UI, `shell_dir` or `[L0]`-tagged changes (an unmocked executable run is required; compile-only or mocked I/O is `INCONCLUSIVE`). See [`refactor-preflight.md`](refactor-preflight.md). `--receipt --json` emits one document (schema: `topdown/assets/receipt.schema.json`) with a per-function `needs_unmocked_run`. What `false` means is in [`limits.md`](limits.md).
+- **Matching-surface receipt (`--receipt`):** Its **`Verification Surface`** row separates pure changes (unit/property tests suffice) from I/O, UI, `shell_dir` or `[entry]`-tagged changes (an unmocked executable run is required; compile-only or mocked I/O is `INCONCLUSIVE`). See [`refactor-preflight.md`](refactor-preflight.md). `--receipt --json` emits one document (schema: `topdown/assets/receipt.schema.json`) with a per-function `needs_unmocked_run`. What `false` means is in [`limits.md`](limits.md).
 - Text output groups findings by caller. Each helper `path:line` stays, and `--json` is unchanged.
 
 ## Check the examples
@@ -108,7 +108,7 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 ## Legacy Codebase Audit, Full Refactor and PR Review
 
 - **PR & Legacy Audit ([`skills/topdown-review/SKILL.md`](../skills/topdown-review/SKILL.md)):** Use with [`refactor-preflight.md`](refactor-preflight.md) for `--changed` scans, `--xray` inspection, Load-Calibrated Complexity, the Review-Loop Circuit Breaker, state-machine discovery and `--receipt` proof.
-- **Full-Repo Refactor ([`skills/topdown-refactor/SKILL.md`](../skills/topdown-refactor/SKILL.md)):** Follow [`full-refactor.md`](full-refactor.md): snapshot violations (`--write-baseline`), generate the leaf-first queue (`--refactor-plan`), break `Cycles:`, climb `[Phase 0]` to `[L0]`, tighten `[boundaries]`, burn down `--baseline`, run `Phase 3 Dead-Code Verify` tools, and prove on the matching `--receipt` surface.
+- **Full-Repo Refactor ([`skills/topdown-refactor/SKILL.md`](../skills/topdown-refactor/SKILL.md)):** Follow [`full-refactor.md`](full-refactor.md): snapshot violations (`--write-baseline`), generate the leaf-first queue (`--refactor-plan`), break `Cycles:`, climb `[Phase 0]` to `[entry]`, tighten `[boundaries]`, burn down `--baseline`, run `Phase 3 Dead-Code Verify` tools, and prove on the matching `--receipt` surface.
 - **Human-Only Audit ([`skills/topdown-audit/SKILL.md`](../skills/topdown-audit/SKILL.md)):** A person runs `/topdown-audit` in Claude Code or OpenCode 2, or `@topdown-audit` in Antigravity, after an agent has worked a while. It runs `topdown audit --since <commit>`, lists each risky move, then reads the diff for judgment calls Python cannot make.
   - It is human-only, so it is installed only where the harness can keep it from the model.
   - Claude Code and OpenCode 2 get a hidden skill. Antigravity app and IDE get a manual rule (`.agents/rules/topdown-audit.md`).

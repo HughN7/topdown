@@ -7,7 +7,7 @@ from topdown.core.report.balance import F_CEILING, Balance
 TRADE_LINE = "this change cut B from {b0}% to {b1}% by raising F from {f0}% to {f1}%."
 
 
-# [L1] The Warn Line When B Dropped And F Rose Above The Ceiling Versus HEAD ("" Otherwise)
+# The Warn Line When B Dropped And F Rose Above The Ceiling Versus HEAD ("" Otherwise)
 def trade_line(before: Balance, after: Balance) -> str:
     if after.b_share >= before.b_share:
         return ""
@@ -21,6 +21,6 @@ def trade_line(before: Balance, after: Balance) -> str:
     )
 
 
-# [L3] A Share As A Whole Percent
+# A Share As A Whole Percent
 def _percent(share: float) -> int:
     return round(share * 100)

@@ -15,7 +15,7 @@
      "exit_code": 0,
      "json": {
       "thresholds": {
-       "require_tier_tags": false,
+       "allow_loop_index_names": false,
        "max_function_lines": 80,
        "max_nesting_depth": 2,
        "max_complexity": 15,
@@ -396,15 +396,28 @@
      "argv": [
       "config",
       "set",
-      "require_tier_tags",
+      "allow_loop_index_names",
       "true"
      ],
      "exit_code": 0,
      "file_regex": {
       "topdown.toml": [
-       "(?m)^require_tier_tags = true$"
+       "(?m)^allow_loop_index_names = true$"
       ]
      }
+    },
+    {
+     "argv": [
+      "config",
+      "set",
+      "require_tier_tags",
+      "true"
+     ],
+     "exit_code": 2,
+     "stderr_contains": [
+      "require_tier_tags",
+      "removed"
+     ]
     }
    ]
   },

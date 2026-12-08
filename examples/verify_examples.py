@@ -29,7 +29,7 @@ class ExampleRow:
     status: str
 
 
-# [L0] CLI Entrypoint
+# [entry] CLI Entrypoint
 def main() -> int:
     rows = [
         build_example_row(
@@ -43,7 +43,7 @@ def main() -> int:
     return 1 if any(row.status == "FAIL" for row in rows) else 0
 
 
-# [L1] Run `topdown --json` On One Fixture And Count Its Violations (None On Tool Failure)
+# Run `topdown --json` On One Fixture And Count Its Violations (None On Tool Failure)
 def count_topdown_violations(target_path: Path) -> int | None:
     env = {**os.environ, "PYTHONPATH": str(ROOT_DIR), "PYTHONIOENCODING": "utf-8"}
     proc = subprocess.run(
@@ -63,7 +63,7 @@ def count_topdown_violations(target_path: Path) -> int | None:
     return len(rows) if isinstance(rows, list) else None
 
 
-# [L3] Build Example Spec Matrix
+# Build Example Spec Matrix
 def build_example_specs() -> tuple[ExampleSpec, ...]:
     return (
         ExampleSpec("Python", FIXTURES_DIR / "python_before.py", FIXTURES_DIR / "python_after.py"),
@@ -72,7 +72,7 @@ def build_example_specs() -> tuple[ExampleSpec, ...]:
     )
 
 
-# [L3] Build Example Summary Row
+# Build Example Summary Row
 def build_example_row(
     language: str, before_count: int | None, after_count: int | None
 ) -> ExampleRow:
@@ -85,7 +85,7 @@ def build_example_row(
     return ExampleRow(language, before_count, after_count, "PASS" if passed else "FAIL")
 
 
-# [L3] Format Markdown Summary Table
+# Format Markdown Summary Table
 def format_summary_table(rows: list[ExampleRow]) -> str:
     header = [
         "| Language | Before Violations | After Violations | Delta | Status |",

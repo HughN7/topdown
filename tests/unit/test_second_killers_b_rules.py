@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from tests.unit._oracle import TIER_TAGS_TOML, check_source
+from tests.unit._oracle import check_source
 from topdown.core.audit.moves import LOOP_NAMES_LOOSENED, config_moves
 from topdown.core.config import ThresholdConfig, TopdownConfig
 
@@ -48,12 +48,12 @@ class TagLookalikeTests(unittest.TestCase):
                 source = SLASH_PAIR.format(comment=comment)
                 self.assertEqual(_lookalikes(check_source(source, "src/mod.ts", None)), [])
 
-    def test_required_tags_report_a_nested_lookalike_once_as_missing_tag(self) -> None:
+    def test_lookalike_is_reported_once_as_tag_lookalike(self) -> None:
         source = "# [L5]\ndef entry():\n    return helper()\n\n\ndef helper():\n    return 1\n"
-        found = check_source(source, "pkg/mod.py", TIER_TAGS_TOML)
-        self.assertEqual(_lookalikes(found), [])
-        mentions = [item for item in found if "'[L5]'" in item.message]
-        self.assertEqual(len(mentions), 1, [item.message for item in mentions])
+        found = check_source(source, "pkg/mod.py", None)
+        lookalikes = _lookalikes(found)
+        self.assertEqual(len(lookalikes), 1)
+        self.assertIn("'[L5]'", lookalikes[0].message)
 
 
 class LoopNameScopeTests(unittest.TestCase):

@@ -16,7 +16,7 @@ from topdown.core.ts_node import TreeSitterNode
 RUST_CALLBACK_TRAITS = frozenset({"Fn", "FnMut", "FnOnce"})
 
 
-# [L3] Whether A Rust Type Node Is In The Parameter List Of Its Nearest Enclosing Function Type
+# Whether A Rust Type Node Is In The Parameter List Of Its Nearest Enclosing Function Type
 def in_callback_parameters(block: ParsedBlock, node: TreeSitterNode) -> bool:
     child, parent = node, node.parent
     while parent is not None and parent.type != "function_type":

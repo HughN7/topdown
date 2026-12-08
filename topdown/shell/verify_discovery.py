@@ -26,7 +26,7 @@ UNREAD_SUBJECTS = {"package.json": "scripts", "deno.json": "tasks", "deno.jsonc"
 MAX_CONFIG_BYTES = 1024 * 1024
 
 
-# [L0]
+# [entry]
 def discover_verify_commands(root_dir: Path) -> tuple[str, ...]:
     python_cmds, _ = discover_python_commands(root_dir)
     node_cmds, _ = discover_node_commands(root_dir)
@@ -38,7 +38,7 @@ def discover_verify_commands(root_dir: Path) -> tuple[str, ...]:
     return tuple(dict.fromkeys(all_cmds))
 
 
-# [L0]
+# [entry]
 def discover_dead_code_commands(root_dir: Path) -> tuple[str, ...]:
     _, python_dead = discover_python_commands(root_dir)
     _, node_dead = discover_node_commands(root_dir)
@@ -48,7 +48,7 @@ def discover_dead_code_commands(root_dir: Path) -> tuple[str, ...]:
     return tuple(dict.fromkeys((*python_dead, *node_dead, *rust_dead, *swift_dead, *go_dead)))
 
 
-# [L0] Notes The Init And Setup Summaries Print: Lockfile Choices, And Config Files Not Read
+# [entry] Notes The Init And Setup Summaries Print: Lockfile Choices, And Config Files Not Read
 def discover_verify_notes(root_dir: Path) -> tuple[str, ...]:
     notes = unread_notes(root_dir)
     if _read_json_object(root_dir, "package.json") is None:
@@ -56,7 +56,7 @@ def discover_verify_notes(root_dir: Path) -> tuple[str, ...]:
     return (*package_manager(root_dir)[1], *notes)
 
 
-# [L1] One Note Per Config That Exists but Was Not Read, So Its Scripts Or Tasks Were Not Used
+# One Note Per Config That Exists but Was Not Read, So Its Scripts Or Tasks Were Not Used
 def unread_notes(root_dir: Path) -> tuple[str, ...]:
     return tuple(
         unread_note(name, subject)
@@ -65,7 +65,7 @@ def unread_notes(root_dir: Path) -> tuple[str, ...]:
     )
 
 
-# [L3] The Note For One Unread Config; Only deno.jsonc Can Hold Comments, So Only It Says So
+# The Note For One Unread Config; Only deno.jsonc Can Hold Comments, So Only It Says So
 def unread_note(name: str, subject: str) -> str:
     if name == "deno.jsonc":
         reason = "comments, too large, or outside the project"
@@ -74,7 +74,6 @@ def unread_note(name: str, subject: str) -> str:
     return f"{name}: {reason}; its {subject} were not read"
 
 
-# [L3]
 def discover_python_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     pyproject_path = root_dir / "pyproject.toml"
     if not pyproject_path.is_file():
@@ -101,7 +100,6 @@ def discover_python_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str
     return tuple(commands), tuple(dead_code)
 
 
-# [L1]
 def discover_node_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     parsed = _read_json_object(root_dir, "package.json")
     if parsed is None:
@@ -116,7 +114,7 @@ def discover_node_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, 
     return (*commands, knip_cmd), (knip_cmd,)
 
 
-# [L2] Package Manager Name (packageManager Field, Then Lockfile, Else npm) Plus Conflict Notes
+# Package Manager Name (packageManager Field, Then Lockfile, Else npm) Plus Conflict Notes
 def package_manager(root_dir: Path) -> tuple[str, tuple[str, ...]]:
     declared = _declared_manager(_read_json_object(root_dir, "package.json"))
     found = [(name, manager) for name, manager in LOCKFILE_MANAGERS if (root_dir / name).is_file()]
@@ -128,7 +126,7 @@ def package_manager(root_dir: Path) -> tuple[str, tuple[str, ...]]:
     return "npm", notes
 
 
-# [L3] Only An Exact Allow-Listed Manager Name Counts; Anything Else Is Ignored
+# Only An Exact Allow-Listed Manager Name Counts; Anything Else Is Ignored
 def _declared_manager(parsed: dict[str, object] | None) -> str | None:
     raw = parsed.get("packageManager") if parsed is not None else None
     if not isinstance(raw, str):
@@ -137,7 +135,7 @@ def _declared_manager(parsed: dict[str, object] | None) -> str | None:
     return name if name in PACKAGE_MANAGERS else None
 
 
-# [L3] Notes For Several Lockfiles, And For A packageManager That Disagrees With A Lockfile
+# Notes For Several Lockfiles, And For A packageManager That Disagrees With A Lockfile
 def _manager_notes(found: list[tuple[str, str]], declared: str | None) -> tuple[str, ...]:
     notes: list[str] = []
     if len(found) > 1:
@@ -148,7 +146,6 @@ def _manager_notes(found: list[tuple[str, str]], declared: str | None) -> tuple[
     return tuple(notes)
 
 
-# [L2]
 def node_script_commands(scripts: dict[str, object], manager: str = "npm") -> list[str]:
     commands: list[str] = []
     for key in NODE_VERIFY_SCRIPT_KEYS:
@@ -161,13 +158,13 @@ def node_script_commands(scripts: dict[str, object], manager: str = "npm") -> li
     return commands
 
 
-# [L1] Verify Tasks From deno.json (Or deno.jsonc When It Has No Comments) As `deno task <name>`
+# Verify Tasks From deno.json (Or deno.jsonc When It Has No Comments) As `deno task <name>`
 def discover_deno_commands(root_dir: Path) -> tuple[str, ...]:
     tasks = _deno_tasks(root_dir)
     return tuple(f"deno task {key}" for key in NODE_VERIFY_SCRIPT_KEYS if key in tasks)
 
 
-# [L2] The tasks Map Of The First deno config found; JSONC with comments reads as no tasks
+# The tasks Map Of The First deno config found; JSONC with comments reads as no tasks
 def _deno_tasks(root_dir: Path) -> dict[str, object]:
     for config_name in ("deno.json", "deno.jsonc"):
         if not (root_dir / config_name).is_file():
@@ -178,7 +175,6 @@ def _deno_tasks(root_dir: Path) -> dict[str, object]:
     return {}
 
 
-# [L3]
 def needs_vitest_run(script_cmd: str) -> bool:
     vitest_match = VITEST_COMMAND_PATTERN.search(script_cmd)
     if vitest_match is None:
@@ -187,7 +183,6 @@ def needs_vitest_run(script_cmd: str) -> bool:
     return not any(flag in segment.split() for flag in ("run", "--run", "--watch=false"))
 
 
-# [L3]
 def node_lint_fallback(root_dir: Path, scripts: dict[str, object]) -> list[str]:
     lint_cmd = scripts.get("lint")
     if isinstance(lint_cmd, str) and lint_cmd.strip():
@@ -201,7 +196,6 @@ def node_lint_fallback(root_dir: Path, scripts: dict[str, object]) -> list[str]:
     return ["npx eslint ."] if has_eslint else []
 
 
-# [L2]
 def discover_node_knip_command(
     root_dir: Path,
     parsed: dict[str, object],
@@ -216,14 +210,13 @@ def discover_node_knip_command(
     return "npx knip" if _declares_knip(root_dir, parsed) else None
 
 
-# [L3] Shell Line That Runs One Script With `run` For Every Manager: Bare `yarn check`, `bun test`
+# Shell Line That Runs One Script With `run` For Every Manager: Bare `yarn check`, `bun test`
 # Are The Manager's Own Commands, Not The Script; Manager Is Allow-Listed And Script Is A Fixed Key
 def run_script_command(manager: str, script: str) -> str:
     safe_manager = manager if manager in PACKAGE_MANAGERS else "npm"
     return f"{safe_manager} run {script}"
 
 
-# [L3]
 def _knip_in_verify_scripts(scripts: dict[str, object]) -> bool:
     for key in NODE_VERIFY_SCRIPT_KEYS:
         command = scripts.get(key)
@@ -232,7 +225,6 @@ def _knip_in_verify_scripts(scripts: dict[str, object]) -> bool:
     return False
 
 
-# [L3]
 def _declares_knip(root_dir: Path, parsed: dict[str, object]) -> bool:
     dep_tables = (parsed.get("dependencies"), parsed.get("devDependencies"))
     listed = any(isinstance(table, dict) and "knip" in table for table in dep_tables)
@@ -240,14 +232,12 @@ def _declares_knip(root_dir: Path, parsed: dict[str, object]) -> bool:
     return listed or configured
 
 
-# [L3]
 def discover_rust_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     if not (root_dir / "Cargo.toml").is_file():
         return (), ()
     return ("cargo test", "cargo clippy --all-targets"), ("cargo clippy --all-targets",)
 
 
-# [L3]
 def discover_swift_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     commands: list[str] = []
     dead_code: list[str] = []
@@ -261,7 +251,6 @@ def discover_swift_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str,
     return tuple(commands), tuple(dead_code)
 
 
-# [L3]
 def discover_go_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     commands: list[str] = []
     dead_code: list[str] = []
@@ -273,7 +262,7 @@ def discover_go_commands(root_dir: Path) -> tuple[tuple[str, ...], tuple[str, ..
     return tuple(commands), tuple(dead_code)
 
 
-# [L3] Parsed JSON Object From A Project Config File; None When Missing, Too Large, Or Outside
+# Parsed JSON Object From A Project Config File; None When Missing, Too Large, Or Outside
 def _read_json_object(root_dir: Path, name: str) -> dict[str, object] | None:
     path = root_dir / name
     if not path.is_file() or path.stat().st_size > MAX_CONFIG_BYTES:

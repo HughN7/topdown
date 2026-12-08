@@ -19,7 +19,7 @@ class BaseConfig(NamedTuple):
     origin: BaseOrigin
 
 
-# [L0] Config At The Base Ref, Else Built-In Defaults
+# [entry] Config At The Base Ref, Else Built-In Defaults
 def base_config_for(target_dir: Path, base: BaseRef, disk: TopdownConfig) -> BaseConfig:
     if base.source == "none":
         return BaseConfig(disk, "same")
@@ -31,7 +31,7 @@ def base_config_for(target_dir: Path, base: BaseRef, disk: TopdownConfig) -> Bas
     return defaults if found is None else BaseConfig(found, "base")
 
 
-# [L1] Config From The Base Ref's Tree (None When No Candidate Parses Or Git Fails)
+# Config From The Base Ref's Tree (None When No Candidate Parses Or Git Fails)
 def _base_tree_config(target_dir: Path, git_root: Path, base: BaseRef) -> TopdownConfig | None:
     if base.ref is None:
         return None
@@ -45,7 +45,7 @@ def _base_tree_config(target_dir: Path, git_root: Path, base: BaseRef) -> Topdow
     return config_from_texts(target_dir, git_root, texts)
 
 
-# [L2] Config From Git-Root-Relative Posix Texts: Nearest Parseable One, Workspace Merged Under It
+# Config From Git-Root-Relative Posix Texts: Nearest Parseable One, Workspace Merged Under It
 def config_from_texts(
     target_dir: Path, git_root: Path, texts: Mapping[str, str]
 ) -> TopdownConfig | None:
@@ -63,7 +63,7 @@ def config_from_texts(
     return None
 
 
-# [L3] Nearest Ancestor Raw That Declares Inheritance, With The Package Path Under It
+# Nearest Ancestor Raw That Declares Inheritance, With The Package Path Under It
 def _workspace_above(
     folder: str, ancestors: list[str], raws: Mapping[str, dict[str, object] | None]
 ) -> tuple[dict[str, object] | None, str]:
@@ -75,7 +75,7 @@ def _workspace_above(
     return None, ""
 
 
-# [L3] Parsed TOML Mapping, None When Absent Or Invalid
+# Parsed TOML Mapping, None When Absent Or Invalid
 def _parse(text: str | None) -> dict[str, object] | None:
     if text is None:
         return None
@@ -85,7 +85,7 @@ def _parse(text: str | None) -> dict[str, object] | None:
         return None
 
 
-# [L3] Folders (Git-Root-Relative Posix, "" For The Root) From The Target Up To The Git Root
+# Folders (Git-Root-Relative Posix, "" For The Root) From The Target Up To The Git Root
 def _folders(target_dir: Path, git_root: Path) -> list[str]:
     try:
         relative = target_dir.resolve().relative_to(git_root.resolve())
@@ -95,6 +95,6 @@ def _folders(target_dir: Path, git_root: Path) -> list[str]:
     return ["/".join(parts[:count]) for count in range(len(parts), -1, -1)]
 
 
-# [L3] `<folder>/topdown.toml` As A Git-Root-Relative Posix Path
+# `<folder>/topdown.toml` As A Git-Root-Relative Posix Path
 def _rel(folder: str) -> str:
     return str(PurePosixPath(folder) / CONFIG_FILENAME) if folder else CONFIG_FILENAME

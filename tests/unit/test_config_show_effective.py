@@ -17,8 +17,8 @@ from topdown.shell.hook_basis import basis_for, judged_config
 
 BASE_FIX = "a human merges topdown.toml into the base branch"
 IGNORED_BASE_FIX = "a human merges an un-ignored topdown.toml into the base branch"
-TIERS_TRUE = "[thresholds]\nrequire_tier_tags = true\n"
-TIERS_FALSE = "[thresholds]\nrequire_tier_tags = false\n"
+STRICT_LINES = "[thresholds]\nmax_function_lines = 40\n"
+LOOSE_LINES = "[thresholds]\nmax_function_lines = 80\n"
 WEAKER_THAN_DEFAULT = "[thresholds]\nmax_function_lines = 200\n"  # weaker than the built-in default
 PY_FILE = "def f(v: int) -> int:\n    return v\n"
 STRICTER = "stricter in the hooks and Stop"
@@ -37,20 +37,20 @@ def show(target: Path) -> tuple[int, str, str]:
 
 class ShowEffectiveHookTests(GitRepoCase):
     def test_show_prints_effective_hook_where_it_differs(self) -> None:
-        self.write("topdown.toml", TIERS_TRUE)
+        self.write("topdown.toml", STRICT_LINES)
         self.write("a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
-        self.write("topdown.toml", TIERS_FALSE)  # an unpushed edit that loosens the disk config
+        self.write("topdown.toml", LOOSE_LINES)  # an unpushed edit that loosens the disk config
         code, text, _ = show(self.root / "a.py")
         self.assertEqual(code, 0)
         self.assertIn(STRICTER, text)
         self.assertIn("(the approved config: remote base)", text)
-        self.assertIn("require_tier_tags true (disk false)", text)
+        self.assertIn("max_function_lines 40 (disk 80)", text)
         self.assertIn(BASE_FIX, text)
 
     def test_show_adds_nothing_when_approved_equals_disk(self) -> None:
-        self.write("topdown.toml", TIERS_TRUE)
+        self.write("topdown.toml", STRICT_LINES)
         self.write("a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
@@ -71,22 +71,22 @@ class ShowEffectiveHookTests(GitRepoCase):
         self.assertIn(IGNORED_BASE_FIX, text)
 
     def test_show_never_hints_value_already_set(self) -> None:
-        self.write("topdown.toml", TIERS_TRUE + '[hook]\nblock_on = "all"\n')
+        self.write("topdown.toml", STRICT_LINES + '[hook]\nblock_on = "all"\n')
         self.write("a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
-        self.write("topdown.toml", TIERS_TRUE + '[hook]\nblock_on = "new"\n')
+        self.write("topdown.toml", STRICT_LINES + '[hook]\nblock_on = "new"\n')
         code, text, _ = show(self.root / "a.py")
         self.assertEqual(code, 0)
         self.assertIn("[hook] block_on all (disk new)", text)
-        self.assertNotIn("require_tier_tags true (disk", text)
+        self.assertNotIn("max_function_lines 40 (disk", text)
 
     def test_show_effective_value_equals_what_the_hook_judges(self) -> None:
-        self.write("topdown.toml", TIERS_TRUE + '[hook]\nblock_on = "all"\n')
+        self.write("topdown.toml", STRICT_LINES + '[hook]\nblock_on = "all"\n')
         self.write("a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
-        self.write("topdown.toml", TIERS_TRUE + '[hook]\nblock_on = "new"\n')
+        self.write("topdown.toml", STRICT_LINES + '[hook]\nblock_on = "new"\n')
         target = self.root / "a.py"
         disk = runner.load_effective_config(self.root, None)[0]
         basis = basis_for(target, disk)
@@ -96,22 +96,22 @@ class ShowEffectiveHookTests(GitRepoCase):
             self.assertIn(note, text)
 
     def test_show_names_nested_governing_config(self) -> None:
-        self.write("pkg/topdown.toml", TIERS_TRUE)
+        self.write("pkg/topdown.toml", STRICT_LINES)
         self.write("pkg/a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
-        self.write("pkg/topdown.toml", TIERS_FALSE)
+        self.write("pkg/topdown.toml", LOOSE_LINES)
         code, text, _ = show(self.root / "pkg" / "a.py")
         self.assertEqual(code, 0)
         self.assertIn("governed by:", text)
-        self.assertIn("require_tier_tags true (disk false)", text)
+        self.assertIn("max_function_lines 40 (disk 80)", text)
 
     def test_show_says_when_approved_config_cannot_be_read(self) -> None:
-        self.write("topdown.toml", "[thresholds\nrequire_tier_tags = \n")  # broken at the base
+        self.write("topdown.toml", "[thresholds\nmax_function_lines = \n")  # broken at the base
         self.write("a.py", PY_FILE)
         self.commit_all()
         self.make_remote()
-        self.write("topdown.toml", TIERS_FALSE)
+        self.write("topdown.toml", LOOSE_LINES)
         code, text, _ = show(self.root / "a.py")
         self.assertEqual(code, 0)
         self.assertIn("cannot be read", text)
@@ -120,7 +120,7 @@ class ShowEffectiveHookTests(GitRepoCase):
     def test_show_outside_git_repo_has_no_traceback(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            (folder / "topdown.toml").write_text(TIERS_FALSE, encoding="utf-8")
+            (folder / "topdown.toml").write_text(LOOSE_LINES, encoding="utf-8")
             (folder / "a.py").write_text(PY_FILE, encoding="utf-8")
             code, text, err = show(folder / "a.py")
         self.assertEqual(code, 0)

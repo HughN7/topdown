@@ -7,7 +7,7 @@ Use this preflight before modifying stateful, async, or cross-boundary code (see
 Map these five items before touching code:
 
 1. **Readers:** All callers, subscribers, selectors, and exports that read the target state or function output.
-2. **State Writers & Resource Owners:** Every site that mutates state, refs, stores, files, sockets, or handles, and which `L0` shell owns their lifecycle.
+2. **State Writers & Resource Owners:** Every site that mutates state, refs, stores, files, sockets, or handles, and which `[entry]` shell owns their lifecycle.
 3. **Teardown Paths:** All `finally`, `defer`, `onDestroy`, `$effect` cleanups, `AbortController` hooks, and lock/stream releases.
 4. **Async Suspension & Cancellation (`topdown --xray`):** Run `topdown --xray <path>` (or `--xray --json`) to inspect `is_async`, `await_lines`, `error_sites`, and `unknown_edges` / `module_unknown_edges` (timers, dynamic imports, framework lifecycle hooks, spawned tasks).
 5. **Failure & Partial-Teardown Paths:** Behavior when step 1 succeeds and step 2 throws, times out, or rejects during cleanup.
@@ -25,7 +25,7 @@ Stress-test your design against these five failure modes:
 ## 3. Layer-Isolated Atomic Edits
 
 1. **Pure core first:** Stabilize explicit domain types, state transitions, and business rules in pure functions; add zero-mock unit tests.
-2. **Thin shell second (`L0`):** Wire I/O adapters, cancellation tokens, and teardown around the tested core.
+2. **Thin shell second (`[entry]`):** Wire I/O adapters, cancellation tokens, and teardown around the tested core.
 3. **Commit per cohesive chain:** Land one cohesive module or call chain at a time. In legacy repositories, scope checks to your active work with `topdown --changed` (vs. `HEAD`) or `topdown --changed=<ref>` (e.g. `origin/main`).
 
 ## 4. Anti-Premature-Abstraction (`LLM-01`)
@@ -37,5 +37,5 @@ Never split a clear 15–30 line workflow into single-use 1-method wrapper class
 Match your verification proof to the execution surface you changed (surfaced in `topdown --receipt`'s **`Verification Surface`** row; use `topdown init` to discover repo verify commands):
 
 - **Pure changes:** Verify with pure unit or property tests (no mocks needed).
-- **`L0` orchestrators, I/O imports, `shell_dirs`, or UI files (`zones/frontend-ui.md`, `.svelte` / `.tsx` / `.jsx`):** Verify with an unmocked executable check (CLI run, HTTP/filesystem round-trip, or rendered UI interaction).
-- **`INCONCLUSIVE` proof:** Compile-only checks (`"it compiles"`), static analysis alone, or tests that mock out the `L0` boundary you just changed do **not** prove `L0` or UI behavior.
+- **`[entry]` orchestrators, I/O imports, `shell_dirs`, or UI files (`zones/frontend-ui.md`, `.svelte` / `.tsx` / `.jsx`):** Verify with an unmocked executable check (CLI run, HTTP/filesystem round-trip, or rendered UI interaction).
+- **`INCONCLUSIVE` proof:** Compile-only checks (`"it compiles"`), static analysis alone, or tests that mock out the `[entry]` boundary you just changed do **not** prove `[entry]` or UI behavior.

@@ -179,7 +179,7 @@ def assert_valid_outline_dag(
     test_case.assertEqual(len(set(start_lines)), 4, msg=label)
     for tier_idx, row in enumerate(outline_rows):
         expected_tier = f"L{tier_idx}"
-        test_case.assertEqual(row["declared_tier"], expected_tier, msg=label)
+        test_case.assertEqual(row["declared_tier"], "L0" if tier_idx == 0 else None, msg=label)
         test_case.assertEqual(row["valid_tiers"], [expected_tier], msg=label)
     edges_by_name = {str(row["name"]): (row["callers"], row["callees"]) for row in outline_rows}
     test_case.assertEqual(

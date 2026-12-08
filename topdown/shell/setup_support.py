@@ -43,12 +43,12 @@ class SetupOptions:
     keep_agents_block: bool = False
     remove_config: bool = False
     full_uninstall: bool = False
-    tier_tags: bool | None = None  # None leaves topdown.toml's require_tier_tags alone
+    tier_tags: bool | None = None  # Deprecated no-op: prints notice when passed on CLI
     loop_names: bool | None = None  # None leaves allow_loop_index_names alone
     config_edits: tuple[tuple[str, object], ...] = ()  # (key, value) answers setup writes
 
 
-# [L3] Validate Option Values Before Any Prompt Or Write
+# Validate Option Values Before Any Prompt Or Write
 def validate_setup_options(options: SetupOptions) -> str | None:
     if not options.target_dir.is_dir():
         return f"Directory not found: {options.target_dir}"
@@ -61,7 +61,7 @@ def validate_setup_options(options: SetupOptions) -> str | None:
     return None
 
 
-# [L3] Refuse Mutations That Were Neither Confirmed Nor Explicitly Targeted
+# Refuse Mutations That Were Neither Confirmed Nor Explicitly Targeted
 def non_interactive_guard(options: SetupOptions, *, explicit: bool) -> str | None:
     if options.dry_run or options.yes or options.agents:
         return None
@@ -74,7 +74,7 @@ def non_interactive_guard(options: SetupOptions, *, explicit: bool) -> str | Non
     return "Non-interactive setup requires --agent <name> or --yes."
 
 
-# [L3] Resolve The User Home From --home, TOPDOWN_HOME, Or Path.home()
+# Resolve The User Home From --home, TOPDOWN_HOME, Or Path.home()
 def resolve_home_dir(explicit_home: Path | None) -> Path:
     if explicit_home is not None:
         return explicit_home.resolve()
@@ -82,7 +82,7 @@ def resolve_home_dir(explicit_home: Path | None) -> Path:
     return Path(env_home).resolve() if env_home else Path.home()
 
 
-# [L3] Detect Harness Markers In The Repo Or Home Directory
+# Detect Harness Markers In The Repo Or Home Directory
 def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
     markers = {
         "antigravity": (repo_root / ".agents", home_dir / ".gemini"),
@@ -102,7 +102,7 @@ def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
     return tuple(found)
 
 
-# [L3] Files Whose Whole Text Topdown Owns For One Target: (Kind, Path, Content)
+# Files Whose Whole Text Topdown Owns For One Target: (Kind, Path, Content)
 def owned_texts(
     options: SetupOptions, target: HarnessTargets, packs: tuple[str, ...]
 ) -> list[tuple[str, Path, str]]:
@@ -117,7 +117,7 @@ def owned_texts(
     return texts
 
 
-# [L3] One Setup Action Row For A Harness Target
+# One Setup Action Row For A Harness Target
 def action_row(target: HarnessTargets, kind: str, path: Path, *, status: str) -> JsonMap:
     return {
         "agent": target.agent,
@@ -128,12 +128,12 @@ def action_row(target: HarnessTargets, kind: str, path: Path, *, status: str) ->
     }
 
 
-# [L3] One Action Row For Repo-Level (Non-Harness) Uninstall Work
+# One Action Row For Repo-Level (Non-Harness) Uninstall Work
 def topdown_row(kind: str, path: Path, status: str) -> JsonMap:
     return {"agent": "topdown", "scope": "local", "kind": kind, "path": str(path), "status": status}
 
 
-# [L3] Notes About Generic Harnesses And A Missing `topdown` Binary
+# Notes About Generic Harnesses And A Missing `topdown` Binary
 def build_setup_notes(options: SetupOptions, targets: list[HarnessTargets]) -> list[str]:
     notes: list[str] = []
     if options.uninstall or not options.install_hooks:
@@ -146,7 +146,7 @@ def build_setup_notes(options: SetupOptions, targets: list[HarnessTargets]) -> l
     return notes
 
 
-# [L3] Human-Readable Summary For Setup Or Uninstall Manifests
+# Human-Readable Summary For Setup Or Uninstall Manifests
 def format_setup_text(manifest: JsonMap) -> str:
     mode = "uninstall" if manifest.get("uninstall") else "setup"
     dry_suffix = " (dry-run)" if manifest.get("dry_run") else ""
@@ -165,7 +165,7 @@ def format_setup_text(manifest: JsonMap) -> str:
     return "\n".join(lines)
 
 
-# [L3] Corrupted Managed-Block Message For An Existing Doc, If Any
+# Corrupted Managed-Block Message For An Existing Doc, If Any
 def managed_marker_error(doc_path: Path) -> str | None:
     if not doc_path.is_file():
         return None

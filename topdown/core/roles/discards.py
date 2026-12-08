@@ -101,7 +101,7 @@ WORD_PATTERN = re.compile(r"[a-z]+(?:-[a-z]+)*")
 IDENTIFIER_PATTERN = re.compile(r"[A-Za-z_]\w*")
 
 
-# [L3] Role Test: The Receiver Node And Method Name Of A Call, Or The Callee Text For A Bare Call
+# Role Test: The Receiver Node And Method Name Of A Call, Or The Callee Text For A Bare Call
 def callee_receiver_and_method(
     call: TreeSitterNode, language: str
 ) -> tuple[TreeSitterNode | None, str]:
@@ -116,17 +116,17 @@ def callee_receiver_and_method(
     return callee.child_by_field_name(shape[1]), method_text
 
 
-# [L3] Role Test: A Channel Send Whose Err Means The Receiver Is Gone
+# Role Test: A Channel Send Whose Err Means The Receiver Is Gone
 def is_channel_send(method: str, language: str) -> bool:
     return method in CHANNEL_SEND_METHODS.get(language, frozenset())
 
 
-# [L3] Role Test: A Dropped-Entity Call Whose `.ok()` Drops Only The Dead-Handle Error
+# Role Test: A Dropped-Entity Call Whose `.ok()` Drops Only The Dead-Handle Error
 def is_dropped_entity_call(method: str, language: str, ok_form: bool) -> bool:
     return ok_form and method in DROPPED_ENTITY_METHODS.get(language, frozenset())
 
 
-# [L3] Role Test: A Record Call On A Histogram Or Metric Sink, Judged By Its Receiver Text
+# Role Test: A Record Call On A Histogram Or Metric Sink, Judged By Its Receiver Text
 def is_metric_record(method: str, receiver_text: str, language: str) -> bool:
     lowered = receiver_text.lower()
     markers = METRIC_SINK_MARKERS.get(language, ())
@@ -135,27 +135,27 @@ def is_metric_record(method: str, receiver_text: str, language: str) -> bool:
     )
 
 
-# [L3] Role Test: A Fire-And-Forget Nudge Such As A Wakeup Or A Thread Rename
+# Role Test: A Fire-And-Forget Nudge Such As A Wakeup Or A Thread Rename
 def is_nudge(method: str, language: str) -> bool:
     return method in NUDGE_METHODS.get(language, frozenset())
 
 
-# [L3] Role Test: A Teardown Function Name (drop, deinit, cleanup, shutdown, close), Any Case
+# Role Test: A Teardown Function Name (drop, deinit, cleanup, shutdown, close), Any Case
 def is_cleanup_function(name: str) -> bool:
     return name.lower() in CLEANUP_FUNCTION_NAMES
 
 
-# [L3] Role Test: A Trait Named In An `impl` Header That Marks Teardown Code
+# Role Test: A Trait Named In An `impl` Header That Marks Teardown Code
 def is_cleanup_trait(trait_text: str) -> bool:
     return trait_text in CLEANUP_TRAITS
 
 
-# [L3] Role Test: A Method Name That Is A Stream Write In This Language
+# Role Test: A Method Name That Is A Stream Write In This Language
 def is_stream_method(method: str, language: str) -> bool:
     return method in STREAM_WRITE_METHODS.get(language, frozenset())
 
 
-# [L3] Role Test: A Write To The Process stderr/stdout Or To A Buffer Declared In The Same Function
+# Role Test: A Write To The Process stderr/stdout Or To A Buffer Declared In The Same Function
 def is_stream_write(method: str, receiver_text: str, function_text: str, language: str) -> bool:
     if method not in STREAM_WRITE_METHODS.get(language, frozenset()):
         return False
@@ -174,13 +174,13 @@ def is_stream_write(method: str, receiver_text: str, function_text: str, languag
     return False
 
 
-# [L3] Role Test: A Comment That States Intent: enough words that are not all stoplist tokens
+# Role Test: A Comment That States Intent: enough words that are not all stoplist tokens
 def is_intent_comment(comment: str) -> bool:
     words = WORD_PATTERN.findall(comment.lower())
     return len(words) >= MIN_INTENT_WORDS and not set(words) <= INTENT_STOPLIST
 
 
-# [L3] Source Text Of A Tree-Sitter Node, Decoded Leniently
+# Source Text Of A Tree-Sitter Node, Decoded Leniently
 def node_text(node: TreeSitterNode | None) -> str:
     if node is None:
         return ""

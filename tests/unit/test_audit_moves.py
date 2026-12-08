@@ -6,7 +6,6 @@ from topdown.core.audit.models import Move, NotCovered, RefMove, WaiverSighting
 from topdown.core.audit.moves import (
     FORBID_LOST,
     LEVEL_LOOSENED,
-    TIER_TAGS_LOOSENED,
     UNLOGGED_GAP,
     UNLOGGED_HEAD,
     UNLOGGED_MORE,
@@ -123,17 +122,12 @@ class ConfigMovesTests(unittest.TestCase):
         after = _config("[thresholds]\nmax_function_lines = 60\n")
         self.assertEqual(config_moves(before, after, None, None), [])
 
-    def test_tier_tags_turned_off_fires(self) -> None:
-        before = _config("[thresholds]\nrequire_tier_tags = true\n")
-        after = _config("[thresholds]\nrequire_tier_tags = false\n")
-        moves = config_moves(before, after, None, None)
-        self.assertEqual(_kinds(moves), ["config_loosened"])
-        self.assertIn(TIER_TAGS_LOOSENED, moves[0].detail)
-
-    def test_tier_tags_turned_on_is_not_a_move(self) -> None:
-        before = _config("[thresholds]\nrequire_tier_tags = false\n")
-        after = _config("[thresholds]\nrequire_tier_tags = true\n")
-        self.assertEqual(config_moves(before, after, None, None), [])
+    def test_retired_tier_tags_setting_change_is_not_a_move(self) -> None:
+        for after_text in ("", "[thresholds]\nrequire_tier_tags = false\n"):
+            with self.subTest(after=after_text):
+                before = _config("[thresholds]\nrequire_tier_tags = true\n")
+                after = _config(after_text)
+                self.assertEqual(config_moves(before, after, None, None), [])
 
     def test_a_new_exclude_dir_fires(self) -> None:
         moves = config_moves(_config(""), _config('exclude_dirs = ["vendor"]\n'), None, None)

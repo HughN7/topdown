@@ -30,10 +30,10 @@ JS_GLOBALS = frozenset({"jest", "vitest", "vi"})
 JS_EQUALITY = frozenset({"===", "==", "!==", "!="})
 CFG_TEST = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
 IN_OPERATOR = re.compile(r"\b(?:not\s+)?in\b")
-ADVICE = "in production code -> inject test behavior via explicit L0 parameters."
+ADVICE = "in production code -> inject test behavior via explicit outer-layer parameters."
 
 
-# [L0] Message For A Test-Runner Branching Node In The Block's Language, Or None
+# Message For A Test-Runner Branching Node In The Block's Language, Or None
 def branching_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     name = block.spec.name
     if name == "python":
@@ -45,7 +45,7 @@ def branching_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return None
 
 
-# [L1] Python Env-Marker Strings And `"unittest" in sys.modules` Checks
+# Python Env-Marker Strings And `"unittest" in sys.modules` Checks
 def _python_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     if node.type == "string":
         value = _string_value(block, node)
@@ -67,7 +67,7 @@ def _python_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return None
 
 
-# [L1] TS/JS NODE_ENV comparisons, VITEST/JEST env flags, and jest/vitest globals
+# TS/JS NODE_ENV comparisons, VITEST/JEST env flags, and jest/vitest globals
 def _js_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     flagged = f"Test-runner env branching {ADVICE}"
     is_flag_read = text_of(block, node) in JS_ENV_FLAGS and not _is_assignment_target(node)
@@ -80,7 +80,7 @@ def _js_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return None
 
 
-# [L1] Rust `cfg!(test)` macro calls and inline `#[cfg(test)]` attributes in fn bodies
+# Rust `cfg!(test)` macro calls and inline `#[cfg(test)]` attributes in fn bodies
 def _rust_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     if node.type == "macro_invocation":
         macro = node.child_by_field_name("macro")
@@ -92,7 +92,7 @@ def _rust_message(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return None
 
 
-# [L3] Whether A Node Is Written To (`process.env.X = v`, `os.environ["X"] = v`), Not Read
+# Whether A Node Is Written To (`process.env.X = v`, `os.environ["X"] = v`), Not Read
 def _is_assignment_target(node: TreeSitterNode) -> bool:
     target = node.parent if node.parent is not None and node.parent.type == "subscript" else node
     holder = target.parent
@@ -105,12 +105,12 @@ def _is_assignment_target(node: TreeSitterNode) -> bool:
     )
 
 
-# [L3] Unquoted Content Of A Simple String Node
+# Unquoted Content Of A Simple String Node
 def _string_value(block: ParsedBlock, node: TreeSitterNode) -> str:
     return text_of(block, node).strip("\"'")
 
 
-# [L3] `process.env.NODE_ENV === "test"` in either operand order
+# `process.env.NODE_ENV === "test"` in either operand order
 def _is_node_env_test(block: ParsedBlock, node: TreeSitterNode) -> bool:
     op_node = node.child_by_field_name("operator")
     left = node.child_by_field_name("left")
@@ -123,7 +123,7 @@ def _is_node_env_test(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return "process.env.NODE_ENV" in sides and bool(sides & {'"test"', "'test'", "`test`"})
 
 
-# [L3] `typeof jest` / `typeof vitest` / `typeof vi`
+# `typeof jest` / `typeof vitest` / `typeof vi`
 def _is_typeof_test_global(block: ParsedBlock, node: TreeSitterNode) -> bool:
     op_node = node.child_by_field_name("operator")
     arg = node.child_by_field_name("argument")

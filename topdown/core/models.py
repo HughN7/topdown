@@ -156,6 +156,6 @@ class ParsedFile:
     parse_errors: tuple[str, ...] = ()
 
 
-# [L3] Format Bracketed Rule Label
+# Format Bracketed Rule Label
 def format_rule_label(rule: str, category: str | None = None) -> str:
     return f"[{rule}/{category}]" if category else f"[{rule}]"

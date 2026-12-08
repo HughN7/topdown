@@ -32,7 +32,7 @@ _LEVELS = ("block", "warn")
 _CONFIDENCES = ("structural", "review-candidate")
 
 
-# [L2] The Key Of One Group's Duplicate Pass; None When The Base Commit Cannot Be Named
+# The Key Of One Group's Duplicate Pass; None When The Base Commit Cannot Be Named
 def duplicates_key(
     root: Path,
     session: ScanSession,
@@ -56,7 +56,7 @@ def duplicates_key(
     return outcome_key(text, (session.config, approved, probe_grammar_facts()), commit)
 
 
-# [L2] The Findings Cached For A Group When Their Key Matches (None: Miss, Corrupt Or Foreign)
+# The Findings Cached For A Group When Their Key Matches (None: Miss, Corrupt Or Foreign)
 def load_duplicates(root: Path, group: str, key: str) -> tuple[Violation, ...] | None:
     try:
         item = _read_groups(root)[group]
@@ -67,7 +67,7 @@ def load_duplicates(root: Path, group: str, key: str) -> tuple[Violation, ...] |
         return None
 
 
-# [L2] Store One Group's Finished Findings Beside The Other Groups'; The Failure Or None
+# Store One Group's Finished Findings Beside The Other Groups'; The Failure Or None
 def save_duplicates(root: Path, group: str, key: str, found: Collection[Violation]) -> str | None:
     try:
         groups = _read_groups(root)
@@ -78,7 +78,7 @@ def save_duplicates(root: Path, group: str, key: str, found: Collection[Violatio
     return _write_json(root.joinpath(*DUPLICATES_PATH), body)
 
 
-# [L3] The Cached Groups (Raises On A Missing, Foreign Or Mistyped File)
+# The Cached Groups (Raises On A Missing, Foreign Or Mistyped File)
 def _read_groups(root: Path) -> dict[str, object]:
     data = json.loads(root.joinpath(*DUPLICATES_PATH).read_text(encoding="utf-8"))
     if data["format"] != CACHE_FORMAT or data["version"] != __version__:
@@ -89,7 +89,7 @@ def _read_groups(root: Path) -> dict[str, object]:
     return groups
 
 
-# [L3] One Violation From JSON Data (Raises ValueError/TypeError On A Wrong Shape)
+# One Violation From JSON Data (Raises ValueError/TypeError On A Wrong Shape)
 def _decode(row: object) -> Violation:
     if not isinstance(row, dict):
         raise TypeError("finding is not an object")

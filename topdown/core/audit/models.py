@@ -78,24 +78,25 @@ class AuditReport(NamedTuple):
     files_judged: int
 
 
-# [L0] Exit Code Of A Report: 0 When Clean, 2 When There Are Blocks, Moves Or Unread Things
+# Exit Code Of A Report: 0 When Clean, 2 When There Are Blocks, Moves Or Unread Things
 def audit_exit_code(report: AuditReport) -> int:
     if report.blocks or report.moves or unread_count(report):
         return 2
     return 0
 
 
-# [L0] How Many Not-Covered Entries Are Things The Audit Could Not Read (It Never Calls That Clean)
+# How Many Not-Covered Entries Are Things The Audit Could Not Read (It Never Calls That
+# Clean)
 def unread_count(report: AuditReport) -> int:
     return sum(1 for item in report.not_covered if item.reason.startswith(COULD_NOT_READ))
 
 
-# [L0] The Reason A Path Is Not Judged Because It Is Not A Supported Source File
+# The Reason A Path Is Not Judged Because It Is Not A Supported Source File
 def unsupported_reason(extension: str) -> str:
     return f"{UNSUPPORTED_REASON_HEAD} ({extension})"
 
 
-# [L0] The Extension Named In An Unsupported-File Reason ("(.md)" Gives ".md"), Else None
+# The Extension Named In An Unsupported-File Reason ("(.md)" Gives ".md"), Else None
 def unsupported_extension(reason: str) -> str | None:
     prefix = f"{UNSUPPORTED_REASON_HEAD} ("
     if reason.startswith(prefix) and reason.endswith(")"):

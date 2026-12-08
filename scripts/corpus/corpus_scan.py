@@ -51,7 +51,7 @@ class TopdownRun(NamedTuple):
     parse_errors: list[str]  # absolute paths of files Topdown could not fully parse
 
 
-# [L2] Make One Pin's Checkout Sit At Its SHA (Shallow Fetch By SHA; Skipped When Already There)
+# Make One Pin's Checkout Sit At Its SHA (Shallow Fetch By SHA; Skipped When Already There)
 def fetch_pin(pin: Pin, root: Path) -> str:
     target = root / pin.repo_dir
     has_git = (target / ".git").exists()
@@ -69,7 +69,7 @@ def fetch_pin(pin: Pin, root: Path) -> str:
     return f"{pin.name}: fetched {pin.sha[:12]} into {target}"
 
 
-# [L0] Verify Every Pin's Checkout, Then Scan Each Pin In Turn (An init Pin Needs Its Config First)
+# [entry] Verify Every Pin's Checkout, Then Scan Each Pin In Turn (An init Pin Needs Its Config First)
 def scan_all(
     pins: Sequence[Pin],
     root: Path,
@@ -90,7 +90,7 @@ def scan_all(
     return scans
 
 
-# [L1] Topdown Findings (Repo-Relative Path, Pin Name) Plus Non-Blank Kloc For One Pin
+# Topdown Findings (Repo-Relative Path, Pin Name) Plus Non-Blank Kloc For One Pin
 def scan_pin(pin: Pin, root: Path, config_text: str | None = None) -> PinScan:
     checkout = (root / pin.repo_dir).resolve()
     paths = [checkout / sub for sub in pin.paths]
@@ -118,7 +118,7 @@ def scan_pin(pin: Pin, root: Path, config_text: str | None = None) -> PinScan:
     return PinScan(pin.name, pin.language, rows, kloc, unparsed, pin.held_out)
 
 
-# [L2] Topdown's Run On One Pin's Paths: Neutral Config In A Scratch Directory, Or `config_text`
+# Topdown's Run On One Pin's Paths: Neutral Config In A Scratch Directory, Or `config_text`
 # Written Into The Checkout For The Run Only; Envelope Paths Resolve Against Whichever Holds It
 def run_pin(paths: Sequence[Path], checkout: Path, config_text: str | None) -> TopdownRun:
     if config_text is None:
@@ -136,19 +136,19 @@ def run_pin(paths: Sequence[Path], checkout: Path, config_text: str | None) -> T
         config.unlink()
 
 
-# [L2] Split Scans Into (Tuning, Held-Out); Only Tuning Scans Feed Ceilings, Floors And compare
+# Split Scans Into (Tuning, Held-Out); Only Tuning Scans Feed Ceilings, Floors And compare
 def split_scans(scans: Sequence[PinScan]) -> tuple[list[PinScan], list[PinScan]]:
     tuning = [scan for scan in scans if not scan.held_out]
     return tuning, [scan for scan in scans if scan.held_out]
 
 
-# [L1] Totals And Per-Kloc Rates For A Group Of Scans
+# Totals And Per-Kloc Rates For A Group Of Scans
 def measured(scans: Sequence[PinScan]) -> tuple[dict[str, Measure], dict[str, dict[str, float]]]:
     totals = totals_by_language(scans)
     return totals, language_rates(totals)
 
 
-# [L2] Sum Findings And Kloc Across Pins That Share A Language (Swift = ghostty, IceCubes, isowords)
+# Sum Findings And Kloc Across Pins That Share A Language (Swift = ghostty, IceCubes, isowords)
 def totals_by_language(scans: Sequence[PinScan]) -> dict[str, Measure]:
     totals: dict[str, Measure] = {}
     for scan in scans:
@@ -161,7 +161,7 @@ def totals_by_language(scans: Sequence[PinScan]) -> dict[str, Measure]:
     return totals
 
 
-# [L3] Run Topdown's JSON Check On Paths Under The Config At config_path; Return Its stdout
+# Run Topdown's JSON Check On Paths Under The Config At config_path; Return Its stdout
 def run_topdown(paths: Sequence[Path], config_path: Path) -> str:
     command = [
         sys.executable,
@@ -188,7 +188,7 @@ def run_topdown(paths: Sequence[Path], config_path: Path) -> str:
     return done.stdout
 
 
-# [L3] Split Topdown's JSON Envelope Into Violation Rows And Unparsed Files (Absolute Paths)
+# Split Topdown's JSON Envelope Into Violation Rows And Unparsed Files (Absolute Paths)
 def read_envelope(stdout: str, base: Path) -> TopdownRun:
     envelope = json.loads(stdout)
     rows = [
@@ -204,13 +204,13 @@ def read_envelope(stdout: str, base: Path) -> TopdownRun:
     return TopdownRun(rows, list(dict.fromkeys(unparsed)))
 
 
-# [L3] Number Of Files Topdown's Discovery Scans With One Of The Extensions
+# Number Of Files Topdown's Discovery Scans With One Of The Extensions
 def count_files(paths: Sequence[Path], extensions: tuple[str, ...]) -> int:
     targets, _ = collect_supported_files([str(base) for base in paths])
     return sum(1 for source in targets.files if source.suffix in extensions)
 
 
-# [L3] Non-Blank Lines, In Thousands, Of Every File Topdown Scans With One Of The Extensions
+# Non-Blank Lines, In Thousands, Of Every File Topdown Scans With One Of The Extensions
 # File set comes from Topdown's own discovery (SKIP_DIRS, generated markers, no .d.ts).
 # Partly parsed files stay in: findings and kloc then share one file set.
 def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
@@ -222,7 +222,7 @@ def count_kloc(paths: Sequence[Path], extensions: tuple[str, ...]) -> float:
     return non_blank / 1000
 
 
-# [L2] Refuse To Measure Unless The Checkout Is At The Pinned SHA And Has Every Analysed Path
+# Refuse To Measure Unless The Checkout Is At The Pinned SHA And Has Every Analysed Path
 def verify_checkout(pin: Pin, root: Path) -> None:
     checkout = root / pin.repo_dir
     has_git = (checkout / ".git").exists()
@@ -235,7 +235,7 @@ def verify_checkout(pin: Pin, root: Path) -> None:
         raise RuntimeError(f"{pin.name}: missing {missing} under {checkout}; run fetch")
 
 
-# [L3] Run git And Return Its Stripped stdout; A Failed Call Raises Unless `check` Is False
+# Run git And Return Its Stripped stdout; A Failed Call Raises Unless `check` Is False
 def git(args: Sequence[str], cwd: Path, *, check: bool = True) -> str:
     done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     if check and done.returncode != 0:
@@ -243,26 +243,26 @@ def git(args: Sequence[str], cwd: Path, *, check: bool = True) -> str:
     return done.stdout.strip()
 
 
-# [L3] Corpus Checkout Root: $TOPDOWN_CORPUS_DIR When Set, Else ~/Documents/GitHub/topdown-corpus
+# Corpus Checkout Root: $TOPDOWN_CORPUS_DIR When Set, Else ~/Documents/GitHub/topdown-corpus
 def corpus_root() -> Path:
     return Path(os.environ.get(CORPUS_ENV) or DEFAULT_CORPUS_DIR)
 
 
-# [L2] Findings Per Kloc For Every Language, As Language -> Rule Key -> Rate
+# Findings Per Kloc For Every Language, As Language -> Rule Key -> Rate
 def language_rates(totals: Mapping[str, Measure]) -> dict[str, dict[str, float]]:
     return {
         language: per_kloc(measure.counts, measure.kloc) for language, measure in totals.items()
     }
 
 
-# [L3] Findings Per Kloc For Each Rule Key: count divided by kloc
+# Findings Per Kloc For Each Rule Key: count divided by kloc
 def per_kloc(counts: dict[str, int], kloc: float) -> dict[str, float]:
     if kloc <= 0:
         raise ValueError(f"kloc must be positive, got {kloc}")
     return {rule_key: count / kloc for rule_key, count in counts.items()}
 
 
-# [L3] Rule Key Of A Violation Row: `RULE/category`, Or The Bare Rule Id Without A Category
+# Rule Key Of A Violation Row: `RULE/category`, Or The Bare Rule Id Without A Category
 def rule_key_of(row: Mapping[str, object]) -> str:
     category = row.get("category")
     return f"{row['rule']}/{category}" if category else str(row["rule"])

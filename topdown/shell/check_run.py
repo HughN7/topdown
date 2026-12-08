@@ -28,6 +28,7 @@ from topdown.shell.check_options import (
     validate_options,
     write_baseline_file,
 )
+from topdown.shell.tier_tag_notice import tier_tag_removed_notice
 
 
 class Findings(NamedTuple):
@@ -42,7 +43,7 @@ class Findings(NamedTuple):
     syntax_blocked: bool = False
 
 
-# [L0] Scan Once Per Governing Config, Run The Selected Mode, And Return The Process Exit Code
+# [entry] Scan Once Per Governing Config, Run The Selected Mode, And Return The Process Exit Code
 def run_check(options: CheckOptions) -> int:
     usage_error = validate_options(options)
     if usage_error is not None:
@@ -62,6 +63,7 @@ def run_check(options: CheckOptions) -> int:
     for session in sessions:
         for message in (*session.warnings, *session.parse_errors):
             typer.echo(message, err=True)
+    _emit_retired_notices(options, sessions)
     code = (
         plan_run.run_plan(options, sessions[0], baseline)
         if options.refactor_plan
@@ -73,7 +75,7 @@ def run_check(options: CheckOptions) -> int:
     return EXIT_ERROR if any(session.parse_errors for session in sessions) else code
 
 
-# [L1] Outline, X-Ray, Or The Violation Report (Default / Receipt / Baseline Writer)
+# Outline, X-Ray, Or The Violation Report (Default / Receipt / Baseline Writer)
 def _run_mode(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], baseline: BaselineCounts | None
 ) -> int:
@@ -85,7 +87,7 @@ def _run_mode(
     return _report(options, sessions, _apply_baseline(options, findings, baseline, sessions))
 
 
-# [L2] Print --outline Or --xray For The First Root (Always Exit 0)
+# Print --outline Or --xray For The First Root (Always Exit 0)
 def _run_view(options: CheckOptions, session: runner.ScanSession) -> int:
     coverage = check_output.coverage_of(session.targets, session.parsed, session.config)
     if options.outline:
@@ -108,7 +110,7 @@ def _run_view(options: CheckOptions, session: runner.ScanSession) -> int:
     return EXIT_OK
 
 
-# [L2] Every Group's Violations (Strict-Promoted), Each Tagged With Its Root When Several Ran
+# Every Group's Violations (Strict-Promoted), Each Tagged With Its Root When Several Ran
 def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSession]) -> Findings:
     violations: list[Violation] = []
     roots: list[str] = []
@@ -138,7 +140,7 @@ def _collect_findings(options: CheckOptions, sessions: Sequence[runner.ScanSessi
     )
 
 
-# [L3] Under --changed: The Full Scan (Cross-File Rules Need Unchanged Files) By Config Root
+# Under --changed: The Full Scan (Cross-File Rules Need Unchanged Files) By Config Root
 def _changed_scope(options: CheckOptions) -> dict[Path, runner.ScanSession] | None:
     if options.changed_ref is None or options.refactor_plan:
         return None
@@ -146,7 +148,7 @@ def _changed_scope(options: CheckOptions) -> dict[Path, runner.ScanSession] | No
     return {session.config_root: session for session in full}
 
 
-# [L3] One Group's Violations (New Since The Ref Under --changed), Strict-Promoted When Asked
+# One Group's Violations (New Since The Ref Under --changed), Strict-Promoted When Asked
 def _session_outcome(
     options: CheckOptions,
     session: runner.ScanSession,
@@ -163,7 +165,7 @@ def _session_outcome(
     return outcome._replace(violations=promote_strict(outcome.violations))
 
 
-# [L2] Print The Receipt Or The Violation Report; Exit 1 Only When A block Finding Remains
+# Print The Receipt Or The Violation Report; Exit 1 Only When A block Finding Remains
 def _report(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
 ) -> int:
@@ -179,7 +181,7 @@ def _report(
     return EXIT_VIOLATIONS if blocked else EXIT_OK
 
 
-# [L3] The Markdown Receipt, Or The JSON Receipt Document Under --json
+# The Markdown Receipt, Or The JSON Receipt Document Under --json
 def _receipt_text(
     options: CheckOptions,
     sessions: Sequence[runner.ScanSession],
@@ -195,7 +197,7 @@ def _receipt_text(
     return json.dumps(payload, indent=2)
 
 
-# [L3] The Violation Report With Coverage And The Parsed Batch Pooled Over Every Group
+# The Violation Report With Coverage And The Parsed Batch Pooled Over Every Group
 def _print_violations(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
 ) -> None:
@@ -216,7 +218,7 @@ def _print_violations(
     )
 
 
-# [L3] Receipt Stats Plus The Balance Metric, Pooled Over Every Group (Each Group Keeps Its Bands)
+# Receipt Stats Plus The Balance Metric, Pooled Over Every Group (Each Group Keeps Its Bands)
 def _receipt_stats(
     options: CheckOptions, sessions: Sequence[runner.ScanSession], findings: Findings
 ) -> ReceiptStats:
@@ -227,7 +229,7 @@ def _receipt_stats(
     return replace(stats, balance=balance_of(tally))
 
 
-# [L2] Write The Baseline File, Paths Relative To The Invocation Base (Exit 0 Unless Write Fails)
+# Write The Baseline File, Paths Relative To The Invocation Base (Exit 0 Unless Write Fails)
 def _write_baseline(
     options: CheckOptions, findings: Findings, sessions: Sequence[runner.ScanSession]
 ) -> int:
@@ -243,7 +245,7 @@ def _write_baseline(
     return EXIT_OK
 
 
-# [L3] Filter Violations Through The Baseline When One Was Given (Matched On Base-Relative Paths)
+# Filter Violations Through The Baseline When One Was Given (Matched On Base-Relative Paths)
 def _apply_baseline(
     options: CheckOptions,
     findings: Findings,
@@ -264,7 +266,7 @@ def _apply_baseline(
     )
 
 
-# [L3] Baseline Counts When --baseline Was Given
+# Baseline Counts When --baseline Was Given
 def _load_optional_baseline(options: CheckOptions) -> tuple[BaselineCounts | None, str | None]:
     if options.baseline_path is None:
         return None, None
@@ -274,7 +276,19 @@ def _load_optional_baseline(options: CheckOptions) -> tuple[BaselineCounts | Non
     return counts, None
 
 
-# [L3] Print A Message To Stderr And Return The Error Exit Code
+# Emit Retired-Key Deprecation Notices Once Per Root (Never On JSON Output)
+def _emit_retired_notices(options: CheckOptions, sessions: Sequence[runner.ScanSession]) -> None:
+    if options.as_json:
+        return
+    notices = dict.fromkeys(
+        tier_tag_removed_notice(session.config_root, options.config_path) for session in sessions
+    )
+    for notice in notices:
+        if notice:
+            typer.echo(notice, err=True)
+
+
+# Print A Message To Stderr And Return The Error Exit Code
 def _fail(message: str) -> int:
     typer.echo(message, err=True)
     return EXIT_ERROR

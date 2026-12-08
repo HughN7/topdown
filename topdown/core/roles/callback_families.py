@@ -23,7 +23,7 @@ ParameterIndex = dict[ParameterKey, int]
 _PARAMETER_SLOT: list[tuple[TreeSitterNode, ParameterIndex]] = []
 
 
-# [L0] Whether The Named Parameter Of A Function Is Declared Alike, At The Same Position, By At
+# Whether The Named Parameter Of A Function Is Declared Alike, At The Same Position, By At
 # Least SIGNATURE_FAMILY_MIN_SIZE Functions Of Its Container (A Callback Family)
 def shares_family_parameter(block: ParsedBlock, fn_node: TreeSitterNode, name: str) -> bool:
     if block.spec.name not in PARAMETER_FAMILY_LANGUAGES:
@@ -38,7 +38,7 @@ def shares_family_parameter(block: ParsedBlock, fn_node: TreeSitterNode, name: s
     return False
 
 
-# [L2] (Container, Position, Parameter Text) -> How Many Functions Declare It; Built Once Per File
+# (Container, Position, Parameter Text) -> How Many Functions Declare It; Built Once Per File
 def _parameter_index(block: ParsedBlock) -> ParameterIndex:
     if _PARAMETER_SLOT and _PARAMETER_SLOT[0][0] is block.root_node:
         return _PARAMETER_SLOT[0][1]
@@ -52,7 +52,7 @@ def _parameter_index(block: ParsedBlock) -> ParameterIndex:
     return index
 
 
-# [L3] A Function's Container: Its Nearest Parent Outside Decorator And Export Wrappers
+# A Function's Container: Its Nearest Parent Outside Decorator And Export Wrappers
 def _container_of(fn_node: TreeSitterNode) -> tuple[object, ...]:
     holder = fn_node.parent
     while holder is not None and holder.type in TRANSPARENT_WRAPPERS and holder.parent is not None:
@@ -60,6 +60,6 @@ def _container_of(fn_node: TreeSitterNode) -> tuple[object, ...]:
     return () if holder is None else (holder.type, holder.start_byte, holder.end_byte)
 
 
-# [L3] A Parameter's Text With All Whitespace Removed
+# A Parameter's Text With All Whitespace Removed
 def _flat_text(source_bytes: bytes, param: TreeSitterNode) -> str:
     return "".join(node_text(source_bytes, param).split())

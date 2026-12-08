@@ -10,7 +10,7 @@ DIGEST_ON = "const DIGEST = true"
 DIGEST_OFF = "const DIGEST = false"
 
 
-# [L0] The Plugin Text, With The Always-On Digest Switched On Or Off
+# [entry] The Plugin Text, With The Always-On Digest Switched On Or Off
 def build_opencode_plugin(*, digest: bool) -> str:
     text = PLUGIN_SOURCE.read_text(encoding="utf-8")
     return text if digest else text.replace(DIGEST_ON, DIGEST_OFF)

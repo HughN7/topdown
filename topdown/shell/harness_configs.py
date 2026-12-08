@@ -30,7 +30,7 @@ class HarnessTargets:
     audit_rule_path: Path | None = None
 
 
-# [L0]
+# [entry]
 def sync_hook_json_file(
     agent: str, hooks_path: Path, *, uninstall: bool, dry_run: bool, digest: bool = True
 ) -> str:
@@ -51,7 +51,6 @@ def sync_hook_json_file(
     return "updated" if existed else "created"
 
 
-# [L3]
 def _remove_hook_file(hooks_path: Path, *, dry_run: bool) -> str:
     """Delete (or preview deleting) a hook file whose merged content became empty."""
     if not dry_run:
@@ -59,7 +58,7 @@ def _remove_hook_file(hooks_path: Path, *, dry_run: bool) -> str:
     return "would_remove" if dry_run else "removed"
 
 
-# [L0]
+# [entry]
 def validate_json_targets(paths_with_agent: list[tuple[str, Path]]) -> str | None:
     """Pre-validate all existing JSON targets before mutating any harness files."""
     for agent, target_path in paths_with_agent:
@@ -76,7 +75,6 @@ def validate_json_targets(paths_with_agent: list[tuple[str, Path]]) -> str | Non
     return None
 
 
-# [L3]
 def resolve_harness_targets(
     agent: str,
     scope: str,
@@ -137,7 +135,6 @@ def resolve_harness_targets(
     raise ValueError(f"Unsupported agent: {agent}")
 
 
-# [L3]
 def parse_agent_tokens(raw_value: str) -> tuple[str, ...] | None:
     """Parse comma-separated agent names, expanding `all` to `SUPPORTED_AGENTS`."""
     parts = [part.strip().lower() for part in raw_value.split(",")]
@@ -154,7 +151,6 @@ def parse_agent_tokens(raw_value: str) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(expanded))
 
 
-# [L3]
 def sync_skill_directory(
     target: HarnessTargets, *, uninstall: bool, dry_run: bool
 ) -> list[JsonMap]:
@@ -183,7 +179,6 @@ def sync_skill_directory(
     return skill_actions
 
 
-# [L3]
 def sync_text_file(target: Path, content: str, *, uninstall: bool, dry_run: bool) -> str:
     """Create, update, or remove one file whose whole text Topdown owns."""
     existed = target.exists()
@@ -202,7 +197,6 @@ def sync_text_file(target: Path, content: str, *, uninstall: bool, dry_run: bool
     return "updated" if existed else "created"
 
 
-# [L3]
 def topdown_path_warning() -> str | None:
     """Warn when the `topdown` binary used by hook commands is not on PATH."""
     if shutil.which("topdown") is not None:

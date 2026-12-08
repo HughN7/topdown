@@ -18,11 +18,11 @@ from topdown.shell.config_write import unwritable_reason, write_atomically
 THRESHOLDS_HEADER = re.compile(r"^\s*\[thresholds\]\s*(#.*)?$")
 TABLE_HEADER = re.compile(r"^\s*\[")
 # Characters str.splitlines() also ends a line on; set_threshold_text would turn them into LF
-OTHER_LINE_BREAKS = ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " ")
+OTHER_LINE_BREAKS = ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
 
 
-# [L0] Write One Boolean [thresholds] Key Into topdown.toml (Created If Missing); The Status Word,
-# Or "not changed" With The Reason When The File Is Left Alone (Unreadable, Unsafe, Read-Only,
+# [entry] Write One Boolean [thresholds] Key Into topdown.toml (Created If Missing); Return The
+# Status Word, Or "not changed" With The Reason When Left Alone (Unreadable, Unsafe, Read-Only,
 # Failed Write)
 def apply_threshold_file(toml_path: Path, key: str, *, enabled: bool, dry_run: bool) -> str:
     existed = toml_path.is_file()
@@ -45,7 +45,7 @@ def apply_threshold_file(toml_path: Path, key: str, *, enabled: bool, dry_run: b
     return "updated" if existed else "created"
 
 
-# [L0] Why A Flag Cannot Be Written Whichever Value It Asks For (None When Both Can): Checked
+# [entry] Why A Flag Cannot Be Written Whichever Value It Asks For (None When Both Can): Checked
 # Before Anything Is Written, So A Pre-Check Refusal Is Always A Write Refusal
 def threshold_edit_refusal(raw: str, key: str) -> str | None:
     for enabled in (True, False):
@@ -55,7 +55,7 @@ def threshold_edit_refusal(raw: str, key: str) -> str | None:
     return None
 
 
-# [L1] The Text After One Flag's Edit (Original Line Endings Kept), Or The Refusal Line When The
+# The Text After One Flag's Edit (Original Line Endings Kept), Or The Refusal Line When The
 # Edit Would Change More Than Its Own Key Or Make Invalid TOML
 def plan_threshold_edit(raw: str, key: str, *, enabled: bool) -> tuple[str | None, str | None]:
     if (unsafe := unsafe_edit_reason(raw)) is not None:
@@ -70,7 +70,7 @@ def plan_threshold_edit(raw: str, key: str, *, enabled: bool) -> tuple[str | Non
     return restore_line_endings(updated, current, ending), None
 
 
-# [L1] The File's Text ('' When Missing), Or A One-Line Reason It Cannot Be Read (Permission, UTF-8)
+# The File's Text ('' When Missing), Or A One-Line Reason It Cannot Be Read (Permission, UTF-8)
 def read_threshold_text(toml_path: Path) -> tuple[str, str | None]:
     try:
         if not toml_path.is_file():
@@ -81,7 +81,7 @@ def read_threshold_text(toml_path: Path) -> tuple[str, str | None]:
         return "", f"cannot read {toml_path}: {reason}."
 
 
-# [L2] Why The Text Cannot Be Edited Line By Line (None When It Can): Mixed Or Unusual Line
+# Why The Text Cannot Be Edited Line By Line (None When It Can): Mixed Or Unusual Line
 # Breaks, Or Text That Is Not Valid TOML
 def unsafe_edit_reason(raw: str) -> str | None:
     _, _, mixed = split_line_endings(raw)
@@ -96,7 +96,7 @@ def unsafe_edit_reason(raw: str) -> str | None:
     return None
 
 
-# [L2] topdown.toml Text With One Boolean Key Set Under [thresholds]; The Key Is Always Written
+# topdown.toml Text With One Boolean Key Set Under [thresholds]; The Key Is Always Written
 # (Never Left To The Default) So A Later Default Change Shows
 def set_threshold_text(toml_text: str, key: str, *, enabled: bool) -> str:
     value_line = f"{key} = {'true' if enabled else 'false'}"
@@ -121,7 +121,7 @@ def set_threshold_text(toml_text: str, key: str, *, enabled: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-# [L3] Index Of A Wave 6 Top-Level Key Line (Before Any Table Header), Or None
+# Index Of A Wave 6 Top-Level Key Line (Before Any Table Header), Or None
 def _top_level_line(lines: list[str], line_pattern: re.Pattern[str]) -> int | None:
     for index, row in enumerate(lines):
         if TABLE_HEADER.match(row):
@@ -131,7 +131,7 @@ def _top_level_line(lines: list[str], line_pattern: re.Pattern[str]) -> int | No
     return None
 
 
-# [L3] Text Plus A New [thresholds] Table Holding The Given Line (Existing Text Is Kept)
+# Text Plus A New [thresholds] Table Holding The Given Line (Existing Text Is Kept)
 def _with_thresholds_table(toml_text: str, value_line: str) -> str:
     base = toml_text.rstrip("\n")
     if not base:

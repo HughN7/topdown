@@ -31,12 +31,12 @@ class StopState(NamedTuple):
     base: str
 
 
-# [L0] The State To Remember After A Stop: Base Identity
+# [entry] The State To Remember After A Stop: Base Identity
 def current_state(base: BaseRef) -> StopState:
     return StopState(f"{base.source}:{base.label}:{base.ref or '-'}")
 
 
-# [L2] The Last Remembered State; None When There Is None Or It Does Not Read
+# The Last Remembered State; None When There Is None Or It Does Not Read
 def read_state(root: Path) -> StopState | None:
     try:
         data = json.loads((root / LOG_DIR / STATE_FILE).read_text(encoding="utf-8"))
@@ -48,7 +48,7 @@ def read_state(root: Path) -> StopState | None:
     return StopState(base) if isinstance(base, str) else None
 
 
-# [L2] Remember STATE; The Failure Reason Or None, Never Raises
+# Remember STATE; The Failure Reason Or None, Never Raises
 def write_state(root: Path, state: StopState) -> str | None:
     try:
         prepare_log_dir(root / LOG_DIR)
@@ -59,7 +59,7 @@ def write_state(root: Path, state: StopState) -> str | None:
     return None
 
 
-# [L1] Lines For Moves Since The Previous Stop And For Active TOPDOWN_* Overrides
+# Lines For Moves Since The Previous Stop And For Active TOPDOWN_* Overrides
 def bypass_lines(previous: StopState | None, state: StopState, env: Mapping[str, str]) -> list[str]:
     lines: list[str] = []
     if previous is not None:
@@ -72,7 +72,7 @@ def bypass_lines(previous: StopState | None, state: StopState, env: Mapping[str,
     return lines
 
 
-# [L2] One Line Naming The Base When No Earlier Stop Is Recorded And It Is Not The Remote Default
+# One Line Naming The Base When No Earlier Stop Is Recorded And It Is Not The Remote Default
 # (A Deleted State File Must Not Hide A Non-Default Setup)
 def _unrecorded_lines(state: StopState) -> list[str]:
     if state.base.startswith("remote:"):
@@ -84,7 +84,7 @@ def _unrecorded_lines(state: StopState) -> list[str]:
     return [UNRECORDED.format(base=base)]
 
 
-# [L2] The Base Move Between Two States
+# The Base Move Between Two States
 def _moved_lines(previous: StopState, state: StopState) -> list[str]:
     if previous.base == state.base:
         return []
@@ -94,7 +94,7 @@ def _moved_lines(previous: StopState, state: StopState) -> list[str]:
     return [BASE_MOVED.format(old=old, new=new)]
 
 
-# [L1] The Pending-Waiver Header And Up To Ten `path:line key` Lines
+# The Pending-Waiver Header And Up To Ten `path:line key` Lines
 def pending_lines(pending: Sequence[tuple[str, int, str]]) -> list[str]:
     if not pending:
         return []

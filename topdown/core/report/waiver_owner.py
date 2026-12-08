@@ -10,7 +10,7 @@ from topdown.core.report.outline import owned_members
 from topdown.core.rules.canon01_order import OWNER_TYPES
 
 
-# [L0] One Symbol Per Function: Members `Outer.Inner.m`, Go Methods `Receiver.m`, Else Its Name
+# One Symbol Per Function: Members `Outer.Inner.m`, Go Methods `Receiver.m`, Else Its Name
 def waiver_owner_symbols(block: ParsedBlock, functions: Sequence[FunctionEntry]) -> list[str]:
     owners = {id(entry): owner for owner, entry in owned_members(block)}
     symbols: list[str] = []
@@ -24,7 +24,7 @@ def waiver_owner_symbols(block: ParsedBlock, functions: Sequence[FunctionEntry])
     return symbols
 
 
-# [L1] Classes Around The Member's Own Owner, Outermost First (Stops At An Enclosing Function)
+# Classes Around The Member's Own Owner, Outermost First (Stops At An Enclosing Function)
 def _outer_classes(block: ParsedBlock, entry: FunctionEntry) -> list[str]:
     names: list[str] = []
     current = entry.node.parent

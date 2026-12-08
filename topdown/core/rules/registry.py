@@ -65,7 +65,7 @@ BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
 FILE_RULES: tuple[FileRule, ...] = (*canon02_boundaries.FILE_RULES,)
 
 
-# [L0] Run Every Enabled Rule Once, Then Apply CANON-08 Suppression
+# Run Every Enabled Rule Once, Then Apply CANON-08 Suppression
 def evaluate_parsed_file(
     parsed: ParsedFile,
     config: TopdownConfig,
@@ -95,7 +95,7 @@ def evaluate_parsed_file(
     return tuple(sorted(leveled, key=lambda entry: (entry.line, entry.rule, entry.category or "")))
 
 
-# [L2] The Config With The File's Language Defaults Under Its [rules] (Same Config When None)
+# The Config With The File's Language Defaults Under Its [rules] (Same Config When None)
 def _with_language_defaults(parsed: ParsedFile, config: TopdownConfig) -> TopdownConfig:
     if not parsed.blocks:
         return config
@@ -107,7 +107,7 @@ def _with_language_defaults(parsed: ParsedFile, config: TopdownConfig) -> Topdow
     )
 
 
-# [L2] Run Block Rules Against One Block And Filter Its Waivers
+# Run Block Rules Against One Block And Filter Its Waivers
 def _evaluate_block(
     block: ParsedBlock, rules: Sequence[BlockRule | PlainBlockRule], config: TopdownConfig
 ) -> tuple[list[Violation], frozenset[int]]:
@@ -123,7 +123,7 @@ def _evaluate_block(
     return kept, frozenset(consumed) | hit_lines
 
 
-# [L3] Run One Block Checker: Plain Rules Take The Block Only, Configured Rules Also Take config
+# Run One Block Checker: Plain Rules Take The Block Only, Configured Rules Also Take config
 def _check_block(
     rule: BlockRule | PlainBlockRule, block: ParsedBlock, config: TopdownConfig
 ) -> RuleOutcome:
@@ -132,7 +132,7 @@ def _check_block(
     return rule.check(block, config)
 
 
-# [L3] Run File Rules Once; Filter Against Every Block's Waivers In Turn
+# Run File Rules Once; Filter Against Every Block's Waivers In Turn
 def _evaluate_file_rules(
     parsed: ParsedFile, rules: Sequence[FileRule], config: TopdownConfig
 ) -> tuple[list[Violation], frozenset[int]]:
@@ -148,7 +148,7 @@ def _evaluate_file_rules(
     return raw, frozenset(consumed)
 
 
-# [L3] Missing-Reason And Unified Stale-Waiver Violations For Every Block
+# Missing-Reason And Unified Stale-Waiver Violations For Every Block
 def _waiver_violations(
     parsed: ParsedFile, config: TopdownConfig, used: frozenset[int], *, evaluated: frozenset[str]
 ) -> list[Violation]:
@@ -167,7 +167,7 @@ def _waiver_violations(
     return found
 
 
-# [L3] Rules Whose Parent/Category Toggle Is On
+# Rules Whose Parent/Category Toggle Is On
 def _enabled[RuleT: BlockRule | PlainBlockRule | FileRule](
     rules: Sequence[RuleT], config: TopdownConfig
 ) -> tuple[RuleT, ...]:
@@ -176,7 +176,7 @@ def _enabled[RuleT: BlockRule | PlainBlockRule | FileRule](
     )
 
 
-# [L3] Whether A Rule Can Fire Under config; A Plain Block Rule Reads No Config, So It Always Can
+# Whether A Rule Can Fire Under config; A Plain Block Rule Reads No Config, So It Always Can
 def _rule_active(rule: BlockRule | PlainBlockRule | FileRule, config: TopdownConfig) -> bool:
     if isinstance(rule, PlainBlockRule):
         return True

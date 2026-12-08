@@ -23,7 +23,8 @@ PARAMETER_TOKENS = frozenset(
 LITERAL_TITLES = frozenset({"string", "template_string"})
 
 
-# [L0] Owned Spans Of One Registration: Its Scaffolding Tokens Plus Its Callback Body (Row/Column)
+# Owned Spans Of One Registration: Its Scaffolding Tokens Plus Its Callback Body
+# (Row/Column)
 def owned_spans(unit: RegistrationUnit) -> list[Span]:
     spans: list[Span] = []
     callee = unit.call.child_by_field_name("function")
@@ -39,7 +40,7 @@ def owned_spans(unit: RegistrationUnit) -> list[Span]:
     return spans
 
 
-# [L1] Owned Spans Of One Argument: Call Punctuation, A Literal Title Or A Number (Not The Callback)
+# Owned Spans Of One Argument: Call Punctuation, A Literal Title Or A Number (Not The Callback)
 def _argument_spans(child: TreeSitterNode, unit: RegistrationUnit) -> list[Span]:
     if child.type in CALL_TOKENS:
         return _leaf_spans(child)
@@ -49,7 +50,7 @@ def _argument_spans(child: TreeSitterNode, unit: RegistrationUnit) -> list[Span]
     return _leaf_spans(child) if is_title and _plain_title(child) else []
 
 
-# [L1] Callback Tokens Outside The Body: `async`, `function`, a name, `=>` and plain parameters
+# Callback Tokens Outside The Body: `async`, `function`, a name, `=>` and plain parameters
 def _callback_spans(callback: TreeSitterNode) -> list[Span]:
     body = callback.child_by_field_name("body")
     spans: list[Span] = []
@@ -63,7 +64,7 @@ def _callback_spans(callback: TreeSitterNode) -> list[Span]:
     return spans
 
 
-# [L2] True When A Callee Is A Chain Of Names And Calls Whose Arguments Are Single Names
+# True When A Callee Is A Chain Of Names And Calls Whose Arguments Are Single Names
 def _plain_callee(node: TreeSitterNode | None) -> bool:
     while node is not None:
         if node.type == "identifier":
@@ -77,7 +78,7 @@ def _plain_callee(node: TreeSitterNode | None) -> bool:
     return False
 
 
-# [L2] Token Spans Of A Node As Row/Column Pairs; None Of Them When A Token Is Outside `allowed`
+# Token Spans Of A Node As Row/Column Pairs; None Of Them When A Token Is Outside `allowed`
 def _leaf_spans(node: TreeSitterNode, allowed: frozenset[str] | None = None) -> list[Span]:
     leaves = list(_leaves(node))
     if allowed is not None and any(leaf.type not in allowed for leaf in leaves):
@@ -85,7 +86,7 @@ def _leaf_spans(node: TreeSitterNode, allowed: frozenset[str] | None = None) -> 
     return [(leaf.start_point, leaf.end_point) for leaf in leaves]
 
 
-# [L3] True When A Call's Arguments Are At Most One Name Or Dotted Chain Of Names
+# True When A Call's Arguments Are At Most One Name Or Dotted Chain Of Names
 def _plain_arguments(call: TreeSitterNode) -> bool:
     arguments = call.child_by_field_name("arguments")
     if arguments is None or arguments.type != "arguments":
@@ -101,7 +102,7 @@ def _plain_arguments(call: TreeSitterNode) -> bool:
     return True
 
 
-# [L3] True When A Title Is A Single-Line String Or Substitution-Free Template, Or A Name
+# True When A Title Is A Single-Line String Or Substitution-Free Template, Or A Name
 def _plain_title(node: TreeSitterNode) -> bool:
     if node.type not in LITERAL_TITLES:
         return node.type == "identifier"
@@ -110,7 +111,7 @@ def _plain_title(node: TreeSitterNode) -> bool:
     return all(kid.type != "template_substitution" for kid in node.named_children)
 
 
-# [L3] Tokens (Childless Nodes) Under A Node In Source Order
+# Tokens (Childless Nodes) Under A Node In Source Order
 def _leaves(node: TreeSitterNode) -> Iterator[TreeSitterNode]:
     stack = [node]
     while stack:
@@ -121,6 +122,6 @@ def _leaves(node: TreeSitterNode) -> Iterator[TreeSitterNode]:
         stack.extend(reversed(current.children))
 
 
-# [L3] True When Two Nodes Cover The Same Bytes
+# True When Two Nodes Cover The Same Bytes
 def _same(first: TreeSitterNode, second: TreeSitterNode) -> bool:
     return first.start_byte == second.start_byte and first.end_byte == second.end_byte

@@ -13,7 +13,7 @@ SAMPLES_DIR = HARNESS_DIR / "samples"
 DEFAULT_SEED = 11
 
 
-# [L2] The Subcommand Parser: Every Subcommand With Its Flags; Handlers Are Looked Up By Name
+# The Subcommand Parser: Every Subcommand With Its Flags; Handlers Are Looked Up By Name
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="corpus", description="Topdown corpus harness.")
     shared = argparse.ArgumentParser(add_help=False)

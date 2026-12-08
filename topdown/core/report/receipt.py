@@ -50,7 +50,7 @@ class ReceiptStats:
     balance: Balance | None = None
 
 
-# [L0] Count Waivers From AST-Extracted Ignore Directives
+# Count Waivers From AST-Extracted Ignore Directives
 def count_waivers(parsed_files: Sequence[ParsedFile]) -> int:
     waivers = 0
     for parsed in parsed_files:
@@ -59,7 +59,7 @@ def count_waivers(parsed_files: Sequence[ParsedFile]) -> int:
     return waivers
 
 
-# [L0] Render The Markdown Verification Receipt
+# Render The Markdown Verification Receipt
 def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violation]) -> str:
     boundary_status, boundary_detail = _boundary_row(stats, violations)
     scope_suffix = (
@@ -111,14 +111,14 @@ def format_verification_receipt(stats: ReceiptStats, violations: Sequence[Violat
     return "\n".join(lines)
 
 
-# [L1] FAIL On A block Finding, PARTIAL When Any File Failed To Parse, Else PASS
+# FAIL On A block Finding, PARTIAL When Any File Failed To Parse, Else PASS
 def _structural_status(stats: ReceiptStats, violations: Sequence[Violation]) -> str:
     if has_blocking(violations):
         return "FAIL"
     return "PARTIAL" if stats.parse_errors else "PASS"
 
 
-# [L1] Boundary Integrity Status And Detail
+# Boundary Integrity Status And Detail
 def _boundary_row(stats: ReceiptStats, violations: Sequence[Violation]) -> tuple[str, str]:
     canon02 = [entry for entry in violations if entry.rule == "CANON-02"]
     blocks = sum(1 for entry in canon02 if entry.level == "block")
@@ -132,7 +132,7 @@ def _boundary_row(stats: ReceiptStats, violations: Sequence[Violation]) -> tuple
     return "Opt-in", "No pure_dirs configured in topdown.toml"
 
 
-# [L1] Complexity Hotspot Row (None When No Hotspots)
+# Complexity Hotspot Row (None When No Hotspots)
 def _hotspot_row(hotspots: tuple[CcHotspot, ...]) -> str | None:
     if not hotspots:
         return None
@@ -141,7 +141,7 @@ def _hotspot_row(hotspots: tuple[CcHotspot, ...]) -> str | None:
     return HOTSPOT_ROW.format(count=len(hotspots), files=files, max_cc=max_cc)
 
 
-# [L1] Balance Row (None When No Balance Was Computed): B And F Shares, F Over Ceiling Marked
+# Balance Row (None When No Balance Was Computed): B And F Shares, F Over Ceiling Marked
 def _balance_row(balance: Balance | None) -> str | None:
     if balance is None:
         return None
@@ -160,12 +160,12 @@ def _balance_row(balance: Balance | None) -> str | None:
     return f"| **Balance** | {status} | {details} |"
 
 
-# [L3] A Share Of One As A Percentage String
+# A Share Of One As A Percentage String
 def _percent(share: float, *, digits: int = 1) -> str:
     return f"{share * 100:.{digits}f}%"
 
 
-# [L3] More Than CAP_NOTE_COUNT Cap-Hugging Units, Or More Than CAP_NOTE_SHARE Of The Functions
+# More Than CAP_NOTE_COUNT Cap-Hugging Units, Or More Than CAP_NOTE_SHARE Of The Functions
 def _cap_not_the_goal(balance: Balance) -> bool:
     return (
         balance.cap_hugging > CAP_NOTE_COUNT

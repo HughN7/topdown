@@ -45,7 +45,7 @@ class _Ran(NamedTuple):
     stderr: str
 
 
-# [L0] PostToolUse: Check The Edited File; Keep Its Findings For The Next PreInvocation
+# [entry] PostToolUse: Check The Edited File; Keep Its Findings For The Next PreInvocation
 def run_antigravity_edit(raw_input: str, *, always: bool = False) -> int:
     payload = _parsed(raw_input)
     call = payload.get("toolCall")
@@ -75,7 +75,7 @@ def run_antigravity_edit(raw_input: str, *, always: bool = False) -> int:
     return _reply({})
 
 
-# [L0] PreInvocation: Hand Stored Edit Findings To The Model, Once
+# [entry] PreInvocation: Hand Stored Edit Findings To The Model, Once
 def run_antigravity_pre_invocation(raw_input: str) -> int:
     payload = _parsed(raw_input)
     pending = _pending_path(payload, _folders(payload))
@@ -88,7 +88,7 @@ def run_antigravity_pre_invocation(raw_input: str) -> int:
     return _reply(_inject("\n\n".join(str(text) for text in texts)))
 
 
-# [L0] Stop: Keep The Agent Working Once While Block Findings Remain In Any Workspace
+# [entry] Stop: Keep The Agent Working Once While Block Findings Remain In Any Workspace
 def run_antigravity_stop(raw_input: str) -> int:
     payload = _parsed(raw_input)
     if payload.get("terminationReason") in FINAL_REASONS:
@@ -109,7 +109,7 @@ def run_antigravity_stop(raw_input: str) -> int:
     return _reply({"decision": "continue", "reason": "\n\n".join(reports)})
 
 
-# [L0] PreToolUse: Always Ask The Human About A Guarded Call, Else Leave Antigravity's Own Policy
+# [entry] PreToolUse: Always Ask The Human About A Guarded Call, Else Leave Antigravity's Own Policy
 def run_antigravity_pre_tool(raw_input: str) -> int:
     payload = _parsed(raw_input)
     call = payload.get("toolCall")
@@ -128,7 +128,7 @@ def run_antigravity_pre_tool(raw_input: str) -> int:
     return _reply({"decision": "force_ask", "reason": reason})
 
 
-# [L0] SessionStart: Inject The Digest Where A topdown.toml Governs The Workspace
+# [entry] SessionStart: Inject The Digest Where A topdown.toml Governs The Workspace
 def run_antigravity_session_start(raw_input: str, *, always: bool = False) -> int:
     folders = _folders(_parsed(raw_input))
     if not folders:
@@ -139,7 +139,7 @@ def run_antigravity_session_start(raw_input: str, *, always: bool = False) -> in
     return _reply(_inject(text) if text else {})
 
 
-# [L3] The Payload As An Object ({} When It Is Not One)
+# The Payload As An Object ({} When It Is Not One)
 def _parsed(raw_input: str) -> JsonMap:
     try:
         payload = json.loads(raw_input) if raw_input.strip() else {}
@@ -148,7 +148,7 @@ def _parsed(raw_input: str) -> JsonMap:
     return payload if isinstance(payload, dict) else {}
 
 
-# [L3] The Working Folder Then The Workspaces, Without Repeats (Empty For A Chat With No Workspace)
+# The Working Folder Then The Workspaces, Without Repeats (Empty For A Chat With No Workspace)
 def _folders(payload: JsonMap) -> list[Path]:
     listed = payload.get("workspacePaths")
     named = [payload.get("cwd"), *(listed if isinstance(listed, list) else [])]
@@ -156,7 +156,7 @@ def _folders(payload: JsonMap) -> list[Path]:
     return list(dict.fromkeys(paths))
 
 
-# [L2] Where One Conversation's Undelivered Findings Live (None Without A Workspace)
+# Where One Conversation's Undelivered Findings Live (None Without A Workspace)
 def _pending_path(payload: JsonMap, folders: list[Path]) -> Path | None:
     if not folders:
         return None
@@ -165,7 +165,7 @@ def _pending_path(payload: JsonMap, folders: list[Path]) -> Path | None:
     return root / LOG_DIR / PENDING_FILE.format(conversation=name)
 
 
-# [L3] Run A Shared Check With Its Output Captured
+# Run A Shared Check With Its Output Captured
 def _captured(check: Callable[[], int]) -> _Ran:
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
@@ -173,12 +173,12 @@ def _captured(check: Callable[[], int]) -> _Ran:
     return _Ran(code, out.getvalue(), err.getvalue())
 
 
-# [L3] The Documented Shape That Adds A System Message To The Conversation
+# The Documented Shape That Adds A System Message To The Conversation
 def _inject(text: str) -> JsonMap:
     return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
 
 
-# [L3] Print One JSON Reply
+# Print One JSON Reply
 def _reply(body: JsonMap, code: int = 0) -> int:
     print(json.dumps(body))
     return code

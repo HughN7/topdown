@@ -17,7 +17,6 @@ from topdown.core.report.waiver_gate import (
     without_waivers,
 )
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
-from topdown.shell.config_origin import without_spent_tier_hint
 from topdown.shell.git import head_blob
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_basis import HookBasis, evaluate_under, judged_config
@@ -37,7 +36,7 @@ class JudgedFile(NamedTuple):
     pending: tuple[int, ...]
 
 
-# [L0] Judge One Edited File Against Its Base Under The Stricter Config, Without New Waivers
+# [entry] Judge One Edited File Against Its Base Under The Stricter Config, Without New Waivers
 def judge_target(
     target: Path,
     parsed: ParsedFile,
@@ -72,15 +71,11 @@ def judge_target(
         )
         for line in pending
     )
-    verdict = verdict._replace(
-        blocking=without_spent_tier_hint(verdict.blocking, basis),
-        context=without_spent_tier_hint(verdict.context, basis),
-        notices=(*verdict.notices, *notices),
-    )
+    verdict = verdict._replace(notices=(*verdict.notices, *notices))
     return JudgedFile(verdict, pending)
 
 
-# [L2] The Base Text Parsed Under The Probed Grammars, None Without A Base
+# The Base Text Parsed Under The Probed Grammars, None Without A Base
 def _parsed_base(parsed: ParsedFile, base_text: str | None) -> ParsedFile | None:
     if base_text is None:
         return None

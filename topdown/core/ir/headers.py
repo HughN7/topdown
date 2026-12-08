@@ -55,7 +55,7 @@ class HeaderScan:
     cur_code: str = ""
 
 
-# [L0] Header Lines Above Each Function (Own Anchor Plus Absorbed Overload Stubs)
+# Header Lines Above Each Function (Own Anchor Plus Absorbed Overload Stubs)
 def entry_anchor_headers(
     entries: Sequence[FunctionEntry],
     extra_spans: Sequence[OverloadSpan],
@@ -92,7 +92,7 @@ def entry_anchor_headers(
     return results
 
 
-# [L1] Collect Contiguous Header Lines Above An Anchor
+# Collect Contiguous Header Lines Above An Anchor
 def collect_contiguous_header_lines(
     raw_lines: tuple[str, ...],
     outer_start: int,
@@ -116,7 +116,7 @@ def collect_contiguous_header_lines(
     return scan.collected
 
 
-# [L2] Examine The Current Line Above The Declaration
+# Examine The Current Line Above The Declaration
 def _scan_line(scan: HeaderScan, ctx: HeaderContext) -> bool:
     raw = ctx.raw_lines[scan.line_no - 1]
     in_attr = bool(scan.attr_stack)
@@ -130,13 +130,13 @@ def _scan_line(scan: HeaderScan, ctx: HeaderContext) -> bool:
     return _classify_code_line(scan, ctx, in_attr)
 
 
-# [L3] Own Span Followed By Absorbed Overload Stub Spans
+# Own Span Followed By Absorbed Overload Stub Spans
 def function_anchors(entry: FunctionEntry) -> tuple[OverloadSpan, ...]:
     own = OverloadSpan(entry.outer_start_line or entry.start_line, entry.start_line, entry.end_line)
     return (own, *entry.overload_anchors)
 
 
-# [L3] Match A Directive Against One Violation Identity
+# Match A Directive Against One Violation Identity
 def directive_matches(rule: str, category: str | None, directive: IgnoreDirective) -> bool:
     if not directive.has_reason:
         return False
@@ -148,7 +148,7 @@ def directive_matches(rule: str, category: str | None, directive: IgnoreDirectiv
     return key in directive.rules or MAX_CATEGORY_OF_TARGET.get(key, key) in directive.rules
 
 
-# [L3] Consume Pending Bracket Characters Of A Multi-Line Attribute
+# Consume Pending Bracket Characters Of A Multi-Line Attribute
 def _step_delimiters(scan: HeaderScan) -> bool:
     if scan.pending[-1] in "])}":
         scan.attr_stack.append(scan.pending.pop())
@@ -160,7 +160,7 @@ def _step_delimiters(scan: HeaderScan) -> bool:
     return True
 
 
-# [L3] Commit Buffered Attribute Lines When They Open A Real Attribute
+# Commit Buffered Attribute Lines When They Open A Real Attribute
 def _flush_attributes(scan: HeaderScan, ctx: HeaderContext) -> bool:
     code = scan.cur_code
     at_open = ctx.lang_name in AT_ATTRIBUTE_LANGS and code.startswith("@")
@@ -172,7 +172,7 @@ def _flush_attributes(scan: HeaderScan, ctx: HeaderContext) -> bool:
     return True
 
 
-# [L3] Record A Comment Line Either As Header Or Attribute Interior
+# Record A Comment Line Either As Header Or Attribute Interior
 def _record_comment(scan: HeaderScan, in_attr: bool) -> None:
     if in_attr:
         scan.attr_lines.append(scan.line_no)
@@ -181,7 +181,7 @@ def _record_comment(scan: HeaderScan, in_attr: bool) -> None:
     scan.line_no -= 1
 
 
-# [L3] Classify A Code Line As Bare Decorator, Attribute Tail, Or Boundary
+# Classify A Code Line As Bare Decorator, Attribute Tail, Or Boundary
 def _classify_code_line(scan: HeaderScan, ctx: HeaderContext, in_attr: bool) -> bool:
     code = scan.cur_code
     closes = code.endswith((")", "]"))
@@ -198,7 +198,7 @@ def _classify_code_line(scan: HeaderScan, ctx: HeaderContext, in_attr: bool) -> 
     return True
 
 
-# [L3] Detect Shebang, Encoding, License, And Lint-Pragma File Headers
+# Detect Shebang, Encoding, License, And Lint-Pragma File Headers
 def _is_file_header(trimmed: str, line_no: int, lang_name: str) -> bool:
     if lang_name == "python":
         return bool(PY_HEADER_COMMENT_PATTERN.match(trimmed))
@@ -207,7 +207,7 @@ def _is_file_header(trimmed: str, line_no: int, lang_name: str) -> bool:
     )
 
 
-# [L3] Latest End Line, Per Anchor, Among Earlier Anchors That End On Or Before Its Outer Start
+# Latest End Line, Per Anchor, Among Earlier Anchors That End On Or Before Its Outer Start
 def _previous_ends(ordered: Sequence[OverloadSpan]) -> list[int]:
     # `ordered` is sorted by outer start, so "starts earlier" is exactly "sits earlier in the list".
     seen_ends: list[int] = []

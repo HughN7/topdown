@@ -25,7 +25,7 @@ SPEC = RuleSpec("CANON-03", "arity")
 REVIEW_CANDIDATE_NODES = frozenset({"init_declaration"})
 
 
-# [L0] CANON-03/arity For Every Function Over The Calibrated Parameter Limits
+# CANON-03/arity For Every Function Over The Calibrated Parameter Limits
 def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     limit = arity_limit(config.thresholds.bands, block.spec.name)
     adapter = _effective_adapter(block.spec.name, config)
@@ -48,7 +48,7 @@ def check_arity(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(found), frozenset())
 
 
-# [L1] Adapter With The [thresholds] Exemption Lists Applied When They Are Set
+# Adapter With The [thresholds] Exemption Lists Applied When They Are Set
 def _effective_adapter(language: str, config: TopdownConfig) -> LanguageAdapter:
     adapter = adapter_for(language)
     thresholds = config.thresholds
@@ -63,7 +63,7 @@ def _effective_adapter(language: str, config: TopdownConfig) -> LanguageAdapter:
     )
 
 
-# [L1] The One Limit (kind, count, limit) A Parameter Count Exceeds: Positional, Else Swift Total
+# The One Limit (kind, count, limit) A Parameter Count Exceeds: Positional, Else Swift Total
 # Both limits describe the same parameters, so a function over both gets one finding (positional).
 def _exceeded(block: ParsedBlock, count: ArityCount, limit: int) -> list[tuple[str, int, int]]:
     if count.positional > limit:
@@ -73,7 +73,7 @@ def _exceeded(block: ParsedBlock, count: ArityCount, limit: int) -> list[tuple[s
     return []
 
 
-# [L1] Human-Readable Arity Message Naming The Language's Remedy
+# Human-Readable Arity Message Naming The Language's Remedy
 def _message(block: ParsedBlock, entry: FunctionEntry, *, kind: str, size: int, limit: int) -> str:
     noun = _noun(block.spec.name, kind)
     remedy = adapter_for(block.spec.name).arity_remedy
@@ -81,14 +81,14 @@ def _message(block: ParsedBlock, entry: FunctionEntry, *, kind: str, size: int, 
     return f"{finding} -> {remedy}."
 
 
-# [L2] Count Noun For A Message: Python args, Swift unlabeled params, otherwise params
+# Count Noun For A Message: Python args, Swift unlabeled params, otherwise params
 def _noun(language: str, kind: str) -> str:
     if language == "python":
         return f"{kind} args"
     return "unlabeled params" if language == "swift" and kind == "positional" else "params"
 
 
-# [L1] Swift Initializers And Signatures With Only Guessed Imposition Warn (review-candidate);
+# Swift Initializers And Signatures With Only Guessed Imposition Warn (review-candidate);
 # Every Other Arity Finding Is Structural
 def _confidence(block: ParsedBlock, entry: FunctionEntry) -> Confidence:
     if entry.node.type in REVIEW_CANDIDATE_NODES:

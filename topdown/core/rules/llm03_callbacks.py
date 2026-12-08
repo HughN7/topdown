@@ -22,7 +22,7 @@ from topdown.core.ts_node import TreeSitterNode
 NON_VALUE_FIELDS = ("function", "declarator")
 
 
-# [L0] Whether A C Binding Is The `void *` Context Of A Callback-Shaped Function
+# Whether A C Binding Is The `void *` Context Of A Callback-Shaped Function
 def is_callback_context(block: ParsedBlock, node: TreeSitterNode, declared: str | None) -> bool:
     # Justification: only C spells a callback context as `void *`; the other grammars have none
     if block.spec.name != "c" or declared != "void" or not is_indirect_binding(node):
@@ -32,7 +32,7 @@ def is_callback_context(block: ParsedBlock, node: TreeSitterNode, declared: str 
     return name is not None and name in callback_function_names(block.root_node, block.source_bytes)
 
 
-# [L1] Names Of The Functions Whose Address Is Taken, And Of The Helpers They Call (same file)
+# Names Of The Functions Whose Address Is Taken, And Of The Helpers They Call (same file)
 @functools.lru_cache(maxsize=1)
 def callback_function_names(root_node: TreeSitterNode, source_bytes: bytes) -> frozenset[str]:
     functions = _function_nodes(root_node, source_bytes)
@@ -47,7 +47,7 @@ def callback_function_names(root_node: TreeSitterNode, source_bytes: bytes) -> f
     return frozenset(reached)
 
 
-# [L2] Every C function definition in the file, by its name (the last one wins for a repeat name)
+# Every C function definition in the file, by its name (the last one wins for a repeat name)
 def _function_nodes(root_node: TreeSitterNode, source_bytes: bytes) -> dict[str, TreeSitterNode]:
     functions: dict[str, TreeSitterNode] = {}
     for node in iter_nodes(root_node):
@@ -57,7 +57,7 @@ def _function_nodes(root_node: TreeSitterNode, source_bytes: bytes) -> dict[str,
     return functions
 
 
-# [L2] Identifiers used as values: not a callee or declarator, so the name is taken, not called
+# Identifiers used as values: not a callee or declarator, so the name is taken, not called
 def _value_names(root_node: TreeSitterNode, source_bytes: bytes) -> set[str]:
     return {
         node_text(source_bytes, node)
@@ -66,7 +66,7 @@ def _value_names(root_node: TreeSitterNode, source_bytes: bytes) -> set[str]:
     }
 
 
-# [L3] Whether An Identifier Sits in a value position (its parent does not name it as a callee or
+# Whether An Identifier Sits in a value position (its parent does not name it as a callee or
 # declarator)
 def _is_plain_value(node: TreeSitterNode) -> bool:
     parent = node.parent
@@ -82,7 +82,7 @@ def _is_plain_value(node: TreeSitterNode) -> bool:
     return True
 
 
-# [L2] Bare names of the functions a function body calls directly
+# Bare names of the functions a function body calls directly
 def _called_names(fn_node: TreeSitterNode, source_bytes: bytes) -> set[str]:
     names: set[str] = set()
     for node in iter_nodes(fn_node):

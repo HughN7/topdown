@@ -23,7 +23,7 @@ EXACT_RANK = 10**6
 WILDCARDS = frozenset("*?")
 
 
-# [L1] Whether An Import Lands Inside, Outside Or Cannot Be Told Against Declared Entries
+# Whether An Import Lands Inside, Outside Or Cannot Be Told Against Declared Entries
 def classify_import(
     language: str,
     importer: str,
@@ -55,13 +55,13 @@ def classify_import(
     return "outside"
 
 
-# [L2] Whether The Most Specific Covering Entry Of A Path Is In `mine` (A Tie Goes To `mine`)
+# Whether The Most Specific Covering Entry Of A Path Is In `mine` (A Tie Goes To `mine`)
 def owned_by(path: str, mine: tuple[str, ...], other: tuple[str, ...]) -> bool:
     mine_rank = _specificity(path, mine)
     return mine_rank >= 0 and mine_rank >= _specificity(path, other)
 
 
-# [L2] Candidate Repo-Relative Paths An Import Could Mean (Empty: Not Resolvable By Text)
+# Candidate Repo-Relative Paths An Import Could Mean (Empty: Not Resolvable By Text)
 def lexical_candidates(language: str, importer: str, target: str) -> tuple[str, ...]:
     importer_path = importer.replace("\\", "/")
     family = _family(language, importer_path)
@@ -72,7 +72,7 @@ def lexical_candidates(language: str, importer: str, target: str) -> tuple[str, 
     return ()
 
 
-# [L2] The Old Segment-Window Matcher Applied To Declared Directory Entries
+# The Old Segment-Window Matcher Applied To Declared Directory Entries
 def _tail_match(target: str, dirs: tuple[str, ...]) -> bool:
     needles = []
     for entry in dirs:
@@ -82,7 +82,7 @@ def _tail_match(target: str, dirs: tuple[str, ...]) -> bool:
     return matches_shell_import(target, tuple(needles))
 
 
-# [L3] Import Whose Path Segments Contain A Shell Directory (Or Its Source-Root-Less Tail)
+# Import Whose Path Segments Contain A Shell Directory (Or Its Source-Root-Less Tail)
 def matches_shell_import(target: str, shell_segments: tuple[tuple[str, ...], ...]) -> bool:
     segments = tuple(
         seg for seg in SEGMENT_SPLIT.split(target) if seg and seg not in IGNORED_SEGMENTS
@@ -98,7 +98,7 @@ def matches_shell_import(target: str, shell_segments: tuple[tuple[str, ...], ...
     return bool(segments) and any(needle in windows for needle in needles)
 
 
-# [L3] Literal Folder Depth Of The Best Entry Covering A Path (Exact File Wins); -1 If None
+# Literal Folder Depth Of The Best Entry Covering A Path (Exact File Wins); -1 If None
 def _specificity(path: str, entries: tuple[str, ...]) -> int:
     best = -1
     target = path.replace("\\", "/")
@@ -114,7 +114,7 @@ def _specificity(path: str, entries: tuple[str, ...]) -> int:
     return best
 
 
-# [L3] Which Resolver Family Reads This Importer's Imports
+# Which Resolver Family Reads This Importer's Imports
 def _family(language: str, importer: str) -> str:
     if language == "python" or (not language and importer.endswith(".py")):
         return "python"
@@ -123,7 +123,7 @@ def _family(language: str, importer: str) -> str:
     return "tail"
 
 
-# [L3] Repo-Relative Candidate Paths For A TypeScript Relative Import
+# Repo-Relative Candidate Paths For A TypeScript Relative Import
 def _ts_relative(importer: str, target: str) -> tuple[str, ...]:
     if target.startswith("/"):
         base = posixpath.normpath(target.lstrip("/") or ".")
@@ -136,7 +136,7 @@ def _ts_relative(importer: str, target: str) -> tuple[str, ...]:
     return tuple(ts_candidates("" if base == "." else base))
 
 
-# [L3] Repo-Relative Candidate Paths For A Python Dotted Or Relative Import
+# Repo-Relative Candidate Paths For A Python Dotted Or Relative Import
 def _python_paths(importer: str, target: str) -> tuple[str, ...]:
     stripped = target.lstrip(".")
     dot_count = len(target) - len(stripped)

@@ -13,6 +13,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 from topdown.core.lang_adapters import adapter_for
 from topdown.core.models import Violation, format_rule_label
@@ -35,10 +36,10 @@ class TestCheckPython(unittest.TestCase):
         overloaded = (
             "import typing\n"
             "from typing import overload\n\n"
-            "# [L0] Orchestrator\n"
+            "# [entry] Orchestrator\n"
             "def run_pipeline(raw_value: str) -> str:\n"
             "    return parse_value(raw_value.strip())\n\n"
-            "# [L3] Leaf parser\n"
+            "# [entry] Leaf parser\n"
             '# topdown-ignore(CANON-03, reason="legacy overloaded positional signature")\n'
             "@overload\n"
             "def parse_value(val: int, p2: int, p3: int, x: int, p4: int) -> int: ...\n"
@@ -65,11 +66,11 @@ class TestCheckPython(unittest.TestCase):
         )
         outline = outline_rows(overloaded, "ov.py")
         self.assertEqual([entry["name"] for entry in outline], ["run_pipeline", "parse_value"])
-        self.assertEqual(outline[1]["declared_tier"], "L3")
+        self.assertEqual(outline[1]["declared_tier"], "L0")
 
         non_contiguous = (
             "from typing import overload\n\n"
-            "# [L3] Interrupted header\n"
+            "# [entry] Interrupted header\n"
             "@overload\n"
             "def parse_value(val: int) -> int: ...\n\n"
             "SENTINEL = 1\n\n"
@@ -81,26 +82,26 @@ class TestCheckPython(unittest.TestCase):
 
     def test_duplicate_top_level_names_are_isolated(self) -> None:
         dup_source = (
-            "# [L0] Entrypoint\n"
+            "# [entry] Entrypoint\n"
             "def run_job(amount_cents: int) -> int:\n"
             "    return render_value(amount_cents + 1)\n\n"
-            "# [L1] First variant\n"
+            "# [entry] First variant\n"
             "def render_value(amount_cents: int) -> int:\n"
             "    return double_amount(amount_cents) + 1\n\n"
-            "# [L3] Second variant\n"
+            "# Second variant\n"
             "def render_value(amount_cents: int) -> int:\n"
             "    return amount_cents + 1\n\n"
-            "# [L3] Leaf\n"
+            "# Leaf\n"
             "def double_amount(amount_cents: int) -> int:\n"
             "    return amount_cents * 2\n"
         )
         outline = outline_rows(dup_source, "dup_names.py")
         self.assertEqual(len(outline), 4)
         self.assertEqual(outline[0]["callees"], ["render_value"])
-        self.assertEqual(outline[1]["declared_tier"], "L1")
+        self.assertEqual(outline[1]["declared_tier"], "L0")
         self.assertEqual(outline[1]["callers"], ["run_job"])
         self.assertEqual(outline[1]["callees"], ["double_amount"])
-        self.assertEqual(outline[2]["declared_tier"], "L3")
+        self.assertIsNone(outline[2]["declared_tier"])
         self.assertEqual(outline[2]["callers"], ["run_job"])
         self.assertEqual(outline[2]["callees"], [])
         self.assertEqual(outline[3]["callers"], ["render_value"])
@@ -435,63 +436,69 @@ class TestCheckPython(unittest.TestCase):
 
     def test_l0_l1_l3_tier_chain_with_l0_adapter_is_clean(self) -> None:
         valid_with_l0_adapter = (
-            "# [L0] Orchestrator\n"
+            "# [entry] Orchestrator\n"
             "def run_job(job_id: str) -> str:\n"
             "    raw = fetch_payload(job_id)\n"
             "    return transform_payload(raw)\n\n"
-            "# [L0] I/O Adapter Leaf\n"
+            "# [entry] I/O Adapter Leaf\n"
             "def fetch_payload(job_id: str) -> str:\n"
             "    return job_id\n\n"
-            "# [L1] Pure Workflow\n"
+            "# Pure Workflow\n"
             "def transform_payload(raw: str) -> str:\n"
             "    return normalize_text(raw).lower()\n\n"
-            "# [L3] Leaf Primitive\n"
+            "# Leaf Primitive\n"
             "def normalize_text(raw: str) -> str:\n"
             "    return raw.strip()\n"
         )
         self.assertEqual(check_source(valid_with_l0_adapter, "ok.py"), [])
 
     def test_tier_tag_single_l1_l0_finding_and_no_l4_text(self) -> None:
-        l1_calling_l0 = (
-            "# [L1] Pure Workflow\n"
+        untagged_calling_entry = (
             "def workflow(count: int) -> int:\n"
-            "    return leaf(count)\n\n"
-            "# [L0] Invalid L0 below L1\n"
-            "def leaf(count: int) -> int:\n"
+            "    return middle(count)\n\n"
+            "# [entry] Invalid [entry] below untagged caller\n"
+            "def middle(count: int) -> int:\n"
             "    return count + 1\n"
         )
-        l1_l0_viols = [
+        entry_viols = [
             finding
-            for finding in check_source(l1_calling_l0, "l1_l0.py")
+            for finding in check_source(untagged_calling_entry, "l1_l0.py")
             if finding.rule == "CANON-01"
         ]
-        self.assertEqual(len(l1_l0_viols), 1)
-        self.assertEqual(l1_l0_viols[0].line, 6)
+        self.assertEqual(
+            [(finding.line, finding.category) for finding in entry_viols],
+            [(1, "l0-caller"), (5, "tier-tag")],
+        )
 
-        l2_to_l2_chain = (
-            "# [L2] Too deep start\n"
+        entry_deep_chain = (
+            "# [entry] Start\n"
             "def mid_step(count: int) -> int:\n"
             "    return sub_step(count)\n\n"
-            "# [L2] Intermediate\n"
             "def sub_step(count: int) -> int:\n"
             "    return inner_leaf(count)\n\n"
-            "# [L2] Callee below [L2] at dist 2\n"
+            "# [entry] Invalid [entry] at dist 2\n"
             "def inner_leaf(count: int) -> int:\n"
             "    return count + 1\n"
         )
         chain_viols = [
             finding
-            for finding in check_source(l2_to_l2_chain, "no_l4.py")
+            for finding in check_source(entry_deep_chain, "no_l4.py")
             if finding.rule == "CANON-01"
         ]
         self.assertTrue(chain_viols)
         for finding in chain_viols:
             self.assertNotIn("L4", finding.message)
-        leaf_msgs = [finding.message for finding in chain_viols if finding.line == 10]
+        leaf_msgs = [
+            finding.message
+            for finding in chain_viols
+            if finding.line == 9 and finding.category == "tier-tag"
+        ]
         self.assertEqual(len(leaf_msgs), 1)
-        self.assertIn("mid_step", leaf_msgs[0])
-        self.assertIn("[L2]", leaf_msgs[0])
+        self.assertIn("outside the outer layer", leaf_msgs[0])
+        self.assertIn("[entry]", leaf_msgs[0])
 
+
+class TestCheckPythonFieldReport(unittest.TestCase):
     def test_field_report_arity_and_type_findings_exact(self) -> None:
         arity_pos_src = (
             "def "
@@ -577,7 +584,7 @@ class TestCheckPython(unittest.TestCase):
                 (finding.rule, finding.category, finding.confidence),
                 ("LLM-02", "empty-catch", "review-candidate"),
             )
-            self.assertIn("L0", finding.message)
+            self.assertIn("outer layer", finding.message)
             self.assertIn("cleanup", finding.message)
             self.assertIn("log", finding.message)
 
@@ -620,9 +627,17 @@ class TestCheckPython(unittest.TestCase):
         )
 
 
-def _finding_fields(findings: list[Violation]) -> list[tuple[int, str, str | None, str]]:
+class FindingFields(NamedTuple):
+    line: int
+    rule: str
+    category: str | None
+    confidence: str
+
+
+def _finding_fields(findings: list[Violation]) -> list[FindingFields]:
     return [
-        (finding.line, finding.rule, finding.category, finding.confidence) for finding in findings
+        FindingFields(finding.line, finding.rule, finding.category, finding.confidence)
+        for finding in findings
     ]
 
 

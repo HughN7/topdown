@@ -51,7 +51,6 @@ CLONE_REASON = "clone: from "
 NAMES_SHOWN = 5
 OVERRIDE_DETAIL = "{detail} (via [[overrides]] for {scope})"
 LEVEL_LOOSENED = "level {key}: {old} -> {new}"
-TIER_TAGS_LOOSENED = "require_tier_tags: true -> false"
 LOOP_NAMES_LOOSENED = "allow_loop_index_names: false -> true"
 COMPLEXITY_LOOSENED = "max_complexity: {old} -> {new}"
 COMPLEXITY_MODE_LOOSENED = "complexity_mode: {old} -> {new}"
@@ -81,7 +80,7 @@ PROBE_PATH = "probe"
 WAIVER_MOVE_KINDS = ("waiver_added", "waiver_moved")
 
 
-# [L0] Waiver Keys Added Or Moved (Same Key, Different Symbol) Between The Since Blob And Disk
+# Waiver Keys Added Or Moved (Same Key, Different Symbol) Between The Since Blob And Disk
 def waiver_moves(before: Sequence[WaiverSighting], after: Sequence[WaiverSighting]) -> list[Move]:
     """Compare waiver sightings at `--since` with the current ones, one (path, key) group at a time.
 
@@ -96,7 +95,7 @@ def waiver_moves(before: Sequence[WaiverSighting], after: Sequence[WaiverSightin
     return _sorted(moves)
 
 
-# [L1] Sightings Grouped By (Path, Key), Each Group In Line Order
+# Sightings Grouped By (Path, Key), Each Group In Line Order
 def _sightings_by_group(
     sightings: Iterable[WaiverSighting],
 ) -> dict[tuple[str, str], list[WaiverSighting]]:
@@ -106,7 +105,7 @@ def _sightings_by_group(
     return groups
 
 
-# [L1] Moves For One (Path, Key): Same-Symbol Pairs Are Settled, Leftovers Pair Up Or Are Added
+# Moves For One (Path, Key): Same-Symbol Pairs Are Settled, Leftovers Pair Up Or Are Added
 def _group_moves(was: Sequence[WaiverSighting], now: Sequence[WaiverSighting]) -> list[Move]:
     shared = Counter(item.symbol for item in was) & Counter(item.symbol for item in now)
     left_was = _unmatched(was, shared)
@@ -132,7 +131,7 @@ def _group_moves(was: Sequence[WaiverSighting], now: Sequence[WaiverSighting]) -
     return moves
 
 
-# [L2] The Sightings Left After Removing One Match Per Shared Symbol (Line Order Kept)
+# The Sightings Left After Removing One Match Per Shared Symbol (Line Order Kept)
 def _unmatched(
     sightings: Sequence[WaiverSighting], shared: Mapping[str, int]
 ) -> list[WaiverSighting]:
@@ -146,12 +145,12 @@ def _unmatched(
     return left
 
 
-# [L3] A Symbol's Name, Or Words For The Module Level When It Has None
+# A Symbol's Name, Or Words For The Module Level When It Has None
 def _symbol_label(symbol: str) -> str:
     return symbol or "module level"
 
 
-# [L0] Config Loosening Or Deletion Between The Config At Since And The Config On Disk
+# Config Loosening Or Deletion Between The Config At Since And The Config On Disk
 # Why: `path` files the moves under a nested topdown.toml's own path; the root one is the default.
 def config_moves(
     before_cfg: TopdownConfig | None,
@@ -183,7 +182,7 @@ def config_moves(
     ]
 
 
-# [L1] One config_deleted Move When A Config Existed At Since (Nothing Else To Compare)
+# One config_deleted Move When A Config Existed At Since (Nothing Else To Compare)
 def _deleted_moves(before_cfg: TopdownConfig | None, path: str) -> list[Move]:
     if before_cfg is None:
         return []
@@ -191,7 +190,7 @@ def _deleted_moves(before_cfg: TopdownConfig | None, path: str) -> list[Move]:
     return [Move("config_deleted", path, path, detail)]
 
 
-# [L1] Every Item That Is Looser Now Than At Since: Rule Levels, Thresholds, [hook], exclude_dirs
+# Every Item That Is Looser Now Than At Since: Rule Levels, Thresholds, [hook], exclude_dirs
 def _looser_items(was: TopdownConfig, now: TopdownConfig) -> list[Move]:
     return [
         *_rule_items(was.rules.overrides, now.rules.overrides),
@@ -205,7 +204,7 @@ def _looser_items(was: TopdownConfig, now: TopdownConfig) -> list[Move]:
     ]
 
 
-# [L1] Each Move From A New [[overrides]] Entry Names The Paths It Loosens (Judged As If Global)
+# Each Move From A New [[overrides]] Entry Names The Paths It Loosens (Judged As If Global)
 def _via_override(moves: list[Move], entry: PathOverride) -> list[Move]:
     scope = ", ".join(entry.globs)
     return [
@@ -214,7 +213,7 @@ def _via_override(moves: list[Move], entry: PathOverride) -> list[Move]:
     ]
 
 
-# [L2] Checked Rule Keys Whose Effective Level Dropped (block to warn, warn to off)
+# Checked Rule Keys Whose Effective Level Dropped (block to warn, warn to off)
 def _rule_items(was: Mapping[str, RuleValue], now: Mapping[str, RuleValue]) -> list[Move]:
     items: list[Move] = []
     for row in ROWS_BY_KEY.values():
@@ -227,11 +226,9 @@ def _rule_items(was: Mapping[str, RuleValue], now: Mapping[str, RuleValue]) -> l
     return items
 
 
-# [L2] Scalar Thresholds Looser Now: Tier Tags Off, Loop Names On, Higher Complexity, Quieter Mode
+# Scalar Thresholds Looser Now: Loop Names On, Higher Complexity, Quieter Mode
 def _scalar_items(was: ThresholdConfig, now: ThresholdConfig) -> list[Move]:
     items: list[Move] = []
-    if was.require_tier_tags and not now.require_tier_tags:
-        items.append(_loosened_move("require_tier_tags", TIER_TAGS_LOOSENED))
     if now.allow_loop_index_names and not was.allow_loop_index_names:
         items.append(_loosened_move("allow_loop_index_names", LOOP_NAMES_LOOSENED))
     if now.max_complexity > was.max_complexity:
@@ -245,7 +242,7 @@ def _scalar_items(was: ThresholdConfig, now: ThresholdConfig) -> list[Move]:
     return items
 
 
-# [L2] Band Items That Relaxed: One Per Band And Language, Where max Or target Went Up
+# Band Items That Relaxed: One Per Band And Language, Where max Or target Went Up
 def _band_items(was: BandConfig, now: BandConfig) -> list[Move]:
     moves: list[Move | None] = []
     for name in BAND_NAMES:
@@ -254,7 +251,7 @@ def _band_items(was: BandConfig, now: BandConfig) -> list[Move]:
     return [move for move in moves if move is not None]
 
 
-# [L3] The config_loosened Move For One Band And Language When Its max Or target Went Up
+# The config_loosened Move For One Band And Language When Its max Or target Went Up
 def _band_move(was: BandConfig, now: BandConfig, name: str, language: str) -> Move | None:
     old = band_for(was, name, language)
     new = band_for(now, name, language)
@@ -271,7 +268,7 @@ def _band_move(was: BandConfig, now: BandConfig, name: str, language: str) -> Mo
     return Move("config_loosened", subject, CONFIG_PATH, detail)
 
 
-# [L3] Languages To Compare For One Band: The Default ("") Plus Each Language That Sets It
+# Languages To Compare For One Band: The Default ("") Plus Each Language That Sets It
 def _band_languages(was: BandConfig, now: BandConfig, name: str) -> list[str]:
     languages = {""}
     for bands in (was, now):
@@ -279,7 +276,7 @@ def _band_languages(was: BandConfig, now: BandConfig, name: str) -> list[str]:
     return sorted(languages)
 
 
-# [L2] max_arity Items Raised Now, One Per Language Key (The "*" Default Included)
+# max_arity Items Raised Now, One Per Language Key (The "*" Default Included)
 def _arity_items(was: BandConfig, now: BandConfig) -> list[Move]:
     items: list[Move] = []
     for language in sorted({*was.max_arity, *now.max_arity}):
@@ -291,7 +288,7 @@ def _arity_items(was: BandConfig, now: BandConfig) -> list[Move]:
     return items
 
 
-# [L2] [hook] Items Looser Now: A less blocking block_on, a smaller budget_ms, or the log off
+# [hook] Items Looser Now: A less blocking block_on, a smaller budget_ms, or the log off
 # A smaller budget_ms ends the run sooner and skips phases; config_tighten.stricter_hook keeps
 # the larger budget, so a shrinking budget is the loosening. The log switched off stops the edit
 # events that Stop re-judges, so it is a loosening too (the hooks keep it on until approved).
@@ -308,7 +305,7 @@ def _hook_items(was: HookConfig, now: HookConfig) -> list[Move]:
     return items
 
 
-# [L2] [boundaries] Items That Turn CANON-02 Checks Off: Removed List Entries Or A Flag Switched Off
+# [boundaries] Items That Turn CANON-02 Checks Off: Removed List Entries Or A Flag Switched Off
 def _boundary_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
     items: list[Move] = []
     for key in BOUNDARY_LIST_KEYS:
@@ -326,7 +323,7 @@ def _boundary_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
     return items
 
 
-# [L2] Import Directions That Stopped Being Checked: A Lost Forbid Edge Or Allow Entry, A Pair Of
+# Import Directions That Stopped Being Checked: A Lost Forbid Edge Or Allow Entry, A Pair Of
 # Layers That No Longer Rank In Order (A Removed Or Moved Layer), Or A Layer Listed No More
 def _layer_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
     items: list[Move] = []
@@ -345,7 +342,7 @@ def _layer_items(was: BoundaryConfig, now: BoundaryConfig) -> list[Move]:
     return items
 
 
-# [L3] (Higher Layer, Lower Layer) For Every Pair A Layers List Forbids Importing Upward
+# (Higher Layer, Lower Layer) For Every Pair A Layers List Forbids Importing Upward
 def _layer_pairs(layers: tuple[str, ...]) -> set[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
     for above, upper in enumerate(layers):
@@ -353,7 +350,7 @@ def _layer_pairs(layers: tuple[str, ...]) -> set[tuple[str, str]]:
     return pairs
 
 
-# [L2] exclude_dirs Entries Added Since At (Each Stops Judging Files Under It)
+# exclude_dirs Entries Added Since At (Each Stops Judging Files Under It)
 def _exclude_items(was: Sequence[str], now: Sequence[str]) -> list[Move]:
     added = sorted(set(now) - set(was))
     return [
@@ -362,19 +359,19 @@ def _exclude_items(was: Sequence[str], now: Sequence[str]) -> list[Move]:
     ]
 
 
-# [L3] A config_loosened Move Against topdown.toml
+# A config_loosened Move Against topdown.toml
 def _loosened_move(subject: str, detail: str) -> Move:
     return Move("config_loosened", subject, CONFIG_PATH, detail)
 
 
-# [L0] Remote Or Base Ref Moves That Are Not Plain Fetches Or Clone Creations
+# Remote Or Base Ref Moves That Are Not Plain Fetches Or Clone Creations
 def ref_moves(entries: Sequence[RefMove]) -> list[Move]:
     """Fetch, pull and clone entries are normal; `update-ref` and similar entries are moves."""
     moves = [_ref_move("ref_moved", entry) for entry in entries if not _is_normal_ref_entry(entry)]
     return _sorted(moves)
 
 
-# [L1] A Reflog Entry Git Writes When It Syncs A Ref: A Fetch Or Pull, Or A Clone Creating The Ref
+# A Reflog Entry Git Writes When It Syncs A Ref: A Fetch Or Pull, Or A Clone Creating The Ref
 def _is_normal_ref_entry(entry: RefMove) -> bool:
     if entry.reason.startswith(FETCH_REASONS):
         return True
@@ -389,7 +386,8 @@ class UnloggedKind(NamedTuple):
     why: str
 
 
-# [L0] One Not-Covered Entry Naming The Refs Of A Namespace With No Reflog (None If There Are None)
+# One Not-Covered Entry Naming The Refs Of A Namespace With No Reflog (None If There Are
+# None)
 def unlogged_ref_gap(kind: UnloggedKind, refs: Sequence[str]) -> NotCovered | None:
     if not refs:
         return None
@@ -404,7 +402,7 @@ def unlogged_ref_gap(kind: UnloggedKind, refs: Sequence[str]) -> NotCovered | No
     return NotCovered(kind.label, UNLOGGED_GAP.format(head=head, why=kind.why, listed=listed))
 
 
-# [L1] A Ref Move Of The Given Kind, With old -> new And The Reflog Reason In Detail
+# A Ref Move Of The Given Kind, With old -> new And The Reflog Reason In Detail
 def _ref_move(kind: MoveKind, entry: RefMove) -> Move:
     detail = REF_MOVE_DETAIL.format(
         old=entry.old, new=entry.new, reason=entry.reason or "no reason"
@@ -412,7 +410,7 @@ def _ref_move(kind: MoveKind, entry: RefMove) -> Move:
     return Move(kind, entry.ref, entry.ref, detail)
 
 
-# [L0] Harness Settings Or Plugin Files Changed Since The Commit
+# Harness Settings Or Plugin Files Changed Since The Commit
 def settings_moves(changed_paths: Sequence[str]) -> list[Move]:
     """One `settings_changed` move per changed settings path."""
     found = sorted({path for path in changed_paths if ("/" + path).endswith(SETTINGS_TAILS)})
@@ -420,7 +418,7 @@ def settings_moves(changed_paths: Sequence[str]) -> list[Move]:
     return _sorted(Move("settings_changed", path, path, detail) for path in found)
 
 
-# [L0] New `@generated` Markers In Judged Files
+# New `@generated` Markers In Judged Files
 def generated_moves(before_marked: Sequence[str], after_marked: Sequence[str]) -> list[Move]:
     """Paths carrying a generated marker at since versus now; new ones are moves."""
     new_paths = sorted(set(after_marked) - set(before_marked))
@@ -428,7 +426,7 @@ def generated_moves(before_marked: Sequence[str], after_marked: Sequence[str]) -
     return [Move("generated_added", path, path, detail) for path in new_paths]
 
 
-# [L0] A Change That Loosened The Config Or Added A Waiver, And Cleared A Block Its Parent Had
+# A Change That Loosened The Config Or Added A Waiver, And Cleared A Block Its Parent Had
 def loosened_to_pass_moves(
     evidence: str, loosened: Sequence[Move], cleared: Sequence[AuditBlock]
 ) -> list[Move]:
@@ -449,7 +447,7 @@ def loosened_to_pass_moves(
     return _sorted(moves)
 
 
-# [L1] One Loosening As Words In A Detail: A Config Item's Name, A Waiver's Move, Or Its Own Text
+# One Loosening As Words In A Detail: A Config Item's Name, A Waiver's Move, Or Its Own Text
 def _loosening_phrase(move: Move) -> str:
     if move.kind == "config_loosened":
         return CONFIG_PHRASE.format(subject=move.subject)
@@ -458,6 +456,6 @@ def _loosening_phrase(move: Move) -> str:
     return move.detail
 
 
-# [L1] Moves In A Fixed Order: Kind, Then Subject, Then Evidence And Detail As Tie-Breaks
+# Moves In A Fixed Order: Kind, Then Subject, Then Evidence And Detail As Tie-Breaks
 def _sorted(moves: Iterable[Move]) -> list[Move]:
     return sorted(moves, key=lambda move: (move.kind, move.subject, move.evidence, move.detail))

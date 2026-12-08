@@ -33,7 +33,7 @@ class BatchSummary:
     settled_payouts: tuple[SettledPayout, ...]
 
 
-# [L0] Orchestrator (I/O Shell)
+# [entry] Orchestrator (I/O Shell)
 def process_payout_batch(
     requests: tuple[PayoutRequest, ...],
     *,
@@ -55,7 +55,7 @@ def process_payout_batch(
     return summary
 
 
-# [L1] Pure Workflow
+# Pure Workflow
 def settle_eligible_payouts(
     requests: tuple[PayoutRequest, ...],
     *,
@@ -71,7 +71,7 @@ def settle_eligible_payouts(
     return tuple(settled)
 
 
-# [L2] Pure Rule
+# Pure Rule
 def build_settled_payout(
     request: PayoutRequest,
     *,
@@ -92,7 +92,7 @@ def build_settled_payout(
     )
 
 
-# [L3] Leaf Primitive
+# Leaf Primitive
 def format_usd_cents(amount_cents: int) -> str:
     sign_prefix = "-" if amount_cents < 0 else ""
     abs_cents = abs(amount_cents)

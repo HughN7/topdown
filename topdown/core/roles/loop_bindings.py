@@ -65,24 +65,24 @@ CONTINUATION_CALLS = frozenset({"withCheckedContinuation", "withCheckedThrowingC
 INDEXED_LOOP_NODES = frozenset({"for_statement"})
 
 
-# [L1] Whether A Node Is A Loop Head Of This Language That Binds A Pattern (role LOOP_BINDING)
+# Whether A Node Is A Loop Head Of This Language That Binds A Pattern (role LOOP_BINDING)
 def is_loop_head(language: str, node: TreeSitterNode) -> bool:
     return node.type in LOOP_TARGET_FIELDS.get(language, {})
 
 
-# [L1] The Pattern A Loop Head Binds (for-in/for-of target, Python for/comprehension target, ...)
+# The Pattern A Loop Head Binds (for-in/for-of target, Python for/comprehension target, ...)
 def loop_target(language: str, node: TreeSitterNode) -> TreeSitterNode | None:
     field = LOOP_TARGET_FIELDS.get(language, {}).get(node.type)
     return None if field is None else node.child_by_field_name(field)
 
 
-# [L1] Whether A Rust let_condition Is The Condition Of A While Loop (`while let`, not `if let`)
+# Whether A Rust let_condition Is The Condition Of A While Loop (`while let`, not `if let`)
 def is_loop_let_condition(condition: TreeSitterNode) -> bool:
     owner = condition.parent
     return owner is not None and owner.type in LOOP_CONDITION_OWNERS
 
 
-# [L2] The Closure Whose Parameter List (Or Single Parameter Node) `node` Sits In, Else None
+# The Closure Whose Parameter List (Or Single Parameter Node) `node` Sits In, Else None
 def closure_of_params(node: TreeSitterNode) -> TreeSitterNode | None:
     current = node.parent
     while current is not None and current.type in PARAMETER_WRAPPERS:
@@ -90,21 +90,21 @@ def closure_of_params(node: TreeSitterNode) -> TreeSitterNode | None:
     return current if current is not None and current.type in CLOSURE_NODES else None
 
 
-# [L1] Whether A Closure Is Passed As An Argument To An Iterator Method (map, filter, forEach, ...)
+# Whether A Closure Is Passed As An Argument To An Iterator Method (map, filter, forEach, ...)
 def is_iterator_closure(closure: TreeSitterNode | None) -> bool:
     if closure is None or closure.type not in CLOSURE_NODES:
         return False
     return _receiving_method_name(closure) in ITERATOR_METHODS
 
 
-# [L1] Whether A Closure Is Passed To A Swift Continuation Call (its parameter is the continuation)
+# Whether A Closure Is Passed To A Swift Continuation Call (its parameter is the continuation)
 def is_continuation_closure(closure: TreeSitterNode | None) -> bool:
     if closure is None or closure.type not in CLOSURE_NODES:
         return False
     return _receiving_method_name(closure) in CONTINUATION_CALLS
 
 
-# [L1] Whether A Variable Declarator Takes One Indexed Element Inside A C-Style Loop Body
+# Whether A Variable Declarator Takes One Indexed Element Inside A C-Style Loop Body
 # (`const item = this._items[index]` in `for (...; ...; ...) { }`)
 def is_indexed_loop_element(declarator: TreeSitterNode) -> bool:
     value = declarator.child_by_field_name("value")
@@ -119,7 +119,7 @@ def is_indexed_loop_element(declarator: TreeSitterNode) -> bool:
     return False
 
 
-# [L2] Last Segment Of The Callee Of The Call That Directly Receives A Closure Argument
+# Last Segment Of The Callee Of The Call That Directly Receives A Closure Argument
 def _receiving_method_name(closure: TreeSitterNode) -> str | None:
     owner = closure.parent
     while owner is not None and owner.type in ARGUMENT_WRAPPERS:
@@ -132,7 +132,7 @@ def _receiving_method_name(closure: TreeSitterNode) -> str | None:
     return (callee.text or b"").decode("utf-8", errors="replace").rsplit(".", 1)[-1].strip()
 
 
-# [L3] The Callee Expression Of A Call Node (its `function` field, else its first named child)
+# The Callee Expression Of A Call Node (its `function` field, else its first named child)
 def callee_node(call: TreeSitterNode) -> TreeSitterNode | None:
     callee = call.child_by_field_name("function")
     return callee if callee is not None else next(iter(call.named_children), None)

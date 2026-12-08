@@ -144,7 +144,7 @@ OWNER_NAME_FIELDS: dict[str, tuple[str, ...]] = {
 DEFAULT_NAME_FIELDS = ("name",)
 
 
-# [L0] Whether A Binding Is A Coordinate Name In A Math-Shaped Scope (role MATH_SCOPE)
+# Whether A Binding Is A Coordinate Name In A Math-Shaped Scope (role MATH_SCOPE)
 def is_math_scope(language: str, node: TreeSitterNode) -> bool:
     if is_numeric_type(language, _binding_type_text(language, node)):
         return True
@@ -158,7 +158,7 @@ def is_math_scope(language: str, node: TreeSitterNode) -> bool:
     return False
 
 
-# [L1] Declared Type Text Of The Binding Itself: its declaration, or its parameter declaration
+# Declared Type Text Of The Binding Itself: its declaration, or its parameter declaration
 def _binding_type_text(language: str, node: TreeSitterNode) -> str:
     declared = declared_text(node)
     if declared is not None:
@@ -169,7 +169,7 @@ def _binding_type_text(language: str, node: TreeSitterNode) -> str:
     return ""
 
 
-# [L1] Whether The Enclosing Function Has Typed Parameters, All Of Them Numeric (at least one)
+# Whether The Enclosing Function Has Typed Parameters, All Of Them Numeric (at least one)
 def _numeric_parameters(language: str, function: TreeSitterNode) -> bool:
     found_typed = False
     for param in _parameter_nodes(language, function):
@@ -182,7 +182,7 @@ def _numeric_parameters(language: str, function: TreeSitterNode) -> bool:
     return found_typed
 
 
-# [L2] Parameter Declarations Of A Function, Without Its Receiver Or Its Body (top level only)
+# Parameter Declarations Of A Function, Without Its Receiver Or Its Body (top level only)
 def _parameter_nodes(language: str, function: TreeSitterNode) -> list[TreeSitterNode]:
     param_types = PARAMETER_TYPES.get(language, frozenset())
     receiver = function.child_by_field_name("receiver")
@@ -200,7 +200,7 @@ def _parameter_nodes(language: str, function: TreeSitterNode) -> list[TreeSitter
     return found
 
 
-# [L2] Declared Type Of One Parameter: its `type` field, a type annotation, else the text after `:`
+# Declared Type Of One Parameter: its `type` field, a type annotation, else the text after `:`
 def _parameter_type_text(param: TreeSitterNode) -> str:
     declared = param.child_by_field_name("type")
     if declared is None:
@@ -212,7 +212,7 @@ def _parameter_type_text(param: TreeSitterNode) -> str:
     return after if colon else ""
 
 
-# [L2] Whether A Declared Type Is One Numeric Scalar Of This Language (a default value is not part)
+# Whether A Declared Type Is One Numeric Scalar Of This Language (a default value is not part)
 def is_numeric_type(language: str, declared: str) -> bool:
     pattern = NUMERIC_TYPES.get(language)
     match = SCALAR_TYPE.fullmatch(declared.split("=", 1)[0])
@@ -220,7 +220,7 @@ def is_numeric_type(language: str, declared: str) -> bool:
     return pattern is not None and pattern.fullmatch(name) is not None
 
 
-# [L1] The Nearest Ancestor Of A Node With One Of The Given Types, Or None
+# The Nearest Ancestor Of A Node With One Of The Given Types, Or None
 def _enclosing(node: TreeSitterNode, types: frozenset[str]) -> TreeSitterNode | None:
     current = node.parent
     while current is not None and current.type not in types:
@@ -228,7 +228,7 @@ def _enclosing(node: TreeSitterNode, types: frozenset[str]) -> TreeSitterNode | 
     return current
 
 
-# [L1] Names Of Every Named Owner Around A Node (functions, classes, impls), Innermost First
+# Names Of Every Named Owner Around A Node (functions, classes, impls), Innermost First
 def _owner_names(language: str, node: TreeSitterNode) -> list[str]:
     owner_types = OWNER_TYPES.get(language, frozenset())
     names: list[str] = []
@@ -240,7 +240,7 @@ def _owner_names(language: str, node: TreeSitterNode) -> list[str]:
     return names
 
 
-# [L2] Source Text Of An Owner's Name Fields; C and Zig owners carry their name elsewhere
+# Source Text Of An Owner's Name Fields; C and Zig owners carry their name elsewhere
 def _owner_name_texts(owner: TreeSitterNode) -> list[str]:
     fields = OWNER_NAME_FIELDS.get(owner.type, DEFAULT_NAME_FIELDS)
     texts = [node_text(owner.child_by_field_name(field)) for field in fields]
@@ -256,7 +256,7 @@ def _owner_name_texts(owner: TreeSitterNode) -> list[str]:
     return []
 
 
-# [L3] The Identifier At The End Of A C Declarator Chain (`double *scale(...)` -> scale)
+# The Identifier At The End Of A C Declarator Chain (`double *scale(...)` -> scale)
 def _declarator_name(owner: TreeSitterNode) -> str:
     current = owner.child_by_field_name("declarator")
     while current is not None and current.type != "identifier":

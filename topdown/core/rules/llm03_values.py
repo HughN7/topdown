@@ -30,14 +30,15 @@ ZIG_REFLECTION_BUILTINS: dict[str, str] = {"@typeInfo": "info"}
 SUBSTRING_NAME_LANGUAGES = frozenset({"go"})
 
 
-# [L0] Whether A Binding's Own Declared Type Names It (Go: the name appears in the type, any case)
+# Whether A Binding's Own Declared Type Names It (Go: the name appears in the type, any
+# case)
 def declared_names_binding(block: ParsedBlock, declared: str | None, name: str) -> bool:
     if block.spec.name not in SUBSTRING_NAME_LANGUAGES or declared is None:
         return False
     return name in declared.lower()
 
 
-# [L1] Whether The Values A Binding Is Initialised With Name It (accessor, reflection, constructor)
+# Whether The Values A Binding Is Initialised With Name It (accessor, reflection, constructor)
 def value_names_binding(block: ParsedBlock, node: TreeSitterNode, name: str) -> bool:
     values = bound_values(node)
     if name == ACCESSOR_NAME and any(_is_accessor_call(value) for value in values):
@@ -49,14 +50,14 @@ def value_names_binding(block: ParsedBlock, node: TreeSitterNode, name: str) -> 
     return name in (type_word(_constructed_type_text(value), constructed=True) for value in values)
 
 
-# [L2] Go: a constructor or literal whose type contains the name, or a `make([]byte, n)` buffer
+# Go: a constructor or literal whose type contains the name, or a `make([]byte, n)` buffer
 def _go_value_names(values: list[TreeSitterNode], name: str) -> bool:
     if name in BYTE_BUFFER_NOUNS and any(_is_byte_make(value) for value in values):
         return True
     return any(name in _go_constructed_text(value).lower() for value in values)
 
 
-# [L3] Go `make(T, n)` whose first argument is a byte buffer type (`make([]byte, n)`)
+# Go `make(T, n)` whose first argument is a byte buffer type (`make([]byte, n)`)
 def _is_byte_make(value: TreeSitterNode) -> bool:
     if value.type not in CALL_NODES or node_text(callee_node(value)) != "make":
         return False
@@ -65,7 +66,7 @@ def _is_byte_make(value: TreeSitterNode) -> bool:
     return first is not None and is_byte_buffer_type(node_text(first))
 
 
-# [L3] Go: the final name a call names (`http.HandlerFunc(f)` -> HandlerFunc, `newTestHandler(t)`),
+# Go: the final name a call names (`http.HandlerFunc(f)` -> HandlerFunc, `newTestHandler(t)`),
 # or the type a composite literal builds
 def _go_constructed_text(value: TreeSitterNode) -> str:
     if value.type == "composite_literal":
@@ -78,7 +79,7 @@ def _go_constructed_text(value: TreeSitterNode) -> str:
     return node_text(callee)
 
 
-# [L2] The record a Zig reflection builtin names, looking through field accesses on its result
+# The record a Zig reflection builtin names, looking through field accesses on its result
 def _reflected_record(value: TreeSitterNode) -> str | None:
     current: TreeSitterNode | None = value
     while current is not None and current.type == "field_expression":
@@ -89,7 +90,7 @@ def _reflected_record(value: TreeSitterNode) -> str | None:
     return ZIG_REFLECTION_BUILTINS.get(node_text(builtin))
 
 
-# [L3] Whether A Value Is A Method Call On A Receiver Named By ACCESSOR_NAME (`cursor.item()`)
+# Whether A Value Is A Method Call On A Receiver Named By ACCESSOR_NAME (`cursor.item()`)
 def _is_accessor_call(value: TreeSitterNode) -> bool:
     if value.type not in CALL_NODES:
         return False
@@ -97,7 +98,7 @@ def _is_accessor_call(value: TreeSitterNode) -> bool:
     return bool(dot) and bool(receiver) and method == ACCESSOR_NAME
 
 
-# [L3] Source Text Of The Type A Constructor Call Or Literal Builds ("" when it builds none); a call
+# Source Text Of The Type A Constructor Call Or Literal Builds ("" when it builds none); a call
 # builds a type only through a bare type name (`DropInfo(...)`), never a method (`file.Data()`)
 def _constructed_type_text(value: TreeSitterNode) -> str:
     if value.type not in CONSTRUCTED_TYPE_FIELDS:

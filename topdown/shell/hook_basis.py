@@ -40,7 +40,7 @@ class HookBasis:
     origin: BaseOrigin
 
 
-# [L0] The Approved And On-Disk Configs For One Edited File, Each Resolved For Its Own Path
+# [entry] The Approved And On-Disk Configs For One Edited File, Each Resolved For Its Own Path
 def basis_for(target: Path, disk: TopdownConfig, base: BaseRef | None = None) -> HookBasis:
     base = base or base_ref_for(target.parent)  # Stop passes the base its health check chose
     found = base_config_for(target.parent, base, disk)
@@ -56,7 +56,7 @@ def basis_for(target: Path, disk: TopdownConfig, base: BaseRef | None = None) ->
     )
 
 
-# [L1] The Base The Hooks Judge Against: The Setup Health Check's Base When Inside Git
+# The Base The Hooks Judge Against: The Setup Health Check's Base When Inside Git
 def base_ref_for(probe: Path) -> BaseRef:
     git_top = git_root_of(probe_dir_of(probe))
     if git_top is None:
@@ -64,33 +64,33 @@ def base_ref_for(probe: Path) -> BaseRef:
     return setup_health(git_top).base
 
 
-# [L0] The Current Config With The Stricter [hook] Table Of The Two
+# [entry] The Current Config With The Stricter [hook] Table Of The Two
 def judged_config(basis: HookBasis) -> TopdownConfig:
     return replace(basis.current, hook=stricter_hook(basis.baseline.hook, basis.current.hook))
 
 
-# [L1] The Notice When The Approved Order Direction Differs From The On-Disk One (Empty If Equal)
+# The Notice When The Approved Order Direction Differs From The On-Disk One (Empty If Equal)
 def order_notice(basis: HookBasis) -> str:
     if basis.current.order == basis.baseline.order:
         return ""
     return ORDER_DIFFERS_NOTICE.format(hook=basis.baseline.order, disk=basis.current.order)
 
 
-# [L0] Excluded Only When Both The On-Disk And The Approved Config Exclude The File
+# [entry] Excluded Only When Both The On-Disk And The Approved Config Exclude The File
 def is_excluded_under(basis: HookBasis) -> bool:
     return is_excluded(basis.rel_current, basis.current) and is_excluded(
         basis.rel_base, basis.baseline
     )
 
 
-# [L3] True When A Path Sits Under One Of The Config's exclude_dirs
+# True When A Path Sits Under One Of The Config's exclude_dirs
 def is_excluded(rel_posix: str, config: TopdownConfig) -> bool:
     return any(
         rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in config.exclude_dirs
     )
 
 
-# [L1] One File's Gated Findings Under The Stricter Of The On-Disk And Approved Config; The Order
+# One File's Gated Findings Under The Stricter Of The On-Disk And Approved Config; The Order
 # Direction Is Not A Strictness, So The Approved (Base) Value Replaces The On-Disk One
 def evaluate_under(
     parsed: ParsedFile,
@@ -110,7 +110,7 @@ def evaluate_under(
     return stricter_findings(current, back)  # one file's findings only: the key has no path
 
 
-# [L2] A File's Findings Under One Resolved Config, With Boundary Findings Gated
+# A File's Findings Under One Resolved Config, With Boundary Findings Gated
 def _gated(
     parsed: ParsedFile,
     config: TopdownConfig,
@@ -121,7 +121,7 @@ def _gated(
     return gate_violations(found, config)
 
 
-# [L2] The Parsed File Re-Rooted To The Path The Approved Config Sees
+# The Parsed File Re-Rooted To The Path The Approved Config Sees
 def _rerooted(parsed: ParsedFile, rel_base: str) -> ParsedFile:
     if rel_base == parsed.rel_posix_path:
         return parsed

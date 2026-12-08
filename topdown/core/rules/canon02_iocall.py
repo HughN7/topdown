@@ -38,7 +38,7 @@ RUST_USE_PATTERN = re.compile(r"^(?:pub\s+)?use\s+(.+?);?$")
 GO_SPEC_PATTERN = re.compile(r'^(?:(\w+)\s+)?"([^"]+)"$')
 
 
-# [L0] CANON-02/io-call: I/O Calls In One Block When Its File Lies Under pure_dirs
+# CANON-02/io-call: I/O Calls In One Block When Its File Lies Under pure_dirs
 def check_io_calls(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     if not any(entry_covers(entry, block.file_path) for entry in config.boundaries.pure_dirs):
         return RuleOutcome((), frozenset())
@@ -47,7 +47,7 @@ def check_io_calls(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(_block_violations(block, entries, aliases)), frozenset())
 
 
-# [L1] Violations For Every Call-Like Node Of One Block Whose I/O Name Matches
+# Violations For Every Call-Like Node Of One Block Whose I/O Name Matches
 def _block_violations(
     block: ParsedBlock, entries: tuple[str, ...], aliases: dict[str, tuple[str, str]]
 ) -> list[Violation]:
@@ -61,7 +61,7 @@ def _block_violations(
     return found
 
 
-# [L2] The Spelling That Makes A Call-Like Node An I/O Call, Or None When It Is Not One
+# The Spelling That Makes A Call-Like Node An I/O Call, Or None When It Is Not One
 def _matched_callee(
     block: ParsedBlock,
     node: TreeSitterNode,
@@ -90,7 +90,7 @@ def _matched_callee(
     return callee
 
 
-# [L3] Whether A Call Passes Any Argument (Only The No-Argument Form Of Some Names Is I/O)
+# Whether A Call Passes Any Argument (Only The No-Argument Form Of Some Names Is I/O)
 def _has_arguments(block: ParsedBlock, node: TreeSitterNode) -> bool:
     kinds = ARGUMENT_NODES.get(block.spec.name, frozenset())
     holders: list[TreeSitterNode] = []
@@ -99,7 +99,7 @@ def _has_arguments(block: ParsedBlock, node: TreeSitterNode) -> bool:
     return any(child.type in kinds and child.named_child_count for child in holders)
 
 
-# [L3] `new Date()` With No Arguments Reads The Clock; Any Argument Makes It A Pure Value
+# `new Date()` With No Arguments Reads The Clock; Any Argument Makes It A Pure Value
 def _new_date_callee(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     constructor = node.child_by_field_name("constructor")
     if constructor is None or node_text(block.source_bytes, constructor) != "Date":
@@ -110,7 +110,7 @@ def _new_date_callee(block: ParsedBlock, node: TreeSitterNode) -> str | None:
     return NEW_DATE_CALLEE
 
 
-# [L2] Every Named Node That Is A Call, A Macro Call Or A `new` Expression In The Language
+# Every Named Node That Is A Call, A Macro Call Or A `new` Expression In The Language
 def _call_nodes(block: ParsedBlock) -> list[TreeSitterNode]:
     language = block.spec.name
     kinds = (
@@ -122,7 +122,7 @@ def _call_nodes(block: ParsedBlock) -> list[TreeSitterNode]:
     return [node for node in _named_nodes(block.root_node) if node.type in kinds]
 
 
-# [L2] Local Import Names Of One Block, Each Mapped To Its (Qualified, Leaf) Spellings
+# Local Import Names Of One Block, Each Mapped To Its (Qualified, Leaf) Spellings
 def _alias_map(block: ParsedBlock) -> dict[str, tuple[str, str]]:
     reader = BINDING_READERS.get(block.spec.name)
     if reader is None:
@@ -135,7 +135,7 @@ def _alias_map(block: ParsedBlock) -> dict[str, tuple[str, str]]:
     return dict(found)
 
 
-# [L2] Python `from m import n as a` And `import m as a` Bindings (Plain `import m` Needs None)
+# Python `from m import n as a` And `import m as a` Bindings (Plain `import m` Needs None)
 def _python_bindings(text: str) -> list[Binding]:
     flat = " ".join(text.replace("(", " ").replace(")", " ").split())
     from_match = FROM_PATTERN.match(flat)
@@ -147,7 +147,7 @@ def _python_bindings(text: str) -> list[Binding]:
     return [_binding(part, "", ".") for part in _parts(import_match.group(1)) if " as " in part]
 
 
-# [L2] TS/TSX/JS `import { a as b } from "m"` And `import * as ns from "m"` Bindings
+# TS/TSX/JS `import { a as b } from "m"` And `import * as ns from "m"` Bindings
 def _js_bindings(text: str) -> list[Binding]:
     flat = " ".join(text.split())
     source_match = JS_SOURCE_PATTERN.search(flat)
@@ -163,7 +163,7 @@ def _js_bindings(text: str) -> list[Binding]:
     return found
 
 
-# [L2] Rust `use a::b;`, `use a::b as c;` And `use a::{b, c as d};` Bindings
+# Rust `use a::b;`, `use a::b as c;` And `use a::{b, c as d};` Bindings
 def _rust_bindings(text: str) -> list[Binding]:
     flat = " ".join(text.split())
     group_match = RUST_GROUP_PATTERN.match(flat)
@@ -173,7 +173,7 @@ def _rust_bindings(text: str) -> list[Binding]:
     return [] if use_match is None else [_binding(use_match.group(1), "", "::")]
 
 
-# [L2] Go `alias "path"` Import Binding (A Plain Import Binds Its Own Leaf, So Needs None)
+# Go `alias "path"` Import Binding (A Plain Import Binds Its Own Leaf, So Needs None)
 def _go_bindings(text: str) -> list[Binding]:
     spec_match = GO_SPEC_PATTERN.match(" ".join(text.split()))
     if spec_match is None or spec_match.group(1) is None:
@@ -181,7 +181,7 @@ def _go_bindings(text: str) -> list[Binding]:
     return [_binding(f"{spec_match.group(2)} as {spec_match.group(1)}", "", "/")]
 
 
-# [L3] One `name [as alias]` Import Part Under An Optional Module, As A Binding
+# One `name [as alias]` Import Part Under An Optional Module, As A Binding
 def _binding(part: str, module: str, separator: str) -> Binding:
     name, _, alias = part.partition(" as ")
     name = name.strip()
@@ -190,12 +190,12 @@ def _binding(part: str, module: str, separator: str) -> Binding:
     return (alias.strip() or leaf, (qualified, leaf))
 
 
-# [L3] Comma-Separated Parts Of An Import List, Stripped And Without Empty Entries
+# Comma-Separated Parts Of An Import List, Stripped And Without Empty Entries
 def _parts(text: str) -> list[str]:
     return [part.strip() for part in text.split(",") if part.strip()]
 
 
-# [L3] Named Node Of A Language Module Of The Parse Tree, Walked Iteratively
+# Named Node Of A Language Module Of The Parse Tree, Walked Iteratively
 def _named_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
     stack = [root]
     while stack:
@@ -204,7 +204,7 @@ def _named_nodes(root: TreeSitterNode) -> Iterator[TreeSitterNode]:
         stack.extend(node.named_children)
 
 
-# [L3] The Spellings A Written Callee Can Take: As Written, And Its Head Expanded Via An Import
+# The Spellings A Written Callee Can Take: As Written, And Its Head Expanded Via An Import
 def _candidates(written: str, aliases: dict[str, tuple[str, str]]) -> tuple[str, ...]:
     head, *tail = re.split(r"(?=[.:])", written, maxsplit=1)
     if head not in aliases:
@@ -214,7 +214,7 @@ def _candidates(written: str, aliases: dict[str, tuple[str, str]]) -> tuple[str,
     return (written, f"{qualified}{rest}", f"{leaf}{rest}")
 
 
-# [L3] Whether A Spelling Names An Entry: Exactly, Or Under A `prefix.*` / `prefix::*` Glob
+# Whether A Spelling Names An Entry: Exactly, Or Under A `prefix.*` / `prefix::*` Glob
 def _is_io_name(spelling: str, entries: tuple[str, ...]) -> bool:
     return any(
         spelling == entry or (entry.endswith("*") and spelling.startswith(entry[:-1]))
@@ -222,7 +222,7 @@ def _is_io_name(spelling: str, entries: tuple[str, ...]) -> bool:
     )
 
 
-# [L3] The Expression A Call Invokes: Its `function` Or `macro` Field, Else Its First Child
+# The Expression A Call Invokes: Its `function` Or `macro` Field, Else Its First Child
 def _callee_node(node: TreeSitterNode) -> TreeSitterNode | None:
     for field in CALLEE_FIELDS:
         callee = node.child_by_field_name(field)
@@ -231,7 +231,7 @@ def _callee_node(node: TreeSitterNode) -> TreeSitterNode | None:
     return node.named_children[0] if node.named_child_count else None
 
 
-# [L3] io-call Can Fire Only When pure_dirs Is Declared
+# io-call Can Fire Only When pure_dirs Is Declared
 def _io_call_active(config: TopdownConfig) -> bool:
     return bool(config.boundaries.pure_dirs)
 

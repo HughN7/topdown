@@ -17,7 +17,7 @@ class SkeletonRow(NamedTuple):
     name: str
 
 
-# [L1] Every Hashed Function Of A File As A Row, In Block Order
+# Every Hashed Function Of A File As A Row, In Block Order
 def skeleton_rows(parsed: ParsedFile) -> tuple[SkeletonRow, ...]:
     rows: list[SkeletonRow] = []
     for block in parsed.blocks:
@@ -26,7 +26,7 @@ def skeleton_rows(parsed: ParsedFile) -> tuple[SkeletonRow, ...]:
     return tuple(rows)
 
 
-# [L1] Paths In Others Holding Any Digest That Also Occurs In Changed
+# Paths In Others Holding Any Digest That Also Occurs In Changed
 def partner_paths(
     changed: Mapping[str, Sequence[SkeletonRow]], others: Mapping[str, Sequence[SkeletonRow]]
 ) -> frozenset[str]:

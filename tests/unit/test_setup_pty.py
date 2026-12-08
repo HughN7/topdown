@@ -19,7 +19,6 @@ PROMPTS = (
     ("Select pure_dirs", "\n"),
     ("Select shell_dirs", "\n"),
     ("Require every source dir", "\n"),
-    ("tier-tag", "\n"),
     ("Order direction", "\n"),
     ("loop", "\n"),
     ("Change any other setting", "\n"),

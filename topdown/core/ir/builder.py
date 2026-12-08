@@ -34,7 +34,7 @@ class BlockInput(NamedTuple):
     external_text: str
 
 
-# [L0] Build The ParsedFile For One Source Text (Never Raises); `facts` Are The Probed Grammars
+# Build The ParsedFile For One Source Text (Never Raises); `facts` Are The Probed Grammars
 def build_parsed_file(
     source: str,
     rel_posix_path: str,
@@ -48,7 +48,7 @@ def build_parsed_file(
     return ParsedFile(rel_posix_path, abs_path, source, blocks, errors)
 
 
-# [L1] Single Block For A Plain (Non-Svelte) Source File
+# Single Block For A Plain (Non-Svelte) Source File
 def _build_plain_blocks(
     source: str, rel_posix_path: str, facts: Mapping[str, GrammarFacts] | None
 ) -> BlocksAndErrors:
@@ -61,7 +61,7 @@ def _build_plain_blocks(
     return (block,), (error,) if error else ()
 
 
-# [L1] One Block Per Svelte Script, Each With Its Markup And Sibling Text
+# One Block Per Svelte Script, Each With Its Markup And Sibling Text
 def _build_svelte_blocks(
     source: str, rel_posix_path: str, facts: Mapping[str, GrammarFacts] | None
 ) -> BlocksAndErrors:
@@ -89,7 +89,7 @@ def _build_svelte_blocks(
     return tuple(built), tuple(notes)
 
 
-# [L3] Diagnostic For A Markup-Only Syntax Error: Script Rules Ran; Markup References May Be Partial
+# Diagnostic For A Markup-Only Syntax Error: Script Rules Ran; Markup References May Be Partial
 def _svelte_markup_note(rel_posix_path: str, line: int) -> str:
     return (
         f"{rel_posix_path}:{line}: syntax error in svelte markup; "
@@ -97,7 +97,7 @@ def _svelte_markup_note(rel_posix_path: str, line: int) -> str:
     )
 
 
-# [L2] Parse One Source Text; A Syntax Error Keeps The Partial Block And Adds A Diagnostic
+# Parse One Source Text; A Syntax Error Keeps The Partial Block And Adds A Diagnostic
 def _build_block(
     request: BlockInput, facts: Mapping[str, GrammarFacts] | None
 ) -> tuple[ParsedBlock | None, str | None]:
@@ -117,7 +117,7 @@ def _build_block(
     )
 
 
-# [L3] Assemble Every Per-Block Fact From One Parsed Tree
+# Assemble Every Per-Block Fact From One Parsed Tree
 def _assemble_block(request: BlockInput, source_bytes: bytes, root: TreeSitterNode) -> ParsedBlock:
     source, file_path, spec = request.source, request.file_path, request.spec
     line_comments, comments = collect_comment_lines(root, source_bytes, spec)

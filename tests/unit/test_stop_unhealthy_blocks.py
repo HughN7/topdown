@@ -7,7 +7,6 @@ import json
 from tests.unit._gitrepo import GitRepoCase
 
 LOOSE = '[rules]\n"CANON-03/arity" = "warn"\n'
-REQUIRED = "[thresholds]\nrequire_tier_tags = true\n"
 WIDE = (
     "def entry(one, two, three, four, five, six, seven, eight):\n"
     "    return one + two + three + four + five + six + seven + eight\n"
@@ -27,10 +26,6 @@ class UnhealthyStopBlocksTests(GitRepoCase):
         result = self.stop()
         self.assertEqual(result.returncode, 2)
         self.assertIn(ARITY_BLOCK, result.stderr)
-
-    def test_deleted_config_requiring_tags_blocks(self) -> None:
-        self._start(REQUIRED)
-        self.assertEqual(self.stop().returncode, 2)
 
     def test_deleted_config_with_empty_head_blocks(self) -> None:
         self._start("")
