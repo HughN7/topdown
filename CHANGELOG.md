@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0
+
+### New
+- Replaced numbered tier tags (`[L0]`–`[L3]`) with a single optional outer-layer comment tag `[entry]` (`[L0]` accepted quietly as a legacy alias; `[L1]`–`[L3]`, padded `[ entry ]`, and wrong-case `[Entry]`/`[ENTRY]` warn via `CANON-01/tag-lookalike`; supports `///` doc comments and `[entry]:`).
+- Retired `require_tier_tags` across `topdown.toml`, `init`, `setup`, `config`, hooks, and `audit`: missing tags are never reported, legacy configs print a one-line notice (text/stderr only, never `--json`, scoped to the governing file or its inherited `[workspace]` root), and `--tier-tags`/`--no-tier-tags` flags act as deprecated no-ops.
+
+### Behaviour changes users will feel
+- `topdown config reset require_tier_tags` strips `require_tier_tags` from top level, `[thresholds]`, and every `[overrides.thresholds]` table at once, and refuses inline tables with exit 2 instead of silently succeeding.
+- Fixed `CANON-01` outer-layer graph tracking (`effect_layer_of` now reads direct call edges, prunes transitively, and handles mutual `[entry]` cycles) and tightened `is_adapter` so an untagged caller calling an `[entry]` leaf consistently triggers blocking `CANON-01/tier-tag`.
+- Clarified across specs and `topdown rules --table` that `[entry]` marks the outer layer only and never exempts `CANON-01/call-depth`.
+
 ## 0.12.0
 
 ### New
