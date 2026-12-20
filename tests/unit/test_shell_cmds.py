@@ -58,16 +58,22 @@ def temp_repo() -> Iterator[Path]:
 
 
 def stub_rule(rule: str, count: int = 1, *, category: str = "") -> FileRule:
-    def check(parsed: ParsedFile, config: object) -> RuleOutcome:
-        found = tuple(
-            Violation(
-                parsed.rel_posix_path, idx + 1, rule, f"stub finding {idx}", category=category
-            )
-            for idx in range(count)
-        )
-        return RuleOutcome(found, frozenset())
+    return FileRule(
+        RuleSpec(rule),
+        lambda parsed, config: _run_stub_check(
+            parsed, config, rule=rule, count=count, category=category
+        ),
+    )
 
-    return FileRule(RuleSpec(rule), check)
+
+def _run_stub_check(
+    parsed: ParsedFile, _config: object, *, rule: str, count: int, category: str
+) -> RuleOutcome:
+    found = tuple(
+        Violation(parsed.rel_posix_path, idx + 1, rule, f"stub finding {idx}", category=category)
+        for idx in range(count)
+    )
+    return RuleOutcome(found, frozenset())
 
 
 def payload_for(path: Path, *, event: bool = False) -> str:
@@ -176,7 +182,7 @@ class HookTests(unittest.TestCase):
             bad = root / "bad.py"
             bad.write_text(BAD_PY, "utf-8")
             outline = types.ModuleType("topdown.core.report.outline")
-            outline.render_outline_text = lambda parsed: "\n".join(f"fn_{i}" for i in range(40))
+            outline.render_outline_text = lambda parsed: "\n".join(f"fn_{idx}" for idx in range(40))
             package = types.ModuleType("topdown.core.report")
             fakes = {"topdown.core.report": package, "topdown.core.report.outline": outline}
             rules = {
@@ -207,18 +213,32 @@ class HookTests(unittest.TestCase):
         fakes = {"topdown.core.report": package, "topdown.core.report.outline": outline}
         expected = [f"fn_{index}" for index in range(20)] + ["... (truncated)"]
         for rule, category, wants_outline in cases:
-            with self.subTest(rule=rule, category=category), temp_repo() as root:
-                (root / "topdown.toml").write_text("", "utf-8")
-                bad = root / "bad.py"
-                bad.write_text(BAD_PY, "utf-8")
-                rules = {"file_rules": (stub_rule(rule, category=category),), "block_rules": ()}
-                with mock.patch.dict(sys.modules, fakes):
-                    code, _, err = call(hook.run_hook_payload, payload_for(bad), **rules)
-                self.assertEqual(code, 2)
-                has_outline = "\nModule outline:\n" in err
-                self.assertEqual(has_outline, wants_outline)
-                if not wants_outline:
-                    continue
+            self._assert_outline_case(
+                rule, category, wants_outline=wants_outline, fakes=fakes, expected=expected
+            )
+
+    def _assert_outline_case(
+        self,
+        rule: str,
+        category: str,
+        *,
+        wants_outline: bool,
+        fakes: dict[str, types.ModuleType],
+        expected: list[str],
+    ) -> None:
+        with (
+            self.subTest(rule=rule, category=category),
+            temp_repo() as root,
+            mock.patch.dict(sys.modules, fakes),
+        ):
+            (root / "topdown.toml").write_text("", "utf-8")
+            bad = root / "bad.py"
+            bad.write_text(BAD_PY, "utf-8")
+            rules = {"file_rules": (stub_rule(rule, category=category),), "block_rules": ()}
+            code, _, err = call(hook.run_hook_payload, payload_for(bad), **rules)
+            self.assertEqual(code, 2)
+            self.assertEqual("\nModule outline:\n" in err, wants_outline)
+            if wants_outline:
                 _, outline_part = err.split("\nModule outline:\n", 1)
                 self.assertEqual(outline_part.rstrip().splitlines(), expected)
 
@@ -414,7 +434,9 @@ class SetupTests(unittest.TestCase):
                 self.assertTrue((root / ".agents" / "skills" / skill / "SKILL.md").is_file())
             again = self._options(root, home, scope="local", agents=("claude",), as_json=True)
             _, out, _ = call(run_setup, again)
-            self.assertTrue(all(a["status"] == "unchanged" for a in json.loads(out)["actions"]))
+            self.assertTrue(
+                all(action["status"] == "unchanged" for action in json.loads(out)["actions"])
+            )
             uninstall = self._options(root, home, yes=True, remove_config=True)
             self.assertEqual(call(run_uninstall, uninstall)[0], 0)
             self.assertFalse((root / ".claude" / "skills" / "topdown").exists())
@@ -628,13 +650,12 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("grammar python: pack", out)
 
     def test_missing_tree_sitter_core_fails_doctor(self) -> None:
-        def no_core(name: str) -> bool:
-            return name != doctor.CORE_MODULE
-
         with (
             temp_repo() as root,
             mock.patch("pathlib.Path.home", return_value=root),
-            mock.patch.object(doctor, "module_available", side_effect=no_core),
+            mock.patch.object(
+                doctor, "module_available", side_effect=lambda name: name != doctor.CORE_MODULE
+            ),
         ):
             code, out, _ = call(doctor.run_doctor)
         self.assertEqual(code, 2)

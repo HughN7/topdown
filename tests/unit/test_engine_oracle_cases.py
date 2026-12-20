@@ -26,14 +26,27 @@ from ._oracle import (  # noqa: E402
 )
 
 
+def _surface_of(source: str, path: str):
+    from topdown.core.config import TopdownConfig
+    from topdown.core.report.surface import collect_file_surface
+
+    return collect_file_surface(parse(source, path), TopdownConfig())
+
+
+def _file_target_hits(source: str, path: str) -> list:
+    return [
+        viol for viol in analyze_source(source, path) if viol.rule == "CANON-01" and viol.line == 1
+    ]
+
+
 @unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
-class TestUniversalEngine(unittest.TestCase):
+class TestOutlineAndConfig(unittest.TestCase):
     def test_outline_fixture_names_tiers_and_text(self) -> None:
 
         ts_after = (ROOT_DIR / "examples" / "fixtures" / "ts_after.ts").read_text(encoding="utf-8")
         outline_entries = outline_source(ts_after, "ts_after.ts")
         self.assertEqual(
-            [e["name"] for e in outline_entries],
+            [entry["name"] for entry in outline_entries],
             [
                 "processPayoutBatch",
                 "settleEligiblePayouts",
@@ -77,9 +90,9 @@ class TestUniversalEngine(unittest.TestCase):
         )
 
         order_viols = [
-            v
-            for v in analyze_source(arrows_out_of_order, "arrows.ts")
-            if v.rule == "CANON-01" and "defined above it" in v.message
+            viol
+            for viol in analyze_source(arrows_out_of_order, "arrows.ts")
+            if viol.rule == "CANON-01" and "defined above it" in viol.message
         ]
         self.assertEqual(len(order_viols), 1)
         self.assertEqual(order_viols[0].line, 8)
@@ -115,12 +128,9 @@ class TestUniversalEngine(unittest.TestCase):
             "def parse_value(val: int, flag_a: bool, flag_b: bool, flag_c: bool) -> int: ...\n"
             "@typing.overload\n"
             "def parse_value(val: str, flag_a: bool, flag_b: bool, flag_c: bool) -> str: ...\n"
-            "def "
-            "parse_value(val: "
-            "int "
-            "| "
-            "str, "
-            "flag_a: bool = False, flag_b: bool = False, flag_c: bool = False) -> int | str:\n"
+            "def parse_value(\n"
+            "    val: int | str, flag_a: bool = False, flag_b: bool = False, flag_c: bool = False\n"
+            ") -> int | str:\n"
             "    if flag_a:\n"
             "        if flag_b:\n"
             "            if flag_c:\n"
@@ -132,13 +142,9 @@ class TestUniversalEngine(unittest.TestCase):
             "    def format_cell(self, raw: int, f1: bool, f2: bool, f3: bool) -> str: ...\n"
             "    @typing.overload\n"
             "    def format_cell(self, raw: str, f1: bool, f2: bool, f3: bool) -> str: ...\n"
-            " "
-            " "
-            " "
-            " "
-            "def "
-            "format_cell(self, "
-            "raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False) -> str:\n"
+            "    def format_cell(\n"
+            "        self, raw: int | str, f1: bool = False, f2: bool = False, f3: bool = False\n"
+            "    ) -> str:\n"
             "        if f1:\n"
             "            if f2:\n"
             "                if f3:\n"
@@ -162,6 +168,7 @@ class TestUniversalEngine(unittest.TestCase):
         nc_outline = outline_source(non_contiguous, "ov_nc.py")
         self.assertIsNone(nc_outline[0]["declared_tier"])
 
+    def test_python_outline_excludes_decorator_calls(self) -> None:
         decorator_calls_excluded = (
             "# Decorator factory\n"
             "def make_decorator(config: dict[str, str]):\n"
@@ -274,6 +281,9 @@ class TestUniversalEngine(unittest.TestCase):
             assert bad_err is not None
             self.assertIn("bool", bad_err)
 
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestReportsAndDirectives(unittest.TestCase):
     def test_coverage_summary_text_helper(self) -> None:
         from topdown.core.report.coverage import (
             COVERAGE_DETAILS,
@@ -348,7 +358,9 @@ class TestUniversalEngine(unittest.TestCase):
         (block,) = parse(source, "app.py").blocks
         directives = block.directives
         missing_reason = [
-            v.line for v in analyze_source(source, "app.py") if v.category == "missing-reason"
+            viol.line
+            for viol in analyze_source(source, "app.py")
+            if viol.category == "missing-reason"
         ]
         self.assertEqual(missing_reason, [17])
         self.assertEqual(directives[1].rules, frozenset({"CANON-03/arity"}))
@@ -443,17 +455,12 @@ class TestUniversalEngine(unittest.TestCase):
         self.assertFalse(valid_directives[5].is_wildcard)
 
     def test_surface_classifier_helpers(self) -> None:
-        from topdown.core.config import TopdownConfig
         from topdown.core.report.surface import (
             SURFACE_EMPTY,
             SURFACE_PURE,
             FileSurface,
             classify_verification_surface,
-            collect_file_surface,
         )
-
-        def surface_of(source: str, path: str) -> FileSurface:
-            return collect_file_surface(parse(source, path), TopdownConfig())
 
         self.assertEqual(
             classify_verification_surface(()),
@@ -478,14 +485,14 @@ class TestUniversalEngine(unittest.TestCase):
             "def step_l2(val: int) -> int:\n    return step_l3(val)\n\n"
             "def step_l3(val: int) -> int:\n    return val + 1\n"
         )
-        pure_surface = surface_of(pure_l1_l2_py, "domain/rules.py")
+        pure_surface = _surface_of(pure_l1_l2_py, "domain/rules.py")
         self.assertEqual(pure_surface, FileSurface("domain/rules.py", False, False, False, False))
         self.assertEqual(
             classify_verification_surface((pure_surface,)),
             ("Advisory", SURFACE_PURE),
         )
-        self.assertTrue(surface_of(explicit_l0_py, "cli.py").has_l0_tag_or_entry)
-        self.assertTrue(surface_of(four_tier_untagged_py, "chain.py").has_l0_tag_or_entry)
+        self.assertTrue(_surface_of(explicit_l0_py, "cli.py").has_l0_tag_or_entry)
+        self.assertTrue(_surface_of(four_tier_untagged_py, "chain.py").has_l0_tag_or_entry)
 
     def test_receipt_stats_default_surface_row(self) -> None:
         from topdown.core.report.coverage import CoverageStats
@@ -501,17 +508,12 @@ class TestUniversalEngine(unittest.TestCase):
         )
 
     def test_ui_and_io_surface_helpers(self) -> None:
-        from topdown.core.config import TopdownConfig
         from topdown.core.report.surface import (
             SURFACE_REQUIRED,
             UI_SURFACE_EXTENSIONS,
             FileSurface,
             classify_verification_surface,
-            collect_file_surface,
         )
-
-        def surface_of(source: str, path: str) -> FileSurface:
-            return collect_file_surface(parse(source, path), TopdownConfig())
 
         self.assertEqual(set(UI_SURFACE_EXTENSIONS), {".svelte", ".tsx", ".jsx"})
         io_only_py = (
@@ -520,8 +522,8 @@ class TestUniversalEngine(unittest.TestCase):
             "def load_quote(code: str) -> str:\n"
             "    return code\n"
         )
-        self.assertTrue(surface_of(io_only_py, "client.py").has_io_import)
-        tsx_surface = surface_of("export function Badge() { return null; }\n", "Badge.tsx")
+        self.assertTrue(_surface_of(io_only_py, "client.py").has_io_import)
+        tsx_surface = _surface_of("export function Badge() { return null; }\n", "Badge.tsx")
         self.assertEqual(tsx_surface, FileSurface("Badge.tsx", False, False, True, False))
         self.assertEqual(
             classify_verification_surface((tsx_surface,)),
@@ -572,6 +574,9 @@ class TestUniversalEngine(unittest.TestCase):
             self.assertIn("use_default_io_imports", bad_err)
             self.assertIn("bool", bad_err)
 
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestRulesAndCategories(unittest.TestCase):
     def test_default_entry_tag_messages_and_ordering(self) -> None:
         py_untagged = (
             "def orchestrate(amount_cents: int) -> int:\n"
@@ -672,8 +677,8 @@ class TestUniversalEngine(unittest.TestCase):
             "        return [str(exc)]\n"
             "    return [f'{word}:{factor}' for word in ranked]\n"
         )
-        py_viols = [v for v in analyze_source(py_dups, "dups.py") if v.rule == "LLM-08"]
-        self.assertEqual([v.line for v in py_viols], [11])
+        py_viols = [viol for viol in analyze_source(py_dups, "dups.py") if viol.rule == "LLM-08"]
+        self.assertEqual([viol.line for viol in py_viols], [11])
         self.assertEqual(
             py_viols[0].message,
             DUPLICATE_LEAF_MESSAGE.format(
@@ -698,14 +703,16 @@ class TestUniversalEngine(unittest.TestCase):
             "  return merged.filter((word) => word.length > 0);\n"
             "};\n"
         )
-        ts_viols = [v for v in analyze_source(ts_dups, "dups.ts") if v.rule == "LLM-08"]
-        self.assertEqual([v.line for v in ts_viols], [10])
+        ts_viols = [viol for viol in analyze_source(ts_dups, "dups.ts") if viol.rule == "LLM-08"]
+        self.assertEqual([viol.line for viol in ts_viols], [10])
         self.assertEqual(
             ts_viols[0].message,
             DUPLICATE_LEAF_MESSAGE.format(
                 name="normalizeBeta", first_name="normalizeAlpha", first_line=1
             ),
         )
+
+    def test_llm08_js_arrow_and_two_tier(self) -> None:
         js_single_param_arrow_dups = (
             "const singleAlpha = rawText => {\n"
             "  const stepOne = rawText.trim();\n"
@@ -725,7 +732,9 @@ class TestUniversalEngine(unittest.TestCase):
             "};\n"
         )
         js_viols = [
-            v for v in analyze_source(js_single_param_arrow_dups, "arrow.js") if v.rule == "LLM-08"
+            viol
+            for viol in analyze_source(js_single_param_arrow_dups, "arrow.js")
+            if viol.rule == "LLM-08"
         ]
         self.assertEqual(len(js_viols), 1)
         untagged_two_tier = (
@@ -748,7 +757,9 @@ class TestUniversalEngine(unittest.TestCase):
             "    return step_five\n"
         )
         two_tier_viols = [
-            v for v in analyze_source(untagged_two_tier, "two_tier.py") if v.rule == "LLM-08"
+            viol
+            for viol in analyze_source(untagged_two_tier, "two_tier.py")
+            if viol.rule == "LLM-08"
         ]
         self.assertEqual(len(two_tier_viols), 1)
 
@@ -761,38 +772,41 @@ class TestUniversalEngine(unittest.TestCase):
             "function f4(val: number): number { return val + 1; }\n"
         )
         deep_viols = [
-            v
-            for v in analyze_source(deep_chain_ts, "deep_chain.ts")
-            if v.rule == "CANON-01" and v.category == "call-depth"
+            viol
+            for viol in analyze_source(deep_chain_ts, "deep_chain.ts")
+            if viol.rule == "CANON-01" and viol.category == "call-depth"
         ]
         self.assertEqual(len(deep_viols), 1, msg=str(deep_viols))
         self.assertIn("depth", deep_viols[0].message.lower())
-        monolith = "\n".join(
-            f"def fn_{idx}(value: int) -> int:\n"
-            + "".join(f"    step_{step} = value + {step}\n" for step in range(28))
-            + "    return value\n"
-            for idx in range(16)
-        )
-
-        def file_target_hits(source, path):
-            return [v for v in analyze_source(source, path) if v.rule == "CANON-01" and v.line == 1]
-
-        self.assertEqual(len(file_target_hits(monolith, "src/big.py")), 1)
-        self.assertEqual(len(file_target_hits(monolith, "tests/test_big.py")), 0)
+        fn_blocks = []
+        for idx in range(16):
+            body_lines = [f"    step_{step} = value + {step}" for step in range(28)]
+            fn_blocks.append(
+                f"def fn_{idx}(value: int) -> int:\n"
+                + "\n".join(body_lines)
+                + "\n    return value\n"
+            )
+        monolith = "\n".join(fn_blocks)
+        self.assertEqual(len(_file_target_hits(monolith, "src/big.py")), 1)
+        self.assertEqual(len(_file_target_hits(monolith, "tests/test_big.py")), 0)
         waived = '# topdown-ignore(CANON-01, reason="standalone CLI for tests")\n' + monolith
-        self.assertEqual(len(file_target_hits(waived, "src/big.py")), 0)
+        self.assertEqual(len(_file_target_hits(waived, "src/big.py")), 0)
         packed = (
             "def cramped(flag_a: bool, flag_b: bool) -> int:\n"
             "    first = 1; second = 2\n"
             "    pair = (1 if flag_a else 2, 3 if flag_b else 4)\n"
             "    return first + second + pair[0]\n"
         )
-        packed_hits = [v for v in analyze_source(packed, "src/packed.py") if v.rule == "LLM-05"]
+        packed_hits = [
+            viol for viol in analyze_source(packed, "src/packed.py") if viol.rule == "LLM-05"
+        ]
         self.assertEqual(len(packed_hits), 1, msg=str(packed_hits))
         go_packed = (
             "package sample\n\nfunc packed() int {\n    a := 1; b := 2\n    return a + b\n}\n"
         )
-        go_hits = [v for v in analyze_source(go_packed, "src/packed.go") if v.rule == "LLM-05"]
+        go_hits = [
+            viol for viol in analyze_source(go_packed, "src/packed.go") if viol.rule == "LLM-05"
+        ]
         self.assertEqual(len(go_hits), 1)
 
     def test_category_routing_kept_list_is_exact(self) -> None:
@@ -811,7 +825,9 @@ class TestUniversalEngine(unittest.TestCase):
             "# topdown-ignore(CANON-03/tuple-width)\n"
             f"def no_reason() {wide}"
         )
-        kept = [(v.line, v.rule, v.category) for v in analyze_source(routed, "routed.py")]
+        kept = [
+            (viol.line, viol.rule, viol.category) for viol in analyze_source(routed, "routed.py")
+        ]
         # Only the wrong-category (also stale), unknown-category, and reason-less waivers fail to
         # suppress; the wildcard and rule-level waivers cover every category.
         self.assertEqual(
@@ -825,6 +841,9 @@ class TestUniversalEngine(unittest.TestCase):
             ],
         )
 
+
+@unittest.skipUnless(HAS_TREE_SITTER, "Optional tree-sitter engine dependencies not installed")
+class TestCanon03Types(unittest.TestCase):
     def test_canon03_type_category_lists_are_exact(self) -> None:
         py_types = (
             "def "
@@ -836,9 +855,11 @@ class TestUniversalEngine(unittest.TestCase):
             "-> tuple[int, int, int, int]:\n"
             "    return (len(matrix), 2, 3, 4)\n"
         )
-        py_viols = [v for v in analyze_source(py_types, "types_cat.py") if v.rule == "CANON-03"]
+        py_viols = [
+            viol for viol in analyze_source(py_types, "types_cat.py") if viol.rule == "CANON-03"
+        ]
         self.assertEqual(
-            [(v.line, v.category, v.confidence) for v in py_viols],
+            [(viol.line, viol.category, viol.confidence) for viol in py_viols],
             [
                 (1, "generic-depth", "structural"),
                 (1, "tuple-width", "structural"),
@@ -851,14 +872,15 @@ class TestUniversalEngine(unittest.TestCase):
             "  return [1, 2, 3, 4];\n"
             "}\n"
         )
-        ts_viols = [v for v in analyze_source(ts_types, "types_cat.ts") if v.rule == "CANON-03"]
+        ts_viols = [
+            viol for viol in analyze_source(ts_types, "types_cat.ts") if viol.rule == "CANON-03"
+        ]
         self.assertEqual(
-            [(v.line, v.category, v.confidence) for v in ts_viols],
+            [(viol.line, viol.category, viol.confidence) for viol in ts_viols],
             [(1, "generic-depth", "structural"), (1, "tuple-width", "structural")],
         )
 
     def test_canon03_nested_generic_types_and_wide_tuples_across_languages(self) -> None:
-
         samples = [
             (
                 "types.py",
@@ -879,18 +901,14 @@ class TestUniversalEngine(unittest.TestCase):
             (
                 "types.ts",
                 "type DeepAlias = Record<string, Map<string, Array<number>>>;\n\n"
-                "export "
-                "function "
-                "badFn(matrix: "
-                "Record<string, "
-                "Map<string, Array<Set<number>>>>): [number, number, number, number] {\n"
+                "export function badFn("
+                "matrix: Record<string, Map<string, Array<Set<number>>>>"
+                "): [number, number, number, number] {\n"
                 "  return [1, 2, 3, 4];\n"
                 "}\n\n"
-                "export "
-                "async "
-                "function "
-                "cleanFn(items: "
-                "Record<string, number[]>): Promise<Readonly<Record<string, number[]>>> {\n"
+                "export async function cleanFn("
+                "items: Record<string, number[]>"
+                "): Promise<Readonly<Record<string, number[]>>> {\n"
                 "  type LocalRow = [number, number, number, number];\n"
                 "  const castVal = items as [number, number, number, number];\n"
                 "  return items;\n"
@@ -901,27 +919,19 @@ class TestUniversalEngine(unittest.TestCase):
                 "types.rs",
                 "type WideAlias = (i32, i32, i32, i32);\n\n"
                 "pub fn bad_fn(matrix: HashMap<String, Vec<Vec<Vec<i32>>>>) "
-                "-> (i32, i32, i32, i32) {\n"
-                "    (1, 2, 3, 4)\n"
-                "}\n\n"
+                "-> (i32, i32, i32, i32) {\n    (1, 2, 3, 4)\n}\n\n"
                 "pub fn clean_fn(items: Result<Option<Vec<i32>>, String>) -> Option<Vec<i32>> {\n"
-                "    None\n"
-                "}\n",
+                "    None\n}\n",
                 2,
             ),
             (
                 "types.swift",
                 "typealias WideAlias = (Int, Int, Int, Int)\n\n"
-                "func "
-                "badFn(matrix: Dictionary<String, Array<Array<Array<Int>>>>) "
-                "-> (Int, Int, Int, Int) {\n"
-                "    return (1, 2, 3, 4)\n"
-                "}\n\n"
+                "func badFn(matrix: Dictionary<String, Array<Array<Array<Int>>>>) "
+                "-> (Int, Int, Int, Int) {\n    return (1, 2, 3, 4)\n}\n\n"
                 "func cleanFn(items: [String: [Int]]?) -> Dictionary<String, Array<()>> {\n"
                 "    typealias LocalRow = (Int, Int, Int, Int)\n"
-                "    let built = Dictionary<String, Array<Array<Int>>>()\n"
-                "    return [:]\n"
-                "}\n",
+                "    let built = Dictionary<String, Array<Array<Int>>>()\n    return [:]\n}\n",
                 2,
             ),
             (
@@ -929,17 +939,14 @@ class TestUniversalEngine(unittest.TestCase):
                 "package sample\n\n"
                 "type DeepAlias = map[string]map[string][]int\n\n"
                 "func badFn(matrix map[string]map[string][][]int) [][][][]int {\n"
-                "    return nil\n"
-                "}\n\n"
+                "    return nil\n}\n\n"
                 "func cleanFn(items map[string][]int) []int {\n"
-                "    _ = [2][2][2]int{}\n"
-                "    return nil\n"
-                "}\n",
+                "    _ = [2][2][2]int{}\n    return nil\n}\n",
                 2,
             ),
         ]
         for filename, code, expected_count in samples:
-            canon03 = [v for v in analyze_source(code, filename) if v.rule == "CANON-03"]
+            canon03 = [viol for viol in analyze_source(code, filename) if viol.rule == "CANON-03"]
             self.assertEqual(len(canon03), expected_count, msg=f"{filename}: {canon03}")
 
 
