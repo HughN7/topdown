@@ -57,6 +57,7 @@ def flat_settings(config: TopdownConfig) -> dict[str, object]:
     flat.update({f"hook.{key}": value for key, value in payload_table(payload, "hook").items()})
     flat["exclude_dirs"] = payload["exclude_dirs"]
     flat["order"] = payload["order"]
+    flat["baseline"] = payload["baseline"]
     flat["overrides"] = len(config.overrides)
     return flat
 

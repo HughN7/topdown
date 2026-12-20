@@ -17,6 +17,7 @@ from topdown.core.bands import (
     default_bands,
     parse_bands,
 )
+from topdown.core.config_baseline import parse_baseline
 from topdown.core.config_forbid import ForbidEdge, layers_error, parse_forbid
 from topdown.core.config_guard import (
     Expectation,
@@ -141,6 +142,7 @@ class TopdownConfig:
     hook: HookConfig = field(default_factory=HookConfig)
     overrides: tuple[PathOverride, ...] = ()
     order: OrderDirection = DEFAULT_ORDER
+    baseline: str | None = None
 
 
 # Parse topdown.toml Text Into Effective Config (A [workspace] Root Mapping Is Merged Under
@@ -161,6 +163,9 @@ def load_config_from_toml(
     order, order_error = parse_order(raw)
     if order_error is not None:
         return base, INVALID_CONFIG_MESSAGE.format(error=order_error)
+    baseline, baseline_error = parse_baseline(raw)
+    if baseline_error is not None:
+        return base, INVALID_CONFIG_MESSAGE.format(error=baseline_error)
     inherited, err = _parse_overrides(workspace or {})
     if err is not None:
         return base, INVALID_CONFIG_MESSAGE.format(error=err)
@@ -197,6 +202,7 @@ def load_config_from_toml(
         hook,
         overrides,
         order=order,
+        baseline=baseline,
     )
     return cfg, None
 

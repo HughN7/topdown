@@ -67,6 +67,8 @@ def same_rules(first: TopdownConfig, second: TopdownConfig) -> bool:
     return _rules_only(first) == _rules_only(second)
 
 
-# A Config With Its Root, Notices, Overrides And [hook] Table Cleared
+# A Config With Its Root, Notices, Overrides, Baseline And [hook] Table Cleared
 def _rules_only(config: TopdownConfig) -> TopdownConfig:
-    return replace(config, root_posix="", notices=(), overrides=(), hook=HookConfig())
+    return replace(
+        config, root_posix="", notices=(), overrides=(), hook=HookConfig(), baseline=None
+    )

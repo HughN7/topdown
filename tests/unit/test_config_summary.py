@@ -35,7 +35,7 @@ def _expected_keys() -> set[str]:
     keys |= {item.name for item in fields(BoundaryConfig)}
     keys |= {item.name for item in fields(PathsConfig)}
     keys |= {f"hook.{item.name}" for item in fields(HookConfig)}
-    return keys | {"exclude_dirs", "order", "overrides"}
+    return keys | {"exclude_dirs", "order", "baseline", "overrides"}
 
 
 class CompletenessTests(unittest.TestCase):
@@ -44,7 +44,7 @@ class CompletenessTests(unittest.TestCase):
 
     def test_every_topdown_config_field_is_accounted_for(self) -> None:
         covered = {"rules", "thresholds", "boundaries", "paths", "hook", "exclude_dirs"}
-        covered |= {"overrides", "order", "root_posix", "notices"}
+        covered |= {"overrides", "order", "baseline", "root_posix", "notices"}
         self.assertEqual({item.name for item in fields(TopdownConfig)}, covered)
 
     def test_how_to_change_is_true(self) -> None:

@@ -26,6 +26,7 @@ from topdown.core.report.stop_identity import (
 from topdown.core.report.warn_select import warn_lines
 from topdown.core.specs import is_svelte_path, spec_for_path
 from topdown.shell.base_config import base_config_for
+from topdown.shell.check_baseline import baseline_error_notice
 from topdown.shell.config_walk import config_errors
 from topdown.shell.event_log import append_event, read_events, utc_timestamp
 from topdown.shell.git import (
@@ -52,6 +53,7 @@ from topdown.shell.stop_report import (
     StopState,
     bypass_lines,
     current_state,
+    deduped_warn_lines,
     pending_lines,
     read_state,
     write_state,
@@ -123,6 +125,7 @@ class _Report(NamedTuple):
     state: StopState
     lines: tuple[str, ...]
     problems: tuple[str, ...] = ()
+    previous: StopState | None = None
 
 
 # [entry] Run The Stop Check: Exit 2 (Report On Stderr) Blocks The Stop, 0 Lets The Agent Finish
@@ -180,11 +183,15 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     ignored = _ignored_notice(root, memory, base)
     if not sources and not reach.elsewhere:
         notes = _log(config, log_root, _EMPTY, files=0, start=start, memory=memory, ignored=ignored)
-        judged = _Judged(_EMPTY, "", 0)
-        errors = tuple(config_errors(root))
-        extra = (*_log_off_lines(config), *notes, *reach.lines)
-        code = _emit(judged, extra, errors, report, report_only=report_only, ignored=ignored)
-        return code, report
+        extra = (*_log_off_lines(config), *notes, *baseline_error_notice(config), *reach.lines)
+        return _emit(
+            _Judged(_EMPTY, "", 0),
+            extra,
+            tuple(config_errors(root)),
+            report,
+            report_only=report_only,
+            ignored=ignored,
+        )
     judgement, reason = _judge_all(root, base, sources, reach, start=start, report_only=report_only)
     if judgement is None:
         return _not_judged(reason, report_only, say_report_only=report_only), None
@@ -201,7 +208,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         report_only=report_only,
     )
     extra = (*_log_off_lines(config), *notes, *judgement.notices, *reach.lines)
-    code = _emit(
+    return _emit(
         judged,
         extra,
         judgement.config_errors,
@@ -210,7 +217,6 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         repeated=repeated,
         ignored=ignored,
     )
-    return code, report
 
 
 # The Stop Judgement As The Fields The Report Reads
@@ -267,10 +273,11 @@ def _report_for(root: Path, base: BaseRef, problems: tuple[str, ...] = ()) -> _R
     state = current_state(base)
     previous = read_state(root)
     if problems:  # Why: the unhealthy-setup block already says what to do; no second story.
-        return _Report(root, state, (), problems)
-    lines = [base.notice] if base.notice and previous != state else []
+        return _Report(root, state, (), problems, previous)
+    base_changed = previous is None or previous.base != state.base
+    lines = [base.notice] if base.notice and base_changed else []
     lines.extend(bypass_lines(previous, state, os.environ))
-    return _Report(root, state, tuple(lines), problems)
+    return _Report(root, state, tuple(lines), problems, previous)
 
 
 # Report: Block (2, Stderr) Only On A block Finding, A Broken Config Or An Unfinished Check
@@ -283,7 +290,7 @@ def _emit(
     report_only: bool,
     repeated: bool = False,
     ignored: _Ignored = _Ignored(),
-) -> int:
+) -> tuple[int, _Report]:
     verdict = judged.verdict
     warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
@@ -298,17 +305,23 @@ def _emit(
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
         print("\n".join([*unhealthy, *broken, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
-        return EXIT_BLOCK
+        return EXIT_BLOCK, report
     tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *tail]
     # Why: a parse error never blocks Stop (guides/hooks.md); "could not fully check" is the notice.
     if verdict.blocking or config_errors or incomplete:
         if report_only:
-            return _say(_guard_lines(judged, config_errors, tail))
+            return _say(_guard_lines(judged, config_errors, tail)), report
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
         listed = _listed_blocks(verdict, repeated=repeated, held_back=bool(broken or incomplete))
         print("\n".join([*(broken or [HEADER]), *listed, *tail]), file=sys.stderr)
-        return EXIT_BLOCK
-    return _say(tail)
+        return EXIT_BLOCK, report
+    shown_warns, warn_hash = deduped_warn_lines(warns, len(verdict.context), report.previous)
+    quiet_tail = list(
+        dict.fromkeys([*shown_warns, *trade, *verdict.notices, *extra, *report.lines, *pending])
+    )
+    quiet_tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *quiet_tail]
+    updated = report._replace(state=report.state._replace(warn_hash=warn_hash))
+    return _say(_with_ignored(quiet_tail, ignored, loud=loud)), updated
 
 
 # The Tail With The Git-Ignored Line Added: Alone When The Session Remembers The Set, Else Only

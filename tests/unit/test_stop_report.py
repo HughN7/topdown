@@ -20,11 +20,14 @@ from topdown.shell.stop_report import (
     BASE_MOVED,
     ENV_ACTIVE,
     PENDING_HEADER,
+    SAME_WARNS,
     UNRECORDED,
     StopState,
     bypass_lines,
+    deduped_warn_lines,
     pending_lines,
     read_state,
+    warn_digest,
     write_state,
 )
 
@@ -83,6 +86,23 @@ class StopReportTests(unittest.TestCase):
         )
         self.assertIn("skipped: boom", skip_lines("boom.", report_only=False)[0])
 
+    def test_deduped_warn_lines_summarizes_unchanged_warnings(self) -> None:
+        self.assertEqual(deduped_warn_lines([], 0, None), ([], ""))
+        rendered = ["warn a.py:1: [LLM-06/unlinked-todo] todo"]
+        shown, digest = deduped_warn_lines(rendered, 1, None)
+        self.assertEqual(shown, rendered)
+        self.assertEqual(digest, warn_digest(rendered))
+        same_state = StopState("head:HEAD:HEAD", digest)
+        repeat, repeat_digest = deduped_warn_lines(rendered, 1, same_state)
+        self.assertEqual(repeat, [SAME_WARNS.format(count=1, noun="warning")])
+        self.assertEqual(repeat_digest, digest)
+        many, _ = deduped_warn_lines(rendered, 3, same_state)
+        self.assertEqual(many, [SAME_WARNS.format(count=3, noun="warnings")])
+        changed = ["warn a.py:2: [LLM-06/unlinked-todo] other"]
+        shown_changed, changed_digest = deduped_warn_lines(changed, 1, same_state)
+        self.assertEqual(shown_changed, changed)
+        self.assertNotEqual(changed_digest, digest)
+
 
 class StopReportFlowTests(GitRepoCase):
     def _start(self, *, remote: bool = False) -> None:
@@ -96,9 +116,60 @@ class StopReportFlowTests(GitRepoCase):
         return json.loads(result.stdout)["systemMessage"]
 
     def test_state_round_trip(self) -> None:
-        state = StopState("a:b:c")
+        state = StopState("a:b:c", "abc123")
         self.assertIsNone(write_state(self.root, state))
         self.assertEqual(read_state(self.root), state)
+        state_file = self.root / ".topdown" / "stop-state.json"
+        state_file.write_text(json.dumps({"base": "a:b:c"}), encoding="utf-8")
+        self.assertEqual(read_state(self.root), StopState("a:b:c", ""))
+        state_file.write_text(json.dumps({"base": "a:b:c", "warn_hash": 99}), encoding="utf-8")
+        self.assertEqual(read_state(self.root), StopState("a:b:c", ""))
+
+    def test_exit_zero_stop_dedups_unchanged_warnings_on_system_message(self) -> None:
+        self._start()
+        self.write("w.py", "# TODO: tidy up\ndef f(value: int) -> int:\n    return value\n")
+        first = self.stop()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        first_payload = json.loads(first.stdout)
+        self.assertIn("systemMessage", first_payload)
+        self.assertNotIn("decision", first_payload)
+        self.assertIn("warn w.py:", first_payload["systemMessage"])
+        self.assertIn("comparing against HEAD", first_payload["systemMessage"])
+        saved = read_state(self.root)
+        self.assertIsNotNone(saved)
+        self.assertTrue(saved and saved.warn_hash)
+
+        second = self.stop()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        second_msg = self._message(second)
+        self.assertEqual(second_msg, SAME_WARNS.format(count=1, noun="warning"))
+        self.assertNotIn("warn w.py:", second_msg)
+        self.assertNotIn("comparing against HEAD", second_msg)
+
+        # Changing the warnings prints full lines again without re-printing the base notice
+        self.write(
+            "w.py",
+            "# TODO: tidy up\n# TODO: second note\ndef f(value: int) -> int:\n    return value\n",
+        )
+        third = self.stop()
+        self.assertEqual(third.returncode, 0, third.stderr)
+        third_msg = self._message(third)
+        self.assertIn("warn w.py:", third_msg)
+        self.assertNotIn("same 1 warning", third_msg)
+        self.assertNotIn("comparing against HEAD", third_msg)
+
+        # Clearing warnings resets warn_hash so reappearing warnings print in full
+        self.write("w.py", "def f(value: int) -> int:\n    return value\n")
+        cleared = self.stop()
+        self.assertEqual(cleared.returncode, 0, cleared.stderr)
+        self.assertEqual(cleared.stdout, "")
+        cleared_state = read_state(self.root)
+        self.assertEqual(cleared_state.warn_hash if cleared_state else None, "")
+
+        self.write("w.py", "# TODO: tidy up\ndef f(value: int) -> int:\n    return value\n")
+        fourth = self.stop()
+        self.assertEqual(fourth.returncode, 0, fourth.stderr)
+        self.assertIn("warn w.py:", self._message(fourth))
 
     def test_a_deleted_state_file_still_names_the_base(self) -> None:
         self._start(remote=True)

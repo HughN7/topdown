@@ -23,6 +23,7 @@ from topdown.core.rules.llm08_index import partner_paths, skeleton_rows
 from topdown.shell import runner
 from topdown.shell.base_config import base_config_for
 from topdown.shell.changed_diff import fresh_duplicates
+from topdown.shell.check_baseline import config_baseline_stamp
 from topdown.shell.config_origin import stricter_than_disk_notes
 from topdown.shell.config_walk import config_errors
 from topdown.shell.duplicate_cache import duplicates_key, load_duplicates, save_duplicates
@@ -277,7 +278,12 @@ def _judge_one(work_entry: _Work, run: _Run) -> None:
     key = run.key(
         work_entry.rel,
         work_entry.parsed.raw_source,
-        (basis.current, basis.baseline, work_entry.session.config),
+        (
+            basis.current,
+            basis.baseline,
+            work_entry.session.config,
+            config_baseline_stamp(basis.current),
+        ),
     )
     if run.hit(work_entry.rel, key):
         return
@@ -418,7 +424,11 @@ def _judge_unscanned(path: Path, rel: str, run: _Run) -> None:
     at_base = blob.status == "tracked" and is_generated_source(blob.text, path.name)
     if at_base and is_generated_source(text, path.name):
         return
-    key = run.key(rel, text, (basis.current, basis.baseline, config))
+    key = run.key(
+        rel,
+        text,
+        (basis.current, basis.baseline, config, config_baseline_stamp(basis.current)),
+    )
     if run.hit(rel, key):
         return
     parsed = build_parsed_file(text, basis.rel_current, str(path), probe_grammar_facts())

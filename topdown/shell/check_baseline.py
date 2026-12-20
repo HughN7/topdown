@@ -8,12 +8,14 @@ directory when it holds every governing root, else the first root.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
 import typer
 
+from topdown.core.config import TopdownConfig
 from topdown.core.models import Violation
 from topdown.core.report.baseline import (
     STALE_NOTE,
@@ -21,7 +23,55 @@ from topdown.core.report.baseline import (
     filter_with_baseline,
     stale_from_leftover,
 )
+from topdown.shell.check_options import load_baseline
 from topdown.shell.runner import relative_posix
+
+BASELINE_ERROR_NOTICE = "Topdown baseline error: {error}; findings are not filtered by baseline."
+
+
+# [entry] Filter Findings With config.baseline Without Echoing Stale Notes To Stderr
+def apply_config_baseline(
+    findings: Sequence[Violation], config: TopdownConfig
+) -> tuple[tuple[Violation, ...], int, tuple[str, ...]]:
+    counts, error = load_config_baseline(config)
+    if error is not None:
+        return tuple(findings), 0, (BASELINE_ERROR_NOTICE.format(error=error),)
+    if counts is None or not findings:
+        return tuple(findings), 0, ()
+    outcome = filter_with_baseline(findings, counts)
+    return tuple(outcome.remaining), outcome.suppressed_count, ()
+
+
+# [entry] Notice Line When A Configured Baseline Cannot Be Loaded (Empty When Valid Or Unset)
+def baseline_error_notice(config: TopdownConfig) -> tuple[str, ...]:
+    _counts, error = load_config_baseline(config)
+    return (BASELINE_ERROR_NOTICE.format(error=error),) if error is not None else ()
+
+
+# [entry] Load The Baseline Configured By topdown.toml, Or (None, None) When Unset
+def load_config_baseline(config: TopdownConfig) -> tuple[BaselineCounts | None, str | None]:
+    if config.baseline is None:
+        return None, None
+    root = Path(config.root_posix) if config.root_posix else Path.cwd()
+    return load_baseline(resolve_config_baseline(root, config.baseline))
+
+
+# [entry] Cache Stamp For config.baseline ("" When Unset, "missing" When Absent, Else SHA-256)
+def config_baseline_stamp(config: TopdownConfig) -> str:
+    if config.baseline is None:
+        return ""
+    root = Path(config.root_posix) if config.root_posix else Path.cwd()
+    path = resolve_config_baseline(root, config.baseline)
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return "missing"
+
+
+# [entry] Resolve A Config's baseline Path Relative To Its Governing Root (Absolute Passes Through)
+def resolve_config_baseline(config_root: Path, configured: str) -> Path:
+    path = Path(configured)
+    return path if path.is_absolute() else config_root / path
 
 
 # [entry] The Directory Baseline Entry Paths Are Relative To

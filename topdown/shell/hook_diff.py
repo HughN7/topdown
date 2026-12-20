@@ -18,6 +18,7 @@ from topdown.core.report.diff_findings import (
     unit_fingerprints,
 )
 from topdown.core.report.head_compare import new_since_head
+from topdown.shell.check_baseline import apply_config_baseline
 from topdown.shell.git import HeadBlob, diff_hunks, head_blob
 from topdown.shell.git_deadline import git_stall_text, git_stalled
 from topdown.shell.grammar_probe import probe_grammar_facts
@@ -69,10 +70,11 @@ def judge_edit(
 ) -> HookVerdict:
     gated = tuple(current if pregated else gate_violations(current, config))
     if config.hook.block_on == "all":
-        return _verdict(gated, 0, ())
+        return _filtered_verdict(gated, 0, (), config)
     if blob.status == "not-git":
-        notices = (NOT_GIT_NOTICE.format(name=target.name),) if gated else ()
-        return _verdict(gated, 0, notices)
+        kept, suppressed, baseline_notices = apply_config_baseline(gated, config)
+        notices = (NOT_GIT_NOTICE.format(name=target.name),) if kept else ()
+        return _verdict(kept, suppressed, (*notices, *baseline_notices))
     if blob.status == "error":
         return _head_skipped_verdict(gated, _head_error_notice(target))
     if _budget_spent(deadline):
@@ -83,7 +85,7 @@ def judge_edit(
     reported = new_since_head(
         gated, head_found, parsed=parsed, head_prints=head_prints, keep=touched
     )
-    return _verdict(reported, len(gated) - len(reported), ())
+    return _filtered_verdict(reported, len(gated) - len(reported), (), config)
 
 
 # Why The HEAD Version Is Missing: A Silent Git Is Named As Such, Any Other Failure Is Generic
@@ -187,6 +189,14 @@ def head_state(blob: HeadBlob, parsed: ParsedFile, evaluate: Evaluator) -> HeadS
     if not head_parsed.blocks:
         return (), {}
     return tuple(evaluate(head_parsed)), unit_fingerprints(head_parsed)
+
+
+# Apply Configured Baseline Before Building The Verdict (Unchanged When baseline Is Unset)
+def _filtered_verdict(
+    fresh: Sequence[Violation], preexisting: int, notices: tuple[str, ...], config: TopdownConfig
+) -> HookVerdict:
+    kept, suppressed, baseline_notices = apply_config_baseline(fresh, config)
+    return _verdict(kept, preexisting + suppressed, (*notices, *baseline_notices))
 
 
 # Blocking Is Every block Finding; Context Is The warn Findings; The Rest Is Pre-Existing

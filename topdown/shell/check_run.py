@@ -18,7 +18,12 @@ from topdown.core.report.receipt_json import receipt_json_payload
 from topdown.core.rule_levels import has_blocking, promote_strict
 from topdown.shell import check_output, plan_run, runner
 from topdown.shell.changed_diff import ChangedOutcome, evaluate_changed
-from topdown.shell.check_baseline import baseline_base, rebase_paths, unsuppressed_positions
+from topdown.shell.check_baseline import (
+    baseline_base,
+    load_config_baseline,
+    rebase_paths,
+    unsuppressed_positions,
+)
 from topdown.shell.check_options import (
     EXIT_ERROR,
     EXIT_OK,
@@ -60,14 +65,20 @@ def run_check(options: CheckOptions) -> int:
     baseline, baseline_error = _load_optional_baseline(options)
     if baseline_error is not None:
         return _fail(baseline_error)
+    configured, cfg_baseline_error = _load_configured_baselines(options, sessions)
+    if cfg_baseline_error is not None:
+        return _fail(cfg_baseline_error)
     for session in sessions:
         for message in (*session.warnings, *session.parse_errors):
             typer.echo(message, err=True)
     _emit_retired_notices(options, sessions)
+    plan_baseline = (
+        baseline if options.baseline_path is not None else configured.get(sessions[0].config_root)
+    )
     code = (
-        plan_run.run_plan(options, sessions[0], baseline)
+        plan_run.run_plan(options, sessions[0], plan_baseline)
         if options.refactor_plan
-        else _run_mode(options, sessions, baseline)
+        else _run_mode(options, sessions, baseline, configured)
     )
     # Violations win (exit 1); otherwise a file that could not be fully parsed exits 2, never 0
     if code == EXIT_VIOLATIONS:
@@ -77,14 +88,18 @@ def run_check(options: CheckOptions) -> int:
 
 # Outline, X-Ray, Or The Violation Report (Default / Receipt / Baseline Writer)
 def _run_mode(
-    options: CheckOptions, sessions: Sequence[runner.ScanSession], baseline: BaselineCounts | None
+    options: CheckOptions,
+    sessions: Sequence[runner.ScanSession],
+    baseline: BaselineCounts | None,
+    configured: dict[Path, BaselineCounts],
 ) -> int:
     if options.outline or options.xray:
         return _run_view(options, sessions[0])
     findings = _collect_findings(options, sessions)
     if options.write_baseline is not None:
         return _write_baseline(options, findings, sessions)
-    return _report(options, sessions, _apply_baseline(options, findings, baseline, sessions))
+    filtered = _apply_baseline(options, findings, baseline, sessions, configured=configured)
+    return _report(options, sessions, filtered)
 
 
 # Print --outline Or --xray For The First Root (Always Exit 0)
@@ -245,15 +260,17 @@ def _write_baseline(
     return EXIT_OK
 
 
-# Filter Violations Through The Baseline When One Was Given (Matched On Base-Relative Paths)
+# Filter Violations Through The Explicit Or Config Baseline (Matched On Base-Relative Paths)
 def _apply_baseline(
     options: CheckOptions,
     findings: Findings,
     baseline: BaselineCounts | None,
     sessions: Sequence[runner.ScanSession],
+    *,
+    configured: dict[Path, BaselineCounts],
 ) -> Findings:
     if baseline is None or options.baseline_path is None:
-        return findings
+        return _apply_configured_baselines(findings, sessions, configured)
     base = baseline_base(options.baseline_path, [session.config_root for session in sessions])
     rebased = rebase_paths(findings.violations, findings.origins, base)
     positions, suppressed = unsuppressed_positions(rebased, baseline)
@@ -264,6 +281,62 @@ def _apply_baseline(
         suppressed=suppressed,
         origins=tuple(findings.origins[position] for position in positions),
     )
+
+
+# Filter Each Group's Violations Against Its Own Configured Baseline File
+def _apply_configured_baselines(
+    findings: Findings,
+    sessions: Sequence[runner.ScanSession],
+    configured: dict[Path, BaselineCounts],
+) -> Findings:
+    if not configured:
+        return findings
+    kept: list[int] = []
+    suppressed = 0
+    for session in sessions:
+        indices = [
+            index for index, origin in enumerate(findings.origins) if origin == session.config_root
+        ]
+        counts = configured.get(session.config_root)
+        if counts is None:
+            kept.extend(indices)
+            continue
+        group_violations = [findings.violations[index] for index in indices]
+        group_origins = [findings.origins[index] for index in indices]
+        rebased = rebase_paths(group_violations, group_origins, session.config_root.resolve())
+        positions, count = unsuppressed_positions(rebased, counts)
+        suppressed += count
+        kept.extend(indices[position] for position in positions)
+    kept.sort()
+    roots = findings.roots
+    return findings._replace(
+        violations=tuple(findings.violations[position] for position in kept),
+        roots=tuple(roots[position] for position in kept) if roots is not None else None,
+        suppressed=suppressed,
+        origins=tuple(findings.origins[position] for position in kept),
+    )
+
+
+# Baseline Counts Declared In Each Governing topdown.toml (Skipped On Explicit/Write/View Modes)
+def _load_configured_baselines(
+    options: CheckOptions, sessions: Sequence[runner.ScanSession]
+) -> tuple[dict[Path, BaselineCounts], str | None]:
+    if (
+        options.baseline_path is not None
+        or options.write_baseline is not None
+        or options.outline
+        or options.xray
+    ):
+        return {}, None
+    found: dict[Path, BaselineCounts] = {}
+    for session in sessions:
+        if session.config.baseline is None:
+            continue
+        counts, error = load_config_baseline(session.config)
+        if error is not None or counts is None:
+            return {}, error or f"Invalid baseline file: {session.config.baseline}"
+        found[session.config_root] = counts
+    return found, None
 
 
 # Baseline Counts When --baseline Was Given

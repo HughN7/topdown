@@ -6,6 +6,7 @@ between two stops is reported, never acted on.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -20,6 +21,7 @@ BASE_MOVED = "Topdown: the comparison base changed since the last stop ({old} ->
 UNRECORDED = "Topdown: comparing against {base}."
 ENV_ACTIVE = "Topdown: TOPDOWN_* override active: {names}."
 PENDING_HEADER = "Topdown: {count} new waiver(s) not applied until a human approves it:"
+SAME_WARNS = "Topdown: same {count} {noun} as the last Stop."
 MAX_PENDING_LINES = 10
 # The TOPDOWN_* variables that change what hooks judge. None does today (TOPDOWN_LOCK_CONFIGS only
 # adds protection), so none is reported; add a name here only when a variable loosens a hook.
@@ -29,11 +31,12 @@ _FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 class StopState(NamedTuple):
     base: str
+    warn_hash: str = ""
 
 
-# [entry] The State To Remember After A Stop: Base Identity
-def current_state(base: BaseRef) -> StopState:
-    return StopState(f"{base.source}:{base.label}:{base.ref or '-'}")
+# [entry] The State To Remember After A Stop: Base Identity And Optional Warning Digest
+def current_state(base: BaseRef, warn_hash: str = "") -> StopState:
+    return StopState(f"{base.source}:{base.label}:{base.ref or '-'}", warn_hash)
 
 
 # The Last Remembered State; None When There Is None Or It Does Not Read
@@ -45,7 +48,10 @@ def read_state(root: Path) -> StopState | None:
     if not isinstance(data, dict):
         return None
     base = data.get("base")
-    return StopState(base) if isinstance(base, str) else None
+    if not isinstance(base, str):
+        return None
+    warn_hash = data.get("warn_hash")
+    return StopState(base, warn_hash if isinstance(warn_hash, str) else "")
 
 
 # Remember STATE; The Failure Reason Or None, Never Raises
@@ -57,6 +63,26 @@ def write_state(root: Path, state: StopState) -> str | None:
     except OSError as exc:
         return exc.strerror or str(exc)
     return None
+
+
+# Warning Lines For An Exit-0 Stop: Full Text When Changed, One Summary Line When Unchanged
+def deduped_warn_lines(
+    rendered: Sequence[str], context_count: int, previous: StopState | None
+) -> tuple[list[str], str]:
+    if not rendered:
+        return [], ""
+    digest = warn_digest(rendered)
+    if previous is not None and previous.warn_hash and previous.warn_hash == digest:
+        noun = "warning" if context_count == 1 else "warnings"
+        return [SAME_WARNS.format(count=context_count, noun=noun)], digest
+    return list(rendered), digest
+
+
+# SHA-256 Digest Of Rendered Exit-0 Warning Lines ("" When There Are None)
+def warn_digest(lines: Sequence[str]) -> str:
+    if not lines:
+        return ""
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
 # Lines For Moves Since The Previous Stop And For Active TOPDOWN_* Overrides
