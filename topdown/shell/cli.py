@@ -13,11 +13,10 @@ import typer
 from typer.core import TyperGroup
 
 import topdown
-from topdown.core.report.schema import version_json_payload
+from topdown.core.report.schema import VERSION_JSON_ARGVS, version_json_payload
 from topdown.shell import cli_commands
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK, EXIT_VIOLATIONS, CheckOptions
 from topdown.shell.check_run import run_check
-from topdown.shell.entry import VERSION_JSON_ARGVS
 
 GROUP_FLAGS = frozenset({"--help", "--version"})
 

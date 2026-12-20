@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import sys
 
+from topdown.core.report.schema import VERSION_JSON_ARGVS
+
 PRE_TOOL_ARGV = ["hook", "--pre-tool"]
 VERSION_ARGV = ["--version"]
-VERSION_JSON_ARGVS = (["--version", "--json"], ["--json", "--version"])
 EXIT_ERROR = 2
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 SCHEMA_VERSION = 1
+VERSION_JSON_ARGVS = (["--version", "--json"], ["--json", "--version"])
 
 
 # Payload For `topdown --version --json`
