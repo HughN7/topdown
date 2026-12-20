@@ -64,9 +64,13 @@ def base_ref_for(probe: Path) -> BaseRef:
     return setup_health(git_top).base
 
 
-# [entry] The Current Config With The Stricter [hook] Table Of The Two
+# [entry] The Current Config With The Stricter [hook] Table And Approved Baseline Of The Two
 def judged_config(basis: HookBasis) -> TopdownConfig:
-    return replace(basis.current, hook=stricter_hook(basis.baseline.hook, basis.current.hook))
+    return replace(
+        basis.current,
+        hook=stricter_hook(basis.baseline.hook, basis.current.hook),
+        baseline=basis.baseline.baseline,
+    )
 
 
 # The Notice When The Approved Order Direction Differs From The On-Disk One (Empty If Equal)

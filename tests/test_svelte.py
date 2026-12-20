@@ -101,7 +101,7 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertEqual(legacy_blocks[1].lang, "javascript")
 
     def test_exact_line_and_column_padding_for_inline_and_offset_scripts(self) -> None:
-        from tree_sitter_language_pack import get_parser
+        from topdown.core.ir.parser_loader import get_language_parser
 
         inline_source = '<script lang="ts">const val = 1;</script>'
         inline_blocks = extract_svelte_scripts(inline_source, "Inline.svelte")
@@ -110,7 +110,10 @@ class TestSvelteExtractor(unittest.TestCase):
         self.assertEqual(inline_block.start_line, 1)
         self.assertEqual(inline_block.start_col, 18)
 
-        ts_parser = get_parser("typescript")
+        ts_parser, error = get_language_parser("typescript")
+        self.assertIsNone(error)
+        self.assertIsNotNone(ts_parser)
+        assert ts_parser is not None
         inline_tree = ts_parser.parse(inline_block.padded_source.encode("utf-8"))
         decl_node = inline_tree.root_node.named_children[0]
         self.assertEqual(decl_node.start_point.row + 1, 1)

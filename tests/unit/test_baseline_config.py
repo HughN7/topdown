@@ -273,6 +273,51 @@ class HookAndStopConfigBaselineTests(GitRepoCase):
         self.assertIn("Topdown baseline error:", res.stdout)
         self.assertNotIn("Traceback", res.stdout + res.stderr)
 
+    def test_disk_baseline_edit_cannot_suppress_findings_in_hooks_or_stop(self) -> None:
+        cases = (
+            ("base_none", "require_tier_tags = false\n", None),
+            ("base_approved", 'require_tier_tags = false\nbaseline = "a.json"\n', "a.json"),
+        )
+        for label, base_toml, expected_baseline in cases:
+            with self.subTest(label):
+                self._assert_disk_baseline_pinned(label, base_toml, expected_baseline)
+
+    def _assert_disk_baseline_pinned(
+        self, label: str, base_toml: str, expected_baseline: str | None
+    ) -> None:
+        from topdown.shell import runner
+        from topdown.shell.hook_basis import basis_for, judged_config
+        from topdown.shell.hook_judge import judge_target
+
+        self.write("topdown.toml", base_toml)
+        self.write("a.py", CLEAN)
+        if expected_baseline is not None:
+            write_baseline_file(self.root / expected_baseline, ())
+        self.commit_all()
+
+        # Working tree adds a new violation and points topdown.toml at a weak baseline.
+        self.write("a.py", NESTED)
+        finding = Violation(
+            "a.py", 2, "CANON-05", "nested", category="nested-ternary", symbol="deep"
+        )
+        write_baseline_file(self.root / "weak.json", (finding,))
+        self.write("topdown.toml", 'require_tier_tags = false\nbaseline = "weak.json"\n')
+
+        disk_cfg, error = runner.load_effective_config(self.root, None)
+        self.assertIsNone(error)
+        basis = basis_for(self.root / "a.py", disk_cfg)
+        self.assertEqual(judged_config(basis).baseline, expected_baseline)
+
+        judged = judge_target(self.root / "a.py", parse(NESTED, "a.py"), basis)
+        self.assertTrue(
+            any(entry.category == "nested-ternary" for entry in judged.verdict.blocking),
+            msg=f"{label}: expected nested-ternary to block, got {judged.verdict}",
+        )
+
+        stop_res = self.stop()
+        self.assertEqual(stop_res.returncode, 2, stop_res.stdout + stop_res.stderr)
+        self.assertIn("CANON-05", stop_res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
