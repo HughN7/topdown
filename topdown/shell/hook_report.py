@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -19,7 +20,7 @@ from topdown.core.report.order_group import group_by_caller
 from topdown.core.report.warn_select import warn_lines
 from topdown.core.rules.registry import BlockRule, FileRule, PlainBlockRule
 from topdown.shell.config_origin import stricter_than_disk_notes
-from topdown.shell.event_log import append_event, utc_timestamp
+from topdown.shell.event_log import LOG_DIR, append_event, prepare_log_dir, utc_timestamp
 from topdown.shell.grammar_probe import probe_grammar_facts
 from topdown.shell.hook_basis import HookBasis, judged_config
 from topdown.shell.hook_diff import SYNTAX_MARK
@@ -45,6 +46,7 @@ OUTLINE_TRUNCATED = "... (truncated)"
 PREEXISTING_NOTE = (
     '{count} pre-existing findings in this file not shown; run "topdown check {target}".'
 )
+PREEXISTING_STATE_FILE = "preexisting-note-state.json"
 RULE_OVERFLOW = "{label} +{extra} more of the same"
 
 
@@ -92,11 +94,78 @@ def analyze_and_report(
     )
     if verdict.skipped:
         print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
+    show_preexisting = _should_show_preexisting(
+        Path(config.root_posix), current_session(), rel_posix, verdict.preexisting
+    )
     if not (verdict.blocking or verdict.syntax_blocked):
-        context = HookOutcome(0, context_text(verdict, target))
+        context = HookOutcome(0, context_text(verdict, target, show_preexisting=show_preexisting))
         return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=context)
-    print(blocking_report(verdict, target, outline_text), file=sys.stderr)
+    print(
+        blocking_report(verdict, target, outline_text, show_preexisting=show_preexisting),
+        file=sys.stderr,
+    )
     return _log_outcome(config, rel_posix, verdict, deadline=deadline, outcome=HookOutcome(2, ""))
+
+
+# True When The Pre-Existing Count Changed For This Session And File (Clears On 0)
+def _should_show_preexisting(config_root: Path, session: str, rel_posix: str, count: int) -> bool:
+    state = _read_preexisting_state(config_root)
+    session_counts = state.get(session, {})
+    if count <= 0:
+        _clear_preexisting_entry(config_root, state, session, rel_posix)
+        return False
+    if session_counts.get(rel_posix) == count:
+        return False
+    session_counts[rel_posix] = count
+    state[session] = session_counts
+    _write_preexisting_state(config_root, state)
+    return True
+
+
+# Remove One File's Recorded Pre-Existing Count (And Empty Session Bucket) If Present
+def _clear_preexisting_entry(
+    config_root: Path, state: dict[str, dict[str, int]], session: str, rel_posix: str
+) -> None:
+    session_counts = state.get(session)
+    if not session_counts or rel_posix not in session_counts:
+        return
+    del session_counts[rel_posix]
+    if not session_counts:
+        state.pop(session, None)
+    _write_preexisting_state(config_root, state)
+
+
+# Load Per-Session, Per-File Pre-Existing Counts; Corrupt Or Missing State Reads As Empty
+def _read_preexisting_state(config_root: Path) -> dict[str, dict[str, int]]:
+    state_path = config_root / LOG_DIR / PREEXISTING_STATE_FILE
+    try:
+        raw = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    loaded: dict[str, dict[str, int]] = {}
+    for session_key, entries in raw.items():
+        if not isinstance(session_key, str) or not isinstance(entries, dict):
+            continue
+        cleaned = {
+            path_key: value
+            for path_key, value in entries.items()
+            if isinstance(path_key, str) and isinstance(value, int) and not isinstance(value, bool)
+        }
+        if cleaned:
+            loaded[session_key] = cleaned
+    return loaded
+
+
+# Persist Pre-Existing Counts Under `.topdown/`; Missing Or Read-Only Dir Never Crashes
+def _write_preexisting_state(config_root: Path, state: dict[str, dict[str, int]]) -> None:
+    try:
+        prepare_log_dir(config_root / LOG_DIR)
+        state_path = config_root / LOG_DIR / PREEXISTING_STATE_FILE
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+    except OSError:
+        return
 
 
 # Stderr Lines For Parse Notes That Are Not Syntax Errors (Those Travel In The Verdict)
@@ -171,10 +240,12 @@ def unchecked_outcome(target: Path, reason: str) -> HookOutcome:
 
 
 # Stderr Report For A Blocking Edit: Topline, New Findings, Warns, Pre-Existing Count, Outline
-def blocking_report(verdict: HookVerdict, target: Path, outline_text: str) -> str:
+def blocking_report(
+    verdict: HookVerdict, target: Path, outline_text: str, *, show_preexisting: bool = True
+) -> str:
     lines = [VIOLATIONS_HEADER.format(target=target)]
     lines.extend(cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW))
-    lines.extend(tail_lines(verdict, target))
+    lines.extend(tail_lines(verdict, target, show_preexisting=show_preexisting))
     if outline_text:
         outline_lines = outline_text.rstrip(CR_LF).splitlines()
         lines.append(OUTLINE_HEADER)
@@ -183,14 +254,14 @@ def blocking_report(verdict: HookVerdict, target: Path, outline_text: str) -> st
 
 
 # Non-Blocking Text For The Agent: Context Lines First, Then Pre-Existing Count And Notices
-def context_text(verdict: HookVerdict, target: Path) -> str:
-    return JOINER.join(tail_lines(verdict, target))
+def context_text(verdict: HookVerdict, target: Path, *, show_preexisting: bool = True) -> str:
+    return JOINER.join(tail_lines(verdict, target, show_preexisting=show_preexisting))
 
 
 # One Context Line Per Distinct Warn Rule (Then A Count Line), The Pre-Existing Count, Notices
-def tail_lines(verdict: HookVerdict, target: Path) -> list[str]:
+def tail_lines(verdict: HookVerdict, target: Path, *, show_preexisting: bool = True) -> list[str]:
     lines = warn_lines(verdict.context)
-    if verdict.preexisting:
+    if show_preexisting and verdict.preexisting:
         lines.append(PREEXISTING_NOTE.format(count=verdict.preexisting, target=target))
     return [*lines, *verdict.notices]
 

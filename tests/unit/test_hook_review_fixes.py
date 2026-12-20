@@ -142,14 +142,14 @@ class HookReviewFixTests(unittest.TestCase):
                 self.assertEqual(self._last_outcome(), "partial")
 
     def test_rust_mod_function_rename_is_preexisting(self) -> None:
-        for template in (RUST_MOD, RUST_TRAIT_IMPL):
-            with self.subTest(template=template[:20]):
-                target = self._init_with("lib.rs", template.replace("NAME", "run"))
+        for name, template in (("mod.rs", RUST_MOD), ("trait_impl.rs", RUST_TRAIT_IMPL)):
+            with self.subTest(name=name):
+                target = self._init_with(name, template.replace("NAME", "run"))
                 target.write_text(template.replace("NAME", "run_fast"), encoding="utf-8")
                 code, out, err = self._hook(target)
                 self.assertEqual(code, 0, err)
                 self.assertIn("pre-existing", self._context(out))
-                self._git("checkout", "-q", "--", "lib.rs")
+                self._git("checkout", "-q", "--", name)
 
     def test_git_mv_plus_edit_keeps_legacy_findings_preexisting(self) -> None:
         self._init_with("old.py", NESTED)
