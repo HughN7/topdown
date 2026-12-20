@@ -28,12 +28,13 @@ from topdown.shell.hook_judge import judge_target
 from topdown.shell.hook_session import current_session
 
 MAX_VIOLATION_LINES = 15
-MAX_OUTLINE_LINES = 25
+MAX_OUTLINE_LINES = 20
 MAX_PER_RULE = 3
 OVERFLOW = "... (+more violations omitted; run checker directly for full output)"
 JOINER = chr(10)
 CR_LF = chr(13) + chr(10)
-OUTLINE_RULES = frozenset({"CANON-01", "LLM-08"})
+OUTLINE_RULES = frozenset({"LLM-08"})
+OUTLINE_RULE_CATEGORIES = frozenset({("CANON-01", "order"), ("CANON-01", "call-depth")})
 OUTLINE_PHASE = "outline"
 PARTIAL_NOTICE = "Topdown hook: partial, budget {budget} ms exceeded; skipped: {phases}."
 PARSE_NOTE = "Topdown hook: {note}"
@@ -225,7 +226,11 @@ def _log_outcome(
 def _outline_for(
     parsed: ParsedFile, verdict: HookVerdict, deadline: Deadline
 ) -> tuple[str, tuple[str, ...]]:
-    if not any(entry.rule in OUTLINE_RULES for entry in verdict.blocking):
+    wants_outline = any(
+        entry.rule in OUTLINE_RULES or (entry.rule, entry.category) in OUTLINE_RULE_CATEGORIES
+        for entry in verdict.blocking
+    )
+    if not wants_outline:
         return "", ()
     if expired(deadline, monotonic()):
         return "", (OUTLINE_PHASE,)

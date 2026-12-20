@@ -57,10 +57,12 @@ def temp_repo() -> Iterator[Path]:
         yield Path(tmp).resolve()
 
 
-def stub_rule(rule: str, count: int = 1) -> FileRule:
+def stub_rule(rule: str, count: int = 1, *, category: str = "") -> FileRule:
     def check(parsed: ParsedFile, config: object) -> RuleOutcome:
         found = tuple(
-            Violation(parsed.rel_posix_path, idx + 1, rule, f"stub finding {idx}")
+            Violation(
+                parsed.rel_posix_path, idx + 1, rule, f"stub finding {idx}", category=category
+            )
             for idx in range(count)
         )
         return RuleOutcome(found, frozenset())
@@ -177,7 +179,10 @@ class HookTests(unittest.TestCase):
             outline.render_outline_text = lambda parsed: "\n".join(f"fn_{i}" for i in range(40))
             package = types.ModuleType("topdown.core.report")
             fakes = {"topdown.core.report": package, "topdown.core.report.outline": outline}
-            rules = {"file_rules": (stub_rule("CANON-01", 20),), "block_rules": ()}
+            rules = {
+                "file_rules": (stub_rule("CANON-01", 20, category="order"),),
+                "block_rules": (),
+            }
             with mock.patch.dict(sys.modules, fakes):
                 code, _, err = call(hook.run_hook_payload, payload_for(bad), **rules)
             self.assertEqual(code, 2)
@@ -186,8 +191,36 @@ class HookTests(unittest.TestCase):
             self.assertEqual(len(head_lines), 1 + 3 + 1 + 1)
             self.assertIn("+17 more of the same", head_lines[4])
             outline_lines = outline_part.rstrip().splitlines()
-            expected_outline = [f"fn_{index}" for index in range(25)] + ["... (truncated)"]
+            expected_outline = [f"fn_{index}" for index in range(20)] + ["... (truncated)"]
             self.assertEqual(outline_lines, expected_outline)
+
+    def test_outline_only_for_order_call_depth_and_llm08(self) -> None:
+        cases = (
+            ("CANON-01", "fn-lines", False),
+            ("CANON-01", "order", True),
+            ("CANON-01", "call-depth", True),
+            ("LLM-08", "", True),
+        )
+        outline = types.ModuleType("topdown.core.report.outline")
+        outline.render_outline_text = lambda parsed: "\n".join(f"fn_{idx}" for idx in range(25))
+        package = types.ModuleType("topdown.core.report")
+        fakes = {"topdown.core.report": package, "topdown.core.report.outline": outline}
+        expected = [f"fn_{index}" for index in range(20)] + ["... (truncated)"]
+        for rule, category, wants_outline in cases:
+            with self.subTest(rule=rule, category=category), temp_repo() as root:
+                (root / "topdown.toml").write_text("", "utf-8")
+                bad = root / "bad.py"
+                bad.write_text(BAD_PY, "utf-8")
+                rules = {"file_rules": (stub_rule(rule, category=category),), "block_rules": ()}
+                with mock.patch.dict(sys.modules, fakes):
+                    code, _, err = call(hook.run_hook_payload, payload_for(bad), **rules)
+                self.assertEqual(code, 2)
+                has_outline = "\nModule outline:\n" in err
+                self.assertEqual(has_outline, wants_outline)
+                if not wants_outline:
+                    continue
+                _, outline_part = err.split("\nModule outline:\n", 1)
+                self.assertEqual(outline_part.rstrip().splitlines(), expected)
 
     def test_boundary_findings_gated_on_declared_boundaries(self) -> None:
         rules = {"file_rules": (stub_rule("CANON-02"),), "block_rules": ()}

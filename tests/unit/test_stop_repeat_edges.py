@@ -54,7 +54,7 @@ class ListedBlocksTests(GitRepoCase):
 
     def _emit(self, *, config_errors: tuple[str, ...], unchecked: tuple[str, ...]) -> str:
         judged = _Judged(HookVerdict(_findings(2), (), ()), "", 1, unchecked=unchecked)
-        report = stop_check._Report(Path("."), mock.Mock(), ())
+        report = stop_check._Report(Path("."), mock.Mock(), (), save_state=False)
         err = io.StringIO()
         with redirect_stderr(err):
             code = stop_check._emit(

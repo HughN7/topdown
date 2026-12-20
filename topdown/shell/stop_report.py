@@ -1,7 +1,7 @@
 """What the Stop hook tells a human: pending waivers and visible bypass moves (spec R6, R11, R12).
 
-`.topdown/stop-state.json` remembers the comparison base of the last non-blocking stop; a change
-between two stops is reported, never acted on.
+`.topdown/stop-state.json` remembers the comparison base of the last stop (including blocked stops
+when `[hook] log` is enabled); a change between two stops is reported, never acted on.
 """
 
 from __future__ import annotations

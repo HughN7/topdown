@@ -200,10 +200,51 @@ class StopReportFlowTests(GitRepoCase):
         self.assertIn(PENDING_HEADER.format(count=1), result.stderr)
         self.assertIn("a.py:1", result.stderr)
 
-    def test_blocked_stop_does_not_write_state(self) -> None:
+    def test_consecutive_blocked_stops_dedup_head_fallback_notice(self) -> None:
         self._start()
+        self.write("w.py", "# TODO: tidy up\ndef f(value: int) -> int:\n    return value\n")
+        clean_warn = self.stop()
+        self.assertEqual(clean_warn.returncode, 0, clean_warn.stderr)
+        prior_state = read_state(self.root)
+        self.assertIsNotNone(prior_state)
+        assert prior_state is not None
+        self.assertTrue(prior_state.warn_hash)
+
+        # Fresh state: first blocked stop prints the base notice and records base
+        (self.root / ".topdown" / "stop-state.json").unlink()
         self.write("a.py", NESTED)
-        self.assertEqual(self.stop().returncode, 2)
+        first = self.stop()
+        self.assertEqual(first.returncode, 2)
+        self.assertIn("comparing against HEAD", first.stderr)
+        self.assertEqual(read_state(self.root), StopState("head:HEAD:HEAD", ""))
+
+        # Second consecutive blocked stop does not re-print the base notice
+        second = self.stop()
+        self.assertEqual(second.returncode, 2)
+        self.assertNotIn("comparing against HEAD", second.stderr)
+
+        # A blocked stop after an exit-0 warning stop preserves warn_hash untouched
+        write_state(self.root, prior_state)
+        third = self.stop()
+        self.assertEqual(third.returncode, 2)
+        self.assertEqual(read_state(self.root), prior_state)
+
+    def test_blocked_stop_respects_log_false(self) -> None:
+        self.write("topdown.toml", T + "[hook]\nlog = false\n")
+        self.write("a.py", "X = 1\n")
+        self.commit_all()
+        self.write("a.py", NESTED)
+        first = self.stop()
+        self.assertEqual(first.returncode, 2)
+        self.assertIn("comparing against HEAD", first.stderr)
+        self.assertFalse((self.root / ".topdown" / "stop-state.json").exists())
+        self.assertFalse((self.root / ".topdown" / "events.jsonl").exists())
+        self.assertIsNone(read_state(self.root))
+        second = self.stop()
+        self.assertEqual(second.returncode, 2)
+        self.assertIn("comparing against HEAD", second.stderr)
+        self.assertFalse((self.root / ".topdown" / "stop-state.json").exists())
+        self.assertFalse((self.root / ".topdown" / "events.jsonl").exists())
         self.assertIsNone(read_state(self.root))
 
     def test_head_fallback_notice_once(self) -> None:

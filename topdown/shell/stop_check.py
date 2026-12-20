@@ -119,13 +119,14 @@ class _Ignored(NamedTuple):
 
 
 class _Report(NamedTuple):
-    """The human-facing bypass lines of one stop and the state to remember when it exits 0."""
+    """The human-facing bypass lines of one stop and the state to remember."""
 
     root: Path
     state: StopState
     lines: tuple[str, ...]
     problems: tuple[str, ...] = ()
     previous: StopState | None = None
+    save_state: bool = True
 
 
 # [entry] Run The Stop Check: Exit 2 (Report On Stderr) Blocks The Stop, 0 Lets The Agent Finish
@@ -166,7 +167,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> int:
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
         return _not_judged(change_error, report_only, say_report_only=report_only)
-    report = _report_for(root, base, health.problems)
+    report = _report_for(root, base, health.problems, save_state=config.hook.log)
     reach = reached(root, log_root, session_id(payload))
     sources = _changed_sources(changed, reach)
     memory = _memory(config, log_root, session_id(payload))
@@ -271,15 +272,17 @@ def _judge_all(
 
 
 # The Bypass Lines Of This Stop (Base Notice Once Per Change, Moves, Env)
-def _report_for(root: Path, base: BaseRef, problems: tuple[str, ...] = ()) -> _Report:
+def _report_for(
+    root: Path, base: BaseRef, problems: tuple[str, ...] = (), *, save_state: bool = True
+) -> _Report:
     state = current_state(base)
     previous = read_state(root)
     if problems:  # Why: the unhealthy-setup block already says what to do; no second story.
-        return _Report(root, state, (), problems, previous)
+        return _Report(root, state, (), problems, previous, save_state)
     base_changed = previous is None or previous.base != state.base
     lines = [base.notice] if base.notice and base_changed else []
     lines.extend(bypass_lines(previous, state, os.environ))
-    return _Report(root, state, tuple(lines), problems, previous)
+    return _Report(root, state, tuple(lines), problems, previous, save_state)
 
 
 # Report: Block (2, Stderr) Only On A block Finding, A Broken Config Or An Unfinished Check
@@ -312,8 +315,9 @@ def _emit(
     # Why: a parse error never blocks Stop (guides/hooks.md); "could not fully check" is the notice.
     if verdict.blocking or config_errors or incomplete:
         if report_only:
-            write_state(report.root, report.state)  # Why: a blocked stop reports its moves again.
+            _save_state(report, warn_hash="")  # Why: a blocked stop reports its moves again.
             return _say(_guard_lines(judged, config_errors, tail))
+        _save_state(report)
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
         listed = _listed_blocks(verdict, repeated=repeated, held_back=bool(broken or incomplete))
         print("\n".join([*(broken or [HEADER]), *listed, *tail]), file=sys.stderr)
@@ -323,8 +327,17 @@ def _emit(
         dict.fromkeys([*shown_warns, *trade, *verdict.notices, *extra, *report.lines, *pending])
     )
     quiet_tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *quiet_tail]
-    write_state(report.root, report.state._replace(warn_hash=warn_hash))
+    _save_state(report, warn_hash=warn_hash)
     return _say(_with_ignored(quiet_tail, ignored, loud=loud))
+
+
+# Persist Stop State Only When Hook Logging Is Enabled (Preserving warn_hash When None)
+def _save_state(report: _Report, *, warn_hash: str | None = None) -> None:
+    if not report.save_state:
+        return
+    if warn_hash is None:
+        warn_hash = report.previous.warn_hash if report.previous is not None else ""
+    write_state(report.root, report.state._replace(warn_hash=warn_hash))
 
 
 # The Tail With The Git-Ignored Line Added: Alone When The Session Remembers The Set, Else Only
