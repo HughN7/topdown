@@ -14,7 +14,12 @@ EXIT_ERROR = 2
 def main() -> int:
     argv = sys.argv[1:]
     if argv == PRE_TOOL_ARGV:
-        from topdown.shell.pre_tool_guard import run_pre_tool
+        try:
+            from topdown.shell.pre_tool_guard import run_pre_tool
+        except ImportError as exc:
+            detail = " ".join(str(exc).splitlines()).strip() or type(exc).__name__
+            print(f"topdown: hook import failed: {detail}", file=sys.stderr)
+            return EXIT_ERROR
 
         return run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     if argv == VERSION_ARGV:

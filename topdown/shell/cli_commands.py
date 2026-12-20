@@ -10,31 +10,19 @@ import sys
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import typer
 from typer.core import TyperCommand
 
-from topdown.shell.antigravity import (
-    run_antigravity_edit,
-    run_antigravity_pre_invocation,
-    run_antigravity_pre_tool,
-    run_antigravity_session_start,
-    run_antigravity_stop,
-)
 from topdown.shell.assets import collect_rule_pack_paths, run_rules_cli
 from topdown.shell.audit_cmd import run_audit
-from topdown.shell.config_cmd import run_config
-from topdown.shell.config_editor import is_terminal, run_editor
-from topdown.shell.doctor import run_doctor, run_prefetch
 from topdown.shell.harness_configs import parse_agent_tokens
-from topdown.shell.hook import run_hook_payload, run_session_start_hook
-from topdown.shell.init_cmd import InitOptions, run_init
-from topdown.shell.pre_tool_guard import run_pre_tool
 from topdown.shell.report_cmd import ReportOptions, run_report
-from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir, run_setup, run_uninstall
-from topdown.shell.stop_check import run_stop_check
 from topdown.shell.triage_cmd import TriageOptions, run_triage
+
+if TYPE_CHECKING:
+    from topdown.shell.setup_cmd import SetupOptions
 
 EXIT_ERROR = 2
 SCOPES = frozenset({"local", "global"})
@@ -79,8 +67,11 @@ class ConfigCommand(TyperCommand):
     # Bare (Or Only --config PATH) On A Terminal Opens The Menu; Else Parses As Before
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
         explicit = _bare_config_path(args)
-        if explicit is not None and is_terminal():
-            ctx.exit(run_editor(explicit or None))
+        if explicit is not None:
+            from topdown.shell.config_editor import is_terminal, run_editor
+
+            if is_terminal():
+                ctx.exit(run_editor(explicit or None))
         return super().parse_args(ctx, args)
 
 
@@ -108,6 +99,8 @@ def config_command(
     as_json: bool = typer.Option(False, "--json", help="Machine-readable `show` output."),
 ) -> None:
     """Show or edit the effective topdown.toml (exit 2 on unknown keys or values)."""
+    from topdown.shell.config_cmd import run_config
+
     raise typer.Exit(run_config(action, key, value, config_path=config, as_json=as_json))
 
 
@@ -139,6 +132,8 @@ def init_command(
     ),
 ) -> None:
     """Create topdown.toml and optionally wire agent harnesses."""
+    from topdown.shell.init_cmd import InitOptions, run_init
+
     agents, error = _parse_agents(agent)
     home_dir, home_error = _home_path(home)
     error = error or home_error
@@ -191,6 +186,8 @@ def setup_command(
     ),
 ) -> None:
     """Install (or with --uninstall remove) harness hooks and skills."""
+    from topdown.shell.setup_cmd import run_setup, run_uninstall
+
     allowed = UNINSTALL_SCOPES if uninstall else SCOPES
     base, error = _setup_options(SetupTarget(target, scope, agent, home), allowed=allowed)
     if base is None:
@@ -226,6 +223,8 @@ def uninstall_command(
     home: str | None = typer.Option(None, "--home", help="Home directory for global scope."),
 ) -> None:
     """Remove Topdown hooks, skills, and managed docs."""
+    from topdown.shell.setup_cmd import run_uninstall
+
     base, error = _setup_options(SetupTarget(target, scope, agent, home), allowed=UNINSTALL_SCOPES)
     if base is None:
         typer.echo(error, err=True)
@@ -261,22 +260,50 @@ def hook_command(
     ),
 ) -> None:
     """Harness hook: exit 2 blocks on new violations, 0 is silent-safe."""
-    if harness is HookHarness.ANTIGRAVITY:
-        raise typer.Exit(_antigravity_hook(event, pre_tool=pre_tool, always=always))
-    if event is HookEvent.PRE_INVOCATION:
+    if harness is HookHarness.CLAUDE and event is HookEvent.PRE_INVOCATION:
         raise typer.BadParameter("--event pre-invocation needs --harness antigravity")
+    try:
+        if harness is HookHarness.ANTIGRAVITY:
+            code = _antigravity_hook(event, pre_tool=pre_tool, always=always)
+        else:
+            code = _claude_hook(event, pre_tool=pre_tool, always=always)
+    except ImportError as exc:
+        detail = " ".join(str(exc).splitlines()).strip() or type(exc).__name__
+        typer.echo(f"topdown: hook import failed: {detail}", err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+    raise typer.Exit(code)
+
+
+# Route One Claude Hook Event (Lazy-Imported So ImportError Prints One Line)
+def _claude_hook(event: HookEvent, *, pre_tool: bool, always: bool) -> int:
     if pre_tool:
-        raise typer.Exit(run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace")))
+        from topdown.shell.pre_tool_guard import run_pre_tool
+
+        return run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     if event is HookEvent.STOP:
+        from topdown.shell.stop_check import run_stop_check
+
         raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
-        raise typer.Exit(run_stop_check(raw_input))
+        return run_stop_check(raw_input)
     if event is HookEvent.SESSION_START:
-        raise typer.Exit(run_session_start_hook(always=always))
-    raise typer.Exit(run_hook_payload(always=always))
+        from topdown.shell.hook import run_session_start_hook
+
+        return run_session_start_hook(always=always)
+    from topdown.shell.hook import run_hook_payload
+
+    return run_hook_payload(always=always)
 
 
-# Route One Antigravity Hook Event
+# Route One Antigravity Hook Event (Lazy-Imported So ImportError Prints One Line)
 def _antigravity_hook(event: HookEvent, *, pre_tool: bool, always: bool) -> int:
+    from topdown.shell.antigravity import (
+        run_antigravity_edit,
+        run_antigravity_pre_invocation,
+        run_antigravity_pre_tool,
+        run_antigravity_session_start,
+        run_antigravity_stop,
+    )
+
     raw_input = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     if pre_tool:
         return run_antigravity_pre_tool(raw_input)
@@ -301,6 +328,8 @@ def doctor_command(
     ),
 ) -> None:
     """Check the Python version, tree-sitter grammars (provenance, ABI), PATH, and config."""
+    from topdown.shell.doctor import run_doctor, run_prefetch
+
     if prefetch:
         raise typer.Exit(run_prefetch(as_json=as_json))
     raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
@@ -382,6 +411,8 @@ def _setup_options(
         error = f"Invalid --scope value: {flags.scope}"
     if error is not None:
         return None, error
+    from topdown.shell.setup_cmd import SetupOptions, resolve_home_dir
+
     options = SetupOptions(flags.target, resolve_home_dir(home_dir), flags.scope, agents)
     return options, None
 

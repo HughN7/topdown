@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
 import json
+import shlex
+import shutil
+import subprocess
 from pathlib import Path
 
+import topdown
 from topdown.shell.assets import (
     DIGEST_ASSET,
     DIGEST_MAX_LINES,
@@ -35,6 +40,12 @@ SKILLS_MORE = "; and {extra} more"
 SKILL_MISSING = "{skill}/{path} missing"
 SKILL_DIFFERS = "{skill}/{path} differs from the packaged version"
 EDITABLE_NOTE = "this repo's `core/digest.md` is what every session sees"
+HOOK_PROBE_TIMEOUT_SECONDS = 5
+CLAUDE_HOOK_MODULES = (
+    "topdown.shell.hook",
+    "topdown.shell.stop_check",
+    "topdown.shell.pre_tool_guard",
+)
 # Each Topdown command, the settings event it lives in, and how many times setup writes it.
 EXPECTED_HOOKS: tuple[tuple[str, str, str, int], ...] = (
     ("PostToolUse", TOPDOWN_HOOK_COMMAND, "edit check", 1),
@@ -163,3 +174,111 @@ def _editable_note() -> str:
     if resolve_assets_root().name == "_assets":
         return ""
     return f"; {EDITABLE_NOTE}"
+
+
+# Probe Installed Hook Command Executable, Reported Version, And Hook Module Imports
+def hook_command_rows(places: list[Path]) -> list[Row]:
+    executables = _installed_hook_executables(places)
+    if not executables:
+        return []
+    rows = [_probe_hook_executable(executable) for executable in executables]
+    import_row = _probe_hook_imports()
+    if import_row is not None:
+        rows.append(import_row)
+    return rows
+
+
+# Unique Executable Tokens From Installed Topdown Hook Commands In Settings Files
+def _installed_hook_executables(places: list[Path]) -> list[str]:
+    expected = {command for _, command, _, _ in EXPECTED_HOOKS}
+    commands: list[str] = []
+    for place in places:
+        commands.extend(_settings_hook_commands(place / "settings.json"))
+        commands.extend(_settings_hook_commands(place / "settings.local.json"))
+    tokens = (_first_token(command) for command in commands if command in expected)
+    return list(dict.fromkeys(token for token in tokens if token))
+
+
+# Command Strings Under Every `hooks.<event>[].hooks[].command` In One Settings File
+def _settings_hook_commands(settings_path: Path) -> list[str]:
+    try:
+        hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks")
+    except (OSError, ValueError, AttributeError):
+        return []
+    if not isinstance(hooks, dict):
+        return []
+    commands: list[str] = []
+    for event, _, _, _ in EXPECTED_HOOKS:
+        entries = hooks.get(event)
+        for entry in entries if isinstance(entries, list) else []:
+            nested = entry.get("hooks") if isinstance(entry, dict) else None
+            commands.extend(
+                hook["command"]
+                for hook in nested or []
+                if isinstance(hook, dict) and isinstance(hook.get("command"), str)
+            )
+    return commands
+
+
+# First Shell Token Of A Command String (Fallback To Whitespace Split On Bad Quoting)
+def _first_token(command: str) -> str:
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        parts = command.split()
+    return parts[0] if parts else ""
+
+
+# Run `<executable> --version` With A Short Timeout And Compare Against Running Version
+def _probe_hook_executable(executable: str) -> Row:
+    name = f"hook command ({executable})"
+    resolved = shutil.which(executable)
+    if resolved is None:
+        return (name, "fail", f"`{executable}` not found on PATH; installed hooks will fail")
+    try:
+        proc = subprocess.run(
+            [resolved, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=HOOK_PROBE_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return (name, "fail", f"{resolved} --version timed out after {HOOK_PROBE_TIMEOUT_SECONDS}s")
+    except OSError as exc:
+        return (name, "fail", f"cannot execute {resolved}: {exc}")
+    if proc.returncode != 0:
+        first = _first_line(proc.stderr or proc.stdout) or f"exit {proc.returncode}"
+        return (name, "fail", f"{resolved} --version failed: {first}")
+    reported = _first_line(proc.stdout)
+    expected = f"topdown {topdown.__version__}"
+    if reported != expected:
+        detail = (
+            f"{resolved} reports '{reported}' (running {expected}); check PATH or reinstall Topdown"
+        )
+        return (name, "warn", detail)
+    return (name, "ok", f"{resolved} -> {reported}")
+
+
+# Confirm Core Claude Hook Modules Import Cleanly Without Raising A Traceback
+def _probe_hook_imports() -> Row | None:
+    broken: list[str] = []
+    for module_name in CLAUDE_HOOK_MODULES:
+        try:
+            importlib.import_module(module_name)
+        except ImportError as exc:
+            detail = _first_line(str(exc)) or type(exc).__name__
+            broken.append(f"{module_name} ({detail})")
+    if not broken:
+        return None
+    return ("hook imports", "fail", f"failed to import {', '.join(broken)}")
+
+
+# First Non-Empty Line Of Text (Single-Line Doctor Detail)
+def _first_line(text: str) -> str:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return ""

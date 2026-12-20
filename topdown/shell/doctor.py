@@ -19,7 +19,7 @@ from topdown.core.ir.parser_loader import (
     grammar_info,
     prefetch_pack_grammar,
 )
-from topdown.shell.doctor_setup import harness_setup_rows, opencode_rows
+from topdown.shell.doctor_setup import harness_setup_rows, hook_command_rows, opencode_rows
 from topdown.shell.git import git_root_of
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
 from topdown.shell.harness_hooks import TOPDOWN_PRE_TOOL_COMMAND
@@ -61,6 +61,7 @@ def run_doctor(*, config_path: Path | None = None, as_json: bool = False) -> int
         check_path(),
         check_pre_tool_hook(),
         *check_harness_setup(),
+        *check_hook_command(),
         check_config(config_path or find_config_path(Path.cwd())),
         *check_setup(Path.cwd()),
         *check_stop_crash(Path.cwd()),
@@ -204,6 +205,12 @@ def check_harness_setup(home: Path | None = None, cwd: Path | None = None) -> li
     opencode = [place.parent / ".opencode" for place in places[:-1]]
     opencode.append(places[-1].parent / ".config" / "opencode")
     return [Check(*row) for row in [*harness_setup_rows(places), *opencode_rows(opencode)]]
+
+
+# Installed Hook Command Executable, Version, And Import Self-Check
+def check_hook_command(home: Path | None = None, cwd: Path | None = None) -> list[Check]:
+    places = _claude_dirs(cwd or Path.cwd(), home or Path.home())
+    return [Check(*row) for row in hook_command_rows(places)]
 
 
 # The `.claude` Folders That Can Hold Settings: Project Folders Up To The Git Root, Then Home
