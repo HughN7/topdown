@@ -71,8 +71,9 @@ TEXT_STDOUT = [
     ),
 ]
 # Pinned from `check --json` stdout run on these two files plus the fixture's empty topdown.toml
-# (the toml counts as 1 unsupported file), byte for byte.
-JSON_SHA256 = "a2ab68fe9491d56a3d9796b0ab63c3fb154f34ea39298be54b11db7e8ba8e5e5"
+# (the toml counts as 1 unsupported file), byte for byte; updated after commit c3c93d4 added
+# `"schema_version": 1`.
+JSON_SHA256 = "d448da45150c4278be3d17e15ee7935cda39164c6f8abd15e3a095f18b389fa5"
 SUMMARY = (
     "topdown [tree-sitter]: 2 checked, 0 excluded, 1 unsupported (.toml), 4 blocking, 4 advisory; "
     "structural-only (behavioral/async paths unverified)"

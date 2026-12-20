@@ -453,7 +453,13 @@ class TestHookCmd(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, msg=proc.stderr)
 
     def test_hook_antigravity_post_tool_use_payload_clean_and_violating(self) -> None:
-        clean_py = ROOT_DIR / "examples" / "fixtures" / "python_after.py"
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        scratch_root = Path(scratch.name)
+
+        clean_source = (ROOT_DIR / "examples" / "fixtures" / "python_after.py").read_text("utf-8")
+        clean_py = scratch_root / "python_after.py"
+        clean_py.write_text(clean_source, encoding="utf-8")
         clean_proc = run_cli_hook_subprocess(
             json.dumps(
                 {
@@ -462,14 +468,13 @@ class TestHookCmd(unittest.TestCase):
                 }
             ),
             args=["--always"],
+            cwd=scratch_root,
         )
         self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
         self.assertEqual(clean_proc.stdout.strip(), "{}")
 
         bad_source = (ROOT_DIR / "examples" / "fixtures" / "python_before.py").read_text("utf-8")
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        bad_py = Path(scratch.name) / "python_before.py"
+        bad_py = scratch_root / "python_before.py"
         bad_py.write_text(bad_source, encoding="utf-8")
         bad_proc = run_cli_hook_subprocess(
             json.dumps(
@@ -479,6 +484,7 @@ class TestHookCmd(unittest.TestCase):
                 }
             ),
             args=["--always"],
+            cwd=scratch_root,
         )
         self.assertEqual(bad_proc.returncode, 2)
         self.assertIn("CANON-", bad_proc.stderr)
