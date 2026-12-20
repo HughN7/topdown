@@ -54,6 +54,13 @@ class NoticeTests(unittest.TestCase):
         self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
         self.assertEqual(tier_tag_removed_notice(self.root), "")
 
+    def test_log_false_emits_notice_without_creating_state_dir(self) -> None:
+        config = self.root / "topdown.toml"
+        config.write_text("[thresholds]\nrequire_tier_tags = true\n\n[hook]\nlog = false\n")
+        self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
+        self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
+        self.assertFalse((self.root / ".topdown").exists())
+
     def test_unwritable_state_dir_still_emits_notice_without_crashing(self) -> None:
         (self.root / "topdown.toml").write_text("[thresholds]\nrequire_tier_tags = true\n")
         with mock.patch(

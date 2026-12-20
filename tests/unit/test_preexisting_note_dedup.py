@@ -107,6 +107,52 @@ class PreexistingNoteDedupTests(unittest.TestCase):
         self.assertEqual(code2, 0, err2)
         self.assertNotIn("pre-existing", out2)
 
+    def test_log_false_emits_preexisting_note_without_creating_state_dir(self) -> None:
+        ceiling = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": tempfile.gettempdir()})
+        ceiling.start()
+        self.addCleanup(ceiling.stop)
+        (self.root / "topdown.toml").write_text(
+            "require_tier_tags = false\n\n[hook]\nlog = false\n", encoding="utf-8"
+        )
+        target = self.root / "a.py"
+        target.write_text(ORDER_BAD, encoding="utf-8")
+        subprocess.run(
+            ["git", *GIT_IDENTITY, "init", "-q"],
+            cwd=str(self.root),
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", *GIT_IDENTITY, "add", "topdown.toml", "a.py"],
+            cwd=str(self.root),
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", *GIT_IDENTITY, "commit", "-q", "-m", "base"],
+            cwd=str(self.root),
+            check=True,
+            capture_output=True,
+        )
+        target.write_text(ORDER_BAD + "\n\nLIMIT = 3\n", encoding="utf-8")
+        payload = json.dumps(
+            {
+                "session_id": "sess-1",
+                "tool_input": {"file_path": str(target)},
+                "hookEventName": "PostToolUse",
+            }
+        )
+
+        code1, out1, err1 = _call_hook(payload)
+        self.assertEqual(code1, 0, err1)
+        self.assertIn("pre-existing", json.loads(out1)["hookSpecificOutput"]["additionalContext"])
+        self.assertFalse((self.root / ".topdown").exists())
+
+        code2, out2, err2 = _call_hook(payload)
+        self.assertEqual(code2, 0, err2)
+        self.assertIn("pre-existing", json.loads(out2)["hookSpecificOutput"]["additionalContext"])
+        self.assertFalse((self.root / ".topdown").exists())
+
 
 def _call_hook(payload: str) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()

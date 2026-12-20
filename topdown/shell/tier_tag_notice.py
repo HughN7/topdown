@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 
 from topdown.core.config_guard import has_retired_key
+from topdown.core.hook_config import parse_hook_config
 from topdown.shell.event_log import LOG_DIR, prepare_log_dir
 from topdown.shell.runner import CONFIG_FILENAME, find_config_path
 from topdown.shell.workspace_config import workspace_root_for
@@ -29,6 +30,8 @@ def tier_tag_removed_notice(start: Path, config_path: Path | None = None) -> str
     digest = _config_digest(resolved)
     if digest is None:
         return ""
+    if not _logging_enabled(resolved):
+        return REMOVED_NOTICE
     if _already_seen(resolved.parent, digest):
         return ""
     _record_seen(resolved.parent, digest)
@@ -68,6 +71,16 @@ def _retired_key_digest(path: Path) -> str | None:
     if not has_retired_key(raw, KEY_NAME):
         return None
     return hashlib.sha256(content).hexdigest()
+
+
+# Whether `[hook] log` Allows State Persistence For This Config (Defaults To True)
+def _logging_enabled(governing: Path) -> bool:
+    try:
+        raw = tomllib.loads(governing.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return True
+    hook_cfg, _ = parse_hook_config(raw.get("hook"))
+    return hook_cfg.log
 
 
 # Whether This Config Digest Was Already Recorded Under `.topdown/`

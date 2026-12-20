@@ -94,8 +94,12 @@ def analyze_and_report(
     )
     if verdict.skipped:
         print(partial_notice(config.hook.budget_ms, verdict.skipped), file=sys.stderr)
-    show_preexisting = _should_show_preexisting(
-        Path(config.root_posix), current_session(), rel_posix, verdict.preexisting
+    show_preexisting = (
+        _should_show_preexisting(
+            Path(config.root_posix), current_session(), rel_posix, verdict.preexisting
+        )
+        if config.hook.log
+        else verdict.preexisting > 0
     )
     if not (verdict.blocking or verdict.syntax_blocked):
         context = HookOutcome(0, context_text(verdict, target, show_preexisting=show_preexisting))
