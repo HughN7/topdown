@@ -7,6 +7,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.shell.harness_configs import (
     SUPPORTED_AGENTS,
     HarnessTargets,
@@ -182,7 +183,7 @@ def execute_setup(
         actions.extend(apply_full_uninstall_extras(options, repo_root))
         notes.append(UNINSTALL_CLI_NOTE)
     manifest: JsonMap = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "scope": scope,
         "agents": list(agents),
         "dry_run": options.dry_run,

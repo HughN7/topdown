@@ -143,6 +143,23 @@ class JsonSchemaVersionTests(unittest.TestCase):
         rules = self._assert_schema_version(["rules", "--table", "--json"])
         self.assertIn("rules", rules)
         self.assertGreater(len(rules["rules"]), 0)
+        init_manifest = self._assert_schema_version(["init", "--dry-run", "--json", "."])
+        self.assertIn("topdown_toml_status", init_manifest)
+        setup_manifest = self._assert_schema_version(
+            [
+                "setup",
+                ".",
+                "--scope",
+                "local",
+                "--agent",
+                "antigravity",
+                "--home",
+                str(self.root),
+                "--dry-run",
+                "--json",
+            ]
+        )
+        self.assertIn("actions", setup_manifest)
 
     def test_audit_json_emits_schema_version(self) -> None:
         env = _env(

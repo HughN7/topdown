@@ -346,7 +346,7 @@ def doctor_command(
     raise typer.Exit(run_doctor(config_path=config, as_json=as_json))
 
 
-# [entry] `topdown rules [--list | --table [--json] | --digest] [<pack> ...]`
+# [entry] `topdown rules [--list | --table [--json] | --digest [--max-lines N]] [<pack> ...]`
 @COMMANDS.command("rules")
 def rules_command(
     packs: list[str] = typer.Argument(None, help="Rule pack names to print."),
@@ -354,6 +354,9 @@ def rules_command(
     table: bool = typer.Option(False, "--table", help="Print the rule table, one line per row."),
     as_json: bool = typer.Option(False, "--json", help="With --table: print the rows as JSON."),
     digest: bool = typer.Option(False, "--digest", help="Print the short style digest."),
+    max_lines: int | None = typer.Option(
+        None, "--max-lines", help="With --digest: cap output to at most N lines (>= 1)."
+    ),
 ) -> None:
     """Print bundled rule packs (default: core/base.md), the rule table, or the style digest."""
     pointer = rules_pack_pointer(packs or [])
@@ -362,6 +365,8 @@ def rules_command(
         raise typer.Exit(2)
     raw_args = ["--list"] if list_packs else []
     raw_args += ["--digest"] if digest else []
+    if max_lines is not None:
+        raw_args += ["--max-lines", str(max_lines)]
     raw_args += ["--table"] if table else []
     raw_args += ["--json"] if as_json else []
     raise typer.Exit(run_rules_cli([*raw_args, *(packs or [])]))

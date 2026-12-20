@@ -25,12 +25,16 @@ HUMAN_ONLY_SKILL_AGENTS: dict[str, tuple[str, ...]] = {"topdown-audit": ("claude
 def run_rules_cli(raw_args: list[str]) -> int:
     if "--digest" in raw_args:
         return run_digest_cli(raw_args)
+    if "--max-lines" in raw_args or any(arg.startswith("--max-lines=") for arg in raw_args):
+        print("--max-lines requires --digest", file=sys.stderr)
+        return 2
     if "--table" in raw_args:
         return run_rule_table_cli(raw_args)
     parsed = parse_rules_args(raw_args)
     if parsed is None:
         print(
-            "Usage: topdown rules [--list | --table [--json] | --digest] [<pack> ...]",
+            "Usage: topdown rules [--list | --table [--json] | --digest [--max-lines N]] "
+            "[<pack> ...]",
             file=sys.stderr,
         )
         return 2
@@ -54,13 +58,14 @@ def run_rules_cli(raw_args: list[str]) -> int:
     return 0
 
 
-# `topdown rules --digest`: the short always-on style digest (core/digest.md)
+# `topdown rules --digest [--max-lines N]`: the short always-on style digest (core/digest.md)
 def run_digest_cli(raw_args: list[str]) -> int:
-    if raw_args != ["--digest"]:
-        print("Usage: topdown rules --digest", file=sys.stderr)
+    max_lines, err = parse_digest_args(raw_args)
+    if err is not None:
+        print(err, file=sys.stderr)
         return 2
     try:
-        print(read_asset_text(DIGEST_ASSET).rstrip("\n"))
+        print(truncate_digest(read_asset_text(DIGEST_ASSET), max_lines))
     except (FileNotFoundError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -167,6 +172,64 @@ def resolve_rule_pack_path(pack_arg: str, available_packs: tuple[str, ...]) -> s
         if candidate in available_set:
             return candidate
     raise ValueError(f"Unknown rule pack: {pack_arg}")
+
+
+def parse_digest_args(raw_args: list[str]) -> tuple[int | None, str | None]:
+    max_lines: int | None = None
+    saw_digest = False
+    index = 0
+    while index < len(raw_args):
+        token = raw_args[index]
+        if token == "--digest" and not saw_digest:
+            saw_digest = True
+            index += 1
+            continue
+        parsed_value, step, err = _consume_max_lines(
+            raw_args, index, already_set=max_lines is not None
+        )
+        if err is not None:
+            return None, err
+        max_lines = parsed_value
+        index += step
+    if not saw_digest:
+        return None, "Usage: topdown rules --digest [--max-lines N]"
+    return max_lines, None
+
+
+def _consume_max_lines(
+    raw_args: list[str], index: int, *, already_set: bool
+) -> tuple[int | None, int, str | None]:
+    token = raw_args[index]
+    if token == "--max-lines" and not already_set and index + 1 < len(raw_args):
+        raw_value, step = raw_args[index + 1], 2
+    elif token.startswith("--max-lines=") and not already_set:
+        raw_value, step = token.split("=", 1)[1], 1
+    else:
+        return None, 0, "Usage: topdown rules --digest [--max-lines N]"
+    try:
+        parsed = int(raw_value)
+    except ValueError:
+        return None, step, f"Invalid --max-lines value: {raw_value} (expected integer >= 1)"
+    if parsed < 1:
+        return None, step, f"Invalid --max-lines value: {parsed} (expected integer >= 1)"
+    return parsed, step, None
+
+
+def truncate_digest(text: str, max_lines: int | None) -> str:
+    stripped = text.rstrip("\n")
+    if max_lines is None:
+        return stripped
+    lines = stripped.splitlines()
+    if len(lines) <= max_lines:
+        return stripped
+    if max_lines == 1:
+        return lines[0]
+    heading = lines[0]
+    rules = lines[1:]
+    keep_count = max_lines - 2
+    omitted = len(rules) - keep_count
+    footer = f"(+{omitted} more rules omitted — run `topdown rules` for full list)"
+    return "\n".join([heading, *rules[:keep_count], footer])
 
 
 def parse_rules_args(raw_args: list[str]) -> tuple[bool, tuple[str, ...]] | None:

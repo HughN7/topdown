@@ -26,16 +26,12 @@ The single source of truth for the integer constant is [`topdown/core/report/sch
 | `topdown report --json [path]` | `schema_version`, `edits`, `kloc`, `block_rate`, `hook_ms` (`{median, p95}`), `partials`, `waivers_per_kloc`, `rules`, `demoted` |
 | `topdown audit --json --since <commit> [path]` | `schema_version`, `since`, `files_judged`, `blocks`, `preexisting_block_count`, `moves`, `not_covered`, `exit_code` |
 | `topdown rules --table --json` | `schema_version`, `rules` (list of rule-table rows) |
+| `topdown init --json` | `schema_version`, `root`, `detected_languages`, `detected_frameworks`, `recommended_zones`, `recommended_packs`, `topdown_toml_status`, `existing_agent_files`, `suggested_verify_commands`, `boundaries`, `hook_snippet`, `next_steps`, `scan`, `proposed_levels`, `proposals_applied`, `workspace_packages`, `order`; apply mode also adds `agents_md_status`, `agents_md_file`, `setup` |
 | `topdown setup --dry-run --json` (and `setup`/`uninstall --json`) | `schema_version`, `scope`, `agents`, `dry_run`, `uninstall`, `actions`, `notes` (each dry-run setup hook action also includes `hook_entry`) |
 
 ## Unchanged Array-to-Object Notes
 
 Previously, `topdown check --outline --json` and `topdown rules --table --json` printed bare JSON arrays (`[...]`). Under `schema_version: 1`, they are wrapped in objects using `files` and `rules` respectively so every `--json` output carries `schema_version` at the top level. Each element inside `files` and `rules` keeps its exact previous shape.
-
-## Pending Alignment
-
-- `topdown init --json` currently emits its manifest without `schema_version` (`root`, `detected_languages`, `detected_frameworks`, `recommended_zones`, `recommended_packs`, `topdown_toml_status`, `existing_agent_files`, `suggested_verify_commands`, `boundaries`, `hook_snippet`, `next_steps`, `scan`, `proposed_levels`, `proposals_applied`, `workspace_packages`, `order`; apply mode also adds `agents_md_status`, `agents_md_file`, `setup`). Adding `schema_version` there is tracked separately.
-- `topdown setup --json` (`schema_version: 1`) is landed in parallel in `topdown/shell/setup_cmd.py`.
 
 ## Consumer Example
 

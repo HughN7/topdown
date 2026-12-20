@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from topdown.core.config import load_config_from_toml
 from topdown.core.config_order import DEFAULT_ORDER, OrderDirection
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.shell.harness_configs import SUPPORTED_AGENTS, JsonMap
 from topdown.shell.init_finish import finish_init
 from topdown.shell.init_propose import (
@@ -132,7 +133,7 @@ def run_init(options: InitOptions) -> int:
     toml_status = write_config_file(options, toml_path, build_starter_toml(plan.settings))
     manifest = build_init_manifest(scan, toml_status, plan.settings)
     if options.as_json:
-        print(json.dumps(manifest, indent=2))
+        print(json.dumps({"schema_version": SCHEMA_VERSION, **manifest}, indent=2))
     else:
         notes = plan.scan.verify_notes
         print(
@@ -217,7 +218,7 @@ def _format_apply_output(plan: InitPlan, outcome: ApplyOutcome) -> str:
         setup=outcome.setup_manifest,
     )
     if options.as_json:
-        return json.dumps(manifest, indent=2)
+        return json.dumps({"schema_version": SCHEMA_VERSION, **manifest}, indent=2)
     text = init_summary_text(
         manifest,
         plan.scan.root_dir,
