@@ -3,7 +3,6 @@ rules subcommands (handlers live in `cli_commands.py`, check orchestration in `c
 
 from __future__ import annotations
 
-import importlib.metadata
 import io
 import sys
 from collections.abc import Sequence
@@ -17,7 +16,6 @@ from topdown.shell import cli_commands
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK, EXIT_VIOLATIONS, CheckOptions
 from topdown.shell.check_run import run_check
 
-DIST_NAME = "topdown-arch"
 GROUP_FLAGS = frozenset({"--help", "--version"})
 
 
@@ -138,12 +136,9 @@ def _show_version(requested: bool) -> None:
     raise typer.Exit(EXIT_OK)
 
 
-# Version From Package Metadata, Falling Back To topdown.__version__
+# Version From Package Source (Matches The Running Code Even With Stale Editable Metadata)
 def resolve_version() -> str:
-    try:
-        return importlib.metadata.version(DIST_NAME)
-    except importlib.metadata.PackageNotFoundError:
-        return topdown.__version__
+    return topdown.__version__
 
 
 # Emit UTF-8 on stdout/stderr whatever the console code page (Windows pipes default to cp1252)

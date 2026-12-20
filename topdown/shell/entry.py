@@ -1,22 +1,49 @@
-"""Console entry point: `topdown hook --pre-tool` skips the full CLI import (it runs on every
-shell command an agent makes); everything else goes to the shell CLI."""
+"""Console entry point: `topdown hook --pre-tool` and `--version` skip the full CLI import;
+everything else goes to the shell CLI."""
 
 from __future__ import annotations
 
 import sys
 
 PRE_TOOL_ARGV = ["hook", "--pre-tool"]
+VERSION_ARGV = ["--version"]
+EXIT_ERROR = 2
 
 
-# [entry] Fast Path For The PreToolUse Guard, Else Delegate To The Shell CLI
+# [entry] Fast Path For PreToolUse And --version, Else Delegate To The Shell CLI
 def main() -> int:
-    if sys.argv[1:] == PRE_TOOL_ARGV:
+    argv = sys.argv[1:]
+    if argv == PRE_TOOL_ARGV:
         from topdown.shell.pre_tool_guard import run_pre_tool
 
         return run_pre_tool(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
-    from topdown.shell.grammar_probe import install_pack_notice
+    if argv == VERSION_ARGV:
+        import topdown
 
-    install_pack_notice()  # Why: the first pack grammar load may download; say so (stderr).
-    from topdown.shell.cli import main_entry
+        print(f"topdown {topdown.__version__}")
+        return 0
+    return _run_cli()
 
+
+# Import And Run The Full CLI, Turning Missing Dependencies Into One Error Line
+def _run_cli() -> int:
+    try:
+        from topdown.shell.grammar_probe import install_pack_notice
+
+        install_pack_notice()  # Why: the first pack grammar load may download; say so (stderr).
+        from topdown.shell.cli import main_entry
+    except ModuleNotFoundError as exc:
+        print(_missing_dependency_message(exc), file=sys.stderr)
+        return EXIT_ERROR
     return main_entry()
+
+
+# One Concise Line Naming A Missing Runtime Dependency (No Traceback)
+def _missing_dependency_message(exc: ModuleNotFoundError) -> str:
+    name = exc.name or str(exc)
+    if name == "tree_sitter" or name.startswith("tree_sitter_"):
+        return (
+            f"topdown: missing dependency '{name}'; "
+            "reinstall topdown-arch (pip install topdown-arch)"
+        )
+    return f"topdown: missing dependency '{name}': {exc}"
