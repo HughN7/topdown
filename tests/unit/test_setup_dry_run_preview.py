@@ -69,8 +69,10 @@ class TestSetupDryRunPreview(unittest.TestCase):
             ]
         )
         self.assertEqual(
-            set(payload.keys()), {"scope", "agents", "dry_run", "uninstall", "actions", "notes"}
+            set(payload.keys()),
+            {"schema_version", "scope", "agents", "dry_run", "uninstall", "actions", "notes"},
         )
+        self.assertEqual(payload["schema_version"], 1)
         self.assertTrue(payload["dry_run"])
         self.assertFalse(payload["uninstall"])
         actions = payload["actions"]

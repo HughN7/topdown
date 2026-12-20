@@ -35,7 +35,11 @@ from topdown.shell.init_toml import (
     format_init_text,
     refused_flag,
 )
-from topdown.shell.managed_docs import build_agents_managed_block, upsert_managed_agents_block
+from topdown.shell.managed_docs import (
+    build_agents_managed_block,
+    build_agents_pointer_block,
+    upsert_managed_agents_block,
+)
 from topdown.shell.onboard_menu import offer_menu_after_init
 from topdown.shell.prompts import ask_confirm, is_interactive_tty
 from topdown.shell.setup_cmd import (
@@ -45,7 +49,11 @@ from topdown.shell.setup_cmd import (
 )
 from topdown.shell.setup_config import read_text_or_none
 from topdown.shell.setup_prompts import prompt_interactive_setup
-from topdown.shell.setup_support import detect_harnesses, format_setup_text
+from topdown.shell.setup_support import (
+    detect_harnesses,
+    format_setup_text,
+    has_session_start_hook,
+)
 from topdown.shell.tier_tag_notice import REMOVED_NOTICE, tier_tag_removed_notice
 
 SETUP_CANCELLED = "Setup cancelled; no further changes made."
@@ -384,6 +392,8 @@ def build_repo_managed_block(plan: InitPlan) -> tuple[str, tuple[str, ...]]:
     scan, toml_path = plan.scan, plan.scan.root_dir / "topdown.toml"
     lang_packs = [LANG_PACK_PATHS[lang] for lang in scan.languages if lang in LANG_PACK_PATHS]
     packs = ("core/base.md", *lang_packs, *scan.recommended_zones)
+    if has_session_start_hook(scan.root_dir, resolve_home_dir(plan.options.home_dir)):
+        return build_agents_pointer_block(), packs
     pure, shell = plan.settings.pure_dirs, plan.settings.shell_dirs
     order: str = load_config_from_toml(build_starter_toml(plan.settings), "")[0].order
     kept_text = None if plan.options.force else read_text_or_none(toml_path)

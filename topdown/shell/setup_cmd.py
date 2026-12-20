@@ -21,7 +21,10 @@ from topdown.shell.harness_hooks import merge_hooks
 from topdown.shell.init_propose import setup_summary_lines
 from topdown.shell.init_toml import apply_loop_names_file, threshold_flag_error
 from topdown.shell.managed_docs import (
+    build_agents_pointer_block,
+    locate_managed_block_span,
     remove_managed_agents_block,
+    upsert_managed_agents_block,
 )
 from topdown.shell.onboard_menu import offer_settings_menu
 from topdown.shell.onboard_report import emit_onboard
@@ -29,6 +32,7 @@ from topdown.shell.prompts import is_interactive_tty
 from topdown.shell.setup_config import apply_config_edits, config_edits_error
 from topdown.shell.setup_prompts import prompt_interactive_setup, prompt_interactive_uninstall
 from topdown.shell.setup_support import (
+    SESSION_START_AGENTS,
     SetupOptions,
     action_row,
     build_setup_notes,
@@ -156,14 +160,17 @@ def execute_setup(
             targets.append(
                 resolve_harness_targets(agent, name, repo_root=repo_root, home_dir=options.home_dir)
             )
+    shrink_docs = should_shrink_managed_docs(options, targets)
     validation_err = prevalidate_setup_targets(
-        options, targets, repo_root, validate_local_docs=include_extras
+        options, targets, repo_root, validate_local_docs=include_extras or shrink_docs
     )
     validation_err = validation_err or loop_names_error(options, repo_root)
     validation_err = validation_err or config_error(options, repo_root)
     if validation_err is not None:
         return None, validation_err
     actions, notes = apply_harness_targets(options, targets, recommended_packs)
+    if shrink_docs:
+        actions.extend(shrink_managed_docs(options, repo_root))
     config_rows = (
         config_edits_row(options, repo_root),
         loop_names_row(options, repo_root),
@@ -175,6 +182,7 @@ def execute_setup(
         actions.extend(apply_full_uninstall_extras(options, repo_root))
         notes.append(UNINSTALL_CLI_NOTE)
     manifest: JsonMap = {
+        "schema_version": 1,
         "scope": scope,
         "agents": list(agents),
         "dry_run": options.dry_run,
@@ -243,6 +251,30 @@ def apply_harness_targets(
             status = sync_text_file(path, content, uninstall=uninstall, dry_run=dry_run)
             actions.append(action_row(target, kind, path, status=status))
     return actions, build_setup_notes(options, targets)
+
+
+# True When This Run Installs A SessionStart Digest Hook And May Shrink Managed Doc Blocks
+def should_shrink_managed_docs(options: SetupOptions, targets: list[HarnessTargets]) -> bool:
+    if options.uninstall or options.keep_agents_block:
+        return False
+    if not (options.install_hooks and options.install_digest):
+        return False
+    return any(target.agent in SESSION_START_AGENTS for target in targets)
+
+
+# Shrink Existing Topdown Managed Blocks To The Compact Pointer Block
+def shrink_managed_docs(options: SetupOptions, repo_root: Path) -> list[JsonMap]:
+    actions: list[JsonMap] = []
+    pointer_block = build_agents_pointer_block()
+    for doc_name in ("AGENTS.md", "CLAUDE.md"):
+        doc_path = repo_root / doc_name
+        if not doc_path.is_file():
+            continue
+        if locate_managed_block_span(doc_path.read_text(encoding="utf-8")) is None:
+            continue
+        status = upsert_managed_agents_block(doc_path, pointer_block, dry_run=options.dry_run)
+        actions.append(topdown_row("managed_doc", doc_path, status))
+    return actions
 
 
 # Remove Managed Doc Blocks And Optional topdown.toml During Full Uninstall

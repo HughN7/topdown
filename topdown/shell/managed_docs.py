@@ -66,6 +66,10 @@ HUMAN_AUDIT_LINE = (
     "- **Human audit (`/topdown-audit`):** limits and gaming routes are judged by the human audit, "
     "which only a person runs."
 )
+POINTER_LINES: tuple[str, ...] = (
+    "Topdown rules are injected at session start (see the SessionStart digest).",
+    "Inspect full packs with `topdown rules` or check edits with `topdown check --changed .`.",
+)
 
 
 # [entry]
@@ -144,6 +148,11 @@ def build_agents_managed_block(
     lines.extend((CONFIG_LINE, HUMAN_AUDIT_LINE))
     lines.append(END_MARKER)
     return "\n".join(lines)
+
+
+def build_agents_pointer_block() -> str:
+    """Render a compact 2-line managed pointer block for repos with a SessionStart hook."""
+    return "\n".join((START_MARKER, *POINTER_LINES, END_MARKER))
 
 
 def build_antigravity_audit_rule() -> str:

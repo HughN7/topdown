@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +11,12 @@ from topdown.shell.harness_configs import (
     SUPPORTED_AGENTS,
     HarnessTargets,
     JsonMap,
+    resolve_harness_targets,
     topdown_path_warning,
+)
+from topdown.shell.harness_hooks import (
+    TOPDOWN_ANTIGRAVITY_COMMAND,
+    TOPDOWN_DIGEST_COMMAND,
 )
 from topdown.shell.managed_docs import (
     build_antigravity_audit_rule,
@@ -18,6 +24,10 @@ from topdown.shell.managed_docs import (
     locate_managed_block_span,
 )
 from topdown.shell.opencode_plugin import build_opencode_plugin
+
+SESSION_START_AGENTS: frozenset[str] = frozenset({"antigravity", "claude"})
+ANTIGRAVITY_DIGEST_COMMAND = f"{TOPDOWN_ANTIGRAVITY_COMMAND} --event session-start"
+CLAUDE_SETTINGS_NAMES: tuple[str, ...] = ("settings.json", "settings.local.json")
 
 GENERIC_HOOK_NOTE = (
     "Generic AGENTS.md has no standard hook config; wire 'topdown hook' into your "
@@ -182,3 +192,69 @@ def managed_marker_error(doc_path: Path) -> str | None:
     except (ValueError, OSError, UnicodeDecodeError) as exc:
         return f"Invalid managed block in {doc_path}: {exc}"
     return None
+
+
+# True When A Claude Or Antigravity SessionStart Digest Hook Is Installed (Local Or Global)
+def has_session_start_hook(
+    repo_root: Path, home_dir: Path | None = None, *, include_home: bool = True
+) -> bool:
+    scopes = ("local", "global") if include_home and home_dir is not None else ("local",)
+    effective_home = home_dir if home_dir is not None else repo_root
+    for scope in scopes:
+        claude = resolve_harness_targets(
+            "claude", scope, repo_root=repo_root, home_dir=effective_home
+        )
+        if claude.hooks_path is not None and any(
+            _claude_has_session_start(claude.hooks_path.with_name(name))
+            for name in CLAUDE_SETTINGS_NAMES
+        ):
+            return True
+        antigravity = resolve_harness_targets(
+            "antigravity", scope, repo_root=repo_root, home_dir=effective_home
+        )
+        if antigravity.hooks_path is not None and _antigravity_has_session_start(
+            antigravity.hooks_path
+        ):
+            return True
+    return False
+
+
+# True When A Claude Settings File Contains Topdown's SessionStart Digest Command
+def _claude_has_session_start(settings_path: Path) -> bool:
+    parsed = _read_json_dict(settings_path)
+    hooks = parsed.get("hooks") if parsed is not None else None
+    entries = hooks.get("SessionStart") if isinstance(hooks, dict) else None
+    if not isinstance(entries, list):
+        return False
+    for entry in entries:
+        nested = entry.get("hooks") if isinstance(entry, dict) else None
+        if any(
+            isinstance(hook, dict) and hook.get("command") == TOPDOWN_DIGEST_COMMAND
+            for hook in (nested if isinstance(nested, list) else ())
+        ):
+            return True
+    return False
+
+
+# True When An Antigravity hooks.json File Contains Topdown's SessionStart Digest Command
+def _antigravity_has_session_start(hooks_path: Path) -> bool:
+    parsed = _read_json_dict(hooks_path)
+    guard = parsed.get("topdown-guard") if parsed is not None else None
+    entries = guard.get("SessionStart") if isinstance(guard, dict) else None
+    if not isinstance(entries, list):
+        return False
+    return any(
+        isinstance(entry, dict) and entry.get("command") == ANTIGRAVITY_DIGEST_COMMAND
+        for entry in entries
+    )
+
+
+# Parsed JSON Object From A File, Or None When Missing, Unreadable, Or Not A Dict
+def _read_json_dict(path: Path) -> JsonMap | None:
+    if not path.is_file():
+        return None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
