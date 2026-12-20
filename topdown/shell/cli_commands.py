@@ -61,17 +61,28 @@ class SetupTarget(NamedTuple):
     home: str | None
 
 
+# Check Whether Both Standard Streams Are Connected To A Terminal (Lazy For Hook Isolation)
+def is_terminal() -> bool:
+    from topdown.shell.config_editor import is_terminal as _is_terminal
+
+    return _is_terminal()
+
+
+# Open The Interactive Config Editor Menu (Lazy So Importing cli_commands Skips Hook Modules)
+def run_editor(config_path: Path | None) -> int:
+    from topdown.shell.config_editor import run_editor as _run_editor
+
+    return _run_editor(config_path)
+
+
 class ConfigCommand(TyperCommand):
     """`topdown config` that opens the settings menu when typed bare on a terminal."""
 
     # Bare (Or Only --config PATH) On A Terminal Opens The Menu; Else Parses As Before
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
         explicit = _bare_config_path(args)
-        if explicit is not None:
-            from topdown.shell.config_editor import is_terminal, run_editor
-
-            if is_terminal():
-                ctx.exit(run_editor(explicit or None))
+        if explicit is not None and is_terminal():
+            ctx.exit(run_editor(explicit or None))
         return super().parse_args(ctx, args)
 
 

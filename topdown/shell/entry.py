@@ -47,8 +47,7 @@ def _run_cli() -> int:
 def _missing_dependency_message(exc: ModuleNotFoundError) -> str:
     name = exc.name or str(exc)
     if name == "tree_sitter" or name.startswith("tree_sitter_"):
-        return (
-            f"topdown: missing dependency '{name}'; "
-            "reinstall topdown-arch (pip install topdown-arch)"
-        )
+        from topdown.shell.install_text import REINSTALL_COMMAND
+
+        return f"topdown: missing dependency '{name}'; reinstall ({REINSTALL_COMMAND})"
     return f"topdown: missing dependency '{name}': {exc}"
