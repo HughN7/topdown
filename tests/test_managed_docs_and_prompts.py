@@ -1,5 +1,9 @@
 import builtins
 import io
+import os
+import re
+import shlex
+import subprocess
 import sys
 import tempfile
 import types
@@ -39,11 +43,12 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
         self.assertIn("shell_dirs=src/api", block)
         self.assertIn("pytest -q", block)
         for cli_token in (
-            "topdown --outline",
-            "topdown --xray",
-            "topdown --changed",
-            "topdown --receipt",
+            "topdown --outline <file>",
+            "topdown --xray <file>",
+            "topdown check --changed .",
+            "topdown --receipt .",
             "topdown rules",
+            "topdown doctor",
         ):
             self.assertIn(cli_token, block)
         for escape_token in ("topdown config", "topdown setup", "topdown uninstall"):
@@ -104,6 +109,46 @@ class TestManagedDocsAndPrompts(unittest.TestCase):
             self.assertIn("cargo test", after_update)
             self.assertNotIn("pytest -q", after_update)
             self.assertEqual(upsert_managed_agents_block(agents_path, updated_block), "unchanged")
+
+    def test_managed_block_cli_commands_are_runnable(self) -> None:
+        from topdown.shell.managed_docs import build_agents_managed_block
+
+        block = build_agents_managed_block(
+            languages=("python",),
+            packs=("core/base.md", "languages/python.md"),
+            verify_commands=(),
+        )
+        cli_line = next(line for line in block.splitlines() if line.startswith("- **CLI:**"))
+        commands = re.findall(r"`([^`]+)`", cli_line)
+        self.assertGreater(len(commands), 0)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            repo_dir = Path(tmp_dir)
+            sample_file = repo_dir / "sample.py"
+            sample_file.write_text("def greet(name: str) -> str:\n    return name\n", "utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+            subprocess.run(
+                ["git", "config", "user.email", "test@example.com"], cwd=repo_dir, check=True
+            )
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo_dir, check=True)
+            subprocess.run(["git", "add", "sample.py"], cwd=repo_dir, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo_dir, check=True)
+            env = {**os.environ, "HOME": tmp_dir}
+            for command in commands:
+                rendered = command.replace("<file>", str(sample_file))
+                parts = shlex.split(rendered)
+                self.assertEqual(parts[0], "topdown", msg=command)
+                proc = subprocess.run(
+                    [sys.executable, "-m", "topdown", *parts[1:]],
+                    cwd=repo_dir,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertIn(
+                    proc.returncode,
+                    (0, 1),
+                    msg=f"{command} exited {proc.returncode}: {proc.stderr or proc.stdout}",
+                )
 
     def test_corrupted_or_reversed_markers_raise_value_error_without_writing(self) -> None:
         from topdown.shell.managed_docs import (

@@ -141,7 +141,7 @@ def _units(block: ParsedBlock) -> list[_Unit]:
 
 # CANON-05/nested-fn: Named Function Declared Inside A Function
 def check_nested_fn(block: ParsedBlock) -> RuleOutcome:
-    message = "Nested function declaration inside a function is banned -> lift to module top level."
+    message = "Avoid nested function declaration inside a function -> lift to module top level."
     # A has_error entry is a partial tree. Tree-sitter recovery can wrap clean-looking declarations
     # around an ERROR node, so nothing nested inside such an entry is trustworthy.
     found: list[Violation] = []

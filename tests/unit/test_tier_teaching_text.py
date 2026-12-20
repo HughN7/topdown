@@ -55,6 +55,14 @@ class TestTierTeachingText(unittest.TestCase):
         self.assertIn("no cross-file edges", base_text)
         self.assertIn("Pure core, I/O in the shell", base_text)
 
+    def test_call_depth_message_does_not_teach_l1_to_l3(self) -> None:
+        layout_text = (ROOT_DIR / "topdown" / "core" / "rules" / "canon01_layout.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIsNone(RANGE_TOKEN.search(layout_text))
+        self.assertNotIn("L0->L1->L2", layout_text)
+        self.assertIn("[entry] does not exempt depth", layout_text)
+
 
 if __name__ == "__main__":
     unittest.main()

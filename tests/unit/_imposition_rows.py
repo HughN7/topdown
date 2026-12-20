@@ -69,7 +69,8 @@ class Contains(NamedTuple):
 # [L0] Expected Message Of One Call-Depth Finding, As The Rule Words It
 def call_depth_message(name: str, depth: int, chain: str) -> str:
     return (
-        f"'{name}' reaches call depth {depth} ({chain}; max L0->L1->L2 + L3 leaf) "
+        f"'{name}' reaches call depth {depth} ({chain}; max depth 3 "
+        "in one file, [entry] does not exempt depth) "
         f"-> call these steps from '{name}' instead of chaining them."
     )
 

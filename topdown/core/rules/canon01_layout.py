@@ -32,7 +32,7 @@ def check_order(block: ParsedBlock, config: TopdownConfig) -> RuleOutcome:
     return RuleOutcome(tuple(order_violations(block, config)), frozenset())
 
 
-# CANON-01/call-depth: Call Chain Deeper Than L0->L1->L2 Plus One Leaf
+# CANON-01/call-depth: Per-File Call Chain Deeper Than Max Depth 3
 def check_call_depth(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(tuple(depth_violations(block)), frozenset())
 
@@ -106,7 +106,7 @@ def _type_findings(
     )
 
 
-# Call Chains Deeper Than L0->L1->L2 Plus One Leaf, Free Functions And Type Members
+# Call Chains Deeper Than Max Depth 3 In One File, Free Functions And Type Members
 def depth_violations(block: ParsedBlock) -> list[Violation]:
     found = _graph_depth_violations(block.file_path, block.top_functions, block.call_graph)
     for graph in member_tier_graphs(block):
@@ -132,7 +132,8 @@ def _graph_depth_violations(
         if depth > limit or (depth == limit and found_depth.leaf_calls_local):
             path = " -> ".join(step[0] for step in full_chain(key, depths))
             message = (
-                f"'{entry.name}' reaches call depth {depth} ({path}; max L0->L1->L2 + L3 leaf) "
+                f"'{entry.name}' reaches call depth {depth} ({path}; max depth {limit} "
+                "in one file, [entry] does not exempt depth) "
                 f"-> call these steps from '{entry.name}' instead of chaining them."
             )
         elif found_depth.unknown:

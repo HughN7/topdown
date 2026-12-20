@@ -62,7 +62,7 @@ def check_tuple_width(block: ParsedBlock) -> RuleOutcome:
     return RuleOutcome(found, frozenset())
 
 
-# CANON-03/generic-depth For Inline Generics Nested Deeper Than 2 Levels
+# CANON-03/generic-depth For Inline Generics Nested Deeper Than 3 Levels
 def check_generic_depth(block: ParsedBlock) -> RuleOutcome:
     found = tuple(
         violation_at(
