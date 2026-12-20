@@ -69,7 +69,7 @@ def fetch_pin(pin: Pin, root: Path) -> str:
     return f"{pin.name}: fetched {pin.sha[:12]} into {target}"
 
 
-# [entry] Verify Every Pin's Checkout, Then Scan Each Pin In Turn (An init Pin Needs Its Config First)
+# [entry] Verify Each Pin's Checkout, Then Scan In Turn (An init Pin Needs Its Config First)
 def scan_all(
     pins: Sequence[Pin],
     root: Path,

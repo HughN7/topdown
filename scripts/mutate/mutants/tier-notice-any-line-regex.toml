@@ -1,6 +1,6 @@
 id = "tier-notice-any-line-regex"
 file = "topdown/shell/tier_tag_notice.py"
-original = '''    return has_retired_key(raw, KEY_NAME)'''
-replacement = '''    return KEY_NAME in path.read_text(encoding="utf-8")'''
+original = '''    if not has_retired_key(raw, KEY_NAME):'''
+replacement = '''    if KEY_NAME.encode("utf-8") not in content:'''
 description = "The retired-key notice matches the key anywhere in the file text, not as a parsed TOML key"
 tests = ["tests/unit/test_tier_tag_notice.py", "tests/unit/test_second_killers_b_config.py"]
