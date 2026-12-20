@@ -405,4 +405,25 @@ CHECKED_ROWS: tuple[RuleRow, ...] = (
         "Private fragment of at most three code lines with one same-file caller; fold it back.",
         languages=("python", "typescript", "tsx", "javascript", "rust", "go", "swift"),
     ),
+    RuleRow(
+        "LLM-09/vague-name",
+        "warn",
+        "checked",
+        "Function or method whose name is a generic placeholder (do_stuff, process_data, helper).",
+        languages=ALL_LANGUAGES,
+    ),
+    RuleRow(
+        "LLM-09/restating-comment",
+        "warn",
+        "checked",
+        "Isolated single-line comment above a function or return that only repeats its own words.",
+        languages=ALL_LANGUAGES,
+    ),
+    RuleRow(
+        "LLM-09/dead-branch",
+        "warn",
+        "checked",
+        "Trivial constant false branch or redundant constant true branch without elif/else.",
+        languages=ALL_LANGUAGES,
+    ),
 )

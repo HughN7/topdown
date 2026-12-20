@@ -84,6 +84,13 @@ WAVE7_CATEGORIES = frozenset(
 )
 WAVE8_CATEGORIES = frozenset({"CANON-05/guard-clause"})
 WAVE10_CATEGORIES = frozenset({"CANON-02/layer-import"})
+LLM09_CATEGORIES = frozenset(
+    {
+        "LLM-09/vague-name",
+        "LLM-09/restating-comment",
+        "LLM-09/dead-branch",
+    }
+)
 WAVE6_IDS = frozenset(
     {
         "CANON-01",
@@ -99,6 +106,7 @@ WAVE6_IDS = frozenset(
         "LLM-06",
         "LLM-07",
         "LLM-08",
+        "LLM-09",
     }
 )
 
@@ -158,6 +166,9 @@ WARN_KEYS = frozenset(
         "LLM-06/dead-param",
         "CANON-02/io-call",
         "LLM-08/duplicate-function",
+        "LLM-09/vague-name",
+        "LLM-09/restating-comment",
+        "LLM-09/dead-branch",
     }
 )
 
@@ -170,6 +181,7 @@ class RuleTableKeyTests(unittest.TestCase):
             | WAVE7_CATEGORIES
             | WAVE8_CATEGORIES
             | WAVE10_CATEGORIES
+            | LLM09_CATEGORIES
         )
         self.assertEqual(RULE_CATEGORIES, expected)
         self.assertEqual(len(CHECKED_TABLE), len(expected))

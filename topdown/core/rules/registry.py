@@ -32,6 +32,7 @@ from topdown.core.rules import (
     llm06_params,
     llm07_tests,
     llm08_dedup,
+    llm09_slop,
 )
 from topdown.core.rules.rule_types import BlockRule, FileRule, PlainBlockRule
 from topdown.core.rules.suppress import (
@@ -60,6 +61,7 @@ BLOCK_RULES: tuple[BlockRule | PlainBlockRule, ...] = (
     *llm06_params.BLOCK_RULES,
     *llm07_tests.BLOCK_RULES,
     *llm08_dedup.BLOCK_RULES,
+    *llm09_slop.BLOCK_RULES,
     *canon02_iocall.BLOCK_RULES,
 )
 FILE_RULES: tuple[FileRule, ...] = (*canon02_boundaries.FILE_RULES,)

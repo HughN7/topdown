@@ -46,7 +46,7 @@ RULE_QUICK_REFERENCE = (
     '# "LLM-03" = "block"               # level of a whole rule family (a human sets it)',
     '# "CANON-03/escape-bag" = "block"   # level of one category (a human sets it)',
     "# Rule families: CANON-01 CANON-02 CANON-03 CANON-05 CANON-07 CANON-08 LLM-01",
-    "#                LLM-02 LLM-03 LLM-05 LLM-06 LLM-07 LLM-08  "
+    "#                LLM-02 LLM-03 LLM-05 LLM-06 LLM-07 LLM-08 LLM-09  "
     "(levels: block | warn | off; `topdown rules --table` lists keys)",
 )
 # Legacy [thresholds] keys the starter leaves out: config still reads them, no rule does.
