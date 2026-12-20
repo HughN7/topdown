@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.1
+
+### Fixes
+- Pinned `baseline` to the approved remote-base config in `topdown/shell/hook_basis.py` so on-disk `topdown.toml` edits cannot add or swap in a weaker baseline in hooks or Stop.
+- Replaced the direct `tree_sitter_language_pack.get_parser` import in `tests/test_svelte.py` with Topdown's own `get_language_parser("typescript")` loader (fixing the nightly CI `ImportError`).
+- Wrapped the overlong comment in `scripts/corpus/corpus_scan.py:72` (`E501`) and updated the stale `tier-notice-any-line-regex` mutant snippet in `scripts/mutate/mutants/tier-notice-any-line-regex.toml`.
+
 ## 0.14.0
 
 ### New
