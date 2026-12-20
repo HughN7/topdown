@@ -11,7 +11,9 @@ from tests.unit._gitrepo import GitRepoCase
 from topdown.core.models import Violation
 from topdown.shell import duplicate_cache, stop_judge
 from topdown.shell.duplicate_cache import DUPLICATES_PATH, load_duplicates, save_duplicates
+from topdown.shell.event_log import LOG_DIR
 from topdown.shell.stop_check import run_stop_check
+from topdown.shell.stop_report import STATE_FILE
 
 SIX = (
     "def {name}({arg}):\n    first = {arg} + 1\n    second = first * 2\n"
@@ -54,8 +56,13 @@ class DuplicateCacheTests(GitRepoCase):
     def _cache_path(self):
         return self.root.joinpath(*DUPLICATES_PATH)
 
+    def _clear_stop_state(self) -> None:
+        # Clear exit-0 warning dedup state so the next Stop prints full warning lines.
+        (self.root / LOG_DIR / STATE_FILE).unlink(missing_ok=True)
+
     def test_warm_stop_equals_cold_stop_and_skips_the_pass(self) -> None:
         cold, cold_calls = self._recomputes()
+        self._clear_stop_state()
         warm, warm_calls = self._recomputes()
         self.assertIn("duplicate-function", cold)
         self.assertGreater(cold_calls, 0)
@@ -98,6 +105,7 @@ class DuplicateCacheTests(GitRepoCase):
     def test_corrupt_cache_is_ignored_and_rewritten(self) -> None:
         cold, _calls = self._recomputes()
         for junk in (b"", b"\xff\xfe", b"[1, 2]", b'{"format": 1}', b"[" * 5000):
+            self._clear_stop_state()
             self._cache_path().write_bytes(junk)
             text, calls = self._recomputes()
             self.assertEqual(text, cold)

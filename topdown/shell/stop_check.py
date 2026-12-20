@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
@@ -135,10 +135,7 @@ def run_stop_check(raw_input: str) -> int:
     report_only = payload.get("stop_hook_active") is True
     try:
         with hook_git_deadline(), memoized_git_roots():
-            code, report = _check(payload, report_only=report_only)
-        if code == EXIT_OK and report is not None:  # Why: a blocked stop reports its moves again.
-            write_state(report.root, report.state)
-        return code
+            return _check(payload, report_only=report_only)
     except Exception as exc:  # Why: our own bug is told loudly, never passed as a clean stop.
         return _crashed(exc, payload, report_only=report_only)
 
@@ -154,13 +151,13 @@ def _crashed(exc: Exception, payload: dict[str, object], *, report_only: bool) -
 
 
 # Judge Changed Files Against The Base Under The Stricter Config, And Report
-def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Report | None]:
+def _check(payload: dict[str, object], *, report_only: bool) -> int:
     start = monotonic()
     cwd = _payload_cwd(payload)
     config_path = find_config_path(cwd)
     git_top = git_root_of(cwd)
     if git_top is None:
-        return _not_judged("not a git repository", report_only, say_report_only=False), None
+        return _not_judged("not a git repository", report_only, say_report_only=False)
     root = git_top.resolve()  # Why: judge from the git root, like the edit hook
     log_root = config_path.parent if config_path is not None else root
     health = setup_health(root)
@@ -168,17 +165,10 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
     config = _log_config(log_root, config_path, base)  # a bad one is reported below
     changed, change_error = changed_since_base(root, base, resolved=False)
     if changed is None:
-        return _not_judged(change_error, report_only, say_report_only=report_only), None
+        return _not_judged(change_error, report_only, say_report_only=report_only)
     report = _report_for(root, base, health.problems)
     reach = reached(root, log_root, session_id(payload))
-    sources = (
-        frozenset(
-            path
-            for path in changed
-            if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
-        )
-        | reach.here
-    )
+    sources = _changed_sources(changed, reach)
     memory = _memory(config, log_root, session_id(payload))
     ignored = _ignored_notice(root, memory, base)
     if not sources and not reach.elsewhere:
@@ -194,7 +184,7 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         )
     judgement, reason = _judge_all(root, base, sources, reach, start=start, report_only=report_only)
     if judgement is None:
-        return _not_judged(reason, report_only, say_report_only=report_only), None
+        return _not_judged(reason, report_only, say_report_only=report_only)
     judged = _judged_from(judgement)
     repeated = _repeats_last_block(memory, judged.verdict)  # before `_log` writes
     notes = _log(
@@ -216,6 +206,18 @@ def _check(payload: dict[str, object], *, report_only: bool) -> tuple[int, _Repo
         report_only=report_only,
         repeated=repeated,
         ignored=ignored,
+    )
+
+
+# Source Files Changed Since Base Plus Blocked Files Reached In This Repo
+def _changed_sources(changed: Iterable[Path], reach: Reach) -> frozenset[Path]:
+    return (
+        frozenset(
+            path
+            for path in changed
+            if spec_for_path(str(path)) is not None or is_svelte_path(str(path))
+        )
+        | reach.here
     )
 
 
@@ -290,7 +292,7 @@ def _emit(
     report_only: bool,
     repeated: bool = False,
     ignored: _Ignored = _Ignored(),
-) -> tuple[int, _Report]:
+) -> int:
     verdict = judged.verdict
     warns = warn_lines(verdict.context)  # Why: the trade line is never cut.
     trade = [judged.trade] if judged.trade else []
@@ -305,23 +307,24 @@ def _emit(
         listed = cap_lines(per_rule_lines(verdict.blocking), MAX_VIOLATION_LINES, OVERFLOW)
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
         print("\n".join([*unhealthy, *broken, *listed, DOCTOR_LINE, *tail]), file=sys.stderr)
-        return EXIT_BLOCK, report
+        return EXIT_BLOCK
     tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *tail]
     # Why: a parse error never blocks Stop (guides/hooks.md); "could not fully check" is the notice.
     if verdict.blocking or config_errors or incomplete:
         if report_only:
-            return _say(_guard_lines(judged, config_errors, tail)), report
+            write_state(report.root, report.state)  # Why: a blocked stop reports its moves again.
+            return _say(_guard_lines(judged, config_errors, tail))
         broken = [CONFIG_BLOCK.format(error=error.rstrip()) for error in config_errors]
         listed = _listed_blocks(verdict, repeated=repeated, held_back=bool(broken or incomplete))
         print("\n".join([*(broken or [HEADER]), *listed, *tail]), file=sys.stderr)
-        return EXIT_BLOCK, report
+        return EXIT_BLOCK
     shown_warns, warn_hash = deduped_warn_lines(warns, len(verdict.context), report.previous)
     quiet_tail = list(
         dict.fromkeys([*shown_warns, *trade, *verdict.notices, *extra, *report.lines, *pending])
     )
     quiet_tail = [*unhealthy, *([DOCTOR_LINE] if unhealthy else []), *quiet_tail]
-    updated = report._replace(state=report.state._replace(warn_hash=warn_hash))
-    return _say(_with_ignored(quiet_tail, ignored, loud=loud)), updated
+    write_state(report.root, report.state._replace(warn_hash=warn_hash))
+    return _say(_with_ignored(quiet_tail, ignored, loud=loud))
 
 
 # The Tail With The Git-Ignored Line Added: Alone When The Session Remembers The Set, Else Only
