@@ -2,7 +2,7 @@
 
 Every `--json` CLI command emitted by Topdown returns a JSON object carrying `"schema_version": 1`.
 
-The single source of truth for the integer constant is [`topdown/core/report/schema.py`](../topdown/core/report/schema.py) (`SCHEMA_VERSION = 1`).
+The single source of truth for the integer constant is `topdown/core/report/schema.py` (`SCHEMA_VERSION = 1`).
 
 ## Versioning Policy
 
@@ -19,7 +19,7 @@ The single source of truth for the integer constant is [`topdown/core/report/sch
 | `topdown check --json <paths...>` | `schema_version`, `backend`, `coverage`, `violations`, `parse_errors`, `grammars`; optional: `changed_filter`, `baseline_suppressed`, `since`, `preexisting` |
 | `topdown check --outline --json <paths...>` | `schema_version`, `files` (list of `{path, functions, members}`) |
 | `topdown check --xray --json <paths...>` | `schema_version`, `backend`, `coverage`, `files`; optional: `changed_filter`, `baseline_suppressed` |
-| `topdown check --receipt --json <paths...>` | `schema_version`, `version` (kept at `1`), `status`, `complete`, `partial_scopes`, `parse_errors`, `violations_summary`, `functions`; optional: `baseline` (JSON Schema: [`topdown/assets/receipt.schema.json`](../topdown/assets/receipt.schema.json)) |
+| `topdown check --receipt --json <paths...>` | `schema_version`, `version` (kept at `1`), `status`, `complete`, `partial_scopes`, `parse_errors`, `violations_summary`, `functions`; optional: `baseline` (JSON Schema: `topdown/assets/receipt.schema.json`) |
 | `topdown check --refactor-plan --json <paths...>` | `schema_version`, `backend`, `coverage`, `summary`, `cycles`, `suggested_dead_code_commands`, `queue`; optional: `baseline_suppressed`, `changed_filter` |
 | `topdown doctor --json` / `topdown doctor --prefetch --json` | `schema_version`, `checks` (list of `{name, status, detail}`, plus `source`, `version`, `abi` on grammar rows) |
 | `topdown config show --json [<path>]` | `schema_version`, `config_path`, `root`, `rules`, `thresholds`, `boundaries`, `hook`, `exclude_dirs`, `order`, `baseline`; when `<path>` is given, also `governing`, `workspace`, `overrides_applied`, `override_origins` |

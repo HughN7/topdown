@@ -3,8 +3,8 @@
 This document defines the exact JSON configuration emitted by `topdown setup --agent antigravity` and the exact stdin/stdout contract handled by `topdown hook --harness antigravity`.
 
 > **Verification status:**
-> - **Verified from Topdown emitter and adapter:** the emitted `hooks.json` structure ([`topdown/shell/harness_hooks.py`](../topdown/shell/harness_hooks.py)), stdin field parsing, stdout replies, and exit codes ([`topdown/shell/antigravity.py`](../topdown/shell/antigravity.py)). [`tests/unit/test_antigravity_hooks.py`](../tests/unit/test_antigravity_hooks.py) asserts that the JSON block below equals `merge_hooks("antigravity", {}, uninstall=False)`.
-> - **Synthetic fixtures awaiting a live Antigravity runtime stdin capture:** the sample stdin payloads in [`tests/unit/test_antigravity_hooks.py`](../tests/unit/test_antigravity_hooks.py) are synthetic fixtures based on the fields `topdown/shell/antigravity.py` reads. No live Antigravity runtime stdin capture has been recorded yet.
+> - **Verified from Topdown emitter and adapter:** the emitted `hooks.json` structure (`topdown/shell/harness_hooks.py`), stdin field parsing, stdout replies, and exit codes (`topdown/shell/antigravity.py`). `tests/unit/test_antigravity_hooks.py` asserts that the JSON block below equals `merge_hooks("antigravity", {}, uninstall=False)`.
+> - **Synthetic fixtures awaiting a live Antigravity runtime stdin capture:** the sample stdin payloads in `tests/unit/test_antigravity_hooks.py` are synthetic fixtures based on the fields `topdown/shell/antigravity.py` reads. No live Antigravity runtime stdin capture has been recorded yet.
 
 ## Inspecting the Emitted Config
 

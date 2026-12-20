@@ -42,14 +42,15 @@ class RulesLineTests(unittest.TestCase):
         counts = _counts()
         was = default_level("CANON-01/order")
         self.assertIn(f"{counts[was] - 1} {was}", line)
-        self.assertIn("1 off", line)
+        self.assertIn(f"{counts['off'] + 1} off", line)
         self.assertIn("CANON-01/order=off", line)
         self.assertNotIn("all at their default levels", line)
 
     def test_a_whole_rule_switched_off_counts_every_row_it_covers(self) -> None:
         covered = [key for key in ROWS_BY_KEY if key.startswith("LLM-01/")]
+        counts = _counts()
         line = _rules_line('[rules]\n"LLM-01" = false\n')
-        self.assertIn(f"{len(covered)} off", line)
+        self.assertIn(f"{counts['off'] + len(covered)} off", line)
         self.assertIn(f"{len(covered)} differ", line)
 
     def test_a_level_equal_to_the_default_is_not_a_difference(self) -> None:

@@ -12,6 +12,7 @@ from topdown.core.config import (
     mutate_rule_config,
 )
 from topdown.core.models import VALID_RULE_CATEGORIES, VALID_RULE_IDS
+from topdown.core.rule_table import default_level
 from topdown.core.specs import is_svelte_path, spec_for_language, spec_for_path
 from topdown.core.toml_edit import INVALID_TOML_MESSAGE, SectionEdit, _value_end, rewrite_section
 
@@ -24,7 +25,8 @@ class DefaultConfigTests(unittest.TestCase):
             self.assertTrue(is_rule_enabled(rule, None, cfg), rule)
         for entry in VALID_RULE_CATEGORIES:
             rule, category = entry.split("/")
-            self.assertTrue(is_rule_enabled(rule, category, cfg), entry)
+            expected = default_level(entry) != "off"
+            self.assertEqual(is_rule_enabled(rule, category, cfg), expected, entry)
         thr = cfg.thresholds
         self.assertEqual(thr.bands.base["file_lines"], Band(400, 800))
         self.assertEqual(thr.max_complexity, 15)
