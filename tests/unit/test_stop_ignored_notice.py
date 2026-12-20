@@ -48,9 +48,10 @@ class IgnoredListingTests(GitRepoCase):
         self.assertEqual(ignored_source_files(self.root, 10), ())
 
     def test_skip_dir_ignored_file_not_listed(self) -> None:
-        self._repo("node_modules/\n.venv/\nout_dir/\n")
+        self._repo("node_modules/\n.venv/\n.worktrees/\nout_dir/\n")
         self.write("node_modules/pkg/index.js", "export const a = 1;\n")
         self.write(".venv/lib/site.py", CLEAN)
+        self.write(".worktrees/task/app.py", CLEAN)
         self.write("out_dir/gen.py", CLEAN)
         self.assertEqual(ignored_source_files(self.root, 10), ("out_dir/gen.py",))
 
@@ -96,7 +97,7 @@ class IgnoredNoticeStopTests(GitRepoCase):
     def _log_path(self) -> Path:
         return self.root / LOG_DIR / LOG_FILE
 
-    def test_notice_names_new_ignored_file_and_exit_unchanged(self) -> None:
+    def test_notice_counts_new_ignored_file_without_paths_and_exit_unchanged(self) -> None:
         self._start()
         before = self.stop(session_id="s1")
         self.write("scratch.py", NESTED)  # an ignored file with a real finding: never judged
@@ -104,7 +105,8 @@ class IgnoredNoticeStopTests(GitRepoCase):
         self.assertEqual(before.returncode, after.returncode)
         self.assertEqual(after.returncode, 0)
         self.assertNotIn(LINE_MARK, self._message(before))
-        self.assertIn("1 " + LINE_MARK + ": scratch.py", self._message(after))
+        self.assertIn("1 " + LINE_MARK, self._message(after))
+        self.assertNotIn("scratch.py", self._message(after))
         self.assertNotIn("CANON-05", after.stdout + after.stderr)
 
     def test_quiet_when_set_unchanged_in_session(self) -> None:
@@ -122,7 +124,9 @@ class IgnoredNoticeStopTests(GitRepoCase):
         self.stop(session_id="s1")
         self.write("scratch_two.py", CLEAN)
         again = self.stop(session_id="s1")
-        self.assertIn("2 " + LINE_MARK + ": scratch.py, scratch_two.py", self._message(again))
+        self.assertIn("2 " + LINE_MARK, self._message(again))
+        self.assertNotIn("scratch.py", self._message(again))
+        self.assertNotIn("scratch_two.py", self._message(again))
 
     def test_shown_again_in_a_new_session(self) -> None:
         self._start()
@@ -130,14 +134,14 @@ class IgnoredNoticeStopTests(GitRepoCase):
         self.stop(session_id="s1")
         self.assertIn(LINE_MARK, self._message(self.stop(session_id="s2")))
 
-    def test_line_lists_at_most_three_names(self) -> None:
+    def test_line_prints_count_only_without_file_paths(self) -> None:
         self._start()
         for index in range(5):
             self.write(f"scratch_{index}.py", CLEAN)
         message = self._message(self.stop(session_id="s1"))
         self.assertIn("5 " + LINE_MARK, message)
-        self.assertIn("scratch_0.py, scratch_1.py, scratch_2.py", message)
-        self.assertNotIn("scratch_3.py", message)
+        for index in range(5):
+            self.assertNotIn(f"scratch_{index}.py", message)
 
     def test_forged_ignored_hash_only_hides_the_line(self) -> None:
         self._start()
@@ -173,7 +177,8 @@ class IgnoredNoticeStopTests(GitRepoCase):
         self.write("b.py", NESTED)
         blocked = self.stop()
         self.assertEqual(blocked.returncode, BLOCKED)
-        self.assertIn("1 " + LINE_MARK + ": scratch.py", blocked.stderr)
+        self.assertIn("1 " + LINE_MARK, blocked.stderr)
+        self.assertNotIn("scratch.py", blocked.stderr)
 
     def test_log_off_behaves_like_no_session(self) -> None:
         self._start(T + "[hook]\nlog = false\n")

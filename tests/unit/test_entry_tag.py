@@ -280,6 +280,7 @@ class RetiredRequireTierTagsTests(GitRepoCase):
         self.write("topdown.toml", "[thresholds]\nrequire_tier_tags = true\n")
         self.write("mod.py", "def ok(value: int) -> int:\n    return value\n")
         self.commit_all()
+        state_file = self.root / ".topdown" / "tier-tag-notice-hash"
         cwd = mock.patch("pathlib.Path.cwd", return_value=self.root)
         home = mock.patch("pathlib.Path.home", return_value=self.tmp)
         with cwd, home:
@@ -296,24 +297,29 @@ class RetiredRequireTierTagsTests(GitRepoCase):
             self.assertNotIn(REMOVED_NOTICE, json_out.getvalue())
             self.assertNotIn(REMOVED_NOTICE, json_err.getvalue())
 
+            state_file.unlink(missing_ok=True)
             audit_out, audit_err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(audit_out), contextlib.redirect_stderr(audit_err):
                 run_audit("HEAD", self.root, False)
             self.assertIn(REMOVED_NOTICE, audit_err.getvalue())
 
+            state_file.unlink(missing_ok=True)
             cfg_out, doc_out, hook_out = io.StringIO(), io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(cfg_out):
                 run_config("show")
+            state_file.unlink(missing_ok=True)
             with (
                 mock.patch("topdown.shell.doctor.check_grammars", return_value=[]),
                 contextlib.redirect_stdout(doc_out),
             ):
                 run_doctor()
+            state_file.unlink(missing_ok=True)
             with contextlib.redirect_stdout(hook_out):
                 run_session_start_hook(json.dumps({"cwd": str(self.root)}))
             for text in (cfg_out.getvalue(), doc_out.getvalue(), hook_out.getvalue()):
                 self.assertIn(REMOVED_NOTICE, text)
 
+            state_file.unlink(missing_ok=True)
             report_text = setup_report(
                 {"files": []}, SetupOptions(target_dir=self.root, home_dir=self.tmp)
             )

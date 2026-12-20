@@ -42,7 +42,26 @@ class NoticeTests(unittest.TestCase):
                 (self.root / "topdown.toml").write_text(text)
                 notice = tier_tag_removed_notice(self.root)
                 self.assertEqual(notice, REMOVED_NOTICE)
+                self.assertIn("topdown config reset require_tier_tags", notice)
                 self.assertNotIn("\n", notice)
+
+    def test_dedup_emits_once_per_config_content_hash(self) -> None:
+        config = self.root / "topdown.toml"
+        config.write_text("[thresholds]\nrequire_tier_tags = true\n")
+        self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
+        self.assertEqual(tier_tag_removed_notice(self.root), "")
+        config.write_text("[thresholds]\nrequire_tier_tags = false\n")
+        self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
+        self.assertEqual(tier_tag_removed_notice(self.root), "")
+
+    def test_unwritable_state_dir_still_emits_notice_without_crashing(self) -> None:
+        (self.root / "topdown.toml").write_text("[thresholds]\nrequire_tier_tags = true\n")
+        with mock.patch(
+            "topdown.shell.tier_tag_notice.prepare_log_dir",
+            side_effect=OSError("read-only filesystem"),
+        ):
+            self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
+            self.assertEqual(tier_tag_removed_notice(self.root), REMOVED_NOTICE)
 
     def test_no_config_is_silent(self) -> None:
         self.assertEqual(tier_tag_removed_notice(self.root), "")

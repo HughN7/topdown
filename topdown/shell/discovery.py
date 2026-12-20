@@ -26,6 +26,7 @@ SKIP_DIRS = frozenset(
         ".claude",
         ".cursor",
         ".codex",
+        ".worktrees",
     }
 )
 # Directory-name suffixes of documentation bundles whose sources are snippets, not project code

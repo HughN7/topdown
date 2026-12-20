@@ -73,13 +73,13 @@ class NoticeTextTests(GitRepoCase):
             line = self._current().line
         self.assertTrue(line.startswith("at least 2 " + MARK), line)
 
-    def test_control_characters_in_names_are_escaped(self) -> None:
+    def test_control_characters_in_names_never_appear_in_count_only_line(self) -> None:
         self._notice()
         self.write("scratch\nINJECTED\x1b[31m.py", CLEAN)
         line = self._current().line
-        self.assertEqual(len(line.splitlines()), 1)
+        self.assertEqual(line, "1 " + MARK)
         self.assertNotIn("\x1b", line)
-        self.assertIn("\\n", line)
+        self.assertNotIn("INJECTED", line)
 
     def test_approved_exclusion_hides_a_file(self) -> None:
         self._notice(T + 'exclude_dirs = ["gen"]\n')
@@ -90,7 +90,7 @@ class NoticeTextTests(GitRepoCase):
         self._notice()
         self.write("topdown.toml", T + 'exclude_dirs = ["gen"]\n')  # not approved
         self.write("gen/x.py", CLEAN)
-        self.assertIn("gen/x.py", self._current().line)
+        self.assertEqual(self._current().line, "1 " + MARK)
 
     def test_each_path_uses_its_own_approved_config(self) -> None:
         self.write(".gitignore", "gen/\n.topdown/\n")
@@ -101,6 +101,4 @@ class NoticeTextTests(GitRepoCase):
         self.write("pkg/gen/x.py", CLEAN)
         self.write("gen/y.py", CLEAN)
         line = self._current().line
-        self.assertIn("gen/y.py", line)
-        self.assertNotIn("pkg/gen/x.py", line)
-        self.assertTrue(line.startswith("1 "), line)
+        self.assertEqual(line, "1 " + MARK)

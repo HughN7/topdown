@@ -11,24 +11,14 @@ from topdown.shell.git import BaseRef
 from topdown.shell.git_ignored import IgnoredListing
 from topdown.shell.hook_basis import is_excluded
 
-IGNORED_LINE = "{count} git-ignored source files were not checked: {names}"
-PARTIAL_LINE = "at least {count} git-ignored source files were not checked: {names}"
-IGNORED_NAMED = 3
+IGNORED_LINE = "{count} git-ignored source files were not checked"
+PARTIAL_LINE = "at least {count} git-ignored source files were not checked"
 
 
-# The Notice Line For A Listing: Exact Count Only When Complete; Names Made Printable
+# The Notice Line For A Listing: Count Only (No File Paths Printed)
 def ignored_line(listing: IgnoredListing) -> str:
     template = IGNORED_LINE if listing.complete else PARTIAL_LINE
-    names = ", ".join(printable(name) for name in listing.paths[:IGNORED_NAMED])
-    return template.format(count=len(listing.paths), names=names)
-
-
-# A Name With Every Control Or Unprintable Character Spelled As An Escape
-def printable(name: str) -> str:
-    return "".join(
-        char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
-        for char in name
-    )
+    return template.format(count=len(listing.paths))
 
 
 class ApprovedExcluder:
