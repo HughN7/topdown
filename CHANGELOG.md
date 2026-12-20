@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0
+
+### New
+- Added opt-in `LLM-09` slop rule family (`LLM-09/vague-name`, `LLM-09/restating-comment`, `LLM-09/dead-branch`), implemented with pure tree-sitter checks and set to `off` by default.
+- Added the public `topdown.api.check` Python library API (lazily exposed via `topdown.api` so `--version` avoids importing `tree_sitter` or `topdown.shell`).
+- Added a versioned JSON output envelope (`schema_version: 1`) across JSON commands including `init`/`setup`, plus `topdown --version --json` (documented in `guides/json-contract.md`).
+- Added `topdown rules --digest --max-lines` to bound style digest output.
+- Added a `topdown.toml` baseline ratchet to track and prevent regressions in accepted findings.
+- Added `guides/antigravity-hooks.md` locking the Antigravity hook payload/reply shape contract to synthetic fixture drift tests.
+
+### Behaviour changes users will feel
+- Shrank the managed `AGENTS.md` block to a 2-line pointer paired with the `SessionStart` hook, and added a versioned setup manifest; updated managed-block CLI examples and rule copy.
+- `topdown setup --dry-run --json` now previews `hook_entry` and skips probing the home directory for local dry runs.
+- `topdown doctor` now runs a hook self-check, and hook commands are lazy-imported.
+
+### Fixes
+- Respect `[hook] log = false` before writing `.topdown` state files, and skip `.worktrees` during discovery.
+- Reduced repeated hook noise: deduped exit-0 Stop warnings, HEAD fallback on blocked Stops, `require_tier_tags` notices, count-only git-ignored notices, and `PREEXISTING_NOTE` (emitted only when the count changes), and narrowed `--outline` dumps.
+- Avoided `tree_sitter` crashes on `--version` and when optional deps are missing; restored lazy config editor wrappers and `REINSTALL_COMMAND` in the CLI entry point.
+- Broke a `cli`/`entry` import cycle and split LLM rule rows into `topdown/core/rule_rows_llm.py`.
+
 ## 0.13.0
 
 ### New

@@ -301,10 +301,10 @@ class _EventFixture(NamedTuple):
 
 
 class AntigravityContractDocTests(unittest.TestCase):
-    """Keep docs/antigravity-hooks.md locked to the emitter and per-event synthetic fixtures."""
+    """Keep guides/antigravity-hooks.md locked to the emitter and per-event synthetic fixtures."""
 
     def setUp(self) -> None:
-        self.doc_path = REPO / "docs/antigravity-hooks.md"
+        self.doc_path = REPO / "guides/antigravity-hooks.md"
         self.doc_text = self.doc_path.read_text("utf-8")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
