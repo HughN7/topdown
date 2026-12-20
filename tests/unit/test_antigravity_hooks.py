@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 from topdown.core.audit.moves import SETTINGS_TAILS
-from topdown.shell.harness_hooks import merge_antigravity_hooks
+from topdown.shell.antigravity import FINAL_REASONS
+from topdown.shell.harness_hooks import merge_antigravity_hooks, merge_hooks
 from topdown.shell.pre_tool_guard import SETTINGS_REASON, _reason_for
 from topdown.shell.setup_cmd import SetupOptions, execute_setup
 
@@ -286,6 +289,117 @@ class AntigravityAuditRuleTests(unittest.TestCase):
         self.setup_agent(uninstall=True)
         self.assertFalse(self.local.exists())
         self.assertTrue(mine.is_file())
+
+
+class _EventFixture(NamedTuple):
+    """One synthetic Antigravity hook stdin fixture and its expected reply kind."""
+
+    event: str
+    flags: tuple[str, ...]
+    payload: dict[str, object]
+    expect: str
+
+
+class AntigravityContractDocTests(unittest.TestCase):
+    """Keep docs/antigravity-hooks.md locked to the emitter and per-event synthetic fixtures."""
+
+    def setUp(self) -> None:
+        self.doc_path = REPO / "docs/antigravity-hooks.md"
+        self.doc_text = self.doc_path.read_text("utf-8")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name).resolve() / "repo"
+        self.repo.mkdir()
+        (self.repo / "topdown.toml").write_text("", "utf-8")
+        (self.repo / "app.py").write_text(GOOD, "utf-8")
+        identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        for args in (
+            ["init", "-q", "-b", "main"],
+            ["add", "-A"],
+            [*identity, "commit", "-qm", "init"],
+        ):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
+
+    def _run_fixture(self, flags: tuple[str, ...], payload: dict[str, object]) -> dict[str, object]:
+        done = subprocess.run(
+            [sys.executable, "-m", "topdown", "hook", "--harness", "antigravity", *flags],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            cwd=self.repo.parent,
+            env={**os.environ, "PYTHONPATH": str(REPO)},
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        parsed = json.loads(done.stdout)
+        assert isinstance(parsed, dict)
+        return parsed
+
+    def test_doc_json_block_matches_emitted_hooks_config(self) -> None:
+        blocks = re.findall(r"```json\n(.*?)\n```", self.doc_text, flags=re.DOTALL)
+        self.assertEqual(len(blocks), 1, "Expected one emitted hooks.json contract block in doc.")
+        documented = json.loads(blocks[0])
+        emitted = merge_hooks("antigravity", {}, uninstall=False)
+        self.assertEqual(documented, emitted)
+
+    def test_doc_lists_all_events_final_reasons_and_capture_status(self) -> None:
+        for event in ("PostToolUse", "PreToolUse", "PreInvocation", "Stop", "SessionStart"):
+            with self.subTest(event=event):
+                self.assertIn(f"`{event}`", self.doc_text)
+        for reason in sorted(FINAL_REASONS):
+            with self.subTest(final_reason=reason):
+                self.assertIn(f"`{reason}`", self.doc_text)
+        self.assertIn("No live Antigravity runtime stdin capture", self.doc_text)
+        self.assertIn("tee -a", self.doc_text)
+
+    def _assert_fixture_reply(self, expect: str, reply: dict[str, object]) -> None:
+        exact: dict[str, dict[str, object]] = {
+            "empty": {},
+            "allow": {"decision": "allow"},
+            "stop": {"decision": "stop"},
+        }
+        if expect in exact:
+            self.assertEqual(reply, exact[expect])
+            return
+        steps = reply.get("injectSteps")
+        self.assertIsInstance(steps, list)
+        self.assertIn("systemMessage", steps[0])  # type: ignore[index]
+
+    def test_per_event_synthetic_stdin_fixtures(self) -> None:
+        base: dict[str, object] = {
+            "cwd": str(self.repo),
+            "workspacePaths": [str(self.repo)],
+            "conversationId": "fixture-conv",
+        }
+        fixtures = (
+            _EventFixture(
+                "PostToolUse",
+                (),
+                {**base, "toolCall": {"id": "1", "name": "edit_file", "args": {"Path": "app.py"}}},
+                "empty",
+            ),
+            _EventFixture(
+                "PreToolUse",
+                ("--pre-tool",),
+                {
+                    **base,
+                    "toolCall": {"id": "2", "name": "run_command", "args": {"CommandLine": "ls"}},
+                },
+                "allow",
+            ),
+            _EventFixture("PreInvocation", ("--event", "pre-invocation"), base, "empty"),
+            _EventFixture(
+                "Stop",
+                ("--event", "stop"),
+                {**base, "terminationReason": "NO_TOOL_CALL", "continuationActive": False},
+                "stop",
+            ),
+            _EventFixture("SessionStart", ("--event", "session-start"), base, "inject"),
+        )
+        for fixture in fixtures:
+            with self.subTest(event=fixture.event):
+                self._assert_fixture_reply(
+                    fixture.expect, self._run_fixture(fixture.flags, fixture.payload)
+                )
 
 
 if __name__ == "__main__":
