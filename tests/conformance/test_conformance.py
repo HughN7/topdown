@@ -60,7 +60,7 @@ GIT_IDENTITY = (
 CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
     {
         "CANON-01", "CANON-02", "CANON-03", "CANON-05", "CANON-07", "CANON-08",
-        "LLM-01", "LLM-02", "LLM-03", "LLM-05", "LLM-06", "LLM-07", "LLM-08",
+        "LLM-01", "LLM-02", "LLM-03", "LLM-05", "LLM-06", "LLM-07", "LLM-08", "LLM-09",
         "LLM-01/trampoline", "LLM-01/single-use-tiny",
         "CANON-01/order", "CANON-01/tier-tag", "CANON-01/call-depth", "CANON-01/l0-caller",
         "CANON-01/tag-lookalike",
@@ -83,6 +83,7 @@ CANONICAL_RULE_LABELS: frozenset[str] = frozenset(
         "LLM-05/gaming-name", "LLM-05/line-packing",
         "LLM-06/unlinked-todo", "LLM-06/dead-private", "LLM-06/dead-param",
         "LLM-07/test-branching", "LLM-08/duplicate-leaf",
+        "LLM-09/vague-name", "LLM-09/restating-comment", "LLM-09/dead-branch",
     }
 )  # fmt: skip
 # Labels no fixture can reach with a plain default-config scan (documented, not silently skipped).

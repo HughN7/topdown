@@ -45,6 +45,7 @@ SVELTE_SCRIPT_NOTE = (
 RULE_QUICK_REFERENCE = (
     '# "LLM-03" = "block"               # level of a whole rule family (a human sets it)',
     '# "CANON-03/escape-bag" = "block"   # level of one category (a human sets it)',
+    '# "LLM-09" = "warn"                # opt-in slop checks (default: off)',
     "# Rule families: CANON-01 CANON-02 CANON-03 CANON-05 CANON-07 CANON-08 LLM-01",
     "#                LLM-02 LLM-03 LLM-05 LLM-06 LLM-07 LLM-08 LLM-09  "
     "(levels: block | warn | off; `topdown rules --table` lists keys)",
@@ -83,7 +84,7 @@ class StarterSettings:
 # Commented [rules] Quick Reference, Accepted Levels, Active [thresholds], And [boundaries]
 def build_starter_toml(settings: StarterSettings) -> str:
     lines = [
-        "# topdown.toml - all AST rules default ON. Rule levels are changed by a human.",
+        "# topdown.toml - AST rules default ON (LLM-09 is opt-in, off). Human-owned levels.",
         "# A level takes effect in hooks after you commit and push (or commit locally).",
         "# Use bare directory prefixes relative to this file (do not append /** globs).",
         "",

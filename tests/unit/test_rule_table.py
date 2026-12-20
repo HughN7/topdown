@@ -166,11 +166,9 @@ WARN_KEYS = frozenset(
         "LLM-06/dead-param",
         "CANON-02/io-call",
         "LLM-08/duplicate-function",
-        "LLM-09/vague-name",
-        "LLM-09/restating-comment",
-        "LLM-09/dead-branch",
     }
 )
+OFF_KEYS = LLM09_CATEGORIES
 
 
 class RuleTableKeyTests(unittest.TestCase):
@@ -220,14 +218,19 @@ class RuleTableKeyTests(unittest.TestCase):
 
 class RuleTableLevelTests(unittest.TestCase):
     def test_default_levels_match_spec(self) -> None:
-        self.assertEqual(BLOCK_KEYS | WARN_KEYS, RULE_CATEGORIES)
+        self.assertEqual(BLOCK_KEYS | WARN_KEYS | OFF_KEYS, RULE_CATEGORIES)
         self.assertFalse(BLOCK_KEYS & WARN_KEYS)
+        self.assertFalse(BLOCK_KEYS & OFF_KEYS)
+        self.assertFalse(WARN_KEYS & OFF_KEYS)
         for key in BLOCK_KEYS:
             self.assertEqual(rule_table.default_level(key), "block", key)
             self.assertEqual(ROWS_BY_KEY[key].default_level, "block", key)
         for key in WARN_KEYS:
             self.assertEqual(rule_table.default_level(key), "warn", key)
             self.assertEqual(ROWS_BY_KEY[key].default_level, "warn", key)
+        for key in OFF_KEYS:
+            self.assertEqual(rule_table.default_level(key), "off", key)
+            self.assertEqual(ROWS_BY_KEY[key].default_level, "off", key)
 
     def test_unknown_keys_and_bare_ids_default_to_block(self) -> None:
         self.assertEqual(rule_table.default_level("CANON-01/call-depth"), "block")

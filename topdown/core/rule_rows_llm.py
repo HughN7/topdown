@@ -155,23 +155,26 @@ LLM_TAIL_ROWS: tuple[RuleRow, ...] = (
     ),
     RuleRow(
         "LLM-09/vague-name",
-        "warn",
+        "off",
         "checked",
-        "Function or method whose name is a generic placeholder (do_stuff, process_data, helper).",
+        "Opt-in: function or method whose name is a generic placeholder "
+        "(do_stuff, process_data, helper).",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
         "LLM-09/restating-comment",
-        "warn",
+        "off",
         "checked",
-        "Isolated single-line comment above a function or return that only repeats its own words.",
+        "Opt-in: isolated single-line comment above a function or return that only repeats "
+        "its own words.",
         languages=ALL_LANGUAGES,
     ),
     RuleRow(
         "LLM-09/dead-branch",
-        "warn",
+        "off",
         "checked",
-        "Trivial constant false branch or redundant constant true branch without elif/else.",
+        "Opt-in: trivial constant false branch or redundant constant true branch without "
+        "elif/else.",
         languages=ALL_LANGUAGES,
     ),
 )

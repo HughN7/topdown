@@ -35,12 +35,15 @@ def present_languages() -> list[str]:
     return [language for language in SLOP_LANGUAGES if (FIXTURES / language).is_dir()]
 
 
-# [L0] Rule Keys A Language Must Plant Sites For: Checked Rows With A Checker, Not Excluded
+# [L0] Rule Keys A Language Must Plant Sites For: Default-On Checked Rows, Not Excluded
 def required_keys(language: str) -> list[str]:
     return sorted(
         row.key
         for row in CHECKED_ROWS
-        if row.checker and language in row.languages and row.key not in RECALL_EXCLUDED
+        if row.checker
+        and row.default_level != "off"
+        and language in row.languages
+        and row.key not in RECALL_EXCLUDED
     )
 
 

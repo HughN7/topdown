@@ -61,10 +61,13 @@ DEAD_BRANCH_SNIPPETS: dict[str, tuple[str, str, list[int]]] = {
 }  # fmt: skip
 
 
+LLM09_WARN_TOML = '[thresholds]\nrequire_tier_tags = false\n\n[rules]\n"LLM-09" = "warn"\n'
+
+
 def _llm09(source: str, path: str, category: str | None = None) -> list[Violation]:
     return [
         entry
-        for entry in check_source(source, path)
+        for entry in check_source(source, path, LLM09_WARN_TOML)
         if entry.rule == "LLM-09" and (category is None or entry.category == category)
     ]
 
@@ -170,7 +173,7 @@ class DeadBranchTests(unittest.TestCase):
 
 
 class Llm09ConfigAndWaiverTests(unittest.TestCase):
-    def test_default_level_warn_and_configurable(self) -> None:
+    def test_default_level_off_and_configurable(self) -> None:
         source = (
             "def do_stuff(result):\n"
             "    if False:\n"
@@ -179,15 +182,21 @@ class Llm09ConfigAndWaiverTests(unittest.TestCase):
             "    return result\n"
         )
         for key in ("LLM-09/vague-name", "LLM-09/restating-comment", "LLM-09/dead-branch"):
-            self.assertEqual(ROWS_BY_KEY[key].default_level, "warn")
+            self.assertEqual(ROWS_BY_KEY[key].default_level, "off")
         default_found = [
             entry for entry in check_source(source, "mod.py") if entry.rule == "LLM-09"
         ]
-        self.assertEqual(
-            [entry.level for entry in apply_levels(default_found, {})], ["warn", "warn", "warn"]
-        )
+        self.assertEqual(default_found, [])
+        self.assertEqual(apply_levels(default_found, {}), ())
 
         parsed = build_parsed_file(source, "mod.py", "/proj/mod.py")
+        warn_cfg, err = load_config_from_toml('[rules]\n"LLM-09" = "warn"\n', "/proj")
+        self.assertIsNone(err)
+        warned = [
+            entry for entry in evaluate_parsed_file(parsed, warn_cfg) if entry.rule == "LLM-09"
+        ]
+        self.assertEqual([entry.level for entry in warned], ["warn", "warn", "warn"])
+
         block_cfg, err = load_config_from_toml('[rules]\n"LLM-09" = "block"\n', "/proj")
         self.assertIsNone(err)
         blocked = [
@@ -203,7 +212,8 @@ class Llm09ConfigAndWaiverTests(unittest.TestCase):
         self.assertEqual(disabled, [])
 
         split_cfg, err = load_config_from_toml(
-            '[rules]\n"LLM-09/vague-name" = "block"\n"LLM-09/dead-branch" = "off"\n', "/proj"
+            '[rules]\n"LLM-09/vague-name" = "block"\n"LLM-09/restating-comment" = "warn"\n',
+            "/proj",
         )
         self.assertIsNone(err)
         split = [
@@ -216,7 +226,7 @@ class Llm09ConfigAndWaiverTests(unittest.TestCase):
     def test_waiver_suppresses_without_stale_error(self) -> None:
         source = '# topdown-ignore(LLM-09/vague-name, reason="legacy public api")\ndef helper(value):\n    return value\n'
         parsed = build_parsed_file(source, "mod.py", "/proj/mod.py")
-        cfg, err = load_config_from_toml("", "/proj")
+        cfg, err = load_config_from_toml('[rules]\n"LLM-09" = "warn"\n', "/proj")
         self.assertIsNone(err)
         found = evaluate_parsed_file(parsed, cfg)
         self.assertEqual([entry for entry in found if entry.rule in {"LLM-09", "CANON-08"}], [])

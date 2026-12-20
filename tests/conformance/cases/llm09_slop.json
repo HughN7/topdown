@@ -1,0 +1,59 @@
+{
+  "suite": "llm09_slop",
+  "cases": [
+    {
+      "id": "py-llm09-off-by-default",
+      "description": "LLM-09 is opt-in and emits nothing unless enabled in topdown.toml.",
+      "files": {
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n",
+        "src/slop.py": "def do_stuff(output):\n    if False:\n        return 0\n    # return output\n    return output\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violation_count": 0
+        }
+      ]
+    },
+    {
+      "id": "py-llm09-opt-in-warn",
+      "description": "Enabling LLM-09 in topdown.toml flags vague-name, restating-comment, and dead-branch as warn.",
+      "files": {
+        "topdown.toml": "[thresholds]\nrequire_tier_tags = false\n\n[rules]\n\"LLM-09\" = \"warn\"\n",
+        "src/slop.py": "def do_stuff(output):\n    if False:\n        return 0\n    # return output\n    return output\n"
+      },
+      "steps": [
+        {
+          "argv": ["--json", "."],
+          "exit_code": 0,
+          "violations": [
+            {
+              "path": "src/slop.py",
+              "line": 1,
+              "rule": "LLM-09",
+              "category": "vague-name"
+            },
+            {
+              "path": "src/slop.py",
+              "line": 2,
+              "rule": "LLM-09",
+              "category": "dead-branch"
+            },
+            {
+              "path": "src/slop.py",
+              "line": 4,
+              "rule": "LLM-09",
+              "category": "restating-comment"
+            }
+          ],
+          "rules_exact": [
+            "LLM-09/dead-branch",
+            "LLM-09/restating-comment",
+            "LLM-09/vague-name"
+          ]
+        }
+      ]
+    }
+  ]
+}
