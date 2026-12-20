@@ -18,6 +18,7 @@ from topdown.core.audit.models import (
     unread_count,
     unsupported_extension,
 )
+from topdown.core.report.schema import SCHEMA_VERSION
 
 SHORT_SHA_LENGTH: Final = 7
 INDENT: Final = "  "
@@ -133,6 +134,7 @@ def counted(count: int, noun: str) -> str:
 # Machine-Readable Report With The Same Groups
 def render_json(report: AuditReport) -> dict[str, object]:
     return {
+        "schema_version": SCHEMA_VERSION,
         "since": report.since,
         "files_judged": report.files_judged,
         "blocks": [_block_dict(block) for block in _sorted_blocks(report)],

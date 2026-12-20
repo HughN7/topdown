@@ -34,6 +34,7 @@ SHORT = SINCE[:7]
 FILES_JUDGED = 7
 PREEXISTING = 2
 JSON_KEYS = {
+    "schema_version",
     "since",
     "files_judged",
     "blocks",

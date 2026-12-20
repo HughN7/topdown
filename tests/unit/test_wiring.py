@@ -251,10 +251,13 @@ class CliModeTests(unittest.TestCase):
         with _temp_project(self.FILES) as root, contextlib.chdir(root):
             outline = json.loads(_run("--outline", "--json", str(root))[1])
             # one path base for every mode: outline and xray both use the CWD-relative label
-            self.assertEqual(outline[0]["path"], "a.py")
+            self.assertEqual(outline["schema_version"], 1)
+            self.assertEqual(outline["files"][0]["path"], "a.py")
             xray = json.loads(_run("--xray", "--json", str(root))[1])
+            self.assertEqual(xray["schema_version"], 1)
             self.assertEqual(xray["files"][0]["path"], "a.py")
             envelope = json.loads(_run("--json", str(root))[1])
+            self.assertEqual(envelope["schema_version"], 1)
             self.assertEqual(envelope["backend"], "tree-sitter")
             # Ruling C (Task 0.4): the branchy function's complexity finding is warn-level
             self.assertEqual(

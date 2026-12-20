@@ -165,7 +165,9 @@ class TestAssetsAndRules(unittest.TestCase):
 
         json_proc = run_rules("--table", "--json")
         self.assertEqual(json_proc.returncode, 0, msg=json_proc.stderr + json_proc.stdout)
-        rows = {row["key"]: row for row in json.loads(json_proc.stdout)}
+        payload = json.loads(json_proc.stdout)
+        self.assertEqual(payload["schema_version"], 1)
+        rows = {row["key"]: row for row in payload["rules"]}
         self.assertEqual(set(rows), {row.key for row in RULE_TABLE})
         self.assertFalse(rows["CANON-04"]["checker"])
         self.assertTrue(rows["CANON-01/fn-lines"]["checker"])

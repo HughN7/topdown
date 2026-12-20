@@ -94,9 +94,10 @@ class TestCheckpointEvals(unittest.TestCase):
             proc = run_topdown("--outline", "--json", str(target))
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             payload = json.loads(proc.stdout)
-            self.assertEqual(len(payload), 1)
+            self.assertEqual(payload["schema_version"], 1)
+            self.assertEqual(len(payload["files"]), 1)
             assert_valid_outline_dag(
-                self, payload[0]["functions"], label=f"{filename} --outline --json"
+                self, payload["files"][0]["functions"], label=f"{filename} --outline --json"
             )
 
     def test_clean_checkpoints_execute_behaviorally(self) -> None:

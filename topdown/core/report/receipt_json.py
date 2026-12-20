@@ -14,6 +14,7 @@ from topdown.core.models import FunctionEntry, ParsedBlock, ParsedFile, Violatio
 from topdown.core.report.narrow import dict_rows, items
 from topdown.core.report.outline import owned_members
 from topdown.core.report.receipt import ReceiptStats
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.core.report.xray import xray_payload
 from topdown.core.report.xray_signals import NAMED_DEF_SCOPES, collect_call_sites
 from topdown.core.rule_levels import has_blocking
@@ -75,6 +76,7 @@ def _header(
     if blocked or has_blocking(violations):
         status = "block"
     header: dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
         "version": RECEIPT_JSON_VERSION,
         "status": status,
         "complete": not stats.parse_errors and stats.coverage.files_partial == 0,

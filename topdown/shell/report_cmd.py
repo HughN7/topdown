@@ -15,6 +15,7 @@ import typer
 from topdown.core.models import ParsedFile, RuleSpec
 from topdown.core.report.fieldstats import FieldStats, RuleStats, compute_field_stats
 from topdown.core.report.receipt import count_waivers
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.core.report.triage import parse_triage_lines
 from topdown.core.rule_levels import RuleValue, rule_level
 from topdown.shell import runner
@@ -99,6 +100,7 @@ def _render_text(report: FieldReport) -> str:
 def _render_json(report: FieldReport) -> str:
     stats = report.stats
     document = {
+        "schema_version": SCHEMA_VERSION,
         "edits": stats.edits,
         "kloc": report.kloc,
         "block_rate": stats.block_rate,

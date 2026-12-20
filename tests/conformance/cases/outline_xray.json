@@ -3,7 +3,7 @@
  "cases": [
   {
    "id": "outline-json-python",
-   "description": "--outline --json: array of {path, functions[...]} with tiers, spans and call edges.",
+   "description": "--outline --json: {schema_version, files: [{path, functions[...]}]} with tiers, spans and call edges.",
    "files": {
     "topdown.toml": "require_tier_tags = false\n",
     "src/clean.py": "# [entry] Entry\ndef entry(count: int) -> int:\n    return helper(count)\n\n\ndef helper(count: int) -> int:\n    return count + 1\n"
@@ -16,46 +16,49 @@
       "src/clean.py"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "path": "~re:clean\\.py$",
-       "functions": [
-        {
-         "name": "entry",
-         "start_line": 2,
-         "end_line": 3,
-         "line_count": 2,
-         "declared_tier": "L0",
-         "valid_tiers": [
-          "L0",
-          "L1",
-          "L2"
-         ],
-         "callers": [],
-         "callees": [
-          "helper"
-         ]
-        },
-        {
-         "name": "helper",
-         "start_line": 6,
-         "end_line": 7,
-         "line_count": 2,
-         "declared_tier": null,
-         "valid_tiers": [
-          "L0",
-          "L1",
-          "L2",
-          "L3"
-         ],
-         "callers": [
-          "entry"
-         ],
-         "callees": []
-        }
-       ]
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "path": "~re:clean\\.py$",
+        "functions": [
+         {
+          "name": "entry",
+          "start_line": 2,
+          "end_line": 3,
+          "line_count": 2,
+          "declared_tier": "L0",
+          "valid_tiers": [
+           "L0",
+           "L1",
+           "L2"
+          ],
+          "callers": [],
+          "callees": [
+           "helper"
+          ]
+         },
+         {
+          "name": "helper",
+          "start_line": 6,
+          "end_line": 7,
+          "line_count": 2,
+          "declared_tier": null,
+          "valid_tiers": [
+           "L0",
+           "L1",
+           "L2",
+           "L3"
+          ],
+          "callers": [
+           "entry"
+          ],
+          "callees": []
+         }
+        ]
+       }
+      ]
+     }
     }
    ]
   },
@@ -95,24 +98,27 @@
       "src/order.py"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "functions": [
-        {
-         "name": "leaf",
-         "callers": [
-          "caller"
-         ]
-        },
-        {
-         "name": "caller",
-         "callees": [
-          "leaf"
-         ]
-        }
-       ]
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "functions": [
+         {
+          "name": "leaf",
+          "callers": [
+           "caller"
+          ]
+         },
+         {
+          "name": "caller",
+          "callees": [
+           "leaf"
+          ]
+         }
+        ]
+       }
+      ]
+     }
     }
    ]
   },
@@ -131,38 +137,41 @@
       "src/Both.svelte"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "path": "~re:Both\\.svelte$",
-       "functions": [
-        {
-         "name": "entry",
-         "start_line": 2,
-         "end_line": 4,
-         "declared_tier": null,
-         "callees": [
-          "helper"
-         ],
-         "script_kind": "instance"
-        },
-        {
-         "name": "helper",
-         "start_line": 6,
-         "end_line": 8,
-         "callers": [
-          "entry"
-         ],
-         "script_kind": "instance"
-        },
-        {
-         "name": "shared",
-         "start_line": 11,
-         "end_line": 13,
-         "script_kind": "module"
-        }
-       ]
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "path": "~re:Both\\.svelte$",
+        "functions": [
+         {
+          "name": "entry",
+          "start_line": 2,
+          "end_line": 4,
+          "declared_tier": null,
+          "callees": [
+           "helper"
+          ],
+          "script_kind": "instance"
+         },
+         {
+          "name": "helper",
+          "start_line": 6,
+          "end_line": 8,
+          "callers": [
+           "entry"
+          ],
+          "script_kind": "instance"
+         },
+         {
+          "name": "shared",
+          "start_line": 11,
+          "end_line": 13,
+          "script_kind": "module"
+         }
+        ]
+       }
+      ]
+     }
     }
    ]
   },
@@ -203,26 +212,29 @@
       "src/clean.ts"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "functions": [
-        {
-         "name": "entry",
-         "declared_tier": "L0",
-         "callees": [
-          "helper"
-         ]
-        },
-        {
-         "name": "helper",
-         "declared_tier": null,
-         "callers": [
-          "entry"
-         ]
-        }
-       ]
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "functions": [
+         {
+          "name": "entry",
+          "declared_tier": "L0",
+          "callees": [
+           "helper"
+          ]
+         },
+         {
+          "name": "helper",
+          "declared_tier": null,
+          "callers": [
+           "entry"
+          ]
+         }
+        ]
+       }
+      ]
+     }
     }
    ]
   },
@@ -310,11 +322,14 @@
       "sub/src/clean.py"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "path": "src/clean.py"
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "path": "src/clean.py"
+       }
+      ]
+     }
     },
     {
      "argv": [
@@ -323,11 +338,14 @@
       "./sub/src"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "path": "src/clean.py"
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "path": "src/clean.py"
+       }
+      ]
+     }
     },
     {
      "argv": [

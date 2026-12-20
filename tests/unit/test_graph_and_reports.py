@@ -188,7 +188,15 @@ class TestRefactorPlan(unittest.TestCase):
         payload = build_refactor_plan_data(_request(facts=facts))
         self.assertEqual(
             list(payload),
-            ["backend", "coverage", "summary", "cycles", "suggested_dead_code_commands", "queue"],
+            [
+                "schema_version",
+                "backend",
+                "coverage",
+                "summary",
+                "cycles",
+                "suggested_dead_code_commands",
+                "queue",
+            ],
         )
         self.assertEqual(
             [row["path"] for row in payload["queue"]],

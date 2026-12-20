@@ -17,6 +17,7 @@ from topdown.core.config import (
 from topdown.core.config_guard import refusal_line, restore_line_endings, split_line_endings
 from topdown.core.config_overrides import config_for_path, matching_overrides
 from topdown.core.config_settings import mutate_config
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.shell.config_check import config_check_lines
 from topdown.shell.config_origin import origin_phrase, stricter_than_disk_notes
 from topdown.shell.config_write import unwritable_reason, write_atomically
@@ -269,6 +270,7 @@ def config_payload(config: TopdownConfig, source: Path | None) -> dict[str, obje
     thresholds = asdict(config.thresholds)
     thresholds.update(band_payload(config.thresholds.bands))
     return {
+        "schema_version": SCHEMA_VERSION,
         "config_path": str(source) if source is not None else None,
         "root": config.root_posix,
         "rules": dict(config.rules.overrides),

@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path, PurePosixPath
 
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.core.rule_table import RULE_TABLE, format_rule_line, rule_row_dicts
 from topdown.core.skill_links import relink_reference
 
@@ -66,14 +67,15 @@ def run_digest_cli(raw_args: list[str]) -> int:
     return 0
 
 
-# `topdown rules --table [--json]`: one line per rule-table row, or the rows as a JSON list
+# `topdown rules --table [--json]`: one line per rule-table row, or the rows in a JSON envelope
 def run_rule_table_cli(raw_args: list[str]) -> int:
     flags = set(raw_args)
     if flags not in ({"--table"}, {"--table", "--json"}):
         print("Usage: topdown rules --table [--json]", file=sys.stderr)
         return 2
     if "--json" in flags:
-        print(json.dumps(rule_row_dicts(RULE_TABLE), indent=2))
+        payload = {"schema_version": SCHEMA_VERSION, "rules": rule_row_dicts(RULE_TABLE)}
+        print(json.dumps(payload, indent=2))
         return 0
     print("\n".join(format_rule_line(row) for row in RULE_TABLE))
     return 0

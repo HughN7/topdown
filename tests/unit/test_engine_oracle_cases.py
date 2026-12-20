@@ -248,10 +248,12 @@ class TestUniversalEngine(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             payload = json.loads(proc.stdout)
-            self.assertEqual(payload[0]["functions"][0]["declared_tier"], "L0")
-            self.assertEqual(payload[0]["functions"][0]["valid_tiers"], ["L0"])
-            self.assertEqual(payload[0]["functions"][1]["callers"], ["runAdapter"])
-            self.assertEqual(payload[0]["functions"][1]["valid_tiers"], ["L0", "L1", "L2", "L3"])
+            self.assertEqual(payload["schema_version"], 1)
+            functions = payload["files"][0]["functions"]
+            self.assertEqual(functions[0]["declared_tier"], "L0")
+            self.assertEqual(functions[0]["valid_tiers"], ["L0"])
+            self.assertEqual(functions[1]["callers"], ["runAdapter"])
+            self.assertEqual(functions[1]["valid_tiers"], ["L0", "L1", "L2", "L3"])
 
     def test_load_boundary_config_top_level_tier_tags_ignored_and_bad_bool(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

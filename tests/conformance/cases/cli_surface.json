@@ -770,11 +770,14 @@
       "src"
      ],
      "exit_code": 0,
-     "json": [
-      {
-       "path": "src/a.py"
-      }
-     ]
+     "json": {
+      "schema_version": 1,
+      "files": [
+       {
+        "path": "src/a.py"
+       }
+      ]
+     }
     },
     {
      "argv": [

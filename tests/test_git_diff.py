@@ -314,7 +314,7 @@ class TestGitDiffFiltering(unittest.TestCase):
             return
         parsed = json.loads(proc.stdout)
         if flags == ["--outline", "--json"]:
-            self.assertEqual(parsed, [])
+            self.assertEqual(parsed, {"schema_version": 1, "files": []})
             return
         self.assertEqual(parsed["changed_filter"], "HEAD")
         self.assertEqual(parsed["coverage"]["files_checked"], 0)

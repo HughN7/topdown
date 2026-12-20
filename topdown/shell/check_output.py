@@ -22,6 +22,7 @@ from topdown.core.report.coverage import CoverageStats, FindingCounts, format_co
 from topdown.core.report.order_group import group_by_caller
 from topdown.core.report.outline import outline_payload, render_outline_text
 from topdown.core.report.receipt import ReceiptStats, count_waivers
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.core.report.surface import FileSurface, collect_file_surface
 from topdown.core.report.xray import format_xray_text, xray_payload
 from topdown.core.rules.canon02_boundaries import count_unchecked_imports
@@ -118,7 +119,7 @@ def _parse_errors_of(parsed: Sequence[ParsedFile]) -> list[str]:
     return errors
 
 
-# [entry] Print `--outline` Output (JSON array or text blocks) Plus The Coverage Summary
+# [entry] Print `--outline` Output (JSON envelope or text blocks) Plus The Coverage Summary
 def emit_outline(
     parsed_files: Sequence[ParsedFile],
     labels: Sequence[str],
@@ -130,7 +131,7 @@ def emit_outline(
     pairs = tuple(zip(parsed_files, labels, strict=True))
     if as_json:
         rows = [outline_payload(parsed, label) for parsed, label in pairs]
-        typer.echo(json.dumps(rows, indent=2))
+        typer.echo(json.dumps({"schema_version": SCHEMA_VERSION, "files": rows}, indent=2))
     elif pairs:
         typer.echo("\n".join(render_outline_text(parsed, label) for parsed, label in pairs))
     typer.echo(format_coverage_summary(coverage, changed_filter=changed_filter), err=True)
@@ -326,11 +327,15 @@ def _violation_row(row: _Row) -> dict[str, object]:
     return body
 
 
-# Envelope Header Shared By JSON Modes: backend, coverage, optional filters
+# Envelope Header Shared By JSON Modes: schema_version, backend, coverage, optional filters
 def _envelope(
     coverage: CoverageStats, changed_filter: str | None, baseline_suppressed: int | None
 ) -> dict[str, object]:
-    envelope: dict[str, object] = {"backend": "tree-sitter", "coverage": asdict(coverage)}
+    envelope: dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
+        "backend": "tree-sitter",
+        "coverage": asdict(coverage),
+    }
     if changed_filter is not None:
         envelope["changed_filter"] = changed_filter
     if baseline_suppressed is not None:

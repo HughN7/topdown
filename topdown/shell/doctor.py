@@ -19,6 +19,7 @@ from topdown.core.ir.parser_loader import (
     grammar_info,
     prefetch_pack_grammar,
 )
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.shell.doctor_setup import harness_setup_rows, hook_command_rows, opencode_rows
 from topdown.shell.git import git_root_of
 from topdown.shell.grammar_probe import module_available, probe_grammar_facts
@@ -90,7 +91,11 @@ def run_prefetch(*, as_json: bool = False) -> int:
 # Print Checks As Text Or A JSON Envelope; Return The Exit Code
 def _emit(checks: list[Check], as_json: bool) -> int:
     if as_json:
-        print(json.dumps({"checks": [check_row(check) for check in checks]}, indent=2))
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "checks": [check_row(check) for check in checks],
+        }
+        print(json.dumps(payload, indent=2))
     else:
         print("\n".join(format_check(check) for check in checks))
     return FAIL_EXIT if any(check.status == "fail" for check in checks) else 0

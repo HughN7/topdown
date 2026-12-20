@@ -17,6 +17,7 @@ KEY = "LLM-03/single-char"
 CONFIG_TEXT = "require_tier_tags = false\n"
 SOURCE = "def f(i):\n    return i\n"
 REPORT_KEYS = {
+    "schema_version",
     "edits",
     "kloc",
     "block_rate",

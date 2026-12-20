@@ -7,6 +7,7 @@ import sys
 
 PRE_TOOL_ARGV = ["hook", "--pre-tool"]
 VERSION_ARGV = ["--version"]
+VERSION_JSON_ARGVS = (["--version", "--json"], ["--json", "--version"])
 EXIT_ERROR = 2
 
 
@@ -26,6 +27,14 @@ def main() -> int:
         import topdown
 
         print(f"topdown {topdown.__version__}")
+        return 0
+    if argv in VERSION_JSON_ARGVS:
+        import json
+
+        import topdown
+        from topdown.core.report.schema import version_json_payload
+
+        print(json.dumps(version_json_payload(topdown.__version__)))
         return 0
     return _run_cli()
 

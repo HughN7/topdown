@@ -4,6 +4,7 @@ rules subcommands (handlers live in `cli_commands.py`, check orchestration in `c
 from __future__ import annotations
 
 import io
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,9 +13,11 @@ import typer
 from typer.core import TyperGroup
 
 import topdown
+from topdown.core.report.schema import version_json_payload
 from topdown.shell import cli_commands
 from topdown.shell.check_options import EXIT_ERROR, EXIT_OK, EXIT_VIOLATIONS, CheckOptions
 from topdown.shell.check_run import run_check
+from topdown.shell.entry import VERSION_JSON_ARGVS
 
 GROUP_FLAGS = frozenset({"--help", "--version"})
 
@@ -44,6 +47,10 @@ app.add_typer(cli_commands.COMMANDS)
 # [entry] Console-Script And `python -m topdown` Entry Point
 def main_entry(argv: Sequence[str] | None = None) -> int:
     _use_utf8_streams()
+    effective = sys.argv[1:] if argv is None else list(argv)
+    if effective in VERSION_JSON_ARGVS:
+        typer.echo(json.dumps(version_json_payload(resolve_version())))
+        return EXIT_OK
     try:
         app(args=None if argv is None else list(argv), prog_name="topdown")
     except SystemExit as exc:

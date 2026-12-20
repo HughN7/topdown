@@ -10,6 +10,7 @@ from topdown.core.graph.local_imports import build_local_import_graph
 from topdown.core.graph.tarjan import TarjanResult, compute_tarjan_sccs
 from topdown.core.models import ParsedFile, Violation
 from topdown.core.report.coverage import CoverageStats
+from topdown.core.report.schema import SCHEMA_VERSION
 from topdown.core.report.surface import collect_file_surface
 from topdown.core.report.xray import xray_payload, xray_summary
 
@@ -115,6 +116,7 @@ def build_refactor_plan_data(
     cycles = _cycles_payload(tarjan, visible)
     suppressed = sum(request.facts.get(str(row["path"]), FileFacts()).suppressed for row in queue)
     return {
+        "schema_version": SCHEMA_VERSION,
         "backend": "tree-sitter",
         "coverage": asdict(request.scope.coverage),
         **({"baseline_suppressed": suppressed} if request.scope.baseline_active else {}),
