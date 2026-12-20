@@ -17,6 +17,7 @@ from topdown.shell.harness_configs import (
     sync_text_file,
     validate_json_targets,
 )
+from topdown.shell.harness_hooks import merge_hooks
 from topdown.shell.init_propose import setup_summary_lines
 from topdown.shell.init_toml import apply_loop_names_file, threshold_flag_error
 from topdown.shell.managed_docs import (
@@ -224,7 +225,17 @@ def apply_harness_targets(
                 dry_run=dry_run,
                 digest=options.install_digest,
             )
-            actions.append(action_row(target, "hooks", hooks_path, status=status))
+            row = action_row(target, "hooks", hooks_path, status=status)
+            extra: JsonMap = (
+                {
+                    "hook_entry": merge_hooks(
+                        target.agent, {}, uninstall=False, digest=options.install_digest
+                    )
+                }
+                if dry_run and not uninstall
+                else {}
+            )
+            actions.append({**row, **extra})
         if options.install_skills and target.skills_dir not in seen:
             seen.add(target.skills_dir)
             actions.extend(sync_skill_directory(target, uninstall=uninstall, dry_run=dry_run))
@@ -294,5 +305,10 @@ def _scope_and_agents(
     options: SetupOptions, repo_root: Path, *, full: bool
 ) -> tuple[str, tuple[str, ...]]:
     scope = options.scope or ("all" if full else "local")
-    detected = detect_harnesses(repo_root, options.home_dir) or ("antigravity",)
-    return scope, options.agents or (SUPPORTED_AGENTS if full else detected)
+    if options.agents:
+        return scope, options.agents
+    if full:
+        return scope, SUPPORTED_AGENTS
+    include_home = not (options.dry_run and scope == "local")
+    detected = detect_harnesses(repo_root, options.home_dir, include_home=include_home)
+    return scope, detected or ("antigravity",)

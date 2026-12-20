@@ -82,22 +82,30 @@ def resolve_home_dir(explicit_home: Path | None) -> Path:
     return Path(env_home).resolve() if env_home else Path.home()
 
 
-# Detect Harness Markers In The Repo Or Home Directory
-def detect_harnesses(repo_root: Path, home_dir: Path) -> tuple[str, ...]:
-    markers = {
-        "antigravity": (repo_root / ".agents", home_dir / ".gemini"),
-        "claude": (repo_root / ".claude", repo_root / "CLAUDE.md", home_dir / ".claude"),
-        "cursor": (repo_root / ".cursor", repo_root / ".cursorrules", home_dir / ".cursor"),
+# Detect Harness Markers In The Repo (And Optionally The Home Directory)
+def detect_harnesses(
+    repo_root: Path, home_dir: Path, *, include_home: bool = True
+) -> tuple[str, ...]:
+    local_markers: dict[str, tuple[Path, ...]] = {
+        "antigravity": (repo_root / ".agents",),
+        "claude": (repo_root / ".claude", repo_root / "CLAUDE.md"),
+        "cursor": (repo_root / ".cursor", repo_root / ".cursorrules"),
         "opencode": (
             repo_root / ".opencode",
             repo_root / "opencode.json",
             repo_root / "opencode.jsonc",
-            home_dir / ".config" / "opencode",
         ),
     }
+    home_markers: dict[str, tuple[Path, ...]] = {
+        "antigravity": (home_dir / ".gemini",),
+        "claude": (home_dir / ".claude",),
+        "cursor": (home_dir / ".cursor",),
+        "opencode": (home_dir / ".config" / "opencode",),
+    }
     found: list[str] = []
-    for agent, paths in markers.items():
-        if any(marker.exists() for marker in paths):
+    for agent, paths in local_markers.items():
+        candidates = (*paths, *home_markers[agent]) if include_home else paths
+        if any(marker.exists() for marker in candidates):
             found.append(agent)
     return tuple(found)
 
