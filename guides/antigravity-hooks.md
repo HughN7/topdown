@@ -3,8 +3,9 @@
 This document defines the exact JSON configuration emitted by `topdown setup --agent antigravity` and the exact stdin/stdout contract handled by `topdown hook --harness antigravity`.
 
 > **Verification status:**
-> - **Verified from Topdown emitter and adapter:** the emitted `hooks.json` structure (`topdown/shell/harness_hooks.py`), stdin field parsing, stdout replies, and exit codes (`topdown/shell/antigravity.py`). `tests/unit/test_antigravity_hooks.py` asserts that the JSON block below equals `merge_hooks("antigravity", {}, uninstall=False)`.
-> - **Synthetic fixtures awaiting a live Antigravity runtime stdin capture:** the sample stdin payloads in `tests/unit/test_antigravity_hooks.py` are synthetic fixtures based on the fields `topdown/shell/antigravity.py` reads. No live Antigravity runtime stdin capture has been recorded yet.
+> - **Live-verified (2026-12-20, Antigravity CLI):** stdin payloads for all five events (`SessionStart` x2, `PreInvocation` x10, `PreToolUse` x6, `PostToolUse` x3, `Stop` x2) were captured via temporary `tee -a` wrappers on `.agents/hooks.json`. Matcher-group entries (`PostToolUse`, `PreToolUse`) and flat handlers (`PreInvocation`, `Stop`, `SessionStart`) were both accepted and invoked; shell pipes worked; zero mismatches were found in any field read by `topdown/shell/antigravity.py`. Both `SessionStart`'s digest and `PreInvocation`'s drained `PostToolUse` findings were live-injected via `injectSteps`. Redacted fixtures live in `tests/unit/test_antigravity_hooks.py`.
+> - **Verified from Topdown emitter and adapter:** `tests/unit/test_antigravity_hooks.py` asserts that the JSON block below equals `merge_hooks("antigravity", {}, uninstall=False)`.
+> - **Not triggered in the live capture (unit-tested only):** `Stop` with `FINAL_REASONS`, `continuationActive: true`, or `decision: "continue"`; `PostToolUse` with non-empty `error` or exit code `2` storage failure; `PreToolUse` `force_ask` UI prompt confirmation; and `read_file` bypass.
 
 ## Inspecting the Emitted Config
 
@@ -90,6 +91,18 @@ All five handlers share workspace and conversation resolution:
 | `Stop` | `topdown hook --harness antigravity --event stop` | `terminationReason`, `continuationActive`, `conversationId`, `cwd`, `workspacePaths` | `0` | `{"decision": "continue", "reason": "..."}` when any workspace reports exit `2`; `{"decision": "stop"}` otherwise |
 | `SessionStart` | `topdown hook --harness antigravity --event session-start` | `cwd`, `workspacePaths` (uses first folder) | `0` | `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}` when governed by `topdown.toml` (or `--always`); `{}` otherwise |
 
+### Live-Observed Fields Ignored by Topdown
+
+Live Antigravity CLI captures send these additional fields beyond the columns above (all confirmed uniform across captured runs):
+
+| Scope | Extra stdin keys and types | Notes |
+| --- | --- | --- |
+| All 5 events | `artifactDirectoryPath` (`str`), `hookEventName` (`str`), `lastUserInput` (`str`), `modelName` (`str`), `rootConversationId` (`str`), `transcriptPath` (`str`) | `lastUserInput` is `""` in subagents and the user prompt on parent turns. Subagents have their own `conversationId` and share the parent's `rootConversationId`; Topdown intentionally keys pending findings by `conversationId` so subagent queues stay isolated. |
+| `PreInvocation` | `initialNumSteps` (`int`), `invocationNum` (`int`) | Present on every invocation. |
+| `PreToolUse` | `stepIdx` (`int`) | `run_command` args also include `WaitMsBeforeAsync` (`int`) and `toolSummary` (`str`). `edit_file` sends `Path` with either `Target`/`Replacement` or an `Edits` list. |
+| `PostToolUse` | `error` (`str`), `result` (`str`), `stepIdx` (`int`) | Only `error: ""` (success) was captured; Topdown checks the file on disk and does not read `error` or `result`. |
+| `Stop` | `error` (`str`), `executionNum` (`int`), `fullyIdle` (`bool`) | Captured with `terminationReason: "NO_TOOL_CALL"`, `continuationActive: false`, `error: ""`, `executionNum: 0`, `fullyIdle: true`. |
+
 ### `Stop` Terminal Reasons
 
 When `terminationReason` is one of the following values, `Stop` returns `{"decision": "stop"}` immediately without running checks:
@@ -104,10 +117,10 @@ When `continuationActive` is `true`, the shared stop check receives `stop_hook_a
 
 ## Capturing Live Antigravity Stdin
 
-To verify payload fields against a future Antigravity release, temporarily wrap the command in `.agents/hooks.json` to tee raw stdin before forwarding:
+To verify payload fields against a future Antigravity release, temporarily wrap the command in `.agents/hooks.json` to tee raw stdin before forwarding (using one `/tmp/ag-stdin-<event>.jsonl` file per event avoids mixing events that share keys):
 
 ```bash
 tee -a /tmp/ag-stdin.jsonl | topdown hook --harness antigravity
 ```
 
-Compare each captured line against the table above, update `topdown/shell/antigravity.py` and the synthetic fixtures in `tests/unit/test_antigravity_hooks.py` if Antigravity changed a field name, and remove the `tee` wrapper afterward.
+Antigravity sends no trailing newline on stdin, so `tee -a` concatenates consecutive JSON objects back-to-back (`}{`); parse captured files with a streaming decoder such as `json.JSONDecoder().raw_decode`. Editing `.agents/hooks.json` mid-turn takes effect on newly started subagents and the next model invocation rather than remaining tool calls in the same turn. Compare each captured object against the tables above, update `topdown/shell/antigravity.py` and the fixtures in `tests/unit/test_antigravity_hooks.py` if Antigravity changed a field name, and remove the `tee` wrapper afterward.

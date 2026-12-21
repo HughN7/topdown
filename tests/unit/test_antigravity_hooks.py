@@ -348,7 +348,8 @@ class AntigravityContractDocTests(unittest.TestCase):
         for reason in sorted(FINAL_REASONS):
             with self.subTest(final_reason=reason):
                 self.assertIn(f"`{reason}`", self.doc_text)
-        self.assertIn("No live Antigravity runtime stdin capture", self.doc_text)
+        self.assertIn("Live-verified", self.doc_text)
+        self.assertIn("no trailing newline", self.doc_text)
         self.assertIn("tee -a", self.doc_text)
 
     def _assert_fixture_reply(self, expect: str, reply: dict[str, object]) -> None:
@@ -359,6 +360,10 @@ class AntigravityContractDocTests(unittest.TestCase):
         }
         if expect in exact:
             self.assertEqual(reply, exact[expect])
+            return
+        if expect == "force_ask":
+            self.assertEqual(reply.get("decision"), "force_ask")
+            self.assertTrue(reply.get("reason"))
             return
         steps = reply.get("injectSteps")
         self.assertIsInstance(steps, list)
@@ -400,6 +405,168 @@ class AntigravityContractDocTests(unittest.TestCase):
                 self._assert_fixture_reply(
                     fixture.expect, self._run_fixture(fixture.flags, fixture.payload)
                 )
+
+    def test_per_event_live_capture_fixtures(self) -> None:
+        for fixture in _live_capture_fixtures(self.repo):
+            with self.subTest(event=fixture.event):
+                self._assert_fixture_reply(
+                    fixture.expect, self._run_fixture(fixture.flags, fixture.payload)
+                )
+
+
+def _live_capture_fixtures(repo: Path) -> tuple[_EventFixture, ...]:
+    """Redacted live-capture fixtures recorded from Antigravity CLI on 2026-12-20."""
+    return (
+        _EventFixture(
+            "SessionStart",
+            ("--event", "session-start"),
+            _live_base(repo, "SessionStart"),
+            "inject",
+        ),
+        _EventFixture(
+            "PreInvocation",
+            ("--event", "pre-invocation"),
+            {**_live_base(repo, "PreInvocation"), "initialNumSteps": 0, "invocationNum": 0},
+            "empty",
+        ),
+        *_live_pre_tool_fixtures(repo),
+        *_live_post_tool_fixtures(repo),
+        _EventFixture(
+            "Stop",
+            ("--event", "stop"),
+            {
+                **_live_base(repo, "Stop"),
+                "continuationActive": False,
+                "error": "",
+                "executionNum": 0,
+                "fullyIdle": True,
+                "terminationReason": "NO_TOOL_CALL",
+            },
+            "stop",
+        ),
+    )
+
+
+def _live_pre_tool_fixtures(repo: Path) -> tuple[_EventFixture, ...]:
+    """Redacted live PreToolUse payloads from Antigravity CLI on 2026-12-20."""
+    artifact = str(repo.parent / "artifact")
+    probe = f"{artifact}/scratch/probe.py"
+    hooks = str(repo / ".agents/hooks.json")
+    pre = _live_base(repo, "PreToolUse")
+    return (
+        _EventFixture(
+            "PreToolUse:run_command",
+            ("--pre-tool",),
+            {
+                **pre,
+                "stepIdx": 3,
+                "toolCall": {
+                    "id": "call_1",
+                    "name": "run_command",
+                    "args": {"CommandLine": "ls", "WaitMsBeforeAsync": 5000, "toolSummary": "List"},
+                },
+            },
+            "allow",
+        ),
+        _EventFixture(
+            "PreToolUse:write_file",
+            ("--pre-tool",),
+            {
+                **pre,
+                "stepIdx": 4,
+                "toolCall": {
+                    "id": "call_2",
+                    "name": "write_file",
+                    "args": {"Content": "VAL = 1\n", "Overwrite": True, "Path": probe},
+                },
+            },
+            "allow",
+        ),
+        _EventFixture(
+            "PreToolUse:edit_file",
+            ("--pre-tool",),
+            {
+                **pre,
+                "stepIdx": 5,
+                "toolCall": {
+                    "id": "call_3",
+                    "name": "edit_file",
+                    "args": {"Path": probe, "Replacement": "VAL = 2", "Target": "VAL = 1"},
+                },
+            },
+            "allow",
+        ),
+        _EventFixture(
+            "PreToolUse:edit_file:multi_hooks",
+            ("--pre-tool",),
+            {
+                **pre,
+                "stepIdx": 48,
+                "toolCall": {
+                    "id": "call_4",
+                    "name": "edit_file",
+                    "args": {"Edits": [{"Replacement": "a", "Target": "b"}], "Path": hooks},
+                },
+            },
+            "force_ask",
+        ),
+    )
+
+
+def _live_post_tool_fixtures(repo: Path) -> tuple[_EventFixture, ...]:
+    """Redacted live PostToolUse payloads from Antigravity CLI on 2026-12-20."""
+    app = str(repo / "app.py")
+    post = _live_base(repo, "PostToolUse")
+    return (
+        _EventFixture(
+            "PostToolUse:write_file",
+            (),
+            {
+                **post,
+                "error": "",
+                "result": "Created file.",
+                "stepIdx": 4,
+                "toolCall": {
+                    "id": "call_2",
+                    "name": "write_file",
+                    "args": {"Content": GOOD, "Overwrite": True, "Path": app},
+                },
+            },
+            "empty",
+        ),
+        _EventFixture(
+            "PostToolUse:edit_file",
+            (),
+            {
+                **post,
+                "error": "",
+                "result": "Made 1 replacement.",
+                "stepIdx": 5,
+                "toolCall": {
+                    "id": "call_3",
+                    "name": "edit_file",
+                    "args": {"Path": app, "Replacement": "first", "Target": "first"},
+                },
+            },
+            "empty",
+        ),
+    )
+
+
+def _live_base(repo: Path, event: str) -> dict[str, object]:
+    """Redacted common fields observed across all five live Antigravity CLI hook events."""
+    artifact = str(repo.parent / "artifact")
+    return {
+        "artifactDirectoryPath": artifact,
+        "conversationId": "00000000-0000-0000-0000-000000000002",
+        "cwd": str(repo),
+        "hookEventName": event,
+        "lastUserInput": "",
+        "modelName": "gemini-3.5-flash-lite",
+        "rootConversationId": "00000000-0000-0000-0000-000000000001",
+        "transcriptPath": f"{artifact}/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": [str(repo)],
+    }
 
 
 if __name__ == "__main__":
