@@ -385,13 +385,25 @@ def rules_pack_pointer(packs: list[str]) -> str | None:
 # [entry] `topdown triage [--sample N] [--rule KEY] [--seed S] [PATH]`
 @COMMANDS.command("triage")
 def triage_command(
-    path: Path = typer.Argument(Path("."), help="Scanned when the event log has no findings."),
+    path: Path | None = typer.Argument(
+        None,
+        help=(
+            "Scan PATH instead of the event log. When omitted, sample from .topdown/events.jsonl "
+            "if it has findings, else scan '.'."
+        ),
+    ),
     sample: int = typer.Option(20, "--sample", help="Most findings to add per rule key."),
     rule: str | None = typer.Option(None, "--rule", help="Only sample this rule key."),
     seed: int = typer.Option(0, "--seed", help="Seed for the deterministic sample."),
 ) -> None:
     """Sample findings into .topdown/triage.jsonl for a verdict of tp, fp or meh."""
-    options = TriageOptions(path=path, sample=sample, rule=rule, seed=seed)
+    options = TriageOptions(
+        path=Path(".") if path is None else path,
+        sample=sample,
+        rule=rule,
+        seed=seed,
+        scan_path=path is not None,
+    )
     raise typer.Exit(run_triage(options))
 
 

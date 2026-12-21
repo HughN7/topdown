@@ -14,6 +14,10 @@ PAREN_LINE_PATTERN = re.compile(r"\s*\(line \d+\)")
 BARE_LINE_PATTERN = re.compile(r"\bline \d+\b")
 
 QUOTED_NAME = re.compile(r"'([^']+)'")
+DEPTH_MEASURE_PATTERNS = (
+    re.compile(r"\breaches call depth (\d+)\b"),
+    re.compile(r"\bdepth unknown, at least (\d+)\b"),
+)
 LEGACY_SPLIT_RULES = frozenset(("CANON-01", "CANON-05"))
 LEGACY_MARK = "v1:"
 LEGACY_V2_MARK = "v2:"
@@ -174,11 +178,45 @@ def _spend_pass(
     for position, violation in enumerate(violations):
         if position in matched:
             continue
-        key = next((entry for entry in lookup(violation) if budget.get(entry, 0) > 0), None)
+        key = next(
+            (
+                entry
+                for entry in lookup(violation)
+                if budget.get(entry, 0) > 0 and not _grew_since_baseline(violation, entry)
+            ),
+            None,
+        )
         if key is not None:
             budget[key] -= 1
             spent.add(position)
     return spent
+
+
+# True When A Baseline Entry Records A Numeric Call Depth And The Violation Exceeds It
+def _grew_since_baseline(violation: Violation, entry: BaselineKey) -> bool:
+    unmarked = entry[3].removeprefix(LEGACY_MARK).removeprefix(LEGACY_V2_MARK)
+    recorded_message = unmarked.rpartition(IDENT_SEPARATOR)[2].removeprefix(MESSAGE_PREFIX)
+    recorded = next(
+        (
+            int(match.group(1))
+            for pattern in DEPTH_MEASURE_PATTERNS
+            if (match := pattern.search(recorded_message)) is not None
+        ),
+        None,
+    )
+    if recorded is None:
+        return False
+    current = violation.measure
+    if current is None:
+        current = next(
+            (
+                int(match.group(1))
+                for pattern in DEPTH_MEASURE_PATTERNS
+                if (match := pattern.search(violation.message)) is not None
+            ),
+            None,
+        )
+    return current is not None and current > recorded
 
 
 # Index Entry Keys By Their Symbol Slot And By Their Message Slot

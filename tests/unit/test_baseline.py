@@ -555,3 +555,102 @@ class VersionThreeUpgradeTests(unittest.TestCase):
         old = counts_of(size_payload(2, "<module>#2"))
         grown = baseline.grown_keys_for(old, [size_finding("d / t", "<module>#2")])
         self.assertEqual(grown, ())
+
+
+def call_depth_violation(
+    depth: int,
+    *,
+    symbol: str = "entry",
+    path: str = "src/chain.py",
+    tangled: bool = False,
+) -> Violation:
+    chain = " -> ".join(f"step_{index}" for index in range(depth + 1))
+    message = (
+        f"'{symbol}' has call chains too tangled to measure within the step budget "
+        f"(depth unknown, at least {depth}) -> call these steps from '{symbol}' instead."
+        if tangled
+        else f"'{symbol}' reaches call depth {depth} ({chain}; max depth 4 in one file, "
+        f"[entry] does not exempt depth) -> call these steps from '{symbol}' instead."
+    )
+    return Violation(path, 1, "CANON-01", message, "call-depth", symbol=symbol)
+
+
+def chain_source(hops: int) -> str:
+    lines = [
+        f"def step_{index}() -> int:\n    return step_{index + 1}()\n" for index in range(hops)
+    ]
+    lines.append(f"def step_{hops}() -> int:\n    return 1\n")
+    return "\n".join(lines)
+
+
+class CallDepthGrowthTests(unittest.TestCase):
+    def test_same_depth_stays_suppressed(self) -> None:
+        old = recorded_counts([call_depth_violation(4)])
+        result = baseline.filter_with_baseline([call_depth_violation(4)], old)
+        self.assertEqual((result.remaining, result.suppressed_count), ([], 1))
+
+    def test_shorter_depth_stays_suppressed(self) -> None:
+        old = recorded_counts([call_depth_violation(5)])
+        for current in (call_depth_violation(4), call_depth_violation(3)):
+            result = baseline.filter_with_baseline([current], old)
+            self.assertEqual((result.remaining, result.suppressed_count), ([], 1))
+
+    def test_deeper_chain_surfaces_instead_of_being_hidden(self) -> None:
+        old = recorded_counts([call_depth_violation(4)])
+        deeper = call_depth_violation(6)
+        result = baseline.filter_with_baseline([deeper], old)
+        self.assertEqual((result.remaining, result.suppressed_count), ([deeper], 0))
+        self.assertEqual(baseline.grown_keys_for(old, [deeper]), (baseline.baseline_key(deeper),))
+
+    def test_tangled_depth_growth_surfaces(self) -> None:
+        old = recorded_counts([call_depth_violation(4)])
+        tangled = call_depth_violation(5, tangled=True)
+        result = baseline.filter_with_baseline([tangled], old)
+        self.assertEqual((result.remaining, result.suppressed_count), ([tangled], 0))
+
+    def test_legacy_or_empty_message_keeps_existing_suppression(self) -> None:
+        for message in ("", "pre-existing call depth issue"):
+            payload = {
+                "version": 3,
+                "generated_by": "topdown",
+                "entries": [
+                    {
+                        "path": "src/chain.py",
+                        "rule": "CANON-01",
+                        "category": "call-depth",
+                        "symbol": "entry",
+                        "message": message,
+                        "count": 1,
+                    }
+                ],
+            }
+            old = counts_of(payload)
+            result = baseline.filter_with_baseline([call_depth_violation(6)], old)
+            self.assertEqual((result.remaining, result.suppressed_count), ([], 1))
+
+    def test_cli_blocks_baselined_call_depth_after_it_grows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "topdown.toml").write_text("require_tier_tags = false\n", encoding="utf-8")
+            src = root / "src"
+            src.mkdir()
+            target = src / "chain.py"
+            target.write_text(chain_source(4), encoding="utf-8")
+            baseline_file = root / "bl.json"
+
+            write_proc = run_topdown("--write-baseline", str(baseline_file), str(src))
+            self.assertEqual(write_proc.returncode, 0, msg=write_proc.stderr)
+            same_proc = run_topdown("--baseline", str(baseline_file), str(src))
+            self.assertEqual(same_proc.returncode, 0, msg=same_proc.stderr)
+
+            target.write_text(chain_source(6), encoding="utf-8")
+            grown_proc = run_topdown("--baseline", str(baseline_file), "--json", str(src))
+            self.assertEqual(grown_proc.returncode, 1, msg=grown_proc.stderr + grown_proc.stdout)
+            found = json.loads(grown_proc.stdout)["violations"]
+            self.assertTrue(
+                any(
+                    item["category"] == "call-depth" and "call depth 6" in item["message"]
+                    for item in found
+                ),
+                found,
+            )

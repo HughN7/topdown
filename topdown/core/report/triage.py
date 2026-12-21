@@ -14,11 +14,13 @@ from functools import partial
 from typing import NamedTuple
 
 from topdown.core.models import RuleSpec, Violation
+from topdown.core.report.baseline import normalize_baseline_message
 from topdown.core.report.fieldstats import TRIAGE_VERDICTS, TriageRecord
 
 VERDICT_CAP_PER_KEY = 30
 SNIPPET_CONTEXT_LINES = 1
 ACCEPTED_VERDICTS = ("", *TRIAGE_VERDICTS)
+TriageIdentity = tuple[str, str, str] | tuple[str, str, str, str]
 
 
 class TriageCandidate(NamedTuple):
@@ -26,6 +28,7 @@ class TriageCandidate(NamedTuple):
     path: str
     symbol: str
     line: int
+    message: str = ""
 
 
 # At Most `per_key` Fresh Candidates Per Rule Key (One Key When Asked), By Key Then Seed
@@ -33,7 +36,7 @@ class TriageCandidate(NamedTuple):
 def sample_candidates(
     candidates: Sequence[TriageCandidate],
     *,
-    existing: frozenset[tuple[str, str, str]],
+    existing: frozenset[TriageIdentity],
     per_key: int,
     rule: str | None,
     seed: int,
@@ -84,7 +87,11 @@ def candidates_from_events(events: Sequence[Mapping[str, object]]) -> tuple[Tria
 def candidate_from_violation(violation: Violation) -> TriageCandidate:
     key = RuleSpec(violation.rule, violation.category).key
     return TriageCandidate(
-        key=key, path=violation.path, symbol=violation.symbol, line=violation.line
+        key=key,
+        path=violation.path,
+        symbol=violation.symbol,
+        line=violation.line,
+        message=normalize_baseline_message(violation.message),
     )
 
 
@@ -98,47 +105,58 @@ def verdict_counts(records: Sequence[Mapping[str, object]]) -> dict[str, int]:
     return dict(counts)
 
 
-# The (path, key, symbol) Of Every Record Already In The Triage File, Judged Or Not
-def existing_identities(
-    records: Sequence[Mapping[str, object]],
-) -> frozenset[tuple[str, str, str]]:
-    identities: set[tuple[str, str, str]] = set()
+# The (path, key, symbol[, normalized message]) Of Every Record Already In The Triage File
+def existing_identities(records: Sequence[Mapping[str, object]]) -> frozenset[TriageIdentity]:
+    identities: set[TriageIdentity] = set()
     for record in records:
         path, rule, symbol = record.get("path"), record.get("rule"), record.get("symbol")
-        if isinstance(path, str) and isinstance(rule, str) and isinstance(symbol, str):
+        if not (isinstance(path, str) and isinstance(rule, str) and isinstance(symbol, str)):
+            continue
+        message = record.get("message")
+        if isinstance(message, str) and message:
+            identities.add((path, rule, symbol, normalize_baseline_message(message)))
+        else:
             identities.add((path, rule, symbol))
     return frozenset(identities)
 
 
 # One Unjudged Triage.jsonl Record For A Candidate (Verdict And Note Start Empty)
-def triage_record(candidate: TriageCandidate, snippet: str) -> TriageRecord:
-    return TriageRecord(
-        rule=candidate.key,
-        path=candidate.path,
-        symbol=candidate.symbol,
-        line=candidate.line,
-        snippet=snippet,
-        verdict="",
-        note="",
+def triage_record(candidate: TriageCandidate, snippet: str) -> dict[str, object]:
+    record: dict[str, object] = dict(
+        TriageRecord(
+            rule=candidate.key,
+            path=candidate.path,
+            symbol=candidate.symbol,
+            line=candidate.line,
+            snippet=snippet,
+            verdict="",
+            note="",
+        )
     )
+    if candidate.message:
+        record["message"] = candidate.message
+    return record
 
 
 # Candidates Not Yet In The Triage File, Of The Asked Rule, Under The Verdict Cap
 def _fresh(
     candidates: Sequence[TriageCandidate],
     *,
-    existing: frozenset[tuple[str, str, str]],
+    existing: frozenset[TriageIdentity],
     rule: str | None,
     verdicts_per_rule: Mapping[str, int],
 ) -> list[TriageCandidate]:
-    seen = set(existing)
+    seen: set[TriageIdentity] = set(existing)
     fresh: list[TriageCandidate] = []
     for candidate in candidates:
         if not _wanted(candidate, rule=rule, verdicts_per_rule=verdicts_per_rule):
             continue
-        # The (path, key, symbol) triple that identifies a finding in the triage file
-        identity = (candidate.path, candidate.key, candidate.symbol)
-        if identity in seen:
+        # Legacy records omit `message`, so a 3-tuple in `existing` suppresses re-sampling them.
+        legacy_id = (candidate.path, candidate.key, candidate.symbol)
+        identity: TriageIdentity = (
+            (*legacy_id, candidate.message) if candidate.message else legacy_id
+        )
+        if identity in seen or legacy_id in existing:
             continue
         seen.add(identity)
         fresh.append(candidate)
@@ -178,7 +196,9 @@ def _wanted(
 
 # Sort Token For A Seed: SHA-256 Of The Seed And The Candidate, Stable Across Runs
 def _seeded_rank(seed: int, candidate: TriageCandidate) -> str:
-    fields = (seed, candidate.key, candidate.path, candidate.symbol, candidate.line)
+    fields: list[object] = [seed, candidate.key, candidate.path, candidate.symbol, candidate.line]
+    if candidate.message:
+        fields.append(candidate.message)
     text = "\x1f".join(str(field) for field in fields)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

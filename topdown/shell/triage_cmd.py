@@ -35,9 +35,10 @@ class TriageOptions:
     sample: int
     rule: str | None
     seed: int
+    scan_path: bool = False
 
 
-# [entry] Sample Findings (The Event Log's, Else A Fresh Scan Of PATH) And Append Unjudged Records
+# [entry] Sample Findings (Fresh Scan When PATH Is Passed, Else Event Log Then Scan) And Append
 def run_triage(options: TriageOptions) -> int:
     usage_error = _usage_error(options)
     if usage_error is not None:
@@ -49,7 +50,7 @@ def run_triage(options: TriageOptions) -> int:
     if config_error is not None:
         return _fail(config_error)
     root = log_root(config, start)
-    snippets, scan_error = _candidate_snippets(root, options.path)
+    snippets, scan_error = _candidate_snippets(root, options.path, scan_path=options.scan_path)
     if scan_error is not None:
         return _fail(scan_error)
     triage_text = _read_source(root / LOG_DIR / TRIAGE_FILE)
@@ -81,11 +82,14 @@ def _usage_error(options: TriageOptions) -> str | None:
     return None
 
 
-# Each Candidate With Its Snippet: The Event Log's Findings, Else A Fresh Scan Of PATH
-def _candidate_snippets(root: Path, path: Path) -> tuple[dict[TriageCandidate, str], str | None]:
-    logged = _logged_snippets(root)
-    if logged:
-        return logged, None
+# Each Candidate With Its Snippet: A Fresh Scan When PATH Was Passed, Else Log Then Scan
+def _candidate_snippets(
+    root: Path, path: Path, *, scan_path: bool
+) -> tuple[dict[TriageCandidate, str], str | None]:
+    if not scan_path:
+        logged = _logged_snippets(root)
+        if logged:
+            return logged, None
     sessions, error = runner.scan_grouped([str(path)])
     if error is not None:
         return {}, error
