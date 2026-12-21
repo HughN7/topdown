@@ -18,6 +18,7 @@ from topdown.core.rule_table import ROWS_BY_KEY, default_level
 PROMOTE_MIN_TRIAGED = 30
 PROMOTE_MAX_FP = 0.10
 DEMOTE_MIN_TRIAGED = 20
+DEMOTE_MIN_BLOCKS = 20
 DEMOTE_FP = 0.20
 DEMOTE_REPEAT_BLOCK = 0.25
 CUT_MEH = 0.50
@@ -147,6 +148,7 @@ def _rule_stats(
             triaged=triaged,
             fp_rate=fp_rate,
             meh_rate=meh_rate,
+            blocks=blocks,
             repeat_rate=repeat_rate,
             promotable=promotable,
         ),
@@ -160,6 +162,7 @@ def _recommendation(
     triaged: int,
     fp_rate: float | None,
     meh_rate: float | None,
+    blocks: int,
     repeat_rate: float | None,
     promotable: bool,
 ) -> str:
@@ -175,9 +178,14 @@ def _recommendation(
     )
     if level == "warn" and promotable and meets_promote:
         return RECOMMEND_PROMOTE
-    # Demote a block key: 20+ triaged with false positives over 20%, or repeat-block over 25%
+    # Demote a block key: 20+ triaged with false positives over 20%, or 20+ blocks with
+    # repeat-block over 25%
     noisy = triaged >= DEMOTE_MIN_TRIAGED and fp_rate is not None and fp_rate > DEMOTE_FP
-    repeating = repeat_rate is not None and repeat_rate > DEMOTE_REPEAT_BLOCK
+    repeating = (
+        blocks >= DEMOTE_MIN_BLOCKS
+        and repeat_rate is not None
+        and repeat_rate > DEMOTE_REPEAT_BLOCK
+    )
     if level == "block" and (noisy or repeating):
         return RECOMMEND_DEMOTE
     return ""

@@ -98,12 +98,33 @@ class DemoteTests(unittest.TestCase):
         self.assertEqual(_rule(stats, NESTING).recommendation, "")
 
     def test_repeat_block_rate_demotes(self) -> None:
-        events = [_edit("a.py", blocked=[NESTING]) for _ in range(3)]
+        events = [_edit("a.py", blocked=[NESTING]) for _ in range(20)]
         stats = _stats(events=events, levels={NESTING: "block"})
         rule = _rule(stats, NESTING)
-        self.assertEqual(rule.blocks, 3)
-        self.assertAlmostEqual(rule.repeat_block_rate, 2 / 3)
+        self.assertEqual(rule.blocks, 20)
+        self.assertAlmostEqual(rule.repeat_block_rate, 19 / 20)
         self.assertEqual(rule.recommendation, "demote to warn")
+
+    def test_no_repeat_demote_under_20_blocks(self) -> None:
+        events = [_edit("a.py", blocked=[NESTING]) for _ in range(19)]
+        stats = _stats(events=events, levels={NESTING: "block"})
+        rule = _rule(stats, NESTING)
+        self.assertEqual(rule.blocks, 19)
+        self.assertAlmostEqual(rule.repeat_block_rate, 18 / 19)
+        self.assertEqual(rule.recommendation, "")
+
+    def test_repeat_rate_exactly_twenty_five_percent_is_not_demoted(self) -> None:
+        # 5 repeats out of 20 blocks (0.25): alternating clean edits separate the first 14 blocks,
+        # then 6 consecutive blocks on a.py produce 5 repeats.
+        events: list[dict[str, object]] = []
+        for _ in range(14):
+            events.append(_edit("a.py", blocked=[NESTING]))
+            events.append(_edit("a.py"))
+        events.extend(_edit("a.py", blocked=[NESTING]) for _ in range(6))
+        rule = _rule(_stats(events=events, levels={NESTING: "block"}), NESTING)
+        self.assertEqual(rule.blocks, 20)
+        self.assertAlmostEqual(rule.repeat_block_rate, 0.25)
+        self.assertEqual(rule.recommendation, "")
 
     def test_repeat_block_rate_counts_same_file_only(self) -> None:
         events = [

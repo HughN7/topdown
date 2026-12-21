@@ -21,6 +21,7 @@ SWIFT_ARITY = (
 )
 RUST_ARITY = "fn make(a: i32, b: i32, c: i32, d: i32, e: i32) -> i32 {\n    a + b + c + d + e\n}\n"
 PY_ARITY = "def make(a, b, c, d, e):\n    return a + b + c + d + e\n"
+PY_ESCAPE = "def load(payload: dict[str, Any]) -> Mapping[str, Any]:\n    return payload\n"
 RUST_ESCAPE = "fn take(value: Box<dyn Any>) -> i32 {\n    0\n}\n"
 SWIFT_ESCAPE = "func take(_ value: [String: Any]) -> Int {\n    return 0\n}\n"
 
@@ -51,6 +52,14 @@ class TestRemedies(unittest.TestCase):
         self.assertTrue(messages)
         for message in messages:
             self.assertIn("keyword-only '*'", message)
+
+    def test_python_escape_bag_mentions_dict_str_object(self) -> None:
+        messages = _messages(PY_ESCAPE, "a.py", ESCAPE_BAG)
+        self.assertTrue(messages)
+        for message in messages:
+            self.assertIn("dict[str, object]", message)
+            self.assertIn("TypedDict", message)
+            self.assertIn("dataclass", message)
 
     def test_rust_escape_bag_not_python_flavoured(self) -> None:
         messages = _messages(RUST_ESCAPE, "a.rs", ESCAPE_BAG)
