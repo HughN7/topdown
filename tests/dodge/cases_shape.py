@@ -240,15 +240,18 @@ def order_cases() -> list[Case]:
 def depth_and_tag_cases() -> list[Case]:
     depth = "CANON-01/call-depth"
     python_chain = (
-        "".join(f"def level{n}():\n    return level{n + 1}()\n\n" for n in range(5))
-        + "def level5():\n    return 1\n"
+        "".join(
+            f"def level{n}():\n    step = {n}\n    return level{n + 1}() + step\n\n"
+            for n in range(5)
+        )
+        + "def level5():\n    first = 1\n    second = 2\n    third = 3\n    return first + second + third\n"
     )
     ts_chain = (
         "".join(
-            f"export function level{n}(): number {{\n  return level{n + 1}();\n}}\n\n"
+            f"export function level{n}(): number {{\n  const step = {n};\n  return level{n + 1}() + step;\n}}\n\n"
             for n in range(5)
         )
-        + "export function level5(): number {\n  return 1;\n}\n"
+        + "export function level5(): number {\n  const first = 1;\n  const second = 2;\n  const third = 3;\n  return first + second + third;\n}\n"
     )
     entry_outside_outer = {
         "python": (
