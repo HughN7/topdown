@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0
+
+### Behaviour changes users will feel
+- `CANON-01/call-depth` now applies three narrow exemptions (first hop out of an uncalled Python `argparse.Namespace` handler root, one-statement pass-through/try-except guard wrappers, and trivial leaves with no local calls and at most 3 statements) and reports each over-limit chain once at its deepest still-over-limit node (`topdown/core/rules/canon01_depth_exemptions.py`).
+- `topdown report` now requires `DEMOTE_MIN_BLOCKS = 20` before recommending `demote to warn` from `repeat_block_rate` (`topdown/core/report/fieldstats.py`).
+- `topdown triage PATH` now scans `PATH` when explicitly provided instead of pulling stale findings from `.topdown/events.jsonl`; triage without `PATH` still samples the event log when present.
+
+### Fixes
+- `topdown triage` now keeps distinct findings sharing `(path, rule, symbol)` as separate records by including the normalized message (backward-compatible with legacy 3-tuple records).
+- Baselined `CANON-01/call-depth` findings now surface again when a chain grows strictly deeper than the recorded baseline depth (`topdown/core/report/baseline.py`).
+- Marked all five Antigravity CLI hook events live-verified in `guides/antigravity-hooks.md` with redacted live-capture fixtures in `tests/unit/test_antigravity_hooks.py` (N5).
+- Pinned Python `CANON-03/escape-bag` remedy test confirming `dict[str, object]` is included in the message.
+
 ## 0.14.1
 
 ### Fixes

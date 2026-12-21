@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import ModuleType
 from typing import TYPE_CHECKING
 
-__version__ = "0.14.1"
+__version__ = "0.15.0"
 
 if TYPE_CHECKING:
     from topdown import api as api
