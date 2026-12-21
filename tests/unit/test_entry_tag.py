@@ -47,6 +47,12 @@ def normalize_beta(input_str: str) -> str:
 """
 
 
+def _deep_stub(name: str, callee: str) -> str:
+    return (
+        f"def {name}(value: int) -> int:\n    doubled = value * 2\n    return {callee}(doubled)\n"
+    )
+
+
 class EntryTagRuleTests(unittest.TestCase):
     def test_entry_tag_and_l0_alias_placement(self) -> None:
         clean_entry = (
@@ -78,11 +84,12 @@ class EntryTagRuleTests(unittest.TestCase):
 
         deep_entry = (
             "# [entry] Too Deep\n"
-            "def step_one(value: int) -> int:\n    return step_two(value)\n"
-            "def step_two(value: int) -> int:\n    return step_three(value)\n"
-            "def step_three(value: int) -> int:\n    return step_four(value)\n"
-            "def step_four(value: int) -> int:\n    return step_five(value)\n"
-            "def step_five(value: int) -> int:\n    return value + 1\n"
+            + _deep_stub("step_one", "step_two")
+            + _deep_stub("step_two", "step_three")
+            + _deep_stub("step_three", "step_four")
+            + _deep_stub("step_four", "step_five")
+            + "def step_five(value: int) -> int:\n"
+            + "    a = value + 1\n    b = a + 1\n    c = b + 1\n    return c + 1\n"
         )
         deep_cats = {(item.rule, item.category) for item in check_source(deep_entry, "deep.py")}
         self.assertIn(("CANON-01", "tier-tag"), deep_cats)

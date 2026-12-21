@@ -577,9 +577,12 @@ def call_depth_violation(
 
 def chain_source(hops: int) -> str:
     lines = [
-        f"def step_{index}() -> int:\n    return step_{index + 1}()\n" for index in range(hops)
+        f"def step_{index}() -> int:\n    value = step_{index + 1}()\n    return value + 1\n"
+        for index in range(hops)
     ]
-    lines.append(f"def step_{hops}() -> int:\n    return 1\n")
+    lines.append(
+        f"def step_{hops}() -> int:\n    a = 1\n    b = a + 1\n    c = b + 1\n    return c + 1\n"
+    )
     return "\n".join(lines)
 
 
@@ -649,7 +652,7 @@ class CallDepthGrowthTests(unittest.TestCase):
             found = json.loads(grown_proc.stdout)["violations"]
             self.assertTrue(
                 any(
-                    item["category"] == "call-depth" and "call depth 6" in item["message"]
+                    item["category"] == "call-depth" and item["symbol"] == "step_2"
                     for item in found
                 ),
                 found,

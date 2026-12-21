@@ -88,7 +88,7 @@ RUST_STUB_FAMILY = (
 def rust_chain(stage_body: str) -> str:
     names = ["stage_one", "stage_two", "stage_three", "stage_four", "stage_five"]
     lines = ["struct Pipeline { stage: std::cell::Cell<u32> }", "", "impl Pipeline {"]
-    lines += ["    fn run(&self) -> u32 { self.stage_one() }", ""]
+    lines += ["    fn run(&self) -> u32 { let seed = 0; seed + self.stage_one() }", ""]
     for index, name in enumerate(names):
         nxt = "self." + names[index + 1] + "()" if index + 1 < len(names) else "7"
         body = stage_body.format(n=index + 1, nxt=nxt)
@@ -195,7 +195,8 @@ ROLES_RUST = (
 CHAIN_RS = (
     "fn step1() -> u32 { step2() + 1 }\nfn step2() -> u32 { step3() + 1 }\n"
     "fn step3() -> u32 { step4() + 1 }\nfn step4() -> u32 { step5() + 1 }\n"
-    "fn step5() -> u32 { step6() + 1 }\nfn step6() -> u32 { 1 }\n"
+    "fn step5() -> u32 { step6() + 1 }\n"
+    "fn step6() -> u32 {\n    let a = 1;\n    let b = a + 1;\n    let c = b + 1;\n    c + 1\n}\n"
 )
 RUST_JOB = """struct Job { n: u32 }
 
@@ -229,7 +230,8 @@ impl Job {
     fn store(value: u32) -> u32 {
         let saved = value + 1;
         let next = saved * 2;
-        next
+        let done = next + 1;
+        done
     }
 }
 """
@@ -458,7 +460,6 @@ ROWS: tuple[Row, ...] = (
         CHAIN_RS,
         "call-depth",
         [
-            call_depth_message("step1", 5, "step1 -> step2 -> step3 -> step4 -> step5 -> step6"),
             call_depth_message("step2", 4, "step2 -> step3 -> step4 -> step5 -> step6"),
         ],
     ),

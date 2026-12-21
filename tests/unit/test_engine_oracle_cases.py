@@ -631,19 +631,26 @@ class TestRulesAndCategories(unittest.TestCase):
         deep_entry = (
             "// [entry] Start\n"
             "pub fn mid_step(count: i64) -> i64 {\n"
-            "    sub_step(count)\n"
+            "    let doubled = count * 2;\n"
+            "    sub_step(doubled)\n"
             "}\n"
             "fn sub_step(count: i64) -> i64 {\n"
-            "    inner_leaf(count)\n"
+            "    let doubled = count * 2;\n"
+            "    inner_leaf(doubled)\n"
             "}\n"
             "fn inner_leaf(count: i64) -> i64 {\n"
-            "    final_leaf(count)\n"
+            "    let doubled = count * 2;\n"
+            "    final_leaf(doubled)\n"
             "}\n"
             "fn final_leaf(count: i64) -> i64 {\n"
-            "    bottom_leaf(count)\n"
+            "    let doubled = count * 2;\n"
+            "    bottom_leaf(doubled)\n"
             "}\n"
             "fn bottom_leaf(count: i64) -> i64 {\n"
-            "    count + 1\n"
+            "    let first = count + 1;\n"
+            "    let second = first + 1;\n"
+            "    let third = second + 1;\n"
+            "    third + 1\n"
             "}\n"
         )
         chain_viols = [
@@ -765,11 +772,13 @@ class TestRulesAndCategories(unittest.TestCase):
 
     def test_deep_chain_count_and_module_size_counts(self) -> None:
         deep_chain_ts = (
-            "export function f0(val: number): number { return f1(val); }\n"
-            "function f1(val: number): number { return f2(val); }\n"
-            "function f2(val: number): number { return f3(val); }\n"
-            "function f3(val: number): number { return f4(val); }\n"
-            "function f4(val: number): number { return val + 1; }\n"
+            "export function f0(val: number): number { const next = val * 2; return f1(next); }\n"
+            "function f1(val: number): number { const next = val * 2; return f2(next); }\n"
+            "function f2(val: number): number { const next = val * 2; return f3(next); }\n"
+            "function f3(val: number): number { const next = val * 2; return f4(next); }\n"
+            "function f4(val: number): number {\n"
+            "  const first = val + 1;\n  const second = first + 1;\n  const third = second + 1;\n"
+            "  return third + 1;\n}\n"
         )
         deep_viols = [
             viol

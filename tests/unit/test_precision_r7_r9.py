@@ -31,13 +31,18 @@ MUTUAL_CYCLE_SOURCE = (
     "    return step_one(value)\n"
     "\n\n"
     "def step_one(value: int) -> int:\n"
-    "    return step_two(value)\n"
+    "    doubled = value * 2\n"
+    "    return step_two(doubled)\n"
     "\n\n"
     "def step_two(value: int) -> int:\n"
-    "    return step_three(value)\n"
+    "    doubled = value * 2\n"
+    "    return step_three(doubled)\n"
     "\n\n"
     "def step_three(value: int) -> int:\n"
-    "    return value\n"
+    "    first = value + 1\n"
+    "    second = first + 1\n"
+    "    third = second + 1\n"
+    "    return third\n"
 )
 
 
@@ -67,7 +72,12 @@ class R7CallDepthSccTests(unittest.TestCase):
         self.assertEqual(call_depth_lines(MUTUAL_CYCLE_SOURCE, "src/cycle.py"), [])
 
     def test_caller_outside_the_cycle_is_still_flagged(self) -> None:
-        source = MUTUAL_CYCLE_SOURCE + "\n\ndef entry(value: int) -> int:\n    return ping(value)\n"
+        source = (
+            MUTUAL_CYCLE_SOURCE
+            + "\n\ndef entry(value: int) -> int:\n"
+            + "    doubled = value * 2\n"
+            + "    return ping(doubled)\n"
+        )
         entry_line = source.splitlines().index("def entry(value: int) -> int:") + 1
         self.assertEqual(call_depth_lines(source, "src/cycle.py"), [entry_line])
 

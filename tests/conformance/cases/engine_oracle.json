@@ -1285,7 +1285,7 @@
       "id": "eng-w9-ts-deep-chain-untagged",
       "description": "TypeScript: an [entry] five-deep call chain fails CANON-01/tier-tag (and call-depth) and asks to flatten call depth; no output mentions [L0].",
       "files": {
-        "deep_chain.ts": "// [entry]\nexport function f0(val: number): number { return f1(val); }\nfunction f1(val: number): number { return f2(val); }\nfunction f2(val: number): number { return f3(val); }\nfunction f3(val: number): number { return f4(val); }\nfunction f4(val: number): number { return val + 1; }\n"
+        "deep_chain.ts": "// [entry]\nexport function f0(val: number): number { const next = val * 2; return f1(next); }\nfunction f1(val: number): number { const next = val * 2; return f2(next); }\nfunction f2(val: number): number { const next = val * 2; return f3(next); }\nfunction f3(val: number): number { const next = val * 2; return f4(next); }\nfunction f4(val: number): number {\n  const first = val + 1;\n  const second = first + 1;\n  const third = second + 1;\n  return third + 1;\n}\n"
       },
       "steps": [
         {

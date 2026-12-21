@@ -305,7 +305,8 @@ SWIFT_CALL_DEPTH = """final class Pipeline {
     func store(_ value: Int) -> Int {
         let saved = value + 1
         let next = saved * 2
-        return next
+        let done = next + 1
+        return done
     }
 }
 """
@@ -341,13 +342,15 @@ TAGGED_CONTRADICTION = TAGGED.replace("    func parse", "    // [entry] Parse\n 
 
 
 # [L0] Swift Source Of A Six-Stage Chain Whose Stages All Share One Body Template
-def swift_chain(stage_body: str, ret: str = " -> Int") -> str:
+def swift_chain(stage_body: str, ret: str = " -> Int", leaf_body: str = "") -> str:
     names = ["stageOne", "stageTwo", "stageThree", "stageFour", "stageFive"]
     lines = ["final class Pipeline {", "    var stage = 0", "    var log: [Int] = []", ""]
-    lines += [f"    func run(){ret} {{ return stageOne() }}", ""]
+    lines += [f"    func run(){ret} {{ let seed = 0; return seed + stageOne() }}", ""]
     for index, name in enumerate(names):
         nxt = names[index + 1] + "()" if index + 1 < len(names) else "stage"
         body = stage_body.format(n=index + 1, nxt=nxt)
+        if leaf_body and index + 1 == len(names):
+            body = leaf_body
         lines += [f"    func {name}(){ret} {{", f"        {body}", "    }", ""]
     lines.append("}")
     return "\n".join(lines) + "\n"
@@ -355,7 +358,13 @@ def swift_chain(stage_body: str, ret: str = " -> Int") -> str:
 
 SWIFT_CHAIN_IMPLICIT_SELF = swift_chain("stage = {n}; return {nxt}")
 SWIFT_CHAIN_STORED_PROPERTY = swift_chain("self.log.append({n}); return {nxt}")
-SWIFT_CHAIN_SINGLE_EXPRESSION = swift_chain("self.log.removeLast() + {nxt}")
+SWIFT_CHAIN_SINGLE_EXPRESSION = swift_chain(
+    "self.log.removeLast() + {nxt}",
+    leaf_body=(
+        "let last = self.log.removeLast(); let extra = last + 1; "
+        "let more = extra + 1; return stage + more"
+    ),
+)
 
 # Duplicate leaves: a method that implements a protocol requirement is not real duplication.
 FIELDS = "    var first: Int\n    var second: Int\n"

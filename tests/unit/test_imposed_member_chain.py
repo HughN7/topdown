@@ -12,10 +12,10 @@ from tests.unit._oracle import check_source
 SWIFT_CHAIN = """
 final class FeedViewModel: ObservableObject {
     func refresh() { reload() }
-    private func reload() { fetch() }
-    private func fetch() { normalize() }
-    private func normalize() { dedupe() }
-    private func dedupe() { print("x") }
+    private func reload() { print("r"); fetch() }
+    private func fetch() { print("f"); normalize() }
+    private func normalize() { print("n"); dedupe() }
+    private func dedupe() { print("a"); print("b"); print("c"); print("d") }
 }
 """
 
@@ -27,10 +27,10 @@ impl ExternalTrait for Feed {
 }
 
 impl Feed {
-    fn reload(&self) { self.fetch(); }
-    fn fetch(&self) { self.normalize(); }
-    fn normalize(&self) { self.dedupe(); }
-    fn dedupe(&self) { println!("x"); }
+    fn reload(&self) { println!("r"); self.fetch(); }
+    fn fetch(&self) { println!("f"); self.normalize(); }
+    fn normalize(&self) { println!("n"); self.dedupe(); }
+    fn dedupe(&self) { println!("a"); println!("b"); println!("c"); println!("d"); }
 }
 """
 

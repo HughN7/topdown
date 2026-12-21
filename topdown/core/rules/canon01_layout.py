@@ -16,7 +16,8 @@ from topdown.core.models import (
     RuleSpec,
     Violation,
 )
-from topdown.core.rules.canon01_chains import chain_depths, full_chain
+from topdown.core.rules.canon01_chains import full_chain
+from topdown.core.rules.canon01_depth_exemptions import find_depth_findings
 from topdown.core.rules.canon01_l0caller import l0_caller_violations
 from topdown.core.rules.canon01_lookalike import lookalike_violations
 from topdown.core.rules.canon01_member_graph import member_tier_graphs
@@ -108,43 +109,38 @@ def _type_findings(
 
 # Call Chains Deeper Than Max Depth 3 In One File, Free Functions And Type Members
 def depth_violations(block: ParsedBlock) -> list[Violation]:
-    found = _graph_depth_violations(block.file_path, block.top_functions, block.call_graph)
+    found = _graph_depth_violations(block, block.top_functions, block.call_graph)
     for graph in member_tier_graphs(block):
-        found.extend(_graph_depth_violations(block.file_path, graph.members, graph.call_graph))
+        found.extend(_graph_depth_violations(block, graph.members, graph.call_graph))
     return found
 
 
-# Depth Check Of One Call Graph; Mutual-Recursion Cycles Are Exempt
+# Depth Check Of One Call Graph; Mutual-Recursion Cycles And N7 Shapes Are Exempt
 def _graph_depth_violations(
-    file_path: str, functions: Sequence[FunctionEntry], call_graph: CallGraph
+    block: ParsedBlock, functions: Sequence[FunctionEntry], call_graph: CallGraph
 ) -> list[Violation]:
     found: list[Violation] = []
     limit = MAX_BUSINESS_DEPTH + 1
     keys: list[FnKey] = [(entry.name, entry.start_line) for entry in functions]
     recursive = frozenset().union(*recursion_groups(keys, call_graph))
-    checked = [key for key in keys if key not in recursive]
-    depths = chain_depths(checked, call_graph)
-    for entry, key in zip(functions, keys, strict=True):
-        if key in recursive:
-            continue
-        found_depth = depths[key]
-        depth = found_depth.depth
-        if depth > limit or (depth == limit and found_depth.leaf_calls_local):
-            path = " -> ".join(step[0] for step in full_chain(key, depths))
+    findings = find_depth_findings(block, functions, call_graph, recursive=recursive, limit=limit)
+    for item in findings:
+        if item.over_limit:
+            path = " -> ".join(step[0] for step in full_chain(item.key, item.table))
             message = (
-                f"'{entry.name}' reaches call depth {depth} ({path}; max depth {limit} "
+                f"'{item.entry.name}' reaches call depth {item.depth} ({path}; max depth {limit} "
                 "in one file, [entry] does not exempt depth) "
-                f"-> call these steps from '{entry.name}' instead of chaining them."
-            )
-        elif found_depth.unknown:
-            message = (
-                f"'{entry.name}' has call chains too tangled to measure within the step budget "
-                f"(depth unknown, at least {depth}) -> call these steps from '{entry.name}' "
-                "instead of chaining them."
+                f"-> call these steps from '{item.entry.name}' instead of chaining them."
             )
         else:
-            continue
-        found.append(Violation(file_path, entry.start_line, "CANON-01", message, "call-depth"))
+            message = (
+                f"'{item.entry.name}' has call chains too tangled to measure within the step "
+                f"budget (depth unknown, at least {item.depth}) "
+                f"-> call these steps from '{item.entry.name}' instead of chaining them."
+            )
+        found.append(
+            Violation(block.file_path, item.entry.start_line, "CANON-01", message, "call-depth")
+        )
     return found
 
 
