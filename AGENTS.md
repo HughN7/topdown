@@ -27,9 +27,12 @@ This repository develops **Topdown** and strictly dogfoods every rule on its own
 ## Delivery Gate (Run Before Declaring Done)
 
 ```bash
-python3 -m ruff format --check topdown tests
-python3 -m ruff check topdown tests
+python3 -m ruff format --check topdown tests scripts
+python3 -m ruff check topdown tests scripts
+# Sandbox-safe: HOME=/tmp/td-test-home XDG_CACHE_HOME="$HOME/.cache" python3 -m unittest discover -s tests -p "test_*.py" -v < /dev/null
+# Always run the full suite before tagging/pushing a release.
 python3 -m unittest discover -s tests -p "test_*.py" -v
+python3 scripts/mutate/mutate.py --check
 python3 -m topdown --receipt topdown/ examples/verify_examples.py examples/fixtures/python_after.py examples/fixtures/ts_after.ts examples/fixtures/rust_after.rs tests/positive_witness/ tests/checkpoint_evals/cp1_base.py tests/checkpoint_evals/cp2_clean.py tests/checkpoint_evals/cp3_clean.py
 python3 -m topdown --refactor-plan --json topdown/
 python3 examples/verify_examples.py
