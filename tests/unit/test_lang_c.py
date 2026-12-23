@@ -1,4 +1,4 @@
-"""C adapter: prototypes-at-top newspaper order, arity 5, no single-letter names (Task 0.22)."""
+"""C adapter: prototypes-at-top call order, arity 5, no single-letter names (Task 0.22)."""
 
 from __future__ import annotations
 

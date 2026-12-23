@@ -92,7 +92,7 @@ class OrderFrame(NamedTuple):
 ORDER_MESSAGES: dict[OrderDirection, str] = {
     "callers-first": (
         "'{name}' calls '{callee}' defined above it (line {line}) "
-        "-> move '{callee}' below '{name}' for top-down order."
+        "-> move '{callee}' below '{name}' for callers-first order."
     ),
     "callees-first": (
         "'{name}' calls '{callee}' defined below it (line {line}) "

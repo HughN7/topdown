@@ -23,7 +23,8 @@ ORDER_TWO = (
     + "\n\ndef caller_two() -> int:\n    return leaf_two()\n"
 )
 ORDER = (
-    "'run' calls 'load' defined above it (line {n}) -> move 'load' below 'run' for top-down order."
+    "'run' calls 'load' defined above it (line {n}) "
+    "-> move 'load' below 'run' for callers-first order."
 )
 DUP = "Function 'b' duplicates leaf helper 'a' (line {n}); reuse the existing helper."
 
@@ -36,7 +37,8 @@ class MessageNormalizationTests(unittest.TestCase):
     def test_paren_line_references_are_stripped(self) -> None:
         self.assertEqual(
             baseline.normalize_baseline_message(ORDER.format(n=42)),
-            "'run' calls 'load' defined above it -> move 'load' below 'run' for top-down order.",
+            "'run' calls 'load' defined above it "
+            "-> move 'load' below 'run' for callers-first order.",
         )
 
     def test_bare_line_references_become_placeholders(self) -> None:

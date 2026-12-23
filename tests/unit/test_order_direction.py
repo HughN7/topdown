@@ -29,7 +29,7 @@ CF_CALLER_MSG = (
 )
 DF_CALLER_MSG = (
     "'caller' calls 'leaf' defined above it (line 1) -> move 'leaf' below 'caller' "
-    "for top-down order."
+    "for callers-first order."
 )
 BADGE = re.compile(r"^\s*\[(entry|-)\] (\w+) \(L", re.MULTILINE)
 # The same three functions, once leaf-first (callees-first, entry at the bottom) and once run-first.

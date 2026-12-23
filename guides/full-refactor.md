@@ -15,7 +15,7 @@ Use this phased workflow to bring an existing repository to full Topdown complia
 1. **Break `Cycles:` first:** Resolve every Tarjan SCC listed under `Cycles:` before climbing callers. Extract shared pure domain types or helpers into a lower-phase module, or lift orchestration into an `[entry]` caller, so local imports form an acyclic DAG.
 2. **Work `[Phase 0]` leaves before callers:** Start at `[Phase 0]` files with zero local dependencies (`deps=[]`), prioritizing `pure` surface leaves and high `violations_count` / `cc_hotspots`.
 3. **Run preflight on stateful or async boundaries:** Before editing modules with I/O imports, `await_lines`, or teardown paths, run `topdown --xray <path>` and walk through [`guides/refactor-preflight.md`](refactor-preflight.md) (5-item boundary inventory, 5 adversarial triggers, and `LLM-01` anti-trampoline check).
-4. **Stabilize pure core:** Order functions top-down (callers above callees), replace untyped maps and `CANON-03/type-laundering` casts with explicit domain types, flatten nesting (`CANON-05`), remove `CANON-08/stale-waiver` overrides, and add zero-mock unit tests.
+4. **Stabilize pure core:** Order functions in the project's `order` direction (callers above callees by default), replace untyped maps and `CANON-03/type-laundering` casts with explicit domain types, flatten nesting (`CANON-05`), remove `CANON-08/stale-waiver` overrides, and add zero-mock unit tests.
 
 ## Phase 2: Climb Bottom-Up (pure leaves to `[entry]`) & Tighten Boundaries
 

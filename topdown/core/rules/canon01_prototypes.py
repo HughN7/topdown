@@ -1,6 +1,6 @@
 """CANON-01/order for C: a caller above its callee needs a prototype above the caller.
 
-C has no hoisting, so top-down order is spelled with a block of prototypes after the includes.
+C has no hoisting, so callers-first order is spelled with a block of prototypes after the includes.
 A callee defined below its caller is fine when a body-less declaration of it sits above the
 caller, and flagged otherwise. A callee defined above its caller keeps the flat bottom-up message.
 """

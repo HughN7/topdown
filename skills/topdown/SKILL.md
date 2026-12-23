@@ -1,6 +1,6 @@
 ---
 name: topdown
-description: Enforce Topdown's newspaper layout, pure-core/I/O-shell separation, explicit boundary types, and load-calibrated Pre-Code Gate when planning, writing, or refactoring multi-function code in a Topdown repository.
+description: Enforce Topdown's consistent call order, pure-core/I/O-shell separation, explicit boundary types, and load-calibrated Pre-Code Gate when planning, writing, or refactoring multi-function code in a Topdown repository.
 ---
 
 # Topdown Architecture & Coding Workflow

@@ -17,12 +17,12 @@ PRE_CODE_GATE = (
     "-> load-calibrated flat code."
 )
 INVARIANTS = (
-    "- **Invariants:** Newspaper layout (callers above callees; optional `[entry]` marks the "
+    "- **Invariants:** Consistent call order (see Order below; optional `[entry]` marks the "
     "outer layer), nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
     "pure core / I/O shell, explicit boundary types."
 )
 LAYOUT_DEPTH = (
-    "- **Layout & Depth:** Keep functions top-down (callers above callees; optional `[entry]` "
+    "- **Layout & Depth:** Keep call order consistent (see Order; optional `[entry]` "
     "marks the outer layer), "
     "nesting: aim 2, warn 3, block 4; functions: 60 code lines target, 80 cap; "
     "pure core / I/O shell."

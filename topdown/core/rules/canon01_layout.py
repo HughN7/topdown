@@ -1,4 +1,4 @@
-"""CANON-01 top-down layout: one BlockRule per category (order, call-depth, tier-tag, ...)."""
+"""CANON-01 layout: one BlockRule per category (order, call-depth, tier-tag, ...)."""
 
 from __future__ import annotations
 

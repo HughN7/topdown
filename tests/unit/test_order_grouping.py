@@ -51,15 +51,15 @@ TEXT_STDOUT = [
     ),
     (
         "a.ts:4: [CANON-01/order] 'run' calls 'helperA' defined above it (line 1) -> move "
-        "'helperA' below 'run' for top-down order."
+        "'helperA' below 'run' for callers-first order."
     ),
     (
         "a.ts:4: [CANON-01/order] 'run' calls 'helperB' defined above it (line 2) -> move "
-        "'helperB' below 'run' for top-down order."
+        "'helperB' below 'run' for callers-first order."
     ),
     (
         "a.ts:4: [CANON-01/order] 'run' calls 'helperC' defined above it (line 3) -> move "
-        "'helperC' below 'run' for top-down order."
+        "'helperC' below 'run' for callers-first order."
     ),
     (
         "b.ts:1: [LLM-01/single-use-tiny] 'helperA' is 1 lines with one caller ('run') -> inline "
@@ -67,13 +67,13 @@ TEXT_STDOUT = [
     ),
     (
         "b.ts:2: [CANON-01/order] 'run' calls 'helperA' defined above it (line 1) -> move "
-        "'helperA' below 'run' for top-down order."
+        "'helperA' below 'run' for callers-first order."
     ),
 ]
 # Pinned from `check --json` stdout run on these two files plus the fixture's empty topdown.toml
 # (the toml counts as 1 unsupported file), byte for byte; updated after commit c3c93d4 added
 # `"schema_version": 1`.
-JSON_SHA256 = "d448da45150c4278be3d17e15ee7935cda39164c6f8abd15e3a095f18b389fa5"
+JSON_SHA256 = "1b8b7156863e4ac0d2f890cd84076371a4fc4987b18fa70994aba6997efca52e"
 SUMMARY = (
     "topdown [tree-sitter]: 2 checked, 0 excluded, 1 unsupported (.toml), 4 blocking, 4 advisory; "
     "structural-only (behavioral/async paths unverified)"
@@ -110,7 +110,7 @@ class TestGroupByCaller(unittest.TestCase):
             group_by_caller(findings),
             [
                 "block a.ts:4: [CANON-01/order] 'run' calls 3 helpers: helperA@1, helperB@2, "
-                "helperC@3 -> move each helper below 'run' for top-down order."
+                "helperC@3 -> move each helper below 'run' for callers-first order."
             ],
         )
 
@@ -142,7 +142,7 @@ class TestGroupByCaller(unittest.TestCase):
             group_by_caller(findings),
             [
                 "block a.ts:4: [CANON-01/order] 'run' calls 2 helpers: helperA@1, helperB@2 -> "
-                "move each helper below 'run' for top-down order.",
+                "move each helper below 'run' for callers-first order.",
                 finding_line(findings[2]),
             ],
         )
@@ -157,7 +157,7 @@ class TestGroupByCaller(unittest.TestCase):
         self.assertEqual(
             lines[0],
             "block a.ts:4: [CANON-01/order] 'run' calls 2 helpers: helperA@1, helperB@2 "
-            "-> move each helper below 'run' for top-down order.",
+            "-> move each helper below 'run' for callers-first order.",
         )
         self.assertEqual(lines[1], finding_line(findings[1]))
 
@@ -211,9 +211,9 @@ class TestGroupByCaller(unittest.TestCase):
             group_by_caller(findings),
             [
                 "block a.ts:4: [CANON-01/order] 'x' calls 'y' calls 2 helpers: helperA@1, "
-                "helperB@2 -> move each helper below 'x' calls 'y' for top-down order.",
+                "helperB@2 -> move each helper below 'x' calls 'y' for callers-first order.",
                 "block a.ts:4: [CANON-01/order] 'x' calls 2 helpers: helperA@1, helperB@2 -> "
-                "move each helper below 'x' for top-down order.",
+                "move each helper below 'x' for callers-first order.",
             ],
         )
 
@@ -233,7 +233,7 @@ class TestGroupByCaller(unittest.TestCase):
             group_by_caller(findings),
             [
                 "block a.ts:4: [CANON-01/order] 'café' calls 2 helpers: helperA@1, helperB@2 -> "
-                "move each helper below 'café' for top-down order."
+                "move each helper below 'café' for callers-first order."
             ],
         )
 
@@ -262,7 +262,7 @@ class TestHookCapStillApplies(unittest.TestCase):
             per_rule_lines(findings),
             [
                 "block a.ts:4: [CANON-01/order] 'run' calls 3 helpers: helperA@1, helperB@2, "
-                "helperC@3 -> move each helper below 'run' for top-down order.",
+                "helperC@3 -> move each helper below 'run' for callers-first order.",
                 f"{LABEL} +2 more of the same",
             ],
         )
@@ -281,7 +281,7 @@ class TestCheckOutputFixture(unittest.TestCase):
         result = run_check(self.root)
         grouped = [
             "a.ts:4: [CANON-01/order] 'run' calls 3 helpers: helperA@1, helperB@2, helperC@3 "
-            "-> move each helper below 'run' for top-down order."
+            "-> move each helper below 'run' for callers-first order."
         ]
         expected = [*TEXT_STDOUT[:3], *grouped, *TEXT_STDOUT[6:]]
         self.assertEqual(result.stdout.splitlines(), expected)

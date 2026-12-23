@@ -1,6 +1,6 @@
 # Topdown style digest
 - Before adding a helper, run `topdown check --outline` and reuse what exists.
-- Newspaper order: the entry point first, helpers below it (`order` in topdown.toml sets the direction).
+- Call order: one direction per project; `order` in topdown.toml sets it (`callers-first` by default).
 - Optional `# [entry]` marks the outer layer: an entry point, or called only by `[entry]`s in its file. Ordinary helpers need no tag.
 - Functions: target 60 code lines, 80 is the cap. Nesting: warn at 3, block at 4. Files: 400 target, 800 cap.
 - Early returns and guard clauses; give every helper a name that says what it does.

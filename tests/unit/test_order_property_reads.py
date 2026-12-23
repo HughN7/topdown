@@ -210,11 +210,11 @@ class PropertyReadTests(unittest.TestCase):
         # more statements (three or four code lines alike) is an ordinary call edge.
         swift = (
             "'label' calls 'count' defined above it (line 2) "
-            "-> move 'count' below 'label' for top-down order."
+            "-> move 'count' below 'label' for callers-first order."
         )
         rust = (
             "'title' calls 'is_empty' defined above it (line 4) "
-            "-> move 'is_empty' below 'title' for top-down order."
+            "-> move 'is_empty' below 'title' for callers-first order."
         )
         for source, path in ((SWIFT_THREE, "Bag.swift"), (SWIFT_FOUR, "Bag.swift")):
             self.assertEqual(order_findings(source, path), [swift])

@@ -27,7 +27,7 @@ CAPTURE = {"name": f"[^{LINE_BREAKS}]*", "callee": f"[^{LINE_BREAKS}]*", "line":
 # One fix hint per caller. It never claims one move fixes every helper: moving the caller up can
 # break its own caller's order, so that claim is not always true.
 GROUP_HINT: dict[OrderDirection, str] = {
-    "callers-first": "move each helper below '{name}' for top-down order.",
+    "callers-first": "move each helper below '{name}' for callers-first order.",
     "callees-first": "move each helper above '{name}' for callees-first order.",
 }
 

@@ -79,7 +79,7 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 
 - **Incremental adoption (`check --changed` / `--changed=<ref>`):** Scopes checks, `--outline`, `--xray`, `--refactor-plan` and `--receipt` to files changed in git (committed since `<ref>` plus uncommitted and untracked; bare `--changed` means `HEAD`). Only new findings show.
 - **Baseline ratchet (`--write-baseline <path>`, `--baseline <path>`):** Records existing violations in a line-shift-resilient multiset JSON file (`path`, `rule`, `category`, `message`, `count`) and filters matching counts in scans, `--changed`, `--json`, `--receipt` and `--refactor-plan`, so legacy debt can be frozen and burned down.
-- **CI ratchet:** run `topdown check --baseline .topdown-baseline.json src/` in CI so only new findings fail. Refreshing with `--write-baseline <path>` refuses to add entries unless you pass `--accept-new`, so the baseline can only shrink by accident.
+- **CI ratchet:** run `topdown check --baseline .topdown-baseline.json src/` in CI so only new findings fail. Refreshing with `--write-baseline <path>` refuses to add entries unless you pass `--accept-new`, so the baseline cannot grow by accident.
 - **Full-repo refactor planner (`--refactor-plan [--json]`):** Builds the local-import DAG (a map of which files import which), flags import cycles via Tarjan SCC (`Cycles:`), and orders files into a leaf-first `[Phase N]` queue.
   - The same plan lists cognitive-complexity hotspots over 15 (`cc_hotspots`), summarizes X-Ray and `Verification Surface` status, and emits `Phase 3 Dead-Code Verify` commands.
   - See [`full-refactor.md`](full-refactor.md) and [`skills/topdown-refactor/SKILL.md`](../skills/topdown-refactor/SKILL.md).
@@ -95,13 +95,20 @@ Run `--outline` before adding helpers, to avoid `LLM-08` duplicate leaves.
 - **Matching-surface receipt (`--receipt`):** Its **`Verification Surface`** row separates pure changes (unit/property tests suffice) from I/O, UI, `shell_dir` or `[entry]`-tagged changes (an unmocked executable run is required; compile-only or mocked I/O is `INCONCLUSIVE`). See [`refactor-preflight.md`](refactor-preflight.md). `--receipt --json` emits one document (schema: `topdown/assets/receipt.schema.json`) with a per-function `needs_unmocked_run`. What `false` means is in [`limits.md`](limits.md).
 - Text output groups findings by caller. Each helper `path:line` stays, and `--json` is unchanged.
 
+## Python API and version
+
+- **Library (`topdown.api.check`):** `check(paths, *, changed=None, baseline=None, config=None, cwd=None)` returns a `CheckResult` (`exit_code`, `passed`, `blocking_count`, `advisory_count`, `findings`; `to_dict()` matches the `--json` envelope). It prints nothing and never raises `SystemExit`.
+- **Version:** `topdown --version --json` is fast: it imports no parser and reads no `topdown.toml`. Every JSON command carries `schema_version`; see [`json-contract.md`](json-contract.md).
+- **Opt-in slop rules:** `LLM-09/vague-name`, `LLM-09/restating-comment` and `LLM-09/dead-branch` are `off` by default. Turn one on with `topdown config enable LLM-09/vague-name` (or any `LLM-09/...` key).
+- **Call depth:** `CANON-01/call-depth` counts a call chain per file. It exempts a few trivial shapes (a pass-through wrapper, a tiny leaf) and reports each over-limit chain once. A baselined chain that grows deeper reports again.
+
 ## Check the examples
 
 `python3 examples/verify_examples.py` runs `topdown` against the pairs in `examples/fixtures/` and checks that violations drop to zero. It checks structure only: zero violations does not prove the versions behave the same.
 
 | Language | Before Violations | After Violations | Delta | Status |
 |---|---:|---:|---:|---|
-| Python | 9 | 0 | -9 | PASS |
+| Python | 7 | 0 | -7 | PASS |
 | TypeScript | 4 | 0 | -4 | PASS |
 | Rust | 3 | 0 | -3 | PASS |
 

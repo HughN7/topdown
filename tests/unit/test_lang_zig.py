@@ -1,4 +1,4 @@
-"""Zig adapter: per-container newspaper order, ambient allocators, test blocks (Task 0.23)."""
+"""Zig adapter: per-container call order, ambient allocators, test blocks (Task 0.23)."""
 
 from __future__ import annotations
 
